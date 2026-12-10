@@ -7,7 +7,8 @@ fixes learned from the BC data, letters are read in toll-free numbers, fixes J t
 fax use of C and J are added, the CDS import uses what the BC data taught, eleven
 directory values are corrected from public sources, and a final review settled how a
 number is typed on a form from now on (one shared browser script, with the server applying
-the same rules by itself). Nothing is built. Waiting for the owner's approval of this document, after which the next step is
+the same rules by itself), and that a fax number keeps its extension like any other
+number. Nothing is built. Waiting for the owner's approval of this document, after which the next step is
 the implementation plan.
 **Target:** `release/2026.08` (owner's decision, 2026-12-10). The forward merge to `develop`
 is not part of this work; checking it is tracked in #7153.
@@ -102,7 +103,8 @@ one new table and wider number columns.
 | Letters for digits are read in toll-free numbers, in the last seven characters only (2026-12-10) | Fix I under "Fixing clear typos"; `604-555 CELL` stays refused. |
 | The patterns in the BC directory's remaining malformed values are used for fixing and for notes in the CDS import, with no lookups of specific people (2026-12-10) | Fixes K and L, and the CDS changes under "CDS import and export". |
 | Eleven malformed values in CARLOS's BC directory are corrected from public sources; only clear matches, not the six that rest on aggregators (2026-12-10) | See "Corrections from public sources". |
-| An extension after an unbroken ten-digit number is read (fix J), `no phone`, `not applicable` and `not available` are placeholders, and fixes C and J apply to fax fields as well (2026-12-10) | In a fax field the number is kept and the extension moves out. See "Fixing clear typos". |
+| An extension after an unbroken ten-digit number is read (fix J), `no phone`, `not applicable` and `not available` are placeholders, and fixes C and J apply to fax fields as well (2026-12-10) | See "Fixing clear typos". |
+| A fax number uses the number standard too: it keeps its extension, as a phone number does (2026-12-10: "it should also use the number standard"; option B) | A fax field stores `+16045551234;ext=22` and shows `604-555-1234 ext. 22`. Only the number is dialled; each fax provider is handed what it accepts. See "Using a number". |
 | OSCAR 19 phone numbers are handled and fixed as learned from the BC data (2026-12-10) | The import and in-place adoption apply the same rules and fixes, plus fix H from OSCAR 19's own form; the dry runs report what each rule would do. See "OSCAR 19 data". |
 | The preferred number is a stored setting with a check box on the Master Record. Not a `*` in the number, and not a line in the phone comment (this was decision 5) | The `*` is never stored. See "Preferred number". |
 
@@ -224,12 +226,12 @@ history; what still carries over is listed at the end of this section.
   - CARLOS's BC reference directory: 41,036 non-empty phone and fax values in
     `billingreferral`, `pharmacyInfo` and `professionalSpecialists`. With the rules as
     settled and area code 604 given, **every value ends empty or in the stored form**:
-    40,896 (99.66%) are a number as they stand, 3 of them completed with the area code
-    and 13 with a cut-off extension label dropped (`604-877-6000, ex`); 35 (0.09%) are a
+    40,897 (99.66%) are a number as they stand, 3 of them completed with the area code
+    and 13 with a cut-off extension label dropped (`604-877-6000, ex`); 36 (0.09%) are a
     number once a clear typo is fixed (`604=875-8223`, `250-782_6360`,
-    `604-684-5794 ex 2`, `604-875-2345-7346`, `0016044654911`; by fix: A 4, B 9, C 4,
+    `604-684-5794 ex 2`, `604-875-2345-7346`, `0016044654911`; by fix: A 4, B 10, C 4,
     D 2, E 1, G 1, I 1, J 2, K 10, L 1); 11 are corrected from the public-source list;
-    21 (0.05%) are a number with something beside it, which moves out (`?`, `*42`, `(MB`,
+    19 (0.05%) are a number with something beside it, which moves out (`?`, `*42`, `(MB`,
     `UPDATED No.`, and one second number); 28 (0.07%) are not a number at all, so the
     field is emptied and all of the text moves out (`unlisted`, `604`, `604-534-411`,
     `6040-870-3277`, an email address); and 45 placeholders are cleared, 13 of them made
@@ -262,6 +264,15 @@ history; what still carries over is listed at the end of this section.
   inputs, their limits, the page scripts and the server checks behind them. The four page
   scripts and two server patterns were run against sample numbers. What stops a valid
   number today is listed under "Typing a number on a form".
+- **SRFax's own documentation was read** (2026-12-10) for what a destination may be: an
+  eleven-digit number, with no mention of an extension. Nobody at SRFax was asked and no
+  fax was sent.
+- **The order of operations was run against the prototype** over the BC directory, with
+  and without an area code: the same result for all 41,036 values. No value there, and
+  none of 200,000 generated entries, was read by two fixes. The prototype is more lenient
+  than this text in one way: it would follow a fix with an area code or with dropping a
+  cut-off label (`555=1234`, `604=555-1234 loc`). The text decides; no directory value is
+  affected.
 - **A final read for contradictions** (2026-12-10), by a fresh reader, found 22 places
   where this document disagreed with itself after the day's additions. Each is settled in
   the text. Those that changed a rule are under "Calls made" and marked "final review".
@@ -454,7 +465,8 @@ read are stored as `;ext=22` and shown as
 `extension` element. A label with no digits after it (`604-555-1234 ext`) is dropped.
 Digits after a label that are themselves shaped like a telephone number are a second
 number, not an extension: the first number is stored and the rest moves out. A fax number
-cannot have an extension: the fax number is stored and the extension moves out. The stored extension is 1 to 10 digits, kept digit for
+keeps its extension like any other number (owner, 2026-12-10); only the number is dialled
+(see "Using a number"). The stored extension is 1 to 10 digits, kept digit for
 digit (`007` stays `007`); HL7 v2.5 and CDS size theirs at five, and "HL7 and FHIR" and
 "CDS import and export" say what happens to a longer one. The longest extension in the BC
 directory is six digits.
@@ -496,8 +508,9 @@ writes one) and `+44 (0)20 7946 0958`.
 - No number, extension or note is lost or hidden. A preference moves from a typed `*` to a
   stored preference and is still shown.
 - What people see for an ordinary number does not change: `604-555-1234`.
-- No number is dialled with different digits than today. A fax value that is not a full
-  number stops being sent, and is listed (see "Risks").
+- No number is dialled with different digits than today, with one correction: a fax
+  number written with an extension is dialled without the extension's digits. A fax value
+  that is not a full number stops being sent, and is listed (see "Risks").
 
 ## Non-goals
 
@@ -638,7 +651,6 @@ Extension field:   <1-10 digits>                        22
   One exception: Canada's 310 numbers (`310-1234`) are seven digits with no area code.
   They are complete as written and are stored as `+13101234`.
 - Other countries: `+`, then 7 to 15 digits, the first 2–9.
-- An extension is never part of a fax number.
 - No `*`, no spaces, no punctuation other than the leading `+` and `;ext=`.
 - The form is defined by this grammar, not by the library's formatter, so a library upgrade
   cannot change what counts as the stored form.
@@ -705,7 +717,7 @@ by construction, not only for the numbers that were tested.
    the extension. A label with no digits after it is dropped. Digits shaped like a
    telephone number (seven digits starting 2–9, or ten shaped as a North American number)
    are a second number, and the value is refused: `604-555-1234 x 7785550000`. A fax
-   number with an extension is refused.
+   number is read the same way and keeps its extension.
 5. **Characters.** What remains may hold only digits, spaces and `+ - . ( ) /`. Anything
    else is refused. This is what stops letters being read as digits; fix I below is the
    one narrow exception.
@@ -740,7 +752,8 @@ number, a short list of fixes is tried. How they are used, which the tests hold:
 - **One at a time, never two.** Each fix is tried by itself on the value as rule 1 folded
   it, with the preference mark taken off. Two fixes are never combined
   (`604=555-1234 ex 22` and `T: 604=555-1234` are not fixed), and a fix is never followed
-  by adding an area code.
+  by adding an area code (`555=1234` and `T: 555-1234` are not completed) or by dropping
+  a cut-off label (`604=555-1234 loc` is not fixed).
 - **The result must be one whole number** by rules 4 to 8 and 10 to 13. Fix K is the one
   exception to rule 9: the record's own country stands in for the `+`.
 - **If two fixes would give different numbers, neither is used.** Where two give the same
@@ -758,8 +771,8 @@ number, a short list of fixes is tried. How they are used, which the tests hold:
 |---|---|---|
 | A | `=`, `_` or `` ` `` between digits, which are the keys beside or above `-`: read as a separator, or removed when it sits inside a group | `604=875-8223`, `250-782_6360`, `(604) 469-3`123` |
 | B | Extension spellings the library does not read: `ex`, `loc` or `local` followed by digits; an extension in brackets; a label followed by `#` | `604-684-5794 ex 2`, `(250) 727-4212 loc 15107`, `604-875-4111 (ext. 63978)`, `604-549-4102 Ext #1` |
-| C | After a whole North American number grouped 3-3-4, one more group of 2 to 6 digits, separated by `-`, `,`, `;` or a space: an extension. In a fax field, which cannot hold an extension, the number is kept and the extension moves out, as for a fax typed with an extension | `604-875-2345-7346`, `250-737-2030, 44367` |
-| J | As C, for a whole North American number written as ten digits with no breaks (with or without a leading `1`), followed by a separator and a group of 2 to 6 digits. Fax fields as under C. Digits run on with no separator (`604875411168227`) are not read: an extension cannot be told from a typo | `6049883131-4500`, `6046697153 212226` |
+| C | After a whole North American number grouped 3-3-4, one more group of 2 to 6 digits, separated by `-`, `,`, `;` or a space: an extension | `604-875-2345-7346`, `250-737-2030, 44367` |
+| J | As C, for a whole North American number written as ten digits with no breaks (with or without a leading `1`), followed by a separator and a group of 2 to 6 digits. Digits run on with no separator (`604875411168227`) are not read: an extension cannot be told from a typo | `6049883131-4500`, `6046697153 212226` |
 | K | A number outside North America written in its country's national style, or with its country code and no `+` or `011`, on a record whose own address is in that country. The record must state the country: `billingreferral.country`, the country at the end of a specialist's address, the country of a CDS address's subdivision code. The library must call the result a valid number of that country, and the digits must be the country code (if written) and the national number, with or without the country's trunk `0`. A record with no country, or in Canada or the United States, never gets this fix | South Africa: `021-913-6660` becomes `+27219136660`, `0862107947` becomes `+27862107947`. United Kingdom: `44-1249 782204` becomes `+441249782204`. Australia: `61 8  8258 3748`. Israel: `972-9-8948941`. Hong Kong: `85294678801`, and `-28775216`, whose leading `-` is where a separate country code was dropped |
 | L | A Canadian area code in front of a whole number, grouped 3-3-4, whose own area code is in the same province or territory: the leading area code is dropped. The provinces come from a list of Canadian area codes kept in the phone package with its source (the Canadian Numbering Administrator) | `250-778-716-8990` becomes `+17787168990` (both British Columbia); `905-416-555-1234` becomes `+14165551234` (both Ontario) |
 | D | The international prefix `00` read as `+` | `0016044654911`, `001 250 5985158` |
@@ -774,8 +787,8 @@ route: it is cleared, archived as "cleared", and adds no "as received" line.
 | Fix | The only thing it may add or remove | Fields | Routes |
 |---|---|---|---|
 | A | the stray character | all | all |
-| B | the label's spelling | phone; in a fax field the number is kept and the extension moves out | all |
-| C, J | nothing; the last group becomes the extension | phone; fax as under B | all |
+| B | the label's spelling | all | all |
+| C, J | nothing; the last group becomes the extension | all | all |
 | D | `00` becomes `+` | all | all |
 | E | one `0` after the country code | all | all |
 | G | the label | all, each by its own kind | all |
@@ -785,9 +798,10 @@ route: it is cleared, archived as "cleared", and adds no "as received" line.
 | L | the leading area code | all | the conversion, machine interfaces and the CDS import; not forms |
 
 "All" routes are the conversion, machine interfaces, the CDS import, and forms (in the
-browser and again on the server; see "Typing a number on a form"). In a fax field a fix
-that finds an extension is recorded as "text moved", naming the fix, because the number
-did not change and the extension left the field.
+browser and again on the server; see "Typing a number on a form"). Phone and fax fields differ in three things only: a
+fax field never has an area code added (decision 4), never has letters read as digits
+(fix I), and drops the label `F:` or `Fax:` where a phone field drops `T:` or `Tel:`
+(fix G).
 
 Not fixed, because which digit is wrong cannot be known: an extra or missing digit
 (`6040-870-3277`, `604-534-411`), digits grouped wrongly (`250-3700-8000`), a country code
@@ -890,8 +904,7 @@ digits that were written apart. In order:
 1. **One number and a note.** The value is one stretch the rules accept as a number, plus
    text before or after it, separated by a space, a bracket or punctuation, and reading
    from the front and from the back finds the same number. The field keeps the number and
-   the text moves out. A fax number with an extension keeps the number; the extension
-   moves out.
+   the text moves out.
 2. **Seven digits and a note,** in a phone field when the operator gave an area code: as
    above, with the number completed (decision 4).
 3. **A cut-off extension label.** If the text is only an extension label, whole or cut off,
@@ -930,7 +943,8 @@ keeps nothing, because the `+` is not left off.
   example the stored form cannot hold (`+989601`) is in the case file as refused.
 - *Stable.* Reading a stored value again gives the same stored value.
 
-**Dial digits.** For a number they come from the object. After the conversion there is no
+**Dial digits.** For a number they come from the object, and from the number alone: an
+extension is never dialled. After the conversion there is no
 other kind of value in a fax field, so a fax value that was not a full number is empty and
 is not sent (see "Risks"). For unreadable text that reached a column some other way, each
 fax call site works the digits out as it does today, by stripping to digits.
@@ -1093,7 +1107,7 @@ For a value that has changed:
 
 | Route | Behaviour |
 |---|---|
-| Interactive forms | It must read as a number or as empty, after the fixes a form may use (see "Fixing clear typos"). The server does this by itself, whether or not the browser script ran. A placeholder is saved as empty. A label with no digits after it, whole or cut off, is dropped. A `*` at the start or end of a patient's number ticks that number's "Preferred" box and is not saved in the number. Where a field has its own extension box, an extension typed inside the number goes to the box when the box is empty or holds the same digits, and is refused when it holds other digits. Anything else is refused: nothing in the request is saved, and the user gets a message naming the field and the reason, with the typed values still in the form. A note typed beside a number is refused with a pointer to the record's notes box, where it has one; the person moves it, because they are there to see where it goes. A fax typed with an extension is refused. Fixes #7148 and lets a fax be cleared. |
+| Interactive forms | It must read as a number or as empty, after the fixes a form may use (see "Fixing clear typos"). The server does this by itself, whether or not the browser script ran. A placeholder is saved as empty. A label with no digits after it, whole or cut off, is dropped. A `*` at the start or end of a patient's number ticks that number's "Preferred" box and is not saved in the number. Where a field has its own extension box, an extension typed inside the number goes to the box when the box is empty or holds the same digits, and is refused when it holds other digits. Anything else is refused: nothing in the request is saved, and the user gets a message naming the field and the reason, with the typed values still in the form. A note typed beside a number is refused with a pointer to the record's notes box, where it has one; the person moves it, because they are there to see where it goes. Fixes #7148 and lets a fax be cleared. |
 | Machine interfaces (REST, HL7 patient and staff updates, the `DemographicExtService` AJAX endpoint that clinic eForms post to) | Never refuse because of format. A value that reads as a number is stored in the stored form; a placeholder is stored as empty; anything else goes through "Taking out what is not the number": the field keeps the number or is emptied, and the rest moves to the record's notes field after any notes value the same request sets, is archived with the value as sent, and appears on the review page at once (see "Whatever is not the number"). One `*` at the start or end of a patient's number is taken off and sets the preference; "Preferred number" says what happens with more than one. An extension sent inside a patient's number stays with the number; the extension field is set only by its own value. Existing length limits stay. |
 | CDS import | The same as a machine interface, with an import notice for each value it took something out of. See "CDS import and export". |
 | A write that goes past the entities (SQL by hand, a restore of single tables) | Stored as given. It appears on the review page if it is not in the stored form. If it reads as a number with nothing dropped, it is put in the stored form the next time its row is saved, while a conversion is on record (see "If the conversion did not run"); anything else stays until someone corrects it. No archive row is written for it, because it is not legacy data (see "Calls made"). |
@@ -1154,7 +1168,7 @@ All of it goes.
 | `ConsultationFormRequest.jsp` (`checkPhone`) | counts every digit, so a long extension is refused and a short one is dialled as part of the fax number |
 | `FaxManagerImpl.validateFaxNumber` | a fax typed on the cover page with dots or an extension throws |
 | `CoverPage.jsp` | any seven characters pass |
-| `provideraddarecordhtm.jsp`, the program page | `maxlength` 20 and 25, on boxes whose columns hold 50 and 255 |
+| `provideraddarecordhtm.jsp`, the program page | `maxlength` 20 on the provider's phone and work phone (the edit page allows 50 for the work phone), and 25 on the program's phone and fax, whose columns hold 255 |
 | The add-patient form's prefill | `905-` left in the box is saved as the phone, and a whole number typed after it keeps the prefix in front |
 | Narrow columns under the packaged `sql_mode` | a value longer than its column is cut with no message: `604-555-1234 ext. 22` is 20 characters, and `billing_on_3rdPartyAddress` holds 15 behind an input that allows 50 |
 | `addappointment.jsp`, `editappointment.jsp` (`rePhone`) | a search term counts as a phone only when typed `604-555-1234` |
@@ -1186,7 +1200,7 @@ the first rule of "Saving" seen from the browser.
 |---|---|
 | `6045551234`, `(604) 555-1234`, `604.555.1234`, `1-604-555-1234`, `+1 604 555 1234` | `604-555-1234` |
 | `604-555-1234 x22`, `ext 22` or `#22`, where the field has an Ext box | `604-555-1234`, and `22` in the Ext box. If the box already holds other digits: a message, and nothing is moved |
-| The same, where there is no Ext box | `604-555-1234 ext. 22` |
+| The same, where there is no Ext box, in a phone or a fax box | `604-555-1234 ext. 22` |
 | `604-555-1234*` on a patient's number | `604-555-1234`, with "Preferred" ticked for it and cleared on the other two |
 | `n/a`, `none`, `000-000-0000`, an area code by itself | empty |
 | `604-555-1234 ext`, `604-555-1234 loc`, `604-555-1234 ,` | `604-555-1234` |
@@ -1201,7 +1215,6 @@ the first rule of "Saving" seen from the browser.
 | `604-555-123`, `6040-555-1234`, `9-604-555-1234` | a number here has ten digits, and how many this one has |
 | `604-555-1234 (mom)`, `604-555 CELL` | only the number goes here; the rest goes in the notes box, named. On a record with no notes box: the number alone |
 | `604-555-1234 or 778-555-0000`, `604-555-1234 7785550000` | one number per box |
-| A fax number with an extension | a fax number cannot have an extension |
 | `after 5pm`, or a whole number, in an Ext box | digits only, up to ten |
 | A `*` on a second number in the same save | only one number can be preferred |
 
@@ -1251,7 +1264,7 @@ control without the marker.
 | Clinic | phone, fax, and the two `\|`-separated lists |
 | Site, facility, program | phone, fax |
 | Referral doctor (BC), third-party address (ON and BC) | phone, fax |
-| A fax number typed when sending: the consultation form's "copy to" fax, the cover page's recipient boxes, the eForm toolbar's fax box | `fax`. The value is not stored as a contact field. The script tidies and flags it the same way, and the send path reads it through the object. Sending is still never stricter than today on the server |
+| A fax number typed when sending: the consultation form's "copy to" fax, the cover page's recipient boxes, the eForm toolbar's fax box | `fax`. The value is not stored as a contact field. The script tidies and flags it the same way, and the send path reads it through the object. Sending is still never stricter than today on the server. Where the number has an extension, the page says the fax goes to the number and the extension is not dialled |
 
 Not marked: the fax account number (`configureFax.jsp`, a protocol value with its own
 ten-digit rule), the WCB area-code and number boxes (a record in a fixed format), search
@@ -1277,6 +1290,18 @@ these are the ones that change.
 - **Fax sending.** The queue value, the dial form and the ten-digit caller ID come from the
   object and equal today's for every number that sends today, including `+<country>` sent
   as `011…`. SRFax adds the leading `1` itself. The existing fax tests must pass unchanged.
+- **A fax number with an extension** (owner, 2026-12-10). It is stored and shown like any
+  other number. What is dialled is the number alone. Today the extension's digits are
+  appended to the dial string (`604-555-1234 ext. 22` is dialled as `604555123422`), so
+  this is the one case where the digits dialled change, and it is the correction of a
+  wrong number. SRFax's documented destination is an eleven-digit number with no place
+  for an extension, so with SRFax the fax arrives at the number's own line. The provider
+  boundary (`FaxProviderClient`) is handed the object, so a provider that can dial an
+  extension after a pause could be given it later; none is added here. Where a fax is
+  about to be sent to a number with an extension, the page says the extension is not
+  dialled. Two of the 16,162 fax values in the BC directory carry an extension.
+- **Comparing fax numbers** (the sender account, the fax log, identical fax rows) ignores
+  an extension: two values with the same number are the same fax line.
 - **Sender account.** All eight places compare numbers, not text. The two JavaScript
   comparisons are replaced by a selection computed on the server. Values that match no
   account today because of their style (`1-604-…`, dotted) will start preselecting one; the
@@ -1669,7 +1694,7 @@ shape of the stored form and is still read, noted and listed (rule 11).
 | Extension field holding a label and digits | `hPhoneExt` = `x22` | Archive, then write `22` |
 | Extension field holding anything else | `hPhoneExt` = `after 5pm`, `5551234` | Archive the field and the notes field. Empty the field, and add the text to the notes field |
 | Seven digits in a phone field, when the operator gave an area code (decision 4) | `555-1234`, `682-2344 x201` | Archive, then write the completed number. Recorded as "area code added" |
-| A number with something beside it | `604-555-1234 (mom)`, `Dr Smith 604-555-1234 x22`, `604-555-1234 or 778-555-0000`, a fax with an extension, `555-1234 (mom)` with an area code given | Archive the number column and the notes field. Write the number in the stored form, and add the rest to the notes field. On a record with no notes field, archive the number column only, write the number, and list the text (see "Whatever is not the number") |
+| A number with something beside it | `604-555-1234 (mom)`, `Dr Smith 604-555-1234 x22`, `604-555-1234 or 778-555-0000`, `555-1234 (mom)` with an area code given | Archive the number column and the notes field. Write the number in the stored form, and add the rest to the notes field. On a record with no notes field, archive the number column only, write the number, and list the text (see "Whatever is not the number") |
 | A number followed by an extension label cut off with no digits | `604-877-6000, ex`, `604 325-4116 loc` | Archive, then write the number. Listed under "Worth a look" |
 | No number in it, even after the typo fixes | `unlisted`, `604`, `911`, `604-555-123`, `6040-870-3277`, `604-555 CELL`, seven digits with no area code given or in a fax field | Archive both columns. Empty the field, and add all of the text to the notes field. On a record with no notes field, archive and list it |
 | Has the shape of the stored form, and the reader does not accept it | `+2505551234` | Archive as "left". It stays as it is, is shown as stored, and is listed |
@@ -1938,7 +1963,7 @@ are never edited.
 | cleared | a placeholder, now empty (a value made only of zeros or `x` included) | yes |
 | completed | seven digits, with the operator's area code added | yes |
 | typo fixed | a clear typo fixed (see "Fixing clear typos"); the row names the fix | yes |
-| text moved | the number written in the stored form, or the field emptied, and the rest moved to the notes field. Also a fax number kept while its extension moved out (the row names fix C or J), and an extension field emptied | yes |
+| text moved | the number written in the stored form, or the field emptied, and the rest moved to the notes field. Also an extension field emptied | yes |
 | note added | the notes field that received moved text: its text before and after, one row per notes field per run or request. The detail names the number fields the lines came from | yes |
 | text not kept | as "text moved", on a record with no notes field: the text is only here | yes |
 | left | has the stored shape and is not accepted by the reader (`+2505551234`) | no |
@@ -2159,6 +2184,9 @@ The first three are larger than the rest.
   (final review).
 - Fix L is used in fax fields too: the number kept is one the record's author wrote in
   full. Fix I is not.
+- A fax number keeps its extension (your call, option B). Mine within it: only the number
+  is dialled, comparisons between fax numbers ignore the extension, and the sending page
+  says the extension is not dialled.
 - A note moves to the record's notes field on a line naming the number it came from. A
   number directly followed or preceded by more digits is not cut out of them: the whole
   value moves. Interactive forms refuse a note beside a number instead of moving it.
@@ -2263,8 +2291,9 @@ The first three are larger than the rest.
    and are listed for administrators under "Notes moved".
 5. A leading `1-` is no longer shown.
 6. Searching by phone works whatever punctuation is typed.
-7. A fax field no longer accepts an extension. Today the extension's digits are dialled as
-   part of the number, or the fax is refused.
+7. A fax number can carry an extension, shown like any other (`604-555-1234 ext. 22`).
+   Only the number is dialled, and the page says so when a fax is sent. Today the
+   extension's digits are dialled as part of the number, or the fax is refused.
 8. A number newly typed with a clear slip (`604=875-8223`, `ex 2`) is tidied as the user
    leaves the field, with a line saying what changed. One with a switchboard prefix
    (`9-604-…`), or too few or too many digits, is flagged and not saved. A value stored in OSCAR 19 with a clear typo (`604=875-8223`, `ex 2`,
@@ -2306,7 +2335,9 @@ The first three are larger than the rest.
   none, kept in the archive and listed.
 - A REST update that omits a number or sends null still clears it, and so does an empty
   field in an HL7 update.
-- SRFax is handed the same digits as today for every number that sends today.
+- SRFax is handed the same digits as today for every number that sends today, except a
+  fax number written with an extension, which is now dialled without the extension's
+  digits.
 - FHIR output (the immunization submission) no longer carries a `*` inside a number; the
   preferred number has `rank` 1. An extension reads `ext. 22`.
 - The prescription HL7 message carries the readable form, without a `*`.
@@ -2505,7 +2536,13 @@ Using
       account before and after the conversion, for a sender number stored in each legacy
       style.
 - [ ] Every fax destination that produces dial digits today produces the same dial digits,
-      checked over the BC directory fax values and the preset numbers in `eformbox`.
+      checked over the BC directory fax values and the preset numbers in `eformbox`,
+      except a value written with an extension (two in the directory), which is dialled
+      as the number alone.
+- [ ] A fax field typed or stored as `604-555-1234 x22` stores `+16045551234;ext=22`, shows
+      `604-555-1234 ext. 22`, hands SRFax `16045551234`, selects the same sender account
+      as the number without the extension, and the sending page says the extension is not
+      dialled.
 - [ ] The existing fax and WCB tests pass unchanged, or each changed expectation is listed
       with its reason.
 - [ ] An eForm that prints `phone`, `phone2`, `cell`, `clinic_phone`, `clinic_fax`,
@@ -2609,8 +2646,9 @@ Conversion and archive
 - [ ] Fix J: `6049883131-4500` and `6046697153 212226` in a phone field become
       `+16049883131;ext=4500` and `+16046697153;ext=212226`; `604875411168227` and
       `6045551234 5` are not fixed. In a fax field, `604-555-1234-22` (fix C) and
-      `6045551234-4500` (fix J) keep `+16045551234` and move the extension to the notes
-      field. `No phone`, `Not applicable` and `Not available` are cleared as placeholders.
+      `6045551234-4500` (fix J) become `+16045551234;ext=22` and `+16045551234;ext=4500`.
+      `555=1234` and `T: 555-1234` with an area code given, and `604=555-1234 loc`, are
+      not fixed. `No phone`, `Not applicable` and `Not available` are cleared as placeholders.
       Over the BC directory these change exactly six values: the two fix J numbers and
       the four placeholder phrases.
 - [ ] Each entry in "Corrections from public sources" is applied on a fresh BC install:
@@ -2757,6 +2795,7 @@ CDS
 | The script flags a number the server would take | Tested over the same file. A flag only ever stops a field the user changed. |
 | A page is missed and keeps its own rule, or its own limit | The build fails for a contact control without the marker, for a `maxlength` under 40, and for a removed formatter or validator that reappears. |
 | One stray value makes the mapping passive | Deliberate, and visible: the count is on the review page, in the Administration menu and in the log. Typed numbers, display, search and lookups do not depend on the mapping. Correcting the value ends it. |
+| Someone takes a fax number's extension to mean the fax reaches that extension | Only the number is dialled, because SRFax has no way to dial an extension. The sending page says so. Today the same value is dialled as a wrong number. |
 | A fax that sends today stops sending | Accepted with decision 3: a fax value that is not a full number, even after the typo fixes, is emptied. In the BC directory the fixes turn the two fax values that looked like real numbers (`604=875-8223`, `250-782_6360`) into numbers; fix K turns four more into numbers (two in South Africa, one in Hong Kong, one in the United Kingdom); 9 fax values are still emptied, and none of them is a number that sends today: too short, too long, seven digits, or an email address. Each is on the review page marked "emptied", with its text, and in the archive. Every value that is a full number sends with the same digits as today, tested over the directory and the preset fax numbers. |
 | A number someone needs is no longer in the field | A seven-digit number with no area code, a second number, or a number typed with a stray character moves to the notes field (or the archive) and is listed. It is not dialled or faxed from there. |
 | A clinic's own report or eForm SQL silently returns nothing | Found by the conversion and listed on the review page. |
