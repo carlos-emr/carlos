@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { fetchBlocks, fetchBlock, BATCH_TIMEOUT_MS } = require('../src/main/webapp/js/chartspace/chartspace-block-fetch.js');
+const { fetchBlocks, fetchBlock, setChartContext, BATCH_TIMEOUT_MS } = require('../src/main/webapp/js/chartspace/chartspace-block-fetch.js');
 
 const answer = (json) => Promise.resolve({ ok: true, headers: { get: () => 'application/json;charset=UTF-8' }, json: () => Promise.resolve(json) });
 
@@ -32,4 +32,26 @@ test('fetchBlocks gives a batch longer than a single request before it times out
   assert.equal(waited, BATCH_TIMEOUT_MS);
   const single = await fetchBlock('/carlos', 'allergies', '2', (url) => answer({ status: 'OK', url }));
   assert.equal(single.url, '/carlos/encounter/chartspace/block?id=allergies&demographicNo=2', 'a single block as before');
+});
+
+test('every block request carries the window\'s chart context once the page has set one', async () => {
+  const urls = [];
+  const record = (url) => {
+    urls.push(url);
+    return answer({ status: 'OK', blocks: {} });
+  };
+  const context = 'FAKE_ctx-1.' + 'c'.repeat(43);
+  try {
+    setChartContext(context);
+    await fetchBlock('/carlos', 'allergies', '2', record);
+    await fetchBlocks('/carlos', ['allergies', 'w1'], '2', record);
+  } finally {
+    setChartContext(null);
+  }
+  await fetchBlock('/carlos', 'allergies', '2', record);
+  assert.deepEqual(urls, [
+    '/carlos/encounter/chartspace/block?id=allergies&demographicNo=2&chartContext=' + context,
+    '/carlos/encounter/chartspace/block?ids=allergies,w1&demographicNo=2&chartContext=' + context,
+    '/carlos/encounter/chartspace/block?id=allergies&demographicNo=2'
+  ], 'and none once it is cleared (the template editor\'s sample page)');
 });

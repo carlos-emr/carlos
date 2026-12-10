@@ -121,6 +121,21 @@ class NoteMarkdownUnitTest {
     }
 
     @Test
+    @DisplayName("should show a reference definition as typed in a nested item, with escapes or over two lines")
+    void shouldShowLine_whenReferenceDefinitionIsNestedEscapedOrWrapped() {
+        assertThat(NoteMarkdown.toHtml("- - [dose]: 5mg")).as("nested bullet").contains("[dose]: 5mg");
+        assertThat(NoteMarkdown.toPlainText("- - [dose]: 5mg")).contains("[dose]: 5mg");
+        assertThat(NoteMarkdown.toHtml("1. - [INR]: 2.4")).as("bullet in a numbered item").contains("[INR]: 2.4");
+        assertThat(NoteMarkdown.toHtml("[dose \\] today]: 5mg")).as("escaped bracket in the label")
+                .contains("[dose ] today]: 5mg");
+        assertThat(NoteMarkdown.toPlainText("[dose \\] today]: 5mg")).isEqualTo("[dose ] today]: 5mg");
+        assertThat(NoteMarkdown.toPlainText("[dose\nam]: 5mg")).as("label over two lines")
+                .isEqualTo("[dose\nam]: 5mg");
+        assertThat(NoteMarkdown.toHtml("[a[b]: c")).as("a bare bracket is no label, and is left alone")
+                .contains("[a[b]: c");
+    }
+
+    @Test
     @DisplayName("should keep inline code in a link's words and an image's description")
     void shouldKeepInlineCode_inLinkAndImageText() {
         assertThat(NoteMarkdown.toPlainText("[take `5 mg`](https://example.org)")).isEqualTo("take 5 mg (https://example.org)");

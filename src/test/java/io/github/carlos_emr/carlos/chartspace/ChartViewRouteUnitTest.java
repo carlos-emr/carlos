@@ -61,10 +61,25 @@ class ChartViewRouteUnitTest {
         String carried = "&programId=10016&case_program_id=10016&chartContext=AbC_1-2." + "x".repeat(43);
         assertThat(ChartViewRoute.chartSpaceUrl("/carlos", 7, request))
                 .isEqualTo("/carlos/encounter/chartspace?demographicNo=7" + carried);
-        assertThat(ChartViewRoute.legacyUrl("", 7, request))
+        assertThat(ChartViewRoute.legacyUrl("", 7, request, null))
                 .isEqualTo("/encounter/IncomingEncounter?demographicNo=7&chartView=legacy" + carried);
-        assertThat(ChartViewRoute.notesUrl("", 7, request))
+        assertThat(ChartViewRoute.notesUrl("", 7, request, null))
                 .isEqualTo("/encounter/IncomingEncounter?demographicNo=7&chartView=legacy" + carried + "&chartspaceNotes=true");
+    }
+
+    @Test
+    @DisplayName("should carry the ChartSpace window's own chart context in place of the request's")
+    void shouldCarryIssuedChartContext_inPlaceOfTheRequests() {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/encounter/chartspace");
+        request.setParameter("appointmentNo", "9001");
+        String issued = "Issued_1." + "y".repeat(43);
+
+        assertThat(ChartViewRoute.notesUrl("", 7, request, issued)).isEqualTo(
+                "/encounter/IncomingEncounter?demographicNo=7&chartView=legacy&appointmentNo=9001&chartContext=" + issued
+                        + "&chartspaceNotes=true");
+        request.setParameter("chartContext", "Older_1." + "x".repeat(43));
+        assertThat(ChartViewRoute.legacyUrl("", 7, request, issued))
+                .endsWith("&chartContext=" + issued).doesNotContain("Older_1.");
     }
 
     @Test
@@ -72,7 +87,7 @@ class ChartViewRouteUnitTest {
     void shouldMarkLegacyLink_withChartViewLegacy() {
         MockHttpServletRequest request = new MockHttpServletRequest();
 
-        assertThat(ChartViewRoute.legacyUrl("", 7, request))
+        assertThat(ChartViewRoute.legacyUrl("", 7, request, null))
                 .isEqualTo("/encounter/IncomingEncounter?demographicNo=7&chartView=legacy");
     }
 
@@ -82,7 +97,7 @@ class ChartViewRouteUnitTest {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setParameter("appointmentNo", "12");
 
-        assertThat(ChartViewRoute.notesUrl("/carlos", 7, request)).isEqualTo(
+        assertThat(ChartViewRoute.notesUrl("/carlos", 7, request, null)).isEqualTo(
                 "/carlos/encounter/IncomingEncounter?demographicNo=7&chartView=legacy&appointmentNo=12&chartspaceNotes=true");
     }
 

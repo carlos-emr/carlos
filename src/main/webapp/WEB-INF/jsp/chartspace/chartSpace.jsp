@@ -28,9 +28,16 @@
            client-side by js/chartspace/*; box sizes are the --cs-* variables in chartspace.css.
   Request attribute: demographicNo (Integer), set by the gate action after its
            security check.
+  Request attribute: csChartContext, this window's signed chart program context
+           (ChartProgramContext, issued by the gate action as the legacy chart's Index2.jsp issues
+           its own). Every box request and the note search send it, and csNotesUrl and
+           csLegacyChartUrl carry it, so all of them read under this window's program.
   Request attributes: csPatientName (full name, "Last, First") and csPatientAge (localized,
-           optional), both set by the gate action: the page title and heading always show these
-           two and nothing else. The rest of the patient bar is the layout's to choose:
+           optional), both set by the gate action. The browser tab's title is the name, the age
+           when there is one, and the ChartSpace label (the template editor has its own title).
+           The page's one h1 is the name alone, kept visually hidden when the layout leaves the
+           name out of the header; the age is a separate header item, shown only when it is known
+           and the layout places it. The rest of the patient bar is the layout's to choose:
            csHeaderValuesJson carries the details its header places and only those (for example
            date of birth, sex, HIN, phones, e-mail, address, MRP; ChartSpaceHeaderViewModelAssembler),
            written into the page as JSON and shown as text by chartspace-header.js. csLegacyChartUrl is the
@@ -66,6 +73,7 @@
 <fmt:message key="chartspace.template.title" var="csTemplateTitle"/>
 <fmt:message key="chartspace.layout.temporary" var="csLayoutTemporary"/>
 <fmt:message key="chartspace.layout.reloadNotice" var="csLayoutReloadNotice"/>
+<fmt:message key="chartspace.layout.editorFailed" var="csLayoutEditorFailed"/>
 <fmt:message key="chartspace.layout.reload" var="csLayoutReload"/>
 <fmt:message key="chartspace.template.banner" var="csTemplateBanner"/>
 <fmt:message key="chartspace.template.sample" var="csTemplateSampleLabel"/>
@@ -324,6 +332,7 @@
 <fmt:message key="encounter.header.clickToCopy" var="csHeader_clickToCopy"/>
 <fmt:message key="global.copiedToClipboard" var="csHeader_copied"/>
 <fmt:message key="chartspace.photo.cameraStarting" var="csPhoto_cameraStarting"/>
+<fmt:message key="chartspace.photo.savingContinues" var="csPhoto_savingContinues"/>
 <fmt:message key="chartspace.photo.noCamera" var="csPhoto_noCamera"/>
 <fmt:message key="chartspace.photo.sample" var="csPhoto_sample"/>
 <fmt:message key="chartspace.chartSpace.oceanOff" var="csOceanOff"/>
@@ -468,6 +477,11 @@
              being written in the notes frame is never lost. --%>
         <p id="cs-layout-reload" class="cs-layout-reload" role="status" hidden><carlos:encode value="${csLayoutReloadNotice}"/>
             <button type="button" id="cs-layout-reload-button" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csLayoutReload}"/></button></p>
+        <c:if test="${csCanEditLayout}">
+            <%-- The layout editor's script could not be loaded (chartspace.js startEditor); "Edit
+                 layout" tries again and hides this. --%>
+            <p id="cs-layout-edit-failed" class="cs-layout-reload" role="alert" hidden><carlos:encode value="${csLayoutEditorFailed}"/></p>
+        </c:if>
         <section id="cs-top" class="cs-top" aria-labelledby="cs-top-title">
             <h2 id="cs-top-title" class="visually-hidden"><carlos:encode value="${csSectionTop}"/></h2>
         </section>
@@ -565,6 +579,8 @@
         window.ChartSpace.init({
             contextPath: '${carlos:forJavaScript(pageContext.request.contextPath)}',
             demographicNo: '${carlos:forJavaScript(demographicNo)}',
+            // This window's signed chart program context (ViewChartSpace2Action); none on the template page.
+            chartContext: '${carlos:forJavaScript(csChartContext)}',
             // The template editor (ViewChartSpaceTemplate2Action): a made-up patient, editing from the start.
             // A chart has no sample patient, so its template is null. Plain script, no JSP tags: the
             // block must parse as it is (scripts/jsp-inline-scripts.test.js).
@@ -654,6 +670,8 @@
                     retake: '${carlos:forJavaScript(csPhoto_retake)}',
                     cancel: '${carlos:forJavaScript(csPhoto_cancel)}',
                     saving: '${carlos:forJavaScript(csPhoto_saving)}',
+                    savingContinues: '${carlos:forJavaScript(csPhoto_savingContinues)}',
+                    close: '${carlos:forJavaScript(csBtnClose)}',
                     saved: '${carlos:forJavaScript(csPhoto_saved)}',
                     failed: '${carlos:forJavaScript(csPhoto_failed)}',
                     wrongType: '${carlos:forJavaScript(csPhoto_wrongType)}',

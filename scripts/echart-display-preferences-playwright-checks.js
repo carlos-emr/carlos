@@ -267,6 +267,13 @@ async function workflow(s) {
     h.assert(await consult.getAttribute('aria-expanded') === 'true' && await page.locator(`[id="${listId}"]`).isVisible(),
       'Clicking a folder does not open it');
     h.assert((await text(page, `[id="${listId}"]`)).includes(`${s.marker} consult`), 'The consult folder does not hold the consult document');
+    const lab = page.locator('#docs button.nav-folder-toggle').nth(1);
+    const labListId = await lab.getAttribute('aria-controls');
+    h.assert(!await page.locator(`[id="${labListId}"]`).isVisible(), 'Opening one folder opened the other too');
+    await lab.click();
+    h.assert(await lab.getAttribute('aria-expanded') === 'true' && await page.locator(`[id="${labListId}"]`).isVisible(),
+      'Clicking the lab folder does not open it');
+    h.assert((await text(page, `[id="${labListId}"]`)).includes(`${s.marker} lab`), 'The lab folder does not hold the lab document');
     h.assert(await page.locator('#ocean_placeholder').count() === 0, 'The Ocean placeholder renders although this provider turned it off');
   });
 

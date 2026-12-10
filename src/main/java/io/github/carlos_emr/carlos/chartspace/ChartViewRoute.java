@@ -73,6 +73,7 @@ public final class ChartViewRoute {
             "programId", "case_program_id", "chartContext");
 
     private static final int MAX_CONTEXT_VALUE_LENGTH = 255;
+    private static final String CHART_CONTEXT = "chartContext";
 
     private ChartViewRoute() {
     }
@@ -99,11 +100,14 @@ public final class ChartViewRoute {
      * @param contextPath   the web application context path
      * @param demographicNo the validated patient number
      * @param request       the request whose encounter context travels along
+     * @param chartContext  the ChartSpace window's signed chart context, carried in place of the
+     *                      request's own; {@code null} carries the request's
      * @return the legacy eChart URL for the patient, marked so it is not redirected to ChartSpace
      */
-    public static String legacyUrl(String contextPath, int demographicNo, HttpServletRequest request) {
+    public static String legacyUrl(String contextPath, int demographicNo, HttpServletRequest request,
+                                   String chartContext) {
         return contextPath + "/encounter/IncomingEncounter?demographicNo=" + demographicNo
-                + "&" + VIEW_PARAMETER + "=" + LEGACY + context(request);
+                + "&" + VIEW_PARAMETER + "=" + LEGACY + context(request, chartContext);
     }
 
     /**
@@ -118,16 +122,22 @@ public final class ChartViewRoute {
      * @param contextPath   the web application context path
      * @param demographicNo the validated patient number
      * @param request       the request whose encounter context travels along
+     * @param chartContext  the ChartSpace window's signed chart context, as for {@link #legacyUrl}
      * @return the legacy eChart URL for ChartSpace's notes frame: the legacy notes and note editor only
      */
-    public static String notesUrl(String contextPath, int demographicNo, HttpServletRequest request) {
-        return legacyUrl(contextPath, demographicNo, request) + "&" + NOTES_ONLY_PARAMETER + "=true";
+    public static String notesUrl(String contextPath, int demographicNo, HttpServletRequest request,
+                                  String chartContext) {
+        return legacyUrl(contextPath, demographicNo, request, chartContext) + "&" + NOTES_ONLY_PARAMETER + "=true";
     }
 
     private static String context(HttpServletRequest request) {
+        return context(request, null);
+    }
+
+    private static String context(HttpServletRequest request, String chartContext) {
         StringBuilder query = new StringBuilder();
         for (String name : CONTEXT_PARAMETERS) {
-            String value = request.getParameter(name);
+            String value = CHART_CONTEXT.equals(name) && chartContext != null ? chartContext : request.getParameter(name);
             if (value == null || value.isEmpty() || value.length() > MAX_CONTEXT_VALUE_LENGTH) {
                 continue;
             }

@@ -73,7 +73,15 @@ one place per box:
   types once, not once per prevention type; an HL7 lab's service date is parsed from its message once
   and kept for an hour (a stored version never changes).
 - The layout editor (`chartspace-editor.js`) is loaded only when "Edit layout" is clicked, or when
-  the page reopens in editing.
+  the page reopens in editing. If its script cannot be loaded, the page says so and "Edit layout"
+  tries again.
+- Each ChartSpace window has its own chart program, chosen and checked as the legacy chart chooses
+  its own (`ViewChartSpace2Action` issues a signed `chartContext`, as `Index2.jsp` does). Every box
+  request and the note search send it, and the notes frame and the "Open legacy eChart" link carry
+  it, so two windows open on the same patient under different programs each read under their own.
+- The layout editor sends its writes one after another (each save, Save, Reset, a preset, the layout
+  text, an added widget): the server applies them in the order they were made, and an answer that
+  arrives after a newer change or action is not shown.
 
 ## Test patients
 

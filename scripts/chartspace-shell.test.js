@@ -831,13 +831,16 @@ test('the template editor\'s script is tried again from "Edit layout" when it fa
       head = make(doc, doc.body, 'div', {});
       doc.head = head;
       make(doc, doc.body, 'button', { id: 'cs-layout-edit' });
+      make(doc, doc.body, 'p', { id: 'cs-layout-edit-failed', hidden: true });
     });
   assert.equal(head.children.length, 1, 'the template editor loads its script at once');
   head.children[0].onerror(new Error('offline'));
   await settleAll();
+  assert.equal(shell.$('cs-layout-edit-failed').hidden, false, 'the failure is shown, not silent');
   shell.$('cs-layout-edit').dispatch('click');
   assert.equal(head.children.length, 2, 'the button tries again');
   assert.equal(head.children[1].src, '/editor.js');
+  assert.equal(shell.$('cs-layout-edit-failed').hidden, true, 'trying again hides the message');
 });
 
 test('"Edit layout" on a chart opens the template editor in its window, and loads no editor here', async () => {

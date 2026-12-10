@@ -50,7 +50,21 @@
    */
   function fetchBlock(contextPath, blockId, demographicNo, fetchImpl, options) {
     return getJson(contextPath + '/encounter/chartspace/block?id=' + encodeURIComponent(blockId) +
-      '&demographicNo=' + encodeURIComponent(demographicNo), fetchImpl, options);
+      '&demographicNo=' + encodeURIComponent(demographicNo) + contextQuery(), fetchImpl, options);
+  }
+
+  // The chart window's signed program context (ChartProgramContext), sent with every block request
+  // so the server reads under this window's program, not whichever chart window chose one last.
+  // chartspace.js sets it once from the page; empty (the template editor's sample page) sends none.
+  var chartContext = '';
+
+  /** @param {string} token the page's chart context, or anything else for none */
+  function setChartContext(token) {
+    chartContext = typeof token === 'string' ? token : '';
+  }
+
+  function contextQuery() {
+    return chartContext ? '&chartContext=' + encodeURIComponent(chartContext) : '';
   }
 
   /** GET url as fetchBlock describes: always resolves, to the JSON or {status: 'ERROR'}. */
@@ -121,7 +135,7 @@
     var ids = Array.isArray(blockIds) ? blockIds : [];
     var opts = Object.assign({ timeoutMs: BATCH_TIMEOUT_MS }, options || {});
     var url = contextPath + '/encounter/chartspace/block?ids=' + ids.map(encodeURIComponent).join(',')
-      + '&demographicNo=' + encodeURIComponent(demographicNo);
+      + '&demographicNo=' + encodeURIComponent(demographicNo) + contextQuery();
     return getJson(url, fetchImpl, opts).then(function (result) {
       var blocks = result && result.blocks && typeof result.blocks === 'object' ? result.blocks : {};
       var out = {};
@@ -133,8 +147,8 @@
     });
   }
 
-  var api = { fetchBlock: fetchBlock, fetchBlocks: fetchBlocks, LOAD_TIMEOUT_MS: LOAD_TIMEOUT_MS,
-    BATCH_TIMEOUT_MS: BATCH_TIMEOUT_MS };
+  var api = { fetchBlock: fetchBlock, fetchBlocks: fetchBlocks, setChartContext: setChartContext,
+    LOAD_TIMEOUT_MS: LOAD_TIMEOUT_MS, BATCH_TIMEOUT_MS: BATCH_TIMEOUT_MS };
 
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
@@ -142,5 +156,6 @@
     root.ChartSpace = root.ChartSpace || {};
     root.ChartSpace.fetchBlock = fetchBlock;
     root.ChartSpace.fetchBlocks = fetchBlocks;
+    root.ChartSpace.setChartContext = setChartContext;
   }
 })(typeof window !== 'undefined' ? window : this);

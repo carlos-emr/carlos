@@ -106,9 +106,28 @@
     // the layout text). A save's answer is shown, and passed to the chart, only while its revision
     // is still the latest: an older answer would bring back a layout the provider has moved past.
     var revision = 0;
-    // The save in flight. Reset and the layout text wait for it, so the server applies the writes
-    // in the order they were made.
+    // The layout's writes, one after another. Every write of the provider's layout (each save, Save
+    // from a chart, Reset, a preset, the layout text, an added widget or header detail) is sent only
+    // once the one before it has been answered, whichever started first, so the server applies them
+    // in the order they were made and an older one never lands on top of a newer one.
     var inflight = Promise.resolve();
+    var queued = 0;
+
+    /**
+     * Sends a write after every write queued before it.
+     *
+     * @param {function(): Promise} send starts the request
+     * @return {Promise} the request's own outcome
+     */
+    function queue(send) {
+      queued++;
+      var result = inflight.then(send);
+      var done = function () {
+        queued--;
+      };
+      inflight = result.then(done, done);
+      return result;
+    }
 
     function say(text) {
       if (status) {
@@ -216,9 +235,9 @@
       revision++;
     }
 
-    /** Resolves once no save is in flight (a queued one included). */
+    /** Resolves once no write is queued or in flight (a save that sends itself again included). */
     function idle() {
-      return saving ? inflight.then(idle) : Promise.resolve();
+      return queued === 0 && !saving ? Promise.resolve() : inflight.then(idle);
     }
 
     function save() {
@@ -231,7 +250,10 @@
       dirty = false;
       var sent = revision;
       say(t.saving);
-      inflight = store(page.layout(), sent).then(function (answer) {
+      queue(function () {
+        // The layout as it is when the save is sent: a change made while waiting goes with it.
+        return store(page.layout(), sent);
+      }).then(function (answer) {
         saving = false;
         saveFailed = false;
         if (pending) {
@@ -332,7 +354,10 @@
         supersede();
         var mine = revision;
         say(t.saving);
-        post({ method: 'save', scope: 'provider', layout: JSON.stringify(page.layout()) }).then(function (answer) {
+        var kept = page.layout();
+        queue(function () {
+          return post({ method: 'save', scope: 'provider', layout: JSON.stringify(kept) });
+        }).then(function (answer) {
           savedLayout = answer.layout;
           showSource(answer.source, answer.customised);
           if (mine !== revision) {
@@ -362,7 +387,7 @@
         supersede();
         var mine = revision;
         say(t.saving);
-        idle().then(function () {
+        queue(function () {
           return post({ method: 'reset', scope: 'provider' });
         }).then(function (answer) {
           if (mine !== revision) {
@@ -373,7 +398,9 @@
           // The layout reset to may bring widgets this page has no box for: showHere reloads then.
           showHere(answer.layout);
         }).catch(function () {
-          say(t.saveFailed);
+          if (mine === revision) {
+            say(t.saveFailed);
+          }
         });
       });
     }
@@ -389,7 +416,7 @@
         supersede();
         var mine = revision;
         say(t.saving);
-        idle().then(function () {
+        queue(function () {
           return post({ method: 'reset', scope: 'clinic' });
         }).then(function (answer) {
           if (mine !== revision) {
@@ -400,7 +427,9 @@
           say(t.clinicResetDone);
           showHere(answer.layout);
         }).catch(function () {
-          say(t.saveFailed);
+          if (mine === revision) {
+            say(t.saveFailed);
+          }
         });
       });
     }
@@ -419,18 +448,32 @@
           return;
         }
         supersede();
+        var mine = revision;
         presetSelect.disabled = true;
         say(t.saving);
         // From a chart, the preset is for that chart only until saved: checked, not switched to.
         // Sent after a save in flight, which would otherwise land on top of the preset.
-        var asked = idle().then(function () {
+        var asked = queue(function () {
           return forChart
             ? post({ method: 'check', scope: 'provider', preset: next }).then(function (answer) {
-              tellChart(answer.layout, false);
+              if (mine === revision) {
+                tellChart(answer.layout, false);
+              }
             })
             : post({ method: 'preset', scope: 'provider', preset: next });
         });
         asked.then(function () {
+          if (mine !== revision) {
+            // Save, Discard or another change came first: it has the last word, and the page stays.
+            // Away from a chart the server did store the preset, so the list shows it.
+            if (forChart) {
+              presetSelect.value = chosenPreset;
+            } else {
+              chosenPreset = next;
+            }
+            presetSelect.disabled = false;
+            return;
+          }
           say(fmt(t.presetDone, [name]));
           try {
             root.sessionStorage.setItem(REOPEN_KEY, '1');
@@ -441,7 +484,9 @@
         }).catch(function () {
           presetSelect.value = chosenPreset;
           presetSelect.disabled = false;
-          say(t.saveFailed);
+          if (mine === revision) {
+            say(t.saveFailed);
+          }
         });
       });
     }
@@ -1125,7 +1170,7 @@
         message.textContent = t.saving || '';
         // A new widget needs its own card and data, so the page reloads once it is saved, after any
         // save in flight (the server would otherwise be left with that older layout).
-        idle().then(function () {
+        queue(function () {
           return store(added.layout, mine);
         }).then(function () {
           try {
@@ -1545,7 +1590,7 @@
         use.disabled = true;
         status.textContent = t.saving || '';
         var widgetsBefore = JSON.stringify(page.layout().widgets || {});
-        idle().then(function () {
+        queue(function () {
           return store(parsed, mine);
         }).then(function (answer) {
           if (mine !== revision) {
@@ -1845,7 +1890,7 @@
           supersede();
           var mine = revision;
           message.textContent = t.saving || '';
-          idle().then(function () {
+          queue(function () {
             return store(next, mine);
           }).then(function () {
             try {

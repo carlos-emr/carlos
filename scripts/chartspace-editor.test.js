@@ -31,7 +31,7 @@ const settle = async () => {
  * Attaches the editor to a minimal page on the fake DOM. Requests wait in a queue the test answers;
  * the save timer runs only when the test says so.
  */
-function attach({ template, buttons = [], opener } = {}) {
+function attach({ template, buttons = [], opener, extra } = {}) {
   const doc = new FakeDocument();
   doc.body.classList = { toggle() {}, contains: () => false, add() {}, remove() {} };
   const token = make(doc, doc.body, 'input', { name: 'CSRF-TOKEN' });
@@ -40,17 +40,21 @@ function attach({ template, buttons = [], opener } = {}) {
   doc.querySelectorAll = () => [];
   make(doc, doc.body, 'span', { id: 'cs-layout-status' });
   buttons.forEach((id) => make(doc, doc.body, 'button', { id }));
+  if (extra) {
+    extra(doc);
+  }
   const main = make(doc, doc.body, 'main', {});
   const top = make(doc, main, 'section', { id: 'cs-top' });
   const requests = [];
   const timers = [];
   const told = [];
   const closed = [];
+  const reloaded = [];
   const win = {
     document: doc,
     URLSearchParams,
     sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-    location: { reload() { throw new Error('the page was not to reload'); } },
+    location: { reload() { reloaded.push(true); } },
     confirm: () => true,
     close: () => closed.push(true),
     opener: opener === undefined ? null : opener,
@@ -91,6 +95,7 @@ function attach({ template, buttons = [], opener } = {}) {
     requests,
     told,
     closed,
+    reloaded,
     shown,
     layout: () => current,
     /** One more row above the notes, as the arrow key on its handle does. */
@@ -172,4 +177,83 @@ test('Done sends the change still waiting and leaves once it is saved; a failed 
   page.requests[1].resolve(OK(JSON.parse(page.sent(1).layout)));
   await settle();
   assert.deepEqual(page.closed, [true]);
+});
+
+test('a change made while Reset is on its way is sent only once Reset is answered', async () => {
+  const page = attach({ buttons: ['cs-layout-reset'] });
+  page.$('cs-layout-reset').dispatch('click');
+  await settle();
+  assert.equal(page.requests.length, 1);
+  assert.equal(page.sent(0).method, 'reset');
+  page.change();
+  await page.tick();
+  assert.equal(page.requests.length, 1, 'the save waits for Reset, so it cannot be overwritten by it');
+  page.requests[0].resolve(OK({ version: 2, left: ['allergies'] }));
+  await settle();
+  assert.equal(page.requests.length, 2);
+  assert.equal(page.sent(1).method, 'save');
+  assert.equal(JSON.parse(page.sent(1).layout).sizes.topRows, 11, 'the newer edit is what the server keeps');
+  assert.deepEqual(page.reloaded, [], 'Reset\'s late answer neither redraws nor reloads the page');
+  assert.equal(page.layout().sizes.topRows, 11);
+});
+
+test('from a chart, a preset checked after Discard neither reaches the chart nor reloads the page', async () => {
+  const opener = { closed: false, ChartSpace: {} };
+  let select = null;
+  const page = attach({
+    template: { sample: 'some', from: 'echart' },
+    buttons: ['cs-layout-discard'],
+    opener,
+    extra: (doc) => {
+      select = make(doc, doc.body, 'select', { id: 'cs-layout-preset' });
+      select.value = 'classic';
+      select.options = [{ textContent: 'FAKE wide' }];
+      select.selectedIndex = 0;
+    }
+  });
+  select.value = 'wide';
+  select.dispatch('change');
+  await settle();
+  assert.equal(page.sent(0).method, 'check');
+  assert.equal(page.sent(0).preset, 'wide');
+  page.$('cs-layout-discard').dispatch('click');
+  page.requests[0].resolve(OK({ version: 2, preset: 'wide', left: ['allergies'] }));
+  await settle();
+  assert.deepEqual(page.told, [{ layout: START, saved: true }], 'the chart keeps the saved layout');
+  assert.deepEqual(page.reloaded, [], 'the page stays on the discarded-to layout');
+  assert.equal(select.value, 'classic', 'the list shows the preset still in use');
+  assert.equal(select.disabled, false);
+});
+
+test('from a chart, Save pressed while a preset is being checked is sent after it, and the preset gives way', async () => {
+  const opener = { closed: false, ChartSpace: {} };
+  let select = null;
+  const page = attach({
+    template: { sample: 'some', from: 'echart' },
+    buttons: ['cs-layout-keep'],
+    opener,
+    extra: (doc) => {
+      select = make(doc, doc.body, 'select', { id: 'cs-layout-preset' });
+      select.value = 'classic';
+      select.options = [{ textContent: 'FAKE wide' }];
+      select.selectedIndex = 0;
+    }
+  });
+  select.value = 'wide';
+  select.dispatch('change');
+  await settle();
+  page.$('cs-layout-keep').dispatch('click');
+  await settle();
+  assert.equal(page.requests.length, 1, 'Save waits for the preset check, so the server applies them in order');
+  page.requests[0].resolve(OK({ version: 2, preset: 'wide', left: ['allergies'] }));
+  await settle();
+  assert.deepEqual(page.told, [], 'the checked preset is not passed to the chart');
+  assert.deepEqual(page.reloaded, []);
+  assert.equal(select.value, 'classic');
+  assert.equal(page.requests.length, 2);
+  assert.equal(page.sent(1).method, 'save');
+  assert.deepEqual(JSON.parse(page.sent(1).layout), START, 'what the page showed when Save was pressed');
+  page.requests[1].resolve(OK(START));
+  await settle();
+  assert.deepEqual(page.told, [{ layout: START, saved: true }]);
 });

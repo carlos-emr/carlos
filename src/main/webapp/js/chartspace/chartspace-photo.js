@@ -435,12 +435,15 @@
           message.textContent = t.failed || '';
           return;
         }
-        // From here the photo is sent: closing the dialog no longer takes it back.
-        message.textContent = t.saving || '';
+        // From here the photo is sent: closing the dialog no longer takes it back, so the dialog
+        // says so, and its Cancel becomes Close.
+        message.textContent = t.savingContinues || t.saving || '';
+        cancel.textContent = t.close || t.cancel || '';
         file(blob, 'photo.jpg').then(function () {
           dialog.close();
         }).catch(function () {
           keep.disabled = false;
+          cancel.textContent = t.cancel || '';
           message.textContent = t.failed || '';
         });
       }, 'image/jpeg', JPEG_QUALITY);

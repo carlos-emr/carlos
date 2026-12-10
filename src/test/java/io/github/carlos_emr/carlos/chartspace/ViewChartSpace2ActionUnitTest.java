@@ -58,6 +58,9 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 class ViewChartSpace2ActionUnitTest {
 
+    /** A well-formed chart context, as the gate's issuer returns one (the seam stands in for it). */
+    private static final String CHART_CONTEXT = "FAKE_ctx-1." + "c".repeat(43);
+
     private static final String SESSION_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
 
     private MockHttpServletRequest request;
@@ -100,7 +103,8 @@ class ViewChartSpace2ActionUnitTest {
         displayPreferences = mock(EchartDisplayPreferenceResolver.class);
         when(displayPreferences.resolve("999998")).thenReturn(EchartDisplayPreferences.fromStoredValues(java.util.Map.of()));
         action = new ViewChartSpace2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                demographicManager, layoutService, displayPreferences, securityInfoManager, headerValues);
+                demographicManager, layoutService, displayPreferences, securityInfoManager, headerValues,
+                (req, login) -> CHART_CONTEXT);
     }
 
     private static Demographic fakePatient() {
@@ -342,10 +346,39 @@ class ViewChartSpace2ActionUnitTest {
 
         assertThat(request.getAttribute("csLegacyChartUrl")).isEqualTo(
                 "/carlos/encounter/IncomingEncounter?demographicNo=2&chartView=legacy"
-                        + "&appointmentNo=9001&reason=FAKE+%3Cb%3Evisit%3C%2Fb%3E");
+                        + "&appointmentNo=9001&reason=FAKE+%3Cb%3Evisit%3C%2Fb%3E&chartContext=" + CHART_CONTEXT);
         assertThat(request.getAttribute("csNotesUrl")).isEqualTo(
                 "/carlos/encounter/IncomingEncounter?demographicNo=2&chartView=legacy"
-                        + "&appointmentNo=9001&reason=FAKE+%3Cb%3Evisit%3C%2Fb%3E&chartspaceNotes=true");
+                        + "&appointmentNo=9001&reason=FAKE+%3Cb%3Evisit%3C%2Fb%3E&chartContext=" + CHART_CONTEXT
+                        + "&chartspaceNotes=true");
+    }
+
+    @Test
+    void shouldGiveThePageItsWindowChartContext_forBoxesAndNoteSearch() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute("csChartContext")).isEqualTo(CHART_CONTEXT);
+    }
+
+    @Test
+    void shouldRefuseThePage_whenTheChartProgramIsNotTheProvidersOwn() throws Exception {
+        request.setParameter("demographicNo", "2");
+        request.setParameter("programId", "10016");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+        action = new ViewChartSpace2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
+                demographicManager, layoutService, displayPreferences, securityInfoManager, headerValues,
+                (req, login) -> {
+                    throw new SecurityException("Unavailable chart program selection");
+                });
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(request.getAttribute("csNotesUrl")).isNull();
+        org.mockito.Mockito.verifyNoInteractions(layoutService);
     }
 
     @Test

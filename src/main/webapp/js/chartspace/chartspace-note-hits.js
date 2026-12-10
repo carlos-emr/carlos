@@ -158,6 +158,18 @@
       host.hidden = nodes.length === 0;
     }
 
+    /** What a search sends: the window's chart context too, so the notes found are its program's. */
+    function searchFields(q, reload) {
+      var fields = { demographicNo: String(options.demographicNo), q: q };
+      if (typeof options.chartContext === 'string' && options.chartContext) {
+        fields.chartContext = options.chartContext;
+      }
+      if (reload) {
+        fields.fresh = '1';
+      }
+      return fields;
+    }
+
     function request(q, reload) {
       return csrfToken().then(function (token) {
         return root.fetch(options.contextPath + '/encounter/chartspace/noteSearch', {
@@ -165,8 +177,7 @@
           credentials: 'same-origin',
           // fetch() is not hijacked by CSRFGuard's script: the token goes in the header itself.
           headers: { 'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
-          body: new root.URLSearchParams(reload ? { demographicNo: String(options.demographicNo), q: q, fresh: '1' }
-            : { demographicNo: String(options.demographicNo), q: q })
+          body: new root.URLSearchParams(searchFields(q, reload))
         });
       }).then(function (response) {
         var type = response.headers.get('Content-Type') || '';

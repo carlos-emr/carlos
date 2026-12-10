@@ -21,7 +21,9 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -40,6 +42,7 @@ import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;
+import java.util.function.BiFunction;
 
 /**
  * Gate action for the read-only ChartSpace page ({@code encounter/chartspace}).
@@ -75,6 +78,7 @@ public class ViewChartSpace2Action extends ActionSupport {
     private final transient EchartDisplayPreferenceResolver displayPreferences;
     private final transient SecurityInfoManager securityInfoManager;
     private final transient ChartSpaceHeaderViewModelAssembler headerValues;
+    private final transient BiFunction<HttpServletRequest, LoggedInInfo, String> chartContexts;
 
     /**
      * Creates the action for Struts-managed instantiation paths, resolving
@@ -105,6 +109,16 @@ public class ViewChartSpace2Action extends ActionSupport {
                                  EchartDisplayPreferenceResolver displayPreferences,
                                  SecurityInfoManager securityInfoManager,
                                  ChartSpaceHeaderViewModelAssembler headerValues) {
+        this(validator, demographicManager, layoutService, displayPreferences, securityInfoManager, headerValues,
+                ViewChartSpace2Action::issueChartContext);
+    }
+
+    /** Test seam: {@code chartContexts} replaces issuing the window's chart context, which reads the database. */
+    ViewChartSpace2Action(ChartSpaceRequestValidator validator, DemographicManager demographicManager,
+                          ChartSpaceLayoutService layoutService, EchartDisplayPreferenceResolver displayPreferences,
+                          SecurityInfoManager securityInfoManager, ChartSpaceHeaderViewModelAssembler headerValues,
+                          BiFunction<HttpServletRequest, LoggedInInfo, String> chartContexts) {
+        this.chartContexts = chartContexts;
         this.validator = validator;
         this.demographicManager = demographicManager;
         this.layoutService = layoutService;
@@ -133,6 +147,19 @@ public class ViewChartSpace2Action extends ActionSupport {
             return NONE;
         }
 
+        // This window's chart program, chosen and checked as the legacy chart chooses its own
+        // (Index2.jsp): a program queue's programId, else the provider's default, which must be one of
+        // their programs; or the window's signed chartContext, carried back from the legacy chart.
+        // Every box and the note search send it, and the notes frame and the legacy link carry it, so
+        // they read under this window's program, not whichever chart window chose a program last.
+        String chartContext;
+        try {
+            chartContext = chartContexts.apply(request, validated.get().loggedInInfo());
+        } catch (SecurityException unavailableProgram) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Unavailable chart program selection");
+            return NONE;
+        }
+        request.setAttribute("csChartContext", chartContext);
         request.setAttribute("demographicNo", validated.get().demographicNo());
         // The layout this provider sees (#4349): their choice, else the clinic default, else the
         // built-in default. The page receives it as JSON and re-validates it.
@@ -168,10 +195,10 @@ public class ViewChartSpace2Action extends ActionSupport {
         request.setAttribute("csOceanHost", CarlosProperties.getInstance().getProperty("ocean_host", ""));
         // The way back to the legacy eChart for the same encounter (#4349); the JSP encodes it.
         request.setAttribute("csLegacyChartUrl", ChartViewRoute.legacyUrl(request.getContextPath(),
-                validated.get().demographicNo(), request));
+                validated.get().demographicNo(), request, chartContext));
         // The notes frame: the same legacy eChart, asked for its notes and note editor only.
         request.setAttribute("csNotesUrl", ChartViewRoute.notesUrl(request.getContextPath(),
-                validated.get().demographicNo(), request));
+                validated.get().demographicNo(), request, chartContext));
         // Appended to ChartSpace's own scripts and stylesheet so a deploy is never run with stale code.
         request.setAttribute("csAssetVersion", ChartSpaceAssetVersion.of(ServletActionContext.getServletContext(),
                 BuildInfo.getInstance()));
@@ -189,5 +216,27 @@ public class ViewChartSpace2Action extends ActionSupport {
                 headerValues.assemble(loggedIn.getLoggedInProviderNo(), patient, preferences, request.getLocale(),
                         layout.layout().header()))));
         return SUCCESS;
+    }
+
+    /**
+     * Issues (or, for a request that carries one, checks) this chart window's signed program context,
+     * as the legacy chart does before it opens (Index2.jsp).
+     *
+     * @param request  the ChartSpace page request, its patient already validated
+     * @param loggedIn the provider opening the chart
+     * @return the window's chart context token
+     * @throws SecurityException if the program asked for is not one of the provider's, or a carried
+     *         context is not this login's or this patient's
+     */
+    static String issueChartContext(HttpServletRequest request, LoggedInInfo loggedIn) {
+        String provider = loggedIn.getLoggedInProviderNo();
+        // A chart opened from another provider's schedule keeps that provider's default program, as
+        // the legacy chart's entry bean does; membership is still checked against the caller.
+        String entryProvider = request.getParameter("providerNo");
+        if (entryProvider == null || !entryProvider.matches("[a-zA-Z0-9]{1,6}")) {
+            entryProvider = provider;
+        }
+        ChartProgramContext.initialize(request, new EctProgram(request.getSession()), provider, entryProvider);
+        return ChartProgramContext.token(request);
     }
 }

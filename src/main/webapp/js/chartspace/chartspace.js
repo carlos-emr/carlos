@@ -301,6 +301,10 @@
     // window.ChartSpace.blocks. Only the blocks the layout places are built and
     // loaded, so a registered block the layout leaves out costs no request.
     var blocks = cs.blocks || {};
+    // Every box and the note search read under this window's chart program (ChartProgramContext).
+    if (typeof cs.setChartContext === 'function') {
+      cs.setChartContext(options.chartContext);
+    }
     // The provider's layout document as the server sent it (ChartSpaceLayout), kept so that edits
     // on the page (chartspace-editor.js) change it and save it; layout is it checked against the
     // blocks this page has and split by mode.
@@ -718,8 +722,17 @@
         return;
       }
       var loading = null;
+      // Shown when the script could not be loaded, so the click is not met with silence; it says
+      // that "Edit layout" tries again, and is hidden as soon as it does.
+      var failed = doc.getElementById('cs-layout-edit-failed');
+      function showFailed(shown) {
+        if (failed) {
+          failed.hidden = !shown;
+        }
+      }
       function load() {
         if (!loading) {
+          showFailed(false);
           loading = new Promise(function (resolve, reject) {
             var script = doc.createElement('script');
             script.src = options.editorScript;
@@ -732,6 +745,7 @@
           loading.catch(function () {
             // The editor could not be loaded: the next click tries again.
             loading = null;
+            showFailed(true);
           });
         }
         return loading;
@@ -1214,6 +1228,7 @@
         doc: doc,
         contextPath: options.contextPath,
         demographicNo: options.demographicNo,
+        chartContext: options.chartContext,
         i18n: i18n,
         onResult: function (total) {
           notesFound = total;

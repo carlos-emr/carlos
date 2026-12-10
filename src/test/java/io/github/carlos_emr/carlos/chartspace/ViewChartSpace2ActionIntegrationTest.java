@@ -25,8 +25,10 @@ import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceReso
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
+import io.github.carlos_emr.carlos.util.LabelValueBean;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
@@ -34,6 +36,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.context.support.StaticWebApplicationContext;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
@@ -44,6 +48,7 @@ import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.FileInputStream;
 import java.io.InputStream;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -106,6 +111,16 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
         ChartSpaceHeaderViewModelAssembler headerValues = mock(ChartSpaceHeaderViewModelAssembler.class);
         when(headerValues.assemble(any(), any(), any(), any(), any())).thenReturn(java.util.Map.of());
         replaceSpringUtilsBean(ChartSpaceHeaderViewModelAssembler.class, headerValues);
+        // The window's chart program is chosen as the legacy chart chooses it (EctProgram reads the
+        // program manager from the web application context): this provider has one program, 7.
+        EctProgramManager programs = mock(EctProgramManager.class);
+        when(programs.getProgramBeans(anyString(), any())).thenReturn(List.of(new LabelValueBean("FAKE program", "7")));
+        when(programs.getDefaultProgramId(anyString())).thenReturn(7);
+        StaticWebApplicationContext web = new StaticWebApplicationContext();
+        web.getBeanFactory().registerSingleton("ectProgramManager", programs);
+        web.refresh();
+        mockRequest.getSession().getServletContext()
+                .setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, web);
     }
 
     @Test
@@ -117,6 +132,33 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
         assertThat(executeAction(new ViewChartSpace2Action())).isEqualTo(ActionSupport.SUCCESS);
         verifySecurityCheck("_eChart", "r");
         assertThat(mockRequest.getAttribute("csPatientName")).isEqualTo("FAKE-Family, FAKE-Given");
+    }
+
+    @Test
+    @DisplayName("should issue the window's chart context, which the notes frame and the legacy link carry")
+    void shouldIssueChartContext_forThisWindow() throws Exception {
+        addRequestParameter("demographicNo", "2");
+        allowPrivilege("_eChart", "r");
+
+        assertThat(executeAction(new ViewChartSpace2Action())).isEqualTo(ActionSupport.SUCCESS);
+
+        Object context = mockRequest.getAttribute("csChartContext");
+        assertThat(context).isInstanceOf(String.class);
+        assertThat((String) context).matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{43}");
+        assertThat((String) mockRequest.getAttribute("csNotesUrl")).contains("&chartContext=" + context);
+        assertThat((String) mockRequest.getAttribute("csLegacyChartUrl")).contains("&chartContext=" + context);
+    }
+
+    @Test
+    @DisplayName("should refuse the page when the program asked for is not one of the provider's")
+    void shouldRefuse_whenProgramIsNotTheProviders() throws Exception {
+        addRequestParameter("demographicNo", "2");
+        addRequestParameter("programId", "99");
+        allowPrivilege("_eChart", "r");
+
+        assertThat(executeAction(new ViewChartSpace2Action())).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        assertThat(mockRequest.getAttribute("csNotesUrl")).isNull();
     }
 
     @Test

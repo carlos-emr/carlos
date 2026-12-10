@@ -9,7 +9,7 @@ const MODULE = path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'charts
 const I18N = {
   msgNoAccess: 'You do not have access to this section',
   msgError: 'This section could not be loaded',
-  photo: { take: 'Take a photo', upload: 'Upload a photo', saving: 'Saving', saved: 'Saved', failed: 'Failed', wrongType: 'Wrong type', open: 'Open the photo' }
+  photo: { take: 'Take a photo', upload: 'Upload a photo', saving: 'Saving', savingContinues: 'Saving; closing keeps saving', cancel: 'Cancel', close: 'Close', saved: 'Saved', failed: 'Failed', wrongType: 'Wrong type', open: 'Open the photo' }
 };
 const NONE = { status: 'EMPTY', items: [] };
 const photo = (n) => ({ title: 'FAKE photo ' + n, date: '2026-12-0' + n, path: '/documentManager/ManageDocument?method=display&doc_no=' + n + '&providerNo=999998' });
@@ -198,7 +198,9 @@ test('a camera still is not filed when Cancel came before it was ready', async (
     stills[1]({ size: 1 });
     await settle();
     assert.equal(page.requests.length, 1);
-    assert.equal(byClass(second.dialog, 'cs-camera-msg')[0].textContent, 'Saving');
+    assert.equal(byClass(second.dialog, 'cs-camera-msg')[0].textContent, 'Saving; closing keeps saving',
+      'once sent, the dialog says closing it does not stop the save');
+    assert.equal(second.cancel.textContent, 'Close', 'and its Cancel becomes Close');
   } finally {
     page.done();
   }

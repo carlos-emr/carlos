@@ -40,6 +40,7 @@ import org.commonmark.renderer.text.TextContentRenderer;
 import org.commonmark.renderer.text.TextContentWriter;
 
 import io.github.carlos_emr.CarlosProperties;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import java.util.Locale;
 import java.util.Set;
@@ -107,11 +108,13 @@ public final class NoteMarkdown {
     private static final Pattern LIST_ITEM = Pattern.compile("\\s{0,3}(?:[-*+]|\\d{1,9}[.)])(?:\\s|$)");
     // A line indented under an item, which Markdown keeps in that item on purpose.
     private static final Pattern CONTINUATION = Pattern.compile("\\s{2,}\\S");
-    // A line (or list item) starting "[label]:", which Markdown reads as a link reference
-    // definition and then shows nothing of: "[dose]: 5mg" would vanish from the note. Its bracket
-    // is escaped for parsing, so the line shows as typed. Notes have no use for reference links.
-    private static final Pattern REFERENCE_DEFINITION =
-            Pattern.compile("(?m)^([ \\t]*(?:(?:[-*+]|\\d{1,9}[.)])[ \\t]+)?)\\[(?=[^\\]\n]+\\]:)");
+    // A line (or list item, nested ones included: "- - [dose]: 5mg") starting "[label]:", which
+    // Markdown reads as a link reference definition and then shows nothing of: "[dose]: 5mg" would
+    // vanish from the note. The label is matched as CommonMark reads one: escaped characters
+    // ("\\]") allowed, no bare bracket, at most 999 characters, and it may run onto the next line.
+    // Its bracket is escaped for parsing, so the line shows as typed. Notes have no use for
+    // reference links.
+    private static final Pattern REFERENCE_DEFINITION = referenceDefinitionPattern();
 
     /**
      * The clinic property that turns note formatting on, under OSCAR 19's name: {@code true},
@@ -121,6 +124,19 @@ public final class NoteMarkdown {
     public static final String CLINIC_PROPERTY = "encounter.render_markdown";
 
     private NoteMarkdown() {
+    }
+
+    // Compiled in its own method so the REDOS suppression covers only this pattern (SpotBugs
+    // reports it at the compile call, which would otherwise be the class initializer).
+    // FindSecBugs REDOS: false positive -- every quantifier is possessive, so nothing is ever given
+    // back: blanks are followed by a marker or "[", digits by "." or ")", and each repeated list
+    // marker consumes at least one character. The label's two alternatives start differently (a
+    // backslash or not) and the label is capped at CommonMark's 999 characters, so each line start
+    // costs at most about a thousand steps and matching is linear in the note.
+    @SuppressFBWarnings(value = "REDOS", justification = "false positive: possessive quantifiers over disjoint classes, every repetition consumes input, label bounded to 999 characters; matching is linear")
+    private static Pattern referenceDefinitionPattern() {
+        return Pattern.compile("(?m)^((?:[ \\t]*+(?:[-*+]|\\d{1,9}+[.)])(?=[ \\t]))*+[ \\t]*+)"
+                + "\\[(?=(?:[^\\[\\]\\\\]|\\\\[\\s\\S]){1,999}+\\]:)");
     }
 
     /**

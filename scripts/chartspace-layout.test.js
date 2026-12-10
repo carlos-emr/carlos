@@ -232,12 +232,12 @@ test('JSP declares the core taglib only for the layout controls, and no redundan
   const jsp = readJsp();
   assert.equal(jsp.split('prefix="c"').length - 1, 1, 'core taglib declared once');
   // Every core tag guards the layout editor's bar (csCanEditLayout, with the clinic buttons behind
-  // csCanSaveClinicLayout), the age item (drawn only with an age), the Edit layout item, or the
-  // Ocean toolbar's loader behind csOceanScript.
+  // csCanSaveClinicLayout), the age item (drawn only with an age), the Edit layout item and its
+  // could-not-load message, or the Ocean toolbar's loader behind csOceanScript.
   // The template editor (csTemplate) adds its sample chooser, its banner and its samples script.
   const tests = Array.from(jsp.matchAll(/<c:if test="\$\{([^}]*)\}">/g), (m) => m[1]);
   assert.deepEqual(tests, ['csTemplate', 'csTemplate', 'csCanSaveClinicLayout', 'csTemplate', 'not empty csPatientAge',
-    'csCanEditLayout', 'csTemplate', 'csOceanScript']);
+    'csCanEditLayout', 'csCanEditLayout', 'csTemplate', 'csOceanScript']);
   // The c:forEach lists the presets, and the template editor's sample patients, in the layout editor.
   assert.equal(jsp.split('<c:forEach').length - 1, 2, 'two c:forEach');
   assert.ok(jsp.includes('<c:forEach var="csPreset" items="${csLayoutPresets}">'), 'the preset choices');

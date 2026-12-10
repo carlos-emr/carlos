@@ -16,7 +16,7 @@ const I18N = {
 };
 
 /** Loads the module on a fake window whose fetch answers from a queue the test controls. */
-function setUp() {
+function setUp(extra = {}) {
   const doc = new FakeDocument();
   const host = make(doc, doc.body, 'div', { id: 'cs-note-hits', hidden: true });
   const token = make(doc, doc.body, 'input', { name: 'CSRF-TOKEN' });
@@ -35,7 +35,7 @@ function setUp() {
   // Under node the module exports its API; its window (fetch, timers) is the fake one above.
   const api = require(MODULE);
   const results = [];
-  const search = api.attach({ doc, contextPath: '/carlos', demographicNo: '2', i18n: I18N, onResult: (t) => results.push(t) });
+  const search = api.attach(Object.assign({ doc, contextPath: '/carlos', demographicNo: '2', i18n: I18N, onResult: (t) => results.push(t) }, extra));
   delete global.window;
   return {
     doc, host, requests, results, search,
@@ -72,6 +72,17 @@ test('the words go in the POST body with the CSRF token, never in the URL', asyn
   assert.equal(init.headers['CSRF-TOKEN'], 'FAKE-TOKEN');
   assert.equal(init.body.get('q'), 'chest pain');
   assert.equal(init.body.get('demographicNo'), '2');
+  assert.equal(init.body.get('chartContext'), null, 'no chart context on a page without one');
+});
+
+test('the search sends the window\'s chart context, so the notes found are its program\'s', async () => {
+  const context = 'FAKE_ctx-1.' + 'c'.repeat(43);
+  const page = setUp({ chartContext: context });
+  page.search.search('chest');
+  page.flush();
+  await settle();
+  assert.equal(page.requests[0].init.body.get('chartContext'), context);
+  assert.equal(page.requests[0].init.body.get('fresh'), '1', 'a new search still asks for fresh notes');
 });
 
 test('matching notes are listed with date, author and marked text, and the total is reported', async () => {
