@@ -370,6 +370,9 @@
              mixed set fails at runtime. 2.x stopped loading external entities and external DTDs in
              its XML parser (1.0.1 did; see docs/hapi-hl7v2-xml-hardening.md). -->
         <hapi-hl7.version>2.6.0</hapi-hl7.version>
+        <!-- Phone number parsing and formatting; used only inside io.github.carlos_emr.carlos.phone
+             (PhoneLibraryBoundaryUnitTest enforces the boundary). -->
+        <libphonenumber.version>9.0.45</libphonenumber.version>
         <!-- Flyway schema migrations (Community edition covers MariaDB/MySQL) -->
         <flyway.version>13.12.0</flyway.version>
         <!-- Testing -->
@@ -896,6 +899,13 @@
             <artifactId>tomcat-coyote</artifactId>
             <version>${tomcat.version}</version>
             <scope>provided</scope>
+        </dependency>
+
+        <!-- ==================== Phone numbers ==================== -->
+        <dependency>
+            <groupId>com.googlecode.libphonenumber</groupId>
+            <artifactId>libphonenumber</artifactId>
+            <version>${libphonenumber.version}</version>
         </dependency>
 
         <!-- ==================== HL7 / HAPI ==================== -->
