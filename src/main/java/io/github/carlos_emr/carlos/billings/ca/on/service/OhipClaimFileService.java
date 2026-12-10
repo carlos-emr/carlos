@@ -719,9 +719,35 @@ public class OhipClaimFileService {
      * deleted.</p>
      */
     private void reportClaimLeftOutWithoutItems(Integer claimId) {
-        errorPartMsg = "The billing no:" + claimId
-                + " has no service item to send and was left out of this file. Correct it or mark it as 'Delete'.<br>";
+        reportClaimLeftOut(claimId, LEFT_OUT_NO_ITEMS);
+    }
+
+    private static final String LEFT_OUT_NO_ITEMS =
+            " has no service item to send and was left out of this file. Correct it or mark it as 'Delete'.";
+
+    private static final String LEFT_OUT_FILED_IN_LATER_BATCH =
+            " was sent again in a later claim file and was left out of this regenerated file.";
+
+    /** Names one claim left out of the file, with the reason, on the generation report. */
+    private void reportClaimLeftOut(Integer claimId, String reason) {
+        errorPartMsg = "The billing no:" + claimId + reason + "<br>";
         errorMsg += errorPartMsg;
+    }
+
+    /**
+     * True when regenerating an older file and the claim now belongs to a different batch: it was
+     * corrected and filed again in a later claim file. Claims with no batch link ({@code header_id}
+     * 0 or null) are legacy rows and are not treated as filed elsewhere. Only applies while
+     * regenerating, where the batch header carries the original batch id and the claim numbers
+     * were read from the old file.
+     */
+    private boolean filedInAnotherBatch(BillingONCHeader1 h) {
+        if (propBillingNo == null || currentBatchHeader == null) return false;
+        String batchId = currentBatchHeader.getId();
+        if (batchId == null || batchId.isBlank()) return false;
+        Integer claimBatch = h.getHeaderId();
+        if (claimBatch == null || claimBatch == 0) return false;
+        return !String.valueOf(claimBatch).equals(batchId);
     }
 
     private String printErrorPartMsg() {
@@ -806,6 +832,15 @@ public class OhipClaimFileService {
                 List<BillingONItem> claimItems = itemsByHeaderId.getOrDefault(h.getId(), List.of());
                 if (claimItems.isEmpty()) {
                     reportClaimLeftOutWithoutItems(h.getId());
+                    if (!simulation) {
+                        htmlContentBuilder.append(printErrorPartMsg());
+                    } else {
+                        errorPartMsg = "";
+                    }
+                    continue;
+                }
+                if (filedInAnotherBatch(h)) {
+                    reportClaimLeftOut(h.getId(), LEFT_OUT_FILED_IN_LATER_BATCH);
                     if (!simulation) {
                         htmlContentBuilder.append(printErrorPartMsg());
                     } else {
@@ -1153,6 +1188,11 @@ public class OhipClaimFileService {
     public void updateHeader1BilledBatchId(String newInvNo, String batchId) {
         BillingONCHeader1 header = cheaderDao.find(Integer.parseInt(newInvNo));
         if (header == null) throw new BillingFileWriteException("Cannot finalize OHIP output: claim header no longer exists");
+        Integer filedBatch = header.getHeaderId();
+        if (BillingONCHeader1.BILLED.equals(header.getStatus())
+                && filedBatch != null && filedBatch != 0 && filedBatch != Integer.parseInt(batchId)) {
+            throw new BillingFileWriteException("Cannot finalize OHIP output: claim was filed in another batch");
+        }
         header.setStatusStrict(BillingStatus.BILLED);
         header.setHeaderId(Integer.parseInt(batchId));
         cheaderDao.merge(header);

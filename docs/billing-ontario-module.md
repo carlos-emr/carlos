@@ -1145,14 +1145,14 @@ Things this module would benefit from but which are not yet done:
 - **JSP guardrail.** `scripts/lint/check-jsp-size.sh` fails CI on any JSP
   under `WEB-INF/jsp/billing/**` that exceeds the byte/scriptlet/getBean
   thresholds. Cheap insurance against the page-buffer workaround returning.
-- **Regeneration claim selection (issue #4475).** Regenerating a disk
+- **Regeneration claim selection (issue #4475, #7154 A20).** Regenerating a disk
   selects every `B` claim for the provider dated on or before the disk and
-  narrows it by the claim ids found in the existing `.txt` file, instead of
-  selecting the claims whose `billing_on_cheader1.headerId` belongs to that
-  disk. A claim that was un-billed and re-billed on a later disk is re-emitted
-  by the older disk's regeneration and its batch link rewritten. OSCAR 19
-  parity; the fix is to select by batch header and keep the file intersection
-  as a warning-only cross-check.
+  narrows it by the claim ids found in the existing `.txt` file. It writes
+  only claims still linked to this batch (`billing_on_cheader1.header_id`
+  equals the batch id) or never linked (`header_id` 0 or null). A claim that
+  was corrected and filed again in a later batch is named on the report and
+  left out, so the old file does not re-send it. Finalizing refuses to move a
+  billed claim from one batch to another.
 - **Privacy roles on generation (issue #4476).** The OHIP simulation page
   filters "all providers" by `_team_billing_only`, `_team_access_privacy` and
   `_site_access_privacy`; Generate OHIP File filters only its dropdown and

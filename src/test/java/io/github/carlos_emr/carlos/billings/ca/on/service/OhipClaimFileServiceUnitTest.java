@@ -471,6 +471,126 @@ class OhipClaimFileServiceUnitTest {
     }
 
     @Test
+    void shouldLeaveOutClaimFiledInLaterBatch_whenRegeneratingEarlierFile() throws Exception {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 a = billedClaim(12345678, 42);
+        BillingONCHeader1 b = billedClaim(12345679, 99);
+        BillingONItem itemB = hcpItem();
+        itemB.setCh1Id(12345679);
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        writeFiledRecords("HJ999998.003", "1234567890AB19800101", "12345678", "12345679");
+        stubRegeneratedClaims(List.of(a, b), List.of(hcpItem(), itemB));
+
+        regenerateBatch42(loggedInInfo);
+
+        assertThat(claimRecord(service.getValue(), "12345678")).isNotEmpty();
+        assertThat(service.getValue()).doesNotContain("12345679");
+        assertThat(service.getErrorMsg())
+                .contains("The billing no:12345679 was sent again in a later claim file");
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+        assertThat(service.getRecordCount()).isEqualTo(1);
+
+        when(cheaderDao.find(12345678)).thenReturn(a);
+        when(headerDao.find(42)).thenReturn(new io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONHeader());
+        service.finalizeGeneratedDisk();
+        verify(cheaderDao, never()).find(12345679);
+        assertThat(b.getHeaderId()).isEqualTo(99);
+    }
+
+    @Test
+    void shouldRegenerateLegacyClaim_whenHeaderIdIsZero() throws Exception {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 a = billedClaim(12345678, 42);
+        BillingONCHeader1 b = billedClaim(12345679, 0);
+        BillingONItem itemB = hcpItem();
+        itemB.setCh1Id(12345679);
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        writeFiledRecords("HJ999998.003", "1234567890AB19800101", "12345678", "12345679");
+        stubRegeneratedClaims(List.of(a, b), List.of(hcpItem(), itemB));
+
+        regenerateBatch42(loggedInInfo);
+
+        assertThat(claimRecord(service.getValue(), "12345678")).isNotEmpty();
+        assertThat(claimRecord(service.getValue(), "12345679")).isNotEmpty();
+        assertThat(service.getErrorMsg()).doesNotContain("sent again");
+    }
+
+    @Test
+    void shouldRegenerateClaim_whenHeaderIdIsNull() throws Exception {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 a = billedClaim(12345678, 42);
+        a.setHeaderId(null);
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        writeFiledRecords("HJ999998.003", "1234567890AB19800101", "12345678");
+        stubRegeneratedClaims(List.of(a), List.of(hcpItem()));
+
+        regenerateBatch42(loggedInInfo);
+
+        assertThat(claimRecord(service.getValue(), "12345678")).isNotEmpty();
+        assertThat(service.getErrorMsg()).doesNotContain("sent again");
+    }
+
+    @Test
+    void shouldRefuseFinalization_whenBilledClaimBelongsToAnotherBatch() throws Exception {
+        BillingONCHeader1 claim = billedClaim(42, 7);
+        when(cheaderDao.find(42)).thenReturn(claim);
+
+        assertThatThrownBy(() -> service.updateHeader1BilledBatchId("42", "12"))
+                .isInstanceOf(BillingFileWriteException.class).hasMessageContaining("filed in another batch");
+        verify(cheaderDao, never()).merge(any());
+        assertThat(claim.getHeaderId()).isEqualTo(7);
+    }
+
+    @Test
+    void shouldMoveCorrectedClaimToNewBatch_whenClaimIsNotBilled() throws Exception {
+        BillingONCHeader1 claim = billedClaim(42, 7);
+        claim.setStatus("O");
+        when(cheaderDao.find(42)).thenReturn(claim);
+
+        service.updateHeader1BilledBatchId("42", "12");
+
+        assertThat(claim.getHeaderId()).isEqualTo(12);
+        assertThat(claim.getStatus()).isEqualTo("B");
+        verify(cheaderDao).merge(claim);
+    }
+
+    @Test
+    void shouldFinalizeBilledClaim_whenItsHeaderIdIsZeroOrAlreadyThisBatch() throws Exception {
+        BillingONCHeader1 legacy = billedClaim(42, 0);
+        BillingONCHeader1 same = billedClaim(43, 12);
+        when(cheaderDao.find(42)).thenReturn(legacy);
+        when(cheaderDao.find(43)).thenReturn(same);
+
+        service.updateHeader1BilledBatchId("42", "12");
+        service.updateHeader1BilledBatchId("43", "12");
+
+        assertThat(legacy.getHeaderId()).isEqualTo(12);
+        assertThat(same.getHeaderId()).isEqualTo(12);
+        verify(cheaderDao).merge(legacy);
+        verify(cheaderDao).merge(same);
+    }
+
+    private BillingONCHeader1 billedClaim(int id, int headerId) throws Exception {
+        BillingONCHeader1 claim = hcpHeader();
+        setEntityId(claim, id);
+        claim.setStatus("B");
+        claim.setHeaderId(headerId);
+        return claim;
+    }
+
+    /** Regenerates the file of batch 42 the way the regeneration path stages it. */
+    private void regenerateBatch42(LoggedInInfo loggedInInfo) {
+        var header = new io.github.carlos_emr.carlos.billings.ca.on.dto.BillingBatchHeaderDto();
+        header.setId("42");
+        service.stageRegeneratedBatchHeader(header, () -> { });
+        prepare(service);
+        service.setOhipFilename("HJ999998.003");
+        service.readInBillingNo();
+        service.setEFlag("1");
+        service.createBillingFileStr(loggedInInfo, "42", new String[] {"B"}, true, "P", false);
+    }
+
+    @Test
     void shouldExportZeroValueClaim_whenOptionalLegacyFieldsAreNull() throws Exception {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         BillingONCHeader1 header = hcpHeader();
