@@ -13,25 +13,28 @@ import java.util.HexFormat;
 import io.github.carlos_emr.carlos.commn.model.Security;
 
 /**
- * The version of a login ({@code security} row) the Security Records edit form was rendered from.
+ * A version of a login ({@code security} row) that carries no credential.
  *
- * <p>The edit form ({@code securityupdatesecurity.jsp}) posts every control it shows, and the save
- * used to copy all of them onto the row. A form opened before another administrator's save
- * therefore put that administrator's change back without a warning: a Force password reset, an
- * expiry flag or date, a lock flag or the MFA switch was silently undone. The form now carries
- * this version as {@value #PARAMETER}; {@code SecurityRecordUpdateService} locks the row, computes
- * the version again and refuses a form that no longer matches.</p>
+ * <p>On this line its live use is {@link #forPasswordReset}: a forced password reset challenge is
+ * bound to the login as it was when the challenge was issued, and {@code Login2Action},
+ * {@code SecurityManager}, {@code SecurityDaoImpl} and {@code AccountAccessRevocationService}
+ * refuse to complete it once that binding has changed.</p>
  *
- * <p>The version is a SHA-256 over the values the form shows and the save writes (user name,
- * provider number, expiry flag and date, both lock flags, Force password reset, the MFA switch)
- * and the row's three change times ({@code lastUpdateDate}, {@code passwordUpdateDate},
- * {@code pinUpdateDate}). The times alone are not enough: they are stored to the second, so two
- * saves within one second would look the same. The password hash, the PIN, the MFA secret and the
- * ONE ID values never enter the version; only the time a credential last changed does, so a
- * password or PIN changed elsewhere after the form was opened also makes the form stale.</p>
+ * <p>This is not the version the Security Records edit form posts. That form
+ * ({@code securityupdatesecurity.jsp}) carries
+ * {@link io.github.carlos_emr.carlos.admin.web.SecurityEditVersion}, which
+ * {@code admin.web.SecurityUpdate2Action} compares with the row it has locked before it writes
+ * anything. {@value #PARAMETER}, {@link #isPresent} and {@link #matches} belong to the release
+ * line's edit flow and have no caller here; they are kept so forward merges from that line keep
+ * applying to this class.</p>
  *
- * <p>A post without the parameter (an older page, a hand-built request) is saved without the
- * check, as the other guarded edit forms do.</p>
+ * <p>{@link #of} is a SHA-256 over the login's user name, provider number, expiry flag and date,
+ * both lock flags, Force password reset, the MFA switch, and the row's three change times
+ * ({@code lastUpdateDate}, {@code passwordUpdateDate}, {@code pinUpdateDate}). The times alone are
+ * not enough: they are stored to the second, so two changes within one second would look the
+ * same. The password hash, the PIN, the MFA secret and the ONE ID values never enter it.
+ * {@link #forPasswordReset} adds the stored password hash, so a password changed by any other
+ * route also ends a pending reset challenge, even within the same second.</p>
  *
  * @since 2026-11-13
  */
