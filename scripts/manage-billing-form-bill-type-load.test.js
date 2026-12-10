@@ -1,0 +1,63 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+// Run the production manageType() from the Ontario Manage Billing Form page. Only the DOM and
+// transport are synthetic (#7154 D4).
+const jsp = fs.readFileSync(path.join(__dirname,
+  '../src/main/webapp/WEB-INF/jsp/billing/CA/ON/manageBillingform.jsp'), 'utf8');
+const start = jsp.indexOf('function manageType(');
+const end = jsp.indexOf('function postToPopup(');
+assert.ok(start > 0 && end > start, 'manageType must be present in the page');
+const source = jsp.slice(start, end).replace(/\$\{pageContext\.request\.contextPath\}/g, '/carlos');
+
+function load(response) {
+  const panel = { innerHTML: '', textContent: '' };
+  const requests = [];
+  const context = {
+    URLSearchParams,
+    String,
+    Error,
+    msgLoadBillTypeFailed: 'The bill type could not be loaded.',
+    document: { getElementById: id => (id === 'manage_type' ? panel : null) },
+    fetch: (url, options) => { requests.push({ url, options }); return Promise.resolve(response); },
+    showManageType: () => {},
+  };
+  vm.runInNewContext(source, context);
+  return { panel, requests, manageType: context.manageType };
+}
+
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+
+test('shouldEncodeTheWholeServiceTypeName_forAmpersandHashPlusAndPercent', async () => {
+  const name = 'A&B #1 +x 100%';
+  const page = load({ ok: true, status: 200, text: () => Promise.resolve('<b>ok</b>') });
+  page.manageType('Z01', name);
+  await settle();
+  assert.equal(page.requests.length, 1);
+  const [base, query] = page.requests[0].url.split('?');
+  assert.equal(base, '/carlos/billing/CA/ON/ManageBillingformBilltype');
+  assert.equal(query, 'type_id=Z01&type_name=A%26B+%231+%2Bx+100%25');
+  assert.deepEqual([...new URLSearchParams(query).entries()],
+    [['type_id', 'Z01'], ['type_name', name]]);
+});
+
+test('shouldShowTheFailureMessageAsText_whenTheResponseIsNotOk', async () => {
+  const page = load({ ok: false, status: 403, text: () => Promise.resolve('<html>error page</html>') });
+  page.manageType('Z01', 'Form');
+  await settle();
+  assert.equal(page.panel.textContent, 'The bill type could not be loaded.');
+  assert.equal(page.panel.innerHTML, '');
+});
+
+test('shouldPutTheReturnedHtmlInThePanel_whenTheResponseIsOk', async () => {
+  const page = load({ ok: true, status: 200, text: () => Promise.resolve('<select>x</select>') });
+  page.manageType('Z01', 'Form');
+  await settle();
+  assert.equal(page.panel.innerHTML, '<select>x</select>');
+  assert.equal(page.panel.textContent, '');
+});

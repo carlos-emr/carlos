@@ -43,7 +43,9 @@
         <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
         <!-- Bootstrap -->
 
+        <fmt:message var="msgLoadBillTypeFailed" key="billing.manageBillingform.msgLoadBillTypeFailed"/>
         <script>
+            var msgLoadBillTypeFailed = '${carlos:forJavaScript(msgLoadBillTypeFailed)}';
 
             function selectprovider(s) {
                 if (self.location.href.lastIndexOf("&providerview=") > 0) a = self.location.href.substring(0, self.location.href.lastIndexOf("&providerview="));
@@ -91,15 +93,21 @@
             }
 
             function manageType(stype, stype_name) {
-                url = "${pageContext.request.contextPath}/billing/CA/ON/ManageBillingformBilltype";
-                pars = "type_id=" + stype + "&type_name=" + stype_name;
-
-                fetch(url + "?" + pars, {method: "get"})
+                var url = "${pageContext.request.contextPath}/billing/CA/ON/ManageBillingformBilltype";
+                var params = new URLSearchParams({type_id: stype, type_name: stype_name});
+                fetch(url + "?" + params.toString(), {method: "get"})
                     .then(function (response) {
+                        if (!response.ok) {
+                            throw new Error(String(response.status));
+                        }
                         return response.text();
-                    }).then(function (data) {
-                    document.getElementById("manage_type").innerHTML = data;
-                });
+                    })
+                    .then(function (html) {
+                        document.getElementById("manage_type").innerHTML = html;
+                    })
+                    .catch(function () {
+                        document.getElementById("manage_type").textContent = msgLoadBillTypeFailed;
+                    });
                 showManageType(true);
             }
 
