@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-10
 **Status:** Draft for review. Nothing is built. Five decisions are open (next section).
+Revised the same day for an owner requirement: the original of every value the conversion
+changes is archived and kept (see "Originals").
 **Target:** `develop` proposed (decision 2). The inventory below was taken on `main`
 (`2026.08.0-beta11`); `develop` has more phone code (SMS, patient-portal contact review).
 
@@ -21,7 +23,8 @@ The proposal:
    `PhoneNumbers` class with strict rules on top (the library alone is unsafe on legacy data;
    see "What the library does to legacy values").
 3. **A one-time conversion** of existing data that rewrites what it can prove is the same number,
-   leaves everything else exactly as it is, and lists what it left.
+   archives the original of every value it changes, leaves everything else exactly as it is,
+   and lists what it left.
 4. **Nothing silent.** A value that is not in the stored form is always visible on a review page
    and counted at start-up, whichever route it arrived by.
 
@@ -55,7 +58,8 @@ Calls I made that you can overrule are listed under "Calls made in this design".
 Limits: the sweeps read `main`, not `develop`. The prototype rules are rough (they mishandle
 some extension spellings), so its "left for review" count is an upper bound. No clinic data was
 available; patient data will have more free text than reference directories. Two mechanisms
-are designed but not run: the background conversion at start, and the JPA callbacks.
+are designed but not run: the background conversion at start, and restoring from the archive
+of originals.
 
 ## What exists today
 
@@ -119,6 +123,8 @@ Measured, default region `CA`. This is why the library sits behind strict rules 
 - One class reads numbers for every purpose: saving, faxing, texting, HL7, CDS, billing, search.
 - Legacy data is converted once, by the same class, on every route data can arrive by.
 - A value that cannot be proven to be the same number is never changed.
+- The original of every value the conversion changes is kept, so any later validation can
+  compare against what the clinic's data actually said, and the conversion can be undone.
 - No number, extension, note or preference is lost.
 - What users and outside systems see for an ordinary number does not change.
 
@@ -137,6 +143,7 @@ Measured, default region `CA`. This is why the library sits behind strict rules 
 - Refusing a number only because the library's data does not know its area code yet.
 - Showing `+16045551234` on a printed form, label or eForm.
 - A conversion that passes while leaving values it could have converted.
+- Overwriting a stored value whose original has not been archived first.
 
 ## Scope: which fields
 
@@ -257,7 +264,7 @@ to legacy values" is in it.
 |---|---|
 | Interactive forms (patient, provider, preferences, clinic, site, pharmacy, specialist, contact, program, facility, institution, referral doctor, third-party address, fax and SMS settings) | A changed value must read as a number. If not, the form returns with the typed value kept and a message showing accepted examples. An unchanged value is never checked, so a legacy value cannot block an unrelated edit. Fixes #7148. |
 | Machine interfaces (REST, SOAP, CDS import, HL7 patient create and update, portal contact review) | Never refuse on a phone value. Store the stored form if it reads as a number; otherwise store it as sent, and it appears on the review page. |
-| Any entity save | The contact-field entities get a `@PrePersist`/`@PreUpdate` step that rewrites a value to stored form when it reads as a number and leaves it alone otherwise. This catches a write path that skipped the form check. |
+| A write path that skips these checks | It stores what it was given. Nothing rewrites it on the way in. The conversion's next run converts it and archives what was stored, like any legacy value. Only the conversion ever rewrites a value that is already stored, so there is exactly one place where originals have to be archived. |
 | Key/value stores and `provider.comments` | Handled at their writers, which are few and listed in the sweep (`DemographicAddRecord2Action`, `DemographicEditVersion`, `CdsDemographicPersister`, `ProviderPropertyAction`, `ProEditPhoneNum2Action`, `ProEditFaxNum2Action`, `ProviderManager2`, `ProviderProperty2Action`, `UserPreference2Action`, the two provider admin JSPs). |
 
 The server decides. The browser keeps one small shared script that tidies a ten- or
@@ -313,10 +320,7 @@ Properties:
 - **Proof before write.** A rewrite happens only when rule 5 holds. Nothing else is changed.
 - **Safe to repeat.** Each update applies only if the value is still what was read. A second
   run finds nothing to do. An interrupted run continues.
-- **Audit.** Every change other than a plain restyle (moved extension, moved text, moved
-  preference, cleared placeholder) writes the before and after values to a new table,
-  `phone_number_change`. A plain restyle is not logged row by row: it is the same digits by
-  proof.
+- **Originals archived.** See the next section.
 - **Report.** Counts per table, field and outcome. No numbers, no patient identifiers.
 - **Switch.** A property turns the conversion off if it has to be stopped in the field.
 
@@ -326,6 +330,36 @@ will lower that. A fresh BC install will therefore start with some reference-dir
 on the review page. They are real directory data with real defects (for example
 `604-875-4714,604-875-5848` in one specialist's phone), and this design does not hand-edit
 them.
+
+### Originals
+
+Every value the conversion changes has its original archived first, in a new table,
+`phone_number_original`: which table, which field or key, which row, the value before, the
+value after, what was done (restyled, extension moved, text moved, preference moved,
+placeholder cleared), which run, and when. This applies to a plain restyle as much as to
+anything else, and to every field the conversion writes, including the ones it moves things
+into (`hPhoneExt`, `wPhoneExt`, `phone_preference`, the phone comment).
+
+- **Same transaction.** The archive row and the change commit together. There is never a
+  changed value without its original.
+- **Kept.** The application never deletes or edits these rows. Removing them would take a
+  deliberate later migration. They are in the application's own database, so they are in every
+  backup and exist on every route, not only after an `import-o19`. (The import's staging copy
+  is dropped by `--cleanup`, and its `o19_archive` schema exists only for imports.)
+- **Restorable.** Writing the archived originals back reproduces the contact fields exactly as
+  they were. A test proves this on a database with every kind of legacy value.
+- **Usable for validation.** A validator gets the clinic's original value for any contact
+  field as "the archived original if there is one, otherwise the current value".
+  `docs/phone-numbers.md` gives the query. The conversion's own check is a query over this
+  table: every restyle row must satisfy the digits rule.
+- **Protected.** The table holds patient phone numbers. It is `restricted` in
+  `carlos_report_grants.sql`, so Query by Example and Report by Template cannot read it.
+
+Size: about a quarter of the BC reference values needed a change. A clinic with 100,000
+patients should expect on the order of 100,000 to 200,000 rows.
+
+Values the conversion leaves alone need no archive: they are still in place, unchanged.
+Records (completed forms, archive tables, logs, received labs) are never touched at all.
 
 ### When the conversion runs
 
@@ -342,8 +376,8 @@ Data reaches a CARLOS database by five routes, and no existing step is common to
 A Flyway migration or hook therefore cannot be the trigger: it misses imports, the
 devcontainer and Podman. The one thing every route ends with is the application starting.
 
-**Recommended (decision 3): the application converts.** Shortly after start, a background
-task checks the contact fields. If any value could be converted and has not been, it runs the
+**Recommended (decision 3): the application converts.** Shortly after start, and once a day
+after that, a background task checks the contact fields. If any value could be converted and has not been, it runs the
 conversion. It takes a database lock (`GET_LOCK`, as `CdsImportMaintenanceService` does) so
 only one server works at a time, does not delay start-up, and is safe while staff work because
 each update applies only if the value is unchanged. When nothing is left it does nothing. It
@@ -389,8 +423,8 @@ Forward Flyway migrations only:
 - Widen to `VARCHAR(32)` each contact column that carries an inline extension and is narrower
   than 28: `pharmacyInfo` (3), `clinic.clinic_fax`, `provider.phone`, `billingreferral` (2),
   `billing_on_3rdPartyAddress` (2), `Institution` (2). Widen only; never narrow.
-- New table `phone_number_change`, listed as `restricted` in `carlos_report_grants.sql` and in
-  `QueryByExampleSqlValidator.SECURITY_SENSITIVE_TABLES`.
+- New table `phone_number_original` (see "Originals"), listed as `restricted` in
+  `carlos_report_grants.sql` and in `QueryByExampleSqlValidator.SECURITY_SENSITIVE_TABLES`.
 - Regenerate the physical schema contract and the OSCAR 19 import manifests with their tools.
   The manifest format does not change.
 
@@ -412,7 +446,9 @@ Forward Flyway migrations only:
 - Archives are not rewritten. The Master Record's phone history compares values as numbers,
   so the first save after conversion does not show a change that did not happen.
 - No phone library in the browser; the server is the authority.
-- Placeholders are cleared, not listed. Each clear is in the audit table.
+- Placeholders are cleared, not listed. Each cleared value is archived like any other.
+- There is no rewrite-on-save safety net in the entities. It would change stored values
+  without archiving them. The daily conversion run does that job instead.
 - The preferred-number marker becomes a stored preference with a small Master Record control.
 - Reference-directory defects shipped in CARLOS's seed data are listed, not hand-corrected.
 - `fax_config.faxNumber` stays ten digits because SRFax and the inbound match require it.
@@ -475,7 +511,13 @@ other way, this PR becomes required and larger: see "When the conversion runs".
 - [ ] On fresh ON and BC MariaDB databases, after migrate: no contact value remains that the
       conversion could convert; a second run changes nothing; an interrupted run completes.
 - [ ] A value edited between read and write is not overwritten by the conversion.
-- [ ] Every change other than a plain restyle has a row in `phone_number_change`.
+- [ ] Every value the conversion changed has its original in `phone_number_original`, written
+      in the same transaction; the number of changed values equals the number of archive rows.
+- [ ] Writing the archived originals back over a converted database reproduces the contact
+      fields exactly as they were before the conversion.
+- [ ] No code other than the conversion updates a contact field that already holds a value
+      without that value being typed or sent in the same request.
+- [ ] `phone_number_original` cannot be read through Query by Example or Report by Template.
 - [ ] Each interactive form: accepted styles save as stored form; a bad changed value returns
       with the value kept and the message; an unchanged legacy value does not block the save.
 - [ ] REST, SOAP, CDS import and HL7 patient updates never fail on a phone value.
@@ -501,24 +543,26 @@ other way, this PR becomes required and larger: see "When the conversion runs".
 | Risk | Handling |
 |---|---|
 | The conversion changes a number | Rule 5: digits must match or nothing is written. Tested against the case file and by generated inputs. |
-| A write path is missed | Entity step rewrites what it can; the review page and start-up count show the rest. |
+| A write path is missed | The value is stored as given, shows on the review page, and is converted and archived by the next daily run. |
 | Library data goes stale | Range recognition never refuses. The stored form does not depend on the library's formatter. |
 | The PR is too large to review well | Ordered commits; the field-list and boundary tests fail the build on an omission. |
-| Something goes wrong in the field | Property switch; the import takes its own backup before any clinic data is loaded and `carlos-ctl db-migrate` tells the operator to back up before an upgrade; `phone_number_change` records every non-restyle change. |
+| Something goes wrong in the field | Property switch; every change can be undone from `phone_number_original`; the import also takes its own backup before any clinic data is loaded, and `carlos-ctl db-migrate` tells the operator to back up before an upgrade. |
+| A second copy of patient phone numbers exists | `phone_number_original` is restricted from the reporting account and holds nothing that the pre-conversion database did not. |
 | Conversion runs with no operator command | Decision 3. Background, locked to one server, repeatable, switchable off. |
 | `develop` differs from what was swept | Step 0 repeats the sweep there. |
 
 ## Left to the builder
 
 Package and class names beyond `PhoneNumbers`; the exact API shape; batch size; where the
-run status is kept; the banner's wording; privilege for the review page (`_admin` read is the
+run status is kept; the columns and keys of `phone_number_original`; the banner's wording; privilege for the review page (`_admin` read is the
 starting point); migration numbers for the target branch.
 
 To verify first, because the design rests on them: that no `import-o19` or `carlos-ctl check`
 flow compares copied data again after the application has started; that the import's
 "pristine database" check still passes on a host whose application has already started and
 converted the seed rows (it counts rows today, which conversion does not change); that the
-new table and the run status do not trip that check.
+new table and the run status do not trip that check, and that the import does not expect
+`phone_number_original` to be empty or try to copy over it.
 
 ## Defects found on the way
 
