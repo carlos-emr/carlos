@@ -29,7 +29,6 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.demographic.util.DemographicXml;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -85,7 +84,7 @@ class EchartPatientDoctorResolverUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should take the master record's Referral Doctor without reading contacts")
         void shouldTakeReferralDoctor_fromMasterRecord() {
-            Demographic demographic = patient(DemographicXml.familyDoctor("123456", "FAKE-Ref, FAKE-Rita", null));
+            Demographic demographic = patient("<rdohip>123456</rdohip><rd>FAKE-Ref, FAKE-Rita</rd>");
 
             assertThat(resolver.referringDoctorName(loggedInInfo, demographic)).isEqualTo("FAKE-Ref, FAKE-Rita");
             verify(demographicManager, never()).getDemographicContacts(any(), any());
@@ -178,7 +177,7 @@ class EchartPatientDoctorResolverUnitTest extends CarlosUnitTestBase {
         @DisplayName("should fall back to the legacy family_doc element of the master record")
         void shouldFallBackToFamilyDocElement_whenNoContact() {
             contacts();
-            Demographic demographic = patient(DemographicXml.familyDoctor("", "", "FAKE-Legacy, FAKE-Lee"));
+            Demographic demographic = patient("<rdohip></rdohip><rd></rd><family_doc>FAKE-Legacy, FAKE-Lee</family_doc>");
 
             assertThat(resolver.familyDoctorName(loggedInInfo, demographic)).isEqualTo("FAKE-Legacy, FAKE-Lee");
         }

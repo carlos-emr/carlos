@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.display;
 
+import io.github.carlos_emr.SxmlMisc;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ContactDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
@@ -29,7 +30,6 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.demographic.util.DemographicXml;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.commons.lang3.StringUtils;
@@ -55,6 +55,10 @@ import java.util.Set;
  * <p>Contacts are read through {@link DemographicManager} (active, non-deleted rows; the manager
  * checks {@code _demographic} read and writes the usual per-contact access log). Callers must
  * already be authorized to view the patient's chart.</p>
+ *
+ * <p>The {@code demographic.family_doctor} elements are read with {@link SxmlMisc}, as the
+ * demographic Edit page reads them: on this release line they hold the text as typed, not
+ * XML-escaped.</p>
  *
  * @since 2026-10-16
  */
@@ -92,7 +96,7 @@ public class EchartPatientDoctorResolver {
         if (!fromContacts.isEmpty()) {
             return fromContacts;
         }
-        return StringUtils.trimToEmpty(DemographicXml.familyDoc(demographic.getFamilyDoctor()));
+        return StringUtils.trimToEmpty(SxmlMisc.getXmlContent(demographic.getFamilyDoctor(), "family_doc"));
     }
 
     /**
@@ -104,7 +108,7 @@ public class EchartPatientDoctorResolver {
         if (demographic == null) {
             return "";
         }
-        String fromMasterRecord = StringUtils.trimToEmpty(DemographicXml.referralDoctor(demographic.getFamilyDoctor()));
+        String fromMasterRecord = StringUtils.trimToEmpty(SxmlMisc.getXmlContent(demographic.getFamilyDoctor(), "rd"));
         if (!fromMasterRecord.isEmpty()) {
             return fromMasterRecord;
         }
