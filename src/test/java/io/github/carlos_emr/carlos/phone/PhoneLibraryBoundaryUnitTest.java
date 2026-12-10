@@ -32,9 +32,8 @@ class PhoneLibraryBoundaryUnitTest {
         List<String> offenders = new ArrayList<>();
         for (String root : new String[] {"src/main/java", "src/test/java"}) {
             Path base = Paths.get(root);
-            if (!Files.isDirectory(base)) {
-                continue;
-            }
+            // A missing root would make the scan pass without reading anything.
+            assertThat(Files.isDirectory(base)).as("source root %s exists", base.toAbsolutePath()).isTrue();
             try (Stream<Path> walk = Files.walk(base)) {
                 for (Path file : (Iterable<Path>) walk.filter(Files::isRegularFile)
                         .filter(p -> p.toString().endsWith(".java"))::iterator) {

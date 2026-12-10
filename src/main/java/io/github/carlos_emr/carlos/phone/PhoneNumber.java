@@ -31,8 +31,6 @@ public final class PhoneNumber {
 
     private static final String EXT_MARK = ";ext=";
     private static final String EXT_SPELLING = " ext. ";
-    /** An extension this long looks like a telephone number and would be re-read as one. */
-    private static final int TELEPHONE_SHAPED_EXTENSION = 7;
 
     private static final PhoneNumber EMPTY = new PhoneNumber("");
 
@@ -41,6 +39,15 @@ public final class PhoneNumber {
     private final boolean number;
     private final String e164;
     private final String extension;
+    /**
+     * The shown form, worked out once. Racy but safe: {@link Shown} has only final fields, and a
+     * second computation gives an equal value.
+     */
+    private Shown shown;
+
+    /** What {@link #toString()} returns, and whether that is the stored text because the readable form did not read back. */
+    private record Shown(String text, boolean asStored) {
+    }
 
     private PhoneNumber(String text) {
         this.stored = text == null ? "" : text;
@@ -99,7 +106,7 @@ public final class PhoneNumber {
 
     /** @return true for a stored number whose readable form would not be read back as it is */
     public boolean isShownAsStored() {
-        return number && !readBack(this);
+        return number && shown().asStored();
     }
 
     /** @return the text given to {@link #fromStored(String)}, unchanged; empty for null */
@@ -119,7 +126,18 @@ public final class PhoneNumber {
         if (!number) {
             return stored;
         }
-        return readBack(this) ? readable() : stored;
+        return shown().text();
+    }
+
+    private Shown shown() {
+        Shown result = shown;
+        if (result == null) {
+            String readable = readable();
+            result = PhoneNumberParser.readsBackAs(readable, stored)
+                    ? new Shown(readable, false) : new Shown(stored, true);
+            shown = result;
+        }
+        return result;
     }
 
     /** @return {@code +16045551234}, or empty unless this is a number */
@@ -334,34 +352,5 @@ public final class PhoneNumber {
     /** The number part only: the library's extension spelling varies by country, so it is not used. */
     private Phonenumber.PhoneNumber parse() throws NumberParseException {
         return PhoneNumberUtil.getInstance().parse(e164, "ZZ");
-    }
-
-    /**
-     * Whether the readable form of a number would be read back as the same number.
-     *
-     * <p>Task B2 replaces this with the parser. Until then: a North American number reads back
-     * unless its extension is shaped like a telephone number; any other number reads back when
-     * the library finds it possible and parsing its readable form gives the same E.164.
-     */
-    static boolean readBack(PhoneNumber n) {
-        if (!n.number) {
-            return false;
-        }
-        if (n.isNorthAmerican()) {
-            return n.extension.length() < TELEPHONE_SHAPED_EXTENSION;
-        }
-        try {
-            PhoneNumberUtil util = PhoneNumberUtil.getInstance();
-            Phonenumber.PhoneNumber parsed = n.parse();
-            if (!util.isPossibleNumber(parsed)) {
-                return false;
-            }
-            String shown = n.libraryInternational();
-            Phonenumber.PhoneNumber again = util.parse(shown, "ZZ");
-            return util.format(again, PhoneNumberFormat.E164).equals(n.e164)
-                    && (n.extension.isEmpty() ? !again.hasExtension() : n.extension.equals(again.getExtension()));
-        } catch (RuntimeException | NumberParseException e) {
-            return false;
-        }
     }
 }
