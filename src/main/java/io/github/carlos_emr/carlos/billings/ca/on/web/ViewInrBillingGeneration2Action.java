@@ -210,7 +210,9 @@ public class ViewInrBillingGeneration2Action extends ActionSupport {
 
         billingDao.persist(billing);
 
-        Integer billNo = billingDao.search_billing_no_by_appt(demographicNo, 0);
+        // The persisted bill's own identity key; a lookup by (demographic, appointment 0) can return
+        // another appointment-0 bill of the same patient (#7154 A19).
+        Integer billNo = billing.getId();
         if (billNo == null) {
             throw new BillingValidationException("Unable to resolve generated INR billing number");
         }

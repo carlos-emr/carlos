@@ -170,8 +170,11 @@ public class InrBillingRecordUpdate2Action extends ActionSupport {
 
         if (errorCode.isEmpty()) {
             if ("update".equals(inraction)) {
-                String demoHin = request.getParameter("demo_hin");
-                String demoDob = request.getParameter("demo_dob");
+                // Trim: forms rendered before the trailing-space fix still post "1234567890 " (#7154 A11).
+                String demoHinParam = request.getParameter("demo_hin");
+                String demoDobParam = request.getParameter("demo_dob");
+                String demoHin = demoHinParam == null ? null : demoHinParam.trim();
+                String demoDob = demoDobParam == null ? null : demoDobParam.trim();
 
                 BillingInr b = billingInrDao.find(Integer.parseInt(billinginrNo));
                 if (b == null) {

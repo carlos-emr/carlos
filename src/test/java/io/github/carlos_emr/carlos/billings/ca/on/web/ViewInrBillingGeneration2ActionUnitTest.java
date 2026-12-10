@@ -58,6 +58,7 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -68,6 +69,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -189,7 +191,7 @@ class ViewInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
         when(mockBillingInrDao.search_inrbilling_dt_billno(7))
                 .thenReturn(Collections.<Object[]>singletonList(new Object[]{inr, demo}));
         when(mockBillingInrDao.find(7)).thenReturn(inr);
-        when(mockBillingDao.search_billing_no_by_appt(101, 0)).thenReturn(9999);
+        persistAssignsBillId(9999);
 
         mockRequest.setParameter("inrbilling7", "on");
         mockRequest.setParameter("clinic_no", "12");
@@ -224,6 +226,35 @@ class ViewInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
 
         verify(mockBillingInrDao).merge(any(BillingInr.class));
         assertThat(inr.getStatus()).isEqualTo("A");
+        verify(mockBillingDao, never()).search_billing_no_by_appt(anyInt(), anyInt());
+    }
+
+    @Test
+    void shouldAttachTheDetailToTheNewBill_whenThePatientHasAnotherAppointmentZeroBill() throws Exception {
+        stubBillableRow(lockedRow(7, "O", null));
+        persistAssignsBillId(501);
+        when(mockBillingDao.search_billing_no_by_appt(101, 0)).thenReturn(400);
+        postBatchFor(7);
+
+        newAction().execute();
+
+        ArgumentCaptor<BillingDetail> detailCap = ArgumentCaptor.forClass(BillingDetail.class);
+        verify(mockBillingDetailDao).persist(detailCap.capture());
+        assertThat(detailCap.getValue().getBillingNo()).isEqualTo(501);
+    }
+
+    @Test
+    void shouldThrowBillingValidationException_whenThePersistedBillHasNoId() throws Exception {
+        stubBillableRow(lockedRow(7, "O", null));
+        doNothing().when(mockBillingDao).persist(any(Billing.class));
+        postBatchFor(7);
+
+        assertThatThrownBy(() -> newAction().execute())
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("Unable to resolve generated INR billing number");
+
+        verify(mockBillingDetailDao, never()).persist(any(BillingDetail.class));
+        assertThat(transactions.rollbacks).isEqualTo(1);
     }
 
     @Test
@@ -234,7 +265,7 @@ class ViewInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
         when(mockBillingInrDao.search_inrbilling_dt_billno(7))
                 .thenReturn(Collections.<Object[]>singletonList(new Object[]{inr, demo}));
         when(mockBillingInrDao.find(7)).thenReturn(inr);
-        when(mockBillingDao.search_billing_no_by_appt(anyInt(), anyInt())).thenReturn(9999);
+        persistAssignsBillId(9999);
 
         mockRequest.setParameter("inrbilling7", "on");
         mockRequest.setParameter("clinic_no", "12");
@@ -350,7 +381,16 @@ class ViewInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
         when(mockBillingInrDao.search_inrbilling_dt_billno(inr.getId()))
                 .thenReturn(Collections.<Object[]>singletonList(new Object[]{inr, makeDemo()}));
         when(mockBillingInrDao.find(inr.getId().intValue())).thenReturn(inr);
-        when(mockBillingDao.search_billing_no_by_appt(101, 0)).thenReturn(9999);
+        persistAssignsBillId(9999);
+    }
+
+    /** Like the IDENTITY column: persist gives the bill its generated id. */
+    private void persistAssignsBillId(Integer id) {
+        doAnswer(i -> {
+            Object bill = i.getArgument(0);
+            ReflectionTestUtils.setField(bill, "id", id);
+            return null;
+        }).when(mockBillingDao).persist(any(Billing.class));
     }
 
     private BillingInrReportViewModel stubRefusalPage() {

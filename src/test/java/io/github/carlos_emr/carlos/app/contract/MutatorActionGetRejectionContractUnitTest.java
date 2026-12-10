@@ -337,6 +337,12 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGeneration2Action",
                         "_billing",
                         "w"),
+                // Ontario INR record update/delete (#7154 A11): refuses anything but POST after its
+                // privilege check.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.InrBillingRecordUpdate2Action",
+                        "_admin.billing",
+                        "w"),
                 // eForm restore: marks a deleted eForm current again; both deleted-list pages post
                 // it.
                 Arguments.of(
@@ -1347,6 +1353,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.eform.actions.UnRemEForm2Action",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplan2Action",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ReceivePayment2Action",
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.InrBillingRecordUpdate2Action",
                     // BC billing (#4439 D3, D12): the Teleplan file generation and the POST-only
                     // saves registered above.
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action",

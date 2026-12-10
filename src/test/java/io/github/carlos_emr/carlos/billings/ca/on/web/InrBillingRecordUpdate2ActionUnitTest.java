@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingInrDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingInr;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
+import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -44,6 +45,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.util.Collections;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -206,5 +208,47 @@ class InrBillingRecordUpdate2ActionUnitTest extends CarlosUnitTestBase {
         verify(mockBillingInrDao, never()).merge(any(BillingInr.class));
         assertThat((String) mockRequest.getAttribute("errorCode"))
                 .contains("Service code not found");
+    }
+
+    private BillingInr stubUpdatePost() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
+                .thenReturn(true);
+        mockRequest.setParameter("billinginr_no", "1");
+        mockRequest.setParameter("service_code", "A007A");
+        mockRequest.setParameter("diag_code", "250");
+        mockRequest.setParameter("inraction", "update");
+        BillingService service = new BillingService();
+        service.setServiceCode("A007A");
+        service.setValue("33.70");
+        service.setDescription("Office visit");
+        when(mockBillingServiceDao.findGst(anyString(), any())).thenReturn(List.of(service));
+        BillingInr inr = new BillingInr();
+        inr.setStatus("O");
+        when(mockBillingInrDao.find(1)).thenReturn(inr);
+        return inr;
+    }
+
+    @Test
+    void shouldStoreHinAndDobWithoutTrailingSpace_whenThePostPadsThem() throws Exception {
+        BillingInr inr = stubUpdatePost();
+        mockRequest.setParameter("demo_hin", "1234567890 ");
+        mockRequest.setParameter("demo_dob", "19800102 ");
+
+        assertThat(new InrBillingRecordUpdate2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        verify(mockBillingInrDao).merge(inr);
+        assertThat(inr.getHin()).isEqualTo("1234567890");
+        assertThat(inr.getDob()).isEqualTo("19800102");
+    }
+
+    @Test
+    void shouldKeepHinAndDobNull_whenThePostOmitsThem() throws Exception {
+        BillingInr inr = stubUpdatePost();
+
+        assertThat(new InrBillingRecordUpdate2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        verify(mockBillingInrDao).merge(inr);
+        assertThat(inr.getHin()).isNull();
+        assertThat(inr.getDob()).isNull();
     }
 }
