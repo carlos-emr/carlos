@@ -735,38 +735,88 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldMarkEveryLineDeleted_whenTheBillIsDeleted() {
+    void shouldLeaveTheLinesActiveAndKeepTheTotal_whenTheBillIsDeletedAndSavedAgain() {
         persistedHeader.setTotal(new BigDecimal("30.00"));
-        persistItem("A007A", "1", "30.00");
+        BillingONItem line = persistItem("A007A", "1", "30.00", "O");
         prepareCorrection("HCP");
         request.setParameter("status", "D");
         request.setParameter("xml_diagnostic_detail", "250");
         postRow(0, "A007A", "1", "30.00");
 
         service.updateInvoice(loggedInInfo, request);
-        BillingONCHeader1 reloaded = reloadWithItems();
+        BillingONCHeader1 deleted = reloadWithItems();
 
-        assertThat(reloaded.getStatus()).isEqualTo("D");
-        assertThat(reloaded.getBillingItems()).isNotEmpty().allSatisfy(item -> assertThat(item.getStatus()).isEqualTo("D"));
-        assertThat(reloaded.getTotal()).isEqualByComparingTo("30.00");
+        // A6-2: the header total is kept, and the lines are left as they are, so the bill can be
+        // un-deleted with them.
+        assertThat(deleted.getStatus()).isEqualTo("D");
+        assertThat(deleted.getTotal()).isEqualByComparingTo("30.00");
+        assertThat(itemWithId(deleted, line.getId())).satisfies(item -> {
+            assertThat(item.isActive()).isTrue();
+            assertThat(item.getFee()).isEqualTo("30.00");
+        });
+
+        // A second save of the deleted bill (the page shows its active lines) keeps its total.
+        request.setParameter("comment", "second save");
+        service.updateInvoice(loggedInInfo, request);
+        BillingONCHeader1 savedAgain = reloadWithItems();
+
+        assertThat(savedAgain.getStatus()).isEqualTo("D");
+        assertThat(savedAgain.getComment()).isEqualTo("second save");
+        assertThat(savedAgain.getTotal()).isEqualByComparingTo("30.00");
+        assertThat(savedAgain.getBillingItems()).singleElement()
+                .satisfies(item -> assertThat(item.isActive()).isTrue());
     }
 
     @Test
-    void shouldKeepAnEarlierDeletedLine_whenTheBillIsDeleted() {
+    void shouldRestoreTheLinesAndTotal_whenADeletedBillIsUndeleted() {
         persistedHeader.setTotal(new BigDecimal("30.00"));
-        BillingONItem earlier = persistItem("K005A", "1", "50.00", "D");
-        persistItem("A007A", "1", "30.00");
+        BillingONItem line = persistItem("A007A", "1", "30.00", "O");
         prepareCorrection("HCP");
         request.setParameter("status", "D");
         request.setParameter("xml_diagnostic_detail", "250");
         postRow(0, "A007A", "1", "30.00");
+        service.updateInvoice(loggedInInfo, request);
+        reloadWithItems();
+
+        // Un-delete (D back to O), posting the rows the page shows.
+        request.setParameter("status", "O");
+        service.updateInvoice(loggedInInfo, request);
+        BillingONCHeader1 restored = reloadWithItems();
+
+        assertThat(restored.getStatus()).isEqualTo("O");
+        assertThat(restored.getTotal()).isEqualByComparingTo("30.00");
+        assertThat(restored.getBillingItems()).singleElement().satisfies(item -> {
+            assertThat(item.getId()).isEqualTo(line.getId());
+            assertThat(item.getStatus()).isEqualTo("O");
+            assertThat(item.getServiceCount()).isEqualTo("1");
+            assertThat(item.getFee()).isEqualTo("30.00");
+        });
+    }
+
+    @Test
+    void shouldSaveThePostedValues_whenTheStoredLineHasNullFields() {
+        // A line imported from OSCAR 19 with NULL units, fee, diagnostic and service date.
+        BillingONItem legacy = persistItem("A007A", null, null, "O");
+        entityManager.createQuery("UPDATE BillingONItem i SET i.dx = NULL, i.serviceDate = NULL WHERE i.id = :id")
+                .setParameter("id", legacy.getId()).executeUpdate();
+        entityManager.clear();
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        request.setParameter("xml_diagnostic_detail", "250");
+        postRow(0, "A007A", "2", "40.00");
 
         service.updateInvoice(loggedInInfo, request);
         BillingONCHeader1 reloaded = reloadWithItems();
 
-        assertThat(reloaded.getBillingItems()).hasSize(2).allSatisfy(item -> assertThat(item.getStatus()).isEqualTo("D"));
-        assertThat(itemWithId(reloaded, earlier.getId()).getFee()).isEqualTo("50.00");
-        assertThat(reloaded.getTotal()).isEqualByComparingTo("30.00");
+        assertThat(itemWithId(reloaded, legacy.getId())).satisfies(item -> {
+            assertThat(item.isActive()).isTrue();
+            assertThat(item.getServiceCount()).isEqualTo("2");
+            assertThat(item.getFee()).isEqualTo("40.00");
+            assertThat(item.getDx()).isEqualTo("250");
+            assertThat(item.getServiceDate()).isNotNull();
+        });
+        assertThat(reloaded.getTotal()).isEqualByComparingTo("40.00");
+        Mockito.verify(billRepoDao).createBillingONItemEntry(Mockito.any(BillingONItem.class), Mockito.any());
     }
 
     @Test

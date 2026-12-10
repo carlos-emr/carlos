@@ -298,16 +298,10 @@ public class BillingCorrectionService {
             }
         }
 
-        // A deleted bill keeps its header total (set above from its lines) and takes every line
-        // with it, so no live line is left on a deleted bill.
-        if (BillingONCHeader1.DELETED.equals(bCh1.getStatus())) {
-            bCh1.getBillingItems().forEach(item -> {
-                if (item.isActive()) {
-                    item.markDeleted();
-                }
-            });
-        }
-
+        // Deleting a bill (status D) leaves its lines as they are, on purpose: the page lists only
+        // active lines, so lines marked D with the bill would make a later save of the deleted bill
+        // total 0.00, and un-deleting it (D back to O) would bring it back with no lines. Nothing
+        // records which lines a bill deletion took, so they cannot be restored (#7154 A6, deferred).
         bCh1Dao.merge(bCh1);
 
         // A bill settled by this save is settled for its corrected total, so both settlements run
@@ -779,16 +773,17 @@ public class BillingCorrectionService {
                 String fee = bItemCurrent.getFee();
                 String unit = bItemCurrent.getServiceCount();
 
-                if (!bItemExisting.getServiceCount().equals(unit)
-                        || !bItemExisting.getFee().equals(fee)
-                        || !bItemExisting.getDx().equals(dx)
-                        || (bItemExisting.getServiceDate().compareTo(serviceDate) != 0)
+                // Null-safe: lines imported from OSCAR 19 can hold NULL units, fee, dx or date.
+                boolean unitsChanged = !Objects.equals(bItemExisting.getServiceCount(), unit);
+                if (unitsChanged
+                        || !Objects.equals(bItemExisting.getFee(), fee)
+                        || !Objects.equals(bItemExisting.getDx(), dx)
+                        || differentDay(bItemExisting.getServiceDate(), serviceDate)
                         || statusChanged) {
                     billRepoDao.createBillingONItemEntry(bItemExisting, request.getLocale());
                 }
 
-                if (!pricedFromSchedule.contains(bItemCurrent)
-                        && !bItemExisting.getServiceCount().equals(unit)) {
+                if (!pricedFromSchedule.contains(bItemCurrent) && unitsChanged) {
                     fee = lineTotalForChangedUnits(bItemExisting.getFee(), bItemExisting.getServiceCount(), fee, unit);
                 }
 
@@ -893,6 +888,14 @@ public class BillingCorrectionService {
                 || differs(bCh1.getLocation(), request.getParameter("xml_slicode"))
                 || differs(bCh1.getClinic(), request.getParameter("site"))
                 || differs(bCh1.getProvince(), request.getParameter("hc_type"));
+    }
+
+    /** Whether two service dates differ, either of which may be NULL (compared by instant). */
+    private static boolean differentDay(Date stored, Date posted) {
+        if (stored == null || posted == null) {
+            return stored != posted;
+        }
+        return stored.compareTo(posted) != 0;
     }
 
     private static boolean differs(String stored, String posted) {

@@ -255,6 +255,23 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldSaveTheLine_whenALegacyBillHasNoBillingDate() {
+        // An OSCAR 19 row with a NULL billing date: the page posts a blank date and the line
+        // unchanged, so the line's stored date is compared with no date.
+        ReflectionTestUtils.setField(bill, "billingDate", null);
+        request.setParameter("xml_appointment_date", "");
+
+        assertThat(service.updateInvoice(operator, request)).isEqualTo("submitClose");
+
+        assertThat(bill.getBillingItems()).singleElement().satisfies(item -> {
+            assertThat(item.getFee()).isEqualTo("50.00");
+            assertThat(item.getServiceDate()).isNull();
+        });
+        // The date changed (2026-03-04 to none), so the line's old values are kept for audit.
+        verify(audit).createBillingONItemEntry(any(BillingONItem.class), any());
+    }
+
+    @Test
     void shouldUpdateTheHeader_whenOnlyTheStatusChanges() {
         request.setParameter("status", "B");
 
