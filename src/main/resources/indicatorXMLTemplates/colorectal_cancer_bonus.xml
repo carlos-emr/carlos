@@ -48,14 +48,15 @@
 			<!-- Indicator SQL Query here -->
 			SELECT 
 
+				-- Counted once per patient: a screened patient who is not excluded is eligible;
+				-- every other patient (unscreened or excluded) is ineligible, so the two columns
+				-- always add up to the patient count.
 				IF ( COUNT(fin.patient) > 0,
-					 ( SUM( IF( fin.colo > 0 OR fin.fobt > 0 OR fin.fobtm > 0, 1, 0) ) - 
-						SUM( IF( fin.refused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode}, 1, 0) ) ) 
+					 SUM( IF( ( fin.colo > 0 OR fin.fobt > 0 OR fin.fobtm > 0 ) AND NOT ( fin.refused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 1, 0) )
 				,0 ) AS "% Eligible",
 			
 				IF ( COUNT(fin.patient) > 0,
-					 ( SUM( IF( fin.colo = 0 AND fin.fobt = 0 AND fin.fobtm = 0, 1, 0) ) + 
-						SUM( IF( fin.refused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode}, 1, 0) ) ) 
+					 SUM( IF( ( fin.colo > 0 OR fin.fobt > 0 OR fin.fobtm > 0 ) AND NOT ( fin.refused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 0, 1) )
 				,0 ) AS "% Ineligible"
 				
 			FROM (

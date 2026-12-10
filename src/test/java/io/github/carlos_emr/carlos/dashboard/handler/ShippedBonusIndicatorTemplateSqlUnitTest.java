@@ -95,7 +95,29 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
         assertThat(sql).doesNotContain("IFNULL(dxr.dxresearch_code,-1)>0");
         assertThat(sql).doesNotContain("IFNULL(dxr.dxresearch_code,-1)ASdxexclusion");
         assertThat(sql).contains("IF(dxr.dxresearch_codeISNULL,0,1)ASdxexclusion");
-        assertThat(sql).contains("ORdxr.dxresearch_codeISNOTNULL");
+        // One in the status display column and one in the drill-down select.
+        assertThat(count(sql, "ORdxr.dxresearch_codeISNOTNULL")).isEqualTo(2);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+            "breast_cancer_bonus.xml | fin.mam>0 | fin.dxexclusion>0ORfin.bexclusionLIKE${exclusionCode}",
+            "cervical_cancer_bonus.xml | fin.pap>0 | fin.refused=2ORfin.dxexclusion>0ORfin.bexclusionLIKE${exclusionCode}",
+            "colorectal_cancer_bonus.xml | fin.colo>0ORfin.fobt>0ORfin.fobtm>0"
+                    + " | fin.refused=2ORfin.dxexclusion>0ORfin.bexclusionLIKE${exclusionCode}"
+    })
+    @DisplayName("should count each patient once, so Eligible and Ineligible add up to the patient count")
+    void shouldCountEachPatientOnce_forScreeningBonusIndicators(String template, String screened, String excluded)
+            throws Exception {
+        String sql = WHITESPACE.matcher(load(template).getIndicatorQuery()).replaceAll("");
+        String eligible = "(" + screened + ")ANDNOT(" + excluded + ")";
+
+        // The old arithmetic subtracted every excluded patient from the screened count and added
+        // them to the unscreened count, so an excluded patient with no test was counted twice.
+        assertThat(sql).doesNotContain("))-SUM(IF(");
+        assertThat(sql).doesNotContain("))+SUM(IF(");
+        assertThat(sql).contains("IF(COUNT(fin.patient)>0,SUM(IF(" + eligible + ",1,0)),0)AS\"%Eligible\"");
+        assertThat(sql).contains("IF(COUNT(fin.patient)>0,SUM(IF(" + eligible + ",0,1)),0)AS\"%Ineligible\"");
     }
 
     @Test
