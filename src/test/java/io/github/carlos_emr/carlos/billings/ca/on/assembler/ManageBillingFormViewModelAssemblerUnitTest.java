@@ -101,6 +101,15 @@ class ManageBillingFormViewModelAssemblerUnitTest {
     }
 
     @Test
+    void shouldSkipPremiumWithNullServiceCode_whenListingActiveCodes() {
+        when(premiumDao.findByStatus("A")).thenReturn(List.of(premium(null), premium("A001A")));
+        when(premiumDao.search_ctlpremium("A")).thenReturn(List.of(new PremiumRow("A001A", "A desc")));
+
+        assertThat(assembler.buildPremiumDeleteRows()).containsExactly(
+                new PremiumDeleteRow("A001A", "A desc", "", "", "", ""));
+    }
+
+    @Test
     void shouldReturnNoRows_whenNoActivePremiumCodes() {
         when(premiumDao.findByStatus("A")).thenReturn(List.of());
         when(premiumDao.search_ctlpremium("A")).thenReturn(List.of());
