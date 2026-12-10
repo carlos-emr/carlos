@@ -1503,6 +1503,10 @@
               cards[id].removeAttribute('data-refresh');
             }
           }, REFRESHED_MS);
+        }).catch(function () {
+          // loadBlock draws its own failures; should drawing itself throw, the box stops saying
+          // that it is reloading rather than say so for good.
+          cards[id].removeAttribute('data-refresh');
         });
       }, REFRESH_DELAY_MS);
     }

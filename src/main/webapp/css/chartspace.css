@@ -302,7 +302,8 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
 .cs-block-body a:hover { text-decoration: underline; }
 
 .cs-more {
-  flex: none; padding: 0 .25rem; border: 0; border-radius: 3px; line-height: 1;
+  /* No line-height of its own: font: inherit sets it, as it always has. */
+  flex: none; padding: 0 .25rem; border: 0; border-radius: 3px;
   background: rgba(255, 255, 255, .22); color: inherit; font: inherit; font-size: .92em;
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }

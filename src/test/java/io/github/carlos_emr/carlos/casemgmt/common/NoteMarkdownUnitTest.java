@@ -121,6 +121,16 @@ class NoteMarkdownUnitTest {
     }
 
     @Test
+    @DisplayName("should keep only http, https and mailto addresses, trimmed, and nothing for none")
+    void shouldKeepOnlySafeAddresses_forLinks() {
+        assertThat(NoteMarkdown.safeUrl(null)).isEmpty();
+        assertThat(NoteMarkdown.safeUrl("  HTTPS://example.org/a  ")).isEqualTo("HTTPS://example.org/a");
+        assertThat(NoteMarkdown.safeUrl("mailto:FAKE@example.org")).isEqualTo("mailto:FAKE@example.org");
+        assertThat(NoteMarkdown.safeUrl(" javascript:alert(1)")).isEmpty();
+        assertThat(NoteMarkdown.safeUrl("")).isEmpty();
+    }
+
+    @Test
     @DisplayName("should show a reference definition as typed in a nested item, with escapes or over two lines")
     void shouldShowLine_whenReferenceDefinitionIsNestedEscapedOrWrapped() {
         assertThat(NoteMarkdown.toHtml("- - [dose]: 5mg")).as("nested bullet").contains("[dose]: 5mg");

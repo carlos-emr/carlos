@@ -200,9 +200,13 @@ public final class NoteMarkdown {
 
     /** Keeps an http, https or mailto address; any other becomes empty, so the link goes nowhere. */
     static String safeUrl(String url) {
-        String lower = url == null ? "" : url.strip().toLowerCase(Locale.ROOT);
+        if (url == null) {
+            return "";
+        }
+        String address = url.strip();
+        String lower = address.toLowerCase(Locale.ROOT);
         return lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("mailto:")
-                ? url.strip() : "";
+                ? address : "";
     }
 
     /** The text inside a node, without marks. */
