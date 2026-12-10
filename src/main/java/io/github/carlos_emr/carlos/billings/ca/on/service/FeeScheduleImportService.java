@@ -175,6 +175,10 @@ public class FeeScheduleImportService {
      * available; both columns equal the Schedule of Facility Costs technical fee and the Schedule
      * of Benefits professional fee for every exception code sampled (see
      * {@code docs/billing-ontario-module.md}).</p>
+     *
+     * <p>{@code parseLine} reads every file amount already rounded HALF_UP to the stored two
+     * decimals, so a sub-cent placeholder (X411C lists $0.0001) reads as 0.00 and gets no row,
+     * never a row stored at 0.00.</p>
      */
     private static BigDecimal suffixFee(String feeCode, char suffix, BigDecimal fileFee, BigDecimal flatFee) {
         return FeeCodeSuffixExceptions.hasOwnFee(feeCode, suffix) ? fileFee : flatFee;

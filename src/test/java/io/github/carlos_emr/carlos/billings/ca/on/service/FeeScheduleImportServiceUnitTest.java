@@ -782,6 +782,42 @@ class FeeScheduleImportServiceUnitTest {
         });
     }
 
+    @Test
+    void shouldProposeTheFilesProfessionalFee_whenAnExceptionCodeWasStoredAtTheFlatValue() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        when(billingServiceDao.findMostRecentByServiceCode("J102C"))
+                .thenReturn(List.of(row(8, "2026-04-01", "7.00", null)));
+        FeeScheduleImportService service = newService(billingServiceDao);
+
+        FeeScheduleImportResult result = service.preview(
+                stream(feeLine("J102", "00000000000", "00000260000", "00000000000", "00000285000", "00000285000")),
+                new FeeScheduleImportRequest(false, true, false, null, new BigDecimal("7.00")));
+
+        assertThat(result.changes()).singleElement().satisfies(change -> {
+            assertThat(change.feeCode()).isEqualTo("J102C");
+            assertThat(change.oldPrice()).isEqualByComparingTo("7.00");
+            assertThat(change.newPrice()).isEqualByComparingTo("28.50");
+            assertThat(change.diff()).isEqualByComparingTo("21.50");
+            assertThat(change.newCode()).isFalse();
+        });
+    }
+
+    @Test
+    void shouldProposeNoRow_whenAnExceptionCodesFileAmountIsASubCentPlaceholder() {
+        // X411 exactly as the 2026-11-09 Fee Schedule Master lists it: both C columns hold the
+        // $0.0001 placeholder, which would be stored as 0.00. The file amount is read at the stored
+        // money scale, so it counts as no amount and no X411C row at 0.00 is proposed.
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        FeeScheduleImportService service = newService(billingServiceDao);
+
+        FeeScheduleImportResult result = service.preview(
+                stream("X41120200401999999990000000000000000000000000000000000000000000100000000001\n"),
+                new FeeScheduleImportRequest(true, false, true, new BigDecimal("5.00"), new BigDecimal("7.00")));
+
+        assertThat(result.validationErrors()).isEmpty();
+        assertThat(result.changes()).isEmpty();
+    }
+
     /** E409A as CARLOS seeds it: no price, a 50% rate. */
     private static BillingService percentagePremium() {
         BillingService premium = new BillingService();
