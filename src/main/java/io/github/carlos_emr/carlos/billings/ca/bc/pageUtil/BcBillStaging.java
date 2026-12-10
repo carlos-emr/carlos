@@ -57,7 +57,9 @@ import org.springframework.web.util.WebUtils;
  * every change happens under the session mutex.</p>
  *
  * <p>Each open bill also has a revision, advanced every time the bill is stored, and the review
- * page posts the revision it shows ({@value #REVISION_PARAMETER}). A save starts only through
+ * page posts the revision it shows ({@value #REVISION_PARAMETER}): the revision of the very copy it
+ * was handed, read with that copy under the session mutex, never the bill's revision when the page
+ * renders, which another window's Continue may already have advanced. A save starts only through
  * {@link #beginSave}, which takes the bill for that one request (issue #7115): a second save of the
  * same bill is refused while the first runs, and a review rendered before the bill last changed
  * (another review of it, or one saved with "Another Bill") is refused rather than billing the
@@ -85,6 +87,9 @@ public final class BcBillStaging {
 
     /** Form parameter carrying the revision of the bill a review page shows. */
     public static final String REVISION_PARAMETER = "billRevision";
+
+    /** Request attribute carrying the revision of the bill handed to this request (see {@link #revision}). */
+    private static final String REVISION_ATTRIBUTE = BcBillStaging.class.getName() + ".revision";
 
     /** Open bills per session; opening another drops the one unused longest. */
     public static final int MAX_ENTRIES = 8;
@@ -134,8 +139,8 @@ public final class BcBillStaging {
      */
     public static String open(HttpServletRequest request, BillingSessionBean bill) {
         String key = newKey();
-        store(request.getSession(), key, bill);
-        publish(request, key, bill);
+        long revision = store(request.getSession(), key, bill);
+        publish(request, key, bill, revision);
         return key;
     }
 
@@ -147,6 +152,7 @@ public final class BcBillStaging {
      */
     public static void render(HttpServletRequest request, BillingSessionBean bill) {
         request.removeAttribute(KEY_ATTRIBUTE);
+        request.removeAttribute(REVISION_ATTRIBUTE);
         request.setAttribute(BEAN_ATTRIBUTE, bill);
     }
 
@@ -166,20 +172,30 @@ public final class BcBillStaging {
             return null;
         }
         HttpSession session = request.getSession(false);
-        BillingSessionBean staged = session == null ? null : bills(session).get(key);
-        if (staged == null) {
+        if (session == null) {
             return null;
+        }
+        BillingSessionBean staged;
+        long revision;
+        synchronized (WebUtils.getSessionMutex(session)) {
+            staged = bills(session).get(key);
+            if (staged == null) {
+                return null;
+            }
+            // Read with the bill, under the lock every store takes, so the two always belong together.
+            revision = saveStates(session).getOrDefault(key, NEVER_STORED).revision();
         }
         BillingSessionBean bill = copyOf(staged);
         moveToNewest(session, key);
-        publish(request, key, bill);
+        publish(request, key, bill, revision);
         return bill;
     }
 
     /**
      * Stores {@code bill} again under the key this request carries, after a step changed it, so a
-     * container that persists or replicates sessions sees the change. Does nothing when the
-     * request carries no open bill's key.
+     * container that persists or replicates sessions sees the change. The page this request renders
+     * then shows the revision this store gave the bill. Does nothing when the request carries no open
+     * bill's key, or when its session has ended.
      */
     public static void save(HttpServletRequest request, BillingSessionBean bill) {
         Object key = request.getAttribute(KEY_ATTRIBUTE);
@@ -187,13 +203,19 @@ public final class BcBillStaging {
         if (session == null || !(key instanceof String k) || !isKey(k)) {
             return;
         }
-        synchronized (WebUtils.getSessionMutex(session)) {
-            // Looked up and stored under one lock, with the session's own key: a bill another
-            // request dropped in the meantime stays dropped instead of coming back.
-            String held = heldKey(bills(session), k);
-            if (held != null) {
-                store(session, held, bill);
+        try {
+            synchronized (WebUtils.getSessionMutex(session)) {
+                // Looked up and stored under one lock, with the session's own key: a bill another
+                // request dropped in the meantime stays dropped instead of coming back.
+                String held = heldKey(bills(session), k);
+                if (held != null) {
+                    request.setAttribute(REVISION_ATTRIBUTE, store(session, held, bill));
+                }
             }
+        } catch (IllegalStateException invalidated) {
+            // The session ended while this request ran (a logout in another tab), and its bills
+            // with it. After an "Another Bill" save this runs once the bill is committed, so that
+            // save must not be turned into an error page.
         }
     }
 
@@ -202,7 +224,7 @@ public final class BcBillStaging {
      * repeat of the same review is answered by its {@code FormSubmissionGuard} token; anything else
      * that names the bill afterwards (Back to the bill form and Continue, a review rendered before the
      * save) finds no bill and is told the billing session expired, instead of billing it again. Does
-     * nothing when the request carries no open bill's key.
+     * nothing when the request carries no open bill's key, or when its session has ended.
      */
     public static void finish(HttpServletRequest request) {
         Object key = request.getAttribute(KEY_ATTRIBUTE);
@@ -210,35 +232,37 @@ public final class BcBillStaging {
         if (session == null || !(key instanceof String k) || !isKey(k)) {
             return;
         }
-        synchronized (WebUtils.getSessionMutex(session)) {
-            Map<String, BillingSessionBean> current = bills(session);
-            String held = heldKey(current, k);
-            if (held == null) {
-                return;
+        try {
+            synchronized (WebUtils.getSessionMutex(session)) {
+                Map<String, BillingSessionBean> current = bills(session);
+                String held = heldKey(current, k);
+                if (held == null) {
+                    return;
+                }
+                LinkedHashMap<String, BillingSessionBean> next = new LinkedHashMap<>(current);
+                next.remove(held);
+                session.setAttribute(ATTRIBUTE, Collections.unmodifiableMap(next));
+                keepSaveStatesOf(session, next);
             }
-            LinkedHashMap<String, BillingSessionBean> next = new LinkedHashMap<>(current);
-            next.remove(held);
-            session.setAttribute(ATTRIBUTE, Collections.unmodifiableMap(next));
-            keepSaveStatesOf(session, next);
+        } catch (IllegalStateException invalidated) {
+            // The session ended after the bill was committed (a logout in another tab). Its bills
+            // went with it, so nothing is left to close, and the saved bill must not be answered
+            // with an error page that invites billing it again.
         }
     }
 
     /**
      * The revision of the bill handed to this request's page, for its review form to post back as
-     * {@value #REVISION_PARAMETER}.
+     * {@value #REVISION_PARAMETER}: the revision the bill had when this request was handed its copy,
+     * or the one this request's own {@link #save} gave it. Never read from the session when the page
+     * renders: another window's Continue may have stored a different version of the bill by then,
+     * and a review that showed one version while posting the other's revision would bill the
+     * version it did not show.
      *
-     * @return the revision, or an empty string when the request carries no open bill
+     * @return the revision, or an empty string when the request was handed no open bill
      */
     public static String revision(HttpServletRequest request) {
-        Object key = request.getAttribute(KEY_ATTRIBUTE);
-        HttpSession session = request.getSession(false);
-        if (session == null || !(key instanceof String k) || !isKey(k)) {
-            return "";
-        }
-        synchronized (WebUtils.getSessionMutex(session)) {
-            String held = heldKey(bills(session), k);
-            return held == null ? "" : Long.toString(saveStates(session).getOrDefault(held, NEVER_STORED).revision());
-        }
+        return request.getAttribute(REVISION_ATTRIBUTE) instanceof Long revision ? Long.toString(revision) : "";
     }
 
     /**
@@ -273,7 +297,7 @@ public final class BcBillStaging {
             // The save's own copy: a step storing the bill while it runs cannot change what it bills.
             BillingSessionBean bill = copyOf(current.get(held));
             moveToNewest(session, held);
-            publish(request, held, bill);
+            publish(request, held, bill, state.revision());
             return new SaveAttempt(SaveStart.STARTED, bill);
         }
     }
@@ -315,12 +339,18 @@ public final class BcBillStaging {
         return key != null && KEY.matcher(key).matches();
     }
 
-    private static void publish(HttpServletRequest request, String key, BillingSessionBean bill) {
+    private static void publish(HttpServletRequest request, String key, BillingSessionBean bill, long revision) {
         request.setAttribute(KEY_ATTRIBUTE, key);
         request.setAttribute(BEAN_ATTRIBUTE, bill);
+        request.setAttribute(REVISION_ATTRIBUTE, revision);
     }
 
-    private static void store(HttpSession session, String key, BillingSessionBean bill) {
+    /**
+     * Stages a copy of {@code bill} under {@code key}.
+     *
+     * @return the revision the stored copy has
+     */
+    private static long store(HttpSession session, String key, BillingSessionBean bill) {
         synchronized (WebUtils.getSessionMutex(session)) {
             LinkedHashMap<String, BillingSessionBean> next = new LinkedHashMap<>(bills(session));
             next.remove(key);
@@ -333,8 +363,10 @@ public final class BcBillStaging {
             session.setAttribute(ATTRIBUTE, Collections.unmodifiableMap(next));
             // A new revision: a review rendered before this change can no longer save the bill.
             SaveState state = saveStates(session).getOrDefault(key, NEVER_STORED);
-            putSaveState(session, key, new SaveState(state.revision() + 1, state.saving()));
+            long revision = state.revision() + 1;
+            putSaveState(session, key, new SaveState(revision, state.saving()));
             keepSaveStatesOf(session, next);
+            return revision;
         }
     }
 

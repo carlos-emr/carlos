@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import java.util.ArrayList;
 import java.util.List;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import io.github.carlos_emr.BillingBean;
 import io.github.carlos_emr.BillingDataBean;
 import io.github.carlos_emr.BillingPatientDataBean;
@@ -36,6 +38,9 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Each validated BC billing correction is found only by its own key (issue #7114).
@@ -99,6 +104,20 @@ class BcCorrectionStagingUnitTest {
         BcCorrectionStaging.remove(sessionless);
 
         assertThat(find(staged).data().getBilling_no()).isEqualTo("101");
+    }
+
+    @Test
+    void shouldRemoveQuietly_whenTheSessionEndedAfterTheCorrectionCommitted() {
+        String key = stage("101");
+        // A logout in another tab ended the session after the correction was saved.
+        MockHttpSession ended = new MockHttpSession();
+        ended.invalidate();
+        // A mock: MockHttpServletRequest stops handing out a session once it is invalidated.
+        HttpServletRequest submitted = mock(HttpServletRequest.class);
+        when(submitted.getParameter(BcCorrectionStaging.KEY_PARAMETER)).thenReturn(key);
+        when(submitted.getSession(false)).thenReturn(ended);
+
+        assertThatCode(() -> BcCorrectionStaging.remove(submitted)).doesNotThrowAnyException();
     }
 
     @Test

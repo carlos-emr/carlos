@@ -1205,9 +1205,11 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
 
     /** The revision of the bill the form names, as its review page renders it. */
     private String revisionOfNamedBill() {
+        // The page shows the revision of the copy its request was handed, as Continue hands it.
         MockHttpServletRequest page = new MockHttpServletRequest();
         page.setSession(request.getSession());
-        page.setAttribute(BcBillStaging.KEY_ATTRIBUTE, request.getParameter(BcBillStaging.KEY_PARAMETER));
+        page.setParameter(BcBillStaging.KEY_PARAMETER, request.getParameter(BcBillStaging.KEY_PARAMETER));
+        BcBillStaging.resume(page);
         return BcBillStaging.revision(page);
     }
 
