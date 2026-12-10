@@ -27,6 +27,7 @@
   for dynamic output rendered by the page.
 --%>
 <!DOCTYPE html>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -49,6 +50,14 @@
     <body>
 
     <h3><fmt:message key="admin.admin.manageGSTControl"/></h3>
+
+    <c:if test="${not empty actionErrors}">
+        <div class="alert alert-danger" role="alert" id="gstControlErrors">
+            <c:forEach var="error" items="${actionErrors}">
+                <p class="mb-0"><carlos:encode value="${error}" context="html"/></p>
+            </c:forEach>
+        </div>
+    </c:if>
 
     <form action="${pageContext.request.contextPath}/admin/GstControl" method="post">
         GST:<br>

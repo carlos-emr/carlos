@@ -53,6 +53,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class GstControl2Action extends ActionSupport implements ServletRequestAware {
     private HttpServletRequest request;
 
+    private static final String NOT_SAVED_MESSAGE =
+            "Enter the GST percent as a whole number, for example 5 or 13. Nothing was saved.";
+
     private final SecurityInfoManager securityInfoManager;
     private final GstSettingsService gstSettingsService;
 
@@ -79,12 +82,15 @@ public class GstControl2Action extends ActionSupport implements ServletRequestAw
         if (submittedPercent != null) {
             submittedPercent = submittedPercent.trim();
         }
-        if (submittedPercent != null && !submittedPercent.isEmpty()
-                && "POST".equalsIgnoreCase(request.getMethod())) {
-            try {
-                gstSettingsService.setCurrentPercent(new BigDecimal(submittedPercent));
-            } catch (NumberFormatException e) {
-                addActionError("Invalid GST percent.");
+        if ("POST".equalsIgnoreCase(request.getMethod())) {
+            if (submittedPercent == null || submittedPercent.isEmpty()) {
+                addActionError(NOT_SAVED_MESSAGE);
+            } else {
+                try {
+                    gstSettingsService.setCurrentPercent(new BigDecimal(submittedPercent));
+                } catch (NumberFormatException e) {
+                    addActionError(NOT_SAVED_MESSAGE);
+                }
             }
         }
 
