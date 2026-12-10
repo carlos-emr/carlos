@@ -670,6 +670,248 @@ building" appended to this plan, one line per item with what was run and what wa
   record how a static browser fixture and its test are registered. Task B13 uses it.
 - [ ] **Step 11: Commit** `docs: record what was verified before building the phone work`.
 
+## Verified before building
+
+Task B0, run and read on 2026-12-10 against `release/2026.08` at `998bbf0d5`. The commands,
+log excerpts and line references are in the two findings files beside the task briefs:
+`.superpowers/sdd/2026-12-10-phone-number-normalization/b0-live-findings.md` (items 1, 2, 4)
+and `b0-read-findings.md` (items 3, 5, 6, 8, 9, 10). Live runs used MariaDB 11.8.10, JDK 25,
+Hibernate 7.4.14.Final, Flyway 13.12.0 and `mariadb-java-client` 3.5.11, all as the release
+`pom.xml` pins them, and fictional 555-01XX numbers only. Every result agrees with the spec's
+"How this was checked" (10.11.14). The one place the plan's own wording was wrong (1a) is
+already corrected in Task B8.
+
+- **1a. Converter on a `String` column.** Spike `b0/conv`: entity with
+  `@Convert(converter = …)` on `phone varchar(32)`, a probe converter that rewrites every
+  value and a spec-like one that converts only a whole number. What reached the server was
+  read from the converter's own log, `org.hibernate.orm.jdbc.bind` at TRACE and MariaDB
+  `general_log`. Seen: `:p`, HQL literals on either side of `=`, `in (:a, :b)`, Criteria
+  `equal` and bulk `update … set phone = … where phone = …` (parameters and literals) are all
+  converted, e.g. `set phone='+16045550102' where c1_0.phone='+16045550101'`. With the
+  spec-like converter, `like '%604-555%'` matches nothing and `like '%604555%'` matches, as
+  the spec reports. **But Hibernate passes every `LIKE` pattern through the converter
+  too**: parameter, HQL literal and Criteria `like`. The probe turned `%604-555%` into
+  `+1604555` before it reached the database, and a `LIKE` operand that is a whole number
+  with no wildcard (`604-555-0103`) is converted by either converter. Affects Task B8:
+  already amended (commit `69d21858d`): the converter returns any value holding `%` or `_`
+  as given, pinned by `shouldPassLikePatternsThrough_whenConversionIsOnRecord`.
+- **1b. Java migration through the release `FlywayRunner`.** The release WAR from item 4,
+  the launcher built with `debian/build-flyway-runner.sh`, then launched as carlos-ctl
+  `run_flyway()` does (`carlos-flyway-runner.jar:WEB-INF/classes:WEB-INF/lib/*`, `FLYWAY_URL`
+  in the carlos-ctl `jdbc:mysql:` form, a non-SUPER user, locations `common,on`, server set
+  to the packaged `sql_mode=''`). The only additions to `WEB-INF/classes/db/migration/common`
+  were spike `V1.0.59.71` (SQL), `V1_0_59_72__Convert_phone_numbers` (Java) and `V1.0.59.73`
+  (SQL). Seen: the full ON genesis and every release migration applied on 11.8.10; with
+  failure forced after two rows, `.72` was recorded `JDBC`, `success=0`. Its row rewrites,
+  archive inserts and its own log insert were all rolled back, and `.73` did not run. The
+  next `migrate` was refused (`Detected failed migration to version 1.0.59.72`). `repair`
+  then `migrate` applied `.72` and `.73` in version order (ranks 107, 108, 109). A fresh-JVM
+  `validate` passed and a further `migrate` applied 0. Note for Task B28: with this
+  container's `JAVA_TOOL_OPTIONS` set, the script's `FlywayRunnerJdbcTest` fails on the JVM's
+  `Picked up …` banner; unset `JAVA_TOOL_OPTIONS` and `_JAVA_OPTIONS` when building the
+  launcher by hand.
+- **1c. `ALGORITHM=INSTANT` widening.** Synthetic `varchar(20)` tables in the release charset
+  and collation (`utf8mb4` / `utf8mb4_general_ci`, `Dynamic`): nullable, `NOT NULL DEFAULT ''`
+  and indexed (`KEY`) to `varchar(32)`, and nullable and indexed on to `varchar(40)`. Then the
+  real genesis columns: `demographic.phone`/`phone2`, `billing_on_3rdPartyAddress.telephone`/`fax`
+  (`varchar(15) NOT NULL DEFAULT ''`) and indexed `faxes.faxline` (`varchar(11)`) to
+  `varchar(32)`. Seen: every one `Query OK, 0 rows affected`, data unchanged, `CHECK TABLE` OK.
+  A control (`varchar(32)` → `varchar(64)`, past 255 bytes) was refused with ERROR 1846, so
+  INSTANT does refuse when a rebuild is needed. Under the packaged `sql_mode=''`, 22 characters
+  into `varchar(20)` were cut to 20 with warning 1265, as the spec reports. The release schema
+  has no indexed or `NOT NULL DEFAULT ''` number column that is exactly `varchar(20)`.
+- **2. Environment and `sql_mode` in the runner JVM.** The spike Java migration read
+  `System.getenv("CARLOS_B0_SPIKE_ENV")`, set only in the launcher's environment, and wrote it
+  to a table (`set-by-launcher-44`). carlos-ctl `run_flyway(command, extra_env)` merges
+  `extra_env` into `os.environ` before it launches the JVM. The
+  migration's own connection reported `@@SESSION.sql_mode = IGNORE_SPACE,STRICT_TRANS_TABLES`,
+  with `autocommit=0`, `REPEATABLE-READ` and `utf8mb4_general_ci`, on a server whose global
+  `sql_mode` is `''`. Connector/J's default `jdbcCompliantTruncation=true` adds
+  `STRICT_TRANS_TABLES`: with `&jdbcCompliantTruncation=false` the session is `IGNORE_SPACE`
+  only. So inside the migration a value too long for its column is **refused**
+  (`ERROR 1406 Data too long`, seen on a widened `varchar(32)`), not cut. Affects Tasks B25 and
+  B28: a value the conversion writes that does not fit fails the whole migration and rolls it
+  back. Run the widening (`V1.0.59.71`, Task B7) first, and the conversion must never write
+  past a column's width.
+- **3. Tools that assume a migration is a `.sql` file** (read). They break once `.72` is applied:
+  - `scripts/schema-contract.py`: its digest, the `SQL`-only type check (L78-85), the expected
+    set and `--verify-war`.
+  - `CdsReleaseUpgradeProof.java` (`packagedMigrations`, L115-118).
+  - `run-cds-native-tier.py` (`head_migrations`).
+  - `CdsImportMariaDbBootstrap.java` (migrates with `filesystem:` locations, so the CDS tier's
+    reference databases never run `.72`).
+  - `scripts/lib/deb-upgrade-expectations.py` (with `debian/rules` L247-250).
+  - `scripts/ci/o19_package_lifecycle.py`.
+  - `scripts/lib/flyway-ledger.js` and its four users (`flyway-migration-order.test.js`,
+    `flyway-upgrade-check.test.js`, `flyway-record-release.js`, `flyway-migration-versions.test.js`).
+
+  These skip `.72` without failing:
+  - `populate_db.sh` and `reapply_security_migrations.sh` (`mariadb` client).
+  - `verify-flyway-baseline.sh` and `prepare-o19-native.sh` (CLI with `filesystem:`).
+  - The `flyway-maven-plugin` and `flyway.conf` (both `filesystem:`).
+
+  These leave a coverage gap:
+  - `CdsExportImplementationIdentityService` L94-95 hashes `.sql` only; it needs
+    `db/migration/**/*.class`.
+  - `cds_war_manifest.py` L166 and its test.
+  - `migration_integrity.py` and the `release-scope-audit.py` byte-identical guard.
+  - `MigrationColumnListContractUnitTest`, which does not read Java, so `PhoneNumberConversion`
+    names its columns.
+
+  `generate_manifests.py` is unaffected for schema. `FlywayRunner`, `FlywaySchemaValidator` and
+  the MariaDB test harnesses use `classpath:` and run `.72`. Affects Task B28: change each tool
+  in the first group, add the class to the CDS identity, manifest and migration guards, and
+  accept the `filesystem:` and SQL-client paths that skip `.72`. The path filter of
+  `.github/workflows/db-schema-verify.yml` lacks `src/main/java/db/migration/**`. `.github/**`
+  is write-denied for this work, so the owner decides how that change is made.
+- **4. `jspc` profile on the untouched branch.** Profile `jspc` (`pom.xml` ~L2693,
+  `jspc-maven-plugin` 5.0.0 on Tomcat 11.0.29 Jasper, executions `jspc` and
+  `jspc-dispatched-fragments`), run as `make jspc` and CI do it: from the release root,
+  `JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 mvn -B -ntp package -Pjspc -DskipTests=true`.
+  Seen: BUILD SUCCESS, 6 min 40 s with dependency downloads, and 4 min 45 s warm with `-o`
+  (offline works). Translating 1001 JSPs took 35 s and the 8 fragments 0 s; the rest is
+  compile, javadoc and the WAR. A rerun over an existing `target/` reported
+  `Compilation completed in 0 min, 0 sec`: the plugin skips JSPs whose classes are up to date.
+  Affects Tasks B9 to B20: to prove every JSP still translates, delete `target/jspc` and
+  `target/jspc-fragments` first (or `mvn clean package -Pjspc -DskipTests=true`). An edited JSP
+  is translated again either way.
+- **5. Form-record columns filled from a contact field** (read from the sixteen `Frm*Record`
+  classes, `BpmhForm2Handler`, `RehabStudyFormService` and the four forms):
+  - **ON, 15 columns in 8 tables:**
+    - `formBPMH.familyDrPhone`, `familyDrFax` (15)
+    - `formConsult.cl_phone`, `cl_fax`, `p_phone`, `t_phone`, `t_fax` (16)
+    - `formCounseling.cl_phone`, `cl_fax`, `p_phone` (16)
+    - `formIntakeInfo.phone` (20)
+    - `formLabReq.phoneNumber` (20)
+    - `formLabReq07.phoneNumber` (20)
+    - `formLabReq10.phoneNumber` (20)
+    - `formMentalHealth.c_homePhone` (10)
+  - **BC, 15 columns in 7 tables:** the same tables without `formLabReq07` and `formLabReq10`,
+    plus `formBCINR.c_phone1` and `c_phone2` (20).
+  - **Excluded:**
+    - Typed by the user:
+      - `formBCINR.c_phone3`
+      - `formDischargeSummary.phoneNumber1-4`
+      - `formMentalHealthForm1.telephoneNumber` and `faxNumber`
+      - `formRhImmuneGlobulin` `famPhy*` and `refPhy*`
+      - `formreceptionassessment.*`
+      - `formIntakeInfo.contact`
+    - Never posted: `formCounseling.t_phone` and `t_fax`.
+    - Unreferenced: `formWCB.w_phone`.
+    - Already `text`: `formBCHP` `pg1_phone`, `mdPhone` and `emergContactPhone`.
+    - Already 60 or 70: `formBCAR*`, `formBCBirthSumMo*` and `formBCNewBorn*`.
+
+  Row size after widening to 40: largest server row 17,114 bytes (`formLabReq10`, limit 65,535);
+  largest InnoDB inline estimate 6,830 bytes (`formBCINR`, limit 8,126 on the packaged 16K page).
+  Affects Task B7: widen exactly these 15 + 15 columns (17 distinct names), and change
+  `FormIntakeInfo` L262 `columnDefinition` to `varchar(40)`. The `formBCHP` boxes (maxlength 15)
+  belong to Tasks B13/B14, not B7.
+- **6a. `phoneComment` in CDS.** No CDS element writes it. On import it is restored only as a
+  carried `demographicExt` property (`CdsDemographicCarriedValuesResolver` L242-266). That
+  resolver skips keys elements already wrote (`hPhoneExt`, `wPhoneExt`, `demo_cell`). On
+  export, `CdsExportDemographicPhonesMapper` L118-140 `carryPopulated` carries it, with an
+  empty row marked `PROPERTY_KEY_OF_AN_EMPTY_EXTENSION`. Affects Tasks B23/B24: append each
+  note and "as received" line to `phoneComment` alongside the carry, and do not let the
+  skip-set drop a converted note. Check that the empty-row marker still works once Task B10
+  stops writing empty rows.
+- **6b. REST `extras`.** `GET /demographics/{id}` and `/basic/{id}` carry every
+  `demographicExt` row: `DemographicExtDaoImpl` L98-110 has no key or hidden filter, and
+  `DemographicConverter` L214-219 maps every row. `/summary` exposes only `demo_cell`. Affects
+  Task B21: whatever Tasks B10/B20 store is visible in `extras` as is.
+- **6c. Empty `demo_cell` / `hPhoneExt` / `wPhoneExt` rows.** No functional reader needs one:
+  - `OscarAppointmentDaoImpl` uses LEFT JOIN and `DemographicDaoImpl` uses EXISTS, so both
+    tolerate a missing row.
+  - `DemographicEditVersion.of` L231-235 digests the rows, so adding or removing one makes a
+    form opened before the change stale once.
+  - `PreventionReporting.jsp` L349-351 throws NPE on a NULL-valued row but not on a missing one.
+  - `OscarChartPrinter` prints the labels only when a row exists.
+
+  Affects Tasks B10/B12: they may stop writing empty rows but never write NULL into an existing
+  row. Task B25 tells the operator that an edit form open across the upgrade is refused once.
+- **6d. A disabled Master Record phone box.** It is omitted from the request
+  (`DemographicEditHelper.getDisabled` L58-64 emits `disabled`). Today
+  `DemographicUpdate2Action.applyForm` L393-394 then calls `setPhone(null)`, and L218-228 and
+  L297-301 save a `null` extension row over the existing one: a clearing bug. Affects Task B12:
+  a missing parameter for `phone`, `phone2`, `hPhoneExt`, `wPhoneExt` or `demo_cell` means
+  "unchanged", and the reader is not run on it. The PR mentions the bug it fixes.
+- **6e. Length limits under 36.** The CDS, OMD and HRM XSDs (`EMR_Data_Migration_Schema_DT.xsd`
+  L589-614) limit `phoneNumber` to 25 and `phoneExtension` to 5. The export mappers and
+  `CdsDemographicPersister` L876-877 cap at the same values. `Demographic.PHONE_MAX_LENGTH = 20`
+  (L92) is enforced by REST `DemographicService` and the form actions. REST and SOAP transfer
+  objects have no `@Size`. Affects Task B21: raise or replace `PHONE_MAX_LENGTH` 20, which would
+  refuse a valid readable number with an extension. Affects Tasks B23/B24: an extension over 5
+  digits goes into the note, not the element, and an extension never goes inside `phoneNumber`.
+- **7. FHIR, WCB and Teleplan.** Nothing to verify. The owner settled both points on
+  2026-12-10 as best practice (see Step 7 above), and the PR says they were not checked
+  against the receivers' guides. Affects Task B22 only as Step 7 describes.
+- **8. Preset fax numbers in eformbox** (`/home/user/eformbox`, files on disk and members of
+  550 zips). It holds 923 occurrences in 458 distinct files:
+  - 378 `otherFaxInput.value=`
+  - 43 `faxnumList` options
+  - 37 `recipientFaxNumber` values
+
+  That is 264 distinct values, all North American, in these shapes: `999-999-9999`,
+  `99999999999`, `9999999999`, `9-999-999-9999`, `(999)9999999`, `9 999 999 9999`, plus the
+  two below. **Two do not read as one whole number** (4 occurrences, each template also copied
+  under `National_Forms/`):
+  - `'705-'` in `EDITHexpecteddeathinhome.html` L105.
+  - `'833-9588-3539'` (11 digits, a typo) in the Ruxience Pfizerflex PSP 2021 form.
+
+  Five presets are empty (10 occurrences; the Paxlovid form and two General Public Health
+  requisition zips are live, two are commented out). **No shipped template carries its own
+  `otherFaxInput`**, visible or hidden; the only one is the hidden box `faxControl.js` L7-23
+  creates. Affects Tasks B15/B16: accept every shape above, treat an empty preset as "no
+  number" without an error, and list the two bad presets in the PR. If Task B15 changes how
+  `eformGenerator.jsp` L1043-1049 writes a preset, `visualEformEditor.jsp` L2809
+  (`/"otherFaxInput"\)\.value="([\d-]*)"/`) must still read it back.
+- **9. MariaDB-backed tests: two tiers.**
+
+  **A. The CDS native tier** (`scripts/ci/run-cds-native-tier.py`):
+  - A test gets its JDBC settings from a properties file named by `-Dcds.test.properties`.
+    Also `-Dcds.ledger.test.properties`, and for a coordinated shard `-Dcds.export.test.properties`.
+  - The file holds `jdbcUrl`, `jdbcUser` and `jdbcPassword`.
+  - Tests are `@Tag("mariadb")` with `@EnabledIfSystemProperty` (e.g.
+    `CdsImportLedgerMariaDbIntegrationTest` L54-58).
+  - Register a class in the `CLASSES` tuple (L53-65), or in
+    `scripts/ci/cds-coordinated-test-classes.json` when sharded, and optionally in
+    `REQUIRED_CASES`.
+
+  **B. The DAO tier** (`MariaDbDaoTestContextInitializer`):
+  - Settings come from environment variables, not a system property: `CARLOS_TEST_MARIADB_DAO`,
+    `_URL`, `_SCHEMA=flyway`, `_PROVINCE`, `_USER` and `_PASSWORD`.
+  - With `flyway`, each context migrates a fresh database from `classpath:` (so `.72` runs there).
+  - Pattern: `extends CarlosTestBase`, `@Tag("flyway-schema")`,
+    `@EnabledIfEnvironmentVariable(named = "CARLOS_TEST_MARIADB_DAO", matches = "true")`
+    (`LegacyLabNativeMariaDbIntegrationTest` L19-23).
+  - A class runs on MariaDB only once it is named in the explicit `-Dtest=` lists of the ON and
+    BC "Flyway schema" lanes of `.github/workflows/maven-project.yml` (L431-438, L445-452).
+
+  Affects Task B7 (`PhoneSchemaMariaDbIntegrationTest`) and the physical tests of Tasks B8 and
+  B25 to B29: use tier B, and each new class name must be added to those `-Dtest=` lists.
+  `.github/**` is write-denied for this work, so the owner decides how that is done. Only the
+  CDS tests of Tasks B23/B24 go in tier A. Task B28 also makes that tier's
+  `CdsImportMariaDbBootstrap` run `.72` (item 3).
+- **10. Static browser fixtures** (`scripts/ci/run-ci-browser-fixtures.py`, contract
+  `docs/testing/release-2026.08-ci-browser-fixtures.json`, 21 fixtures). To add one:
+  1. Write `scripts/<id>-browser-check.js`. The name must contain `browser`, `playwright` or
+     `fixture`, and must not end `.test.js`. It launches the locked Chromium through
+     `scripts/lib/playwright-harness`, loads `scripts/fixtures/…` with `page.setContent`, and
+     makes its `node:assert` calls in the file itself (calls in helpers do not count).
+  2. Add a `run: node scripts/<id>-browser-check.js` step to
+     `.github/workflows/script-regressions.yml`, in the contract's order.
+  3. Add a contract row: `id`, `command`, `source`, `sourceSha256`, `minimumAssertions`, and
+     `requiredCases` if and only if `--test` is used.
+  4. Set the contract's `workflowSha256` to the edited workflow's hash.
+  5. Raise the count in `scripts/ci/test_ci_browser_fixtures.py` L175 and in
+     `docs/testing/release-2026.08-verification.md` L317 to 22.
+
+  `scripts/*.test.js` is discovered without registration. Affects Task B13: write
+  `scripts/carlos-phone-input.test.js` plus `scripts/phone-input-browser-check.js` with
+  `scripts/fixtures/phone/phone-input-fixture.html`. The `script-regressions.yml` step is under
+  `.github/**`, which is write-denied for this work: the owner decides how it is added, and
+  `workflowSha256` is computed after that edit. Check which contract file is current on the
+  target branch first.
+
 ## Commit 1: the phone package
 
 ### Task B1: The library and `PhoneNumber`
