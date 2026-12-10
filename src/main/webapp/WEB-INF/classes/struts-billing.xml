@@ -608,6 +608,9 @@
             <result name="loadOnly">/WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp</result>
             <result name="closeReload">/WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp?billing_no=</result>
             <result name="adminReload">/WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp?billing_no=&amp;admin&amp;success</result>
+            <!-- correctionRefused: BillingCorrectionService refused the
+                 correction (HTTP 409 set by the action); nothing was saved. -->
+            <result name="correctionRefused">/WEB-INF/jsp/billing/CA/ON/billingCorrectionRefused.jsp</result>
         </action>
 
         <!-- POST-only 3rd-party payment endpoint. Replaces the legacy

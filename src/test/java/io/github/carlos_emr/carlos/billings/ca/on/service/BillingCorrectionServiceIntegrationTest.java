@@ -591,6 +591,64 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         assertThat(bCh1Dao.find(persistedHeader.getId()).getPaid()).isEqualByComparingTo("50.00");
     }
 
+    @Test
+    void shouldSettleTheCorrectedTotal_whenAUnitChangeRaisesAThirdPartyBill() {
+        persistedHeader.setTotal(new BigDecimal("100.00"));
+        persistedHeader.setPayProgram("PAT");
+        persistItem("A007A", "2", "100.00");
+        prepareCorrection("PAT");
+        postUnitCorrection("3", "100.00");
+
+        service.updateInvoice(loggedInInfo, request);
+        entityManager.flush();
+        entityManager.clear();
+
+        BillingONCHeader1 reloaded = bCh1Dao.find(persistedHeader.getId());
+        assertThat(reloaded.getTotal()).isEqualByComparingTo("150.00");
+        assertThat(reloaded.getPaid()).isEqualByComparingTo("150.00");
+        assertThat(reloaded.getStatus()).isEqualTo("S");
+        assertThat(bPaymentDao.listPaymentsByBillingNo(reloaded.getId())).singleElement()
+                .satisfies(payment -> assertThat(payment.getTotal_payment()).isEqualByComparingTo("150.00"));
+        assertThat(billExtDao.getAccountVal(reloaded.getId(), BillingONExtDao.KEY_PAYMENT))
+                .isEqualByComparingTo("150.00");
+    }
+
+    @Test
+    void shouldCollectOnlyTheRemainder_whenAPartlyPaidThirdPartyBillIsCorrectedAndSettled() {
+        persistedHeader.setTotal(new BigDecimal("100.00"));
+        persistedHeader.setPayProgram("PAT");
+        persistItem("A007A", "2", "100.00");
+        request.setParameter("billing_no", String.valueOf(persistedHeader.getId()));
+        request.setParameter("amtPaid", "30.00");
+        request.setParameter("payMethod", String.valueOf(persistedPaymentType.getId()));
+        request.setParameter("payType", "P");
+        service.addThirdPartyPayment(loggedInInfo, request);
+        request = new MockHttpServletRequest();
+        prepareCorrection("PAT");
+        postUnitCorrection("3", "100.00");
+
+        service.updateInvoice(loggedInInfo, request);
+        entityManager.flush();
+        entityManager.clear();
+
+        BillingONCHeader1 reloaded = bCh1Dao.find(persistedHeader.getId());
+        assertThat(bPaymentDao.listPaymentsByBillingNo(reloaded.getId()))
+                .extracting(BillingONPayment::getTotal_payment)
+                .usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .containsExactlyInAnyOrder(new BigDecimal("30.00"), new BigDecimal("120.00"));
+        assertThat(reloaded.getPaid()).isEqualByComparingTo("150.00");
+        assertThat(billExtDao.getAccountVal(reloaded.getId(), BillingONExtDao.KEY_PAYMENT))
+                .isEqualByComparingTo("150.00");
+    }
+
+    /** Posts the one A007A line with the given units and amount, diagnostic 250. */
+    private void postUnitCorrection(String units, String amount) {
+        request.setParameter("xml_diagnostic_detail", "250");
+        request.setParameter("servicecode0", "A007A");
+        request.setParameter("billingunit0", units);
+        request.setParameter("billingamount0", amount);
+    }
+
     /**
      * Gives the header one item, and the header fields a real claim always stores, so a save that
      * keeps the status compares every header field (null ones would fail that comparison).

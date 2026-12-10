@@ -473,6 +473,10 @@ them when changing the code around them.
   `BillingCorrectionService.lineTotalForChangedUnits` prices the line as stored
   total ÷ stored units × new units, rounded half-up to cents. An amount the
   user typed is taken as given.
+- **Settling collects the corrected total.** A correction that also settles the
+  bill settles it after the items are repriced; if the payments already exceed
+  the corrected total, the save is refused (HTTP 409,
+  `billingCorrectionRefused.jsp`) and nothing is written.
 - **Payment totals live in the invoice-level `billing_on_ext` row of each key.** The
   account keys (`BillingONExtDao.ACCOUNT_KEYS`: `payment`, the header's paid
   amount, `refund`, `discount`, `credit`, `total`, `payDate`, `payMethod`) hold

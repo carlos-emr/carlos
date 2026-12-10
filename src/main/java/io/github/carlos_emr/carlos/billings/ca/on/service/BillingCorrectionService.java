@@ -227,6 +227,9 @@ public class BillingCorrectionService {
      *       rolls back any dirty-flushed mutations the method made before
      *       the throw, leaving the persistent state untouched. Returning a
      *       failure string would commit those partial mutations.</li>
+     *   <li>throws {@link BillingCorrectionRefusedException} (rolled back the same way) when a
+     *       settle finds the payments already above the corrected total; the action shows it
+     *       on {@code billingCorrectionRefused.jsp}.</li>
      * </ul>
      */
     public String updateInvoice(LoggedInInfo loggedInInfo, HttpServletRequest request) {
@@ -289,12 +292,15 @@ public class BillingCorrectionService {
 
         bCh1Dao.merge(bCh1);
 
-        // Third-party settlement is handled by the header-update flow. Ministry
-        // invoices need their own payment record, after edited fees are totaled.
+        // A bill settled by this save is settled for its corrected total, so both settlements run
+        // after the items are repriced and the total recomputed above: a Ministry invoice records
+        // its own payment row, any other invoice collects its outstanding third-party balance.
         String payProgram = bCh1.getPayProgram();
         if (bCh1.isSettled() && !BillingONCHeader1.SETTLED.equals(oldStatus)
                 && ("HCP".equals(payProgram) || "RMB".equals(payProgram) || "WCB".equals(payProgram))) {
             recordMinistrySettlement(bCh1, loggedInInfo.getLoggedInProviderNo());
+        } else if (bCh1.isSettled() && !BillingONCHeader1.SETTLED.equals(oldStatus)) {
+            settleThirdPartyBalance(bCh1, request.getLocale(), loggedInInfo.getLoggedInProviderNo());
         }
 
         // Update Bill To if changed.
@@ -380,7 +386,6 @@ public class BillingCorrectionService {
         Locale locale = request.getLocale();
 
         String status = requireParam(request, "status").substring(0, 1);
-        boolean statusChangedToSettled = status.equals("S") && !bCh1.getStatus().equals(status);
 
         String payProgram = "";
         if (status.equals("N"))
@@ -494,26 +499,6 @@ public class BillingCorrectionService {
             if (doReverse > 0) {
                 createPaymentAndMergeHeader(bCh1, locale, BillingONPayment.REFUND, reversedFunds, "", providerNo);
             }
-        } else if (statusChangedToSettled && !nowMohPayProgram) {
-            // Invoice just settled for a 3rd-party invoice → any outstanding
-            // amount is now paid in full.
-            // Payments less refunds, counting OSCAR 19 correction-page payments (see BillingPaymentLedger).
-            BigDecimal amtOutstanding = bCh1.getTotal().subtract(paymentLedger(bCh1).netPaid());
-            int doSettlePayment = amtOutstanding.compareTo(new BigDecimal("0.00"));
-
-            if (doSettlePayment < 0) {
-                MiscUtils.getLogger().warn(
-                        "updateBillingONCHeader1: amount-to-settle on bill {} already negative ({}); no additional third party payment required. Likely concurrent payment write.",
-                        bCh1.getId(), amtOutstanding);
-                throw new BillingValidationException(
-                        "Bill " + bCh1.getId()
-                        + " could not be settled — a concurrent payment landed while you were editing. "
-                        + "Refresh the bill and retry.");
-            }
-
-            if (doSettlePayment > 0) {
-                createPaymentAndMergeHeader(bCh1, locale, BillingONPayment.PAYMENT, amtOutstanding, "", providerNo);
-            }
         }
 
         return true;
@@ -530,7 +515,7 @@ public class BillingCorrectionService {
         }
         BigDecimal outstanding = bill.getTotal().subtract(bill.getPaid());
         if (outstanding.signum() < 0) {
-            throw new BillingValidationException("Bill could not be settled: payments exceed the invoice total; refresh and retry.");
+            throw paidExceedsTotal(bill);
         }
         if (outstanding.signum() == 0) {
             return;
@@ -548,6 +533,38 @@ public class BillingCorrectionService {
         // Reprint reads the invoice payment extension rather than header.paid.
         billExtDao.setExtItem(bill.getId(), bill.getDemographicNo(), BillingONExtDao.KEY_PAYMENT,
                 bill.getPaid().toPlainString(), payment.getPaymentDate(), '1');
+    }
+
+    /**
+     * Collects what is still owing on a third-party invoice this save settled, as one payment.
+     *
+     * <p>Runs after the items are repriced, so the outstanding amount is the corrected total less
+     * the payments already recorded (counting OSCAR 19 correction-page payments, see
+     * {@link BillingPaymentLedger}). The header row lock taken by {@link #updateInvoice} keeps a
+     * competing settle from collecting it twice.</p>
+     *
+     * @throws BillingCorrectionRefusedException {@link BillingCorrectionRefusedException.Reason#PAID_EXCEEDS_TOTAL}
+     *         when the payments already exceed the corrected total; the transaction rolls back
+     */
+    private void settleThirdPartyBalance(BillingONCHeader1 bCh1, Locale locale, String providerNo) {
+        BigDecimal outstanding = bCh1.getTotal().subtract(paymentLedger(bCh1).netPaid());
+        if (outstanding.signum() < 0) {
+            throw paidExceedsTotal(bCh1);
+        }
+        if (outstanding.signum() > 0) {
+            createPaymentAndMergeHeader(bCh1, locale, BillingONPayment.PAYMENT, outstanding, "", providerNo);
+        }
+    }
+
+    /**
+     * The refusal for a settle that finds more paid than the invoice's total. Settling cannot
+     * collect a negative balance, and the refund belongs in the Payments window.
+     */
+    private static BillingCorrectionRefusedException paidExceedsTotal(BillingONCHeader1 bill) {
+        MiscUtils.getLogger().warn( // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                "Bill correction refused: payments on bill {} exceed its corrected total; nothing saved",
+                LogSafe.sanitize(String.valueOf(bill.getId())));
+        return new BillingCorrectionRefusedException(BillingCorrectionRefusedException.Reason.PAID_EXCEEDS_TOTAL, null);
     }
 
     /**
