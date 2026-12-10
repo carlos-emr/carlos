@@ -58,16 +58,15 @@ public class BillingONItem extends AbstractModel<Integer> implements Serializabl
     private static final Set<String> KNOWN_STATUSES = BillingStatus.KNOWN;
 
     /**
-     * Sentinel fee value written by
-     * {@code BillingCorrectionService.updateInvoice},
-     * {@code BillingOnClaimLoader.getCodeFee}, and
-     * {@code BillingServiceDaoImpl.getCodeFee} when an item references a
+     * Sentinel value returned by {@code BillingOnClaimLoader.getCodeFeeResult} and
+     * {@code BillingServiceDaoImpl.getCodeDescription} when an item references a
      * service code whose termination date precedes the service date.
-     * Persisted as-is so the correction UI can render "(defunct)" inline;
-     * downstream consumers detect it via {@link #isDefunct()} (or
+     * Downstream consumers detect it via {@link #isDefunct()} (or
      * {@code DEFUNCT_FEE.equals(item.getFee())}). Excluded from the
-     * BigDecimal-parseability check in {@link #setFee} so a corrected
-     * bill with a terminated-code line can still be saved.
+     * BigDecimal-parseability check in {@link #setFee} so rows already
+     * stored with it stay loadable. The correction page no longer writes it:
+     * {@code BillingCorrectionService} refuses a line it cannot price
+     * (#7154 A6).
      */
     public static final String DEFUNCT_FEE = "defunct";
 
@@ -164,10 +163,10 @@ public class BillingONItem extends AbstractModel<Integer> implements Serializabl
      * {@code BillingONCHeader1.recomputeTotalFromItems()} that the user
      * sees as a generic failure.
      *
-     * <p>The {@link #DEFUNCT_FEE} sentinel is allowed unchanged so a corrected
-     * bill referencing a service code past its termination date can still be
-     * persisted (see {@code BillingCorrectionService.updateInvoice} where this
-     * sentinel is written when {@code bService.getTerminationDate().before(serviceDate)}).</p>
+     * <p>The {@link #DEFUNCT_FEE} sentinel is allowed unchanged for the values
+     * {@code BillingOnClaimLoader.getCodeFeeResult} and
+     * {@code BillingServiceDaoImpl.getCodeDescription} return for a service code past
+     * its termination date, and for rows already stored with it.</p>
      *
      * @param fee BigDecimal-parseable string, the {@link #DEFUNCT_FEE}
      *            sentinel, or {@code null}

@@ -127,6 +127,10 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
         request.setParameter("hc_type", "ON");
         request.setParameter("xml_slicode", "P1");
         request.setParameter("xml_diagnostic_detail", "250");
+        // Row 1 as the page renders line 7: its stored values, then the editable fields.
+        request.setParameter("xml_service_code1", "A007A");
+        request.setParameter("xml_billing_unit1", "1");
+        request.setParameter("xml_billing_amount1", "50.00");
         request.setParameter("servicecode0", "A007A");
         request.setParameter("billingunit0", "1");
         request.setParameter("billingamount0", "50.00");
@@ -269,6 +273,77 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
         });
         // The date changed (2026-03-04 to none), so the line's old values are kept for audit.
         verify(audit).createBillingONItemEntry(any(BillingONItem.class), any());
+    }
+
+    @Test
+    void shouldWriteNoHeaderAuditRow_whenALineIsRefusedWithAHeaderChange() {
+        request.setParameter("comment", "corrected");
+        request.setParameter("servicecode0", "Z999Z");
+        request.setParameter("billingamount0", "");
+
+        assertRefusedNaming("Z999Z");
+        verify(audit, never()).createBillingONCHeader1Entry(any(), any());
+        assertThat(bill.getComment()).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseTheCorrection_whenTheServiceDateIsBlankOnABillThatHasOne() {
+        request.setParameter("xml_appointment_date", "");
+        request.setParameter("comment", "corrected");
+
+        assertThatThrownBy(() -> service.updateInvoice(operator, request))
+                .isExactlyInstanceOf(BillingValidationException.class)
+                .hasMessage("Bill correction rejected: the service date is blank; enter the service date and save again.");
+        verify(headers, never()).merge(any());
+        verify(audit, never()).createBillingONCHeader1Entry(any(), any());
+        assertThat(bill.getBillingDate()).isEqualTo(java.sql.Date.valueOf("2026-03-04"));
+    }
+
+    @Test
+    void shouldRefuseTheCorrection_whenABlankAmountHasNoServiceDateToPriceFrom() {
+        ReflectionTestUtils.setField(bill, "billingDate", null);
+        request.setParameter("xml_appointment_date", "");
+        request.setParameter("billingamount0", "");
+
+        assertThatThrownBy(() -> service.updateInvoice(operator, request))
+                .isExactlyInstanceOf(BillingValidationException.class)
+                .hasMessage("Bill correction rejected: service row 1 has no amount and the bill has no service date"
+                        + " to price it from; enter the service date or type the amount.");
+        verify(billingServiceDao, never()).searchBillingCode(any(), any(), any());
+        verify(headers, never()).merge(any());
+    }
+
+    @Test
+    void shouldRefuseTheCorrection_whenARowNoLongerMatchesTheBill() {
+        request.setParameter("comment", "corrected");
+        request.setParameter("xml_billing_amount1", "45.00");
+
+        assertThatThrownBy(() -> service.updateInvoice(operator, request))
+                .isExactlyInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("service row 1 no longer matches this bill");
+        verify(headers, never()).merge(any());
+        verify(audit, never()).createBillingONCHeader1Entry(any(), any());
+        verify(audit, never()).createBillingONItemEntry(any(), any());
+    }
+
+    @Test
+    void shouldTreatMissingRowFieldsAsBlank_whenARowPostsOnlyItsCode() {
+        // A hand-made post: no diagnostic code, no units and no rendered units or amount on the
+        // row; the line is matched as rendered with blanks and a blank units value becomes 1.
+        request.removeParameter("xml_diagnostic_detail");
+        request.removeParameter("billingunit0");
+        bill.getBillingItems().get(0).setServiceCount(null);
+        bill.getBillingItems().get(0).setFee(null);
+        request.removeParameter("xml_billing_unit1");
+        request.removeParameter("xml_billing_amount1");
+
+        assertThat(service.updateInvoice(operator, request)).isEqualTo("submitClose");
+
+        assertThat(bill.getBillingItems()).singleElement().satisfies(item -> {
+            assertThat(item.getServiceCount()).isEqualTo("1");
+            assertThat(item.getFee()).isEqualTo("50.00");
+            assertThat(item.getDx()).isEmpty();
+        });
     }
 
     @Test

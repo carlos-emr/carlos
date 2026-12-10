@@ -31,6 +31,8 @@ import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao;
 import io.github.carlos_emr.carlos.commn.dao.RaDetailDao;
+import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.ClinicLocation;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -41,6 +43,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 
@@ -160,5 +163,32 @@ class BillingOnCorrectionRenderComposerUnitTest {
         // reaching SecurityInfoManager (which would NPE on null principal).
         assertThat(vm.isCanEditBilling()).isFalse();
         verifyNoInteractions(securityInfoManager);
+    }
+
+    @Test
+    void shouldRenderTheActiveLinesInIdOrder_whenTheBillHoldsThemOutOfOrder() {
+        // The correction service pairs posted rows with same-valued lines in id order, so the page
+        // must render them in that order too (#7154 A6).
+        BillingONCHeader1 bill = new BillingONCHeader1();
+        bill.addBillingItem(item(9, "A007A", "2", "60.00", "O"));
+        bill.addBillingItem(item(1, "A007A", "1", "99.00", "D"));
+        bill.addBillingItem(item(3, "A007A", "1", "30.00", "S"));
+
+        List<BillingOnCorrectionViewModel.BillItemEntry> rows = composer.loadBillItems(bill, true);
+
+        assertThat(rows).extracting(BillingOnCorrectionViewModel.BillItemEntry::fee)
+                .containsExactly("30.00", "60.00");
+        assertThat(rows).extracting(BillingOnCorrectionViewModel.BillItemEntry::status)
+                .containsExactly("checked", "");
+    }
+
+    private static BillingONItem item(int id, String code, String units, String fee, String status) {
+        BillingONItem item = new BillingONItem();
+        ReflectionTestUtils.setField(item, "id", id);
+        item.setServiceCode(code);
+        item.setServiceCount(units);
+        item.setFee(fee);
+        item.setStatus(status);
+        return item;
     }
 }

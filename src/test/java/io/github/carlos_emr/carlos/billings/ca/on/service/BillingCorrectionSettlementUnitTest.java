@@ -384,6 +384,10 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
         item.setServiceDate(java.sql.Date.valueOf("2026-03-04"));
         item.setStatus("O");
         bill.addBillingItem(item);
+        // The page renders the line in row 1 with its stored values.
+        request.setParameter("xml_service_code1", "A007A");
+        request.setParameter("xml_billing_unit1", units);
+        request.setParameter("xml_billing_amount1", fee);
     }
 
     private static BillingONPayment oscar19(int id, String key, String value) {

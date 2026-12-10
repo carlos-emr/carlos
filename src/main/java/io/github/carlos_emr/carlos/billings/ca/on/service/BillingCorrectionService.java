@@ -30,7 +30,6 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Locale;
 import java.util.Set;
@@ -230,7 +229,8 @@ public class BillingCorrectionService {
      *   <li>{@code "closeReload"} — Save&amp;Correct Another submitted</li>
      *   <li>{@code "adminReload"} — admin-flow reload</li>
      *   <li>throws {@link BillingValidationException} on header-update or
-     *       item-fee-parse failure — Spring's {@code @Transactional} proxy
+     *       item-fee-parse failure, a blank service date on a changed header, or a
+     *       service row that no longer matches the bill's lines — Spring's {@code @Transactional} proxy
      *       rolls back any dirty-flushed mutations the method made before
      *       the throw, leaving the persistent state untouched. Returning a
      *       failure string would commit those partial mutations.</li>
@@ -271,6 +271,9 @@ public class BillingCorrectionService {
         }
 
         String oldStatus = bCh1.getStatus();
+        // Read, price and pair the posted lines before anything is written, so a refused line
+        // leaves no header change and no audit-trail row behind.
+        LineCorrection lines = bCh1.getBillingItems().isEmpty() ? null : readLineCorrection(request, bCh1);
         if (!updateBillingONCHeader1(bCh1, loggedInInfo, request)) {
             // Throw rather than return "failure": the class is @Transactional
             // and Spring only rolls back on exceptions. A return string would
@@ -278,8 +281,8 @@ public class BillingCorrectionService {
             throw newHeaderUpdateRejected(rawBillingNo);
         }
 
-        if (!bCh1.getBillingItems().isEmpty()) {
-            updateBillingItems(bCh1, request);
+        if (lines != null) {
+            applyLineCorrection(bCh1, lines, request.getLocale());
             // Recompute the header total from its own active items; refuse
             // the save if any fee fails to parse. The arithmetic lives on
             // the entity (rich-domain query) since it reads only the
@@ -421,6 +424,11 @@ public class BillingCorrectionService {
                         "Bill correction rejected: appointment date ["
                         + LogSafe.sanitizeForDisplay(rawAppt)
                         + "] is not in a recognised format", e);
+            }
+            if (billingDate == null) {
+                // A changed header stores the posted date, and a bill cannot be saved without one.
+                throw new BillingValidationException(
+                        "Bill correction rejected: the service date is blank; enter the service date and save again.");
             }
 
             Date visitDate;
@@ -627,18 +635,48 @@ public class BillingCorrectionService {
     }
 
     /**
-     * Diff each billing item in the form post against the persisted ones,
-     * audit-trail the originals, mutate / add / soft-delete as needed.
+     * A posted service row: the line built from the row's edited values, the stored line the row
+     * was rendered from ({@code null} for a row added on the page), and whether its fee was priced
+     * here from the schedule for the posted units.
      */
-    private void updateBillingItems(BillingONCHeader1 bCh1, HttpServletRequest request) {
+    private record PostedRow(BillingONItem item, BillingONItem stored, boolean pricedFromSchedule) {
+    }
+
+    /** The posted lines of a correction, read and checked before anything is written. */
+    private record LineCorrection(String dx, Date serviceDate, List<PostedRow> rows, List<BillingONItem> removed) {
+    }
+
+    /**
+     * Reads the posted service rows, prices them and pairs each with the stored line it was
+     * rendered from. Writes nothing: every refusal happens here, before the header is touched.
+     *
+     * <p>Each row of the correction page posts the values it was rendered with
+     * ({@code xml_service_code}, {@code xml_billing_unit} and {@code xml_billing_amount}, numbered
+     * from 1) beside the edited ones ({@code servicecode}, {@code billingunit} and
+     * {@code billingamount}, numbered from 0). A row is paired with the first unpaired active line,
+     * in id order (the order the page renders them), whose stored code, units and amount equal the
+     * row's rendered values, so an edit lands on the line it was made to even when several lines
+     * share a code (#7154 A6). Deleted lines are never paired, so they stay deleted. A row with no
+     * rendered values was added on the page and becomes a new line. A row whose rendered values
+     * match no remaining line comes from a page that is out of date, and the save is refused rather
+     * than guess which line it meant. An active line whose row was cleared or not posted is
+     * soft-deleted.</p>
+     *
+     * @throws BillingCorrectionRefusedException when a row's amount is not a number, or is blank
+     *         and its code has no current fee in the schedule
+     * @throws BillingValidationException when the posted service date cannot be parsed, a blank
+     *         amount must be priced without a service date, or a row no longer matches the bill
+     */
+    private LineCorrection readLineCorrection(HttpServletRequest request, BillingONCHeader1 bCh1) {
         String dx = request.getParameter("xml_diagnostic_detail");
+        dx = dx == null ? "" : dx;
         if (dx.length() > 2) {
             dx = dx.substring(0, 3);
         }
 
         String serviceDateStr = request.getParameter("xml_appointment_date");
-        // ServiceDate must be valid: it feeds into bService.getTerminationDate().before(serviceDate)
-        // and bServiceDao.searchBillingCode(... serviceDate), both NPE on null.
+        // A blank date parses to null: a bill with no billing date (an OSCAR 19 row) posts one.
+        // Typed amounts are saved without a date; a blank amount needs one to be priced.
         Date serviceDate;
         try {
             serviceDate = DateUtils.parseDate(serviceDateStr, request.getLocale());
@@ -651,118 +689,132 @@ public class BillingCorrectionService {
                     + LogSafe.sanitizeForDisplay(serviceDateStr) + "]", e);
         }
 
-        // Build the current state from the form post.
-        List<BillingONItem> bItemsCurrent = new ArrayList<BillingONItem>();
-        // Posted items whose amount was left blank and priced here from the fee schedule for the
-        // posted unit count: their fee is already the line total for the new units.
-        Set<BillingONItem> pricedFromSchedule = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (int i = 0; i < BillingOnConstants.FIELD_MAX_SERVICE_NUM; i++) {
-            String serviceCodeId = request.getParameter("servicecode" + i);
-            if ((serviceCodeId != null) && (serviceCodeId.length() > 0)) {
-                String itemStatus = "O";
-                if (request.getParameter("itemStatus" + i) != null)
-                    itemStatus = "S";
-
-                String unit = request.getParameter("billingunit" + i);
-                MiscUtils.getLogger().info("({}) Unit Amount:{}",
-                        LogSafe.sanitize(serviceCodeId), LogSafe.sanitize(unit)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-                if (!unit.matches("\\d+")) {
-                    MiscUtils.getLogger().warn( // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                            "Bill item {}: non-numeric unit '{}' rewritten to '1'; preserving submission",
-                            LogSafe.sanitize(serviceCodeId), LogSafe.sanitize(unit));
-                    unit = "1";
-                }
-                BigDecimal unitAmt = new BigDecimal(unit);
-
-                String fee = request.getParameter("billingamount" + i);
-                fee = fee == null ? "" : fee.trim();
-                boolean pricedHere = false;
-                if (fee.isEmpty()) {
-                    // A blank amount is priced from the schedule. A code the schedule does not
-                    // know, or one that ended before the service date, has no fee to take, so the
-                    // correction is refused and the page names the code (#7154 A6).
-                    BillingService bService = billingServiceDao.searchBillingCode(serviceCodeId, "ON", serviceDate);
-                    if (bService == null) {
-                        bService = billingServiceDao.searchPrivateBillingCode(serviceCodeId, serviceDate);
-                    }
-                    if (bService == null || bService.getTerminationDate().before(serviceDate)) {
-                        throw new BillingCorrectionRefusedException(Reason.ITEM_FEE_UNAVAILABLE,
-                                refusableCode(serviceCodeId));
-                    }
-                    fee = bService.getValue();
-                    BigDecimal feeAmt = new BigDecimal(fee);
-                    feeAmt = feeAmt.multiply(unitAmt).setScale(2, RoundingMode.HALF_UP);
-                    fee = feeAmt.toPlainString();
-                    pricedHere = true;
-                } else {
-                    // A typed amount is taken as given, but it must be a number.
-                    try {
-                        new BigDecimal(fee);
-                    } catch (NumberFormatException e) {
-                        throw new BillingCorrectionRefusedException(Reason.ITEM_FEE_UNAVAILABLE,
-                                refusableCode(serviceCodeId));
-                    }
-                }
-
-                BillingONItem bItem = new BillingONItem();
-                bItem.setServiceCode(serviceCodeId);
-                bItem.setServiceCount(unit);
-                bItem.setFee(fee);
-                bItem.setServiceDate(serviceDate);
-                bItem.setDx(dx);
-                bItem.setStatusStrict(itemStatus);
-                bItem.setCh1Id(bCh1.getId());
-                bItem.setTranscId(bCh1.getTranscId());
-                bItem.setRecId(BillingOnConstants.ITEM_REORDIDENTIFICATION);
-                bItemsCurrent.add(bItem);
-                if (pricedHere) {
-                    pricedFromSchedule.add(bItem);
-                }
-            }
-        }
-
-        // Snapshot the active items into a fresh list. The getter returns
-        // Collections.unmodifiableList(billingItems) over the live JPA-managed
-        // collection; the loop below calls bCh1.addBillingItem(...) which
-        // mutates the same backing list, which would CME a view's iterator.
-        //
-        // Each posted row is matched to at most one active stored line, and each stored line to at
-        // most one row (#7154 A6). Deleted lines are never matched, so they stay deleted, and two
-        // lines with one code stay two lines. Rows match exactly first (code, units and amount),
-        // then by code alone, in stored-line order.
         List<BillingONItem> active = bCh1.getBillingItems().stream()
                 .filter(BillingONItem::isActive)
                 .sorted(Comparator.comparing(BillingONItem::getId, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
-        Map<BillingONItem, BillingONItem> match = new IdentityHashMap<>(); // posted row -> stored line
-        Set<BillingONItem> taken = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (BillingONItem posted : bItemsCurrent) {
-            for (BillingONItem stored : active) {
-                if (!taken.contains(stored)
-                        && Objects.equals(stored.getServiceCode(), posted.getServiceCode())
-                        && Objects.equals(stored.getServiceCount(), posted.getServiceCount())
-                        && Objects.equals(stored.getFee(), posted.getFee())) {
-                    match.put(posted, stored);
-                    taken.add(stored);
-                    break;
-                }
-            }
-        }
-        for (BillingONItem posted : bItemsCurrent) {
-            if (match.containsKey(posted)) {
+        Set<BillingONItem> paired = Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<BillingONItem> kept = Collections.newSetFromMap(new IdentityHashMap<>());
+        List<PostedRow> rows = new ArrayList<>();
+        for (int i = 0; i < BillingOnConstants.FIELD_MAX_SERVICE_NUM; i++) {
+            // Pair every rendered row, cleared ones included, so pairing follows the page's order.
+            BillingONItem stored = renderedLine(request, i, active, paired);
+            String serviceCodeId = request.getParameter("servicecode" + i);
+            if (serviceCodeId == null || serviceCodeId.isEmpty()) {
                 continue;
             }
-            for (BillingONItem stored : active) {
-                if (!taken.contains(stored) && Objects.equals(stored.getServiceCode(), posted.getServiceCode())) {
-                    match.put(posted, stored);
-                    taken.add(stored);
-                    break;
+            String itemStatus = "O";
+            if (request.getParameter("itemStatus" + i) != null)
+                itemStatus = "S";
+
+            String unit = request.getParameter("billingunit" + i);
+            MiscUtils.getLogger().info("({}) Unit Amount:{}",
+                    LogSafe.sanitize(serviceCodeId), LogSafe.sanitize(unit)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+            if (unit == null || !unit.matches("\\d+")) {
+                MiscUtils.getLogger().warn( // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                        "Bill item {}: non-numeric unit '{}' rewritten to '1'; preserving submission",
+                        LogSafe.sanitize(serviceCodeId), LogSafe.sanitize(unit));
+                unit = "1";
+            }
+            BigDecimal unitAmt = new BigDecimal(unit);
+
+            String fee = request.getParameter("billingamount" + i);
+            fee = fee == null ? "" : fee.trim();
+            boolean pricedHere = false;
+            if (fee.isEmpty()) {
+                // A blank amount is priced from the schedule for the service date. With no date
+                // there is nothing to price against, so the operator is asked for one.
+                if (serviceDate == null) {
+                    throw new BillingValidationException("Bill correction rejected: service row " + (i + 1)
+                            + " has no amount and the bill has no service date to price it from;"
+                            + " enter the service date or type the amount.");
+                }
+                // A code the schedule does not know, or one that ended before the service date,
+                // has no fee to take, so the correction is refused and the page names the code.
+                BillingService bService = billingServiceDao.searchBillingCode(serviceCodeId, "ON", serviceDate);
+                if (bService == null) {
+                    bService = billingServiceDao.searchPrivateBillingCode(serviceCodeId, serviceDate);
+                }
+                if (bService == null || bService.getTerminationDate().before(serviceDate)) {
+                    throw new BillingCorrectionRefusedException(Reason.ITEM_FEE_UNAVAILABLE,
+                            refusableCode(serviceCodeId));
+                }
+                fee = bService.getValue();
+                BigDecimal feeAmt = new BigDecimal(fee);
+                feeAmt = feeAmt.multiply(unitAmt).setScale(2, RoundingMode.HALF_UP);
+                fee = feeAmt.toPlainString();
+                pricedHere = true;
+            } else {
+                // A typed amount is taken as given, but it must be a number.
+                try {
+                    new BigDecimal(fee);
+                } catch (NumberFormatException e) {
+                    throw new BillingCorrectionRefusedException(Reason.ITEM_FEE_UNAVAILABLE,
+                            refusableCode(serviceCodeId));
                 }
             }
-        }
 
-        for (BillingONItem bItemCurrent : bItemsCurrent) {
-            BillingONItem bItemExisting = match.get(bItemCurrent);
+            BillingONItem bItem = new BillingONItem();
+            bItem.setServiceCode(serviceCodeId);
+            bItem.setServiceCount(unit);
+            bItem.setFee(fee);
+            bItem.setServiceDate(serviceDate);
+            bItem.setDx(dx);
+            bItem.setStatusStrict(itemStatus);
+            bItem.setCh1Id(bCh1.getId());
+            bItem.setTranscId(bCh1.getTranscId());
+            bItem.setRecId(BillingOnConstants.ITEM_REORDIDENTIFICATION);
+            rows.add(new PostedRow(bItem, stored, pricedHere));
+            if (stored != null) {
+                kept.add(stored);
+            }
+        }
+        List<BillingONItem> removed = active.stream().filter(stored -> !kept.contains(stored)).toList();
+        return new LineCorrection(dx, serviceDate, rows, removed);
+    }
+
+    /**
+     * The active line service row {@code slot} was rendered from, taken from {@code active} in
+     * order and marked paired; {@code null} when the row was rendered empty (a row added on the
+     * page).
+     *
+     * @throws BillingValidationException when the row's rendered values match no unpaired line
+     */
+    private static BillingONItem renderedLine(HttpServletRequest request, int slot, List<BillingONItem> active,
+                                              Set<BillingONItem> paired) {
+        String renderedCode = request.getParameter("xml_service_code" + (slot + 1));
+        if (renderedCode == null || renderedCode.isEmpty()) {
+            return null;
+        }
+        String renderedUnits = nullToEmpty(request.getParameter("xml_billing_unit" + (slot + 1)));
+        String renderedFee = nullToEmpty(request.getParameter("xml_billing_amount" + (slot + 1)));
+        for (BillingONItem stored : active) {
+            if (!paired.contains(stored)
+                    && renderedCode.equals(nullToEmpty(stored.getServiceCode()))
+                    && renderedUnits.equals(nullToEmpty(stored.getServiceCount()))
+                    && renderedFee.equals(nullToEmpty(stored.getFee()))) {
+                paired.add(stored);
+                return stored;
+            }
+        }
+        // The page is older than the bill's lines; saving would put this row's edit on whichever
+        // line happened to be left, so nothing is saved.
+        throw new BillingValidationException("Bill change rejected: service row " + (slot + 1)
+                + " no longer matches this bill, which changed after the page was opened."
+                + " Nothing was saved; reopen the bill and make the correction again.");
+    }
+
+    /**
+     * Applies a {@link #readLineCorrection read} correction: each paired line takes its row's
+     * values (its old values go to the audit trail first), each new row is appended, and each
+     * active line with no row is soft-deleted.
+     */
+    private void applyLineCorrection(BillingONCHeader1 bCh1, LineCorrection lines, Locale locale) {
+        String dx = lines.dx();
+        Date serviceDate = lines.serviceDate();
+        for (PostedRow row : lines.rows()) {
+            BillingONItem bItemCurrent = row.item();
+            BillingONItem bItemExisting = row.stored();
             if (bItemExisting != null) {
                 // Update an existing billing item that is now modified.
                 // Status crossed the SETTLED boundary in either direction.
@@ -780,10 +832,10 @@ public class BillingCorrectionService {
                         || !Objects.equals(bItemExisting.getDx(), dx)
                         || differentDay(bItemExisting.getServiceDate(), serviceDate)
                         || statusChanged) {
-                    billRepoDao.createBillingONItemEntry(bItemExisting, request.getLocale());
+                    billRepoDao.createBillingONItemEntry(bItemExisting, locale);
                 }
 
-                if (!pricedFromSchedule.contains(bItemCurrent) && unitsChanged) {
+                if (!row.pricedFromSchedule() && unitsChanged) {
                     fee = lineTotalForChangedUnits(bItemExisting.getFee(), bItemExisting.getServiceCount(), fee, unit);
                 }
 
@@ -798,13 +850,11 @@ public class BillingCorrectionService {
             }
         }
 
-        // Soft-delete every active line no posted row matched — these are the rows the user
-        // removed in the form. markDeleted() flips status, leaving the row in place for audit so
-        // a recovery rerun can resurrect it.
-        for (BillingONItem stored : active) {
-            if (!taken.contains(stored)) {
-                stored.markDeleted();
-            }
+        // Soft-delete every active line no posted row kept — these are the rows the user removed
+        // in the form. markDeleted() flips status, leaving the row in place for audit so a
+        // recovery rerun can resurrect it.
+        for (BillingONItem stored : lines.removed()) {
+            stored.markDeleted();
         }
     }
 

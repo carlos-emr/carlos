@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 import java.math.BigDecimal;
 import java.text.NumberFormat;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
@@ -302,8 +303,12 @@ public class BillingOnCorrectionRenderComposer {
         }
     }
 
-    private List<BillingOnCorrectionViewModel.BillItemEntry> loadBillItems(BillingONCHeader1 bCh1,
-                                                                          boolean multiSiteProvider) {
+    /**
+     * The bill's active lines as page rows, in line-id order; empty when multi-site access is
+     * denied. Package-private for tests.
+     */
+    List<BillingOnCorrectionViewModel.BillItemEntry> loadBillItems(BillingONCHeader1 bCh1,
+                                                                  boolean multiSiteProvider) {
         // Multi-site denial: the JSP previously skipped per-row rendering with
         // `if (!isMultiSiteProvider) continue;` inside the row loop. Mirrored
         // here as a complete-list short-circuit since the model is consumed
@@ -313,9 +318,12 @@ public class BillingOnCorrectionRenderComposer {
         }
         // The header is already loaded; filter its items in-memory rather
         // than round-tripping through the DAO. Same status check the
-        // legacy service used.
+        // legacy service used. Rows are rendered in line-id order, the order
+        // BillingCorrectionService pairs posted rows with lines that share a
+        // code, units and amount (#7154 A6).
         List<BillingONItem> items = bCh1.getBillingItems().stream()
                 .filter(BillingONItem::isActive)
+                .sorted(Comparator.comparing(BillingONItem::getId, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
         List<BillingOnCorrectionViewModel.BillItemEntry> out = new ArrayList<>();
         for (BillingONItem item : items) {

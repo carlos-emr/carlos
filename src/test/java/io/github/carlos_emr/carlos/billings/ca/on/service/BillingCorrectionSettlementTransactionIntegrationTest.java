@@ -178,6 +178,9 @@ class BillingCorrectionSettlementTransactionIntegrationTest extends CarlosTestBa
             correction.setParameter("payProgram", "PAT");
             correction.setParameter("oldStatus", "thirdParty");
             correction.setParameter("xml_diagnostic_detail", "250");
+            correction.setParameter("xml_service_code1", "A007A");
+            correction.setParameter("xml_billing_unit1", "1");
+            correction.setParameter("xml_billing_amount1", "100.00");
             correction.setParameter("servicecode0", "A007A");
             correction.setParameter("billingunit0", "1");
             correction.setParameter("billingamount0", "60.00");
@@ -212,13 +215,17 @@ class BillingCorrectionSettlementTransactionIntegrationTest extends CarlosTestBa
         int id = tx.execute(status -> createThirdPartyInvoiceWithItem());
         try {
             BillingCorrectionService service = transactionalService(payments);
-            // The header changes (status S, settle) before the lines are read; the new Z999Z line
-            // has a blank amount and no fee in the schedule, so the whole save is refused.
+            // The post changes the header (status S and a comment) and adds a Z999Z row with a
+            // blank amount and no fee in the schedule, so the whole save is refused and nothing,
+            // header included, is committed.
             MockHttpServletRequest correction = request(id);
             correction.setParameter("payProgram", "PAT");
             correction.setParameter("oldStatus", "thirdParty");
             correction.setParameter("comment", "corrected");
             correction.setParameter("xml_diagnostic_detail", "250");
+            correction.setParameter("xml_service_code1", "A007A");
+            correction.setParameter("xml_billing_unit1", "1");
+            correction.setParameter("xml_billing_amount1", "100.00");
             correction.setParameter("servicecode0", "A007A");
             correction.setParameter("billingunit0", "1");
             correction.setParameter("billingamount0", "100.00");

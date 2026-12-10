@@ -54,6 +54,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -410,6 +411,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         entityManager.clear();
         prepareCorrection("HCP");
         request.setParameter("xml_diagnostic_detail", "250");
+        renderRow(0, "A007A", "1", "50.00");
         request.setParameter("servicecode0", "A007A");
         request.setParameter("billingunit0", "1");
         request.setParameter("billingamount0", "75.00");
@@ -433,6 +435,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         prepareCorrection("HCP");
         request.setParameter("status", "O");
         request.setParameter("xml_diagnostic_detail", "250");
+        renderRow(0, "A007A", "2", "20.00");
         request.setParameter("servicecode0", "A007A");
         request.setParameter("billingunit0", "3");
         request.setParameter("billingamount0", "20.00");
@@ -455,6 +458,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         prepareCorrection("HCP");
         request.setParameter("status", "O");
         request.setParameter("xml_diagnostic_detail", "250");
+        renderRow(0, "A007A", "2", "20.00");
         request.setParameter("servicecode0", "A007A");
         request.setParameter("billingunit0", "3");
         request.setParameter("billingamount0", "33.00");
@@ -479,6 +483,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         prepareCorrection("HCP");
         request.setParameter("status", "O");
         request.setParameter("xml_diagnostic_detail", "250");
+        renderRow(0, "A007A", "2", "20.00");
         request.setParameter("servicecode0", "A007A");
         request.setParameter("billingunit0", "3");
         request.setParameter("billingamount0", "");
@@ -648,7 +653,8 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         prepareCorrection("HCP");
         request.setParameter("status", "O");
         request.setParameter("xml_diagnostic_detail", "250");
-        postRow(0, "A007A", "1", "30.00");
+        // The page renders only the active line.
+        renderRow(0, "A007A", "1", "30.00");
 
         service.updateInvoice(loggedInInfo, request);
         BillingONCHeader1 reloaded = reloadWithItems();
@@ -670,7 +676,8 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         prepareCorrection("HCP");
         request.setParameter("status", "O");
         request.setParameter("xml_diagnostic_detail", "250");
-        postRow(0, "A007A", "1", "30.00");
+        renderRow(0, "A007A", "1", "30.00");
+        renderRow(1, "A007A", "2", "60.00");
         postRow(1, "A007A", "3", "60.00");
 
         service.updateInvoice(loggedInInfo, request);
@@ -690,28 +697,113 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldMatchTheExactLineFirst_whenTwoLinesShareACodeAndArePostedInAnotherOrder() {
+    void shouldApplyEachEditToItsOwnLine_whenSameCodeLinesAreEditedIntoEachOthersValues() {
+        // Line a is edited to b's old values and b to new units: a row must be paired with the
+        // line it was rendered from, never with a line whose stored values equal its edit.
         BillingONItem a = persistItem("A007A", "1", "30.00", "O");
         BillingONItem b = persistItem("A007A", "2", "60.00", "O");
         prepareCorrection("HCP");
         request.setParameter("status", "O");
         request.setParameter("xml_diagnostic_detail", "250");
-        // Line b first, unchanged; then line a with its amount corrected.
+        renderRow(0, "A007A", "1", "30.00");
+        renderRow(1, "A007A", "2", "60.00");
         postRow(0, "A007A", "2", "60.00");
-        postRow(1, "A007A", "1", "35.00");
+        postRow(1, "A007A", "3", "60.00");
+        request.setParameter("itemStatus1", "S");
 
         service.updateInvoice(loggedInInfo, request);
         BillingONCHeader1 reloaded = reloadWithItems();
 
+        assertThat(itemWithId(reloaded, a.getId())).satisfies(item -> {
+            assertThat(item.getServiceCount()).isEqualTo("2");
+            assertThat(item.getFee()).isEqualTo("60.00");
+            assertThat(item.getStatus()).isEqualTo("O");
+        });
+        // 2 units for 60.00 are 30.00 each, so 3 units are 90.00; the Settle box was row 2's.
         assertThat(itemWithId(reloaded, b.getId())).satisfies(item -> {
+            assertThat(item.getServiceCount()).isEqualTo("3");
+            assertThat(item.getFee()).isEqualTo("90.00");
+            assertThat(item.getStatus()).isEqualTo("S");
+        });
+        assertThat(reloaded.getTotal()).isEqualByComparingTo("150.00");
+        assertThat(auditedItemIds()).containsExactlyInAnyOrder(a.getId(), b.getId());
+    }
+
+    @Test
+    void shouldChangeOnlyTheSecondLine_whenTwoIdenticalLinesShareACodeAndOnlyTheSecondIsEdited() {
+        BillingONItem first = persistItem("A007A", "1", "30.00", "O");
+        BillingONItem second = persistItem("A007A", "1", "30.00", "O");
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        request.setParameter("xml_diagnostic_detail", "250");
+        renderRow(0, "A007A", "1", "30.00");
+        renderRow(1, "A007A", "1", "30.00");
+        postRow(1, "A007A", "2", "30.00");
+
+        service.updateInvoice(loggedInInfo, request);
+        BillingONCHeader1 reloaded = reloadWithItems();
+
+        assertThat(itemWithId(reloaded, first.getId())).satisfies(item -> {
+            assertThat(item.getServiceCount()).isEqualTo("1");
+            assertThat(item.getFee()).isEqualTo("30.00");
+        });
+        assertThat(itemWithId(reloaded, second.getId())).satisfies(item -> {
             assertThat(item.getServiceCount()).isEqualTo("2");
             assertThat(item.getFee()).isEqualTo("60.00");
         });
-        assertThat(itemWithId(reloaded, a.getId())).satisfies(item -> {
+        assertThat(reloaded.getTotal()).isEqualByComparingTo("90.00");
+        assertThat(auditedItemIds()).containsExactly(second.getId());
+    }
+
+    @Test
+    void shouldKeepTheStoredLineAndAddAnother_whenANewRowRepeatsItsCode() {
+        BillingONItem existing = persistItem("A007A", "1", "30.00", "O");
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        request.setParameter("xml_diagnostic_detail", "250");
+        renderRow(0, "A007A", "1", "30.00");
+        postRow(1, "A007A", "2", "60.00");
+
+        service.updateInvoice(loggedInInfo, request);
+        BillingONCHeader1 reloaded = reloadWithItems();
+
+        assertThat(reloaded.getBillingItems()).hasSize(2).allSatisfy(item -> assertThat(item.isActive()).isTrue());
+        assertThat(itemWithId(reloaded, existing.getId())).satisfies(item -> {
             assertThat(item.getServiceCount()).isEqualTo("1");
-            assertThat(item.getFee()).isEqualTo("35.00");
+            assertThat(item.getFee()).isEqualTo("30.00");
         });
-        assertThat(reloaded.getTotal()).isEqualByComparingTo("95.00");
+        assertThat(reloaded.getBillingItems()).filteredOn(item -> !existing.getId().equals(item.getId()))
+                .singleElement().satisfies(item -> {
+                    assertThat(item.getServiceCount()).isEqualTo("2");
+                    assertThat(item.getFee()).isEqualTo("60.00");
+                });
+        assertThat(reloaded.getTotal()).isEqualByComparingTo("90.00");
+        assertThat(auditedItemIds()).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseAndChangeNothing_whenARowNoLongerMatchesAStoredLine() {
+        BillingONItem line = persistItem("A007A", "1", "30.00", "O");
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        request.setParameter("comment", "corrected");
+        request.setParameter("xml_diagnostic_detail", "250");
+        // The page was opened when the line was 2 units at 60.00.
+        renderRow(0, "A007A", "2", "60.00");
+        postRow(0, "A007A", "3", "60.00");
+
+        assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, request))
+                .isExactlyInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("service row 1 no longer matches this bill");
+        BillingONCHeader1 reloaded = reloadWithItems();
+
+        assertThat(itemWithId(reloaded, line.getId())).satisfies(item -> {
+            assertThat(item.getServiceCount()).isEqualTo("1");
+            assertThat(item.getFee()).isEqualTo("30.00");
+        });
+        assertThat(reloaded.getComment()).isEmpty();
+        Mockito.verify(billRepoDao, Mockito.never()).createBillingONCHeader1Entry(Mockito.any(), Mockito.any());
+        Mockito.verify(billRepoDao, Mockito.never()).createBillingONItemEntry(Mockito.any(), Mockito.any());
     }
 
     @Test
@@ -721,7 +813,10 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         prepareCorrection("HCP");
         request.setParameter("status", "O");
         request.setParameter("xml_diagnostic_detail", "250");
-        postRow(0, "A007A", "1", "30.00");
+        renderRow(0, "A007A", "1", "30.00");
+        renderRow(1, "K005A", "1", "50.00");
+        // The user clears the K005A row.
+        postRow(1, "", "", "");
 
         service.updateInvoice(loggedInInfo, request);
         BillingONCHeader1 reloaded = reloadWithItems();
@@ -741,7 +836,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         prepareCorrection("HCP");
         request.setParameter("status", "D");
         request.setParameter("xml_diagnostic_detail", "250");
-        postRow(0, "A007A", "1", "30.00");
+        renderRow(0, "A007A", "1", "30.00");
 
         service.updateInvoice(loggedInInfo, request);
         BillingONCHeader1 deleted = reloadWithItems();
@@ -774,7 +869,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         prepareCorrection("HCP");
         request.setParameter("status", "D");
         request.setParameter("xml_diagnostic_detail", "250");
-        postRow(0, "A007A", "1", "30.00");
+        renderRow(0, "A007A", "1", "30.00");
         service.updateInvoice(loggedInInfo, request);
         reloadWithItems();
 
@@ -803,6 +898,8 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         prepareCorrection("HCP");
         request.setParameter("status", "O");
         request.setParameter("xml_diagnostic_detail", "250");
+        // NULL renders as an empty value.
+        renderRow(0, "A007A", "", "");
         postRow(0, "A007A", "2", "40.00");
 
         service.updateInvoice(loggedInInfo, request);
@@ -825,8 +922,9 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         prepareCorrection("HCP");
         request.setParameter("status", "O");
         request.setParameter("xml_diagnostic_detail", "250");
-        postRow(0, "K005A", "1", "50.00");
-        postRow(1, "A007A", "1", "30.00");
+        renderRow(0, "A007A", "1", "30.00");
+        // A row added on the page has no rendered values.
+        postRow(1, "K005A", "1", "50.00");
 
         service.updateInvoice(loggedInInfo, request);
         BillingONCHeader1 reloaded = reloadWithItems();
@@ -837,9 +935,13 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         assertThat(reloaded.getTotal()).isEqualByComparingTo("80.00");
     }
 
-    /** Posts the one A007A line with the given units and amount, diagnostic 250. */
+    /**
+     * Posts the one A007A line, rendered as stored (2 units, 100.00), with the given units and
+     * amount, diagnostic 250.
+     */
     private void postUnitCorrection(String units, String amount) {
         request.setParameter("xml_diagnostic_detail", "250");
+        renderRow(0, "A007A", "2", "100.00");
         request.setParameter("servicecode0", "A007A");
         request.setParameter("billingunit0", units);
         request.setParameter("billingamount0", amount);
@@ -880,7 +982,19 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         return item;
     }
 
-    /** Posts one service row at the given index, as the correction page does. */
+    /**
+     * Renders slot {@code index} as the correction page does for a stored line: the hidden
+     * original values (numbered from 1) and the edited fields (numbered from 0), both set to the
+     * line's stored values. A test then changes the edited fields with {@link #postRow}.
+     */
+    private void renderRow(int index, String serviceCode, String units, String amount) {
+        request.setParameter("xml_service_code" + (index + 1), serviceCode);
+        request.setParameter("xml_billing_unit" + (index + 1), units);
+        request.setParameter("xml_billing_amount" + (index + 1), amount);
+        postRow(index, serviceCode, units, amount);
+    }
+
+    /** Posts the edited values of one service row; a row with no {@link #renderRow} is new. */
     private void postRow(int index, String serviceCode, String units, String amount) {
         request.setParameter("servicecode" + index, serviceCode);
         request.setParameter("billingunit" + index, units);
@@ -892,6 +1006,13 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         entityManager.flush();
         entityManager.clear();
         return bCh1Dao.findWithItems(persistedHeader.getId());
+    }
+
+    /** Ids of the lines whose old values were written to the audit trail. */
+    private List<Integer> auditedItemIds() {
+        ArgumentCaptor<BillingONItem> audited = ArgumentCaptor.forClass(BillingONItem.class);
+        Mockito.verify(billRepoDao, Mockito.atLeast(0)).createBillingONItemEntry(audited.capture(), Mockito.any());
+        return audited.getAllValues().stream().map(BillingONItem::getId).toList();
     }
 
     private static BillingONItem itemWithId(BillingONCHeader1 bill, Integer id) {

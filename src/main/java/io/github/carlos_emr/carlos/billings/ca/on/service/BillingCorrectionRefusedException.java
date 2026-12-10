@@ -46,7 +46,10 @@ public class BillingCorrectionRefusedException extends BillingValidationExceptio
     public enum Reason {
         /** The bill changed after the correction page was opened. */
         STALE("billing.billingCorrection.refused.stale"),
-        /** A line left without an amount has no fee in the schedule for its service date. */
+        /**
+         * A line cannot be priced: its amount was left blank and its code has no current fee in
+         * the schedule for the service date (unknown, or ended), or its amount is not a number.
+         */
         ITEM_FEE_UNAVAILABLE("billing.billingCorrection.refused.itemFeeUnavailable"),
         /** Settling would leave the payments recorded on the bill above its total. */
         PAID_EXCEEDS_TOTAL("billing.billingCorrection.refused.paidExceedsTotal");
