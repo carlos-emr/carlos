@@ -9,8 +9,12 @@ import com.google.i18n.phonenumbers.PhoneNumberUtil;
 import com.google.i18n.phonenumbers.PhoneNumberUtil.ValidationResult;
 import com.google.i18n.phonenumbers.Phonenumber;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -27,8 +31,11 @@ import java.util.regex.Pattern;
  * ASCII digits everywhere; a value is never longer than {@link #MAX_INPUT_LENGTH} when a
  * pattern runs over it, so hostile input costs bounded time.
  *
- * <p>Typo fixes (Task B3) and taking out what is not the number (Task B4, beyond emptying a
- * value with no number) are not applied yet: a value only they would read is refused.
+ * <p>When the rules give no number, each typo fix the route and field allow ({@link
+ * PhoneFix#allowedOn}) is tried alone on the value; one is used only when every fix that reads
+ * the value gives the same number, and two fixes are never combined. Taking out what is not the
+ * number (Task B4, beyond emptying a value with no number) is not applied yet: a value only it
+ * would read is refused.
  */
 public final class PhoneNumberParser {
 
@@ -70,6 +77,32 @@ public final class PhoneNumberParser {
     private static final Pattern THREE_TEN = Pattern.compile("(?:\\+?1[ .-]?)?310[ .-]?[0-9]{4}");
     private static final Pattern LOCAL_SEVEN = Pattern.compile("[2-9][0-9]{2}[ .-]?[0-9]{4}");
     private static final Pattern PLAIN_E164 = Pattern.compile("\\+[0-9]+");
+
+    /** Fix B: a label (rule 4's or B's own words), maybe in brackets, maybe followed by {@code #}, then digits. */
+    private static final String FIX_B = "(?<open>\\( ?)?(?<![a-z])(?<label>extension|extn|ext|xtn|xt|x|poste|ex|local|loc|#)"
+            + "(?: ?[.:])? ?(?<hash>#)? ?(?<digits>[0-9]{1,10})(?<close> ?\\))?";
+    private static final Pattern FIX_B_AT_END = Pattern.compile("(?i)(?:[,;] ?)?" + FIX_B + "$");
+    private static final Pattern FIX_B_FIELD = Pattern.compile("(?i)" + FIX_B);
+    private static final String DIGITS = "digits";
+    /** Fix A's characters: the keys beside or above {@code -}. */
+    private static final String STRAY = "=_`";
+    /** More stray characters than this are not a slip. */
+    private static final int MAX_STRAYS = 4;
+    /** Fixes C and J: the number, a separator, and a last group of 2 to 6 digits. */
+    private static final Pattern LAST_GROUP = Pattern.compile("(.*[0-9])(?:-| ?[,;] ?| )([0-9]{2,6})");
+    private static final Pattern NANP_STORED = Pattern.compile("\\+1[2-9][0-9]{2}[2-9][0-9]{6}");
+    private static final Pattern DOUBLE_ZERO = Pattern.compile("00 ?(?=[1-9])");
+    private static final Pattern PHONE_LABEL = Pattern.compile("(?i)(?:phone|tel|ph|t)(?:\\.:?|:) ?");
+    private static final Pattern FAX_LABEL = Pattern.compile("(?i)(?:fax|f)(?:\\.:?|:) ?");
+    private static final Pattern TOLL_FREE_LETTERS = Pattern.compile("(?i)(?:(\\+?1)[ .-]?)?"
+            + "(?:\\((8(?:00|33|44|55|66|77|88))\\)|(8(?:00|33|44|55|66|77|88)))[ .-]?([0-9a-z](?:[ .-]?[0-9a-z])*)");
+    /** ITU-T E.161: the key of each letter A to Z. */
+    private static final String KEYPAD = "22233344455566677778889999";
+    /** Fix I refuses letters that spell any of these words: they say what the number is, not what to dial. */
+    private static final Set<String> I_LABEL_WORDS = Set.of("CELL", "HOME", "WORK", "FAX", "OFFICE", "MOBILE", "PAGER",
+            "PAGE", "MAIN", "DESK", "PHONE", "TEL", "EXT", "LOC", "LOCAL", "POSTE", "RES", "BUS", "MOM", "DAD");
+    /** Fix L: an area code at the start, in brackets or followed by a separator. */
+    private static final Pattern LEADING_AREA_CODE = Pattern.compile("\\(([2-9][0-9]{2})\\) ?|([2-9][0-9]{2})[ .-]");
 
     /** Rule 5: what may remain around the digits. */
     private static final String NUMBER_PUNCTUATION = " +-.()/";
@@ -135,8 +168,9 @@ public final class PhoneNumberParser {
     /**
      * Reads a value by the rules, in the design's order: fold, the preference mark (a patient's
      * number, not on {@link PhoneRoute#SETTER}), placeholder, then rules 4 to 13. A form uses this
-     * answer as it is: a refused value is shown back with its reason. The typo fixes (step 6) join
-     * in Task B3; an operator's area code (step 7) is take-out's, in Task B4.
+     * answer as it is: a refused value is shown back with its reason. The typo fixes (step 6) are
+     * tried only when the rules give no number, one at a time, and a fix is used only when all
+     * that read the value agree; an operator's area code (step 7) is take-out's, in Task B4.
      *
      * @param raw the value; may be null
      * @param context the field's kind and the route; the kind may not be {@link PhoneFieldKind#EXTENSION}
@@ -168,14 +202,11 @@ public final class PhoneNumberParser {
         if (s.length() > MAX_INPUT_LENGTH) {
             return refused(PhoneRefusal.NOT_A_NUMBER, 0);
         }
-        boolean marked = false;
-        if (context.kind() == PhoneFieldKind.PATIENT_PHONE && context.route() != PhoneRoute.SETTER
-                && s.indexOf('*') == s.lastIndexOf('*') && (s.charAt(0) == '*' || s.charAt(s.length() - 1) == '*')) {
-            s = (s.charAt(0) == '*' ? s.substring(1) : s.substring(0, s.length() - 1)).strip();
-            marked = true;
-            if (s.isEmpty()) {
-                return empty(false);
-            }
+        String unmarked = withoutMark(s, context);
+        boolean marked = unmarked.length() != s.length();
+        s = unmarked;
+        if (s.isEmpty()) {
+            return empty(false);
         }
         if (isPlaceholder(s)) {
             return empty(false);
@@ -183,22 +214,53 @@ public final class PhoneNumberParser {
         if (isZerosOrX(s)) {
             return empty(true);
         }
-        Split split = split(s);
-        int digitCount = digitCount(split.number());
-        if (split.secondNumber()) {
+        Whole whole = whole(s, reportRange);
+        if (whole.stored() != null) {
+            return number(whole, marked, null, false);
+        }
+        // Step 6: the typo fixes, never on a setter, and only when the rules give no number.
+        Map<PhoneFix, Whole> fixes = fixes(s, context, reportRange);
+        PhoneFix used = agreedFix(fixes);
+        if (used != null) {
+            Whole fixed = fixes.get(used);
+            return number(fixed, marked, used, fixed.leftover());
+        }
+        int digitCount = digitCount(whole.split().number());
+        if (whole.split().secondNumber()) {
             return refused(PhoneRefusal.MORE_THAN_ONE_NUMBER, digitCount);
         }
-        Core core = core(split.number(), reportRange);
-        if (core == null) {
-            return refused(classify(s, split, digitCount), digitCount);
+        if (whole.core() == null) {
+            return refused(classify(s, whole.split(), digitCount), digitCount);
         }
-        String stored = core.e164() + (split.extension() == null ? "" : EXT_MARK + split.extension());
-        if (!PhoneNumber.isStoredShape(stored)) {
-            return refused(PhoneRefusal.NOT_A_NUMBER, digitCount);
+        return refused(PhoneRefusal.NOT_A_NUMBER, digitCount);
+    }
+
+    private static PhoneReading number(Whole whole, boolean marked, PhoneFix fix, boolean leftover) {
+        return new PhoneReading(PhoneReading.Outcome.NUMBER, PhoneNumber.fromStored(whole.stored()), marked, fix,
+                leftover || whole.split().leftover(), false, whole.core().plainAmbiguous(),
+                whole.core().rangeRecognised(), false, null, null, digitCount(whole.split().number()));
+    }
+
+    /**
+     * What each typo fix allowed for the context reads a value as, tried one at a time on the
+     * value as rule 1 folded it, without its preference mark. A fix that does not give one whole
+     * number is not in the answer. {@link #read} uses a fix only when every entry gives the same
+     * number, and names the earliest letter.
+     *
+     * @param raw the value
+     * @param context the field's kind, the route and what the record says
+     * @return each fix that reads the value, in letter order, with its reading
+     */
+    static Map<PhoneFix, PhoneReading> fixReadings(String raw, PhoneReadContext context) {
+        String s = fold(raw);
+        if (s.isEmpty() || s.length() > MAX_INPUT_LENGTH) {
+            return Map.of();
         }
-        return new PhoneReading(PhoneReading.Outcome.NUMBER, PhoneNumber.fromStored(stored), marked, null,
-                split.leftover(), false, core.plainAmbiguous(), core.rangeRecognised(), false, null, null,
-                digitCount);
+        Map<PhoneFix, PhoneReading> out = new EnumMap<>(PhoneFix.class);
+        for (Map.Entry<PhoneFix, Whole> entry : fixes(withoutMark(s, context), context, true).entrySet()) {
+            out.put(entry.getKey(), number(entry.getValue(), false, entry.getKey(), entry.getValue().leftover()));
+        }
+        return out;
     }
 
     /**
@@ -243,8 +305,441 @@ public final class PhoneNumberParser {
             if (m.matches() && !TELEPHONE_SHAPED.matcher(m.group(1)).matches()) {
                 return new ExtensionReading(PhoneReading.Outcome.NUMBER, m.group(1), null, null);
             }
+            if (PhoneFix.B.allowedOn(route, PhoneFieldKind.EXTENSION)) {
+                Matcher b = FIX_B_FIELD.matcher(s);
+                if (b.matches() && isFixB(b) && !TELEPHONE_SHAPED.matcher(b.group(DIGITS)).matches()) {
+                    return new ExtensionReading(PhoneReading.Outcome.NUMBER, b.group(DIGITS), PhoneFix.B, null);
+                }
+            }
         }
         return new ExtensionReading(PhoneReading.Outcome.REFUSED, "", null, null);
+    }
+
+    /** Rule 2: one {@code *} at the start or end of a patient's number, never on a setter; the value without it. */
+    private static String withoutMark(String s, PhoneReadContext context) {
+        if (context.kind() == PhoneFieldKind.PATIENT_PHONE && context.route() != PhoneRoute.SETTER
+                && s.indexOf('*') == s.lastIndexOf('*') && (s.charAt(0) == '*' || s.charAt(s.length() - 1) == '*')) {
+            return (s.charAt(0) == '*' ? s.substring(1) : s.substring(0, s.length() - 1)).strip();
+        }
+        return s;
+    }
+
+    // ---- rules 4 to 13 as one step, which every fix's result must pass
+
+    /**
+     * What rules 4 to 13 make of a value.
+     *
+     * @param split rule 4's answer
+     * @param core rules 5 to 13 on the number part, or null
+     * @param stored the stored form when the value is one whole number, else null
+     * @param leftover a fix took a leftover off before the rules ran (C and J only)
+     */
+    private record Whole(Split split, Core core, String stored, boolean leftover) {
+    }
+
+    private static Whole whole(String s, boolean reportRange) {
+        Split split = split(s);
+        if (split.secondNumber()) {
+            return new Whole(split, null, null, false);
+        }
+        Core core = core(split.number(), reportRange);
+        if (core == null) {
+            return new Whole(split, null, null, false);
+        }
+        String stored = core.e164() + (split.extension() == null ? "" : EXT_MARK + split.extension());
+        return new Whole(split, core, PhoneNumber.isStoredShape(stored) ? stored : null, false);
+    }
+
+    // ---- step 6: the typo fixes
+
+    /**
+     * Each allowed fix, tried by itself on {@code s} (folded, without its mark), with its result
+     * when that is one whole number. Each fix only builds a candidate text; the rules read it.
+     */
+    private static Map<PhoneFix, Whole> fixes(String s, PhoneReadContext context, boolean reportRange) {
+        Map<PhoneFix, Whole> out = new EnumMap<>(PhoneFix.class);
+        if (s.isEmpty()) {
+            return out;
+        }
+        for (PhoneFix fix : PhoneFix.values()) {
+            if (!fix.allowedOn(context.route(), context.kind())) {
+                continue;
+            }
+            Whole result = switch (fix) {
+                case A -> fixA(s, reportRange);
+                case B -> fixB(s, reportRange);
+                case C -> fixCJ(s, reportRange, false);
+                case D -> fixD(s, reportRange);
+                case E -> fixE(s, reportRange);
+                case G -> fixG(s, context.kind(), reportRange);
+                case H -> fixH(s, context.clinicPrefix(), reportRange);
+                case I -> fixI(s, reportRange);
+                case J -> fixCJ(s, reportRange, true);
+                case K -> fixK(s, context.recordRegion(), reportRange);
+                case L -> fixL(s, reportRange);
+            };
+            if (result != null && result.stored() != null) {
+                out.put(fix, result);
+            }
+        }
+        return out;
+    }
+
+    /** The fix to name: the earliest letter, when every fix that reads the value gives the same number; else null. */
+    private static PhoneFix agreedFix(Map<PhoneFix, Whole> fixes) {
+        PhoneFix first = null;
+        for (Map.Entry<PhoneFix, Whole> entry : fixes.entrySet()) {
+            if (first == null) {
+                first = entry.getKey();
+            } else if (!entry.getValue().stored().equals(fixes.get(first).stored())) {
+                return null;
+            }
+        }
+        return first;
+    }
+
+    private static Whole read(String candidate, boolean reportRange) {
+        return candidate == null || candidate.isEmpty() ? null : whole(candidate, reportRange);
+    }
+
+    /**
+     * Fix A: each {@code =}, {@code _} or backtick between two digits is read as a separator or,
+     * where it sits inside a group, removed. Every way of reading the strays is tried; they all
+     * keep the same digits, so the ways that read must agree.
+     */
+    private static Whole fixA(String s, boolean reportRange) {
+        List<Integer> strays = new ArrayList<>();
+        for (int i = 1; i < s.length() - 1; i++) {
+            if (STRAY.indexOf(s.charAt(i)) >= 0 && isAsciiDigit(s.charAt(i - 1)) && isAsciiDigit(s.charAt(i + 1))) {
+                strays.add(i);
+            }
+        }
+        if (strays.isEmpty() || strays.size() > MAX_STRAYS) {
+            return null;
+        }
+        Whole agreed = null;
+        for (int ways = 0; ways < 1 << strays.size(); ways++) {
+            StringBuilder candidate = new StringBuilder(s);
+            for (int k = strays.size() - 1; k >= 0; k--) {
+                int at = strays.get(k);
+                if ((ways & (1 << k)) == 0) {
+                    candidate.setCharAt(at, '-');
+                } else {
+                    candidate.deleteCharAt(at);
+                }
+            }
+            Whole w = read(candidate.toString(), reportRange);
+            if (w != null && w.stored() != null) {
+                if (agreed != null && !agreed.stored().equals(w.stored())) {
+                    return null;
+                }
+                agreed = agreed == null ? w : agreed;
+            }
+        }
+        return agreed;
+    }
+
+    /** Fix B: an extension spelled {@code ex}, {@code loc}, {@code local}, in brackets with its label, or {@code label #}. */
+    private static Whole fixB(String s, boolean reportRange) {
+        Matcher m = FIX_B_AT_END.matcher(s);
+        if (!m.find() || !isFixB(m)) {
+            return null;
+        }
+        String number = s.substring(0, m.start()).strip();
+        return number.isEmpty() ? null : read(number + " x" + m.group(DIGITS), reportRange);
+    }
+
+    /** Whether a match of a fix B pattern holds one of B's own spellings, not only one rule 4 reads. */
+    private static boolean isFixB(Matcher m) {
+        boolean open = m.group("open") != null;
+        boolean close = m.group("close") != null;
+        if (open != close) {
+            return false;
+        }
+        String label = m.group("label").toLowerCase(Locale.ROOT);
+        boolean ownWord = label.equals("ex") || label.equals("loc") || label.equals("local");
+        return ownWord || open || (m.group("hash") != null && !label.equals("#"));
+    }
+
+    /**
+     * Fix C (grouped 3-3-4) and fix J (ten digits with no breaks, with or without a leading
+     * {@code 1}): a whole North American number, then {@code -}, {@code ,}, {@code ;} or a space
+     * and a last group of 2 to 6 digits, which becomes the extension. A number that already has
+     * an extension gets no second one.
+     */
+    private static Whole fixCJ(String s, boolean reportRange, boolean unbroken) {
+        Split split = split(s);
+        if (split.extension() != null) {
+            return null;
+        }
+        Matcher m = LAST_GROUP.matcher(split.number());
+        if (!m.matches()) {
+            return null;
+        }
+        String number = m.group(1);
+        List<String> runs = digitRuns(number);
+        boolean shaped = unbroken ? isUnbrokenTen(number, runs) : isGroupedThreeThreeFour(runs);
+        if (!shaped) {
+            return null;
+        }
+        Whole w = read(number + " x" + m.group(2), reportRange);
+        if (w == null || w.stored() == null || !NANP_STORED.matcher(w.core().e164()).matches()) {
+            return null;
+        }
+        return new Whole(w.split(), w.core(), w.stored(), split.leftover());
+    }
+
+    private static boolean isGroupedThreeThreeFour(List<String> runs) {
+        List<String> groups = runs.size() == 4 && "1".equals(runs.get(0)) ? runs.subList(1, 4) : runs;
+        return groups.size() == 3 && groups.get(0).length() == 3 && groups.get(1).length() == 3
+                && groups.get(2).length() == 4;
+    }
+
+    private static boolean isUnbrokenTen(String number, List<String> runs) {
+        if (runs.size() == 1) {
+            String run = runs.get(0);
+            return run.length() == 10 || (run.length() == 11 && run.charAt(0) == '1');
+        }
+        return runs.size() == 2 && "1".equals(runs.get(0)) && runs.get(1).length() == 10 && number.indexOf('(') < 0;
+    }
+
+    /** Fix D: the international prefix {@code 00} at the start, before a digit 1 to 9, read as {@code +}. */
+    private static Whole fixD(String s, boolean reportRange) {
+        Matcher m = DOUBLE_ZERO.matcher(s);
+        return m.lookingAt() ? read("+" + s.substring(m.end()), reportRange) : null;
+    }
+
+    /**
+     * Fix E: after {@code +} or {@code 011} and a country code whose numbers drop a trunk
+     * {@code 0}, a {@code 0} written next (not in brackets, which rule 8 already allows) is removed.
+     */
+    private static Whole fixE(String s, boolean reportRange) {
+        int i = s.startsWith("+") ? 1 : s.startsWith("011") ? 3 : -1;
+        if (i < 0) {
+            return null;
+        }
+        if (i < s.length() && s.charAt(i) == ' ') {
+            i++;
+        }
+        // Country codes are prefix-free: the first digits that name one are the country code.
+        StringBuilder code = new StringBuilder(3);
+        while (i < s.length() && isAsciiDigit(s.charAt(i)) && code.length() < 3) {
+            code.append(s.charAt(i++));
+            if (isCountryCode(code.toString())) {
+                if (i < s.length() && " -.".indexOf(s.charAt(i)) >= 0) {
+                    i++;
+                }
+                return i < s.length() && s.charAt(i) == '0' ? trunkZeroAfter(s, i, code.toString(), reportRange) : null;
+            }
+        }
+        return null;
+    }
+
+    private static Whole trunkZeroAfter(String s, int zero, String countryCode, boolean reportRange) {
+        if ("1".equals(countryCode)) {
+            return null;
+        }
+        String region = Library.UTIL.getRegionCodeForCountryCode(Integer.parseInt(countryCode));
+        if (!Library.UTIL.getSupportedRegions().contains(region) || !"0".equals(Library.UTIL.getNddPrefixForRegion(region, true))) {
+            return null;
+        }
+        return read(s.substring(0, zero) + s.substring(zero + 1), reportRange);
+    }
+
+    private static boolean isCountryCode(String digits) {
+        return !digits.isEmpty() && digits.charAt(0) != '0'
+                && !"ZZ".equals(Library.UTIL.getRegionCodeForCountryCode(Integer.parseInt(digits)));
+    }
+
+    /** Fix G: a label that only repeats the field's kind, before the number. */
+    private static Whole fixG(String s, PhoneFieldKind kind, boolean reportRange) {
+        Pattern label = switch (kind) {
+            case PHONE, PATIENT_PHONE -> PHONE_LABEL;
+            case FAX -> FAX_LABEL;
+            case EXTENSION -> null;
+        };
+        if (label == null) {
+            return null;
+        }
+        Matcher m = label.matcher(s);
+        return m.lookingAt() ? read(s.substring(m.end()), reportRange) : null;
+    }
+
+    /**
+     * Fix H: the clinic's prefix in front, as OSCAR 19's add-patient form left it. Only when what
+     * follows reads by itself as a whole North American number with its own area code, or was
+     * written with {@code +} or {@code 011}.
+     */
+    private static Whole fixH(String s, String clinicPrefix, boolean reportRange) {
+        String prefix = fold(clinicPrefix);
+        String prefixDigits = asciiDigits(prefix);
+        if (prefixDigits.isEmpty()) {
+            return null;
+        }
+        String rest;
+        if (s.startsWith(prefix)) {
+            rest = s.substring(prefix.length());
+        } else if (s.startsWith(prefixDigits)) {
+            rest = s.substring(prefixDigits.length());
+        } else {
+            return null;
+        }
+        rest = stripLeading(rest, " -.");
+        Whole w = read(rest, reportRange);
+        if (w == null || w.stored() == null) {
+            return null;
+        }
+        boolean international = rest.startsWith("+") || rest.startsWith("011");
+        return international || NANP_STORED.matcher(w.core().e164()).matches() ? w : null;
+    }
+
+    /**
+     * Fix I: a toll-free area code written in digits, then exactly seven digits and letters (at
+     * least one a letter, no word of them a label), then maybe an extension. The letters are read
+     * by the telephone keypad (ITU-T E.161) and the number is written 3-3-4.
+     */
+    private static Whole fixI(String s, boolean reportRange) {
+        Split split = split(s);
+        Matcher m = TOLL_FREE_LETTERS.matcher(split.number());
+        if (!m.matches()) {
+            return null;
+        }
+        String area = m.group(2) != null ? m.group(2) : m.group(3);
+        String written = m.group(4);
+        for (String word : written.split("[^A-Za-z]+")) {
+            if (I_LABEL_WORDS.contains(word.toUpperCase(Locale.ROOT))) {
+                return null;
+            }
+        }
+        StringBuilder digits = new StringBuilder(7);
+        boolean letter = false;
+        for (int i = 0; i < written.length(); i++) {
+            char c = Character.toUpperCase(written.charAt(i));
+            if (c >= 'A' && c <= 'Z') {
+                letter = true;
+                digits.append(KEYPAD.charAt(c - 'A'));
+            } else if (isAsciiDigit(c)) {
+                digits.append(c);
+            }
+        }
+        if (!letter || digits.length() != 7) {
+            return null;
+        }
+        String lead = m.group(1) == null ? "" : m.group(1) + " ";
+        String tail = split.tail().isEmpty() ? "" : " " + split.tail();
+        return read(lead + area + "-" + digits.substring(0, 3) + "-" + digits.substring(3) + tail, reportRange);
+    }
+
+    /**
+     * Fix K: on a record that states a country outside North America, a number in that country's
+     * national style or with its country code and no {@code +} or {@code 011}. The digits must be
+     * the country code (if written) and the national number, or the national number with or
+     * without the trunk {@code 0}, and the library must call the result a valid number of that
+     * country. Rule 9 is the only
+     * rule it stands in for: the record's country is the {@code +}.
+     */
+    private static Whole fixK(String s, String recordRegion, boolean reportRange) {
+        if (recordRegion == null) {
+            return null;
+        }
+        String region = recordRegion.toUpperCase(Locale.ROOT);
+        PhoneNumberUtil util = Library.UTIL;
+        if (!util.getSupportedRegions().contains(region)) {
+            return null;
+        }
+        int countryCode = util.getCountryCodeForRegion(region);
+        if (countryCode == 1) {
+            return null;                                     // Canada, the United States and the rest of NANP
+        }
+        Split split = split(s);
+        String body = split.number();
+        if (!onlyNumberCharacters(body) || body.indexOf('+') >= 0 || body.startsWith("011") || body.startsWith("00")) {
+            return null;                                     // rule 5, and the explicit forms the rules read
+        }
+        String typed = asciiDigits(body);
+        String cc = Integer.toString(countryCode);
+        String trunk = util.getNddPrefixForRegion(region, true);
+        // The national number as written, or after the trunk 0, or after the country code. A
+        // country code and a trunk 0 together are two slips (fixes E and K), so never both.
+        List<String> nationals = new ArrayList<>(3);
+        if ("0".equals(trunk) && typed.startsWith("0")) {
+            nationals.add(typed.substring(1));
+        } else {
+            nationals.add(typed);
+        }
+        if (typed.startsWith(cc)) {
+            nationals.add(typed.substring(cc.length()));
+        }
+        String found = null;
+        for (String national : nationals) {
+            if (national.isEmpty() || (national.charAt(0) == '0' && "0".equals(trunk))) {
+                continue;
+            }
+            if (isValidFor(cc + national, region)) {
+                if (found != null && !found.equals(national)) {
+                    return null;                             // two readings: which is meant cannot be known
+                }
+                found = national;
+            }
+        }
+        if (found == null) {
+            return null;
+        }
+        // Read as the country code, a trunk 0 and the rest, the digits are two slips and are not
+        // used; but where that too is a valid number, which one is meant cannot be known.
+        if ("0".equals(trunk) && typed.startsWith(cc + "0")) {
+            String twoSlips = typed.substring(cc.length() + 1);
+            if (!twoSlips.equals(found) && isValidFor(cc + twoSlips, region)) {
+                return null;
+            }
+        }
+        String tail = split.tail().isEmpty() ? "" : " " + split.tail();
+        return read("+" + cc + " " + found + tail, reportRange);
+    }
+
+    private static boolean isValidFor(String digits, String region) {
+        try {
+            Phonenumber.PhoneNumber parsed = Library.UTIL.parse("+" + digits, "ZZ");
+            return Library.UTIL.isValidNumberForRegion(parsed, region)
+                    && digits.equals(parsed.getCountryCode() + Library.UTIL.getNationalSignificantNumber(parsed));
+        } catch (NumberParseException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Fix L: a Canadian area code in front of a whole number grouped 3-3-4 whose own area code
+     * is in the same province or territory. The leading area code is dropped.
+     */
+    private static Whole fixL(String s, boolean reportRange) {
+        Matcher m = LEADING_AREA_CODE.matcher(s);
+        if (!m.lookingAt()) {
+            return null;
+        }
+        String lead = m.group(1) != null ? m.group(1) : m.group(2);
+        String province = CanadianAreaCodes.provinceOf(lead);
+        if (province == null) {
+            return null;
+        }
+        String rest = s.substring(m.end());
+        Split restSplit = split(rest);
+        List<String> runs = digitRuns(restSplit.number());
+        if (runs.size() != 3 || !isGroupedThreeThreeFour(runs)) {
+            return null;
+        }
+        Whole w = read(rest, reportRange);
+        if (w == null || w.stored() == null || !NANP_STORED.matcher(w.core().e164()).matches()) {
+            return null;
+        }
+        return province.equals(CanadianAreaCodes.provinceOf(w.core().e164().substring(2, 5))) ? w : null;
+    }
+
+    private static String stripLeading(String text, String characters) {
+        int start = 0;
+        while (start < text.length() && characters.indexOf(text.charAt(start)) >= 0) {
+            start++;
+        }
+        return text.substring(start);
     }
 
     // ---- rules 3 and 4
@@ -282,8 +777,9 @@ public final class PhoneNumberParser {
      * @param extension the extension's digits, or null
      * @param leftover a label with no digits, or a lone separator, was dropped
      * @param secondNumber the digits after a label are shaped like a telephone number
+     * @param tail the text after the number part: the extension with its label, or the leftover; else empty
      */
-    private record Split(String number, String extension, boolean leftover, boolean secondNumber) {
+    private record Split(String number, String extension, boolean leftover, boolean secondNumber, String tail) {
     }
 
     /** Rule 4. */
@@ -293,17 +789,18 @@ public final class PhoneNumberParser {
             String number = s.substring(0, m.start()).strip();
             if (!number.isEmpty()) {
                 String extension = m.group(1);
-                return new Split(number, extension, false, TELEPHONE_SHAPED.matcher(extension).matches());
+                return new Split(number, extension, false, TELEPHONE_SHAPED.matcher(extension).matches(),
+                        s.substring(m.start()));
             }
         }
         Matcher leftover = LEFTOVER_AT_END.matcher(s);
         if (leftover.find() && leftover.start() > 0) {
             String number = s.substring(0, leftover.start()).strip();
             if (!number.isEmpty()) {
-                return new Split(number, null, true, false);
+                return new Split(number, null, true, false, s.substring(leftover.start()));
             }
         }
-        return new Split(s, null, false, false);
+        return new Split(s, null, false, false, "");
     }
 
     // ---- rules 5 to 13

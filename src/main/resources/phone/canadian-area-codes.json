@@ -1,0 +1,21 @@
+{
+  "source": "Canadian Numbering Administrator (CNA), Canadian Geographic Area Code Relief History, updated 29 May 2026",
+  "sourceUrl": "https://www.cnac.ca/npa_codes/NPA_History.pdf",
+  "checked": "2026-12-10",
+  "about": "Every geographic area code in service in Canada, by the province or territory it serves, for typo fix L. Codes the history lists only as planned (273, 387, 568, 851) are not in service and are not listed. A code that serves more than one province or territory is listed under shared and names no single province.",
+  "provinces": {
+    "AB": ["368", "403", "587", "780", "825"],
+    "BC": ["236", "250", "257", "604", "672", "778"],
+    "MB": ["204", "431", "584"],
+    "NB": ["428", "506"],
+    "NL": ["709", "879"],
+    "ON": ["226", "249", "289", "343", "365", "382", "416", "437", "519", "548", "613", "647", "683", "705", "742", "753", "807", "905", "942"],
+    "QC": ["263", "354", "367", "418", "438", "450", "468", "514", "579", "581", "819", "873"],
+    "SK": ["306", "474", "639"]
+  },
+  "shared": {
+    "782": ["NS", "PE"],
+    "867": ["NT", "NU", "YT"],
+    "902": ["NS", "PE"]
+  }
+}
