@@ -145,6 +145,20 @@ class InrBillingRecordUpdate2ActionUnitTest extends CarlosUnitTestBase {
         InrBillingRecordUpdate2Action action = new InrBillingRecordUpdate2Action();
 
         assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+        assertThat((String) mockRequest.getAttribute("errorCode")).isEqualTo("Missing billing INR number.");
+        verify(mockBillingInrDao, never()).merge(any(BillingInr.class));
+    }
+
+    @Test
+    void shouldSetErrorCode_whenBillingInrNoIsNotANumber() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
+                .thenReturn(true);
+        mockRequest.setParameter("billinginr_no", "abc");
+
+        InrBillingRecordUpdate2Action action = new InrBillingRecordUpdate2Action();
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+        assertThat((String) mockRequest.getAttribute("errorCode")).isEqualTo("Invalid billing INR number.");
         verify(mockBillingInrDao, never()).merge(any(BillingInr.class));
     }
 

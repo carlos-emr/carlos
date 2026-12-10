@@ -108,12 +108,14 @@ public class InrBillingRecordUpdate2Action extends ActionSupport {
         String billinginrNo = request.getParameter("billinginr_no") != null ? request.getParameter("billinginr_no").trim() : null;
         if (billinginrNo == null || billinginrNo.trim().isEmpty()) {
             addActionError("Missing billing INR number.");
+            request.setAttribute("errorCode", "Missing billing INR number.");
             return ERROR;
         }
         try {
             Integer.parseInt(billinginrNo.trim());
         } catch (NumberFormatException e) {
             addActionError("Invalid billing INR number.");
+            request.setAttribute("errorCode", "Invalid billing INR number.");
             return ERROR;
         }
         String serviceCodeParam = request.getParameter("service_code");
