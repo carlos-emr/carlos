@@ -730,8 +730,11 @@ for the numbers that were tested.
    or in any other field, is refused.
 3. **Placeholder.** A value on a fixed word list (`n/a`, `na`, `none`, `nil`, `unknown`,
    `no phone`, `not applicable`, `not available`, `-`, `--`, `.`; any letter case), or an area code followed only by a dash, or in
-   brackets with or without a dash after them (`905-`, `(604)`, `(604)-`; first digit 2–9,
-   not ending `11`), reads as empty. A value made only of zeros or `x`, with or without
+   brackets with or without a dash after them, with or without a space before the dash
+   (`905-`, `905 -`, `(604)`, `(604)-`, `(604) -`; first digit 2–9, not ending `11`), reads
+   as empty. An area code alone is cleared and logged, like every other clear: the
+   conversion archives the value as sent (kind `cleared`) and counts it in its report
+   (owner, 2026-12-10). A value made only of zeros or `x`, with or without
    separators (`0`, `000-000-0000`, `xxx-xxx-xxxx`), is also a placeholder, counted on its own line
    in a run's report. No other shape does. Other bare digits are never a placeholder:
    `204`, `911` and `988` are refused, not cleared.
