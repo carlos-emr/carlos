@@ -226,8 +226,6 @@ class MasterRecordEditPageJspIntegrationTest {
                 .bean(DemographicContactDao.class, demographicContacts)
                 .bean(DemographicDao.class, mock(DemographicDao.class))
                 .bean(DemographicManager.class, mock(DemographicManager.class))
-                .bean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class,
-                        mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class))
                 .bean(ProviderDao.class, mock(ProviderDao.class))
                 .bean(ProfessionalSpecialistDao.class, mock(ProfessionalSpecialistDao.class))
                 .bean(ContactSpecialtyDao.class, mock(ContactSpecialtyDao.class))

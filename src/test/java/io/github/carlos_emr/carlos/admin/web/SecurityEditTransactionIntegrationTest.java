@@ -35,6 +35,7 @@ import org.springframework.transaction.*;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.*;
+import org.springframework.test.util.AopTestUtils;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
@@ -101,8 +102,11 @@ class SecurityEditTransactionIntegrationTest extends CarlosTestBase {
             AtomicBoolean injected = new AtomicBoolean(false);
             // The real manager archives the pre-edit row and merges the edit; the failures are
             // injected after its writes have been flushed.
-            SecurityManager manager = spy(applicationContext.getAutowireCapableBeanFactory()
-                    .createBean(SecurityManager.class));
+            // SecurityManager carries a @Transactional method, so createBean returns a CGLIB proxy
+            // that Mockito cannot stub; spy the wired target instead. updateSecurityRecord is not
+            // transactional itself: the action's own transaction, supplied below, wraps it.
+            SecurityManager manager = spy(AopTestUtils.<SecurityManager>getUltimateTargetObject(
+                    applicationContext.getAutowireCapableBeanFactory().createBean(SecurityManager.class)));
             doAnswer(call -> {
                 call.callRealMethod();
                 entities.flush();
