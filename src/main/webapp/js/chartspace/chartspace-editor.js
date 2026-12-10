@@ -721,7 +721,7 @@
 
     /** The rows a closed box shows by default (--cs-visible-rows in chartspace.css). */
     function visibleRowsSetting() {
-      var n = parseInt(root.getComputedStyle(body).getPropertyValue('--cs-visible-rows'), 10);
+      var n = Number.parseInt(root.getComputedStyle(body).getPropertyValue('--cs-visible-rows'), 10);
       return n >= edit.MIN_ROWS && n <= edit.MAX_ROWS ? n : 6;
     }
 
@@ -1156,7 +1156,7 @@
         var settings = ocean ? {}
           : type.value === 'latestResult' ? { mtype: picked[0].value }
             : type.value === 'findings' ? { mtypes: picked.map(function (input) { return input.value; }) }
-              : { eforms: picked.map(function (input) { return parseInt(input.value, 10); }) };
+              : { eforms: picked.map(function (input) { return Number.parseInt(input.value, 10); }) };
         var added = edit.addWidget(page.layout(), {
           type: type.value,
           title: title.value.trim() || (ocean ? (type.value === 'photos' ? (t.widgetPhotos || '') : (t.widgetOcean || ''))
@@ -1227,17 +1227,17 @@
     function gridBox() {
       var r = layoutEl.getBoundingClientRect();
       var style = root.getComputedStyle(layoutEl);
-      var padLeft = parseFloat(style.paddingLeft) || 0;
-      var padRight = parseFloat(style.paddingRight) || 0;
+      var padLeft = Number.parseFloat(style.paddingLeft) || 0;
+      var padRight = Number.parseFloat(style.paddingRight) || 0;
       return { left: r.left + padLeft, right: r.right - padRight, width: Math.max(1, r.width - padLeft - padRight) };
     }
 
     /** One row of text in px (--cs-row-h), what the height above the notes is counted in. */
     function rowPx() {
       var value = String(root.getComputedStyle(body).getPropertyValue('--cs-row-h') || '').trim();
-      var n = parseFloat(value);
+      var n = Number.parseFloat(value);
       if (/rem$/.test(value)) {
-        n *= parseFloat(root.getComputedStyle(doc.documentElement).fontSize) || 16;
+        n *= Number.parseFloat(root.getComputedStyle(doc.documentElement).fontSize) || 16;
       }
       return n > 0 ? n : 18;
     }
@@ -1317,7 +1317,7 @@
         return;
       }
       var box = layoutEl.getBoundingClientRect();
-      var gap = parseFloat(root.getComputedStyle(layoutEl).columnGap) || 0;
+      var gap = Number.parseFloat(root.getComputedStyle(layoutEl).columnGap) || 0;
       [['left', leftSide], ['right', rightSide]].forEach(function (pair) {
         var node = handles[pair[0]];
         var side = pair[1];
@@ -1672,8 +1672,8 @@
         return null;
       }
       return {
-        row: parseInt(wrapper.getAttribute('data-row'), 10),
-        index: parseInt(wrapper.getAttribute('data-index'), 10),
+        row: Number.parseInt(wrapper.getAttribute('data-row'), 10),
+        index: Number.parseInt(wrapper.getAttribute('data-index'), 10),
         id: wrapper.getAttribute('data-header-item'),
         wrapper: wrapper
       };
@@ -1711,10 +1711,10 @@
       for (var i = 0; i < wrappers.length; i++) {
         var r = wrappers[i].getBoundingClientRect();
         if (event.clientY < r.top || (event.clientY <= r.bottom && event.clientX < r.left + r.width / 2)) {
-          return { index: parseInt(wrappers[i].getAttribute('data-index'), 10), before: wrappers[i] };
+          return { index: Number.parseInt(wrappers[i].getAttribute('data-index'), 10), before: wrappers[i] };
         }
       }
-      return { index: wrappers.length ? parseInt(wrappers[wrappers.length - 1].getAttribute('data-index'), 10) + 1 : 0 };
+      return { index: wrappers.length ? Number.parseInt(wrappers[wrappers.length - 1].getAttribute('data-index'), 10) + 1 : 0 };
     }
 
     function clearHeaderMarks() {
@@ -1763,7 +1763,7 @@
         }
         event.preventDefault();
         var from = headerDrag;
-        var to = { row: parseInt(rowEl.getAttribute('data-row'), 10), index: headerDropIndex(rowEl, event).index };
+        var to = { row: Number.parseInt(rowEl.getAttribute('data-row'), 10), index: headerDropIndex(rowEl, event).index };
         endHeaderDrag();
         var next = edit.moveHeaderItem(page.layout(), from, to);
         if (next) {
@@ -1878,7 +1878,7 @@
         headerAdder.appendChild(list);
       });
       addButton2.addEventListener('click', function () {
-        var row = parseInt(rowSelect.value, 10);
+        var row = Number.parseInt(rowSelect.value, 10);
         var next = page.layout();
         var added = [];
         picked.forEach(function (id) {

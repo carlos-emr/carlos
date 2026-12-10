@@ -136,7 +136,7 @@
     if (key === 'mode') {
       clean = MODES.indexOf(value) === -1 ? 'auto' : value;
     } else if (key === 'rows') {
-      var n = typeof value === 'number' ? value : parseInt(value, 10);
+      var n = typeof value === 'number' ? value : Number.parseInt(value, 10);
       // 0 is "no limit" (chartspace-layout.js).
       clean = n === 0 || (Math.floor(n) === n && n >= MIN_ROWS && n <= MAX_ROWS) ? n : null;
     } else if (key === 'color') {
@@ -166,7 +166,7 @@
     var out = copy(layout);
     var sizesOf = layoutApi().sizesOf;
     var sizes = sizesOf(out.sizes);
-    var n = typeof value === 'number' ? value : parseInt(value, 10);
+    var n = typeof value === 'number' ? value : Number.parseInt(value, 10);
     sizes[key] = isNaN(n) ? undefined : n;
     out.sizes = sizesOf(sizes);
     return out;
@@ -436,7 +436,7 @@
     if (typeof color !== 'string' || !COLOR.test(color)) {
       return '';
     }
-    var n = parseInt(color.slice(1), 16);
+    var n = Number.parseInt(color.slice(1), 16);
     // Perceived brightness (ITU-R BT.601 weights).
     var light = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
     return light > 0.6 ? '#000000' : '#ffffff';

@@ -376,8 +376,11 @@
         <button type="button" id="cs-layout-done" class="btn btn-primary btn-sm"><carlos:encode value="${csEdit_doneEditing}"/></button>
         <%-- Switching preset replaces the provider's own layout (chartspace-editor.js asks first). --%>
         <span>
-            <label class="visually-hidden" for="cs-layout-preset"><carlos:encode value="${csEdit_preset}"/></label>
-            <select id="cs-layout-preset" class="form-select form-select-sm cs-layout-preset" title="<carlos:encode value="${csEdit_preset}" context="htmlAttribute"/>">
+            <%-- Named by aria-label, not a hidden <label>: the name is the same, and SonarCloud
+                 (Web:S6853) cannot read a label's text when a JSP tag writes it. --%>
+            <select id="cs-layout-preset" class="form-select form-select-sm cs-layout-preset"
+                    aria-label="<carlos:encode value="${csEdit_preset}" context="htmlAttribute"/>"
+                    title="<carlos:encode value="${csEdit_preset}" context="htmlAttribute"/>">
                 <c:forEach var="csPreset" items="${csLayoutPresets}">
                     <fmt:message key="${csPreset.labelKey()}" var="csPresetLabel"/>
                     <option value="<carlos:encode value="${csPreset.id()}" context="htmlAttribute"/>"${csPreset.id() == csLayoutPresetId ? ' selected' : ''}><carlos:encode value="${csPresetLabel}"/></option>
@@ -392,8 +395,9 @@
             <%-- The template editor's made-up patients (ChartSpaceSamplePatient): choosing one reloads
                  the page with it (chartspace-editor.js). --%>
             <span>
-                <label for="cs-template-sample" class="cs-template-label"><carlos:encode value="${csTemplateSampleLabel}"/></label>
-                <select id="cs-template-sample" class="form-select form-select-sm cs-layout-preset">
+                <span id="cs-template-sample-label" class="cs-template-label"><carlos:encode value="${csTemplateSampleLabel}"/></span>
+                <select id="cs-template-sample" class="form-select form-select-sm cs-layout-preset"
+                        aria-labelledby="cs-template-sample-label">
                     <c:forEach var="csSample" items="${csTemplateSamples}">
                         <fmt:message key="chartspace.template.sample.${csSample.id()}" var="csSampleName"/>
                         <option value="<carlos:encode value="${csSample.id()}" context="htmlAttribute"/>"${csSample.id() == csTemplateSample ? ' selected' : ''}><carlos:encode value="${csSampleName}"/></option>
@@ -436,8 +440,8 @@
     </c:if>
     <%-- Chart search (#4349, chartspace-search.js): filters the boxes as you type; "/" jumps here. --%>
     <span class="cs-search" role="search" data-header-item="search">
-        <label class="visually-hidden" for="cs-search"><carlos:encode value="${csSearchLabel}"/></label>
         <input id="cs-search" type="search" class="form-control form-control-sm" autocomplete="off" spellcheck="false"
+               aria-label="<carlos:encode value="${csSearchLabel}" context="htmlAttribute"/>"
                placeholder="<carlos:encode value="${csSearchPlaceholder}" context="htmlAttribute"/>"
                title="<carlos:encode value="${csSearchLabel}" context="htmlAttribute"/>">
         <span id="cs-search-sum" class="cs-search-sum" role="status" aria-live="polite"></span>

@@ -74,6 +74,17 @@
     return node;
   }
 
+  /**
+   * className without the given class names. Split on spaces rather than matched with a pattern
+   * such as /\s*is-hover\b/, which backtracks over runs of spaces and also strips the end of a
+   * longer name ("this-hover").
+   */
+  function withoutClasses(className, names) {
+    return String(className || '').split(' ').filter(function (name) {
+      return name !== '' && names.indexOf(name) === -1;
+    }).join(' ');
+  }
+
   // Widget types that answer the shared row JSON (RowBlockDto), so chartspace-rows.js renders them.
   var ROW_WIDGETS = ['latestResult', 'findings', 'links'];
 
@@ -98,7 +109,7 @@
   /** A positive whole-number CSS variable from the page, or the fallback (no CSS, tests). */
   function cssCount(name, fallback) {
     try {
-      var value = parseInt(root.getComputedStyle(root.document.body).getPropertyValue(name), 10);
+      var value = Number.parseInt(root.getComputedStyle(root.document.body).getPropertyValue(name), 10);
       return value > 0 ? value : fallback;
     } catch (e) {
       return fallback;
@@ -455,7 +466,7 @@
         }
       });
       card.addEventListener('mouseleave', function () {
-        card.className = card.className.replace(/\s*is-hover\b/g, '');
+        card.className = withoutClasses(card.className, ['is-hover']);
         unshut(card, 'hover');
         if (!card.contains(doc.activeElement)) {
           unshut(card, 'focus');
@@ -534,9 +545,9 @@
     function rowHeight() {
       try {
         var value = String(root.getComputedStyle(doc.body).getPropertyValue('--cs-row-h') || '').trim();
-        var n = parseFloat(value);
+        var n = Number.parseFloat(value);
         if (/rem$/.test(value)) {
-          n *= parseFloat(root.getComputedStyle(doc.documentElement).fontSize) || 16;
+          n *= Number.parseFloat(root.getComputedStyle(doc.documentElement).fontSize) || 16;
         }
         return n > 0 ? n : DEFAULT_ROW_PX;
       } catch (e) {
@@ -555,7 +566,7 @@
     }
 
     function gapOf(node) {
-      return root.getComputedStyle ? (parseFloat(root.getComputedStyle(node).marginBottom) || 0) : 0;
+      return root.getComputedStyle ? (Number.parseFloat(root.getComputedStyle(node).marginBottom) || 0) : 0;
     }
 
     /**
@@ -584,7 +595,7 @@
 
     function setPinned(id, pinned) {
       var card = cards[id];
-      var base = card.className.replace(/\s*\bis-(open|shut-hover|shut-focus)\b/g, '');
+      var base = withoutClasses(card.className, ['is-open', 'is-shut-hover', 'is-shut-focus']);
       // "Show less" keeps the box shut against the hover and focus that would hold it open
       // (chartspace.css): the button it was pressed on still has both. unshut ends each as it leaves.
       card.className = base + (pinned ? ' is-open' : ' is-shut-hover is-shut-focus');
@@ -595,7 +606,7 @@
 
     /** Ends a "Show less" (setPinned) for the pointer ('hover') or the focus ('focus'). */
     function unshut(card, by) {
-      card.className = card.className.replace(new RegExp('\\s*\\bis-shut-' + by + '\\b', 'g'), '');
+      card.className = withoutClasses(card.className, ['is-shut-' + by]);
     }
 
     /**
@@ -854,7 +865,7 @@
      */
     function naturalHeight(card, rowPx) {
       var id = card.getAttribute('data-block');
-      var gap = parseFloat(root.getComputedStyle(card).marginBottom) || 0;
+      var gap = Number.parseFloat(root.getComputedStyle(card).marginBottom) || 0;
       var total = rowsOf(id, rowPx);
       if (!total) {
         return card.getBoundingClientRect().height + gap;
@@ -921,7 +932,7 @@
           return;
         }
         var headPx = card.querySelector('.cs-block-head').getBoundingClientRect().height;
-        var gap = parseFloat(root.getComputedStyle(card).marginBottom) || 0;
+        var gap = Number.parseFloat(root.getComputedStyle(card).marginBottom) || 0;
         var rows = Math.max(1, Math.floor((perLine - headPx - gap) / rowPx));
         var cap = ownRows(id) || (resizable(id) ? total : sizes.topRows === undefined ? visibleRows : rows);
         fitRows[id] = Math.min(rows, cap);
@@ -946,7 +957,7 @@
           return; // the visually-hidden column heading takes no room
         }
         var id = card.getAttribute('data-block');
-        var gap = parseFloat(root.getComputedStyle(card).marginBottom) || 0;
+        var gap = Number.parseFloat(root.getComputedStyle(card).marginBottom) || 0;
         var total = rowsOf(id, rowPx);
         if (total && ownRows(id) === Infinity) {
           // No limit: every row, taken from the room before the other boxes share it.

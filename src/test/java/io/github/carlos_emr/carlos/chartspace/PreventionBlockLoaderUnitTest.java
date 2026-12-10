@@ -286,4 +286,21 @@ class PreventionBlockLoaderUnitTest {
         assertThat(dto.items()).isEmpty();
         assertThat(reads.unreadableLogged).isEqualTo(1);
     }
+
+    @Test
+    @DisplayName("should split the hidden prevention setting as hideItem does, at commas with the spaces around them dropped")
+    void shouldSplitHiddenNames_asHideItemSplitsThem() {
+        // The values String.split("\\s*,\\s*") gives for each, without the empty entries.
+        assertThat(PreventionBlockLoader.hiddenPreventionNames("Flu,HPV")).containsExactlyInAnyOrder("Flu", "HPV");
+        assertThat(PreventionBlockLoader.hiddenPreventionNames("Flu ,\t HPV\r\n,  Td"))
+                .containsExactlyInAnyOrder("Flu", "HPV", "Td");
+        // Spaces inside a name stay, and so do those before the first name and after the last.
+        assertThat(PreventionBlockLoader.hiddenPreventionNames(" Flu shot , HPV-9 "))
+                .containsExactlyInAnyOrder(" Flu shot", "HPV-9 ");
+        assertThat(PreventionBlockLoader.hiddenPreventionNames("Flu, ,,HPV,")).containsExactlyInAnyOrder("Flu", "HPV");
+        // A non-breaking space is not \s, so it is part of the name.
+        assertThat(PreventionBlockLoader.hiddenPreventionNames("Flu\u00A0, HPV")).containsExactlyInAnyOrder("Flu\u00A0", "HPV");
+        assertThat(PreventionBlockLoader.hiddenPreventionNames("")).isEmpty();
+        assertThat(PreventionBlockLoader.hiddenPreventionNames(null)).isEmpty();
+    }
 }

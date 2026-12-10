@@ -227,6 +227,48 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
     }
 
     /**
+     * The names in the hidden-prevention setting, split as {@code PreventionManagerImpl.hideItem}
+     * splits it ({@code "\\s*,\\s*"}): at each comma, dropping the whitespace on either side of
+     * it. Done by hand because that pattern backtracks over runs of whitespace (SonarCloud S8786).
+     * No prevention type is named "", so empty entries are left out.
+     *
+     * @param stored the setting's value, or null when the clinic has not set it
+     * @return the hidden names; empty for null
+     */
+    static java.util.Set<String> hiddenPreventionNames(String stored) {
+        java.util.Set<String> names = new java.util.HashSet<>();
+        if (stored == null) {
+            return names;
+        }
+        // A one-character separator: String.split takes it literally, without a pattern.
+        String[] parts = stored.split(",", -1);
+        for (int i = 0; i < parts.length; i++) {
+            String part = parts[i];
+            int start = 0;
+            int end = part.length();
+            if (i > 0) {
+                while (start < end && isPatternSpace(part.charAt(start))) {
+                    start++;
+                }
+            }
+            if (i < parts.length - 1) {
+                while (end > start && isPatternSpace(part.charAt(end - 1))) {
+                    end--;
+                }
+            }
+            if (end > start) {
+                names.add(part.substring(start, end));
+            }
+        }
+        return names;
+    }
+
+    /** {@code \s} in a Java pattern: space, tab, newline, vertical tab, form feed, carriage return. */
+    private static boolean isPatternSpace(char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == 0x0B || c == '\f' || c == '\r';
+    }
+
+    /**
      * The legacy box's reads. Stateless: the loader is a shared bean, so nothing about one patient
      * may be kept here between calls.
      */
@@ -284,9 +326,7 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
         public java.util.function.Predicate<String> hiddenTypes() {
             // The setting hideItem reads, split as hideItem splits it: read once for the load
             // instead of once for each of the ~77 types.
-            String stored = preventionManager.getCustomPreventionItems();
-            java.util.Set<String> names = stored == null ? java.util.Set.of()
-                    : new java.util.HashSet<>(java.util.Arrays.asList(stored.split("\\s*,\\s*")));
+            java.util.Set<String> names = hiddenPreventionNames(preventionManager.getCustomPreventionItems());
             return names::contains;
         }
 
