@@ -1,0 +1,842 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7260ff8f4438be7bb6c56d29e388aac1bf08de62",
+  "comparisonSha256": "eb48fa48a850f687c88cf6a3e4c3833bed32ebbeb4e6d0076262749e5121f6e6",
+  "baselineCommit": "0e022b5e03f481780a2870e008ea023aa96aea6f",
+  "baselineSourceTree": "7260ff8f4438be7bb6c56d29e388aac1bf08de62",
+  "baselineReportSha256": "57c044b6845415562681f677a63e18e60b1969dfdac93ee2a747151cc0b39f19",
+  "baselineLane": "Local JaCoCo run at 0e022b5e03f (OpenJDK 25), focused on this PR's Java sources: mvn test jacoco:report -Dtest=<every test class that names a changed source, listed in baselineSelectedTestClasses> -Dgroups= (default fork count 4, JaCoCo appending to one jacoco.exec). Measures the ChartSpace backport's new and changed sources; no zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 5541,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 13
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.PMmodule.web.ClientManager2ActionDateHistoryUnitTest",
+    "io.github.carlos_emr.carlos.admin.service.ProviderLoginCreationServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.admin.web.AdminPrivilegeBoundaryAndMultisiteUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.EchartDisplaySettings2ActionUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.LogReport2ActionTest",
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.app.security.UploadActionBindingSecurityUnitTest",
+    "io.github.carlos_emr.carlos.app.security.UploadActionCallbackValidationUnitTest",
+    "io.github.carlos_emr.carlos.appointment.AppointmentCardContactUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnFormViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.PatientEndYearStatementTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnSave2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnSaveTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdownUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.DefaultNoteServiceFormDatesUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.DefaultNoteServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.DefaultNoteServiceTimelineUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementCompactSaveTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntryRequestIsolationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementGroupNoteDisplayRoleUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementGroupNoteHistoryIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewFilterUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewGroupNoteAccessIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewNoteAccessUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewPatientIsolationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewStaleNotePreferencesUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.ChartPrintReadAccessUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.ChartSessionCarrierSourceUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CppPanelPreferencesJspIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.EncounterLayoutSessionEndedMessageJspIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.NoteDisplayUnknownSourceUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.AllergyBlockLoaderUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceAssetVersionUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceBlock2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceBlock2ActionUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceBlockResolverUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceHeaderViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceLayout2ActionUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutServiceUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutValidatorUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceNoteSearch2ActionUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceNoteSearchLoaderUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceParamsUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpacePhoto2ActionUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoPersisterUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceRequestValidatorUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceRoleChecksUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceSamplePatientUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceWidgetTypesUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartViewRouteUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.CppNoteBlockLoaderUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.DocumentBlockLoaderUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.LabBlockLoaderUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ListBlockLoadersUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.MedicationBlockLoaderUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.PreventionBlockLoaderUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.RecordBlockLoadersUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ViewChartSpace2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.chartspace.ViewChartSpace2ActionUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ViewChartSpaceTemplate2ActionUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.ChartSpaceStoredLayoutDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDaoImplOneRowPerLabUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.InboxResultsDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.OceanSettingDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.OscarLogDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.PatientReadPaginationIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDaoImplUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDaoUpsertIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.TicklerAssigneePreferenceIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.UserPropertyDAOIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.printing.PrivacyStatementStaticMetadataTomcatIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolverIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolverUnitTest",
+    "io.github.carlos_emr.carlos.commn.service.ProviderDocumentQueueServiceUnitTest",
+    "io.github.carlos_emr.carlos.commn.service.ProviderDocumentQueueTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.DemographicLabelActionUnitTest",
+    "io.github.carlos_emr.carlos.demographic.MasterRecordEditPageJspIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportClinicalPackageServiceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDictionaryLengthContractUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportHistoryImportedEditUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportHistoryInteroperabilityUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportHistoryNativeReconcilerUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportHistoryWindowUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportLedgerTransactionUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportLegacyDaoWiringUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportNativeHistoryMapperUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportNativeLaboratoryMapperUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImmunizationProjectionIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsUploadSubmissionServiceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAdd2ActionTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEdit2ActionTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicWebUnmergeIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentReviewAtomicAuditIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.IncomingDocumentQueuePreferenceIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentFilingUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.htmlpdf.HtmlPdfArchitectureUnitTest",
+    "io.github.carlos_emr.carlos.dxresearch.pageUtil.DxResearch2ActionTest",
+    "io.github.carlos_emr.carlos.dxresearch.pageUtil.DxSetupResearch2ActionTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolverUnitTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartCalculatorUnitTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartCalculatorsJspIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartClinicSettingsPersisterUnitTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartDisplayJspContractUnitTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferencePersisterUnitTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolverUnitTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceUnitTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartHeaderViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartPatientDoctorResolverUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowsheetCopyRuleRetentionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.ConsultTagWarningPeriodUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayActionReloadUrlUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayConsult2ActionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayDocs2ActionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayHRM2ActionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayPatientDoctorActionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayPrevention2ActionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayRequestIsolationUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayStoredTitleEncodingUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctIncomingEncounterDefaultIssuesUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EncounterIncludeFragmentsJspIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPanelPrivilegeRegressionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.IncomingEncounterAppointmentOwnershipIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.IncomingEncounterAttachAccessUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.IncomingEncounterRequestIsolationUnitTest",
+    "io.github.carlos_emr.carlos.form.Growth0To36FormPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.form.RehabStudyFormDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.form.pdfservlet.FrmCustomedPDFServletUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HrmReportViewerPopupRegressionTest",
+    "io.github.carlos_emr.carlos.i18n.EncounterChartHeaderI18nUnitTest",
+    "io.github.carlos_emr.carlos.inboxhub.InboxDateSearchServiceUnitTest",
+    "io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboard2ActionUnitTest",
+    "io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboardUtilsUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.ResourceRefreshUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.DownloadMailboxSessionUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2ActionOutboxReadUnitTest",
+    "io.github.carlos_emr.carlos.lab.DemographicLabJspIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultDataAcknowledgeUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.on.LabResultDataAcknowledgementCountUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.on.LabResultDataUnitTest",
+    "io.github.carlos_emr.carlos.lab.service.LabPatientUnlinkServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.service.LabPdfPreviewSettingsServiceUnitTest",
+    "io.github.carlos_emr.carlos.log.LogActionReadOnlyTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.log.LogActionUnitTest",
+    "io.github.carlos_emr.carlos.log.RxStrictAuditIntegrationTest",
+    "io.github.carlos_emr.carlos.login.Login2ActionForcedPasswordResetUnitTest",
+    "io.github.carlos_emr.carlos.managers.AppointmentFieldAuditTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.DemographicMergeMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.DemographicUpdateDaoTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.EmailComposeManagerWiringUnitTest",
+    "io.github.carlos_emr.carlos.managers.MessagingManagerLabRecallSubjectUnitTest",
+    "io.github.carlos_emr.carlos.managers.MessagingManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.ProgramAdmissionAuditMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.mds.data.CategoryDataDateSearchTypeIntegrationTest",
+    "io.github.carlos_emr.carlos.mds.data.MDSResultsDataConsultLabUnitTest",
+    "io.github.carlos_emr.carlos.mds.pageUtil.LabMutationMethodUnitTest",
+    "io.github.carlos_emr.carlos.mds.pageUtil.ReportMacroAuditOutcomeUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionTextViewHeaderUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxChooseDrug2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxCorrectionSaveRollbackIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteWriteUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxInteractionWarnings2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxSaveReceiptCommitIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxViewScript2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCardCorrectionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCreateNewRxUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCustomNoteTextUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionListPreviousInstructionsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionWriteIsolationUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxInteractionWarningLevelResolverUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionPageDataUnitTest",
+    "io.github.carlos_emr.carlos.prevention.pageUtil.AddPrevention2ActionUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ConsultationPreferenceValidationUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.CppPreferences2ActionUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.DocumentDescriptionTemplate2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.provider.web.DocumentDescriptionTemplate2ActionUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderProperty2ActionAppointmentCardUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderProperty2ActionDocQueueUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderProperty2ActionLabFilingUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderProperty2ActionLabRecallUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderProperty2ActionMethodGuardUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderProperty2ActionOntarioMdUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderProperty2ActionSaveTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderProperty2ActionTicklerUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderPropertyActionDocumentGroupingTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderPropertyActionFullFormUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderPropertyActionScheduleNavigationModeTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevel2ActionUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampJsonUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.UserPreference2ActionPasswordPolicyUnitTest",
+    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2ActionUnitTest",
+    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditPhoneNum2ActionUnitTest",
+    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditPrinter2ActionUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.GenerateEnvelopes2ActionUnitTest",
+    "io.github.carlos_emr.carlos.security.InheritedHandlerLogPrivacyUnitTest",
+    "io.github.carlos_emr.carlos.struts.Consolidated3043ConstructorInjectionUnitTest",
+    "io.github.carlos_emr.carlos.struts.Consolidated3043FieldShimRegressionUnitTest",
+    "io.github.carlos_emr.carlos.struts.Consolidated3043SpringLifecycleIntegrationTest",
+    "io.github.carlos_emr.carlos.utility.CrossOriginOpenerPolicyFilterIntegrationTest",
+    "io.github.carlos_emr.carlos.utility.JavaMelodyResponseIntegrationTest",
+    "io.github.carlos_emr.carlos.utility.RequestBoundaryFilterOrderIntegrationTest",
+    "io.github.carlos_emr.carlos.utility.ResponseDefaultsFilterUnitTest",
+    "io.github.carlos_emr.carlos.utility.ResponseFilterLifecycleIntegrationTest",
+    "io.github.carlos_emr.carlos.utility.SafeDiagnosticSinksUnitTest",
+    "io.github.carlos_emr.carlos.utility.StandaloneCspIntegrationTest",
+    "io.github.carlos_emr.carlos.utility.WebXmlRequestBoundaryOrderUnitTest",
+    "io.github.carlos_emr.carlos.utility.WebXmlSecurityConfigUnitTest",
+    "io.github.carlos_emr.carlos.utility.xml.JaxbImplementationCompatibilityUnitTest",
+    "io.github.carlos_emr.carlos.web.AdministrationNavigationRegressionTest",
+    "io.github.carlos_emr.carlos.web.JsonResponseHeaderRegressionTest",
+    "io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBeanUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.ConsultationWebServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.ConsultationWebServiceRegressionTest",
+    "io.github.carlos_emr.carlos.webserv.rest.NotesServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.PersonaServiceUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.ReportingPatientListAuditMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.rest.TicklerWebServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.conversion.summary.PreventionsSummaryUnreadableUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.WebServiceLoggingAdviceTransactionIntegrationTest"
+  ],
+  "baselineTestReportsSha256": "5a7dcb7f8c87be5f8c65a0d46c0d1952629dc80a22606cf01a93acf844bb1bab",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/EchartDisplaySettings2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5101352cd77ca134b788e6937dfd5acb8ff2a25c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/NoteMarkdown.java": {
+      "lines": 98.57142857142857,
+      "instructions": 98.74213836477988,
+      "branches": 80.95238095238095,
+      "sourceBlob": "1fd075cde54d8531f5c494596959ae14803e739a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "074223b44f9fe9495f9dc79d2341febcf8b1cf2b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/NoteDisplay.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 58.333333333333336,
+      "sourceBlob": "dcc4f72e412bebfd3acea8c2f05430deeb27194c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/AllergyBlockDto.java": {
+      "lines": 100.0,
+      "instructions": 93.10344827586206,
+      "branches": 75.0,
+      "sourceBlob": "3295a5fc04a66b919c29933d9b082d8584099516"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/AllergyBlockLoader.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "130d71b93dd88612ba6d1933d8af1f32af342319"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/BlockStatus.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "417accc256650e3d37447868aec015dbc10fce3d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceAssetVersion.java": {
+      "lines": 90.47619047619048,
+      "instructions": 92.85714285714286,
+      "branches": 83.33333333333333,
+      "sourceBlob": "fbeabce65010b1a9dc7895ef6376ef49171c2d01"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceBlock2Action.java": {
+      "lines": 100.0,
+      "instructions": 98.58356940509915,
+      "branches": 93.33333333333333,
+      "sourceBlob": "595dfc51ba4434af963d6b4617e8d67d2a62d5ca"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceBlockContext.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a8efca42366080da93d0aaba6f15b0cd9c991d55"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceBlockData.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b8d07f770561f000d73edeb749f0e65fddc452fb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceBlockLoader.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3fed1c06062d2cef1fafa46ef5121a7fd1984674"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceBlockResolver.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "dea90560fd93a3f438487072e11a67aec7b738fb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceBoxMode.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c0cc7d81e39b986df2b7dd8f1d74d17dffca0aa8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceBoxSettings.java": {
+      "lines": 100.0,
+      "instructions": 95.74468085106383,
+      "branches": 50.0,
+      "sourceBlob": "122ab029f7d20c6280fdf41723f54fb2b6a585cd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceCppBlocks.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "92e9067ac8a040ad544ba1a48313fd7e2b03effc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceHeaderItem.java": {
+      "lines": 95.74468085106383,
+      "instructions": 97.61194029850746,
+      "branches": 100.0,
+      "sourceBlob": "31779e8eb57274d27eb26e6ffd6b624e210086e1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceHeaderViewModelAssembler.java": {
+      "lines": 76.19047619047619,
+      "instructions": 81.90184049079754,
+      "branches": 66.0377358490566,
+      "sourceBlob": "a434c86c60471f9f4310e83b750b3c865acb3431"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceIssueBlocks.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9b7261c92c0a86dcb2953baf426ccb95561d8440"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceLayout.java": {
+      "lines": 94.11764705882354,
+      "instructions": 86.3013698630137,
+      "branches": 56.25,
+      "sourceBlob": "e5a839b0084a7fe2f9a1424e7342a918f053413c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceLayout2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.0,
+      "sourceBlob": "dc50791c7f3839c121023a9e509819256a2dd789"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceLayoutService.java": {
+      "lines": 96.1038961038961,
+      "instructions": 96.00997506234414,
+      "branches": 85.41666666666667,
+      "sourceBlob": "3419c5d9e2160d3a33ff42f9118671cbe6b486fc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceLayoutValidator.java": {
+      "lines": 95.93908629441624,
+      "instructions": 97.89473684210526,
+      "branches": 93.26923076923077,
+      "sourceBlob": "8f43514848087aa9029f06bf15487c3c0b3a00c5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceNoteSearch2Action.java": {
+      "lines": 87.5,
+      "instructions": 89.44444444444444,
+      "branches": 78.57142857142857,
+      "sourceBlob": "32f16f9a32f29d9b60dab552b1c62bab8733f23c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceNoteSearchLoader.java": {
+      "lines": 100.0,
+      "instructions": 98.12792511700468,
+      "branches": 88.46153846153847,
+      "sourceBlob": "a8093a8ecb94e9574d81daab918d15248ad34783"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpacePageSizes.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c93db0a33f7aca00f29f874215d34f369253b61c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceParams.java": {
+      "lines": 80.0,
+      "instructions": 91.17647058823529,
+      "branches": 100.0,
+      "sourceBlob": "d1169e8104d08d6daacf2091dff9d72d50589c6c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpacePhoto2Action.java": {
+      "lines": 73.33333333333333,
+      "instructions": 79.72350230414746,
+      "branches": 55.0,
+      "sourceBlob": "2626f78930c8d87e6dabba5ec02c2d6a05990f7b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpacePhotoPersister.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 65.21739130434783,
+      "sourceBlob": "4b8ed242c10780ccaa9fafd12e5dce619967e21e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpacePreset.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "652d47dea873caf8dc1141c357b3acf80813da27"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceRequestValidator.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c9f6235da4e533c689b1ebccd512f2dc92c9ddc3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceRoleChecks.java": {
+      "lines": 100.0,
+      "instructions": 96.15384615384616,
+      "branches": 66.66666666666667,
+      "sourceBlob": "c2065bb055123d03e659183d6a812cca79edd0e9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceSamplePatient.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.65217391304348,
+      "sourceBlob": "94afdb7a633a62b409d1d9b246db5b9fe4a6edda"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceWidget.java": {
+      "lines": 100.0,
+      "instructions": 89.47368421052632,
+      "branches": 50.0,
+      "sourceBlob": "790cbe349620a3171ceb6bfea85e94110eb24684"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceWidgetOptions2Action.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "a024a2cf0732a8e1d3e288e8f2623ac210280b32"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceWidgetResolver.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "538d946059244f03e3520e33e6cfa77ccbaaf3da"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceWidgetType.java": {
+      "lines": 50.0,
+      "instructions": 50.0,
+      "branches": 100.0,
+      "sourceBlob": "bc2fe0981342671a5f43452f21c763322c7d5975"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartViewRoute.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2dd7252e59597e868112b4a1f25b892f083a9f71"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ConsultationBlockLoader.java": {
+      "lines": 82.22222222222223,
+      "instructions": 88.53754940711462,
+      "branches": 71.875,
+      "sourceBlob": "cdda6f0416294785cf9992686ae24c452f33b591"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/CppNoteBlockLoader.java": {
+      "lines": 100.0,
+      "instructions": 98.23008849557522,
+      "branches": 90.625,
+      "sourceBlob": "836b3499f92894f417eb3843b515b34ffc272072"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/DecisionSupportBlockLoader.java": {
+      "lines": 91.42857142857143,
+      "instructions": 93.7062937062937,
+      "branches": 72.22222222222223,
+      "sourceBlob": "9b30030688e69fc8a5975476ad4acbfddc0001bb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/DiseaseRegistryBlockLoader.java": {
+      "lines": 80.0,
+      "instructions": 80.0,
+      "branches": 75.0,
+      "sourceBlob": "2f4aa7008c023918becf6b084a877802d122df33"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/DocumentBlockLoader.java": {
+      "lines": 88.88888888888889,
+      "instructions": 88.37209302325581,
+      "branches": 93.75,
+      "sourceBlob": "2206d0f4a6179c1562544df46e7a1d50e45799c3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/EFormBlockLoader.java": {
+      "lines": 84.375,
+      "instructions": 84.02366863905326,
+      "branches": 77.27272727272727,
+      "sourceBlob": "302dddb82b6692af6e2da879de26c6b584de1471"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/FamilyDoctorBlockLoader.java": {
+      "lines": 93.33333333333333,
+      "instructions": 96.92307692307692,
+      "branches": 83.33333333333333,
+      "sourceBlob": "783b59128b68bbf5ddf70a4ea7349469808a9c02"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/FindingsWidgetType.java": {
+      "lines": 95.45454545454545,
+      "instructions": 94.73684210526316,
+      "branches": 79.41176470588235,
+      "sourceBlob": "d08fab78d86fe75f5ac16017453bfc94c0217f85"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/FormBlockLoader.java": {
+      "lines": 61.904761904761905,
+      "instructions": 73.36683417085428,
+      "branches": 61.53846153846154,
+      "sourceBlob": "96a617a3550d4d67105848c899754d127bd681dc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/HealthCareTeamBlockLoader.java": {
+      "lines": 75.0,
+      "instructions": 76.45161290322581,
+      "branches": 51.851851851851855,
+      "sourceBlob": "228f22252505abcc2284cdc616db30ef69cf3275"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/HrmBlockLoader.java": {
+      "lines": 84.375,
+      "instructions": 82.58706467661692,
+      "branches": 77.77777777777777,
+      "sourceBlob": "0fc9fd8a40219e4b3f4321de9df89db3bc2e2ffc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/IssueListBlockLoader.java": {
+      "lines": 88.46153846153847,
+      "instructions": 84.05797101449275,
+      "branches": 80.0,
+      "sourceBlob": "f454bd51b07e13ffaf41afc676670fa57e877b4d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/LabBlockLoader.java": {
+      "lines": 58.333333333333336,
+      "instructions": 60.283687943262414,
+      "branches": 50.0,
+      "sourceBlob": "d7b542b838bee3cb97dec9d69bf85c1e60dce809"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/LatestResultWidgetType.java": {
+      "lines": 100.0,
+      "instructions": 98.93617021276596,
+      "branches": 91.66666666666667,
+      "sourceBlob": "b22d088c2e6a08c66dfd0ebe9b47cda41eb3fd8a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/LegacyNavbarCommands.java": {
+      "lines": 92.85714285714286,
+      "instructions": 95.73170731707317,
+      "branches": 100.0,
+      "sourceBlob": "469a648efdcf8bccd3a89e2203d282fabaaccead"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/LinksWidgetType.java": {
+      "lines": 86.95652173913044,
+      "instructions": 89.2116182572614,
+      "branches": 79.16666666666667,
+      "sourceBlob": "f1d151544fb6c9a0a596d358212a2b4dd1e7a553"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/MeasurementBlockLoader.java": {
+      "lines": 60.714285714285715,
+      "instructions": 66.24203821656052,
+      "branches": 58.333333333333336,
+      "sourceBlob": "c309c611eac23f4039e3b8b2749e3d70dba720e1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/MeasurementReadingLoader.java": {
+      "lines": 86.66666666666667,
+      "instructions": 85.94594594594595,
+      "branches": 66.66666666666667,
+      "sourceBlob": "026b0944e6023d8d87e4631202169d2c87bb142b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/MedicationBlockDto.java": {
+      "lines": 100.0,
+      "instructions": 92.72727272727273,
+      "branches": 62.5,
+      "sourceBlob": "2a3e80738c3296ec7d97bd270c0a332ac11cabd4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/MedicationBlockLoader.java": {
+      "lines": 88.57142857142857,
+      "instructions": 90.96045197740114,
+      "branches": 83.33333333333333,
+      "sourceBlob": "b4d8053f768b72fca9fc346a64edf5168ff6a148"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/MessengerBlockLoader.java": {
+      "lines": 94.73684210526316,
+      "instructions": 93.61702127659575,
+      "branches": 75.0,
+      "sourceBlob": "98d55fa51742ef095a91f65a25b6c82228662c69"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/OceanWidgetType.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "037603b5bdff4d344b121a31f3d1733f45d9d152"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/PhotoWidgetType.java": {
+      "lines": 88.23529411764706,
+      "instructions": 88.73239436619718,
+      "branches": 91.66666666666667,
+      "sourceBlob": "64631769283f031026e445cf9c76fd6adc75930b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/PreventionBlockDto.java": {
+      "lines": 100.0,
+      "instructions": 93.81443298969072,
+      "branches": 60.0,
+      "sourceBlob": "b671998014aad095214f2b1c1e60cbf8d4aec14c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/PreventionBlockLoader.java": {
+      "lines": 64.8936170212766,
+      "instructions": 67.12328767123287,
+      "branches": 77.5,
+      "sourceBlob": "1e2f73fba660e407926f4d76334133e84c3e36ae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/RowBlockDto.java": {
+      "lines": 100.0,
+      "instructions": 89.59537572254335,
+      "branches": 64.70588235294117,
+      "sourceBlob": "3654f9a1e47893f47343831737e6a75aad9280e4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/RowFlag.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a3a0ccb5e255767ff60c13b58bdf27f1d92d8119"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/TicklerBlockLoader.java": {
+      "lines": 96.96969696969697,
+      "instructions": 96.875,
+      "branches": 80.0,
+      "sourceBlob": "8acff46b4155b642d50cd6fea252e8bddfe0d90d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ViewChartSpace2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 93.75,
+      "sourceBlob": "75d04676ab2555dec2708dd4ddbb36bb46d10a57"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ViewChartSpaceTemplate2Action.java": {
+      "lines": 94.73684210526316,
+      "instructions": 95.5223880597015,
+      "branches": 88.88888888888889,
+      "sourceBlob": "39c39a96a7c30ab0d9759851c0728613484dc7c1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ChartSpaceStoredLayoutDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8c39c29ba2699910d69e881a66197e10fd1baabe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ChartSpaceStoredLayoutDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "866f30e3fac46a072c4fb5e89f28907c8ece35c5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarLogDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b4056ac29cb7dfd6f7bd1ff0b4343889a9442a68"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarLogDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "63f85e6bf554bc628427a48fe639d0e2780e4fcc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/UserPropertyDAO.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e1890ea339d58c2db0a99d0cd3c9efc1ac1eb6b9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/UserPropertyDAOImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9bae01112321bd175366c0e69dc3931f304151f3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/ChartSpaceStoredLayout.java": {
+      "lines": 80.0,
+      "instructions": 70.0,
+      "branches": 100.0,
+      "sourceBlob": "1db9760de8ea33bdf6f48512635028343d73268c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/SystemPreferences.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5680d0d7a59b3e831da4bd49c0c5b1b2d0c14702"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeHistoryMapper.java": {
+      "lines": 95.83333333333333,
+      "instructions": 96.32352941176471,
+      "branches": 80.70796460176992,
+      "sourceBlob": "b6858b81a409e0292c091619f49ba8e59209382a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dxresearch/bean/dxResearchBeanHandler.java": {
+      "lines": 66.66666666666667,
+      "instructions": 66.66666666666667,
+      "branches": 100.0,
+      "sourceBlob": "5d66a9d3ca67637b8386a90756b4741c1aa7217f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/display/EchartClinicSettingsPersister.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0464b146f9e997bc535ceb135d743f5388b6e9be"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/display/EchartDisplayPreference.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ebc4b9c24a73d15999dcc0c3d6c6b431e3ab4fd2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/display/EchartDisplayPreferencePersister.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "537a197441aa045d09852affd87567762d906760"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/display/EchartDisplayPreferenceResolver.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "bce915ca8b92ce727bdbcc0e1b268b878ac5947f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/display/EchartDisplayPreferences.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0d2a12b4ba71e6ad725740fe3787d72af1c4d93d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/display/EchartHeaderViewModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 94.44444444444444,
+      "sourceBlob": "57e8c249df527be0afedb1ea71c795a04f7de42f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/display/EchartHeaderViewModelAssembler.java": {
+      "lines": 96.5909090909091,
+      "instructions": 97.69673704414588,
+      "branches": 88.33333333333333,
+      "sourceBlob": "2874ab5c7e04b2f39b337bd7a61e9dd3f99d45e1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/display/EchartPatientDoctorResolver.java": {
+      "lines": 90.38461538461539,
+      "instructions": 92.46231155778895,
+      "branches": 78.94736842105263,
+      "sourceBlob": "609627c29349e68d12d6e875d1761f1e7ae3980a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayAction.java": {
+      "lines": 96.0,
+      "instructions": 96.6804979253112,
+      "branches": 91.66666666666667,
+      "sourceBlob": "0af301e25c222adb7ee7ad35e7150a841586414a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayConsult2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "23a8fa6cc645b5e4ff2826c05fd5ea6a01b901a6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayDocs2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4341cdd19a048c341c2a0734ce623f87f62bdfd9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayFamilyDoctor2Action.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "4359c8109acb93dc3d375b616ccf25c56c3b70b3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayHRM2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9feb5abfabe3f5e1b6dd1ea379ced51654d4b4f5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayPatientDoctorAction.java": {
+      "lines": 59.25925925925926,
+      "instructions": 52.72727272727273,
+      "branches": 50.0,
+      "sourceBlob": "c2566f9447bc67605562d31bdd731c6a1cd14f47"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayPrevention2Action.java": {
+      "lines": 82.45614035087719,
+      "instructions": 83.54978354978356,
+      "branches": 60.0,
+      "sourceBlob": "4f8af51ad4ba14623eaccdbee7f959ae8cfe3ab1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayReferringDoctor2Action.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "dcd84449313fc04356922ae6570e41983792adbe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctIncomingEncounter2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0b7027767dc176b1de1345510e0204a73c65008a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDisplayConfig.java": {
+      "lines": 98.41269841269842,
+      "instructions": 99.33333333333333,
+      "branches": 95.65217391304348,
+      "sourceBlob": "15969c2046d83d3e67a2b46f27fcafb6257e4e43"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyAction.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "835ea5823a70add0a938ef5b6ccc12f3b9a0c12b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ResponseDefaultsFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8a5059d58ddb316cba919f637051bff634cb190b"
+    }
+  },
+  "exclusions": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/display/package-info.java": {
+      "reason": "Package documentation only; no executable Java bytecode.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/encounter/display/EchartDisplayPreferenceResolverUnitTest.java"
+      ]
+    }
+  },
+  "exclusionSourceBlobs": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/display/package-info.java": "9e61c33830c387451f461ad9d8c2eae2880223ee"
+  }
+}

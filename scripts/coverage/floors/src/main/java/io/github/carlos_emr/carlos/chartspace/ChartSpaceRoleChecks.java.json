@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceRoleChecks.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 96.15384615384616,
+    "branches": 66.66666666666667,
+    "sourceBlob": "c2065bb055123d03e659183d6a812cca79edd0e9"
+  },
+  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+}

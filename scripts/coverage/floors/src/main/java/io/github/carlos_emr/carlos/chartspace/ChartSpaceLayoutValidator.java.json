@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceLayoutValidator.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.93908629441624,
+    "instructions": 97.89473684210526,
+    "branches": 93.26923076923077,
+    "sourceBlob": "8f43514848087aa9029f06bf15487c3c0b3a00c5"
+  },
+  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+}

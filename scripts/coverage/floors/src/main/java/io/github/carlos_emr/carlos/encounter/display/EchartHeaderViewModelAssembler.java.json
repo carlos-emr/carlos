@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/display/EchartHeaderViewModelAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.5909090909091,
+    "instructions": 97.69673704414588,
+    "branches": 88.33333333333333,
+    "sourceBlob": "2874ab5c7e04b2f39b337bd7a61e9dd3f99d45e1"
+  },
+  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+}

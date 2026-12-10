@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceNoteSearch2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 87.5,
+    "instructions": 89.44444444444444,
+    "branches": 78.57142857142857,
+    "sourceBlob": "32f16f9a32f29d9b60dab552b1c62bab8733f23c"
+  },
+  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+}

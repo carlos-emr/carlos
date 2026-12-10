@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/RowBlockDto.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 89.59537572254335,
+    "branches": 64.70588235294117,
+    "sourceBlob": "3654f9a1e47893f47343831737e6a75aad9280e4"
+  },
+  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+}
