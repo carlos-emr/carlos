@@ -24,7 +24,8 @@ were kept outside git while the work ran:
 Authority, in order: the spec
 (`docs/superpowers/specs/2026-12-10-phone-number-normalization-design.md`), then the
 plan (`docs/superpowers/plans/2026-12-10-phone-number-normalization.md`). Both live on
-`claude/admiring-planck-pxf5wj`. The tracking issue links here.
+`claude/admiring-planck-pxf5wj`. Tracking issue: #7173 (progress checklist, owner
+decisions). Draft PR: #7174 (`claude/phone-normalization-2026.08` → `release/2026.08`).
 
 ## How the work is run
 
@@ -79,7 +80,8 @@ To resume:
   - edits to `.github/workflows/maven-project.yml`, `script-regressions.yml` and
     `db-schema-verify.yml`, and only the lines the plan names. Where the Write tool is
     refused, write through the shell.
-- **No PR** is opened until the owner asks.
+- The draft PR #7174 is updated as tasks land; keep #7173's checklist current. It is
+  marked ready only when the owner asks.
 - A published Flyway migration is never edited. The new migrations are only
   `V1.0.59.71` (SQL) and `V1.0.59.72` (Java).
 
