@@ -149,4 +149,15 @@ public interface NoteDisplay {
     public String getEncounterTransportationTime();
 
     public Integer getAppointmentNo();
+
+    /**
+     * Whether a provider typed this note's text in the encounter, so it may carry formatting marks
+     * ({@code NoteMarkdown}, #4349). Documents, history (CPP), eForms, encounter forms, invoices and
+     * email notes hold generated text and are always shown as stored.
+     *
+     * @return {@code true} for an encounter note a provider wrote
+     */
+    default boolean isTypedEncounterNote() {
+        return !(isDocument() || isCpp() || isEformData() || isEncounterForm() || isInvoice() || isEmailNote());
+    }
 }

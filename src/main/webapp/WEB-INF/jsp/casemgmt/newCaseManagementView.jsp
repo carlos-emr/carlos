@@ -101,7 +101,7 @@
      from initial page load (no AJAX-load race). Two switches must both allow it: the clinic-wide
      echart_show_ocean admin toggle (default "on" when unset, same as OSCAR19's
      echartPreferencesMap.getOrDefault("echart_show_ocean", true)), and the provider's own
-     "Display OCEAN UI" eChart preference (default "off"; see EchartDisplayPreferenceResolver). --%>
+     "Display OCEAN UI" eChart preference (default "on"; see EchartDisplayPreferenceResolver). --%>
 <%
     EchartDisplayPreferenceResolver caseManagementViewEchartResolver = SpringUtils.getBean(EchartDisplayPreferenceResolver.class);
     boolean echartShowOcean = caseManagementViewEchartResolver.isOceanShown(caseManagementViewEchartResolver.resolve(

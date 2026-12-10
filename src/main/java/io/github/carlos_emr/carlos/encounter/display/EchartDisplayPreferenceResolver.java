@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.display;
 
+import io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
@@ -70,12 +71,12 @@ public class EchartDisplayPreferenceResolver {
      *
      * <p>Two switches must both allow it. The clinic-wide {@code echart_show_ocean} system
      * preference (Administration &gt; eChart Display Settings, on when never saved) lets an
-     * administrator turn Ocean off for everyone; the provider's own "Display OCEAN UI" setting (off
-     * until they choose it) opts them in. Whether the Ocean script loads at all is decided separately
-     * by {@code cme_js=ocean} in {@code carlos.properties}.</p>
+     * administrator turn Ocean off for everyone; the provider's own "Display OCEAN UI" setting (on
+     * until they turn it off) lets them hide it on their own charts. Whether the Ocean script loads
+     * at all is decided separately by {@code cme_js=ocean} in {@code carlos.properties}.</p>
      *
      * @param preferences the provider's resolved settings
-     * @return {@code true} only when the clinic allows Ocean and the provider has turned it on
+     * @return {@code true} only when the clinic allows Ocean and the provider has not turned it off
      */
     public boolean isOceanShown(EchartDisplayPreferences preferences) {
         if (!preferences.showOcean()) {
@@ -84,5 +85,30 @@ public class EchartDisplayPreferenceResolver {
         SystemPreferences clinicSetting = systemPreferencesDao.findPreferenceByName(
                 SystemPreferences.ECHART_PREFERENCE_KEYS.echart_show_ocean);
         return clinicSetting == null || clinicSetting.getValueAsBoolean();
+    }
+
+    /**
+     * Whether this provider's chart shows encounter notes formatted and offers the formatting
+     * buttons, as OSCAR 19 decides it: the clinic property {@code encounter.render_markdown}
+     * ({@link NoteMarkdown#isClinicEnabled}, off when absent) turns formatting on for the clinic,
+     * and the provider's own "Format notes" setting can turn it off again for them. When this is
+     * {@code false} a note shows its text as typed, marks included, as on release/2026.08 before.
+     *
+     * @param preferences the provider's resolved settings
+     * @return {@code true} only when the clinic has formatting on and the provider has not turned it off
+     */
+    public boolean isNoteFormattingShown(EchartDisplayPreferences preferences) {
+        return NoteMarkdown.isClinicEnabled() && preferences.formatNotes();
+    }
+
+    /**
+     * {@link #isNoteFormattingShown(EchartDisplayPreferences)} for a provider by number.
+     *
+     * @param providerNo the logged-in provider; {@code null} gives the clinic's setting alone
+     * @return whether that provider's chart shows notes formatted
+     */
+    public boolean isNoteFormattingShown(String providerNo) {
+        // The clinic property first: with formatting off, which is the default, nothing is read.
+        return NoteMarkdown.isClinicEnabled() && resolve(providerNo).formatNotes();
     }
 }

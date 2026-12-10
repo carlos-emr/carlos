@@ -28,7 +28,6 @@
 
 package io.github.carlos_emr.carlos.casemgmt.service;
 
-import io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 
@@ -601,7 +600,7 @@ public class CaseManagementPrintPdf {
             //p.setSpacingBefore(font.leading(LINESPACING)*2f);
             phrase = PdfFonts.phrase(LEADING, "", font);
             PdfFonts.addText(phrase, "Documentation Date: " + formatter.format(note.getObservation_date()) + "\n", obsfont);
-            PdfFonts.addText(phrase, NoteMarkdown.toPlainText(note.getNote()) /* printed without formatting marks (#4349) */ + "\n\n", phrase.getFont());
+            PdfFonts.addText(phrase, note.getNote() + "\n\n", phrase.getFont());
             p.add(phrase);
             document.add(p);
         }

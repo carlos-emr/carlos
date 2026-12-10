@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
-import io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeExtensionContract;
@@ -411,15 +410,10 @@ public final class CdsExportNativeHistoryMapper {
             // A note is typed or pasted, and a paste can hold a character XML cannot carry. It
             // holds nobody: the text is written with U+FFFD in that character's place
             // (CdsExportXmlText) and the exact text travels in this revision's details, as JSON.
-            // An encounter note's formatting marks (NoteMarkdown, #4349) are left out of its text,
-            // so other EMRs show it as it reads; the stored body travels in the details as for
-            // U+FFFD, and a CARLOS importer restores it (CdsNativeExtensionContract.noteElementText).
-            boolean formatted =
-                    category == CdsCategory.CLINICAL_NOTES && NoteMarkdown.hasFormatting(exactBody);
-            String body =
-                    category == CdsCategory.CLINICAL_NOTES
-                            ? CdsNativeExtensionContract.noteElementText(exactBody)
-                            : CdsExportXmlText.element(exactBody);
+            // An encounter note's Markdown marks (#4349) stay in its text, as OSCAR 19 exports
+            // them: whether "2*5mg*bid" or "+ fever" is formatting cannot be told from the text,
+            // and taking the marks out would change what a clinician wrote.
+            String body = CdsExportXmlText.element(exactBody);
             if (!exactBody.isEmpty())
                 state.set(
                         "note",
@@ -427,9 +421,7 @@ public final class CdsExportNativeHistoryMapper {
                         bodyPath(category),
                         body.equals(exactBody)
                                 ? "EXACT_NATIVE_TEXT"
-                                : formatted
-                                        ? "NOTE_TEXT_WITHOUT_FORMATTING_EXACT_IN_REVISION_CONTEXT"
-                                        : "NOTE_TEXT_WITH_U_FFFD_EXACT_IN_REVISION_CONTEXT");
+                                : "NOTE_TEXT_WITH_U_FFFD_EXACT_IN_REVISION_CONTEXT");
             bodies.add(body);
             var detail = new LinkedHashMap<String, Object>();
             detail.put("revision", metadata.size() + 1);

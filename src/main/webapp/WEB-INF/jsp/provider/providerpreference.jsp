@@ -71,6 +71,7 @@
 <%@ page import="io.github.carlos_emr.carlos.web.PrescriptionQrCodeUIBean" %>
 <%@ page import="io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean" %>
 <%@ page import="io.github.carlos_emr.carlos.appointment.AppointmentCardContact" %>
+<%@ page import="io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreference" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences" %>
@@ -1176,6 +1177,15 @@
                     <span class="hint"><fmt:message key="provider.providerpreference.echart.oceanHint"/></span></div>
                 <div class="pref-value" role="radiogroup" aria-labelledby="echart_show_ocean-label"><%= echartYesNo(EchartDisplayPreference.SHOW_OCEAN, echartPrefs, echartYes, echartNo) %></div>
             </div>
+            <%-- OSCAR 19's "Format Messages and Casenotes": offered only when the clinic has note
+                 formatting on (encounter.render_markdown); otherwise the setting has no effect. --%>
+            <% if (NoteMarkdown.isClinicEnabled()) { %>
+            <div class="pref-row">
+                <div class="pref-label" id="markdown-label"><fmt:message key="provider.providerpreference.echart.markdown"/>:
+                    <span class="hint"><fmt:message key="provider.providerpreference.echart.markdownHint"/></span></div>
+                <div class="pref-value" role="radiogroup" aria-labelledby="markdown-label"><%= echartYesNo(EchartDisplayPreference.FORMAT_NOTES, echartPrefs, echartYes, echartNo) %></div>
+            </div>
+            <% } %>
             <div class="pref-row">
                 <div class="pref-label" id="echart_open_chartspace-label"><fmt:message key="provider.providerpreference.echart.echart_open_chartspace"/>:
                     <span class="hint"><fmt:message key="provider.providerpreference.echart.chartSpaceHint"/></span></div>

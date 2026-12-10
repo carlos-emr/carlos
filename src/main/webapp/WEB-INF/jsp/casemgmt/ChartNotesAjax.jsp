@@ -45,6 +45,7 @@
 <% response.setBufferSize(1024 * 1024); %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@page import="io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown" %>
+<%@page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver" %>
 
 
 <%@include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
@@ -146,6 +147,10 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
     // was entered last, so taking it only when it was this chart's still changed the same chart's
     // edit warnings with the order its windows were opened in (issue #4673).
     String provNo = EncounterPatientContext.entryProvider(request, loggedInInfo, chartPatientNo);
+    // Note formatting (NoteMarkdown, #4349) is OSCAR 19's opt-in: the clinic property
+    // encounter.render_markdown, then the viewing provider's own "Format notes" setting.
+    boolean renderMarkdown = SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
+            .isNoteFormattingShown(loggedInInfo.getLoggedInProviderNo());
 
     String dateFormat = "dd-MMM-yyyy H:mm";
     String anotherDateFormat = "dd-MM-yyyy";
@@ -347,10 +352,10 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                 }
             }
 
-            // An encounter note's text may carry Markdown marks (NoteMarkdown, #4349); documents, eForms,
-            // forms, invoices, history and email notes are generated text and are shown as before.
-            boolean formattedNote = !(note.isDocument() || note.isCpp() || note.isEformData()
-                    || note.isEncounterForm() || note.isInvoice() || note.isEmailNote());
+            // An encounter note's text may carry Markdown marks (NoteMarkdown, #4349), shown formatted
+            // when formatting is on for this provider; documents, eForms, forms, invoices, history and
+            // email notes are generated text and are always shown as before.
+            boolean formattedNote = renderMarkdown && note.isTypedEncounterNote();
             String rawNote = noteStr == null ? "" : noteStr;
             noteStr = SafeEncode.forHtml(noteStr);
             fulltxt = fullTxtFormat.get(pos);

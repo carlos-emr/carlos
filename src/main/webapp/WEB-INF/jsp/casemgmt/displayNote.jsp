@@ -35,11 +35,18 @@
     String rawNote = (String) request.getAttribute("noteStr");
     String noteStr = SafeEncode.forHtmlContent(rawNote);
     Boolean raw = (Boolean) request.getAttribute("raw");
+    // Set by CaseManagementView2Action.viewNote: an encounter note, with formatting on for this
+    // provider (OSCAR 19's opt-in, encounter.render_markdown and the provider's own setting).
+    boolean formattedNote = Boolean.TRUE.equals(request.getAttribute("formattedNote"));
+    String shown;
     if (raw) {
+        shown = noteStr;
+    } else if (formattedNote) {
+        // Formatted (NoteMarkdown, #4349), with the stored text kept for the editor; both escaped.
+        shown = "<div class=\"note-md\">" + NoteMarkdown.toHtml(rawNote) + "</div><template class=\"note-src\">"
+                + noteStr + "</template>";
+    } else {
+        shown = noteStr.replaceAll("\n", "<br>");
+    }
 %>
-<%=noteStr%>
-<% } else {
-    // Formatted (NoteMarkdown, #4349), with the stored text kept for the editor; both escaped.
-%>
-<div class="note-md"><%=NoteMarkdown.toHtml(rawNote)%></div><template class="note-src"><%=noteStr%></template>
-<%}%>
+<%=shown%>

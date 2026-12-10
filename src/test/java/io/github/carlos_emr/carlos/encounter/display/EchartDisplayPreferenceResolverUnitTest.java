@@ -21,12 +21,16 @@
  */
 package io.github.carlos_emr.carlos.encounter.display;
 
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -86,15 +90,22 @@ class EchartDisplayPreferenceResolverUnitTest extends CarlosUnitTestBase {
     @DisplayName("should return the defaults without querying when there is no provider")
     void shouldReturnDefaults_whenProviderMissing() {
         assertThat(resolver.resolve(null).showFamilyDoctor()).isTrue();
-        assertThat(resolver.resolve(" ").showOcean()).isFalse();
+        assertThat(resolver.resolve(" ").showOcean()).isTrue();
         verify(userPropertyDao, never()).getProviderPropertiesByNames(anyString(), any());
     }
 
     @Test
-    @DisplayName("should hide Ocean without consulting the clinic when the provider has not opted in")
-    void shouldHideOcean_whenProviderHasNotOptedIn() {
-        assertThat(resolver.isOceanShown(EchartDisplayPreferences.defaults())).isFalse();
+    @DisplayName("should hide Ocean without consulting the clinic when the provider turned it off")
+    void shouldHideOcean_whenProviderTurnedItOff() {
+        assertThat(resolver.isOceanShown(EchartDisplayPreferences.fromStoredValues(Map.of("echart_show_ocean", "false"))))
+                .isFalse();
         verifyNoInteractions(systemPreferencesDao);
+    }
+
+    @Test
+    @DisplayName("should show Ocean to a provider who saved nothing, as the clinic switch alone decided before")
+    void shouldShowOcean_forProviderWhoSavedNothing() {
+        assertThat(resolver.isOceanShown(EchartDisplayPreferences.defaults())).isTrue();
     }
 
     @Test
@@ -119,6 +130,69 @@ class EchartDisplayPreferenceResolverUnitTest extends CarlosUnitTestBase {
                 .thenReturn(new SystemPreferences("echart_show_ocean", "false"));
 
         assertThat(resolver.isOceanShown(optedIn())).isFalse();
+    }
+
+    /** #4349: note formatting is OSCAR 19's opt-in, the clinic property first. */
+    @Nested
+    @DisplayName("note formatting")
+    class NoteFormatting {
+        private String original;
+
+        @BeforeEach
+        void saveClinicProperty() {
+            // Hashtable read: getProperty(String) would log a missing-key warning.
+            original = (String) CarlosProperties.getInstance().get(NoteMarkdown.CLINIC_PROPERTY);
+        }
+
+        @AfterEach
+        void restoreClinicProperty() {
+            if (original == null) {
+                CarlosProperties.getInstance().remove(NoteMarkdown.CLINIC_PROPERTY);
+            } else {
+                CarlosProperties.getInstance().setProperty(NoteMarkdown.CLINIC_PROPERTY, original);
+            }
+        }
+
+        @Test
+        @DisplayName("should format no note, and read no setting, while the clinic has not turned it on")
+        void shouldFormatNothing_whenClinicPropertyAbsent() {
+            CarlosProperties.getInstance().remove(NoteMarkdown.CLINIC_PROPERTY);
+
+            assertThat(resolver.isNoteFormattingShown(EchartDisplayPreferences.defaults())).isFalse();
+            assertThat(resolver.isNoteFormattingShown("999998")).isFalse();
+            verifyNoInteractions(userPropertyDao);
+        }
+
+        @Test
+        @DisplayName("should format notes for a provider who never chose, once the clinic turns it on")
+        void shouldFormatNotes_whenClinicOnAndProviderNeverChose() {
+            CarlosProperties.getInstance().setProperty(NoteMarkdown.CLINIC_PROPERTY, "true");
+            when(userPropertyDao.getProviderPropertiesByNames(eq("999998"), any())).thenReturn(Map.of());
+
+            assertThat(resolver.isNoteFormattingShown(EchartDisplayPreferences.defaults())).isTrue();
+            assertThat(resolver.isNoteFormattingShown("999998")).isTrue();
+        }
+
+        @Test
+        @DisplayName("should let a provider turn formatting off for themselves")
+        void shouldNotFormatNotes_whenProviderTurnedItOff() {
+            CarlosProperties.getInstance().setProperty(NoteMarkdown.CLINIC_PROPERTY, "yes");
+            when(userPropertyDao.getProviderPropertiesByNames(eq("999998"), any()))
+                    .thenReturn(Map.of("markdown", "false"));
+
+            assertThat(resolver.isNoteFormattingShown("999998")).isFalse();
+            assertThat(resolver.isNoteFormattingShown(EchartDisplayPreferences.fromStoredValues(Map.of("markdown", "false"))))
+                    .isFalse();
+        }
+
+        @Test
+        @DisplayName("should not let a provider's setting turn formatting on when the clinic has it off")
+        void shouldNotFormatNotes_whenClinicOffButProviderChoseIt() {
+            CarlosProperties.getInstance().setProperty(NoteMarkdown.CLINIC_PROPERTY, "false");
+
+            assertThat(resolver.isNoteFormattingShown(EchartDisplayPreferences.fromStoredValues(Map.of("markdown", "true"))))
+                    .isFalse();
+        }
     }
 
     private static EchartDisplayPreferences optedIn() {

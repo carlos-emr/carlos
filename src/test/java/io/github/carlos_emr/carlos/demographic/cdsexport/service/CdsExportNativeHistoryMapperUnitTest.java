@@ -557,31 +557,18 @@ class CdsExportNativeHistoryMapperUnitTest {
     }
 
     @Test
-    void shouldExportAFormattedNoteWithoutItsMarks_andKeepItsExactText() throws Exception {
-        // #4349: other EMRs read the text as it reads; the stored body travels in the details.
-        String typed = "FAKE called re **pain**\n## Plan\n- rest\n- fluids";
-        var note = map(CdsCategory.CLINICAL_NOTES, List.of(note(91, typed, null, List.of())));
-        String content = note.value().text().get("MyClinicalNotesContent");
-        assertThat(content).startsWith("FAKE called re pain\n\nPlan\n\n- rest\n- fluids");
-        assertThat(content.substring(0, content.indexOf("[CARLOS source note details]")))
-                .as("the text other EMRs show").doesNotContain("**", "## ");
-        var details =
-                new com.fasterxml.jackson.databind.ObjectMapper()
-                        .readTree(content.substring(content.indexOf("\n{") + 1));
-        assertThat(details.get("revisions").get(0).get("exactNarrative").asText()).isEqualTo(typed);
-        assertThat(details.get("revisions").get(0).get("bodyLength").asInt())
-                .isEqualTo("FAKE called re pain\n\nPlan\n\n- rest\n- fluids".length());
-        assertThat(note.fields().values())
-                .extracting(CdsExportFieldAssessmentDto::rule)
-                .contains("NOTE_TEXT_WITHOUT_FORMATTING_EXACT_IN_REVISION_CONTEXT");
-        render(note.value());
-        // A note without formatting is written exactly, as before, with nothing carried.
-        String plainContent = map(CdsCategory.CLINICAL_NOTES, List.of(note(92, "Plan unchanged.", null, List.of())))
-                .value().text().get("MyClinicalNotesContent");
-        assertThat(plainContent).startsWith("Plan unchanged.").doesNotContain("exactNarrative");
-        // A CPP item keeps its text as typed: only encounter notes are formatted.
-        var item = map(CdsCategory.PAST_HEALTH, List.of(note(93, "FAKE **x**", "MedHistory", List.of())));
-        assertThat(item.value().text().get("PastHealthProblemDescriptionOrProcedures")).isEqualTo("FAKE **x**");
+    void shouldExportAFormattedNoteAsTyped_withItsMarks() throws Exception {
+        // #4349: a note's Markdown marks are part of what the clinician wrote ("2*5mg*bid" and
+        // "+ fever" look like formatting), so the text is written exactly, as OSCAR 19 exports it.
+        for (String typed : List.of("FAKE called re **pain**\n## Plan\n- rest\n- fluids", "Take 2*5mg*bid\n+ fever\n- cough")) {
+            var note = map(CdsCategory.CLINICAL_NOTES, List.of(note(91, typed, null, List.of())));
+            assertThat(note.value().text().get("MyClinicalNotesContent")).startsWith(typed).doesNotContain("exactNarrative");
+            assertThat(note.fields().values())
+                    .extracting(CdsExportFieldAssessmentDto::rule)
+                    .contains("EXACT_NATIVE_TEXT")
+                    .doesNotContain("NOTE_TEXT_WITH_U_FFFD_EXACT_IN_REVISION_CONTEXT");
+            render(note.value());
+        }
     }
 
     @Test

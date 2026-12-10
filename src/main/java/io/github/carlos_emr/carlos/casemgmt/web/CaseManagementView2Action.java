@@ -60,6 +60,7 @@ import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.casemgmt.common.Colour;
+import io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementViewFormBean;
@@ -75,6 +76,7 @@ import io.github.carlos_emr.carlos.utility.JsDateSerializer;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction.IssueDisplay;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData.PatientForm;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
@@ -1204,7 +1206,21 @@ public class CaseManagementView2Action extends ActionSupport {
         }
         request.setAttribute("noteStr", note.getNote());
         request.setAttribute("raw", raw);
+        request.setAttribute("formattedNote", !raw && isNoteFormattingShown(loggedInInfo, note));
         return "displayNote";
+    }
+
+    /**
+     * Whether the expanded note shows formatted (NoteMarkdown, #4349): OSCAR 19's opt-in, the clinic
+     * property and then the viewing provider's own setting, and only for a note typed in the
+     * encounter. Otherwise it shows as typed, line breaks kept, as on release/2026.08 before.
+     */
+    private boolean isNoteFormattingShown(LoggedInInfo loggedInInfo, CaseManagementNote note) {
+        // The clinic property first: it is off by default, and then no bean or issue is read.
+        return NoteMarkdown.isClinicEnabled()
+                && SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
+                        .isNoteFormattingShown(loggedInInfo.getLoggedInProviderNo())
+                && new NoteDisplayLocal(loggedInInfo, note).isTypedEncounterNote();
     }
 
     /** Matches addGroupNotes eligibility without granting the raw editor path or changing the owner. */

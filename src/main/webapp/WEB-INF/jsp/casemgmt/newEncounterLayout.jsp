@@ -53,6 +53,7 @@
 <%@page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean" %>
 <%@page import="io.github.carlos_emr.carlos.casemgmt.common.Colour" %>
 <%@page import="java.util.Random" %>
@@ -86,6 +87,11 @@
     CppPreferencesUIBean cppPreferences = new CppPreferencesUIBean(loggedInInfo.getLoggedInProviderNo());
     cppPreferences.loadValues();
     pageContext.setAttribute("cppPreferences", cppPreferences, PageContext.PAGE_SCOPE);
+
+    // The note editor's formatting bar (#4349) is OSCAR 19's opt-in, as the formatted notes are:
+    // the clinic property encounter.render_markdown, then the provider's own "Format notes" setting.
+    pageContext.setAttribute("noteFormattingShown", SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
+            .isNoteFormattingShown(loggedInInfo.getLoggedInProviderNo()), PageContext.PAGE_SCOPE);
 %>
 <!DOCTYPE html>
 <%-- lang is the negotiated chart language: assistive technology reads the page in the right
@@ -100,7 +106,9 @@
         <title><fmt:message key="encounter.Index.windowTitle"/> - <oscar:nameage demographicNo="${demographicNo}"/></title>
         <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
         <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/encounterStyles.css?v=<%= System.currentTimeMillis() %>" type="text/css">
-        <%-- The note editor's formatting bar (#4349): Markdown marks in the note text. --%>
+        <%-- The note editor's formatting bar (#4349): Markdown marks in the note text, offered only
+             when formatting is on for this provider (noteFormattingShown above). --%>
+        <c:if test="${noteFormattingShown}">
         <fmt:message key="encounter.noteFormat.toolbar" var="noteFormat_toolbar"/>
         <fmt:message key="encounter.noteFormat.bold" var="noteFormat_bold"/>
         <fmt:message key="encounter.noteFormat.italic" var="noteFormat_italic"/>
@@ -122,6 +130,7 @@
             };
         </script>
         <script src="${carlos:forHtmlAttribute(ctx)}/js/noteFormatToolbar.js?v=<%= System.currentTimeMillis() %>"></script>
+        </c:if>
         <%-- Font Awesome 6 (bundled locally): the header bar's phone, cell and work-phone glyphs, the
              same icon family OSCAR 19's header used. --%>
         <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/fontawesome-all.min.css" type="text/css">

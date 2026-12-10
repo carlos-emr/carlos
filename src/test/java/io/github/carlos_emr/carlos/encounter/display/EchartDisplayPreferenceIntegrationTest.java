@@ -80,7 +80,7 @@ class EchartDisplayPreferenceIntegrationTest extends CarlosTestBase {
         assertThat(preferences.showEmail()).isTrue();
         assertThat(preferences.showFamilyDoctor()).isTrue();
         assertThat(preferences.showReferringDoctor()).isFalse();
-        assertThat(preferences.showOcean()).isFalse();
+        assertThat(preferences.showOcean()).isTrue();
     }
 
     @Test
@@ -116,7 +116,7 @@ class EchartDisplayPreferenceIntegrationTest extends CarlosTestBase {
     @Test
     @Tag("read")
     @DisplayName("should keep one provider's settings from affecting another's")
-    void shouldKeepSettingsPerProvider() {
+    void shouldKeepSettings_perProvider() {
         String hidesHin = uniqueProviderNo();
         String other = uniqueProviderNo();
 
@@ -129,8 +129,8 @@ class EchartDisplayPreferenceIntegrationTest extends CarlosTestBase {
 
     @Test
     @Tag("read")
-    @DisplayName("should show Ocean only when the provider opted in and the clinic switch allows it")
-    void shouldShowOcean_onlyWhenProviderOptedInAndClinicAllows() {
+    @DisplayName("should show Ocean only when the provider kept it on and the clinic switch allows it")
+    void shouldShowOcean_onlyWhenProviderKeepsItAndClinicAllows() {
         String providerNo = uniqueProviderNo();
         persister.persist(providerNo, Map.of("echart_show_ocean", "true")::get);
         userPropertyDao.flush();
@@ -150,6 +150,14 @@ class EchartDisplayPreferenceIntegrationTest extends CarlosTestBase {
 
         assertThat(resolver.isOceanShown(optedIn)).as("the clinic switch turns Ocean off for everyone").isFalse();
         assertThat(resolver.isOceanShown(resolver.resolve(uniqueProviderNo()))).isFalse();
+        String optedOut = uniqueProviderNo();
+        persister.persist(optedOut, Map.of("echart_show_ocean", "false")::get);
+        userPropertyDao.flush();
+        clinicSwitch.setValue("true");
+        systemPreferencesDao.merge(clinicSwitch);
+        systemPreferencesDao.flush();
+        assertThat(resolver.isOceanShown(resolver.resolve(optedOut))).as("a provider can hide it").isFalse();
+        assertThat(resolver.isOceanShown(optedIn)).isTrue();
     }
 
     private static String uniqueProviderNo() {

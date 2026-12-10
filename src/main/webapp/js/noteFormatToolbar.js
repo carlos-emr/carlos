@@ -24,7 +24,9 @@
  * The encounter note editor's formatting bar (#4349), as OSCAR 19.5's "Markdown eChart" has: bold,
  * italic, heading, bullet list, numbered list and link. Each button puts Markdown marks into the
  * note's plain text around or before the selection; the note list shows them formatted
- * (NoteMarkdown) and exports take them out. Ctrl+B and Ctrl+I work too.
+ * (NoteMarkdown) and exports take them out. Ctrl+I works too. Ctrl+B does not: on the release line
+ * the chart already gives it Sign, Save & Bill, and a second handler would sign and bill a note
+ * while bolding a word in it.
  *
  * The bar is added in front of any note text box (textarea name="caseNote_note") the first time
  * it gets the focus, so every way the legacy editor opens a note gets one. After a change the box
@@ -155,10 +157,10 @@
       if (!isNoteBox(event.target) || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) {
         return;
       }
-      var key = String(event.key || '').toLowerCase();
-      if (key === 'b' || key === 'i') {
+      // Only Ctrl+I: Ctrl+B is the chart's Sign, Save & Bill shortcut (newCaseManagementView.js.jsp).
+      if (String(event.key || '').toLowerCase() === 'i') {
         event.preventDefault();
-        apply(event.target, key === 'b' ? 'bold' : 'italic');
+        apply(event.target, 'italic');
       }
     });
   }

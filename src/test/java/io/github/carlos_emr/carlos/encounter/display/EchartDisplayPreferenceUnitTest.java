@@ -59,18 +59,17 @@ class EchartDisplayPreferenceUnitTest extends CarlosUnitTestBase {
                     .containsExactly("echart_show_timer", "echart_show_group_document_by_type", "echart_show_DOB",
                             "echart_show_cell", "echart_phone_tel_links", "echart_show_HIN", "echart_email_indicator",
                             "echart_show_fam_doc_widget", "echart_show_ref_doc_widget", "echart_show_ocean",
-                            "echart_open_chartspace", "chartspace_expand_on_hover");
+                            "markdown", "echart_open_chartspace", "chartspace_expand_on_hover");
         }
 
         @Test
-        @DisplayName("should default to on except for document folders, click-to-dial phone links, the Referring Doctor panel, Ocean and ChartSpace")
-        void shouldDefaultToOn_exceptFoldersTelLinksReferringDoctorOceanAndChartSpace() {
+        @DisplayName("should default to on except for document folders, click-to-dial phone links, the Referring Doctor panel and ChartSpace")
+        void shouldDefaultToOn_exceptFoldersTelLinksReferringDoctorAndChartSpace() {
             for (EchartDisplayPreference preference : EchartDisplayPreference.values()) {
                 // Document folders stay opt-in on release/2026.08, as they were before this section existed.
                 boolean expected = preference != EchartDisplayPreference.GROUP_DOCUMENTS_BY_TYPE
                         && preference != EchartDisplayPreference.PHONE_TEL_LINKS
                         && preference != EchartDisplayPreference.SHOW_REFERRING_DOCTOR
-                        && preference != EchartDisplayPreference.SHOW_OCEAN
                         && preference != EchartDisplayPreference.OPEN_IN_CHARTSPACE;
                 assertThat(preference.defaultValue()).as(preference.name()).isEqualTo(expected);
             }
@@ -107,9 +106,11 @@ class EchartDisplayPreferenceUnitTest extends CarlosUnitTestBase {
         void shouldResolveDefault_whenValueMissingOrUnreadable() {
             assertThat(EchartDisplayPreference.SHOW_HIN.resolve(null)).isTrue();
             assertThat(EchartDisplayPreference.SHOW_HIN.resolve("no")).isTrue();
-            assertThat(EchartDisplayPreference.SHOW_OCEAN.resolve("garbage")).isFalse();
+            assertThat(EchartDisplayPreference.SHOW_REFERRING_DOCTOR.resolve("garbage")).isFalse();
+            // Ocean stays on, as the clinic switch alone decided it before this section existed.
+            assertThat(EchartDisplayPreference.SHOW_OCEAN.resolve("garbage")).isTrue();
             assertThat(EchartDisplayPreference.SHOW_HIN.resolve("false")).isFalse();
-            assertThat(EchartDisplayPreference.SHOW_OCEAN.resolve("true")).isTrue();
+            assertThat(EchartDisplayPreference.SHOW_OCEAN.resolve("false")).isFalse();
         }
     }
 
@@ -131,7 +132,7 @@ class EchartDisplayPreferenceUnitTest extends CarlosUnitTestBase {
             assertThat(preferences.showEmail()).isTrue();
             assertThat(preferences.showFamilyDoctor()).isTrue();
             assertThat(preferences.showReferringDoctor()).isFalse();
-            assertThat(preferences.showOcean()).isFalse();
+            assertThat(preferences.showOcean()).isTrue();
         }
 
         @Test
@@ -141,7 +142,7 @@ class EchartDisplayPreferenceUnitTest extends CarlosUnitTestBase {
             stored.put("echart_show_timer", "false");
             stored.put("echart_show_DOB", "false");
             stored.put("echart_show_ref_doc_widget", "true");
-            stored.put("echart_show_ocean", "true");
+            stored.put("echart_show_ocean", "false");
             stored.put("echart_phone_tel_links", "true");
             stored.put("ProviderColour", "#123456");
 
@@ -150,7 +151,7 @@ class EchartDisplayPreferenceUnitTest extends CarlosUnitTestBase {
             assertThat(preferences.showTimer()).isFalse();
             assertThat(preferences.showDob()).isFalse();
             assertThat(preferences.showReferringDoctor()).isTrue();
-            assertThat(preferences.showOcean()).isTrue();
+            assertThat(preferences.showOcean()).isFalse();
             assertThat(preferences.phoneTelLinks()).isTrue();
             assertThat(preferences.showHin()).isTrue();
         }

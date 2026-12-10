@@ -31,3 +31,37 @@ test('link makes the selection its words and selects the address to type over', 
   assert.equal(r.value.slice(r.start, r.end), 'https://');
   assert.equal(fmt.ACTIONS.link('', 0, 0, { linkText: 'FAKE link' }).value, '[FAKE link](https://)');
 });
+
+/** Loads the bar as the chart page does and returns its document keydown handler. */
+function chartKeydown() {
+  const fs = require('node:fs');
+  const vm = require('node:vm');
+  const handlers = {};
+  const document = { addEventListener: (type, handler) => { handlers[type] = handler; } };
+  const window = { document, Event: class { constructor(type) { this.type = type; } } };
+  window.window = window;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'noteFormatToolbar.js'), 'utf8'),
+    window);
+  return handlers.keydown;
+}
+
+function noteBox(value, start, end) {
+  return { tagName: 'TEXTAREA', name: 'caseNote_note', value, selectionStart: start, selectionEnd: end,
+    focus() {}, setSelectionRange(s, e) { this.selectionStart = s; this.selectionEnd = e; }, dispatchEvent() {} };
+}
+
+test('Ctrl+I makes the selection italic in a note box', () => {
+  const box = noteBox('FAKE pain now', 5, 9);
+  let prevented = false;
+  chartKeydown()({ target: box, key: 'i', ctrlKey: true, preventDefault: () => { prevented = true; } });
+  assert.equal(box.value, 'FAKE *pain* now');
+  assert.ok(prevented);
+});
+
+test('Ctrl+B is left to the chart, whose Sign, Save & Bill shortcut it is', () => {
+  const box = noteBox('FAKE pain now', 5, 9);
+  let prevented = false;
+  chartKeydown()({ target: box, key: 'b', ctrlKey: true, preventDefault: () => { prevented = true; } });
+  assert.equal(box.value, 'FAKE pain now');
+  assert.ok(!prevented);
+});

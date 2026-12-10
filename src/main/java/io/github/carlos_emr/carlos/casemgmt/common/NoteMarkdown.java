@@ -43,6 +43,8 @@ import org.commonmark.renderer.text.LineBreakRendering;
 import org.commonmark.renderer.text.TextContentRenderer;
 import org.commonmark.renderer.text.TextContentWriter;
 
+import io.github.carlos_emr.CarlosProperties;
+
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -61,6 +63,11 @@ import java.util.regex.Pattern;
  *
  * <p>{@link #toHtml} is safe to write into a page as it is. {@link #toPlainText} is the note
  * without its marks, for text-only uses such as search snippets.</p>
+ *
+ * <p>As in OSCAR 19 it is opt-in: nothing is formatted unless the clinic sets
+ * {@link #CLINIC_PROPERTY}, and each provider can then turn it off for themselves
+ * ({@code EchartDisplayPreferenceResolver#isNoteFormattingShown}). Printouts and CDS exports
+ * carry the note's text as typed, marks included, as OSCAR 19's do.</p>
  *
  * @since 2026-12-07
  */
@@ -105,7 +112,22 @@ public final class NoteMarkdown {
     // A line indented under an item, which Markdown keeps in that item on purpose.
     private static final Pattern CONTINUATION = Pattern.compile("\\s{2,}\\S");
 
+    /**
+     * The clinic property that turns note formatting on, under OSCAR 19's name: {@code true},
+     * {@code yes} or {@code on} in {@code carlos.properties}. Off when absent, as in OSCAR 19, so a
+     * clinic that never asked for it sees every note exactly as typed.
+     */
+    public static final String CLINIC_PROPERTY = "encounter.render_markdown";
+
     private NoteMarkdown() {
+    }
+
+    /**
+     * @return whether the clinic has note formatting on ({@link #CLINIC_PROPERTY}); a provider can
+     *         still turn it off for themselves (eChart preference {@code markdown})
+     */
+    public static boolean isClinicEnabled() {
+        return CarlosProperties.getInstance().isPropertyActive(CLINIC_PROPERTY);
     }
 
     /**
