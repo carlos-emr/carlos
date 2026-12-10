@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
+import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingPercLimit;
 import io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodePersister;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.AddEditServiceCodeViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.nio.charset.StandardCharsets;
@@ -46,6 +48,7 @@ import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -178,7 +181,60 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
 
         assertThat(vm.getCodes()).isEmpty();
         assertThat(vm.getAction()).isEqualTo("search");
+        assertThat(vm.getAlert()).isEqualTo("error");
+        assertThat(vm.getMessage()).isEqualTo(ENTRY_MISMATCH_A001A);
+        assertThat(vm.getProp().getProperty("service_code")).isEqualTo("A001A");
         verify(billingServiceDao, never()).findByServiceCode(anyString());
+    }
+
+    private static final String ENTRY_MISMATCH_A001A =
+            "The chosen entry no longer matches service code A001A. Please search the service code again.";
+
+    @Test
+    void shouldShowEntryMismatchError_whenChosenRowNoLongerExists() {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setParameter("action", "single77");
+        req.setParameter("service_code", "A001A");
+        req.setParameter("billingservice_no", "77");
+        when(billingServiceDao.find(77)).thenReturn(null);
+
+        AddEditServiceCodeViewModel vm = assembler.assemble(req, null);
+
+        assertThat(vm.getAlert()).isEqualTo("error");
+        assertThat(vm.getMessage()).isEqualTo(ENTRY_MISMATCH_A001A).doesNotContain("77");
+        assertThat(vm.getCodes()).isEmpty();
+        assertThat(vm.getAction()).isEqualTo("search");
+        assertThat(vm.getAction2()).isEmpty();
+        verify(billingServiceDao, never()).findByServiceCode(anyString());
+    }
+
+    @Test
+    void shouldShowEntryMismatchError_whenChosenRowIdIsMalformed() {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setParameter("action", "singlex");
+        req.setParameter("service_code", "A001A");
+        req.setParameter("billingservice_no", "x");
+
+        AddEditServiceCodeViewModel vm = assembler.assemble(req, null);
+
+        assertThat(vm.getAlert()).isEqualTo("error");
+        assertThat(vm.getMessage()).isEqualTo(ENTRY_MISMATCH_A001A);
+        assertThat(vm.getCodes()).isEmpty();
+        assertThat(vm.getAction()).isEqualTo("search");
+        verify(billingServiceDao, never()).find(anyInt());
+    }
+
+    @Test
+    void shouldEncodeTypedCode_whenChosenRowBelongsToAnotherCode() {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setParameter("action", "single1");
+        req.setParameter("service_code", "<b>X");
+        req.setParameter("billingservice_no", "1");
+        when(billingServiceDao.find(1)).thenReturn(row(1, "B002B", "2025-01-01"));
+
+        AddEditServiceCodeViewModel vm = assembler.assemble(req, null);
+
+        assertThat(vm.getMessage()).contains("&lt;b&gt;X").doesNotContain("<b>");
     }
 
     @Test
@@ -208,8 +264,10 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
 
     /**
      * Round trip after a refused add: the refusal names the same-date row, the
-     * rendered page posts that row's id (one option, selected by its issue date),
-     * and the next Save updates exactly that row, not the code's newest row.
+     * rendered page posts that row's id (one option, selected by its issue date)
+     * and the percentage, min and max the user typed, and the next Save updates
+     * exactly that row, not the code's newest row, and stores those limits for
+     * the row's date even though the code only has limits for another date.
      */
     @Test
     void shouldSaveSameDateRow_whenSavingAfterSameDateAddRefusal() {
@@ -218,36 +276,56 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
         when(billingServiceDao.findByServiceCodeAndDate(any(), any())).thenReturn(List.of(sameDateRow));
         when(billingServiceDao.findByServiceCode("A003A")).thenReturn(List.of(newest, sameDateRow));
         when(billingServiceDao.find(42)).thenReturn(sameDateRow);
+        BillingPercLimit otherDateLimit = new BillingPercLimit();
+        otherDateLimit.setService_code("A003A");
+        otherDateLimit.setEffective_date(MyDateFormat.getSysDate("2026-06-01"));
+        when(billingPercLimitDao.findByServiceCode("A003A")).thenReturn(List.of(otherDateLimit));
         ServiceCodePersister persister = new ServiceCodePersister(billingServiceDao, billingPercLimitDao);
         MockHttpServletRequest addReq = new MockHttpServletRequest();
         addReq.setParameter("submitFrm", "Add Service Code");
 
         ServiceCodePersister.AddEditServiceCodeResult refusal = persister.saveOrAdd(
                 new ServiceCodePersister.AddEditServiceCodeRequest(
-                        "Add Service Code", "addA003A", "A003A", null, "Dup", "33.00", "",
-                        "2026-01-01", "9999-12-31", false, "3,color:red;", "", ""));
+                        "Add Service Code", "addA003A", "A003A", null, "Dup", "", "0.50",
+                        "2026-01-01", "9999-12-31", false, "3,color:red;", "10.00", "90.00"));
         AddEditServiceCodeViewModel page = assembler.assemble(addReq, null, refusal);
 
         assertThat(page.getAlert()).isEqualTo("error");
         assertThat(page.getAction()).isEqualTo("editA003A");
         assertThat(page.getCodes()).containsExactly(Map.entry("2026-01-01", "42"));
         // The JSP marks the option whose key equals prop billingservice_date as selected.
-        assertThat(page.getProp().getProperty("billingservice_date")).isEqualTo("2026-01-01");
-        assertThat(page.getProp().getProperty("displaystyle")).isEqualTo("3");
-        String postedRowId = page.getCodes().get(page.getProp().getProperty("billingservice_date"));
+        Properties rendered = page.getProp();
+        assertThat(rendered.getProperty("billingservice_date")).isEqualTo("2026-01-01");
+        assertThat(rendered.getProperty("displaystyle")).isEqualTo("3");
+        assertThat(rendered.getProperty("percentage")).isEqualTo("0.50");
+        assertThat(rendered.getProperty("min")).isEqualTo("10.00");
+        assertThat(rendered.getProperty("max")).isEqualTo("90.00");
+        verify(billingPercLimitDao, never()).persist(any(BillingPercLimit.class));
+        String postedRowId = page.getCodes().get(rendered.getProperty("billingservice_date"));
 
+        // The next Save posts what the page rendered.
         ServiceCodePersister.AddEditServiceCodeResult save = persister.saveOrAdd(
                 new ServiceCodePersister.AddEditServiceCodeRequest(
-                        "Save", page.getAction(), "A003A", postedRowId, "Dup", "33.00", "",
-                        "2026-01-01", "9999-12-31", false, "3,color:red;", "", ""));
+                        "Save", page.getAction(), "A003A", postedRowId, rendered.getProperty("description"),
+                        rendered.getProperty("value"), rendered.getProperty("percentage"),
+                        rendered.getProperty("billingservice_date"), rendered.getProperty("termination_date"),
+                        false, "3,color:red;", rendered.getProperty("min"), rendered.getProperty("max")));
 
         assertThat(save.alert()).isEqualTo("success");
         assertThat(sameDateRow.getDescription()).isEqualTo("Dup");
+        assertThat(sameDateRow.getPercentage()).isEqualTo("0.50");
         assertThat(sameDateRow.getDisplayStyle()).isEqualTo(3);
         assertThat(newest.getDescription()).isEqualTo("Row 43");
         verify(billingServiceDao, times(1)).merge(any(BillingService.class));
         verify(billingServiceDao).merge(same(sameDateRow));
         verify(billingServiceDao, never()).persist(any(BillingService.class));
+        ArgumentCaptor<BillingPercLimit> stored = ArgumentCaptor.forClass(BillingPercLimit.class);
+        verify(billingPercLimitDao, times(1)).persist(stored.capture());
+        assertThat(stored.getValue().getService_code()).isEqualTo("A003A");
+        assertThat(stored.getValue().getMin()).isEqualTo("10.00");
+        assertThat(stored.getValue().getMax()).isEqualTo("90.00");
+        assertThat(MyDateFormat.getMyStandardDate(stored.getValue().getEffective_date())).isEqualTo("2026-01-01");
+        verify(billingPercLimitDao, never()).merge(any(BillingPercLimit.class));
     }
 
     /**

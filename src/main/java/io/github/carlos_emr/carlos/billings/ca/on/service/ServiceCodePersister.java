@@ -410,6 +410,9 @@ public class ServiceCodePersister {
             BillingService existing = scadList.get(0);
             Properties prop = new Properties();
             populatePropFromBillingService(prop, bs, serviceCode);
+            // Nothing was saved, so render the typed limits again for that Save.
+            setIfPresent(prop, "min", request.min());
+            setIfPresent(prop, "max", request.max());
             return new AddEditServiceCodeResult("error", MSG_SAME_DATE_EXISTS,
                     "edit" + serviceCode, "add" + serviceCode, prop,
                     Map.of(MyDateFormat.getMyStandardDate(existing.getBillingserviceDate()),
@@ -438,23 +441,25 @@ public class ServiceCodePersister {
         if (!hasPercWithLimits(request)) {
             return;
         }
-        List<BillingPercLimit> percLimits = billingPercLimitDao.findByServiceCode(serviceCode);
-        if (percLimits.isEmpty()) {
-            BillingPercLimit pl = new BillingPercLimit();
+        // Limits are kept per code and effective date, one row per fee row's
+        // issue date (the add path writes them that way and the page reads
+        // them back by date). Update that date's limits, or create them when
+        // the code has none for that date; dropping them while reporting
+        // "is updated" lost what the user typed.
+        java.sql.Date effectiveDate = MyDateFormat.getSysDate(request.billingserviceDate());
+        BillingPercLimit pl = billingPercLimitDao.findByServiceCodeAndEffectiveDate(serviceCode, effectiveDate);
+        if (pl == null) {
+            pl = new BillingPercLimit();
             pl.setService_code(serviceCode);
             pl.setMin(request.min());
             pl.setMax(request.max());
-            pl.setEffective_date(MyDateFormat.getSysDate(request.billingserviceDate()));
+            pl.setEffective_date(effectiveDate);
             billingPercLimitDao.persist(pl);
             return;
         }
-        BillingPercLimit pl = billingPercLimitDao.findByServiceCodeAndEffectiveDate(serviceCode,
-                MyDateFormat.getSysDate(request.billingserviceDate()));
-        if (pl != null) {
-            pl.setMin(request.min());
-            pl.setMax(request.max());
-            billingPercLimitDao.merge(pl);
-        }
+        pl.setMin(request.min());
+        pl.setMax(request.max());
+        billingPercLimitDao.merge(pl);
     }
 
     private static boolean hasPercWithLimits(AddEditServiceCodeRequest request) {

@@ -392,6 +392,46 @@ class ServiceCodePersisterUnitTest {
     }
 
     @Test
+    void shouldPersistPercLimitForRowDate_whenCodeHasLimitsForOtherDatesOnly() {
+        BillingService existing = row(17, "A001A", "2026-05-01");
+        when(dao.find(17)).thenReturn(existing);
+        BillingPercLimit otherDate = new BillingPercLimit();
+        otherDate.setService_code("A001A");
+        otherDate.setEffective_date(MyDateFormat.getSysDate("2025-01-01"));
+        when(percLimitDao.findByServiceCode("A001A")).thenReturn(List.of(otherDate));
+        when(percLimitDao.findByServiceCodeAndEffectiveDate(any(), any())).thenReturn(null);
+
+        ServiceCodePersister.AddEditServiceCodeResult result = persister.saveOrAdd(editRequest("17", "-1,None"));
+
+        assertThat(result.alert()).isEqualTo("success");
+        ArgumentCaptor<BillingPercLimit> stored = ArgumentCaptor.forClass(BillingPercLimit.class);
+        verify(percLimitDao).persist(stored.capture());
+        assertThat(stored.getValue().getService_code()).isEqualTo("A001A");
+        assertThat(stored.getValue().getMin()).isEqualTo("01");
+        assertThat(stored.getValue().getMax()).isEqualTo("09");
+        assertThat(MyDateFormat.getMyStandardDate(stored.getValue().getEffective_date())).isEqualTo("2026-05-01");
+        assertThat(otherDate.getMin()).isNull();
+        verify(percLimitDao, never()).merge(any(BillingPercLimit.class));
+        verify(dao).merge(same(existing));
+    }
+
+    @Test
+    void shouldKeepTypedLimits_whenSameDateEntryExists() {
+        when(dao.findByServiceCodeAndDate(any(), any())).thenReturn(List.of(row(42, "A003A", "2026-01-01")));
+
+        ServiceCodePersister.AddEditServiceCodeResult result = persister.saveOrAdd(
+                new ServiceCodePersister.AddEditServiceCodeRequest(
+                        "Add Service Code", "addA003A", "A003A", null, "Dup", "", "0.50",
+                        "2026-01-01", "9999-12-31", false, "-1", "10.00", "90.00"));
+
+        assertThat(result.alert()).isEqualTo("error");
+        assertThat(result.prop().getProperty("percentage")).isEqualTo("0.50");
+        assertThat(result.prop().getProperty("min")).isEqualTo("10.00");
+        assertThat(result.prop().getProperty("max")).isEqualTo("90.00");
+        verifyNoInteractions(percLimitDao);
+    }
+
+    @Test
     void shouldNotPersistPercLimit_whenSameDateEntryExists() {
         BillingService existing = row(42, "A003A", "2026-01-01");
         when(dao.findByServiceCodeAndDate(any(), any())).thenReturn(List.of(existing));

@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.commn.model.CssStyle;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -63,6 +64,8 @@ public class AddEditServiceCodeViewModelAssembler {
             "You can edit the service code by clicking 'Save' or add a new entry for this code by clicking 'Add Service Code'";
     private static final String MSG_SEARCH_FIRST =
             "You can not save the service code. Please search the service code first.";
+    private static final String MSG_ENTRY_MISMATCH_PREFIX = "The chosen entry no longer matches service code ";
+    private static final String MSG_ENTRY_MISMATCH_SUFFIX = ". Please search the service code again.";
 
     private final BillingServiceDao billingServiceDao;
     private final BillingPercLimitDao billingPercLimitDao;
@@ -178,6 +181,7 @@ public class AddEditServiceCodeViewModelAssembler {
             MiscUtils.getLogger().warn(
                     "Add/Edit service-code edit requested with invalid billingservice_no [{}]; rendering search state",
                     io.github.carlos_emr.carlos.utility.LogSafe.sanitize(billingserviceNo), nfe);
+            refuseEntryChoice(state, serviceCode);
             return;
         }
         BillingService bs = billingServiceDao.find(serviceNo);
@@ -199,8 +203,21 @@ public class AddEditServiceCodeViewModelAssembler {
                 state.prop.setProperty("min", bpl.getMin());
                 state.prop.setProperty("max", bpl.getMax());
             }
+        } else {
+            refuseEntryChoice(state, serviceCode);
         }
         state.cssStyles = loadCssStyles();
+    }
+
+    /**
+     * The chosen "Edit Entry" row is gone or belongs to another code (the code box
+     * was changed before choosing). Say so, list no rows and stay on "search", so no
+     * row is preselected and the next Save cannot land on a guessed row.
+     */
+    private static void refuseEntryChoice(State state, String serviceCode) {
+        state.alert = "error";
+        state.message = MSG_ENTRY_MISMATCH_PREFIX + SafeEncode.forHtml(serviceCode) + MSG_ENTRY_MISMATCH_SUFFIX;
+        state.prop.setProperty("service_code", serviceCode);
     }
 
     private static void populatePropFromBillingService(Properties prop, BillingService bs, String serviceCode) {
