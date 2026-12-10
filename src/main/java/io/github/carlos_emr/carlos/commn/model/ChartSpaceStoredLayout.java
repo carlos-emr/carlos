@@ -65,7 +65,7 @@ public class ChartSpaceStoredLayout extends AbstractModel<Integer> {
     @Column(name = "layout_json", nullable = false, columnDefinition = "TEXT")
     private String layoutJson;
 
-    @Column(name = "lastUpdateUser", nullable = false, length = 6)
+    @Column(name = "lastUpdateUser", nullable = false, length = 100)
     private String lastUpdateUser;
 
     @Column(name = "lastUpdateDate", nullable = false)

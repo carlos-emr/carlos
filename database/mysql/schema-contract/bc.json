@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "13fad5ffc34d7d84c4aa7c62e5103d117d3559fbe310ec69520e6741a7c85cd6",
+ "migration_sha256": "258d200e8a1a8ca6de01fa46f4e4971f7d7b78abd4d17c32fd1af50de9dbaa80",
  "province": "bc",
  "schema": {
   "checks": [
@@ -17168,9 +17168,9 @@
    [
     "chartspace_layout",
     "lastUpdateDate",
-    "datetime(6)",
+    "timestamp",
     "NO",
-    null,
+    "current_timestamp()",
     "",
     null,
     null,
@@ -17180,7 +17180,7 @@
    [
     "chartspace_layout",
     "lastUpdateUser",
-    "varchar(6)",
+    "varchar(100)",
     "NO",
     null,
     "",

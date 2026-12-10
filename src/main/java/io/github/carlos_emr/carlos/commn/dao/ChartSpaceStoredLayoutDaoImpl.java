@@ -89,7 +89,7 @@ public class ChartSpaceStoredLayoutDaoImpl extends AbstractDaoImpl<ChartSpaceSto
         // The unique owner key turns two concurrent first saves into one row: no read-then-insert race.
         entityManager.createNativeQuery("INSERT INTO chartspace_layout "
                         + "(scope, provider_no, layout_json, lastUpdateUser, lastUpdateDate) "
-                        + "VALUES (?1, ?2, ?3, ?4, CURRENT_TIMESTAMP(6)) "
+                        + "VALUES (?1, ?2, ?3, ?4, CURRENT_TIMESTAMP) "
                         + "ON DUPLICATE KEY UPDATE layout_json=VALUES(layout_json), "
                         + "lastUpdateUser=VALUES(lastUpdateUser), lastUpdateDate=VALUES(lastUpdateDate)")
                 .setParameter(1, scope)

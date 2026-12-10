@@ -8,8 +8,8 @@ CREATE TABLE IF NOT EXISTS chartspace_layout (
   scope VARCHAR(10) NOT NULL,
   provider_no VARCHAR(6) NOT NULL DEFAULT '',
   layout_json TEXT NOT NULL,
-  lastUpdateUser VARCHAR(6) NOT NULL,
-  lastUpdateDate DATETIME(6) NOT NULL,
+  lastUpdateUser VARCHAR(100) NOT NULL,
+  lastUpdateDate TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_chartspace_layout_owner (scope, provider_no),
   CONSTRAINT chk_chartspace_layout_owner CHECK ((scope = 'clinic' AND provider_no = '')
