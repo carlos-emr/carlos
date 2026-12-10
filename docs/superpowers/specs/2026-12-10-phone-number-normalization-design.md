@@ -4,7 +4,8 @@
 **Status:** Every decision is settled by the owner (2026-12-10; see "Decisions"), including
 the latest: adopted databases are told to run a conversion, OSCAR 19 numbers get the
 fixes learned from the BC data, letters are read in toll-free numbers, fixes J to L and
-fax use of C and J are added, and the CDS import uses what the BC data taught. Nothing is built. Waiting for the owner's approval of this document, after which the next step is
+fax use of C and J are added, the CDS import uses what the BC data taught, and eleven
+directory values are corrected from public sources. Nothing is built. Waiting for the owner's approval of this document, after which the next step is
 the implementation plan.
 **Target:** `release/2026.08` (owner's decision, 2026-12-10). The forward merge to `develop`
 is not part of this work; checking it is tracked in #7153.
@@ -90,6 +91,7 @@ one new table and wider number columns.
 | An adopted database that still holds numbers not in the stored form is told to run a conversion (2026-12-10) | `carlos-ctl db-migrate` and the application check for them and name `carlos-ctl phone-convert`; until it runs, the application rewrites no stored number. See "Where it runs", part 4. |
 | Letters for digits are read in toll-free numbers, in the last seven characters only (2026-12-10) | Fix I under "Fixing clear typos"; `604-555 CELL` stays refused. |
 | The patterns in the BC directory's remaining malformed values are used for fixing and for notes in the CDS import, with no lookups of specific people (2026-12-10) | Fixes K and L, and the CDS changes under "CDS import and export". |
+| Eleven malformed values in CARLOS's BC directory are corrected from public sources; only clear matches, not the six that rest on aggregators (2026-12-10) | See "Corrections from public sources". |
 | An extension after an unbroken ten-digit number is read (fix J), `no phone`, `not applicable` and `not available` are placeholders, and fixes C and J apply to fax fields as well (2026-12-10) | In a fax field the number is kept and the extension moves out. See "Fixing clear typos". |
 | OSCAR 19 phone numbers are handled and fixed as learned from the BC data (2026-12-10) | The import and in-place adoption apply the same rules and fixes, plus fix H from OSCAR 19's own form; the dry runs report what each rule would do. See "OSCAR 19 data". |
 | The preferred number is a stored setting with a check box on the Master Record. Not a `*` in the number, and not a line in the phone comment (this was decision 5) | The `*` is never stored. See "Preferred number". |
@@ -742,6 +744,46 @@ number in the "as received" line of the phone comment (`Home phone as received: 
 BC directory, fix I is used on exactly one value, `1 888 80-AROGA`, and changes no other
 result.
 Interactive forms do not fix: the person who typed the value is refused and corrects it.
+
+**Corrections from public sources** (owner, 2026-12-10). Eleven values in CARLOS's own BC
+directory are malformed beyond any rule, and the right number is clear from public
+sources. Each entry was found by a web search on 2026-12-10 and kept only when a public
+source lists that clinic or hospital at the record's address and the number agrees with
+the stored digits apart from the error. Six more matched only on directory aggregators
+and are not here; neither are records whose current number does not agree with the
+stored digits.
+
+| Table | Key | Field | Stored value, exactly | Corrected | The error | Source |
+|---|---|---|---|---|---|---|
+| `professionalSpecialists` | 3692 | `phone` | `250474331` | `+12504743311` | last digit cut off | [Pathways: Arbutus Family Medicine](https://pathwaysmedicalcare.ca/clinic/arbutus-family-medicine) |
+| `professionalSpecialists` | 5388 | `phone` | `250474331` | `+12504743311` | last digit cut off | [Pathways: Dr Agnes Hsu at Arbutus](https://pathwaysmedicalcare.ca/clinic/arbutus-family-medicine-hsu-agnes/) |
+| `professionalSpecialists` | 8611 | `phone` | `(250) 768 - 692` | `+12507686920` | last digit cut off | [Central Okanagan Division: Westside Medical Associates](https://divisionsbc.ca/central-okanagan/family-physicians/family-practice-clinics/west-side-medical-associates) |
+| `professionalSpecialists` | 12027 | `phone` | `250-2996-2700` | `+12509962700` | a doubled `2` | [Pathways: Dr Frederick Steyn](https://pathwaysmedicalcare.ca/clinic/fort-st-james-health-centre-steyn-frederick/) |
+| `professionalSpecialists` | 9573 | `phone` | `+1 (604) 885-64` | `+16048856400` | last two digits cut off | [Upstream Family Medicine](https://sc.fetchbc.ca/service.html?i=95) (listed at 108-4330, the record says 4336) |
+| `professionalSpecialists` | 1822 | `phone` | `2500-370-8000` | `+12503708000` | a doubled `0` | [Island Health: Royal Jubilee Hospital](https://www.islandhealth.ca/our-locations/hospitals-health-centre-locations/royal-jubilee-hospital-rjh) |
+| `billingreferral` | 05788 | `phone` | `250-3700-8000` | `+12503708000` | a doubled `0` | the same switchboard; 1900 Fort St is on the hospital's grounds |
+| `professionalSpecialists` | 9038 | `phone` | `604-682344` | `+16046822344` | a dropped `2` | [Providence Health Care: St Paul's Hospital](https://providencehealthcare.org/node/46) |
+| `professionalSpecialists` | 13479 | `phone` | `250 862 400` | `+12508624000` | last digit cut off | [Interior Health: Kelowna General Hospital](https://www.interiorhealth.ca/locations/kelowna-general-hospital) |
+| `professionalSpecialists` | 11240 | `phone` | `875-4111 (63711)` | `+16048754111;ext=63711` | area code missing | [VCH: Vancouver General Hospital](https://vch.ca/en/location/vancouver-general-hospital/services) |
+| `professionalSpecialists` | 8117 | `phone` | `604875411168227` | `+16048754111;ext=68227` | extension run on | the same switchboard; the extension is the stored value's own |
+
+- **Where it lives.** A reviewed data file beside the case file,
+  `scripts/fixtures/phone/public-source-corrections.json`, packaged with the phone code.
+  Each entry carries the table, key, field, stored value, correction, error and source
+  link above, and the date it was checked.
+- **How it is used.** The conversion looks an entry up before the rules: only when the row
+  with that key still holds exactly that stored value. A value a clinic has edited since,
+  or the same key holding another value, is left to the rules. It works the same on every
+  route that runs the conversion (a fresh install, an adoption, an OSCAR 19 import of the
+  same directory rows, `phone-convert`). Machine interfaces and the CDS import never use it.
+- **Recorded.** Each use is an archive row of kind "corrected", naming the source, and a
+  line on the review page under "Corrected from a public source", with the original, the
+  correction and the link. The application log names the table and field only.
+- **Checked by the build.** A test reads the file and fails if an entry's correction is not
+  in the stored form, if its stored value would already be kept by the rules and fixes
+  (a correction must never override them), or if an entry has no source.
+- **Not a growing list.** It covers CARLOS's own seed data, checked once. Adding an entry is
+  a reviewed change to the file, with its source, like a new typo fix.
 
 **Taking out what is not the number** (decision 3). When the rules and the fixes do not give
 one whole number, a second operation decides what the field keeps. It never invents digits and never joins
@@ -1627,6 +1669,7 @@ are never edited.
 | text not kept | as "text moved", on a record with no notes field: the text is only here | yes |
 | left | has the stored shape and is not accepted by the reader (`+2505551234`) | no |
 | noted | already in the stored form, with something to look at (see "Worth a look") | no |
+| corrected | a value in CARLOS's own directory replaced by the number on the public-source list (see "Corrections from public sources"); the row names the source | yes |
 
 - **Under E.164 nearly every legacy value is "converted"**, so the archive is in effect a
   full copy of every phone and fax value as OSCAR 19 held it. That is what you asked for,
@@ -1666,6 +1709,8 @@ form.
   outside North America); those are checked in Java as the page loads. Each line: where
   it is, the value, the reason, and a link to the record. It can be grouped by value. Rows marked deleted are
   left out unless "Include deleted records" is ticked.
+- **Corrected from a public source.** Every value the conversion replaced from the
+  public-source list: the record, the original, the correction and the source link.
 - **Typos fixed.** Every value a typo fix was used on, by the conversion, a machine
   interface or the CDS import: the original, the result and the fix, from the archive.
 - **Area code added.** Values the import completed (decision 4), from the archive, each
@@ -1877,7 +1922,11 @@ The first three are larger than the rest.
   box will find those as one grouped line on the review page, and a `Home phone as received: 604` line
   in each such patient's phone comment.
 - No phone library in the browser; the server is the authority.
-- Reference-directory defects shipped in CARLOS's seed data are listed, not hand-corrected.
+- Reference-directory defects shipped in CARLOS's seed data are listed, not hand-corrected,
+  except the eleven with a clear public-source correction (owner, 2026-12-10). Those are
+  applied by the conversion only where the stored value is still exactly the one checked,
+  so a clinic's own edit always wins. Corrections that rest only on aggregator sites, or
+  that would put in a different number rather than correct the one stored, are not made.
 - `fax_config.faxNumber` stays ten digits because SRFax and the inbound match require it.
 - The review page changes nothing.
 - `DemographicExtService` is treated as a machine interface, because clinic eForms post to
@@ -2196,6 +2245,11 @@ Conversion and archive
       field. `No phone`, `Not applicable` and `Not available` are cleared as placeholders.
       Over the BC directory these change exactly six values: the two fix J numbers and
       the four placeholder phrases.
+- [ ] Each entry in "Corrections from public sources" is applied on a fresh BC install:
+      the field holds the corrected number, the archive row is "corrected" with its
+      source, and the review page lists it. A row whose value was edited first, and a row
+      on an ON install, are left alone. The build fails for an entry with no source, one
+      not in the stored form, or one whose stored value the rules would already keep.
 - [ ] Fix K: each example in the table gives the stated number when the record states that
       country, and is not fixed on a record with no country or a Canadian one.
       `012369897961` on a Vancouver record is not fixed. Fix L: `250-778-716-8990` and
@@ -2484,6 +2538,14 @@ ten-digit dialling: [CRTC 2022-234](https://www.crtc.gc.ca/eng/archive/2022/2022
 [CRTC 2023-141](https://crtc.gc.ca/eng/archive/2023/2023-141.htm) (read through search
 results; they name the remaining exceptions, area code 867 outside Yellowknife and area
 code 506);
-the [SRFax Queue_Fax interface](https://www.srfax.com/api-page/queue_fax/).
+the [SRFax Queue_Fax interface](https://www.srfax.com/api-page/queue_fax/);
+the public-source corrections: the links in that table, with
+[HealthLinkBC: Arbutus Family Medicine](https://www.healthlinkbc.ca/clinic/arbutus-family-medicine),
+[Pathways: Westside Medical Associates](https://pathwaysmedicalcare.ca/clinic/westside-medical-associates/),
+[Northern Health: Fort St. James](https://northernhealth.ca/node/2746),
+[HealthLinkBC: Upstream Family Medicine](https://www.healthlinkbc.ca/clinic/upstream-family-medicine),
+[Island Health medical staff: Victoria RJH](https://medicalstaff.islandhealth.ca/victoria-rjh),
+[Victoria Heritage Foundation: 1900 Fort St](https://victoriaheritagefoundation.ca/HReg/Jubilee/Fort1900.html) and
+[VCH: plan your visit to VGH](https://www.vch.ca/en/location/vancouver-general-hospital/plan-your-visit).
 Not readable:
 the [DHIR point-of-care FHIR guide, v4.0.3](https://ehealthontario.on.ca/files/public/support/Standards/Ontario_DHIR_FHIR_Implementation_Guide_Point_of_Care_v4.0.3_20200219.pdf).
