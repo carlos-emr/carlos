@@ -1,14 +1,15 @@
 # Design: One stored form for phone and fax numbers, backed by libphonenumber
 
 **Date:** 2026-12-10
-**Status:** Draft for review. Nothing is built. Six decisions are open (next section); the
+**Status:** Draft for review. Nothing is built. Seven decisions are open (next section); the
 target branch is settled.
 **Target:** `release/2026.08` (owner's decision, 2026-12-10). The forward merge to `develop`
 is not part of this work; checking it is tracked in #7153.
 **Revisions, all the same day:** (1) first draft; (2) originals are archived, an owner
 requirement; (3) an independent builder's read; (4) target set to `release/2026.08`;
 (5) a five-pass double check against the release tree; (6) a second full five-pass review
-cycle of the revised plan. "How this was checked" lists what each cycle changed.
+cycle of the revised plan; (7) a focused check of what revision 6 changed. "How this was
+checked" lists what each check changed.
 
 ## Summary
 
@@ -32,8 +33,9 @@ The proposal:
 4. **Originals kept.** Every value that was not already in the stored form when the conversion
    first met it is archived as it was, whether the conversion then changed it or left it.
 5. **Nothing silent.** A value that is not in the stored form is visible on a review page,
-   whichever route it arrived by (rows written by a CDS import as a count; decision 7).
-6. **Saving gets strict; sending does not.** A fax that can be sent today can still be sent.
+   whichever route it arrived by.
+6. **Saving gets strict; sending does not.** A fax that can be sent today can still be sent,
+   with the same digits dialled.
 
 It fits one issue and one pull request in `carlos`. Nothing has to change in `carlos-ctl`.
 There is no change to existing columns: the schema change is two new tables.
@@ -49,6 +51,7 @@ There is no change to existing columns: the schema change is two new tables.
 | 5 | Seven-digit numbers, e.g. `555-1234` | Leave as they are and list them for review | Add the clinic's `phoneprefix` area code | Adding an area code is a guess; overlay regions make it wrong for some patients. |
 | 6 | The `*` that marks a patient's preferred number | Keep it in the number, as part of the stored form: `604-555-1234*`. Nothing printed or sent changes | Move it to a stored preference with a Master Record control. The `*` disappears from every printout, and the REST and eForm readers of the marker have to change | Staff may rely on seeing the `*` on printed forms and labels. Outside systems also receive it today. |
 | 7 | Data written by the CDS import | Do not convert rows a CDS import wrote, and change no CDS class in this PR. A follow-up issue brings CDS in | Bring the CDS import writers, the export's phone logic, the contract and a fresh qualification into this PR | The CDS export treats a changed phone on an imported chart as an edit made in CARLOS and drops the chart's other source numbers of that type. See "CDS import and export". |
+| 8 | Fax numbers at a clinic still on the legacy fax relay. That is the default type of a fax account, and an account keeps it until it is set to SRFax | While such an account is active, fax-number fields stay as they are today: saved as typed, not converted, and the review page says so. The next run after the clinic moves to SRFax converts them | Normalize fax fields everywhere. The relay is then handed ten digits where a number was stored or typed with a leading `1`, and a dial-out prefix such as `9` can no longer be stored | The relay is handed the digits as stored. Whether a given relay needs the `1` or a prefix cannot be known from the code, and the stored form cannot hold either. SRFax adds the `1` itself and is unaffected. Found by the last check. |
 
 Calls I made that you can overrule are listed under "Calls made in this design". Four of them
 are larger than the rest and are marked there.
@@ -73,6 +76,10 @@ are larger than the rest and are marked there.
   non-empty phone and fax values in `billingreferral`, `pharmacyInfo` and
   `professionalSpecialists`. Result with the rules as written here: 75.69% already in the
   stored form, 23.92% restyled, 28 values cleared, 134 values (0.33%) left for review.
+- **A focused check of the last revision.** One more reviewer was given what the second
+  cycle changed and asked to break it. It re-ran the rules on 60,000 generated strings and
+  compared the rules' text with the prototype. The extension-field rule was then added to
+  the prototype and run on 100,000 generated strings.
 
 What the first cycle changed:
 
@@ -96,12 +103,28 @@ What the second cycle changed:
 | Several forms do not show what is stored, so "unchanged" could not be decided (specialist editor, appointment card, add-patient prefill, disabled fields, duplicate property rows) | "Unchanged" is defined to cover each; two existing defects in those forms are fixed here. |
 | Strict reading at send time would refuse 15 BC directory fax numbers and 36 preset eForm fax numbers that send today | Sending keeps today's tolerant rule. |
 | The start-up hook named runs inside start-up and stops the application when it fails | The task is an ordinary scheduled task with an initial delay. |
-| The list of CDS-written rows could go stale during a run | It is read with every batch. |
+| The list of CDS-written rows could go stale during a run | It is checked again in every batch (how, changed again by the focused check). |
 | A stray `+` in front of a BC number makes a Malaysian one; a fold step could turn `①` into `1` | Ambiguity rule tightened; only full-width characters are folded. |
 | A SQL pattern filter can miss values under the database's case-insensitive collation | No SQL pattern filter: the conversion tests every value in Java. |
 | `carlos-ctl demo-data` cannot reload rows under an archive; the developer reset can | Text corrected; the reset empties the new tables. |
-| The archive, classed `reportable`, would expose specialist and provider values that are `restricted` | The archive is `restricted`. |
+| The archive, classed `reportable`, would expose specialist values and provider preferences, which are `restricted` | The archive is `restricted`. |
 | About a dozen writers and several readers were missing or misnamed; about ten statements about today's behaviour were wrong or imprecise | Lists and facts corrected throughout. |
+
+What the focused check changed:
+
+| Found | Change |
+|---|---|
+| A stored placeholder could not be cleared by hand: emptying the box counted as "unchanged" | Emptying a field that holds any text is a change. |
+| "A field the request does not carry is left as stored" would have stopped REST and HL7 clients clearing a number | That rule is for HTML forms only. REST and HL7 keep today's meaning of absent, null and empty. |
+| A batch that waits for row locks can deadlock with an ordinary save | The conversion never waits for a lock: it skips rows another transaction holds and tries them again. |
+| Reading every CDS receipt with every batch does not scale to a large import | Receipts are read once per run at most, only when needed, and the answer is remembered. |
+| The review lists were built from "left" rows only, so "Worth a look" and CDS-imported values had no source | Two more kinds of archive row: noted and imported. |
+| On the legacy fax relay, restyling `1-604-555-1234` changes the digits dialled | New decision 8. |
+| An untouched Master Record save creates empty extension rows, which the CDS export reads as an edit | An empty value for a key with no row creates no row. The CDS criterion is narrowed to what was checked. |
+| Entries of a `\|`-separated list are not unique, so undo "by text" could restore the wrong one | The archive holds the whole column. A list entry is restyled in place and never cleared. |
+| `ProfessionalSpecialist.workPhone` is private and has a caller that stores its result | The writer stores the stored form; the one display method shared with the CDS export keeps ` ext `. |
+| Two release-branch gates (coverage floors, path bindings) were not in the chores | Added. |
+| The rules' text and the prototype differed in four small places | The text now says what the prototype does, and the case file decides. |
 
 Limits. No clinic data was available; patient data will hold more free text than reference
 directories. Nothing here has been built or run inside CARLOS: the rules were run as a
@@ -192,7 +215,9 @@ Measured, default region `CA`. This is why the library sits behind strict rules 
 ## Goals
 
 - Every contact field holds nothing, one number in the stored form, or a legacy value that is
-  listed for review. (Rows a CDS import wrote are the stated exception under decision 7.)
+  listed for review as of the last run. Two stated exceptions, both shown on the review
+  page: rows named in a CDS import receipt are listed but not converted (decision 7), and
+  fax numbers are left alone while a legacy fax relay is in use (decision 8).
 - One class reads numbers for every purpose: saving, faxing, billing, search, comparison.
 - Legacy data is converted once, by the same class, on every route data can arrive by.
 - A value that cannot be proven to be the same number is never changed.
@@ -200,7 +225,7 @@ Measured, default region `CA`. This is why the library sits behind strict rules 
   can compare against what the clinic's data said, and the conversion can be undone.
 - No number, extension, note or preference is lost, moved or hidden.
 - What users and outside systems see for an ordinary number does not change, and nothing
-  that can be sent today stops being sendable.
+  that can be sent today stops being sendable or is dialled with different digits.
 
 ## Non-goals
 
@@ -330,23 +355,26 @@ library recognises the range), or refused with a reason. Rules for a number, in 
 
 1. **Already stored form.** Text that matches the grammar for the field's kind is accepted as
    it is. Reading a stored value is therefore stable whatever the library does later.
-2. **Fold.** Full-width digits and punctuation become plain ones, every kind of dash becomes
-   `-`, every kind of space becomes a space, invisible marks are removed, runs of spaces
-   become one, and the ends are trimmed. Nothing else is changed, so a character such as
-   `①` stays as it is and is refused by rule 6.
+2. **Fold.** The full-width forms of ASCII characters (U+FF01 to U+FF5E) become the plain
+   ones; the dashes U+2010 to U+2015 and the minus sign U+2212 become `-`; no-break and
+   other Unicode spaces become a space; zero-width and direction marks are removed; runs of
+   spaces become one; and the ends are trimmed. Nothing else is changed, so a character such
+   as `①`, or any other dash, stays as it is and is refused by rule 6.
 3. **Marker.** For a patient's home, work or cell number, one `*` at the start, at the end,
    or between the number and its extension is taken off, remembered, and written last on the
    result. A second `*`, a `*` anywhere else, or a `*` in any other field is refused. So is
    a `*` on a placeholder.
 4. **Placeholder.** A value on a fixed word list (`n/a`, `na`, `none`, `nil`, `unknown`, `-`,
-   `--`, `.`) or an area code with punctuation and nothing after it (`905-`, `(604)`,
-   `(604) -`; first digit 2–9, not ending `11`) reads as empty. Bare digits are never a
-   placeholder: `204`, `911` and `988` are refused, not cleared. The rule does not depend on
-   any clinic setting.
-5. **Extension.** A label at the end (`x`, `ext`, `ext.`, `ext:`, `extension`, `poste`, `#`),
-   not the tail of a longer word, followed by 1 to 10 digits, is the extension, kept digit
-   for digit (`x007` stays `007`). A label with no digits after it is dropped. A fax number
-   with an extension is refused.
+   `--`, `.`; any letter case), or an area code followed only by a dash, or in brackets with
+   or without a dash after them (`905-`, `(604)`, `(604)-`, `(604) -`; first digit 2–9, not
+   ending `11`), reads as empty. No other shape does: `604.` and `(604` are refused. Bare
+   digits are never a placeholder: `204`, `911` and `988` are refused, not cleared. The rule
+   does not depend on any clinic setting.
+5. **Extension.** A label at the end (`x`, `ext`, `extension`, `poste` or `#`, in any letter
+   case, with or without a `.` or `:` after it and with or without spaces around it), not
+   the tail of a longer word, followed by 1 to 10 digits, is the extension, kept digit for
+   digit (`x007` stays `007`). A label with no digits after it is dropped. A fax number with
+   an extension is refused.
 6. **Characters.** What remains may hold only digits, spaces and `+ - . ( ) /`. Anything else
    is refused. This is what stops letters being read as digits.
 7. **Parse** with region `CA`. The result must be a full-length number; seven digits are
@@ -367,8 +395,9 @@ library recognises the range), or refused with a reason. Rules for a number, in 
 13. **Self-check.** The result must match the grammar. Otherwise refuse.
 14. Whether the library recognises the range is reported, never used to refuse.
 
-For an extension field: empty and the placeholder words read as empty; an optional label and
-1 to 10 digits read as those digits; anything else is refused.
+For an extension field: the same fold; empty and the placeholder words read as empty; 1 to
+10 digits, with or without one of the labels in front, read as those digits; anything else,
+a bare label included, is refused.
 
 It also answers: is this text in the stored form; the E.164 form; whether two values are the
 same number (ignoring extension and marker, or including them, as the caller asks); a number
@@ -383,26 +412,51 @@ does today, by stripping to digits. Sending is therefore never stricter than it 
 A shared case file, `scripts/fixtures/phone/phone-number-cases.json`, lists inputs and the
 expected answer. The Java test and the browser-script test both run from it, as
 `data-uri-carrier-cases.json` does for eForm signatures. Every value in "What the library
-does to legacy values" and every adversarial case from both review cycles is in it.
+does to legacy values" and every adversarial case from the reviews is in it. Where this text
+and the case file could be read differently (exactly which characters fold, which label
+spellings count, which placeholder shapes), the case file decides.
 
 ### Saving
 
 One rule comes first and applies to every route, interactive or not:
 
 > **A value that has not changed is not written.** A posted value is unchanged when, after
-> trimming, it equals the stored value, or when both read as the same number with the same
-> extension and marker, or both read as empty. The stored text then stays exactly as it is.
-> A field the request does not carry at all is also left as stored.
+> trimming, it equals the stored value; or when both read as the same number with the same
+> extension and marker; or when nothing is stored and the posted value reads as empty. The
+> stored value then stays exactly as it is. On an HTML form, a field the request does not
+> carry at all is also left as stored.
 
 This is what stops a legacy value blocking an unrelated edit, stops a whole-record REST or
 HL7 update from restyling numbers nobody touched, and keeps CDS-imported charts untouched by
 ordinary saves. It also covers a form opened before the conversion ran, and the browser's
-on-blur tidying. "Stored value" means:
+on-blur tidying. Four consequences are stated because they are easy to get wrong:
+
+- **Emptying a field is a change.** If a field holds any text, a placeholder such as `N/A`
+  included, and the user empties it, it is cleared. Only "nothing stored, nothing typed"
+  counts as unchanged.
+- **Nothing stored and nothing typed creates nothing.** An empty posted value for a key that
+  has no row (`demo_cell`, `hPhoneExt`, `wPhoneExt`) creates no row. Today the Master Record
+  saves an empty row for each on every save.
+- **History rows stay complete.** Where a save writes history rows (the Master Record writes
+  one for each extension key), a field that was not written is recorded with its stored
+  value, so the history popup does not show it as emptied.
+- **REST and HL7 keep their meaning of "absent".** They send whole records. A number that is
+  missing, null or empty in a REST update, or empty in an HL7 patient or staff update,
+  clears the stored number, as it does today.
+
+NULL and the empty string both mean "no value" and count as equal: for this rule, for the
+conversion (which never rewrites one as the other) and for undo. This work does not otherwise
+change which of the two a writer stores; `Demographic.setPhone`, for one, turns NULL into an
+empty string. The conversion clears to an empty string, and to an empty tag pair inside
+`provider.comments`.
+
+"Stored value" means:
 
 - for a field the form shows from another place, the value the form showed: the older
   `APPT_CARD_*` key when the newer key is empty, and the add-patient form's prefill (the
   clinic's `phoneprefix`, `905-` by default), which on a new patient is saved as empty;
-- for a `property` key held in several rows, any of those rows;
+- for a `property` key held in several rows, the lowest-numbered row; the forms for these
+  keys are made to show that row, so what is compared is what was shown;
 - for a number and extension that one column holds together (a specialist's office phone on
   the health-care-team editor), the joined value;
 - for an XML tag in `provider.comments`, the raw text between the tags;
@@ -425,10 +479,6 @@ answer with a result page or JSON instead of re-rendering the form (`providerupd
 `RxManagePharmacy2Action`); for those the refusal is the message on that page or in the JSON
 answer, and a browser check proves the typed values are still there when the user returns.
 
-This work does not change how existing writers store "no value" (some store NULL, some an
-empty string, and several rewrite one as the other on every save). The conversion clears to
-an empty string, and to an empty tag pair inside `provider.comments`.
-
 Writers of a contact field, from both review cycles:
 
 | Area | Writers |
@@ -436,7 +486,7 @@ Writers of a contact field, from both review cycles:
 | Patient | `DemographicAddRecord2Action`; `DemographicUpdate2Action`; `DemographicExtService2Action` (any ext key); REST `DemographicService` create and update through `DemographicConverter` and `DemographicManagerImpl`; `integration/hl7/handlers/PhsStarHandler` (ADT create and update); `ClientManagerImpl` and `DemographicExtDaoImpl` (generic ext writers); whole-record re-saves that carry the phone along (`DemographicProviderReassignmentService`, `BillingObecOutputApplyService`, `DemographicPatientStatusRosterStatusHandler`, `CreateAnonymousClientAction`) |
 | Provider | `provideraddarecord.jsp`, `providerupdate.jsp` (the row and the whole `comments` XML, through `SxmlMisc`) |
 | Provider properties | `providerupdatepreference.jsp` with `ProviderPropertyAction`; `ProviderProperty2Action`; `ProEditPhoneNum2Action`; `ProEditFaxNum2Action` with `ProviderFaxUpdater`; `UserPreference2Action` (any `pref.*` key); REST `ProviderService.saveProviderSettings` with `ProviderManager2.updateProviderSettings`; REST `PersonaService.updatePreference` (any key) |
-| Contacts and specialists | `Contact2Action` (personal and professional contacts, including a new specialist); `SpecialistContactEditPersister` and `DemographicContactCreator`; `EctConAddSpecialist2Action` with `ProfessionalSpecialistsManager`; `PhsStarHandler` staff master (MFN^M02: specialist phone and fax); saving a consultation request, which merges its specialist |
+| Contacts and specialists | `Contact2Action` (personal and professional contacts, including a new specialist); `SpecialistContactEditPersister` and `DemographicContactCreator`; `ProfessionalSpecialist.applyProfessionalContact` (stores the office phone joined with its extension); `EctConAddSpecialist2Action` with `ProfessionalSpecialistsManager`; `PhsStarHandler` staff master (MFN^M02: specialist phone and fax); saving a consultation request, which merges its specialist |
 | Pharmacy | `RxManagePharmacy2Action` through `RxPharmacyData` and `PharmacyInfoDaoImpl`; REST `PharmacyService` |
 | Clinic, site, facility, program, institution | `ClinicManage2Action`, `SitesManage2Action`, the two `FacilityManager2Action` classes, `ProgramManager2Action`, `EctConAddInstitution2Action` |
 | Referral doctor, third-party address | `AddReferralDoc2Action`; `BillingThirdPartyService` from `OnThirdPartyAddressEdit2Action` and the BC `onAddEdit3rdAddr.jsp` |
@@ -455,11 +505,15 @@ No phone library is shipped to the browser.
 ### Using a number
 
 Each hand-written rule in "What exists today" is replaced by a call to `PhoneNumbers`, keeping
-its output contract. The PR lists every input whose result changes.
+its output contract. Two stay: the fax call sites' strip-to-digits for text that is not in
+the stored form (it is what keeps sending tolerant), and the CDS helpers (decision 7). The
+PR lists every input whose result changes.
 
-- **Fax sending.** The queue value, the SRFax dial form and the ten-digit caller ID stay
+- **Fax sending.** For SRFax the queue value, the dial form and the ten-digit caller ID stay
   exactly as they are, including `+<country>` sent as `011…` and the tolerant reading of
-  text that is not in the stored form. The existing fax tests must pass unchanged.
+  text that is not in the stored form; SRFax adds the leading `1` itself. The legacy relay
+  is handed the stored digits, which is why fax fields are not converted while one is in use
+  (decision 8, below). The existing fax tests must pass unchanged.
 - **Sender account.** All eight places compare numbers, not text, ignoring extension and
   marker. `selectSenderNumber` returns the account's own stored text, because a later
   comparison in `ViewScript2.jsp` depends on it. The two JavaScript comparisons are replaced
@@ -477,9 +531,12 @@ its output contract. The PR lists every input whose result changes.
   outside North America has no area code in these formats; the builder confirms what they
   require. `Misc.cleanNumber` also formats WCB dates, so it stays; only its phone callers
   move.
-- **Joining an extension.** The seven places use the shared class, so the result reads
-  ` x22` everywhere. One exception: `ProfessionalSpecialist.workPhone` is also called by the
-  CDS export, and that call keeps today's ` ext 22` (decision 7).
+- **Joining an extension.** The places that join a number and its extension use the shared
+  class, so the result reads ` x22`. That includes
+  `ProfessionalSpecialist.applyProfessionalContact`, which stores the joined value as the
+  specialist's phone. One exception: `ProfessionalSpecialist.healthCareTeamConsultant` keeps
+  today's ` ext 22`. The consultation form and the CDS export's consultation letter both
+  call it and must agree, so it changes with the CDS follow-up (decision 7).
 - **Search.** The typed term is reduced to digits and matched against the stored text with
   punctuation ignored, and also matched as typed so legacy values are still found. Entry
   points: patient search in `DemographicDaoImpl` (seven queries, one a native regular
@@ -490,8 +547,12 @@ its output contract. The PR lists every input whose result changes.
   for "this search term is a phone number" is replaced too.
 - **`provider.comments`.** The conversion replaces only the text between a tag's literal
   open and close tags and keeps the pair when it clears. It never re-serialises the XML.
-- **History popup.** The Master Record's address and phone history compares phone values as
-  numbers, so a restyle does not show as a change the next time someone saves the record.
+- **History popup.** The Master Record's address and phone history decides "changed" for a
+  phone as the saving rule does: two values that are the same number with the same
+  extension and marker are equal, extension fields are compared as digits, two values that
+  both read as empty are equal, and anything that is not a number is compared as text. So a
+  restyle or a cleared placeholder does not appear as a change the next time someone saves
+  the record, and a changed marker still does.
 - **Caches.** After it changes a provider or facility row the conversion evicts the two
   caches that hold them (5 and 15 minutes).
 - **Small readers.** `EctDisplayContacts2Action` cuts a number over 15 characters; it shows
@@ -531,10 +592,22 @@ edited, and could drop source numbers from the export.
 
 **Recommended (decision 7): leave CDS alone in this PR.**
 
-- The conversion never touches a row named in a CDS import receipt. It reads the receipts
-  with every batch, in the same transaction as the rows it is about to judge, and never
-  keeps the list from one batch to the next. (An import that attaches to an existing chart
-  writes a receipt for it too, so receipts are the whole test.)
+- The conversion never touches a row named in a CDS import receipt. That includes the
+  patient row of an existing chart an import attached to: the import writes a receipt for
+  it, though not for that chart's older extension rows, which are converted.
+- Receipts cannot be read with every batch: they are JSON text, a large chart has thousands
+  of them, and no index leads from a row to its receipt. So:
+  - A run needs the receipts only when it meets a value that is not in the stored form, in a
+    table an import can write, and that it has not judged before. It then builds the set of
+    receipted rows of those tables in one streaming pass over the ledger and keeps it for
+    the run.
+  - Every batch checks a cheap ledger marker inside its own transaction, after its row locks
+    are taken, and the set is rebuilt first if the marker has moved. A batch's first
+    statement on a clinical table takes the import's admission lock in shared mode, so an
+    import cannot begin between the check and the write.
+  - The answer is remembered. The value is recorded in the archive as "imported", and later
+    runs skip a value whose latest archive row is "imported" with the same text without
+    reading the ledger. A site where nothing new has arrived reads no receipt.
 - No class under `demographic/cds`, `demographic/cdsimport` or `demographic/cdsexport`
   changes, and a shared method they call keeps its output for them. The CDS test suites pass
   unchanged.
@@ -543,11 +616,13 @@ edited, and could drop source numbers from the export.
   import's ruleset fingerprint changes, as it does on any release that touches the patient
   and contact DAOs it hashes. The existing rule applies: finish or abandon a running import
   before upgrading. The package's pre-install step already enforces it.
-- Such values are shown on the review page under their own heading, as a count. They are the
-  one stated exception to "stored form or listed".
+- Such values are shown on the review page under their own heading.
 - Staff can still edit them on the normal forms. That is a CARLOS edit and exports as one,
-  as today. An untouched number is never written (the first rule under "Saving"), so an
-  ordinary save no longer turns an imported number into an "edit" by restyling it.
+  as today. This work adds no new way for a save to turn an imported number into an edit: a
+  number the user did not change is not written, an empty extension key gets no new row, and
+  the on-blur tidy no longer causes a rewrite of the same number. Whether an untouched save
+  then exports the chart's phones as unedited is read as yes in the export's code but was
+  not run; it is under "To verify first".
 - A follow-up issue covers bringing CDS import, export and transfer to the stored form.
 
 **The conversion keeps out of an import's way.** It starts no batch while a CDS import has
@@ -584,6 +659,27 @@ Alternative: move the marker to the existing, unused `phone_preference` key with
 Record control. Printed forms and outside systems then see no `*`, and the REST converter,
 the eForm variable and the handling of OSCAR 19 data all need a rule for the move.
 
+### Fax numbers while a legacy fax relay is in use
+
+CARLOS has two fax transports. SRFax is the supported one. The older relay ("middleware") is
+hidden from the administration page but is still the default type of a fax account
+(`fax_config.providerType` defaults to it). The relay is handed the digits of the stored
+number as they are, seven to eleven of them, a leading `1` or a dial-out `9` included:
+`1-604-555-1234` reaches it as `16045551234`, and after a restyle would reach it as
+`6045551234`. Whether a given relay needs the `1` cannot be known from the code, and the
+stored form cannot hold a `1` or a prefix.
+
+Recommended (decision 8): while any active fax account is of the relay type, fax-number
+fields are outside this work. A fax field is saved as typed (trimmed, never refused for its
+format), the on-blur script is not attached to fax boxes, the conversion counts fax values
+but changes and archives none, and the review page says why. Phone fields are unaffected.
+When the last relay account is set to SRFax or made inactive, the next run converts the fax
+fields like any others. One test in the saving rule and one in the conversion decide this;
+nothing else in the design depends on it.
+
+Alternative: normalize fax fields everywhere, and say in the release notes that a relay is
+handed ten digits for a North American number and that a prefix can no longer be stored.
+
 ### The one-time conversion
 
 One class in the application. It walks every row of every contact field in primary-key
@@ -592,29 +688,43 @@ under the database's case-insensitive collation one could miss values. For each 
 
 | Value | Example | Action |
 |---|---|---|
-| Already in the stored form | `604-555-1234`, `604-555-1234 x22`, `+442079460958` | None. Not archived. |
+| Already in the stored form | `604-555-1234`, `604-555-1234 x22`, `+442079460958` | None. Not archived, unless it is worth a look (see "Review page"); that is recorded as "noted". |
 | Same number, other style | `(604) 555-1234`, `6045551234`, `1-604-555-1234`, `604.555.1234 ext 22`, `604-555-1234 ext`, `*604-555-1234` | Archive, then rewrite |
 | Placeholder | `905-`, `(604)`, `N/A`, `none`, `-` | Archive, then clear |
 | Extension field holding a label and digits | `hPhoneExt` = `x22` | Archive, then rewrite as `22` |
 | Anything else | `555-1234`, `604-555-1234 (mom)`, `604-555-1234 or 778-555-0000`, `604-555-123`, `unlisted`, `604`, `911`, a fax with an extension, a result too long for its column | Archive, and leave exactly as it is |
-| A row a CDS import wrote (decision 7) | any | None. Counted separately. |
+| An entry of a `\|`-separated clinic list | `604-555-1234\|(604) 555-9999` | Each entry is restyled in place. An entry that is a placeholder or cannot be read stays, so the entries and separators never change. The whole column is archived |
+| A value not in the stored form, in a row a CDS import receipt names (decision 7) | any | Archive as "imported", and leave exactly as it is |
+| A fax field while a legacy fax relay is in use (decision 8) | any | None. Counted. |
 
 How it writes:
 
 - **One short transaction per batch.** The rows are read under a row lock, judged, archived
   and updated, and the transaction commits. Nothing is decided from a value read earlier, so
-  a save by a user either happens before (and is seen) or waits a moment and happens after.
+  a save by a user either happens before (and is seen) or waits a few milliseconds and
+  happens after. The locking read is the first statement of the transaction, so what the
+  batch reads afterwards (the archive, the ledger marker) is never older than its locks.
   Comparison is done in Java, exactly, never by the database's collation.
+- **It never waits for a lock.** The locking read skips any row another transaction holds
+  (`FOR UPDATE SKIP LOCKED`; the package requires MariaDB 11.4 and the devcontainer runs
+  11.8). The conversion therefore cannot be one half of a deadlock with a user's save,
+  whatever order that save locks its rows in. (The Master Record locks the patient and then
+  updates its extension rows in the form's key order, not id order; bulk provider
+  reassignment updates many patients in one transaction.) A skipped row is counted, tried again at the end of the
+  pass, and reported if it is still held; the next run meets it again.
 - **Only the value changes.** Each change is one statement that sets that one column by
-  primary key. Columns the database stamps on every update are held at their value
-  (`pharmacyInfo.addDate`, `Contact.updateDate`; the CDS export reads both). No entity is
+  primary key. Columns the database stamps on every update are held at their value. In the
+  shipped schema these are `pharmacyInfo.addDate` and `Contact.updateDate` (the CDS export
+  reads both); the conversion takes the list from the database's own catalogue for the
+  tables it updates, so an adopted database that has others is covered. No entity is
   loaded and saved, so no other column is rewritten and no save hook runs. In particular the
   conversion does **not** set `lastUpdateUser` or `lastUpdateDate` and writes no
   `demographicArchive` or `providerArchive` row; the reasons are under "Calls made".
 - **Proof before write.** A rewrite happens only when every rule in "One class" holds.
 - **Safe to repeat.** A second run finds nothing to do. An interrupted run continues.
-- **Inactive rows too.** Deleted and inactive rows are converted like any other. The review
-  list leaves them out by default.
+- **Deleted rows too.** Rows their table marks as deleted or inactive are converted like any
+  other. The review page leaves them out unless "Include deleted records" is ticked. The
+  field list names the flag for each table that has one.
 - **Report.** Counts per table, field and outcome, and one audit log entry per run. No
   numbers, no patient identifiers. Expected states (nothing to do, waiting, deferred) are
   logged at INFO so the packaged log audit stays clean.
@@ -630,15 +740,26 @@ hand-edit them.
 
 A new table, `phone_number_original`, records what the conversion met. Each row is one
 event and is never edited afterwards, except to mark it undone: the table; the field or key;
-for a value inside a larger one, which tag or which list entry (by its text); the row; the
-value before (NULL or the text); the value after; what was done (restyled, cleared, left)
-and, for a left value, why; the run; and when.
+the row; for a tag inside `provider.comments`, the tag; the value before (NULL or the text);
+the value after; what was done and, where the value was not changed, why; the run; and when.
+For a `|`-separated list the before and after are the whole column, because its entries are
+not unique.
+
+What was done is one of five things:
+
+| Kind | Meaning | Value changed |
+|---|---|---|
+| restyled | the same number, rewritten in the stored form | yes |
+| cleared | a placeholder, now empty | yes |
+| left | not in the stored form, and not provably a number | no |
+| imported | not in the stored form, in a row a CDS import receipt names (decision 7); the row says what the conversion would otherwise have done | no |
+| noted | in the stored form, but worth a look (see "Review page") | no |
 
 - **Changed values:** one row with every change, in the same transaction as the change.
   There is never a changed value without its original.
-- **Left values:** one row the first time the conversion meets that text in that field, and
-  no further row while it stays the same. If staff later correct it on a form, the original
-  is still on file.
+- **Unchanged values (left, imported, noted):** one row the first time the conversion meets
+  that text in that field with that finding, and no further row while it stays the same. If
+  staff later correct a left value on a form, the original is still on file.
 - **Several rows per field are normal** over time (left, then corrected by hand to another
   legacy style, then restyled). "The original" of a field is the "before" of its earliest
   row. The row that describes the live value is the latest one whose "after" equals it.
@@ -646,12 +767,14 @@ and, for a left value, why; the run; and when.
   database, so they are in every backup and exist on every route. Text that staff later
   remove from the chart stays in the archive; that is its purpose.
 - **Undo.** An administrator can undo a run from the review page. Undo writes an original
-  back only where the row is the latest for its field and the live value still equals what
-  the conversion wrote. It reports how many values it restored and how many it skipped
-  because they have changed since, marks the rows undone, writes an audit entry, and pauses
-  the conversion so the next run does not convert them again. Because the conversion changes
-  nothing but the value, undo restores the database exactly; a test proves it on a database
-  holding every kind of legacy value.
+  back only where the restyled or cleared row is the latest for its field and the live value
+  still equals what the conversion wrote (NULL and empty counting as equal). It uses the
+  same single-column statement as the conversion and holds the same database-stamped
+  columns. It reports how many values it restored and how many it skipped because they have
+  changed since, marks the rows it restored undone, writes an audit entry, and pauses the
+  conversion so the next run does not convert them again. Left, imported and noted rows are
+  not affected. Because the conversion changes nothing but the value, undo restores the
+  database exactly; a test proves it on a database holding every kind of legacy value.
 - **Validation.** `docs/phone-numbers.md` gives the query for "the original value of any
   contact field". The conversion's own check is a query over this table: every restyled row
   must satisfy the same-digits rule.
@@ -661,7 +784,8 @@ and, for a left value, why; the run; and when.
   account or through the review page.
 
 Size: about a quarter of the BC reference values needed a row. A clinic with 100,000
-patients should expect on the order of 100,000 to 200,000 rows.
+patients should expect on the order of 100,000 to 200,000 rows, and about as many again as
+"imported" rows if its charts came through a CDS import.
 
 Values already in the stored form need no row: they are in place, unchanged. Records
 (completed forms, history tables, logs, received labs) are never touched at all.
@@ -695,9 +819,11 @@ what it can.
   rows. And once the import has begun copying, the service's start guard keeps the
   application stopped until the import's verification has passed. No change to `carlos-ctl`
   is needed.
-- **Start-up is not touched.** The task is registered with the other scheduled tasks, with
-  an initial delay. It is not part of start-up, cannot delay it, and a failure in it cannot
-  stop the application from starting or serving.
+- **Start-up is not touched.** The task is registered as a scheduled task in a
+  `<task:scheduled-tasks>` element of its own, with an initial delay. Each such element has
+  its own single thread, so a long pass cannot hold up the lab-filing recovery or the
+  report-expiry tasks registered beside it. It is not part of start-up, cannot delay it, and
+  a failure in it cannot stop the application from starting or serving.
 - **One server at a time, as a courtesy.** A named database lock held on a connection of its
   own avoids two servers doing the same work. Correctness does not depend on it: batches
   read under row locks, so two servers at once produce the same result.
@@ -706,11 +832,17 @@ what it can.
 - **It checks the schema is there.** Outside the Debian package the application can start on
   a database that has not been migrated (Podman starts before the SQL is loaded). If the
   archive table is missing the task does nothing and logs one line.
-- **Two switches.** A pause switch stored in the database, set from the review page, stops
-  every server and survives restarts. A property, `carlos.phone.conversion = auto | off`,
-  stops one server. Paused or off, the task still counts and reports.
-- **Failures.** A row whose update fails is skipped and counted, the run continues, the run
-  is recorded as incomplete and the rows are tried again next time.
+- **Two switches.** A pause switch stored in the database, set from the review page, applies
+  to every server and survives restarts. Paused, the task still reads every value and
+  refreshes the review lists and the counts, including how many values are waiting to be
+  converted, and changes no contact value. A property,
+  `carlos.phone.conversion = auto | off`, stops the task on one server altogether; the
+  review page then says the conversion is switched off there and shows the last run any
+  server made.
+- **Failures.** A batch that fails is rolled back whole, its archive rows with it, and its
+  rows are then tried one at a time, so one bad row cannot hold back the others. A row that
+  still fails is skipped and counted, the run continues and is recorded as incomplete, and
+  the row is tried again next time.
 - **Later arrivals.** Rows loaded while the application is running (a load by hand, a write
   path that skips the checks, a value a machine interface stored as sent) are met at the
   next daily run or from "Run now" on the review page. The page shows each run's counts by
@@ -745,25 +877,37 @@ on a flag that says the conversion was run.
 
 Administration → "Phone numbers to review".
 
-- **To review.** Contact values on active rows that the conversion left. The list is the
-  archive's "left" rows that still describe the live value, so it is exact and cheap to
-  show, and it is as fresh as the last run. Each line: where it is, the value, the reason,
-  and a link to the record. It can be grouped by value, so a placeholder a clinic used a
-  thousand times shows as one line with a count. Read-only; fixing is done on the record's
-  own form.
-- **Imported through CDS** (decision 7): a count by table and field.
-- **Worth a look.** Stored-form numbers whose range the library does not recognise; `+`
-  numbers whose ten digits would also read as a North American number; patients with more
-  than one marked number; and restyled values whose original filled its column exactly and
-  ended in an extension, which may have been cut off long ago.
-- **Runs.** Each run's time, state and counts by table and field; whether the conversion is
-  running, paused, switched off, or waiting because there are no patients yet.
+Every list comes from the archive, so it is cheap to show and is as fresh as the last run.
+A line is checked against the live value when it is shown: if the value has changed since,
+or the finding no longer holds, the line is dropped. Before the first run the page says that
+nothing has been examined yet. Rows marked deleted are left out unless "Include deleted
+records" is ticked.
+
+- **To review.** Values the conversion left ("left" rows). Each line: where it is, the
+  value, the reason, and a link to the record. It can be grouped by value, so a placeholder
+  a clinic used a thousand times shows as one line with a count. Read-only; fixing is done
+  on the record's own form.
+- **Imported through CDS** (decision 7; "imported" rows). Counts by table and field of the
+  values the conversion would have restyled or cleared, and the lines for those it could
+  not have read, which need attention whatever is decided about CDS.
+- **Worth a look.** "Noted" rows: stored-form numbers whose range the library does not
+  recognise; `+` numbers whose ten digits would also read as a North American number; and
+  patients with more than one marked number. Also, from the restyled rows, values whose
+  original filled its column exactly and ended in an extension, which may have been cut off
+  long ago.
+- **Fax numbers** (decision 8). While a legacy fax relay is in use, a notice that fax fields
+  are not being converted, with the count of fax values not in the stored form.
+- **Runs.** Each run's time, state and counts by table and field, including rows skipped
+  because they were locked; whether the conversion is running, paused, switched off, or
+  waiting because there are no patients yet; and, while paused, how many values are
+  waiting.
 - **Actions,** for an administrator with write access: "Run now", "Pause"/"Resume", and
   "Undo this run" with a confirmation.
 
 Opening the page needs administrator read access; seeing patient values on it also needs
 read access to patient records. Viewing is logged. Administrators see a banner while a run
-has failed, or while the conversion is paused or off with values waiting.
+has failed, while the conversion is paused with values waiting, or while it is switched
+off.
 
 ### Schema
 
@@ -774,8 +918,9 @@ Plain SQL, because the devcontainer and Podman load the files directly.
 - Two new tables: `phone_number_original`, and one for run status and the pause switch.
   No existing column changes.
 - Both tables are added to `carlos_report_grants.sql`. `phone_number_original` is
-  `restricted`, which also means adding it to
-  `QueryByExampleSqlValidator.SECURITY_SENSITIVE_TABLES` and its test.
+  `restricted`, which also means a reason on its row and adding it to
+  `QueryByExampleSqlValidator.SECURITY_SENSITIVE_TABLES` and its test. The run-status table
+  holds counts and state, no values, and is `reportable`.
 - Regenerated or updated with them:
   - the physical schema contract (`on.json`, `bc.json`), with its tool;
   - the OSCAR 19 import manifests, with their tool (expected to produce no difference);
@@ -839,8 +984,19 @@ The first four are larger than the rest.
 - Interactive forms refuse a bad value; machine interfaces never refuse because of format.
 - The conversion never moves a value, or part of one, to another field.
 - Sending is never stricter than today; only saving is.
-- Values already in the stored form are not archived. The alternative is a full snapshot of
-  every contact value at the first run; say so and it is added.
+- Values already in the stored form are not archived, except the few recorded as "noted".
+  The alternative is a full snapshot of every contact value at the first run; say so and it
+  is added.
+- Retyping a stored number in another style is not a change, so the stored text stays as it
+  was until the conversion restyles it. On a row the conversion does not touch (a CDS
+  receipt, decision 7) it stays in its imported style until the number itself is changed.
+- Imported values are recorded in the archive although nothing changes them, so that they
+  can be listed and later runs need not read the import's ledger.
+- Inside a `|`-separated clinic list an entry is restyled in place and never cleared.
+- The property `off` stops the task on that server altogether; the pause switch keeps it
+  reading and listing.
+- `ProfessionalSpecialist.healthCareTeamConsultant` keeps ` ext ` until the CDS follow-up.
+- The Master Record stops saving empty rows for the cell number and the two extensions.
 - A value typed or sent after the conversion is saved in the stored form as it arrives, and
   its typed spelling is not kept, as the Master Record's on-blur script already behaves.
 - Between the first start with patients and the end of the first pass, a legacy value that
@@ -854,7 +1010,7 @@ The first four are larger than the rest.
 - No phone library in the browser; the server is the authority.
 - Reference-directory defects shipped in CARLOS's seed data are listed, not hand-corrected.
 - `fax_config.faxNumber` stays ten digits because SRFax and the inbound match require it.
-- Deleted and inactive rows are converted but not listed for review.
+- Rows marked deleted are converted, and listed for review only on request.
 - The review page can start, pause and undo a run.
 - `DemographicExtService` is treated as a machine interface, because clinic eForms post to
   it.
@@ -865,7 +1021,8 @@ The first four are larger than the rest.
 2. A changed phone or fax value that is not a full number is refused with a message that says
    what is accepted.
 3. A leading `1-` is no longer kept.
-4. Extensions read ` x123` everywhere; today they vary by screen.
+4. Extensions read ` x123`; today they vary by screen. One place keeps ` ext 123` for now:
+   a health-care-team consultant's phone on a consultation request.
 5. Searching by phone works whatever punctuation is typed.
 6. A fax field no longer accepts a new extension. Today the extension's digits are dialled
    as part of the number, or the fax is refused.
@@ -879,6 +1036,10 @@ The first four are larger than the rest.
     it is told the record has changed and must reopen it before saving.
 11. Phone sort order changes, and the optional dashboards stop counting ten-digit numbers
     typed without punctuation as incomplete.
+12. Retyping a stored number in a different style, or tabbing through it, does not change
+    what is stored. The conversion sets the style.
+13. At a clinic still on the legacy fax relay, fax boxes behave as they do today until the
+    clinic moves to SRFax (decision 8).
 
 ## What outside systems will notice
 
@@ -887,6 +1048,10 @@ The first four are larger than the rest.
 - The legacy CDS 4 export sends `6045551234` where it sent `16045551234` for a number that
   was stored with a leading `1`, and sends the pharmacy fax in the new style.
 - A number that was a placeholder is sent as empty.
+- A REST update that omits a number or sends null still clears it, and so does an empty
+  field in an HL7 update.
+- A legacy fax relay is handed the same digits as today, because fax fields are not
+  converted while one is in use (decision 8).
 - An extension and a `*` are sent wherever they are sent today.
 - CDS import and export of imported charts behave as before (decision 7).
 - Fax, HL7 and FHIR output for a number already written `NNN-NNN-NNNN` does not change.
@@ -914,13 +1079,21 @@ reviewed in order:
 7. Review page, run status, banner, actions.
 8. The background task. This is the commit that turns it on.
 9. Documentation: a new `docs/phone-numbers.md`, a `CLAUDE.md` section, release notes, the
-   import runbook; browser checks.
+   import runbook; browser checks; the release line's coverage records and path bindings.
 
 The topic branch is cut from `release/2026.08` and the PR goes back to it. (The branch this
 document sits on was cut from `main`; the work does not continue on it.) The PR description
 records the owner exception. It touches paths that trigger the CDS workflows, so those run.
-Release-line chores: the release scope audit (`scripts/ci/release-scope-audit.py`) and, if
-the background task can log a warning, a row in `scripts/lib/server-log-baseline.tsv`.
+Release-line chores:
+
+- a coverage floor record for every changed Java source
+  (`scripts/coverage/manage-coverage-floors.py`). The freshness check in
+  `release-verification.yml` fails a pull request to `release/2026.08` that lacks one;
+- a `pathBindings` entry (reason, tests, checks, workstream) in
+  `docs/testing/release-2026.08-verification.json` for every changed production path
+  (`scripts/ci/release-scope-audit.py`). The pull request only reports missing ones; they
+  are required before the release is qualified;
+- if the background task can log a warning, a row in `scripts/lib/server-log-baseline.tsv`.
 
 Maintainers forward-merge the release branch into `develop` afterwards. `develop` has SMS
 and patient-portal phone code and columns that this work does not cover. A `develop`
@@ -930,7 +1103,8 @@ nothing. #7153 lists what to check and must be settled before that merge. The fi
 and library-boundary tests fail the build on `develop` until its extra phone columns are
 classified, so the gap cannot be merged unnoticed.
 
-Size: an estimate from the sweep lists is 150–200 files. That is large for one review. The
+Size: an estimate from the sweep lists is 150–200 files, each needing its coverage record
+and path binding. That is large for one review. The
 order above and the build-failing tests are what make it reviewable; splitting it would mean
 a period where some screens save the new form and others do not, which is the state this work
 exists to end.
@@ -943,7 +1117,8 @@ Rules and lists
       fails when one is not.
 - [ ] Every source file found by the writer scan is on the reviewed writer list.
 - [ ] No class but `PhoneNumbers` imports libphonenumber; the hand-written phone helpers are
-      gone or reduced to a call to it.
+      gone or reduced to a call to it, except the two kept on purpose (the fax strip for
+      text not in the stored form, and the CDS helpers).
 - [ ] Every case in the shared case file passes in Java and in the browser-script test.
 - [ ] For every accepted input, reading the result again returns the same text.
 - [ ] No accepted input produces a result whose digits differ from the digits typed, beyond
@@ -956,9 +1131,14 @@ Conversion and archive
       run completes.
 - [ ] On a database with no patient the task writes nothing, and `import-o19` then passes its
       pristine and schema checks.
-- [ ] A save by a user during a run is never lost or overwritten.
+- [ ] A save by a user during a run is never lost or overwritten, and never fails or
+      deadlocks because of the run. Tested with Master Record saves, a bulk provider
+      reassignment and REST updates running against a pass, including a chart whose
+      extension rows are not in id order.
+- [ ] A row the run skipped because it was locked is counted, retried and, if still held,
+      reported; the run does not report the table as done.
 - [ ] Every changed value has its original in `phone_number_original`, written in the same
-      transaction; every left value has one row; the counts agree.
+      transaction; every left, imported and noted value has one row; the counts agree.
 - [ ] A dump of every contact table taken before a run equals a dump taken after "convert,
       then undo", column for column. Undo skips, and reports, values changed since.
 - [ ] After a run, the only differences in a contact table are the contact values. In
@@ -973,6 +1153,8 @@ Conversion and archive
       (`604-555-1234 X22`, a trailing newline) are met, archived and restyled.
 - [ ] `provider.comments`: after a run, `SxmlMisc`, `RxProviderData` and the `apconfig.xml`
       fax lookup return the converted values, and every other tag is byte-identical.
+- [ ] A `|`-separated clinic list keeps its number of entries and its separators; convert
+      then undo restores a list that held the same number twice in two styles.
 - [ ] With two servers on one database, with and without the lock, the result is the same and
       no change is archived twice.
 - [ ] The conversion starts no batch while a CDS import blocks clinical access; a statement
@@ -981,8 +1163,9 @@ Conversion and archive
       the CDS guard's classifier.
 - [ ] A failed run is logged, shown on the review page and retried. A failure does not
       prevent start-up or any request.
-- [ ] With the pause switch set, or the property `off`, nothing changes and the banner shows
-      the count.
+- [ ] With the pause switch set, no contact value changes, the lists and counts are
+      refreshed, and the banner shows how many values are waiting. With the property `off`
+      the task does not run on that server, and the page says so.
 
 Saving and using
 
@@ -992,16 +1175,27 @@ Saving and using
       whatever legacy text they hold, including a field the form disables, the
       appointment-card fields shown from the older key, a provider with duplicate property
       rows, the health-care-team specialist editor, and `|`-separated clinic lists.
+- [ ] Each listed form: emptying a field that holds a placeholder or other legacy text
+      clears it, on a row named in a CDS receipt and while the conversion is paused as well.
+- [ ] A Master Record save with the cell number and extensions untouched and empty creates
+      no row for them, and the history popup shows no change for that save.
+- [ ] For a provider with duplicate property rows holding different numbers, the form shows
+      the lowest-numbered row, and typing the other row's number saves it.
 - [ ] The add-patient form saved with the home phone left at its prefill stores an empty
       phone, for the default prefix and for a bare-digit prefix.
 - [ ] A REST read followed by a write of the same record changes no contact value. REST and
       HL7 updates never fail because of a phone's format, and never store a cut value where
-      the value sent would have fitted.
+      the value sent would have fitted. A REST update that omits a number or sends null, and
+      an HL7 update with an empty field, clear it as they do today.
 - [ ] A fax sent from a consultation, a prescription and an eForm uses the same sender
       account before and after the conversion, for a sender number stored in each legacy
       style.
 - [ ] Every fax destination that produces dial digits today produces the same dial digits,
-      checked over the BC directory fax values and the preset numbers in `eformbox`.
+      checked over the BC directory fax values and the preset numbers in `eformbox`, for an
+      SRFax account and for a relay account.
+- [ ] With an active relay account (decision 8): every fax writer stores what was typed, a
+      run changes and archives no fax value, and the review page says why. After the account
+      is set to SRFax the next run converts them.
 - [ ] The existing fax and WCB tests pass unchanged, or each changed expectation is listed
       with its reason.
 - [ ] An eForm that prints `phone`, `cell`, `clinic_fax` and `preferredPhone` shows the same
@@ -1017,9 +1211,14 @@ CDS (decision 7 as recommended)
 - [ ] No class under `demographic/cds*` changes and the CDS test suites pass unchanged.
 - [ ] After a CDS import of fixtures holding phones in every legacy style, a conversion run
       changes none of the rows the import wrote, including when the import finishes while a
-      run is deferred; a resumed import passes its receipt check with a run in between; the
-      CDS export of an imported chart is identical before and after a run, and after an
-      ordinary Master Record save and a REST read-and-write that touch no phone.
+      run is deferred; a resumed import passes its receipt check with a run in between; and
+      the phone numbers an export gives for an imported chart, with the outcome it records
+      for each, are the same before and after a run.
+- [ ] After a Master Record save and a REST read-and-write that change no contact field of
+      an imported chart, no contact column and no row of a contact key has been written. If
+      "To verify first" confirms it, the export's phone outcomes are also unchanged.
+- [ ] A run on a database whose import ledger has not changed since the last run reads no
+      receipt. A run after a new import reads the ledger once.
 - [ ] A CDS export succeeds on a migrated database (source catalogue and schema checks pass).
 
 Routes
@@ -1032,10 +1231,13 @@ Routes
       archive row behind.
 - [ ] On a database without the new tables the application starts, serves, and logs one
       line.
-- [ ] The review page lists exactly the active values the last run left, and its counts
-      equal the run's.
+- [ ] The review page lists exactly the values the last run left, noted or found imported,
+      and with "Include deleted records" ticked its counts equal the run's. A value
+      corrected since the run is not shown. Before any run the page says nothing has been
+      examined.
 - [ ] First-pass time, the daily no-change run time and review-page load time are measured
-      on a synthetic 250,000-patient database and recorded in the PR.
+      on a synthetic 250,000-patient database, with and without an import ledger of
+      matching size, and recorded in the PR.
 
 ## Risks
 
@@ -1044,9 +1246,10 @@ Routes
 | The conversion changes a number | Fourteen rules; digits, grouping and ambiguity must all hold or nothing is written. Tested by the case file and generated inputs. Undo restores exactly. |
 | A write path is missed | The writer list fails the build for what a scan can see. A value that slips through is stored as given, then archived, restyled or listed by the next run. |
 | A reader that depends on the text is missed | Two review cycles listed them; the PR lists every changed output. The riskiest (sender account, `provider.comments`, roster reports) each have an acceptance test. |
-| The conversion disturbs a CDS import or export | Rows named in receipts are never converted; untouched values are never written by any route; the conversion defers to a running import; no CDS class changes. |
+| The conversion disturbs a CDS import or export | Rows named in receipts are never converted; untouched values are never written by any route; the conversion defers to a running import and re-checks the ledger in every batch; no CDS class changes. |
 | Originals attach to the wrong rows | No conversion before the first patient; the service cannot start during an import; the developer reset empties the archive. |
-| Something that sends today stops sending | Dial digits for text not in the stored form are computed as today; tested over the directory and preset fax numbers. |
+| Something that sends today stops sending | Dial digits for text not in the stored form are computed as today; fax fields are not converted while a legacy relay is in use; tested over the directory and preset fax numbers for both transports. |
+| The conversion and a user's save block each other | The conversion never waits for a row lock. A row it skips is retried and reported. |
 | Library data goes stale | Range recognition never refuses. The stored form does not depend on the library's formatter. |
 | The PR is too large to review well | Ordered commits; build-failing lists. |
 | Something goes wrong in the field | Pause switch for all servers; undo per run; the import takes its own backup before any clinic data is loaded. |
@@ -1058,16 +1261,32 @@ Routes
 ## Left to the builder
 
 Package and class names beyond `PhoneNumbers`; the exact API shape; batch size and pause;
-the columns and indexes of the two new tables; how receipts are read efficiently per batch
-(they are JSON text, and SQL naming the import's tables is inspected by its guard, so the
-list is built in Java); the banner's and messages' wording; the privilege objects for the
+the columns and indexes of the two new tables; which ledger columns make the marker, and how
+the receipts are streamed (they are JSON text, and SQL naming the import's tables is
+inspected by its guard, so the set is built in Java); the test for "a legacy fax relay is in
+use"; which occurrence to splice if a tag appears twice in `provider.comments` (the first is
+the one the readers were seen to use); the banner's and messages' wording; the privilege objects for the
 review page (`_admin` read and `_demographic` read are the starting point); how the
 writer-list test scans sources (`PatientLetterArchitectureUnitTest` is a model).
 
 To verify first, because the design rests on them or the reviewers could not check them:
 
-- that MariaDB behaves as assumed for the row-locked batch and the self-assigned timestamp
-  columns (no database was available to the reviewers);
+- that MariaDB behaves as assumed: a locking read with `SKIP LOCKED` over a primary-key
+  range, reads after a locking read seeing everything committed before the lock was
+  granted, and a timestamp column assigned to itself keeping its value (no database was
+  available to the reviewers); and that the CDS guard's classifier admits that locking
+  clause;
+- that a ledger marker exists that moves whenever a receipt is added or changed, and how
+  long one pass over a large ledger takes;
+- that an untouched Master Record save, once it creates no empty extension row, leaves an
+  imported chart's phones exporting as unedited (read in
+  `CdsExportDemographicRetainedPhonesReconciler`, not run). If something else in a save
+  still marks them edited, the rest belongs to the CDS follow-up;
+- whether any reader depends on an empty `demo_cell`, `hPhoneExt` or `wPhoneExt` row
+  existing;
+- what a legacy fax relay does with ten digits and with eleven, if anyone running one can
+  say (it decides nothing under the recommended decision 8, and everything under the
+  alternative);
 - that regenerating the OSCAR 19 manifests produces no difference, and that neither new
   table trips the manifest generator's rename detector;
 - that `carlos-ctl check` and the import's schema comparison accept the two new tables
@@ -1079,8 +1298,7 @@ To verify first, because the design rests on them or the reviewers could not che
 - how often fixed-width boxes in `eformbox` templates overflow when `6045551234` becomes
   `604-555-1234` (two characters longer); nothing was rendered;
 - that a request really omits a disabled Master Record phone box, which today would wipe the
-  number, and that the fix under "Saving" covers it;
-- how the release-line verification manifest binds new files.
+  number, and that the fix under "Saving" covers it.
 
 ## Defects found on the way
 
@@ -1099,6 +1317,8 @@ Fixed here because this work rewrites the code:
   empty.
 - The appointment-card page shows the older key's value and saves it under the newer key
   unasked.
+- The Master Record saves an empty row for the cell number and each extension on every
+  save, which the CDS export then reads as an edit to an imported chart.
 
 To file separately: SOAP `DemographicTransfer.phone2` overwrites `phone`; FHIR
 `FhirUtils.getContactPointBySystem` returns the last telecom of any type; WCB correction reads
