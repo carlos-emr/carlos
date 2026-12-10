@@ -16,8 +16,8 @@ were kept outside git while the work ran:
 
 | Repository | Branch | What is on it |
 |---|---|---|
-| `carlos-emr/carlos` | `claude/admiring-planck-pxf5wj` | The spec, the plan and this handoff (docs only). |
-| `carlos-emr/carlos` | `claude/phone-normalization-2026.08` | **The code.** Cut from `release/2026.08` (998bbf0d5). The PR will target `release/2026.08`. |
+| `carlos-emr/carlos` | `claude/admiring-planck-pxf5wj` | Where the spec, the plan and this handoff are edited (docs only). |
+| `carlos-emr/carlos` | `claude/phone-normalization-2026.08` | **The code**, plus a mirrored copy of the spec, plan, prototype and this handoff (updated with every sync), so draft PR #7174 carries everything. Cut from `release/2026.08` (998bbf0d5). |
 | `carlos-emr/carlos-ctl` | `claude/admiring-planck-pxf5wj` | Part A (tasks A1 to A6), done; version 1.5.0. A follow-up removing the clinic prefix is pending (see below). |
 | `carlos-emr/carlos-podman` | (not started) | Task C1. |
 
@@ -26,6 +26,18 @@ Authority, in order: the spec
 plan (`docs/superpowers/plans/2026-12-10-phone-number-normalization.md`). Both live on
 `claude/admiring-planck-pxf5wj`. Tracking issue: #7173 (progress checklist, owner
 decisions). Draft PR: #7174 (`claude/phone-normalization-2026.08` → `release/2026.08`).
+
+## Taking over
+
+1. Read `progress.md` from the bottom up to the last `complete` line, then the lines after it.
+   An implementer or reviewer may have been running when work stopped. Check
+   `git status` and `git log` on `claude/phone-normalization-2026.08`. Uncommitted changes
+   are an unfinished task: review them against that task's brief, or discard them and
+   re-run the task.
+2. The checklist in #7173 and the description of #7174 mirror `progress.md`. Keep all
+   three updated after each task.
+3. Owner decisions are binding and are recorded as `Owner decision` lines. Rulings
+   (`Ruling:`) may be revisited with a reason that is written down.
 
 ## How the work is run
 
