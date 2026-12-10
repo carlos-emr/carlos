@@ -103,6 +103,10 @@ claims for Ontario-resident patients. It implements:
   `RaAlreadyImportedException`: nothing is written (the import's rollback
   undoes every group of the file) and the RA page shows a "Remittance advice
   not imported" banner naming the stored file (`raAlreadyImported`, #7154 B4).
+  The billing report upload stores the same way (`MohFileStore`, shared with
+  `DocumentUploadServlet`): an unsupported prefix or a missing folder writes
+  nothing, and an inbox name holding a different file is reported, never
+  overwritten.
 - **Service-code admin** — manage the `billing_service` table, including the
   underscore-prefixed "private" billing codes.
 
@@ -122,6 +126,8 @@ src/main/java/io/github/carlos_emr/carlos/billings/
 │       ├── BillingAmounts.java              top-level utility (legacy BigDecimal money bridges)
 │       ├── BillingDates.java                top-level utility (date parsing / formatting)
 │       ├── BillingMoney.java                top-level utility (BigDecimal money helpers)
+│       ├── MohFileStore.java                top-level utility (stores MOH return files in DOCUMENT_DIR and the
+│       │                                    MOH inbox without overwriting; shared with DocumentUploadServlet)
 │       ├── OhipDateTokens.java              top-level OHIP date-token utility
 │       ├── OhipScheduleDates.java           top-level Schedule of Benefits date normalizer
 │       ├── assembler/                       *ViewModelAssembler classes + composers/loaders

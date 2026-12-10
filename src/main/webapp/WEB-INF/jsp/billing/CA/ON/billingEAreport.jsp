@@ -27,7 +27,9 @@
   Parameters (request attributes): ReportName is the heading; claimsErrors supplies claim-error
     records; batchAcks supplies batchAcknowledgementRecords; messages supplies text messages;
     outputSpecs supplies edtObecOutputSpecificationRecords; obecApplyResult supplies applied/
-    skipped counts and reasons. Empty optional attributes omit their respective report sections.
+    skipped counts and reasons; reportInboxNameTaken is the stored name of an upload that was not
+    copied to the MOH inbox because the inbox already holds a different file under that name.
+    Empty optional attributes omit their respective report sections.
   @since 2026-07-07
   Keep request setup in the paired action and use CARLOS encoding helpers
   for dynamic output rendered by the page.
@@ -62,6 +64,11 @@
         <tr>
             <td class="Header1">${carlos:forHtml(ReportName)}</td>
         </tr>
+        <c:if test="${not empty reportInboxNameTaken}">
+        <tr>
+            <td>This report was not copied to the MOH inbox: the inbox already holds a different file named <carlos:encode value="${reportInboxNameTaken}"/>.</td>
+        </tr>
+        </c:if>
     </table>
     <table width="100%">
         <tr>

@@ -56,7 +56,8 @@ class BillingOnPartialResultBannersJspIntegrationTest {
     static void startServer() throws Exception {
         server = JspRenderServer.builder(directory)
                 .jsp(PAGES + "billingON3rdInv.jsp", PAGES + "billingONHistory.jsp", PAGES + "billingONHistorySpec.jsp",
-                        PAGES + "billingONStatus.jsp", PAGES + "onGenRA.jsp", PAGES + "onGenRAError.jsp")
+                        PAGES + "billingONStatus.jsp", PAGES + "onGenRA.jsp", PAGES + "onGenRAError.jsp",
+                        PAGES + "billingEAreport.jsp")
                 .start();
     }
 
@@ -218,6 +219,34 @@ class BillingOnPartialResultBannersJspIntegrationTest {
 
         assertThat(bannersMentioning(html, "Remittance advice not imported")).isEmpty();
         assertThat(html.select("table.report-print-table")).hasSize(1);
+    }
+
+    @Test
+    void shouldEncodeTheStoredName_whenTheInboxAlreadyHeldADifferentReport() throws Exception {
+        JspRenderServer.RenderedPage page = server.render(PAGES + "billingEAreport.jsp", request -> {
+            request.setAttribute("ReportName", "Claim File Rejection Report");
+            // What BillingDocumentErrorReportUpload2Action sets when the inbox name held another file.
+            request.setAttribute("reportInboxNameTaken", "<img src=x>X1234.001");
+        }).assertOk();
+
+        Document html = page.document();
+        assertThat(page.body()).contains("&lt;img src=x&gt;X1234.001");
+        assertThat(html.select("img[src=x]")).isEmpty();
+        assertThat(html.body().text())
+                .contains("This report was not copied to the MOH inbox: the inbox already holds a different file "
+                        + "named <img src=x>X1234.001.")
+                .contains("Claim File Rejection Report");
+    }
+
+    @Test
+    void shouldLeaveTheInboxWarningOut_whenTheReportReachedTheInbox() throws Exception {
+        Document html = server.render(PAGES + "billingEAreport.jsp",
+                request -> request.setAttribute("ReportName", "Claim File Rejection Report"))
+                .assertOk().document();
+
+        assertThat(html.body().text())
+                .contains("Claim File Rejection Report")
+                .doesNotContain("This report was not copied to the MOH inbox");
     }
 
     private static OnRaErrorViewModel raError(boolean partial) {
