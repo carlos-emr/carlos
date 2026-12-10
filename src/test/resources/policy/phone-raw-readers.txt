@@ -2,9 +2,8 @@
 # Copyright (C) 2026 CARLOS Contributors
 #
 # Sources whose own SQL or JPQL names a contact column of a contact table, or reads
-# demographicExt.value, property.value or provider.comments (PhoneRawReaderPolicyUnitTest,
-# which describes the match). Such code sees the stored form, not the entity getter's
-# readable form. One line per file:
+# demographicExt.value, property.value or provider.comments. Such code sees the stored form,
+# not the entity getter's readable form. One line per file:
 #
 #   <path> | <handling> | <note>
 #
@@ -12,6 +11,21 @@
 # digits (searches by digits), marked (an apconfig.xml or template variable that returns the
 # readable form), stored (deliberately shows the stored form), conversion, or pending
 # (nothing handles the stored form yet; a later task ends with no pending line).
+#
+# Two routes onto this list (PhoneRawReaderPolicyUnitTest describes the match):
+#
+# 1. Scanned (the lines before [by-hand]). The test finds these files by itself:
+#    - statements: FROM/JOIN/UPDATE/INTO <contact table> with one of its columns within
+#      5 lines before or 20 lines after;
+#    - column lists: a query-building Java file (query calls, or a Dao/DAO/Query/ReadSupport/
+#      Columns class) with a string literal naming the table and a literal that is a contact
+#      column, attribute, key or tag ("workPhone"), or one after a short alias ("d.phone").
+#    Every file found must be listed, and every listed file must still be found.
+#
+# 2. [by-hand]. Readers neither rule can see, e.g. a property name passed to a query built
+#    in another class. These are not required to be found, but each must name an existing
+#    file that contains a contact column, attribute, key or tag as a whole word, and that the
+#    scan does not find (otherwise it belongs above).
 
 release/019toCARLOS.sql | pending | OSCAR 19 upgrade script: property name/value rows (seeds non-phone keys; reads property.value)
 release/DoBC_dashboard.sql | pending | BC dashboard indicator queries: demographic phone, phone2, demo_cell, provider phone
@@ -20,13 +34,18 @@ release/demo.sql | pending | Demo data: writes demographic phone/phone2 and prof
 release/indicatorTemplatePANEL.sql | pending | Panel indicator queries: demographic phone, phone2, demographicExt values
 src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/ProviderDaoImpl.java | pending | JPQL reads UserProperty value as each provider's fax
 src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingmasterDAO.java | pending | JPQL selects Demographic phone, phone2 for WCB/Teleplan
+src/main/java/io/github/carlos_emr/carlos/commn/dao/Billing3rdPartyAddressDaoImpl.java | pending | Search/order-by allowlist includes telephone, fax (JPQL on Billing3rdPartyAddress)
+src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportPatientTableReadSupport.java | pending | CDS export native SQL from column lists: demographic phone/phone2, pharmacyInfo phone1/phone2/fax, Contact and provider numbers
 src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportPrintedFormReadDao.java | pending | CDS export native SQL: clinic, professionalSpecialists, Contact, program numbers and demo_cell
+src/main/java/io/github/carlos_emr/carlos/commn/dao/ContactDaoImpl.java | pending | JPQL search and order-by allowlists over residencePhone, cellPhone, workPhone, workPhoneExtension, fax
 src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java | pending | Native and JPQL patient search on phone, phone2 (LIKE on stored text) and demographicExt values
 src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicExtDaoImpl.java | pending | JPQL reads and matches DemographicExt value by key
 src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java | pending | Native appointment queries select demographic phone, phone2 and provider phone
 src/main/java/io/github/carlos_emr/carlos/commn/dao/PharmacyInfoDaoImpl.java | pending | JPQL pharmacy search filters on fax
+src/main/java/io/github/carlos_emr/carlos/commn/dao/ProfessionalContactDaoImpl.java | pending | JPQL search and order-by allowlists over residencePhone, cellPhone, workPhone, workPhoneExtension, fax
 src/main/java/io/github/carlos_emr/carlos/commn/dao/ProfessionalSpecialistDaoImpl.java | pending | JPQL specialist search on phoneNumber/faxNumber
 src/main/java/io/github/carlos_emr/carlos/commn/dao/PropertyDaoImpl.java | pending | JPQL matches Property value by name
+src/main/java/io/github/carlos_emr/carlos/commn/dao/ServiceSpecialistsDaoImpl.java | pending | JPQL filters specialists on pro.faxNumber
 src/main/java/io/github/carlos_emr/carlos/commn/dao/UserPropertyDAOImpl.java | pending | JPQL reads and matches UserProperty value by name
 src/main/java/io/github/carlos_emr/carlos/form/FrmAdfV2Record.java | pending | Form prefill SQL selects demographic phone, phone2
 src/main/java/io/github/carlos_emr/carlos/form/FrmBCClientChartChecklistRecord.java | pending | Form prefill SQL selects demographic phone, phone2
@@ -39,6 +58,7 @@ src/main/java/io/github/carlos_emr/carlos/form/FrmLabReq07Record.java | pending 
 src/main/java/io/github/carlos_emr/carlos/form/FrmLabReqRecord.java | pending | Lab requisition SQL reads demographic phone and provider comments
 src/main/java/io/github/carlos_emr/carlos/form/FrmMentalHealthRecord.java | pending | Form prefill SQL selects demographic phone into c_homePhone
 src/main/java/io/github/carlos_emr/carlos/form/FrmRhImmuneGlobulinRecord.java | pending | Form prefill SELECT * on demographic, then reads phone
+src/main/java/io/github/carlos_emr/carlos/report/data/DemographicReportColumns.java | pending | Report projections d.phone, d.phone2, run by RptDemographicQueryBuilder and RptDemographicQuery2Builder
 src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVServlet.java | pending | Demographic report CSV: native SQL on phone, phone2 and demographicExt values
 src/main/resources/DocXferConfig.xml | pending | Document transfer field map: demographic and provider phone columns
 src/main/resources/label-appt.xml | pending | Appointment label report SQL: demographic phone, phone2
@@ -48,3 +68,6 @@ src/main/resources/oscar/eform/apconfig.xml | pending | eForm database tags: pat
 src/main/resources/oscar/oscarDemographic/Chartlabel.xml | pending | Chart label report SQL: demographic phone, phone2, provider phone
 src/main/resources/oscar/oscarDemographic/SexualHealthClinicLabel.xml | pending | Clinic label report SQL: demographic phone, phone2, provider phone
 src/main/resources/oscar/oscarDemographic/label.xml | pending | Patient label report SQL: demographic phone, phone2, provider phone
+
+[by-hand]
+src/main/java/io/github/carlos_emr/carlos/daos/security/SecProviderDao.java | pending | PHONE/WORK_PHONE property names; SecProviderDaoImpl.findByPhone/findByWorkPhone pass them to findByProperty, which builds JPQL on SecProvider

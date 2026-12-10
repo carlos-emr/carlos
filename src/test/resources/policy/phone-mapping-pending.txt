@@ -26,6 +26,7 @@ formConsult.t_fax
 formConsult.t_phone
 formCounseling.cl_fax
 formCounseling.cl_phone
+formCounseling.p_phone
 formIntakeInfo.phone
 formLabReq.phoneNumber
 formLabReq07.phoneNumber

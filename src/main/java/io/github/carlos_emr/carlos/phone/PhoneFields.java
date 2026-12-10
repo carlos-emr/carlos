@@ -254,10 +254,11 @@ public final class PhoneFields {
         list.add(record("formConsult", "cl_fax", FAX, true));
         list.add(record("formConsult", "t_phone", PHONE, true));
         list.add(record("formConsult", "t_fax", FAX, true));
-        // The clinic's numbers go into hidden inputs; the patient's and therapist's are typed.
+        // The clinic's numbers go into hidden inputs and the page fills the patient's box with
+        // Demographic.getPhone(); the therapist's are typed.
         list.add(record("formCounseling", "cl_phone", PHONE, true));
         list.add(record("formCounseling", "cl_fax", FAX, true));
-        list.add(record("formCounseling", "p_phone", PATIENT, false));
+        list.add(record("formCounseling", "p_phone", PATIENT, true));
         list.add(record("formCounseling", "t_phone", PHONE, false));
         list.add(record("formCounseling", "t_fax", FAX, false));
         list.add(record("formDischargeSummary", "phoneNumber1", PHONE, false));
