@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/app/LegacyPageRedirectFilter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "20f9c8760250db013b3ea90e3505f6fe167ec342"
+  },
+  "evidenceSha256": "eab94fb6302e509489810f7b85f7cd7abeead536a6c908ee730b6ef37dabdf33"
+}

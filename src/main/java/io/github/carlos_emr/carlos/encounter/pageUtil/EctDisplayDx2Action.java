@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBean;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.text.DateFormat;
@@ -135,7 +136,7 @@ public class EctDisplayDx2Action extends EctDisplayAction {
 
                 String strTitle = StringUtils.maxLenString(dxBean.getDescription(), MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
 
-                item.setTitle(strTitle);
+                item.setTitle(SafeEncode.forHtmlContent(strTitle));
                 item.setLinkTitle(dxBean.getDescription() + " " + serviceDateStr);
                 item.setURL("return false;");
                 Dao.addItem(item);

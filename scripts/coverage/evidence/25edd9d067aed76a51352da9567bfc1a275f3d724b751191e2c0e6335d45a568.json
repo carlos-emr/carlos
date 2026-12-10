@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "8a8ff46b9999e481abcaf6f2f2512f014dc0a8b3",
+  "comparisonSha256": "66ce175589833ac82b2ccbc1a592d1958dc93572691ae00587ee8eb94ac2a0d3",
+  "baselineCommit": "e9f709d0f551462e200d70152ca38f5110cafe14",
+  "baselineSourceTree": "8a8ff46b9999e481abcaf6f2f2512f014dc0a8b3",
+  "baselineReportSha256": "2046e7991e82a6c38f47856dc2d91d6593580150d0c1d85042edcf7251acdc21",
+  "baselineLane": "Focused JUnit run (io.github.carlos_emr.carlos.eform.data.*Test, EFormRendererRequestAuthorizationUnitTest, EFormRenderPdfHtmlComposerUnitTest) with JaCoCo",
+  "baselineTestCounts": {
+    "tests": 364,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.eform.data.DatabaseAPUnitTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormBackgroundImagePreservationUnitTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormCdnJqueryAliasUnitTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormConstructorsUnitTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormFdidMarkerSaveUnitTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormHiddenAttachmentsUnitTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormImageFileNameEncodingUnitTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormLegacyPrototypeAliasUnitTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormOpenerButtonUnitTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormRuntimeNormalizationCacheUnitTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormSelectApPrefillUnitTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormSelectValueRestoreUnitTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormSetContextPathUnitTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormShippedTemplateRoundTripUnitTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormSubjectInputUnitTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormSubmittedValueSaveUnitTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormViewerRelativeAssetUnitTest",
+    "io.github.carlos_emr.carlos.eform.util.EFormRenderPdfHtmlComposerUnitTest",
+    "io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorizationUnitTest"
+  ],
+  "baselineTestReportsSha256": "bb17689e2add82205d9c4355bae4c480d5c0345ee8b818b64866280941b20624",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EForm.java": {
+      "lines": 100.0,
+      "instructions": 99.59893048128342,
+      "branches": 97.95918367346938,
+      "sourceBlob": "515ea79a536c0e951bd9bdd48e9b5b45a3940891"
+    }
+  }
+}

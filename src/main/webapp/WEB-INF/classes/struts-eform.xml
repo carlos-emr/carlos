@@ -135,7 +135,24 @@
             <result name="printAll">/eform/createpdf</result>
             <result name="graph">/eform/createpdf</result>
         </action>
-        <action name="eform/efmOpenEformByName" class="io.github.carlos_emr.carlos.eform.actions.OpenEFormByName2Action"/>
+        <action name="eform/efmOpenEformByName" class="io.github.carlos_emr.carlos.eform.actions.OpenEFormByName2Action">
+            <!-- A form name this system does not have, or no usable patient: a page that says so,
+                 served with the 404/400 the action set. A found form is a redirect (NONE). -->
+            <result name="notice">/WEB-INF/jsp/eform/efmNotice.jsp</result>
+        </action>
+        <!-- LEGACY BACKWARD-COMPATIBILITY ALIASES (keep), under the displayImage.do rule below: a
+             concrete form references each exact route. The OSCAR 19 "Rourke Baby Record" eForm
+             (Rourke 2014) script rbr2014.js, stored in clinics' eForm image directories, posts its
+             growth-graph buttons to "../eform/efmPrintPDF.do?submit=graph" and, after Sign & Save,
+             opens the next well-baby form at "./efmOpenEformByName.do?eform_name=…". Same actions,
+             same security checks as the extensionless routes above. -->
+        <action name="eform/efmPrintPDF.do" class="io.github.carlos_emr.carlos.eform.actions.PrintPDF2Action">
+            <result name="printAll">/eform/createpdf</result>
+            <result name="graph">/eform/createpdf</result>
+        </action>
+        <action name="eform/efmOpenEformByName.do" class="io.github.carlos_emr.carlos.eform.actions.OpenEFormByName2Action">
+            <result name="notice">/WEB-INF/jsp/eform/efmNotice.jsp</result>
+        </action>
         <action name="eform/removeEForm" class="io.github.carlos_emr.carlos.eform.actions.RemEForm2Action">
             <!-- REDIRECT, not a forward, for the same reason as delEForm above: the
                  delete buttons POST here, a forward keeps the POST method, and the

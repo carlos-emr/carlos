@@ -21,7 +21,9 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.eform.EFormNotice;
 import io.github.carlos_emr.carlos.eform.util.EFormPrintPDFUtil;
+import io.github.carlos_emr.carlos.eform.util.GrowthGraphUnavailableException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -33,6 +35,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
@@ -45,8 +50,8 @@ import static org.mockito.Mockito.mockStatic;
 /**
  * Integration tests for {@link PrintPDF2Action}.
  *
- * <p>Focuses on submit value validation before the action redirects to the
- * eForm PDF generation servlet.</p>
+ * <p>Focuses on submit value validation and authorization before the action
+ * redirects or forwards to the eForm PDF generation servlet.</p>
  *
  * @since 2026-06-08
  */
@@ -64,6 +69,9 @@ class PrintPDF2ActionTest extends CarlosWebTestBase {
     void setUp() {
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         allowPrivilege("_eform", "r");
+        // The graph also needs the patient's record to be open to the caller (no lockout).
+        Mockito.when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123)))
+                .thenReturn(true);
         mockRequest.setMethod("POST");
         mockRequest.setRequestURI("/eform/efmPrintPDF");
         action = new PrintPDF2Action();
@@ -142,8 +150,8 @@ class PrintPDF2ActionTest extends CarlosWebTestBase {
     }
 
     @Test
-    @DisplayName("Should redirect to createpdf when submit is graph")
-    void shouldRedirectToCreatePdf_whenSubmitIsGraph() throws Exception {
+    @DisplayName("Should forward to createpdf, keeping the chart data, when submit is graph")
+    void shouldForwardToCreatePdf_whenSubmitIsGraph() throws Exception {
         Properties graphProperties = new Properties();
         graphProperties.setProperty("graphScore", "42");
         mockRequest.setContextPath("/carlos");
@@ -157,11 +165,119 @@ class PrintPDF2ActionTest extends CarlosWebTestBase {
 
             String result = action.execute();
 
+            // A redirect would drop both the posted __template/__cfgfile parameters and the plot
+            // attributes; the OSCAR 19 Rourke Baby Record eForm's graph buttons depend on them.
             assertThat(result).isEqualTo(ActionSupport.NONE);
-            assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_FOUND);
-            assertThat(mockResponse.getRedirectedUrl()).isEqualTo("/carlos/eform/createpdf");
+            assertThat(mockResponse.getForwardedUrl()).isEqualTo("/eform/createpdf");
+            assertThat(mockResponse.getRedirectedUrl()).isNull();
             assertThat(mockRequest.getAttribute("graphScore")).isEqualTo("42");
             assertThat(mockResponse.getErrorMessage()).isNull();
+            // The graph is drawn from the patient's measurements and Growth 0-36 form, so read
+            // access to both is asked for the same patient before the loader runs.
+            Mockito.verify(mockSecurityInfoManager)
+                    .hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq("r"), eq("123"));
+            Mockito.verify(mockSecurityInfoManager)
+                    .hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"));
+            Mockito.verify(mockSecurityInfoManager, Mockito.atLeastOnce())
+                    .isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123));
+        }
+    }
+
+    @Test
+    @DisplayName("Should explain on a page, not a 500, why a growth graph cannot be drawn")
+    void shouldShowNotice_whenGrowthGraphCannotBeDrawn() throws Exception {
+        mockRequest.setParameter("submit", "graph");
+        mockRequest.setParameter("demographic_no", "123");
+
+        try (MockedStatic<EFormPrintPDFUtil> eformPrintPdfUtilMock = mockStatic(EFormPrintPDFUtil.class)) {
+            eformPrintPdfUtilMock.when(() -> EFormPrintPDFUtil.getFrmRourkeGraph(
+                    any(LoggedInInfo.class), any(Properties.class)))
+                    .thenThrow(new GrowthGraphUnavailableException(HttpServletResponse.SC_CONFLICT,
+                            "eform.growthChart.noBirthDate", "eform.growthChart.noBirthDateAdvice"));
+
+            String result = action.execute();
+
+            // The action answers the request itself: no Struts result, and nothing reaches the
+            // PDF servlet.
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(409);
+            assertThat(mockResponse.getForwardedUrl()).isEqualTo(EFormNotice.VIEW);
+            assertThat(mockRequest.getAttribute(EFormNotice.TITLE_KEY)).isEqualTo("eform.growthChart.title");
+            assertThat(mockRequest.getAttribute(EFormNotice.MESSAGE_KEY)).isEqualTo("eform.growthChart.noBirthDate");
+            assertThat(mockRequest.getAttribute(EFormNotice.ADVICE_KEY))
+                    .isEqualTo("eform.growthChart.noBirthDateAdvice");
+            // The notice names the kind of gap only: no patient detail is put on the page.
+            assertThat(mockRequest.getAttribute(EFormNotice.DETAIL)).isNull();
+        }
+    }
+
+    @ParameterizedTest(name = "without {0} read")
+    @ValueSource(strings = {"_measurement", "_form"})
+    @DisplayName("Should refuse the graph, loading nothing, when a record it is drawn from is not readable")
+    void shouldRefuseGraph_whenSourceRecordNotReadable(String secObject) {
+        // eForm read alone used to be enough to have the patient's stored heights, weights and
+        // Growth 0-36 form drawn into a chart.
+        denyPrivilege(secObject, "r");
+        mockRequest.setParameter("submit", "graph");
+        mockRequest.setParameter("demographic_no", "123");
+
+        try (MockedStatic<EFormPrintPDFUtil> eformPrintPdfUtilMock = mockStatic(EFormPrintPDFUtil.class)) {
+            // Not wrapped in a ServletException: the refusal has to reach the SecurityException mapping.
+            assertThatThrownBy(() -> action.execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (" + secObject + ")");
+
+            eformPrintPdfUtilMock.verifyNoInteractions();
+            assertThat(mockResponse.getForwardedUrl()).isNull();
+            assertThat(mockResponse.getRedirectedUrl()).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("Should refuse the graph, loading nothing, when the patient's record is locked to the caller")
+    void shouldRefuseGraph_whenPatientRecordIsLockedOut() {
+        // Measurement and form read are not enough on their own: a _demographic$N or _eChart$N
+        // lockout closes the patient's record, and the measurement pages refuse it the same way.
+        Mockito.when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123)))
+                .thenReturn(false);
+        mockRequest.setParameter("submit", "graph");
+        mockRequest.setParameter("demographic_no", "123");
+
+        try (MockedStatic<EFormPrintPDFUtil> eformPrintPdfUtilMock = mockStatic(EFormPrintPDFUtil.class)) {
+            assertThatThrownBy(() -> action.execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("Patient record access denied");
+
+            eformPrintPdfUtilMock.verifyNoInteractions();
+            assertThat(mockResponse.getForwardedUrl()).isNull();
+            assertThat(mockResponse.getRedirectedUrl()).isNull();
+        }
+    }
+
+    @ParameterizedTest(name = "demographic_no \"{0}\"")
+    @NullSource
+    @ValueSource(strings = {"", "+123", "0123", "12 3", "99999999999"})
+    @DisplayName("Should return 400, loading nothing, when the graph names no patient in canonical form")
+    void shouldReturnBadRequest_whenGraphPatientIsNotCanonical(String demographicNo) throws Exception {
+        // The loader parses the number more leniently than the privilege check reads it ("+123" is
+        // patient 123 to Integer.valueOf), so only the canonical form may reach it.
+        mockRequest.setParameter("submit", "graph");
+        if (demographicNo != null) {
+            mockRequest.setParameter("demographic_no", demographicNo);
+        }
+
+        try (MockedStatic<EFormPrintPDFUtil> eformPrintPdfUtilMock = mockStatic(EFormPrintPDFUtil.class)) {
+            String result = action.execute();
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            assertThat(mockResponse.getErrorMessage()).isEqualTo("A valid demographic_no is required");
+            eformPrintPdfUtilMock.verifyNoInteractions();
+            assertThat(mockResponse.getForwardedUrl()).isNull();
+            Mockito.verify(mockSecurityInfoManager, Mockito.never())
+                    .hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq("r"), any());
+            Mockito.verify(mockSecurityInfoManager, Mockito.never())
+                    .hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), any());
         }
     }
 }

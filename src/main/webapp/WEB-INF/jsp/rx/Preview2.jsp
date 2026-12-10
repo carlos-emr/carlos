@@ -469,7 +469,7 @@
                                 <!--img src="img/prescript.gif" border="0"-->
                             </th>
                             <th valign=top height="100px" id="clinicAddress">
-                                <b><%=doctorName%>
+                                <b><%= SafeEncode.forHtmlContent(doctorName) %>
                                 </b><br>
                                 <c:choose>
                                     <c:when test="${empty infirmaryView_programAddress}">

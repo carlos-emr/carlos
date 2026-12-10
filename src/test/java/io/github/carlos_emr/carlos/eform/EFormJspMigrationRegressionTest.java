@@ -22,16 +22,31 @@
 package io.github.carlos_emr.carlos.eform;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.w3c.dom.Element;
+import org.w3c.dom.NamedNodeMap;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
+import org.xml.sax.InputSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -294,6 +309,29 @@ class EFormJspMigrationRegressionTest {
     }
 
     @Test
+    @DisplayName("struts eForm config should keep the legacy .do routes the OSCAR 19 Rourke eForm calls")
+    void shouldKeepRourkeEFormCompatibilityRoutes_whenReadingStrutsEFormConfig() throws Exception {
+        Map<String, Element> actions = strutsEFormActions();
+
+        // rbr2014.js posts its growth graphs to efmPrintPDF.do and, after Sign & Save, opens the
+        // next well-baby form at efmOpenEformByName.do. Each alias must reach the same action as
+        // its extensionless route. Read the parsed mappings, not the file's text: an alias inside
+        // a comment, or one left behind when its extensionless route changes class or results,
+        // has to fail here.
+        Map<String, String> actionClassByRoute = Map.of(
+                "eform/efmPrintPDF", "io.github.carlos_emr.carlos.eform.actions.PrintPDF2Action",
+                "eform/efmOpenEformByName", "io.github.carlos_emr.carlos.eform.actions.OpenEFormByName2Action");
+
+        actionClassByRoute.forEach((route, actionClass) -> {
+            assertThat(actions.keySet()).as("struts-eform.xml action routes").contains(route, route + ".do");
+            assertThat(actions.get(route).getAttribute("class")).as("%s action class", route).isEqualTo(actionClass);
+            assertThat(wiringOf(actions.get(route + ".do")))
+                    .as("%s.do must be wired exactly as %s", route, route)
+                    .isEqualTo(wiringOf(actions.get(route)));
+        });
+    }
+
+    @Test
     @DisplayName("struts eForm config should keep the rtlPreventions.do alias the shipped letter calls")
     void shouldKeepRtlPreventionsCompatibilityRoute_whenReadingStrutsEFormConfig() throws IOException {
         String struts = Files.readString(STRUTS_EFORM_XML, StandardCharsets.UTF_8);
@@ -525,5 +563,114 @@ class EFormJspMigrationRegressionTest {
                             hostPage)
                     .isLessThan(jsp.indexOf("/library/dompurify/purify.min.js"));
         }
+    }
+
+    @Test
+    @DisplayName("eForm host pages should load the jQuery compatibility script directly after jQuery")
+    void shouldLoadJqueryCompatDirectlyAfterJquery_onEformHostPages() throws IOException {
+        // jquery-compat.js restores the jQuery 1.x APIs legacy eForm scripts call, and does
+        // nothing at all when it runs before jQuery is defined. addHeadJavascript PREPENDS, so on
+        // the new-form page, where it was registered after jQuery, it was emitted before it: a
+        // silent no-op. The saved-form page did not load it at all.
+        for (Path hostPage : List.of(
+                Path.of("src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp"),
+                Path.of("src/main/webapp/WEB-INF/jsp/eform/efmformadd_data.jsp"))) {
+            List<String> emitted = headScriptsInDocumentOrder(Files.readString(hostPage, StandardCharsets.UTF_8));
+
+            int jquery = emitted.indexOf("/library/jquery/jquery-3.7.1.min.js");
+            assertThat(jquery).as("%s must load jQuery", hostPage).isNotNegative();
+            assertThat(emitted.indexOf("/library/jquery/jquery-compat.js"))
+                    .as("%s: the compatibility script must be the script right after jQuery, ahead of"
+                            + " every plugin; emitted order is %s", hostPage, emitted)
+                    .isEqualTo(jquery + 1);
+        }
+    }
+
+    @Test
+    @DisplayName("eForm host pages should keep the jQuery UI copy for the toolbar before the form's scripts")
+    void shouldKeepJqueryUiCopyForToolbar_onEformHostPages() throws IOException {
+        // A form that loads its own jQuery (the OSCAR 19 Rourke Baby Record) replaces window.jQuery
+        // with a copy that has no jQuery UI; the toolbar's Attach dialog then had no .dialog().
+        // eform_page_jquery.js keeps CARLOS's copy, so it must run after jQuery UI has extended it
+        // and, as a head script, before any of the template's own scripts.
+        for (Path hostPage : List.of(
+                Path.of("src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp"),
+                Path.of("src/main/webapp/WEB-INF/jsp/eform/efmformadd_data.jsp"))) {
+            List<String> emitted = headScriptsInDocumentOrder(Files.readString(hostPage, StandardCharsets.UTF_8));
+
+            int jqueryUi = emitted.indexOf("/library/jquery/jquery-ui-1.14.2.min.js");
+            assertThat(jqueryUi).as("%s must load jQuery UI", hostPage).isNotNegative();
+            assertThat(emitted.indexOf("/eform/eformFloatingToolbar/eform_page_jquery.js"))
+                    .as("%s: the jQuery keeper must be the head script right after jQuery UI; emitted order is %s",
+                            hostPage, emitted)
+                    .isEqualTo(jqueryUi + 1);
+        }
+    }
+
+    /**
+     * The context-relative head scripts a renderer registers, in the order the browser loads them:
+     * {@code EForm.addHeadJavascript} inserts each one ahead of those already added, so document
+     * order is the reverse of the JSP's call order.
+     */
+    private static List<String> headScriptsInDocumentOrder(String jsp) {
+        List<String> scripts = new ArrayList<>();
+        java.util.regex.Matcher call = java.util.regex.Pattern.compile(
+                "\\.addHeadJavascript\\(\\s*request\\.getContextPath\\(\\)\\s*\\+\\s*\"([^\"]+)\"").matcher(jsp);
+        while (call.find()) {
+            scripts.add(0, call.group(1));
+        }
+        return scripts;
+    }
+
+    /** Every {@code <action>} of struts-eform.xml by route name, as Struts itself reads the file. */
+    private static Map<String, Element> strutsEFormActions() throws Exception {
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        // A trusted local file, but its DOCTYPE names the Struts DTD on the web: parse it without
+        // fetching anything, so the test never depends on the network.
+        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        factory.setXIncludeAware(false);
+        factory.setExpandEntityReferences(false);
+        DocumentBuilder builder = factory.newDocumentBuilder();
+        builder.setEntityResolver((publicId, systemId) -> new InputSource(new StringReader("")));
+
+        Map<String, Element> actions = new LinkedHashMap<>();
+        try (InputStream in = Files.newInputStream(STRUTS_EFORM_XML)) {
+            NodeList nodes = builder.parse(in).getElementsByTagName("action");
+            for (int i = 0; i < nodes.getLength(); i++) {
+                Element action = (Element) nodes.item(i);
+                assertThat(actions.put(action.getAttribute("name"), action))
+                        .as("struts-eform.xml maps %s more than once", action.getAttribute("name"))
+                        .isNull();
+            }
+        }
+        return actions;
+    }
+
+    /** What an action mapping does apart from its route name: its attributes, then each child element. */
+    private static List<String> wiringOf(Element action) {
+        List<String> wiring = new ArrayList<>();
+        wiring.add(attributesOf(action).toString());
+        NodeList children = action.getChildNodes();
+        for (int i = 0; i < children.getLength(); i++) {
+            if (children.item(i) instanceof Element child) {
+                wiring.add(child.getTagName() + attributesOf(child) + "=" + child.getTextContent().strip());
+            }
+        }
+        return wiring;
+    }
+
+    private static Map<String, String> attributesOf(Element element) {
+        Map<String, String> attributes = new TreeMap<>();
+        NamedNodeMap nodes = element.getAttributes();
+        for (int i = 0; i < nodes.getLength(); i++) {
+            Node attribute = nodes.item(i);
+            if (!(element.getTagName().equals("action") && attribute.getNodeName().equals("name"))) {
+                attributes.put(attribute.getNodeName(), attribute.getNodeValue());
+            }
+        }
+        return attributes;
     }
 }
