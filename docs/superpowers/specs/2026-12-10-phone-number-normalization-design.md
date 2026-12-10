@@ -105,6 +105,8 @@ one new table and wider number columns.
 | Eleven malformed values in CARLOS's BC directory are corrected from public sources; only clear matches, not the six that rest on aggregators (2026-12-10) | See "Corrections from public sources". |
 | An extension after an unbroken ten-digit number is read (fix J), `no phone`, `not applicable` and `not available` are placeholders, and fixes C and J apply to fax fields as well (2026-12-10) | See "Fixing clear typos". |
 | A fax number uses the number standard too: it keeps its extension, as a phone number does (2026-12-10: "it should also use the number standard"; option B) | A fax field stores `+16045551234;ext=22` and shows `604-555-1234 ext. 22`. Only the number is dialled; each fax provider is handed what it accepts. See "Using a number". |
+| A pharmacy's fax stays as it is today (2026-12-10) | The pharmacy page still asks for one, on add and on edit; the server and REST still accept a blank one. Only the format rule goes. See "Fields a page requires today". |
+| The prototype scripts are kept as a reference (2026-12-10) | In `docs/superpowers/specs/2026-12-10-phone-number-normalization-prototype/`, with a README that lists where they differ from this design. |
 | OSCAR 19 phone numbers are handled and fixed as learned from the BC data (2026-12-10) | The import and in-place adoption apply the same rules and fixes, plus fix H from OSCAR 19's own form; the dry runs report what each rule would do. See "OSCAR 19 data". |
 | The preferred number is a stored setting with a check box on the Master Record. Not a `*` in the number, and not a line in the phone comment (this was decision 5) | The `*` is never stored. See "Preferred number". |
 
@@ -216,7 +218,7 @@ history; what still carries over is listed at the end of this section.
   The same run showed the problem the widening solves: with the packaged `sql_mode`, a
   22-character value written to a `varchar(20)` column is cut to 20 with only a warning.
 - **The reading rules were prototyped again** for the new stored form (Python port of
-  libphonenumber 9.0.45): the number reader, the preference mark, the extension-field
+  libphonenumber 9.0.45; the scripts are in the prototype folder beside this document): the number reader, the preference mark, the extension-field
   reader and seven-digit completion. The prototype was run on:
   - 21,004 numbers: the 1,004 example numbers the library has across all 245 regions, and
     20,000 random North American numbers. Each was written in the readable form and read
@@ -1482,8 +1484,7 @@ follows:
 - A pharmacy whose fax the conversion emptied, because it held no number, is asked for
   one the next time it is edited on that page, as a pharmacy with a blank fax is today.
 
-Whether a pharmacy should need a fax at all, and whether the server should say so too,
-is a separate question (see "Calls made").
+You settled on 2026-12-10 that a pharmacy's fax stays as it is today.
 
 ### Using a number
 
@@ -2420,9 +2421,9 @@ The ones in bold are larger than the rest.
 - **The pharmacy page still asks for a fax number, and the professional contact page for
   a work phone,** as today, on add and on edit. Those two rules are in the pages' own
   scripts only; the server and REST accept a blank value today and still will. Only the
-  format rules go. An earlier revision of this document said a pharmacy could be added
-  without a fax; that was wrong. Making a pharmacy's fax optional, or making the server
-  require it, is a separate change: say which and it goes in.
+  format rules go. You settled this on 2026-12-10: a pharmacy's fax stays as it is
+  today. An earlier revision of this document said a pharmacy could be added without a
+  fax; that was wrong.
 - A fix the server makes on a posted form value is archived and listed, because nobody
   was shown it (final review). A fix the browser showed is not.
 - A leftover at the end of a number (a label with no digits, a stray comma) is dropped by
@@ -2705,7 +2706,8 @@ Rules and lists
 - [ ] No accepted input produces a result whose digits differ from the digits typed, beyond
       the stated allowances; tested by generated inputs as well as the case file.
 - [ ] Run over the BC directory, the Java conversion gives the counts under "How this was
-      checked", by outcome and by fix, with area code 604 and with none.
+      checked", by outcome and by fix, with area code 604 and with none (`bc_counts.py`
+      in the prototype folder prints them).
 - [ ] A stored value whose readable form does not read back (`+2505551234`,
       `+16045551234;ext=7785550000`) is shown as stored and is on the review page.
 - [ ] Digits after an extension label that are shaped like a telephone number are refused,
@@ -3169,9 +3171,12 @@ attribute names, its messages' wording, and how the pharmacy page's AJAX save sh
 server's message; the generator for the entry file; and the case file itself, written
 from this document's examples.
 
-The prototype scripts that produced the counts in this document are throwaway and are not
-in the repository. Keeping them as a reference for the case file is a separate decision
-for the owner.
+The prototype scripts that produced the counts in this document are kept beside it as a
+reference (owner, 2026-12-10), in
+`docs/superpowers/specs/2026-12-10-phone-number-normalization-prototype/`. They are
+throwaway code, not a start on the product. `bc_counts.py` there prints the BC directory
+counts this document gives. Its README lists where the prototype differs from this text;
+this text decides.
 
 To verify first, because the design rests on them or they could not be checked here:
 
