@@ -36,6 +36,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
 import org.apache.struts2.ActionContext;
@@ -84,6 +85,10 @@ class ChartSpaceNoteSearch2ActionUnitTest {
         securityInfoManager = mock(SecurityInfoManager.class);
         CaseManagementManager caseManagementManager = mock(CaseManagementManager.class);
         when(info.getLoggedInProviderNo()).thenReturn("999998");
+        // The login's live active role, as release/2026.08's note list reads it (#6958).
+        Secuserrole doctor = new Secuserrole();
+        doctor.setRoleName("doctor");
+        when(securityInfoManager.getRoles(info)).thenReturn(List.of(doctor));
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("2"))).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_casemgmt.notes"), eq("r"), eq("2"))).thenReturn(true);
@@ -104,7 +109,7 @@ class ChartSpaceNoteSearch2ActionUnitTest {
     @Test
     @DisplayName("should answer the matching notes as JSON, never cached")
     void shouldWriteJson_whenAuthorized() throws Exception {
-        when(loader.search(info, 2, "doctor", "carlosdoc", "10016", "chest pain")).thenReturn(
+        when(loader.search(info, 2, "doctor", "999998", "10016", "chest pain")).thenReturn(
                 new ChartSpaceNoteSearchLoader.Result(1, List.of(
                         new ChartSpaceNoteSearchLoader.Hit("11", "2025-06-09", "FAKE-doctor, FAKE", "FAKE <b>chest pain</b>"))));
 
@@ -193,7 +198,19 @@ class ChartSpaceNoteSearch2ActionUnitTest {
 
         action.execute();
 
-        verify(loader).search(info, 2, "doctor", "carlosdoc", "10016", "chest pain");
+        verify(loader).search(info, 2, "doctor", "999998", "10016", "chest pain");
+    }
+
+    @Test
+    @DisplayName("should filter by the login's live roles and provider number, not the names the session stored at sign-in")
+    void shouldSearchWithLiveRoles_notSessionRoleNames() throws Exception {
+        request.getSession().setAttribute("userrole", "FAKE-stale-role");
+        when(loader.search(any(), anyInt(), anyString(), anyString(), any(), anyString()))
+                .thenReturn(new ChartSpaceNoteSearchLoader.Result(0, List.of()));
+
+        action.execute();
+
+        verify(loader).search(info, 2, "doctor", "999998", "10016", "chest pain");
     }
 
     @Test

@@ -109,7 +109,7 @@ class ChartSpaceWidgetTypesUnitTest {
     }
 
     private ChartSpaceBlockContext context() {
-        return new ChartSpaceBlockContext(info, 2, "doctor,999998");
+        return new ChartSpaceBlockContext(info, 2);
     }
 
     @Nested
@@ -240,7 +240,7 @@ class ChartSpaceWidgetTypesUnitTest {
         @DisplayName("should link each chosen eForm to a new form for the patient, leaving out a form the role may not use")
         void shouldLinkChosenForms_respectingRoles() throws Exception {
             assertThat(widget.cleanSettings(json("{\"eforms\":[3,4,3,5]}"))).contains(Map.of("eforms", List.of(3, 5)));
-            when(roles.hasObjectPrivilege("_eform.admin", "doctor,999998")).thenReturn(false);
+            when(roles.canSeeEFormRole(info, "admin")).thenReturn(false);
 
             RowBlockDto dto = widget.load(context(), Map.of("eforms", List.of(3, 5)));
 
@@ -340,7 +340,7 @@ class ChartSpaceWidgetTypesUnitTest {
         @DisplayName("should answer empty, since the page draws the box itself")
         void shouldAnswerEmpty_whenLoaded() {
             ChartSpaceBlockData data = new OceanWidgetType().load(
-                    new ChartSpaceBlockContext(info, 2, ""), Map.of());
+                    new ChartSpaceBlockContext(info, 2), Map.of());
 
             assertThat(data.status()).isEqualTo(BlockStatus.EMPTY);
         }
@@ -428,7 +428,7 @@ class ChartSpaceWidgetTypesUnitTest {
                     photo("6", "lab", "image/jpeg"), photo("4", "photo", "image/webp"));
             PhotoWidgetType type = new PhotoWidgetType(security, (login, patient) -> stored);
 
-            RowBlockDto block = type.load(new ChartSpaceBlockContext(info, 2, "doctor"), Map.of());
+            RowBlockDto block = type.load(new ChartSpaceBlockContext(info, 2), Map.of());
 
             assertThat(block.status()).isEqualTo(BlockStatus.OK);
             assertThat(block.items()).extracting(RowBlockDto.Row::title).containsExactly("FAKE photo 7");
@@ -444,7 +444,7 @@ class ChartSpaceWidgetTypesUnitTest {
             PhotoWidgetType type = new PhotoWidgetType(security,
                     (login, patient) -> List.of(photo("5", "photo", "image/jpeg", "")));
 
-            assertThat(type.load(new ChartSpaceBlockContext(info, 2, "doctor"), Map.of()).items()).isEmpty();
+            assertThat(type.load(new ChartSpaceBlockContext(info, 2), Map.of()).items()).isEmpty();
         }
 
         @Test
@@ -454,7 +454,7 @@ class ChartSpaceWidgetTypesUnitTest {
                 throw new AssertionError("documents listed without _edoc r");
             });
 
-            assertThat(type.load(new ChartSpaceBlockContext(info, 2, "doctor"), Map.of()).status())
+            assertThat(type.load(new ChartSpaceBlockContext(info, 2), Map.of()).status())
                     .isEqualTo(BlockStatus.NO_ACCESS);
         }
 
@@ -464,7 +464,7 @@ class ChartSpaceWidgetTypesUnitTest {
             when(security.hasPrivilege(info, "_edoc", "r", "2")).thenReturn(true);
             PhotoWidgetType type = new PhotoWidgetType(security, (login, patient) -> List.of(photo("1", "lab", "image/jpeg")));
 
-            assertThat(type.load(new ChartSpaceBlockContext(info, 2, "doctor"), Map.of()).status())
+            assertThat(type.load(new ChartSpaceBlockContext(info, 2), Map.of()).status())
                     .isEqualTo(BlockStatus.EMPTY);
         }
     }

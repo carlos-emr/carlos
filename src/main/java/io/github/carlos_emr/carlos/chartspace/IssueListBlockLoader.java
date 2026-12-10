@@ -80,7 +80,7 @@ public class IssueListBlockLoader implements ChartSpaceBlockLoader {
     /** Without the chart's program the legacy filter shows nothing. */
     @Override
     public RowBlockDto load(LoggedInInfo info, int demographicNo) {
-        return load(new ChartSpaceBlockContext(info, demographicNo, ""));
+        return load(new ChartSpaceBlockContext(info, demographicNo));
     }
 
     @Override

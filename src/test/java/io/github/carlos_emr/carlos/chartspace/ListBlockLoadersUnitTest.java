@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -41,6 +42,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
@@ -50,8 +52,10 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctViewConsultationRequestsUtil;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEForm2Action;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -360,7 +364,7 @@ class ListBlockLoadersUnitTest {
     @DisplayName("eForms")
     class EForms {
 
-        private final List<String> rolesChecked = new ArrayList<>();
+        private final List<LoggedInInfo> loginsChecked = new ArrayList<>();
 
         private EFormData eform(int id, String name, String subject, String roleType, boolean latestOnly) {
             EFormData form = new EFormData();
@@ -381,10 +385,10 @@ class ListBlockLoadersUnitTest {
                 }
 
                 @Override
-                public List<EFormData> allowedForRoles(List<EFormData> forms, String roleNames) {
-                    rolesChecked.add(roleNames);
-                    // Stands in for the legacy role check: a role type is visible only to "doctor".
-                    return forms.stream().filter(f -> f.getRoleType() == null || roleNames.contains("doctor")).toList();
+                public List<EFormData> allowedFor(List<EFormData> forms, LoggedInInfo login) {
+                    loginsChecked.add(login);
+                    // Stands in for the legacy role check: a role type is visible only to this login.
+                    return forms.stream().filter(f -> f.getRoleType() == null || login == info).toList();
                 }
 
                 @Override
@@ -395,7 +399,7 @@ class ListBlockLoadersUnitTest {
         }
 
         @Test
-        @DisplayName("should filter by the request's role names and drop superseded show-latest-only copies")
+        @DisplayName("should filter by the login's roles and drop superseded show-latest-only copies")
         void shouldFilterByRoles_andDropSupersededCopies() {
             allow("_eform");
             EFormBlockLoader loader = loader(List.of(
@@ -404,9 +408,9 @@ class ListBlockLoadersUnitTest {
                     eform(3, "Latest only", "old", null, true),
                     eform(4, "Latest only", "new", null, true)), Set.of(4));
 
-            RowBlockDto dto = loader.load(new ChartSpaceBlockContext(info, 2, "doctor,999998"));
+            RowBlockDto dto = loader.load(info, 2);
 
-            assertThat(rolesChecked).containsExactly("doctor,999998");
+            assertThat(loginsChecked).containsExactly(info);
             assertThat(dto.items()).extracting(RowBlockDto.Row::title)
                     .containsExactly("Intake: FAKE visit", "Restricted: FAKE note", "Latest only: new");
             assertThat(dto.items().get(0).path()).isEqualTo("/eform/efmshowform_data?fdid=1");
@@ -416,13 +420,29 @@ class ListBlockLoadersUnitTest {
         }
 
         @Test
-        @DisplayName("should leave role-restricted eForms out when loaded without role names")
-        void shouldFailClosed_withoutRoleNames() {
-            allow("_eform");
-            EFormBlockLoader loader = loader(List.of(eform(2, "Restricted", "FAKE note", "doctor", false)), Set.of());
+        @DisplayName("should filter as the legacy box does, by the provider number and live active roles")
+        void shouldFilterByLiveRoles_asTheLegacyBox() {
+            Secuserrole doctor = new Secuserrole();
+            doctor.setRoleName("doctor");
+            when(security.getRoles(info)).thenReturn(List.of(doctor));
+            List<EFormData> forms = List.of(eform(2, "Restricted", "FAKE note", "doctor", false));
+            List<EFormData> allowed = List.of(eform(1, "Intake", "FAKE visit", null, false));
+            try (MockedStatic<EctDisplayEForm2Action> box = mockStatic(EctDisplayEForm2Action.class)) {
+                box.when(() -> EctDisplayEForm2Action.filterRoles(forms, "999998", List.of("doctor"))).thenReturn(allowed);
 
-            assertThat(loader.load(info, 2).status()).isEqualTo(BlockStatus.EMPTY);
-            assertThat(rolesChecked).containsExactly("");
+                assertThat(new EFormBlockLoader.LegacyEFormReads(security).allowedFor(forms, info)).isSameAs(allowed);
+            }
+        }
+
+        @Test
+        @DisplayName("should leave role-restricted eForms out for a login without a provider number")
+        void shouldFailClosed_withoutProviderNumber() {
+            when(info.getLoggedInProviderNo()).thenReturn(null);
+            List<EFormData> forms = List.of(eform(1, "Intake", "FAKE visit", null, false),
+                    eform(2, "Restricted", "FAKE note", "doctor", false));
+
+            assertThat(new EFormBlockLoader.LegacyEFormReads(security).allowedFor(forms, info))
+                    .extracting(EFormData::getFormName).containsExactly("Intake");
         }
 
         @Test
@@ -430,9 +450,9 @@ class ListBlockLoadersUnitTest {
         void shouldReturnNoAccess_whenEformReadMissing() {
             EFormBlockLoader loader = loader(List.of(eform(1, "Intake", "FAKE visit", null, false)), Set.of());
 
-            assertThat(loader.load(new ChartSpaceBlockContext(info, 2, "doctor,999998")).status())
+            assertThat(loader.load(new ChartSpaceBlockContext(info, 2)).status())
                     .isEqualTo(BlockStatus.NO_ACCESS);
-            assertThat(rolesChecked).isEmpty();
+            assertThat(loginsChecked).isEmpty();
         }
     }
 }

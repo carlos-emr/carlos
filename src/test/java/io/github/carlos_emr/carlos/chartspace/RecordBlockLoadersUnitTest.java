@@ -277,7 +277,7 @@ class RecordBlockLoadersUnitTest {
         @DisplayName("should list unresolved issues once each and resolved ones apart, leaving CPP issues out")
         void shouldSplitResolved_andLeaveCppOut() {
             ChartSpaceIssueBlocks config = new ChartSpaceIssueBlocks();
-            ChartSpaceBlockContext context = new ChartSpaceBlockContext(info, 2, "", "10016");
+            ChartSpaceBlockContext context = new ChartSpaceBlockContext(info, 2, "10016");
 
             assertThat(titles((RowBlockDto) config.unresolvedIssuesBlock(manager).load(context))).containsExactly("Diabetes");
             assertThat(titles((RowBlockDto) config.resolvedIssuesBlock(manager).load(context))).containsExactly("Fracture");
@@ -289,7 +289,7 @@ class RecordBlockLoadersUnitTest {
         void shouldShowNothing_withoutProgram() {
             IssueListBlockLoader loader = new IssueListBlockLoader("unresolvedIssues", false, manager);
 
-            assertThat(loader.load(new ChartSpaceBlockContext(info, 2, "", null)).status()).isEqualTo(BlockStatus.EMPTY);
+            assertThat(loader.load(new ChartSpaceBlockContext(info, 2, null)).status()).isEqualTo(BlockStatus.EMPTY);
         }
 
         private CaseManagementIssue issue(long issueId, String description, boolean resolved) {
@@ -359,19 +359,17 @@ class RecordBlockLoadersUnitTest {
     @DisplayName("Decision Support Alerts")
     class DecisionSupport {
 
-        private ChartSpaceRoleChecks roles;
         private DSService dsService;
 
         @BeforeEach
         void setUp() {
-            roles = mock(ChartSpaceRoleChecks.class);
             dsService = mock(DSService.class);
         }
 
         @Test
         @DisplayName("should list each guideline's warnings, marking strong ones, and skip a guideline that fails")
         void shouldListWarnings_skippingFailures() throws Exception {
-            when(roles.hasObjectPrivilege("_newCasemgmt.decisionSupportAlerts", "doctor,999998")).thenReturn(true);
+            when(security.hasPrivilege(info, "_newCasemgmt.decisionSupportAlerts", "r", "2")).thenReturn(true);
             DSGuideline diabetes = guideline(7, "Diabetes follow-up");
             when(diabetes.evaluate(info, "2")).thenReturn(List.of(
                     consequence(DSConsequence.ConsequenceType.warning, DSConsequence.ConsequenceStrength.warning, "A1C overdue"),
@@ -380,8 +378,7 @@ class RecordBlockLoadersUnitTest {
             when(broken.evaluate(info, "2")).thenThrow(new IllegalStateException("bad guideline"));
             when(dsService.getDsGuidelinesByProvider("999998")).thenReturn(List.of(broken, diabetes));
 
-            RowBlockDto dto = new DecisionSupportBlockLoader(dsService, roles)
-                    .load(new ChartSpaceBlockContext(info, 2, "doctor,999998"));
+            RowBlockDto dto = new DecisionSupportBlockLoader(dsService, security).load(info, 2);
 
             assertThat(titles(dto)).containsExactly("Diabetes follow-up");
             assertThat(dto.items().get(0).hint()).isEqualTo("A1C overdue");
@@ -391,9 +388,10 @@ class RecordBlockLoadersUnitTest {
         }
 
         @Test
-        @DisplayName("should answer no access without the object privilege, evaluating nothing")
+        @DisplayName("should answer no access without the patient's decision support read, evaluating nothing")
         void shouldAnswerNoAccess_withoutPrivilege() {
-            assertThat(new DecisionSupportBlockLoader(dsService, roles).load(info, 2).status()).isEqualTo(BlockStatus.NO_ACCESS);
+            assertThat(new DecisionSupportBlockLoader(dsService, security).load(info, 2).status()).isEqualTo(BlockStatus.NO_ACCESS);
+            verify(security).hasPrivilege(info, "_newCasemgmt.decisionSupportAlerts", "r", "2");
             verify(dsService, never()).getDsGuidelinesByProvider(anyString());
         }
 

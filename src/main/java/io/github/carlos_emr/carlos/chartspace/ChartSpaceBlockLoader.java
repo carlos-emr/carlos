@@ -59,10 +59,10 @@ public interface ChartSpaceBlockLoader {
     ChartSpaceBlockData load(LoggedInInfo info, int demographicNo);
 
     /**
-     * Loads the block for a request. The shared endpoint calls this; a block whose legacy box makes
-     * role-based checks (eForms) overrides it to use {@link ChartSpaceBlockContext#roleNames()}.
+     * Loads the block for a request. The shared endpoint calls this; a block that needs the chart's
+     * program ({@link #needsProgram()}) overrides it to read {@link ChartSpaceBlockContext#programId()}.
      *
-     * @param context the user, patient and role names of the request
+     * @param context the user and patient of the request, and the program when it is needed
      * @return the block's data; never {@code null}
      */
     default ChartSpaceBlockData load(ChartSpaceBlockContext context) {

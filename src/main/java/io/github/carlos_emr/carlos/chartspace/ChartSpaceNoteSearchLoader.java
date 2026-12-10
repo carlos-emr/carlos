@@ -145,8 +145,9 @@ public class ChartSpaceNoteSearchLoader {
     /**
      * @param loggedIn  the signed-in provider
      * @param patient   the patient's demographic number
-     * @param userRole  the session's role names ({@code userrole}), as the legacy page passes them
-     * @param userName  the session's user ({@code user})
+     * @param userRole  the login's live active role names, comma-separated, as the legacy note list
+     *                  passes them ({@code CaseManagementView2Action.resolveLiveRoleCsv})
+     * @param userName  the login's provider number
      * @param programId the chart's program, or {@code null}
      * @param query     a query from {@link #normalize}
      * @return the matching notes

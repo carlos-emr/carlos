@@ -90,7 +90,7 @@ class ChartSpaceBlock2ActionUnitTest {
         securityInfoManager = mock(SecurityInfoManager.class);
         roles = mock(ChartSpaceRoleChecks.class);
         widgets = mock(ChartSpaceWidgetResolver.class);
-        when(roles.hasReadAccess(anyString(), anyString())).thenReturn(true);
+        when(roles.canReadNavbarModule(any(), anyString(), anyInt())).thenReturn(true);
         caseManagementManager = mock(CaseManagementManager.class);
         // Everything the validator checks after _eChart r is granted here; each test still grants _eChart itself.
         when(info.getLoggedInProviderNo()).thenReturn("999998");
@@ -187,9 +187,7 @@ class ChartSpaceBlock2ActionUnitTest {
     }
 
     @Test
-    void shouldPassTheSessionRoleNames_asTheLegacyEchartBuildsThem() throws Exception {
-        request.getSession().setAttribute("userrole", "doctor,admin");
-        request.getSession().setAttribute("user", "999998");
+    void shouldPassTheLoginAndPatient_toTheBlock() throws Exception {
         ChartSpaceBlockLoader roleAware = mock(ChartSpaceBlockLoader.class);
         when(roleAware.blockId()).thenReturn("roleAware");
         when(roleAware.load(any(ChartSpaceBlockContext.class))).thenReturn(new RowBlockDto(BlockStatus.EMPTY, List.of()));
@@ -201,7 +199,7 @@ class ChartSpaceBlock2ActionUnitTest {
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
-        verify(roleAware).load(new ChartSpaceBlockContext(info, 2, "doctor,admin,999998"));
+        verify(roleAware).load(new ChartSpaceBlockContext(info, 2));
     }
 
     @Test
@@ -209,8 +207,6 @@ class ChartSpaceBlock2ActionUnitTest {
         // The program this session captured for patient 2 (ChartProgramContext.remember).
         request.getSession().setAttribute(
                 io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.class.getName() + ".2", "10016");
-        request.getSession().setAttribute("userrole", "doctor");
-        request.getSession().setAttribute("user", "999998");
         ChartSpaceBlockLoader history = mock(ChartSpaceBlockLoader.class);
         when(history.blockId()).thenReturn("history");
         when(history.needsProgram()).thenReturn(true);
@@ -228,15 +224,13 @@ class ChartSpaceBlock2ActionUnitTest {
         request.setParameter("id", "plain");
         action.execute();
 
-        verify(history).load(new ChartSpaceBlockContext(info, 2, "doctor,999998", "10016"));
-        verify(plain).load(new ChartSpaceBlockContext(info, 2, "doctor,999998", null));
+        verify(history).load(new ChartSpaceBlockContext(info, 2, "10016"));
+        verify(plain).load(new ChartSpaceBlockContext(info, 2, null));
     }
 
     @Test
     void shouldAnswerNoAccessWithoutLoading_whenTheLegacyNavbarGateDeniesTheBox() throws Exception {
-        request.getSession().setAttribute("userrole", "receptionist");
-        request.getSession().setAttribute("user", "999998");
-        when(roles.hasReadAccess("_allergies", "receptionist,999998")).thenReturn(false);
+        when(roles.canReadNavbarModule(info, "_allergies", 2)).thenReturn(false);
         request.setParameter("demographicNo", "2");
         allowEChartRead();
 
@@ -277,7 +271,7 @@ class ChartSpaceBlock2ActionUnitTest {
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
-        verify(type).load(new ChartSpaceBlockContext(info, 2, "null,null", null), settings);
+        verify(type).load(new ChartSpaceBlockContext(info, 2, null), settings);
         assertThat(JSON.readTree(response.getContentAsString()).get("items").get(0).get("title").asText())
                 .isEqualTo("Sinus rhythm");
     }
@@ -396,7 +390,7 @@ class ChartSpaceBlock2ActionUnitTest {
         @org.junit.jupiter.api.DisplayName("should apply each box's navbar gate, as alone")
         void shouldApplyGate_perBox() throws Exception {
             allowEChartRead();
-            when(roles.hasReadAccess(anyString(), anyString())).thenReturn(false);
+            when(roles.canReadNavbarModule(any(), anyString(), anyInt())).thenReturn(false);
             request.setParameter("ids", "allergies");
 
             action.execute();

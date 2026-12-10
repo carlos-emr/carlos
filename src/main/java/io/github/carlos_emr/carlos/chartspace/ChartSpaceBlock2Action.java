@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -76,13 +77,14 @@ public class ChartSpaceBlock2Action extends ActionSupport {
 
     public ChartSpaceBlock2Action() {
         this(SpringUtils.getBean(ChartSpaceRequestValidator.class),
-                SpringUtils.getBean(ChartSpaceBlockResolver.class), SpringUtils.getBean(ChartSpaceWidgetResolver.class));
+                SpringUtils.getBean(ChartSpaceBlockResolver.class), SpringUtils.getBean(ChartSpaceWidgetResolver.class),
+                SpringUtils.getBean(SecurityInfoManager.class));
     }
 
     @Autowired
     public ChartSpaceBlock2Action(ChartSpaceRequestValidator validator, ChartSpaceBlockResolver blocks,
-                                  ChartSpaceWidgetResolver widgets) {
-        this(validator, blocks, widgets, ChartSpaceRoleChecks.legacy());
+                                  ChartSpaceWidgetResolver widgets, SecurityInfoManager securityInfoManager) {
+        this(validator, blocks, widgets, ChartSpaceRoleChecks.legacy(securityInfoManager));
     }
 
     /** Test seam: {@code roles} replaces the legacy role checks of the navbar gate. */
@@ -92,19 +94,6 @@ public class ChartSpaceBlock2Action extends ActionSupport {
         this.blocks = blocks;
         this.widgets = widgets;
         this.roles = roles;
-    }
-
-    /**
-     * The role names the legacy eChart passes to its role-based checks
-     * ({@code EctDisplayAction.getRoleNames}): the session's {@code userrole}, a comma, then
-     * {@code user}. Both are set at sign-in from the authenticated account.
-     */
-    static String roleNames(HttpServletRequest request) {
-        jakarta.servlet.http.HttpSession session = request.getSession(false);
-        if (session == null) {
-            return "";
-        }
-        return session.getAttribute("userrole") + "," + session.getAttribute("user");
     }
 
     @Override
@@ -180,13 +169,14 @@ public class ChartSpaceBlock2Action extends ActionSupport {
             String program = widget.get().type().needsProgram()
                     ? ChartProgramContext.resolveForPrint(request, validated.loggedInInfo()) : null;
             return Optional.of(widget.get().type().load(new ChartSpaceBlockContext(validated.loggedInInfo(),
-                    validated.demographicNo(), roleNames(request), program), widget.get().widget().settings()));
+                    validated.demographicNo(), program), widget.get().widget().settings()));
         }
 
         // The legacy page's gate on every navbar box (LegacyNavbarCommands): a role denied the box's
         // object sees "no access", whatever the box's own privileges, and nothing is read.
         Optional<String> gate = LegacyNavbarCommands.gateObject(loader.get().blockId());
-        if (gate.isPresent() && !roles.hasReadAccess(gate.get(), roleNames(request))) {
+        if (gate.isPresent() && !roles.canReadNavbarModule(validated.loggedInInfo(), gate.get(),
+                validated.demographicNo())) {
             return Optional.of(new RowBlockDto(BlockStatus.NO_ACCESS, List.of()));
         }
 
@@ -196,7 +186,7 @@ public class ChartSpaceBlock2Action extends ActionSupport {
         String programId = loader.get().needsProgram()
                 ? ChartProgramContext.resolveForPrint(request, validated.loggedInInfo()) : null;
         return Optional.of(loader.get().load(new ChartSpaceBlockContext(validated.loggedInInfo(),
-                validated.demographicNo(), roleNames(request), programId)));
+                validated.demographicNo(), programId)));
     }
 
     private String write(HttpServletResponse response, ChartSpaceBlockData data) throws IOException {

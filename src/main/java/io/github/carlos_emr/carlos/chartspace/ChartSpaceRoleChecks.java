@@ -21,42 +21,88 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
-import io.github.carlos_emr.carlos.services.security.SecurityManager;
+import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayAction;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
-
-import java.util.List;
-import java.util.Properties;
-import java.util.Vector;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
- * The legacy eChart's role-based checks (#4349), made against the request's role names
- * ({@link ChartSpaceBlockContext#roleNames()}) rather than a patient. A block whose legacy box makes
- * one of these checks makes the same one; an interface so a unit test can supply the answers.
+ * The legacy eChart's role-based checks (#4349). A block whose legacy box makes one of these checks
+ * makes the same one, through the legacy code itself; an interface so a unit test can supply the
+ * answers.
+ *
+ * <p>On this release line the legacy checks read the login's live active roles through
+ * {@link SecurityInfoManager} and fail closed where a security object has rules that do not grant
+ * read (#6859, #6958), not the role names stored in the session at sign-in. These checks take the
+ * login for the same reason.</p>
  *
  * @since 2026-12-03
  */
 public interface ChartSpaceRoleChecks {
 
-    /** {@code SecurityManager.hasReadAccess}: no rule for the object allows, a rule must grant r or x. */
-    boolean hasReadAccess(String objectName, String roleNames);
+    /**
+     * The legacy navbar gate on a box's module object ({@link EctDisplayAction#canReadModuleObject}):
+     * an unconfigured module is shown unless a rule for this patient applies to the login; a
+     * configured one needs read.
+     *
+     * @param login         the signed-in user
+     * @param moduleObject  the module's security object ({@link LegacyNavbarCommands#gateObject})
+     * @param demographicNo the patient
+     * @return {@code true} when the legacy page would show the box
+     */
+    boolean canReadNavbarModule(LoggedInInfo login, String moduleObject, int demographicNo);
 
-    /** {@code OscarRoleObjectPrivilege.checkPrivilege} on the object's privilege properties. */
-    boolean hasObjectPrivilege(String objectName, String roleNames);
+    /**
+     * The legacy history box's check on a CPP issue's notes
+     * ({@link CaseManagementView2Action#canReadIssueCode}): {@code _casemgmt.notes} read with the
+     * {@code "_" + issueCode} override, plus the section's {@code _newCasemgmt.*} read where it has one.
+     *
+     * @param login         the signed-in user
+     * @param issueCode     the CPP issue code, such as {@code RiskFactors}
+     * @param demographicNo the patient
+     * @return {@code true} when the legacy page would list the issue's notes
+     */
+    boolean canReadIssueNotes(LoggedInInfo login, String issueCode, int demographicNo);
 
-    /** @return the legacy implementations */
-    static ChartSpaceRoleChecks legacy() {
+    /**
+     * The legacy eForm lists' role-type check: read of {@code "_eform." + roleType} for the login's
+     * provider number and live active roles, as {@code EctDisplayEForm2Action.filterRoles} makes it.
+     *
+     * @param login    the signed-in user
+     * @param roleType the eForm's role type, not blank
+     * @return {@code true} when the legacy lists would show an eForm of this role type
+     */
+    boolean canSeeEFormRole(LoggedInInfo login, String roleType);
+
+    /**
+     * @param securityInfoManager the live role and privilege checks the legacy code uses
+     * @return the legacy implementations
+     */
+    static ChartSpaceRoleChecks legacy(SecurityInfoManager securityInfoManager) {
         return new ChartSpaceRoleChecks() {
             @Override
-            public boolean hasReadAccess(String objectName, String roleNames) {
-                return new SecurityManager().hasReadAccess(objectName, roleNames);
+            public boolean canReadNavbarModule(LoggedInInfo login, String moduleObject, int demographicNo) {
+                return EctDisplayAction.canReadModuleObject(securityInfoManager, login, moduleObject,
+                        String.valueOf(demographicNo));
             }
 
             @Override
-            @SuppressWarnings("unchecked")
-            public boolean hasObjectPrivilege(String objectName, String roleNames) {
-                Vector<Object> privilege = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-                return OscarRoleObjectPrivilege.checkPrivilege(roleNames, (Properties) privilege.get(0),
-                        (List<String>) privilege.get(1));
+            public boolean canReadIssueNotes(LoggedInInfo login, String issueCode, int demographicNo) {
+                return CaseManagementView2Action.canReadIssueCode(securityInfoManager, login,
+                        String.valueOf(demographicNo), issueCode);
+            }
+
+            @Override
+            public boolean canSeeEFormRole(LoggedInInfo login, String roleType) {
+                String providerNo = login == null ? null : login.getLoggedInProviderNo();
+                if (providerNo == null || providerNo.isBlank()) {
+                    // No provider identity to evaluate the rules against: fail closed.
+                    return false;
+                }
+                return OscarRoleObjectPrivilege.checkPrivilege(providerNo,
+                        OscarRoleObjectPrivilege.resolveActiveRoleNames(securityInfoManager, login),
+                        OscarRoleObjectPrivilege.getPrivilegeProp("_eform." + roleType), SecurityInfoManager.READ);
             }
         };
     }

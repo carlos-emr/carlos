@@ -78,7 +78,7 @@ public interface ChartSpaceWidgetType {
      * Loads the widget for a patient. The endpoint only calls this with settings this type accepted,
      * taken from the signed-in provider's own resolved layout, never from the request.
      *
-     * @param context  the user, patient and role names; the program when {@link #needsProgram()}
+     * @param context  the user and patient; the program when {@link #needsProgram()}
      * @param settings settings this type accepted
      * @return the widget's rows, or its NO_ACCESS or EMPTY answer; never {@code null}
      */

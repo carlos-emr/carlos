@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
+import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
@@ -49,7 +50,8 @@ import java.util.function.BiFunction;
  * access logs; CSRFGuard checks its token. It makes the legacy note list's checks: ChartSpace's
  * patient checks ({@link ChartSpaceRequestValidator}: {@code _eChart}, {@code _demographic}, record
  * access, program domain) and {@code _casemgmt.notes r}, as {@code CaseManagementView2Action
- * .viewNotesOpt} does. The words are never logged or echoed. {@code fresh=1} (sent by the page when a
+ * .viewNotesOpt} does, and filters the notes by the same live active roles and provider number. The
+ * words are never logged or echoed. {@code fresh=1} (sent by the page when a
  * new search starts) reloads the notes rather than using the ones kept from the last search.</p>
  *
  * @since 2026-12-04
@@ -101,14 +103,16 @@ public class ChartSpaceNoteSearch2Action extends ActionSupport {
         PatientRecordAccess.require(securityInfoManager, validated.get().loggedInInfo(), patient,
                 "_casemgmt.notes", "r");
 
-        // The legacy note list reads the role names from the session set at sign-in.
+        // As the legacy note list: a session without sign-in roles has expired, and the notes are
+        // filtered by the login's live active roles and provider number, not the names the session
+        // stored at sign-in (#6958).
         HttpSession session = request.getSession(false);
-        Object userRole = session == null ? null : session.getAttribute("userrole");
-        Object userName = session == null ? null : session.getAttribute("user");
-        if (!(userRole instanceof String role) || !(userName instanceof String user)) {
+        String user = validated.get().loggedInInfo().getLoggedInProviderNo();
+        if (session == null || session.getAttribute("userrole") == null || user == null || user.isBlank()) {
             response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
             return NONE;
         }
+        String role = CaseManagementView2Action.resolveLiveRoleCsv(securityInfoManager, validated.get().loggedInInfo());
 
         Optional<String> query = ChartSpaceNoteSearchLoader.normalize(request.getParameter("q"));
         if (query.isEmpty()) {

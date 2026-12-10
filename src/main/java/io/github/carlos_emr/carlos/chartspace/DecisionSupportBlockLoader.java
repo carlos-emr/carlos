@@ -25,6 +25,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSGuideline;
 import io.github.carlos_emr.carlos.decisionSupport.service.DSService;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
@@ -42,8 +43,8 @@ import java.util.List;
  * them ({@code EctDisplayDecisionSupportAlerts2Action}). A guideline switched off with the property
  * {@code dsa.skip.<title with underscores>} is skipped; one that fails to evaluate is logged and
  * skipped. A row is the guideline's title, marked when the warning is strong; the tooltip is the
- * warning's text, and the row opens the guideline's detail. Requires the role-based object privilege
- * {@code _newCasemgmt.decisionSupportAlerts}, as on the legacy box.
+ * warning's text, and the row opens the guideline's detail. Requires read of
+ * {@code _newCasemgmt.decisionSupportAlerts} for the patient, as on the legacy box.
  *
  * @since 2026-12-03
  */
@@ -56,17 +57,12 @@ public class DecisionSupportBlockLoader implements ChartSpaceBlockLoader {
     public static final String BLOCK_ID = "dsAlerts";
 
     private final DSService dsService;
-    private final ChartSpaceRoleChecks roles;
+    private final SecurityInfoManager securityInfoManager;
 
     @Autowired
-    public DecisionSupportBlockLoader(DSService dsService) {
-        this(dsService, ChartSpaceRoleChecks.legacy());
-    }
-
-    /** Test seam: {@code roles} replaces the legacy role checks. */
-    DecisionSupportBlockLoader(DSService dsService, ChartSpaceRoleChecks roles) {
+    public DecisionSupportBlockLoader(DSService dsService, SecurityInfoManager securityInfoManager) {
         this.dsService = dsService;
-        this.roles = roles;
+        this.securityInfoManager = securityInfoManager;
     }
 
     @Override
@@ -74,20 +70,14 @@ public class DecisionSupportBlockLoader implements ChartSpaceBlockLoader {
         return BLOCK_ID;
     }
 
-    /** Without the request's role names the role-based check cannot pass: no access. */
     @Override
     public RowBlockDto load(LoggedInInfo info, int demographicNo) {
-        return load(new ChartSpaceBlockContext(info, demographicNo, ""));
-    }
-
-    @Override
-    public RowBlockDto load(ChartSpaceBlockContext context) {
-        if (!roles.hasObjectPrivilege("_newCasemgmt.decisionSupportAlerts", context.roleNames())) {
+        String patient = String.valueOf(demographicNo);
+        if (!securityInfoManager.hasPrivilege(info, "_newCasemgmt.decisionSupportAlerts",
+                SecurityInfoManager.READ, patient)) {
             return new RowBlockDto(BlockStatus.NO_ACCESS, List.of());
         }
-        LoggedInInfo info = context.loggedInInfo();
         String providerNo = info.getLoggedInProviderNo();
-        String patient = String.valueOf(context.demographicNo());
         List<RowBlockDto.Row> rows = new ArrayList<>();
         for (DSGuideline guideline : dsService.getDsGuidelinesByProvider(providerNo)) {
             String title = guideline.getTitle() == null ? "" : guideline.getTitle();

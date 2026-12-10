@@ -25,6 +25,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -40,8 +41,8 @@ import java.util.Set;
  * the patient ({@code eform/efmformadd_data}). The same for every patient: it lists the chosen forms,
  * not the patient's data. Settings: {@code {"eforms": [<form id>, ...]}}, at most {@link #MAX_FORMS},
  * each kept only while it is an active eForm of the clinic. A form restricted to a role
- * ({@code _eform.<role type>}) is listed only for users with that role, as the eForms box filters
- * them. Requires {@code _eform} read for the patient; the eForm page checks the rest itself.
+ * ({@code _eform.<role type>}) is listed only for users whose live active roles may read it, as the
+ * eForms box filters them ({@link ChartSpaceRoleChecks#canSeeEFormRole}). Requires {@code _eform} read for the patient; the eForm page checks the rest itself.
  *
  * @since 2026-12-03
  */
@@ -60,7 +61,7 @@ public class LinksWidgetType implements ChartSpaceWidgetType {
 
     @Autowired
     public LinksWidgetType(SecurityInfoManager securityInfoManager, EFormDao eForms) {
-        this(securityInfoManager, eForms, ChartSpaceRoleChecks.legacy());
+        this(securityInfoManager, eForms, ChartSpaceRoleChecks.legacy(securityInfoManager));
     }
 
     /** Test seam: {@code roles} replaces the legacy role checks. */
@@ -109,7 +110,7 @@ public class LinksWidgetType implements ChartSpaceWidgetType {
         if (ids instanceof List<?> list) {
             for (Object id : list) {
                 EForm form = id instanceof Integer formId ? active(formId) : null;
-                if (form == null || !allowed(form, context.roleNames())) {
+                if (form == null || !allowed(form, context.loggedInInfo())) {
                     continue;
                 }
                 String name = form.getFormName() == null ? "" : form.getFormName();
@@ -130,8 +131,8 @@ public class LinksWidgetType implements ChartSpaceWidgetType {
         return form != null && form.isCurrent() ? form : null;
     }
 
-    private boolean allowed(EForm form, String roleNames) {
+    private boolean allowed(EForm form, LoggedInInfo login) {
         String roleType = form.getRoleType();
-        return roleType == null || roleType.isBlank() || roles.hasObjectPrivilege("_eform." + roleType, roleNames);
+        return roleType == null || roleType.isBlank() || roles.canSeeEFormRole(login, roleType);
     }
 }

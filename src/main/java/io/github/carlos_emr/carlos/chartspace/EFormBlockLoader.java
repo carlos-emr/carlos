@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEForm2Action;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -39,12 +40,11 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * <p>Lists what the legacy eChart's eForms box lists ({@link EctDisplayEForm2Action}): the patient's
  * current eForms (the newest 100, as the legacy box caps them), without the ones whose role type
  * the user's roles may not see ({@link EctDisplayEForm2Action#filterRoles}, the same check with the
- * same role names) and without superseded copies of "show latest only" forms. Each row is
- * "Form: subject", dated by the form date, opening the saved eForm.</p>
+ * same provider number and live active roles) and without superseded copies of "show latest only"
+ * forms. Each row is "Form: subject", dated by the form date, opening the saved eForm.</p>
  *
- * <p>The role check needs the request's role names, so this block loads through
- * {@link #load(ChartSpaceBlockContext)}. Called without them it fails closed: no role-restricted
- * eForm is listed. The legacy box's menu of new eForms is not reproduced yet.</p>
+ * <p>A login without a provider number fails closed: no role-restricted eForm is listed. The legacy
+ * box's menu of new eForms is not reproduced yet.</p>
  *
  * @since 2026-11-30
  */
@@ -62,7 +62,7 @@ public class EFormBlockLoader implements ChartSpaceBlockLoader {
 
     @Autowired
     public EFormBlockLoader(SecurityInfoManager securityInfoManager) {
-        this(securityInfoManager, new LegacyEFormReads());
+        this(securityInfoManager, new LegacyEFormReads(securityInfoManager));
     }
 
     /** Test seam: {@code reads} replaces the eForm reads. */
@@ -76,19 +76,12 @@ public class EFormBlockLoader implements ChartSpaceBlockLoader {
         return BLOCK_ID;
     }
 
-    /** Without the request's role names: role-restricted eForms are left out. */
     @Override
     public RowBlockDto load(LoggedInInfo info, int demographicNo) {
-        return load(new ChartSpaceBlockContext(info, demographicNo, ""));
-    }
-
-    @Override
-    public RowBlockDto load(ChartSpaceBlockContext context) {
-        int demographicNo = context.demographicNo();
-        if (!securityInfoManager.hasPrivilege(context.loggedInInfo(), "_eform", "r", String.valueOf(demographicNo))) {
+        if (!securityInfoManager.hasPrivilege(info, "_eform", "r", String.valueOf(demographicNo))) {
             return new RowBlockDto(BlockStatus.NO_ACCESS, List.of());
         }
-        List<EFormData> visible = reads.allowedForRoles(reads.currentEForms(demographicNo), context.roleNames());
+        List<EFormData> visible = reads.allowedFor(reads.currentEForms(demographicNo), info);
         List<RowBlockDto.Row> rows = new ArrayList<>();
         for (EFormData form : visible) {
             if (form.isShowLatestFormOnly() && !reads.isLatestOfShowLatestOnly(form.getId())) {
@@ -108,8 +101,8 @@ public class EFormBlockLoader implements ChartSpaceBlockLoader {
 
         List<EFormData> currentEForms(int demographicNo);
 
-        /** The forms whose role type {@code roleNames} may see, as the legacy box filters them. */
-        List<EFormData> allowedForRoles(List<EFormData> forms, String roleNames);
+        /** The forms whose role type {@code login} may see, as the legacy box filters them. */
+        List<EFormData> allowedFor(List<EFormData> forms, LoggedInInfo login);
 
         boolean isLatestOfShowLatestOnly(Integer fdid);
     }
@@ -122,9 +115,25 @@ public class EFormBlockLoader implements ChartSpaceBlockLoader {
             return EFormUtil.listPatientEformsCurrent(demographicNo, true, 0, MAX_ROWS);
         }
 
+        private final SecurityInfoManager securityInfoManager;
+
+        LegacyEFormReads(SecurityInfoManager securityInfoManager) {
+            this.securityInfoManager = securityInfoManager;
+        }
+
+        /**
+         * As the legacy box (#6958): the login's provider number and live active roles. A login
+         * without a provider number sees no role-restricted eForm.
+         */
         @Override
-        public List<EFormData> allowedForRoles(List<EFormData> forms, String roleNames) {
-            return EctDisplayEForm2Action.filterRoles(forms, roleNames);
+        public List<EFormData> allowedFor(List<EFormData> forms, LoggedInInfo login) {
+            String providerNo = login == null ? null : login.getLoggedInProviderNo();
+            if (providerNo == null || providerNo.isBlank()) {
+                return forms.stream().filter(form -> form.getRoleType() == null || form.getRoleType().isEmpty())
+                        .toList();
+            }
+            return EctDisplayEForm2Action.filterRoles(forms, providerNo,
+                    OscarRoleObjectPrivilege.resolveActiveRoleNames(securityInfoManager, login));
         }
 
         @Override
