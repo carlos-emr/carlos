@@ -3,7 +3,8 @@
 **Date:** 2026-12-10
 **Status:** Every decision is settled by the owner (2026-12-10; see "Decisions"), including
 the latest: adopted databases are told to run a conversion, OSCAR 19 numbers get the
-fixes learned from the BC data, and letters are read in toll-free numbers. Nothing is built. Waiting for the owner's approval of this document, after which the next step is
+fixes learned from the BC data, letters are read in toll-free numbers, and fix J and
+fixes C and J for fax fields are added. Nothing is built. Waiting for the owner's approval of this document, after which the next step is
 the implementation plan.
 **Target:** `release/2026.08` (owner's decision, 2026-12-10). The forward merge to `develop`
 is not part of this work; checking it is tracked in #7153.
@@ -88,6 +89,7 @@ one new table and wider number columns.
 | The conversion is part of the import and automatic on the package update to beta 11 | See "The one-time conversion" and "Where it runs". |
 | An adopted database that still holds numbers not in the stored form is told to run a conversion (2026-12-10) | `carlos-ctl db-migrate` and the application check for them and name `carlos-ctl phone-convert`; until it runs, the application rewrites no stored number. See "Where it runs", part 4. |
 | Letters for digits are read in toll-free numbers, in the last seven characters only (2026-12-10) | Fix I under "Fixing clear typos"; `604-555 CELL` stays refused. |
+| An extension after an unbroken ten-digit number is read (fix J), `no phone`, `not applicable` and `not available` are placeholders, and fixes C and J apply to fax fields as well (2026-12-10) | In a fax field the number is kept and the extension moves out. See "Fixing clear typos". |
 | OSCAR 19 phone numbers are handled and fixed as learned from the BC data (2026-12-10) | The import and in-place adoption apply the same rules and fixes, plus fix H from OSCAR 19's own form; the dry runs report what each rule would do. See "OSCAR 19 data". |
 | The preferred number is a stored setting with a check box on the Master Record. Not a `*` in the number, and not a line in the phone comment (this was decision 5) | The `*` is never stored. See "Preferred number". |
 
@@ -643,7 +645,7 @@ by construction, not only for the numbers that were tested.
    part of the number and never stored in it (see "Preferred number"). A `*` anywhere else,
    or in any other field, is refused.
 3. **Placeholder.** A value on a fixed word list (`n/a`, `na`, `none`, `nil`, `unknown`,
-   `-`, `--`, `.`; any letter case), or an area code followed only by a dash, or in
+   `no phone`, `not applicable`, `not available`, `-`, `--`, `.`; any letter case), or an area code followed only by a dash, or in
    brackets with or without a dash after them (`905-`, `(604)`, `(604)-`; first digit 2–9,
    not ending `11`), reads as empty. A value made only of zeros or `x`, with or without
    separators (`0`, `000-000-0000`, `xxx-xxx-xxxx`), is also a placeholder; this one is
@@ -697,7 +699,8 @@ the run's report. The application log names the table, field and fix, never the 
 |---|---|---|
 | A | `=`, `_` or `` ` `` between digits, which are the keys beside or above `-`: read as a separator, or removed when it sits inside a group | `604=875-8223`, `250-782_6360`, `(604) 469-3`123` |
 | B | Extension spellings the library does not read: `ex`, `loc` or `local` followed by digits; an extension in brackets; a label followed by `#` | `604-684-5794 ex 2`, `(250) 727-4212 loc 15107`, `604-875-4111 (ext. 63978)`, `604-549-4102 Ext #1` |
-| C | After a whole North American number grouped 3-3-4, one more group of 2 to 6 digits, separated by `-`, `,`, `;` or a space: an extension. Phone fields only | `604-875-2345-7346`, `250-737-2030, 44367` |
+| C | After a whole North American number grouped 3-3-4, one more group of 2 to 6 digits, separated by `-`, `,`, `;` or a space: an extension. In a fax field, which cannot hold an extension, the number is kept and the extension moves out, as for a fax typed with an extension | `604-875-2345-7346`, `250-737-2030, 44367` |
+| J | As C, for a whole North American number written as ten digits with no breaks (with or without a leading `1`), followed by a separator and a group of 2 to 6 digits. Fax fields as under C. Digits run on with no separator (`604875411168227`) are not read: an extension cannot be told from a typo | `6049883131-4500`, `6046697153 212226` |
 | D | The international prefix `00` read as `+` | `0016044654911`, `001 250 5985158` |
 | E | A trunk `0` written after a country code without brackets, for a country whose numbers drop it | `+41 0768125976` |
 | F | A value made only of zeros or `x`: a placeholder | `000-000-0000`, `xxx-xxx-xxxx`, `0` |
@@ -1814,13 +1817,13 @@ The first three are larger than the rest.
   `xt`, `xtn`, `x`, `#`) plus `poste`. `ex`, `local` and `loc` with digits after them, a
   bracketed extension and `Ext #` are read as typo fixes and logged; with no digits they
   are a cut-off label and are dropped.
-- The nine typo fixes are the whole list. A to G were each taken from a value in the BC
-  directory, H from OSCAR 19's add-patient form, I from the keypad standard for toll-free
-  numbers at your request; none changes a digit of the number.
+- The ten typo fixes are the whole list. A to G and J were each taken from values in the
+  BC directory, H from OSCAR 19's add-patient form, I from the keypad standard for
+  toll-free numbers at your request; none changes a digit of the number. Adding one later
+  is a change to the case file and this list, not a judgement made at run time.
 - **Fix I is held to phone fields and refuses label words.** A wrong fax is a privacy
   breach, and a letter fax number is rare. The word list costs a real vanity number that
-  spells a label (`1-877-WORK-NOW`): it moves out and is listed, which is the safe side. Adding one later is a change to the
-  case file and this list, not a judgement made at run time.
+  spells a label (`1-877-WORK-NOW`): it moves out and is listed, which is the safe side.
 - Canada's 310 numbers are stored and accepted as seven digits. Nothing else seven digits
   long is.
 - The ten lab handlers that read only HL7's withdrawn number component are not changed
@@ -2149,6 +2152,13 @@ Conversion and archive
       `604-555-HOME`, `1-800-555-HOME`, `1-8OO-555-1234`, `1-800-MICROSOFT` and
       `1-800-FLOWERS` in a fax field are not fixed. Over the BC directory, fix I is used
       on `1 888 80-AROGA` only.
+- [ ] Fix J: `6049883131-4500` and `6046697153 212226` in a phone field become
+      `+16049883131;ext=4500` and `+16046697153;ext=212226`; `604875411168227` and
+      `6045551234 5` are not fixed. In a fax field, `604-555-1234-22` (fix C) and
+      `6045551234-4500` (fix J) keep `+16045551234` and move the extension to the notes
+      field. `No phone`, `Not applicable` and `Not available` are cleared as placeholders.
+      Over the BC directory these change exactly six values: the two fix J numbers and
+      the four placeholder phrases.
 - [ ] Every example under "Taking out what is not the number" gives the stated result:
       `604-555-1234 or 778-555-0000` keeps the first; `021-913-6660` and `6040-870-3277`
       empty the field; no kept number is cut out of a longer run of digits or completed
@@ -2266,8 +2276,8 @@ CDS
 | A long conversion delays the update | Measured on 250,000 patients before release. It runs once. |
 | The migration fails part way | Its changes roll back, the service stays stopped, and the operator is told what to run: `carlos-ctl db-repair`, then `carlos-ctl db-migrate`. Run on MariaDB 10.11. The post-install hint names only `db-migrate` today; it is extended. |
 | The CDS change disturbs a qualified import or export | It is in the PR with its re-review and its qualification on the native tier and the packaged WAR. No CDS-imported chart exists to protect. |
-| A typo fix reads the wrong number | Nine fixes only, each tied to a pattern seen in the data, in OSCAR 19's form (H) or in the keypad standard for toll-free numbers (I); none changes a digit of the number; the result must pass every rule; every use is archived and listed under "Typos fixed". |
-| A fax that sends today stops sending | Accepted with decision 3: a fax value that is not a full number, even after the typo fixes, is emptied. In the BC directory the fixes turn the two fax values that looked like real numbers (`604=875-8223`, `250-782_6360`) into numbers; 13 fax values are still emptied, two of them ten digits starting `0`, which are not North American numbers. Each is on the review page marked "emptied", with its text, and in the archive. Every value that is a full number sends with the same digits as today, tested over the directory and the preset fax numbers. |
+| A typo fix reads the wrong number | Ten fixes only, each tied to a pattern seen in the data, in OSCAR 19's form (H) or in the keypad standard for toll-free numbers (I); none changes a digit of the number; the result must pass every rule; every use is archived and listed under "Typos fixed". |
+| A fax that sends today stops sending | Accepted with decision 3: a fax value that is not a full number, even after the typo fixes, is emptied. In the BC directory the fixes turn the two fax values that looked like real numbers (`604=875-8223`, `250-782_6360`) into numbers; 13 fax values are still emptied, and none of them is a number that sends today: too short, too long, ten digits starting `0`, a foreign number written without `+`, seven digits, or an email address. Each is on the review page marked "emptied", with its text, and in the archive. Every value that is a full number sends with the same digits as today, tested over the directory and the preset fax numbers. |
 | A number someone needs is no longer in the field | A seven-digit number with no area code, a second number, or a number typed with a stray character moves to the notes field (or the archive) and is listed. It is not dialled or faxed from there. |
 | A clinic's own report or eForm SQL silently returns nothing | Found by the conversion and listed on the review page. |
 | Library data goes stale | Range recognition never refuses. The stored form does not depend on the library's formatter. Raising the version is a named chore. |
