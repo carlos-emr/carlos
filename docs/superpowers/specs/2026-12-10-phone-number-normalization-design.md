@@ -280,6 +280,15 @@ history; what still carries over is listed at the end of this section.
   prototype's answers myself before changing the text; the rest of the forms findings
   rest on the reviewer's reading of the code. What changed is under "Typing a number on
   a form", "Saving" and "Calls made".
+- **A last pair of reviews** (2026-12-10), of the text as corrected. The read for
+  contradictions found 18, all settled in the text. The check against the code confirmed
+  about 60 claims in the forms section and corrected 12. The ones that changed the
+  design: the pharmacy's fax and the professional contact's work phone are required by
+  their pages only, never by the server; a fax number typed at send time is checked by
+  three different server rules today, not one; the eForm toolbar wraps the form's submit
+  method itself and marks the form as submitting; and the server refuses a patient's
+  phone over 20 characters, where the draft said it was cut. I checked those four in the
+  code myself.
 - **Dropping a leftover at the end in the reader,** on every route, was run over the
   directory: 223 values end in one (209 in the word `ext`, 13 in a cut-off label, one in
   a stray comma), and none of them changes its result.
@@ -1139,8 +1148,8 @@ This is what stops unreadable legacy text blocking an unrelated edit. Four conse
 stated because they are easy to get wrong:
 
 - **Emptying a field is a change.** If a field holds any text, a placeholder included, and
-  the user empties it, it is cleared, unless the record requires the field (see "Fields
-  that are required today").
+  the user empties it, it is cleared, unless its page requires the field (see "Fields a
+  page requires today").
 - **Nothing stored and nothing typed creates nothing.** An empty posted value for a key
   that has no row (`demo_cell`, `hPhoneExt`, `wPhoneExt`) creates no row. Today the Master
   Record saves an empty row for each on every save.
@@ -1175,9 +1184,10 @@ leaves half a save. (`UserPreference2Action`, `providerupdatepreference.jsp`,
 
 **The typed values survive a refusal.** Most writers do not draw their form again today.
 Some answer with a result page or JSON: `providerupdate.jsp`, `provideraddarecord.jsp`,
-`providerupdatepreference.jsp`, the BC third-party address page, `RxManagePharmacy2Action`,
-patient add and edit (an error page with a back link), and the Rx fax page
-(`providerFaxErr.jsp`). Others draw the form again from the stored row (the Rx phone
+`providerupdatepreference.jsp`, `RxManagePharmacy2Action`, patient add and edit (an
+error page with a back link), and the Rx fax page (`providerFaxErr.jsp`). One, the BC
+third-party address page, already draws its form again with the posted values, and is
+the model. Others draw the form again from the stored row (the Rx phone
 page, the BC referral doctor page), show only a status line (the appointment-card page),
 or have no error path at all (the clinic page). One rule covers all of them: **a refusal
 never shows the form filled from the stored row.** Either the form is drawn again with
@@ -1229,16 +1239,17 @@ All of it goes.
 |---|---|
 | `providerPhone.jsp`, `providerFax.jsp` (`validate()`) | only `604-555-1234` is accepted: no brackets, spaces, dots, leading `1`, `+` or extension |
 | `ProEditPhoneNum2Action`, `ProEditFaxNum2Action` | `ext. 22` is refused (only `x` is allowed), and a blank fax is refused (#7148) |
-| `ManagePharmacy2.jsp` (`isFaxNumberCorrect`) | counts the characters left after taking out `-` only, so brackets, spaces, dots, `+` and extensions are refused. A blank fax is refused when a pharmacy is added and when it is edited; that rule stays (see "Fields that are required today"). Both saves are AJAX and answer a failure with a generic alert |
+| `ManagePharmacy2.jsp` (`isFaxNumberCorrect`) | counts the characters left after taking out `-` only, so brackets, spaces, dots, `+` and extensions are refused. A blank fax is refused when a pharmacy is added and when it is edited, by this page only: the server and the REST pharmacy service accept one (see "Fields a page requires today"). Both saves are AJAX and answer a failure with a generic alert |
 | `formatPhoneNum` (two copies) | rewrites any ten digits wherever they came from: `555-1234 x123` becomes `555-123-4123`. On the add form it runs again on submit |
 | `ConsultationFormRequest.jsp` (`checkPhone`) | counts every digit, so a long extension is refused and a short one is dialled as part of the fax number |
-| `FaxManagerImpl.validateFaxNumber` | a fax typed on the cover page with dots or an extension throws |
-| `CoverPage.jsp` | any seven characters pass |
+| `FaxManagerImpl.validateFaxNumber` | on the eForm and document path only (`Fax2Action`), a fax typed with dots or an extension throws |
+| `CoverPage.jsp` (jQuery Validate) | in the browser, any seven characters pass |
+| `FaxDestination.forQueue` | the server's rule for a consultation's cover page and for a resend, and a second rule on the eForm path. With SRFax it strips to digits and refuses anything but 10 to 15 of them, so an extension's digits are dialled |
 | `provideraddarecordhtm.jsp`, the program page | `maxlength` 20 on the provider's phone and work phone (the edit page allows 50 for the work phone), and 25 on the program's phone and fax, whose columns hold 255 |
 | The add-patient form's prefill | `905-` left in the box is saved as the phone, and a whole number typed after it keeps the prefix in front |
-| Narrow columns under the packaged `sql_mode` | a value longer than its column is cut with no message: `604-555-1234 ext. 22` is 20 characters, and `billing_on_3rdPartyAddress` holds 15 behind an input that allows 50 |
+| Narrow columns under the packaged `sql_mode` | a value longer than its column is cut with no message: `billing_on_3rdPartyAddress` holds 15 behind an input that allows 50. A patient's home and work phone are the exception: the server refuses more than 20 characters with an error page (`Demographic.validateFieldLengths`), and `604-555-1234 ext. 123` is 21 |
 | `addappointment.jsp`, `editappointment.jsp` (`rePhone`) | a search term counts as a phone only in a few ten-digit styles (`604-555-1234`, or with spaces or dots) |
-| `admin/manageFaxes.jsp` (the resend prompt), the consultation form's added-recipient box (jQuery Validate) | each has its own pattern or minimum length for a fax number typed at send time |
+| `admin/manageFaxes.jsp` (the resend prompt) | its own pattern for a fax number typed at send time |
 
 No input has a `pattern`, a key filter or a mask today, and none is added.
 
@@ -1261,18 +1272,22 @@ hidden element that carries the messages from the message bundle as `data-` attr
 because a static script cannot read the bundle. It has no inline script, so it works
 under a page's own script policy. The script installs itself once per window, however
 often it is included, and listens on the document, so it covers boxes put on the page
-after it loads: the pharmacy form filled by AJAX, and the one Administration page that
-is loaded into the shell (the BC referral doctor page; the shell includes the fragment
-for it). The other Administration pages are frames and include it themselves. The eForm
-toolbar is fetched at run time and adds its scripts through `addHeadJavascript`; the
-phone script and its messages are added the same way.
+after it loads: the pharmacy form filled by AJAX, the eForm toolbar's fax box, and the
+BC referral doctor page, which is the only page with a number box that the
+Administration shell loads into itself (the shell includes the fragment for it). The
+other Administration pages with number boxes are frames and include it themselves. On
+an eForm page the two renderers add the script with `EForm.addHeadJavascript`, as they
+add the fax scripts today. That method adds a script tag and nothing else, so the
+messages come with the toolbar's own fragment, which is a JSP, is fetched at run time
+and is put on the page as HTML.
 
 **It only acts on what a person did.** It leaves read-only and disabled boxes alone, and
-it ignores events made by script (`isTrusted` false): several pages fire a `change` from
-script after they fill a box (the fax recipient autocomplete, the consultation form's
-autocomplete). Code that writes a number into a marked box (those autocompletes, the
-CPSO search on the specialist page) calls the script's own function, so the box shows
-the same form as a typed one. A value the server writes into a box as the page is drawn
+it ignores events made by script (`isTrusted` false): the shared fax recipient
+autocomplete (on the cover page and the eForm toolbar) and the eForm library's
+`faxControl.js` fire a `change` from script after they fill a box. Code that writes a
+number into a marked box (those two, the consultation form's own autocomplete, which
+sets the value with no event, and the CPSO search on the specialist page) calls the
+script's own function, so the box shows the same form as a typed one. A value the server writes into a box as the page is drawn
 (the add-patient form opened from a lab's patient search, which takes the phone from the
 request) is passed through the reader on the server, so it arrives in the readable form
 with no script.
@@ -1285,16 +1300,36 @@ Few of these pages save through a plain submit button, so "before the page saves
 three things:
 
 - **A `submit` listener on the document, in the capture phase.** It stops the event when
-  a field is flagged, so it runs before the page's own handler, its `confirm()` or
-  `prompt()`, and its spinner.
+  a field is flagged, so it runs before any handler on the form itself: the page's
+  `onsubmit`, its `confirm()` or `prompt()`, its spinner. Most pages save this way,
+  the program page and the cover page among them. The BC referral doctor page does too:
+  the Administration shell turns its submit into an AJAX post, after this listener.
 - **`HTMLFormElement.prototype.submit`, wrapped once per window.** A form submitted from
-  script fires no event; the professional contact page, the program tabs, the
-  consultation form and the eForm toolbar save that way. The patched CSRFGuard client
-  wraps the same method, so the two must work together in either load order, and a
-  browser check proves the token still arrives.
-- **A call to the script's check from each save that never submits a form:** the pharmacy
-  page's `$.post`, the "add recipient" buttons on the cover page, the consultation form
-  and the eForm toolbar, and the fax resend prompt.
+  script fires no event; the professional contact page, the consultation form and the
+  eForm toolbar save that way. The wrap calls the function it found there, as the
+  others do.
+- **A call to the script's check from each handler that reads a box without submitting
+  it:** the pharmacy page's `$.post`; the "add recipient" buttons on the cover page and
+  the consultation form; the fax resend prompt; and the eForm toolbar's `remoteFax()`,
+  which copies the typed number into a hidden field of the eForm and then saves the
+  eForm, so the check has to come before the copy.
+
+**Other code on these pages hooks the same two places,** and the script has to live with
+it:
+
+- The patched CSRFGuard client wraps the form's submit method (once per window, calling
+  the function it found). So does the eForm toolbar, up to three times, and its first
+  wrap marks the eForm as "submitting", which disables Save until the page reloads. A
+  refusal by the phone script must never leave that mark set. So on an eForm page the
+  toolbar calls the script's check at the start of `remoteSave()` and `remoteFax()`,
+  before anything is marked, and does not rely on the order of the wraps.
+- `carlosCsrfForm.js` (on the Administration shell and the BC referral doctor page) has
+  its own capture-phase listener on the document, which can stop a submit and send it
+  again. Three other scripts listen the same way (`eform-runtime-compat.js`,
+  `rx-allergy-dialog.js`, `appointmentPatientLink.js`). Capture listeners run in the
+  order they were added, so the phone script cannot promise to run first. What it must
+  promise, and what the browser check proves on each page, is that a flagged value never
+  reaches the server and that a good save still carries its CSRF token.
 
 A submit that is not a save skips the check: a button with `formnovalidate` or the
 script's skip attribute (Cancel, Search, a tab switch). The script reads a form's
@@ -1372,7 +1407,7 @@ control without the marker.
 |---|---|
 | Patient add and edit | home, work and cell (`patient`), and the two Ext boxes |
 | Provider add and edit | phone, work phone, pager, cell, second phone, fax |
-| Provider Rx phone and Rx fax, preferences, appointment-card settings, `UserPreferences.jsp` | each phone and fax. The boxes on `UserPreferences.jsp` are written by `UserPreference2Action.getTextData`, which adds the marker |
+| Provider Rx phone and Rx fax, preferences, appointment-card settings, `UserPreferences.jsp` | each phone and fax. `UserPreferences.jsp` has one, the fax box (`pref.fax`). Its marker goes on the tag in the JSP: `UserPreference2Action.getTextData` writes only the name and value, and is shared with boxes that are not numbers |
 | Contact and professional contact | residence, cell, work with its Ext box, fax |
 | Specialist | phone, fax, private, cell, pager |
 | Institution | phone, fax |
@@ -1381,7 +1416,33 @@ control without the marker.
 | Site, program | phone, fax |
 | Facility | contact phone |
 | Referral doctor (BC), third-party address (ON and BC) | phone, fax |
-| A fax number typed when sending: the consultation form's "copy to" and added-recipient boxes, the cover page's recipient boxes, the "other fax" boxes of the eForm toolbar and of the eForm library (`faxControl.js`), and the resend prompt on the fax administration page | `fax`. The value is not stored as a contact field, and most of these boxes are not form fields: a button's handler reads them, and that handler calls the script's check. The resend prompt is the browser's own prompt, so its answer goes through the script's function before it is posted. The server reads each of these values like any typed number and refuses what is not one whole number, so the browser and the server agree. Where the number has an extension, the page says the fax goes to the number and the extension is not dialled |
+| A fax number typed when sending | `fax`. The value is not stored as a contact field. See "A fax number typed when sending" below |
+
+**A fax number typed when sending.** Five places take one, and they differ:
+
+| Place | The box | How its value travels |
+|---|---|---|
+| The cover page (`CoverPage.jsp`) | `recipientFaxNumber` and `additionalRecipient_fax` | named fields of the cover page's form, sent by a real submit; the "add recipient" button also reads the second one |
+| The consultation form | `copytoSpecialistFax`, the one typed box | read by its button's handler (`AddOtherFaxProvider`) |
+| The eForm toolbar | `remoteFaxNumber` (a `tel` input) | `remoteFax()` copies it into a hidden field and saves the eForm; it is checked by the server only later, when the cover page is sent |
+| An eForm template that uses the eForm library | `otherFaxInput`, when the template's author wrote one; the library makes a hidden one otherwise | read by the library's `AddOtherFax` and `AddOtherFaxProvider` (`faxControl.js`) |
+| The fax administration page | the browser's own prompt, on a resend | posted by AJAX |
+
+The first three boxes carry the marker. A template's own `otherFaxInput` cannot, because
+CARLOS does not write the template, so the library's two functions pass the value they
+read through the script's function; a test of `faxControl.js` holds that, since a scan of
+JSPs cannot see it. The resend prompt's answer goes through the same function before it
+is posted.
+
+On the server one rule replaces today's three. Today `FaxManagerImpl.validateFaxNumber`
+checks the eForm and document path, `FaxDestination.forQueue` alone checks a
+consultation's cover page and a resend, and the answer depends on the path and the fax
+provider. After this, `Fax2Action.validateFaxInputs`, `EctConsultationFormFax2Action` and
+`FaxManagerImpl.resendFax` each read the typed value like any typed number and refuse
+what is not one whole number, so the browser and the server agree.
+`FaxDestination.forQueue` stays as the provider's own check, and is handed the dial
+digits from the object. Where the number has an extension, the page says the fax goes to
+the number and the extension is not dialled.
 
 Not marked: the fax account number (`configureFax.jsp`, a protocol value with its own
 ten-digit rule), the WCB area-code and number boxes (a record in a fixed format), search
@@ -1395,7 +1456,9 @@ table are raised. A patient's home and work boxes get their limit as the page ru
 the column's width (`demographic-field-length-limits.jspf`, fed by
 `Demographic.PHONE_MAX_LENGTH`); the box's limit becomes 40 by itself, apart from the
 column's 32, because a readable form can be longer than its stored form. A scan of the
-JSPs cannot see a limit set that way, so the browser check reads it. Taking a page's
+JSPs cannot see a limit set that way, so the browser check reads it. The server's own
+length check for a patient (`Demographic.validateFieldLengths`, 20 today, also used by
+REST) is made on the stored form against the widened column, not on what was typed. Taking a page's
 formatter out takes its calls out too: the patient edit page calls `formatPhoneNum` from
 its body's `onLoad`, ahead of `checkRosterStatus2()`, which would never run if the call
 were left behind. A clinical form's box that CARLOS fills from a contact field follows its widened
@@ -1403,19 +1466,24 @@ column: four shipped forms limit such boxes to between 15 and 30 characters toda
 `604-555-1234 ext. 22` is 20. Hints that state a required format (`(XXX-XXX-XXXX)`,
 `xxx-xxx-xxxx`) are reworded as an example.
 
-**Fields that are required today stay required.** A pharmacy cannot be saved without a
-fax number, when it is added or when it is edited, and a professional contact cannot be
-saved without a work phone. Those rules are about what a record needs, not about how a
-number is written, and this design leaves them alone; only the format rules go. Three
-things follow:
+**Fields a page requires today stay as they are.** The pharmacy page will not save a
+pharmacy without a fax number, added or edited, and the professional contact page will
+not save a contact without a work phone. Both rules live in the page's own script and
+nowhere else: the server accepts a blank value today, and so does the REST pharmacy
+service. They are rules about what a record needs, not about how a number is written,
+and this design leaves them exactly where they are. It does not add them to the server,
+which would start refusing REST and script-less saves that are accepted today. What
+follows:
 
-- The message asks for a fax number. It no longer lists formats.
-- The rule that an unchanged value is never refused is about format. A required box left
-  empty is still refused, as today.
-- A pharmacy whose fax the conversion emptied, because it held no number, asks for one
-  the next time it is edited, as a pharmacy with a blank fax does today.
+- The pharmacy page's check becomes "not empty" and asks for a fax number. It no longer
+  lists formats; the shared script handles format.
+- The rule that an unchanged value is never refused is about format. A box the page
+  requires, left empty, is still stopped by the page, as today.
+- A pharmacy whose fax the conversion emptied, because it held no number, is asked for
+  one the next time it is edited on that page, as a pharmacy with a blank fax is today.
 
-Whether a pharmacy should need a fax at all is a separate question (see "Calls made").
+Whether a pharmacy should need a fax at all, and whether the server should say so too,
+is a separate question (see "Calls made").
 
 ### Using a number
 
@@ -1479,12 +1547,14 @@ these are the ones that change.
   phone number" is replaced too. `DemographicDaoImpl.getDemographicByNamePhoneEmail`, the
   one query that compares a patient's phone for equality, compares the same way. So
   finding a record by number never depends on the mapping being active.
-- **A fax number typed when sending** (the boxes listed under "Typing a number on a
+- **A fax number typed when sending** (the places listed under "Typing a number on a
   form") is read like any typed number, in the browser and on the server, in place of
   `FaxManagerImpl.validateFaxNumber`, `checkPhone`, the resend prompt's pattern and the
   cover page's length rule. One whole number, in any usual style, is sent with the
-  digits it is sent with today. Anything else is refused with the reason. That is
-  stricter than today in one place: the cover page passes any seven characters. A number
+  digits it is sent with today. Anything else is refused with the reason. Today the
+  answer depends on the path: the cover page's browser rule passes any seven characters,
+  the eForm path refuses dots, and with SRFax the server refuses fewer than ten digits
+  and dials an extension's digits as part of the number. A number
   taken from a stored record, not typed, is sent as described under "Fax sending" and
   "A fax number with an extension" above.
 - **Projections and JDBC readers in Java.** Each wraps the column value in the object
@@ -2286,7 +2356,7 @@ Forward Flyway migrations only, in the release line's sequence, from `V1.0.59.71
   `tel`, or when a page defines or calls its own phone formatter or validator:
   `formatPhoneNum`, `checkPhone`, `isFaxNumberCorrect`, `rePhone`, the `###-###-####`
   patterns of the two `validate()` copies, the resend prompt's pattern in
-  `manageFaxes.jsp`, and a jQuery Validate length rule on a marked box. A read-only box
+  `manageFaxes.jsp`, and the cover page's jQuery Validate length rules on its fax boxes. A read-only box
   is exempt. The same test covers the server: the patterns in `ProEditPhoneNum2Action`
   and `ProEditFaxNum2Action` and `FaxManagerImpl.validateFaxNumber` are gone.
 
@@ -2347,10 +2417,12 @@ The ones in bold are larger than the rest.
   by number does not depend on the mapping.
 - A value in an extension field that is not an extension is moved out like any other text
   (final review).
-- **A pharmacy still needs a fax number, and a professional contact a work phone,** as
-  today, on add and on edit. Only the format rules go. An earlier revision of this
-  document said a pharmacy could be added without a fax; that was wrong. Making a
-  pharmacy's fax optional is a separate change: say so and it goes in.
+- **The pharmacy page still asks for a fax number, and the professional contact page for
+  a work phone,** as today, on add and on edit. Those two rules are in the pages' own
+  scripts only; the server and REST accept a blank value today and still will. Only the
+  format rules go. An earlier revision of this document said a pharmacy could be added
+  without a fax; that was wrong. Making a pharmacy's fax optional, or making the server
+  require it, is a separate change: say which and it goes in.
 - A fix the server makes on a posted form value is archived and listed, because nobody
   was shown it (final review). A fix the browser showed is not.
 - A leftover at the end of a number (a label with no digits, a stray comma) is dropped by
@@ -2379,8 +2451,8 @@ The ones in bold are larger than the rest.
 - Sending to a stored number that is a whole number is never stricter than today, and it
   is dialled with today's digits unless it carries an extension, which is no longer
   dialled. A fax number typed at send
-  time is checked like any typed number, in the browser and on the server (final
-  review). Today the cover page passes any seven characters.
+  time is checked like any typed number, in the browser and on the server, by one rule
+  on every path (final review). Today the rule depends on the path and the provider.
 - The mapping never clears a value and never drops anything from one, and it changes
   nothing until a conversion is on record. After that, a readable value written past the
   entities is put in the stored form the next time its row is saved, with no archive row:
@@ -2502,8 +2574,8 @@ The ones in bold are larger than the rest.
 15. A provider's Rx phone and fax, and a pharmacy's numbers, take any usual style. A
     pharmacy still needs a fax number, as today.
 16. A fax number typed when sending is checked as it is typed. Something that is not a
-    whole number is flagged before the fax is queued; today the cover page passes any
-    seven characters.
+    whole number is flagged at once; today the cover page's own check passes any seven
+    characters and the fax is refused later, or not, depending on the path.
 
 ## What outside systems will notice
 
@@ -2649,13 +2721,14 @@ The entity and saving
       text survives an unrelated save unchanged.
 - [ ] Each listed interactive writer: accepted styles save; a bad changed value is refused
       with the typed values kept and nothing saved; a fax can be cleared, except where
-      the record requires one (a pharmacy's fax, a professional contact's work phone).
+      its page requires one (the pharmacy page's fax, the professional contact page's
+      work phone).
 - [ ] Each listed writer: saving with every contact field untouched writes none of them,
       whatever legacy text they hold, including a field the form disables, the
       appointment-card fields shown from the older key, a provider with duplicate property
       rows, the health-care-team specialist editor, and `|`-separated clinic lists.
 - [ ] Each listed form: emptying a field that holds a placeholder or other legacy text
-      clears it, except a field the record requires.
+      clears it, except a field its page requires.
 - [ ] A pharmacy whose fax the conversion emptied asks for a fax number the next time it
       is edited.
 - [ ] A Master Record save with the cell number and extensions untouched and empty creates
@@ -2710,10 +2783,11 @@ Typing on a form
       its own phone formatter or validator. The build fails otherwise. The patient's home
       and work boxes, whose limit is set as the page runs, take 40 characters in the
       browser check.
-- [ ] A pharmacy's phone and fax accept every usual style, and its fax an extension. A
-      blank fax is refused on add and on edit, as today, with a message that asks for a
-      fax number, and a refusal on that page shows the server's message. A professional
-      contact still needs a work phone. A provider's Rx phone and Rx fax accept every
+- [ ] A pharmacy's phone and fax accept every usual style, and its fax an extension. The
+      pharmacy page stops a blank fax on add and on edit, as today, with a message that
+      asks for a fax number; the server and the REST pharmacy service accept a blank
+      one, as today. A format refusal by the server shows the server's message on that
+      page. The professional contact page still asks for a work phone. A provider's Rx phone and Rx fax accept every
       usual style and can be cleared (#7148).
 - [ ] On each page, a flagged value stops the save before any request is sent, whichever
       way the page saves (a submit button, a submit from script, AJAX); Cancel, Search
@@ -2736,14 +2810,20 @@ Typing on a form
       another sets the starred number as preferred, and a post with two `*` is refused.
 - [ ] The messages under a field come from the message bundle, on every page, the eForm
       toolbar and the Administration shell included.
+- [ ] A patient's home phone typed with a ten-digit extension, and one from another
+      country, save from the add and edit forms and through REST; the server's length
+      check does not refuse them.
 - [ ] On the add-patient form: the prefill left alone saves an empty phone; seven digits
       typed after it save as a whole number; a whole number, or a number starting with
       `+`, typed after it loses the prefix on leaving the field, and on the server with
       the script blocked.
-- [ ] A fax number typed in each send-time box (the consultation form's "copy to" and
-      added-recipient boxes, the cover page, the eForm toolbar and library boxes, the
-      resend prompt) is tidied and flagged like a fax field, in the browser, and refused
-      by the server with the script blocked. One whole number in each usual style sends
+- [ ] A fax number typed in each send-time place (the cover page's two boxes, the
+      consultation form's box, the eForm toolbar's box, an eForm template's
+      `otherFaxInput`, the resend prompt) is tidied and flagged like a fax field, in the
+      browser, and refused by the server with the script blocked, on each of the three
+      server paths (`Fax2Action`, `EctConsultationFormFax2Action`, the resend).
+- [ ] On an eForm page, a flagged fax number in the toolbar stops Save and Fax, and Save
+      works again as soon as the number is corrected, without a reload. One whole number in each usual style sends
       with the digits it sends with today. Every preset fax number in `eformbox` reads as
       one whole number, or is listed in the PR.
 - [ ] An Ext box value that is not 1 to 10 digits is refused on a form. The same value in
@@ -3057,7 +3137,7 @@ CDS
 | The script flags a number the server would take | Tested over the same file. A flag only ever stops a field the user changed. |
 | A page is missed and keeps its own rule, or its own limit | The build fails for a contact control without the marker, for a `maxlength` under 40, and for a removed formatter or validator that reappears. |
 | A page saves in a way the script does not catch | The server refuses the same value with the same message, and the typed values survive the refusal. The browser check on each page proves the save is stopped before a request is sent. |
-| The script's wrap of the form's submit method breaks the CSRF token | The patched CSRFGuard client wraps the same method. The browser check proves a good save still carries its token, in either load order. |
+| The script's hooks collide with others on the same page | The patched CSRFGuard client and the eForm toolbar wrap the same submit method, and four scripts listen for submit in the capture phase. Every wrap calls the function it found. On an eForm page the toolbar calls the check before it marks the form as submitting. The browser check proves on each page that a flagged value never reaches the server, that a good save carries its token, and that Save still works after a refusal. |
 | One stray value makes the mapping passive | Deliberate, and visible: the count is on the review page, in the Administration menu and in the log. Typed numbers, display, search and lookups do not depend on the mapping. Correcting the value ends it. |
 | Someone takes a fax number's extension to mean the fax reaches that extension | Only the number is dialled, because SRFax has no way to dial an extension. The sending page says so. Today the same value is dialled as a wrong number. |
 | A fax that sends today stops sending | Accepted with decision 3: a fax value that is not a full number, even after the typo fixes, is emptied. In the BC directory the fixes turn the two fax values that looked like real numbers (`604=875-8223`, `250-782_6360`) into numbers; fix K turns four more into numbers (two in South Africa, one in Hong Kong, one in the United Kingdom); 9 fax values are still emptied, and none of them is a number that sends today: too short, too long, seven digits, or an email address. Each is on the review page marked "emptied", with its text, and in the archive. Every value that is a full number sends with the same digits as today, tested over the directory and the preset fax numbers. |
@@ -3126,8 +3206,11 @@ To verify first, because the design rests on them or they could not be checked h
   and `555-1234 loc` with an area code given, which the text completes (the leftover is
   dropped first) where the prototype moved `loc` out as a note;
 - that the script's wrap of `HTMLFormElement.prototype.submit` works together with the
-  patched CSRFGuard client's, in either load order, and that the capture-phase listener
-  runs ahead of each page's own submit handler;
+  patched CSRFGuard client's and the eForm toolbar's, and its capture-phase listener
+  with `carlosCsrfForm.js` and the three other scripts that listen the same way. All of
+  it was read from source; no browser was run;
+- whether shipped eForm templates carry a visible `otherFaxInput` (the templates are
+  data and were not read);
 - every save that never submits a form, so each can call the script's check. The sweep
   found the pharmacy page, the "add recipient" buttons and the resend prompt; it was a
   sweep, not a proof;
@@ -3184,7 +3267,8 @@ Fixed here because this work rewrites the code:
 - `checkPhone` has an extension branch that can never match, and lets a short extension
   through into the digits that are dialled.
 - `formatPhoneNum` rewrites any ten digits: `555-1234 x123` becomes `555-123-4123`.
-- The cover page passes any seven characters as a fax number.
+- A fax number typed at send time is checked by three different rules, depending on the
+  page it is typed on; the cover page's own check passes any seven characters.
 - The pharmacy page's fax check counts characters after taking out `-` only, so a fax
   typed with brackets or spaces is refused.
 - The provider add page limits the work phone to 20 characters; the edit page allows 50.
