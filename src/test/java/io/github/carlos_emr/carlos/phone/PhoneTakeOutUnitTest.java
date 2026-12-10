@@ -151,7 +151,17 @@ class PhoneTakeOutUnitTest {
             Random random = new Random(SEED);
             PhoneFieldKind[] kinds = {PhoneFieldKind.PHONE, PhoneFieldKind.FAX, PhoneFieldKind.PATIENT_PHONE};
             PhoneRoute[] routes = {PhoneRoute.CONVERSION, PhoneRoute.MACHINE, PhoneRoute.CDS_IMPORT};
-            List<Sample> out = new ArrayList<>(COUNT);
+            List<Sample> out = new ArrayList<>(COUNT + REVIEWED.length * 18);
+            for (String input : REVIEWED) {
+                for (PhoneFieldKind kind : kinds) {
+                    for (PhoneRoute route : routes) {
+                        for (String areaCode : new String[] {"604", null}) {
+                            PhoneReadContext context = new PhoneReadContext(kind, route, null, null, areaCode);
+                            out.add(new Sample(input, context, PhoneNumberParser.takeOut(input, context)));
+                        }
+                    }
+                }
+            }
             for (int i = 0; i < COUNT; i++) {
                 String input = generate(random);
                 PhoneReadContext context = new PhoneReadContext(kinds[random.nextInt(kinds.length)],
@@ -163,6 +173,12 @@ class PhoneTakeOutUnitTest {
         return samples;
     }
 
+    /** Values a review found the parser getting wrong, read in every context alongside the generated ones. */
+    private static final String[] REVIEWED = {"9-(250) 555-0123", "+ (250) 555-0123", "011 (250) 555-0123",
+        "9 (250) 555-0123", "[250] 555-0123", "(+44) 604-555-0123", "(011) 604-555-0123", "+ - 604-555-0123",
+        "+--604-555-0123", "011 - 604-555-0123", "00 - 604-555-0123", "[250] - 555-0123", "[250] -- 555-0123",
+        "9 -- 555-0123", "9 - (250) 555-0123", "555-0123 (250)", "555-0123 [250]", "555-0123 / 250",
+        "(after 5pm) 604-555-0123"};
     private static final String[] AREAS = {"604", "250", "778", "416"};
     private static final String[] NANP_FORMATS = {"%s-555-%s", "(%s) 555-%s", "%s.555.%s", "%s 555 %s",
         "1-%s-555-%s", "+1 %s 555 %s", "%s555%s", "1 (%s) 555-%s"};
@@ -225,10 +241,12 @@ class PhoneTakeOutUnitTest {
 
     /**
      * Every place the kept number's digits were typed and stand on its own, by the design's words and not
-     * by the parser's code: directly before it no digit, no {@code +} and no bracket group holding a digit
-     * or a {@code +}, nor any of those one joining character away; no {@code +}, {@code 011} or {@code 00}
-     * in front, through any run of joining characters, unless the number is that prefix's international
-     * reading; directly after it no digit, and no joining character followed by a digit.
+     * by the parser's code: directly before it, or before a run of joining characters, no digit, no
+     * {@code +} and no bracket group holding a digit or a {@code +}; no {@code +}, {@code 011} or
+     * {@code 00} in front, through any run of joining characters and opening brackets, unless the number
+     * is that prefix's international reading; directly after it, or after a run of joining characters,
+     * no digit. Seven digits completed with the operator's area code have no bracket group holding a
+     * digit or a {@code +} after them, directly or after joining characters.
      */
     private static List<Span> standingSpans(String s, PhoneReading r) {
         String stored = r.number().stored();
@@ -252,8 +270,8 @@ class PhoneTakeOutUnitTest {
                     from = prefix;
                 }
                 int to = endAfter(s, last, extension);
-                if (to < 0) {
-                    continue;
+                if (to < 0 || (r.areaCodeAdded() && bracketedDigitsAfter(s, to))) {
+                    continue;                              // "555-0123 (250)": the area code may be written after it
                 }
                 List<Integer> froms = new ArrayList<>(List.of(from));
                 int written = international && prefix < 0 ? prefixBefore(s, from, NUMBER_TEXT) : -1;
@@ -330,13 +348,33 @@ class PhoneTakeOutUnitTest {
             return false;                                  // a second prefix, or one in front of the prefix
         }
         int p = from - 1;
-        if (p < 0) {
-            return true;
+        while (p >= 0 && JOINING.indexOf(s.charAt(p)) >= 0) {
+            p--;                                           // a run of joining characters joins as one does
         }
-        if (joinsLikeADigit(s, p)) {
+        return p < 0 || !joinsLikeADigit(s, p);
+    }
+
+    /** Whether a group in brackets that holds a digit or a {@code +} follows {@code at}, directly or after joining characters. */
+    private static boolean bracketedDigitsAfter(String s, int at) {
+        int q = at;
+        while (q < s.length() && JOINING.indexOf(s.charAt(q)) >= 0) {
+            q++;
+        }
+        if (q >= s.length() || OPENERS.indexOf(s.charAt(q)) < 0) {
             return false;
         }
-        return !(JOINING.indexOf(s.charAt(p)) >= 0 && p > 0 && joinsLikeADigit(s, p - 1));
+        int depth = 0;
+        for (int k = q; k < s.length(); k++) {
+            char c = s.charAt(k);
+            if (OPENERS.indexOf(c) >= 0) {
+                depth++;
+            } else if (CLOSERS.indexOf(c) >= 0 && --depth == 0) {
+                return false;
+            } else if (isDigit(c) || c == '+') {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** A digit, a {@code +}, or the closing bracket of a group that holds a digit or a {@code +}. */
@@ -390,12 +428,11 @@ class PhoneTakeOutUnitTest {
         if (n < s.length() && CLOSERS.indexOf(s.charAt(n)) >= 0) {
             n++;                                           // a bracket beside the number is the number's
         }
-        if (n >= s.length()) {
-            return n;
+        int q = n;
+        while (q < s.length() && JOINING.indexOf(s.charAt(q)) >= 0) {
+            q++;                                           // a run of joining characters joins as one does
         }
-        char c = s.charAt(n);
-        boolean joined = isDigit(c) || (JOINING.indexOf(c) >= 0 && n + 1 < s.length() && isDigit(s.charAt(n + 1)));
-        return joined ? -1 : n;
+        return q < s.length() && isDigit(s.charAt(q)) ? -1 : n;
     }
 
     // ---- what moved and what was kept account for every character typed

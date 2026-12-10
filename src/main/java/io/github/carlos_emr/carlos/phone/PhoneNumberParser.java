@@ -317,15 +317,21 @@ public final class PhoneNumberParser {
      * <li>Step 7, on the conversion only and in a phone field only (never fax): with an area code
      *     the operator gave, a value that is exactly seven digits grouped as a local number, once
      *     rule 4 has taken off its extension or leftover, is completed. The exchange must not be a
-     *     service code, and the completed number must pass every rule. Never after a fix.</li>
+     *     service code, and the completed number must pass every rule. Never after a fix, and never
+     *     when a group in brackets holding a digit or a {@code +} follows the seven digits, directly
+     *     or after joining characters.</li>
      * <li>Step 8: the first stretch from the left that the rules (steps 5 and 7, never a fix) read
-     *     as a number and that stands on its own is kept: directly before it nothing that joins like
-     *     a digit (a digit, a {@code +}, or a group in round or square brackets holding either), nor
-     *     one of those followed by one joining character, and no {@code +}, {@code 011} or {@code 00}
-     *     through any run of joining characters and opening brackets; directly after it no digit, and no joining character
-     *     followed by a digit. A full number is preferred to seven digits the operator's area code
-     *     would complete, and an area code typed in brackets is never replaced by the operator's. The
-     *     rest moves out. With no such stretch the field is emptied and all of the text moves out.</li>
+     *     as a number and that stands on its own is kept. Before it, directly or before a run of
+     *     joining characters, there is no digit, no {@code +} and no group in round or square
+     *     brackets holding a digit or a {@code +}; and no {@code +}, {@code 011} or {@code 00}
+     *     through any run of joining characters and opening brackets. After it, directly or after a
+     *     run of joining characters, there is no digit. Seven digits are completed only under the
+     *     same condition as in step 7. A full number is preferred to seven digits the operator's area
+     *     code would complete. So an operator's area code is never used for seven digits that a
+     *     bracketed group holding a digit stands beside, before or after, directly or through
+     *     joining characters; a group parted from them by anything else ({@code 555-0123 / 250}) is
+     *     a note. The rest moves out. With no such stretch the field is emptied and all of the text
+     *     moves out.</li>
      * </ul>
      *
      * <p>{@link PhoneReading#movedText()} is the value as it was sent, not as rule 1 folded it: the
@@ -369,7 +375,8 @@ public final class PhoneNumberParser {
         String body = s.substring(from, to);
         String areaCode = completingAreaCode(context);
         if (areaCode != null) {
-            Whole completed = completed(body, areaCode);                    // step 7
+            Whole completed = bracketedDigitsAfter(body, ownEnd(body, afterDigit(body, 7)))
+                    ? null : completed(body, areaCode);                     // step 7
             if (completed != null) {
                 return kept(completed, marked, true, null);
             }
@@ -452,6 +459,9 @@ public final class PhoneNumberParser {
                 if (digits < 7 || digits > 18) {
                     continue;
                 }
+                if (areaCode != null && bracketedDigitsAfter(body, ownEnd(body, end))) {
+                    continue;                                        // step 7 case 2: never beside a bracketed area code
+                }
                 Whole w = areaCode == null ? whole(text, true) : completed(text, areaCode);
                 if (w != null && w.stored() != null) {
                     return new Stretch(start, end, w, areaCode != null);
@@ -462,13 +472,14 @@ public final class PhoneNumberParser {
     }
 
     /**
-     * Directly before the stretch nothing that joins like a digit (a digit, a {@code +}, or a group in
-     * round or square brackets that holds either), and none of those followed by one joining
-     * character; and no {@code +}, {@code 011} or {@code 00} in front of it through any run of joining
-     * characters and opening brackets, which would belong to the number. An opening bracket directly
-     * before belongs to the stretch, so it is looked through: {@code 1 (778) 555-0153} has no
-     * {@code 778) 555-0153} of its own. So nothing stands on its own in {@code 9-(250) 555-0123}, {@code (+44) 604-555-0123} or
-     * {@code + - 604-555-0123}, and an operator's area code never replaces one typed in brackets.
+     * Before the stretch, directly or before a run of joining characters, nothing that joins like a
+     * digit (a digit, a {@code +}, or a group in round or square brackets that holds either); and
+     * no {@code +}, {@code 011} or {@code 00} in front of it through any run of joining characters
+     * and opening brackets, which would belong to the number. An opening bracket directly before
+     * belongs to the stretch, so it is looked through: {@code 1 (778) 555-0153} has no
+     * {@code 778) 555-0153} of its own. So nothing stands on its own in {@code 9-(250) 555-0123},
+     * {@code [250] - 555-0123}, {@code 9 -- 555-0123}, {@code (+44) 604-555-0123} or
+     * {@code + - 604-555-0123}.
      */
     private static boolean standsOnItsOwnBefore(String s, int stretchStart) {
         int start = stretchStart > 0 && OPENING.indexOf(s.charAt(stretchStart - 1)) >= 0 ? stretchStart - 1 : stretchStart;
@@ -479,10 +490,10 @@ public final class PhoneNumberParser {
             return false;
         }
         int before = start - 1;
-        if (joinsLikeADigit(s, before)) {
-            return false;
+        while (before >= 0 && JOINING.indexOf(s.charAt(before)) >= 0) {
+            before--;                                                // a run of joining characters joins as one does
         }
-        return JOINING.indexOf(s.charAt(before)) < 0 || before == 0 || !joinsLikeADigit(s, before - 1);
+        return before < 0 || !joinsLikeADigit(s, before);
     }
 
     /**
@@ -536,21 +547,56 @@ public final class PhoneNumberParser {
     }
 
     /**
-     * No digit directly after, and no joining character followed by a digit. A closing bracket
+     * No digit after the stretch, directly or after a run of joining characters. A closing bracket
      * (round or square) directly after belongs to the stretch, so it is looked through:
      * {@code (1 604 555 0123)-4} does not stand on its own. A bracketed group after the number
      * does not join it: {@code 604-555-1234 (22)} keeps the number and moves {@code 22}.
      */
     private static boolean standsOnItsOwnAfter(String s, int stretchEnd) {
-        int end = stretchEnd < s.length() && CLOSING.indexOf(s.charAt(stretchEnd)) >= 0 ? stretchEnd + 1 : stretchEnd;
-        if (end == s.length()) {
-            return true;
+        int after = ownEnd(s, stretchEnd);
+        while (after < s.length() && JOINING.indexOf(s.charAt(after)) >= 0) {
+            after++;                                                 // a run of joining characters joins as one does
         }
-        char after = s.charAt(end);
-        if (isAsciiDigit(after)) {
+        return after == s.length() || !isAsciiDigit(s.charAt(after));
+    }
+
+    /** {@code end}, or one past a closing bracket directly after it, which belongs to the stretch. */
+    private static int ownEnd(String s, int end) {
+        return end < s.length() && CLOSING.indexOf(s.charAt(end)) >= 0 ? end + 1 : end;
+    }
+
+    /**
+     * Whether a group in brackets (round or square) that holds a digit or a {@code +} follows
+     * {@code at}, directly or after joining characters. Seven digits with one after them are not
+     * completed: {@code 555-0123 (250)} may have its area code written after it.
+     */
+    private static boolean bracketedDigitsAfter(String s, int at) {
+        int open = at;
+        while (open < s.length() && JOINING.indexOf(s.charAt(open)) >= 0) {
+            open++;
+        }
+        if (open == s.length() || OPENING.indexOf(s.charAt(open)) < 0) {
             return false;
         }
-        return JOINING.indexOf(after) < 0 || end + 1 == s.length() || !isAsciiDigit(s.charAt(end + 1));
+        int close = closingBracket(s, open, s.length());
+        int end = close < 0 ? s.length() : close;
+        for (int i = open + 1; i < end; i++) {
+            if (isAsciiDigit(s.charAt(i)) || s.charAt(i) == '+') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** One past the {@code n}th ASCII digit of {@code s}; {@code s.length()} when it has fewer. */
+    private static int afterDigit(String s, int n) {
+        int seen = 0;
+        for (int i = 0; i < s.length(); i++) {
+            if (isAsciiDigit(s.charAt(i)) && ++seen == n) {
+                return i + 1;
+            }
+        }
+        return s.length();
     }
 
     /**
