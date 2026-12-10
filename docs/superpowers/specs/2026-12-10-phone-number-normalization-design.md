@@ -1,8 +1,9 @@
 # Design: Phone and fax numbers stored as E.164 and read through one object
 
 **Date:** 2026-12-10
-**Status:** Every decision is settled by the owner (2026-12-10; see "Decisions"). Nothing
-is built. Waiting for the owner's approval of this document, after which the next step is
+**Status:** Every decision is settled by the owner (2026-12-10; see "Decisions"), including
+the two latest: adopted databases are told to run a conversion, and OSCAR 19 numbers get
+the fixes learned from the BC data. Nothing is built. Waiting for the owner's approval of this document, after which the next step is
 the implementation plan.
 **Target:** `release/2026.08` (owner's decision, 2026-12-10). The forward merge to `develop`
 is not part of this work; checking it is tracked in #7153.
@@ -42,17 +43,28 @@ The proposal:
    request. The database mapping puts a number into the stored form as it is written or
    bound to a query. About 370 of the roughly 450 places that read a number only show it, and they need
    no change. This was run on the release's Hibernate version.
-4. **A conversion that runs twice in a database's life and never again.** Once inside
-   `carlos-ctl import-o19`, after the clinic's data is copied in. Once automatically when
-   the package is updated to beta 11, as a database migration. No background task, no
-   button, no daily run. (The optional demo data and the developer database are loaded in
-   legacy style after the migrations, so their loaders run it once as well.)
-5. **Originals kept.** Every value the conversion meets that is not already in the stored
+4. **A conversion that runs by itself twice in a database's life, and after that only
+   when the operator is told to run it.** Once inside `carlos-ctl import-o19`, after the
+   clinic's data is copied in. Once automatically when the package is updated to beta 11,
+   as a database migration. No background task, no button, no daily run. A database that
+   still holds numbers that are not in the stored form after its migrations, such as an
+   OSCAR 19 database adopted in place over an earlier adoption's history, is found by a
+   check that `carlos-ctl db-migrate` and the application both run, and the operator is
+   told to run `carlos-ctl phone-convert`. (The optional demo data and the developer
+   database are loaded in legacy style after the migrations, so their loaders run it once
+   as well.)
+5. **OSCAR 19 data gets what the BC directory taught.** Both ways in from OSCAR 19 (the
+   import, and adopting the database in place) run the same class with the same rules:
+   the typo fixes, taking out what is not the number, the "as received" lines, the
+   preference. One more fix comes from OSCAR 19's own add-patient form, which pre-fills
+   the home phone with the clinic's area code. Every dry run reports, per fix and per
+   outcome, what the rules would do to the clinic's own data before anything changes.
+6. **Originals kept.** Every value the conversion meets that is not already in the stored
    form is archived as it was, in the same step that changes it.
-6. **Nothing silent.** A value that is not a number is visible on a review page, whichever
+7. **Nothing silent.** A value that is not a number is visible on a review page, whichever
    route it arrived by. An install where the conversion did not run behaves as CARLOS does
    today, rewrites no stored number by itself, and shows every number on that page.
-7. **Standards at every edge.** The stored form is E.164 and RFC 3966. People see ITU-T
+8. **Standards at every edge.** The stored form is E.164 and RFC 3966. People see ITU-T
    E.123 style. HL7 and FHIR output carries a number and nothing else. A patient's
    preferred number is a stored setting with a check box, never a `*` in the number, and
    is marked in FHIR the way the standard marks it. The CDS import and export use the same
@@ -73,7 +85,9 @@ one new table and wider number columns.
 | Keep original copies of the data for validation | See "Originals". |
 | The fax relay is being removed; do not accommodate it | Fax fields are converted and enforced everywhere. Nothing in this design is built around the relay. |
 | No rows written by a CDS import exist; the CDS code conforms by using the library | No exemption for CDS-written rows. The CDS import and export read and write numbers through the shared object. See "CDS import and export". |
-| The conversion is part of the import and automatic on the package update to beta 11, and is never needed after | See "The one-time conversion" and "Where it runs". |
+| The conversion is part of the import and automatic on the package update to beta 11 | See "The one-time conversion" and "Where it runs". |
+| An adopted database that still holds numbers not in the stored form is told to run a conversion (2026-12-10) | `carlos-ctl db-migrate` and the application check for them and name `carlos-ctl phone-convert`; until it runs, the application rewrites no stored number. See "Where it runs", part 4. |
+| OSCAR 19 phone numbers are handled and fixed as learned from the BC data (2026-12-10) | The import and in-place adoption apply the same rules and fixes, plus fix H from OSCAR 19's own form; the dry runs report what each rule would do. See "OSCAR 19 data". |
 | The preferred number is a stored setting with a check box on the Master Record. Not a `*` in the number, and not a line in the phone comment (this was decision 5) | The `*` is never stored. See "Preferred number". |
 
 **Decisions 1 to 7, settled by you on 2026-12-10.** You took my recommendation on every
@@ -438,8 +452,10 @@ writes one) and `+44 (0)20 7946 0958`.
   converts or receives leaves any other form in a field.
 - Code works with a number object, never with the stored text. One class reads numbers for
   every purpose: saving, faxing, billing, search, comparison, CDS, HL7, FHIR.
-- Legacy data is converted once, by that class, inside the import and inside the package
-  update to beta 11.
+- Legacy data is converted by that class inside the import and inside the package update
+  to beta 11. A database found later with numbers not in the stored form is converted by
+  the same class when the operator runs `carlos-ctl phone-convert`, which the operator is
+  told to do.
 - A number is never changed into a different number. A value that is not a number is never
   turned into one; it leaves the field instead, with its original archived.
 - The original of every value that was not in the stored form is kept.
@@ -668,12 +684,13 @@ like a telephone number; anything else is refused.
 **Fixing clear typos** (owner, 2026-12-10). When the rules above do not give one whole
 number, a short list of fixes is tried, one at a time, each on the original value. A fix
 is used only when its result passes every rule above, and when it changes no digit of the
-number itself; only the two dialling prefixes under D and E are digits it may remove. Each
+number itself; only the dialling prefixes under D and E and the pre-filled area code
+under H are digits it may remove. Each
 fix used is logged: an archive row of kind "typo fixed" naming the fix, a line on the
 review page under "Typos fixed" with the original and the result, and a count per fix in
 the run's report. The application log names the table, field and fix, never the value.
 
-| Fix | What it reads | Example from the BC directory |
+| Fix | What it reads | Example |
 |---|---|---|
 | A | `=`, `_` or `` ` `` between digits, which are the keys beside or above `-`: read as a separator, or removed when it sits inside a group | `604=875-8223`, `250-782_6360`, `(604) 469-3`123` |
 | B | Extension spellings the library does not read: `ex`, `loc` or `local` followed by digits; an extension in brackets; a label followed by `#` | `604-684-5794 ex 2`, `(250) 727-4212 loc 15107`, `604-875-4111 (ext. 63978)`, `604-549-4102 Ext #1` |
@@ -682,15 +699,24 @@ the run's report. The application log names the table, field and fix, never the 
 | E | A trunk `0` written after a country code without brackets, for a country whose numbers drop it | `+41 0768125976` |
 | F | A value made only of zeros or `x`: a placeholder | `000-000-0000`, `xxx-xxx-xxxx`, `0` |
 | G | A label that only repeats the field's kind, before the number: `T:`, `Tel:`, `Ph:`, `Phone:` in a phone field, `F:`, `Fax:` in a fax field | `T: 604-560-0143` |
+| H | The clinic's area code left in front of a whole number. OSCAR 19's add-patient form fills the home phone box with the clinic's `phoneprefix` (stock `905-`), and staff who typed a whole number after it left the prefix in front. Used only in a patient's home phone, only when the leading digits are the clinic's own `phoneprefix`, and only when what follows is a whole North American number with its own area code, grouped 3-3-4, with or without an extension | From OSCAR 19's form, not from the BC directory, which never went through it: `905-416-555-1234` and `905-905-555-1234` with prefix `905-`; `604604-555-1234` with prefix `604` |
 
 Not fixed, because which digit is wrong cannot be known: an extra or missing digit
 (`6040-870-3277`, `604-534-411`), digits grouped wrongly (`250-3700-8000`), a country code
 without `+` (`44-1249 782204`), letters for digits (`1 888 80-AROGA`). A label that says
 something about the number (`Cell:` in a home phone field) is not dropped; it moves out as
 a note. A single trailing digit after a number (`604-555-1234 5`) is not read as an
-extension.
+extension. A prefix that is not the clinic's own (`905-416-555-1234` where `phoneprefix` is
+`604-`), or one in front of a work or cell number, is not dropped: the value moves out.
 
-The same fixes are used by the conversion, by machine interfaces and by the CDS import.
+Fixes A to G were each read off values in the BC directory. Fix H was read off OSCAR 19's
+code; no OSCAR 19 clinic data is available to this work, and the demonstration dataset is
+synthetic (all 2,988 of its patients have `555-555-5555`). The prefix comes from the
+`phoneprefix` in the clinic's `oscar.properties` in the import bundle, which the import
+already reads; on the migration path, from the deployed properties; `905-` when unset.
+
+The same fixes are used by the conversion, by machine interfaces and by the CDS import
+(fix H only by the conversion, because only OSCAR 19 data went through that form).
 Interactive forms do not fix: the person who typed the value is refused and corrects it.
 
 **Taking out what is not the number** (decision 3). When the rules and the fixes do not give
@@ -848,11 +874,12 @@ not cover four things, each of which is listed and handled in "Using a number":
 **If the conversion did not run** on some route, every stored number is unreadable text to
 the object. CARLOS then behaves as it does today: numbers show as stored, fax digits are
 stripped as today, HL7 and FHIR send the text. The mapping rewrites none of them. The
-application reads, when it starts, whether a conversion is on record, and until one is the
+application reads, when it starts, whether a conversion is on record (a run record, and a
+check that finds nothing to convert; see part 4 of "Where it runs"), and until one is the
 converter passes every value through. So no legacy value is changed without its original
 being archived first. A number a user types is still saved in the stored form. The review
-page shows everything else and says at the top that no conversion is on record. That
-failure is loud, not silent.
+page shows everything else and says at the top that no conversion is on record, or how
+many values are waiting for `carlos-ctl phone-convert`. That failure is loud, not silent.
 
 ### Saving
 
@@ -1390,7 +1417,10 @@ needed after" a property of the system and not a promise. No change to `carlos-c
 needed for this path. On a fresh install it converts the seed data (one clinic row, and in
 BC about 41,000 directory values). It covers in-place adoption of an OSCAR 19 database
 (`db-baseline`, then `db-migrate`) the same way, and a restored backup from before beta 11.
-Seven-digit numbers are not completed on this path, because no operator is asked anything.
+Seven-digit numbers are not completed on the package update, because no operator is asked
+anything. An operator adopting a database in place is asked: see "OSCAR 19 data". Where
+the history already records the migration and the data was never converted, part 4
+applies.
 
 **2. The OSCAR 19 import.** A new step in `carlos-ctl import-o19`, after the copy and
 before verification:
@@ -1450,18 +1480,91 @@ unconverted.
   the import's host, and when it does it inherits the step with the one host method.
 - Anywhere it is missed, the application says so (see "If the conversion did not run").
 
-**After that, nothing runs.** A number typed, sent or imported later is put in the stored
-form by the entity as it is saved. A person typing anything else is refused; an interface
-sending anything else has it taken out and moved, as the conversion does. Only a value
-written past the entities can stay in another form, and it shows on the review page.
+**4. A database whose numbers were not converted** (owner, 2026-12-10: "adopted databases
+with invalid phone numbers should be told to run a phone number conversion"). The
+migration runs once per Flyway history, not once per data. Ways a database can end its
+migrations still holding legacy numbers:
+
+- an OSCAR 19 database adopted in place over a history that already records `V1.0.59.72`:
+  a legacy dump loaded over an earlier adoption, a case `db-baseline` already knows about
+  (it leaves the earlier history in place and looks for contradictions in it);
+- `db-baseline --stamp-only` over such a history;
+- legacy data restored over a converted database;
+- values written past the entities with SQL.
+
+The check, the operator's command, and what the application does meanwhile:
+
+- **The check.** `PhoneNumberConversion` in a check mode that reads and changes nothing:
+  over the same field list, it counts contact values that are neither empty nor of the
+  stored shape (the grammar under "The stored form"). Shape only, no library, so it is
+  quick. After any conversion run the count is zero by construction: every field ends
+  empty or in the stored form, and values kept as "left" have the stored shape.
+- **Who runs it.** `carlos-ctl db-migrate`, after Flyway succeeds: on every install and
+  update, and as the second step of an in-place adoption. The application, when it starts.
+  `db-baseline`'s closing line names `db-migrate`, as it does today.
+- **What the operator is told.** Counts by table and field, never a value: "1,204 phone
+  and fax values in this database are not in the stored form. See what a conversion would
+  do with `carlos-ctl phone-convert --dry-run`, then run `carlos-ctl phone-convert`." The
+  post-install output shows it on a package update. The review page says the same at the
+  top, and the Administration menu shows the count beside the review page's entry.
+  `db-migrate` still succeeds; see "Calls made".
+- **Meanwhile.** "A conversion is on record" (see "Run record") also requires that the
+  check at start found nothing to convert. Until then the converter passes every stored
+  value through, as on a database never converted, so no legacy value is rewritten on save
+  without its original archived first. A number a user types is still saved in the stored
+  form. The application log gives the count only.
+- **`carlos-ctl phone-convert`.** Needs root, the service stopped and no migration pending;
+  it refuses otherwise and says why. It runs the class through the same host method as
+  the import step and `demo-data`, with route "operator command". It takes
+  `--local-area-code` (decision 4) and `--dry-run`, which reports what every rule and fix
+  would do, by table, field and outcome, the count of seven-digit numbers and the
+  clinic's `phoneprefix`, and changes nothing. It applies the same rules as the import,
+  including the "as received" lines and the preference. It says to back up first, as
+  `db-migrate` does; every value it changes is archived in the same transaction. On a
+  database the check finds clean it records a run that changed nothing.
+
+**OSCAR 19 data.** Both ways in from OSCAR 19 handle its numbers the same way, with what
+the BC directory taught:
+
+- **The same class and rules on both routes.** `import-o19` runs the conversion as its own
+  step; an in-place adoption runs it as the migration in `db-migrate` (or, under part 4,
+  as `phone-convert`). Either way the typo fixes, taking out what is not the number, the
+  notes moves, the "as received" lines and the preference check box apply to every
+  patient, provider and contact number OSCAR 19 held.
+- **What OSCAR 19's forms add, read from its code.** The add-patient form pre-fills the
+  home phone with `phoneprefix`: left alone it is a placeholder (`905-`, cleared); with a
+  whole number typed after it, fix H. The on-blur formatter rewrites only 10 or 11 digits,
+  so anything else, a number with its extension in the number box, seven digits, a number
+  with a note, is stored as it was typed: the shapes the BC directory showed. A `*` marks
+  the preferred number. The extension boxes are free text, read by the extension rule.
+- **The area code on both routes.** The import takes `--local-area-code`. For an in-place
+  adoption, `db-baseline --dry-run` reports the count of seven-digit numbers and the
+  clinic's `phoneprefix`, its closing line names `carlos-ctl db-migrate
+  --local-area-code NNN`, and `db-migrate` passes the code to the migration. Without it,
+  seven-digit numbers move out as on the package update. The same clinic data, with the
+  same area code, ends the same on both routes.
+- **Before anything changes.** The import's dry run, `db-baseline --dry-run` and
+  `phone-convert --dry-run` run the class over the clinic's data in the mode that changes
+  nothing and report counts per fix and per outcome (number, typo fixed, area code added,
+  text moved, emptied, left), by table and field, with no value in the output. A shape
+  the BC directory never showed appears there as a count of values moved or emptied,
+  before the real run, and on the review page after it.
+
+**After that, nothing runs by itself.** A number typed, sent or imported later is put in
+the stored form by the entity as it is saved. A person typing anything else is refused; an
+interface sending anything else has it taken out and moved, as the conversion does. Only a
+value written past the entities can stay in another form. It shows on the review page, and
+the check in part 4 tells the operator to run `carlos-ctl phone-convert`.
 
 ### Originals
 
 A new table, `phone_number_original`. Each row is one column value the conversion met that
 was not in the stored form: the table; the field or key; the row; the value before (NULL or
 the text); the value after; what was done and, where the value was not changed, why; which
-route ran (migration, import, demo data or developer build); and when. **There is exactly
-one row per column value**, which is what lets the import's value check pair them. For a
+route ran (migration, import, demo data, developer build or operator command); and when.
+**Within a run there is exactly one row per column value**, which is what lets the import's
+value check pair them. A later `carlos-ctl phone-convert` can add a second row for a value
+an earlier run met; each row names its run, and the latest is the one in force. For a
 column that holds several numbers (the XML in `provider.comments`, a `|`-separated list)
 the before and after are the whole column, and the row's detail says what was done to each
 tag or entry. A `*` that was taken off a patient's number is recorded in the detail. Rows
@@ -1487,7 +1590,9 @@ are never edited.
 - **Kept.** The application never deletes these rows. They are in the application's own
   database, so they are in every backup.
 - **Run record.** Each run writes one record of itself (route, time, counts) in the same
-  transaction as its changes. "A conversion is on record" means such a record exists.
+  transaction as its changes. "A conversion is on record" means such a record exists and
+  the check in part 4 of "Where it runs" found nothing to convert when the application
+  started.
 - **Validation.** `docs/phone-numbers.md` gives the query for "the original value of any
   contact field". The conversion checks itself with a query over this table: every
   converted row must satisfy the same-digits rule, and every completed row must differ
@@ -1533,8 +1638,9 @@ form.
   exactly and ended in an extension.
 - **SQL that reads a number column.** The clinic's report templates, saved queries and
   eForms that the conversion found reading a contact column directly.
-- **Conversion.** When it ran, by which route, and its counts by table, field and outcome.
-  If no conversion is on record, the page says so at the top.
+- **Conversion.** When it ran, by which route, and its counts by table, field, outcome and
+  fix. If no conversion is on record, the page says so at the top; if the check finds
+  values to convert, it gives the count and says to run `carlos-ctl phone-convert`.
 
 Opening the page needs administrator read access; seeing patient values on it also needs
 read access to patient records. Viewing is logged.
@@ -1636,6 +1742,16 @@ The first three are larger than the rest.
   for every converted patient, which changes their result in two cases the reviewers
   constructed; it would also make the SOAP "updated since" feed return every converted
   patient at once. The record of the change is `phone_number_original`.
+- **`db-migrate` warns and does not fail** when the check finds values to convert.
+  Failing would stop a package update, and leave the clinic without its EMR, over
+  something the application handles safely meanwhile: it rewrites no stored number until
+  `phone-convert` has run. The warning is in the post-install output, on the review page
+  and in the Administration menu.
+- **`phone-convert` needs the service stopped**, as `db-migrate` does, so no save races
+  the conversion.
+- **Fix H is read off OSCAR 19's code, not off data,** and is held to the clinic's own
+  `phoneprefix` and the home phone box, where the form puts it. The dry runs show each
+  clinic how often it applies before anything changes.
 - Getters return the readable form and REST and SOAP send it. A client that wants E.164
   can be given a field for it later; none is added now.
 - The new object accessor is not a bean property.
@@ -1684,8 +1800,8 @@ The first three are larger than the rest.
   `xt`, `xtn`, `x`, `#`) plus `poste`. `ex`, `local` and `loc` with digits after them, a
   bracketed extension and `Ext #` are read as typo fixes and logged; with no digits they
   are a cut-off label and are dropped.
-- The seven typo fixes (A to G) are the whole list. Each was taken from a value in the BC
-  directory, and none changes a digit of the number. Adding one later is a change to the
+- The eight typo fixes are the whole list. A to G were each taken from a value in the BC
+  directory, H from OSCAR 19's add-patient form, and none changes a digit of the number. Adding one later is a change to the
   case file and this list, not a judgement made at run time.
 - Canada's 310 numbers are stored and accepted as seven digits. Nothing else seven digits
   long is.
@@ -1812,8 +1928,10 @@ found on the way that are not about format are filed separately (see the end).
 method that runs the class; the import step; `--local-area-code`; the seven-digit count in
 the dry run; the three changes to verification (the `post_copy` expectations with the
 check of archived originals, covering the notes fields too, the count of added preference
-and phone-comment rows, and the check for the merged `property` table); the report lines; and running the class at the end of
-`demo-data`. Merged and released first; it does nothing until a CARLOS manifest asks for
+and phone-comment rows, and the check for the merged `property` table); the report lines;
+reading `phoneprefix` from the bundle's properties for fix H; running the class at the end
+of `demo-data`; the `phone-convert` verb; the check at the end of `db-migrate`, and its
+`--local-area-code`; and the dry-run counts and closing line of `db-baseline`. Merged and released first; it does nothing until a CARLOS manifest asks for
 it.
 
 **Pull request in `carlos-podman`** (small): running the conversion class from its image
@@ -2032,6 +2150,22 @@ Routes
 - [ ] An import interrupted after the conversion step has committed, and then resumed,
       ends with the same archive rows as an uninterrupted one.
 - [ ] `carlos-ctl demo-data` ends with every demo number empty or in the stored form.
+- [ ] An OSCAR 19 fixture database adopted in place over a history that already records
+      `V1.0.59.72` ends `db-migrate` successfully with a warning that gives counts by
+      table and field, no value, and names `carlos-ctl phone-convert`. The application
+      starts, rewrites no stored number on save, and the review page and Administration
+      menu give the count. After `carlos-ctl phone-convert` the check finds nothing, the
+      data is converted with its originals archived, and the warning is gone.
+- [ ] `carlos-ctl phone-convert` refuses while the service runs or a migration is pending;
+      its dry run changes nothing; run a second time, it changes nothing.
+- [ ] The same OSCAR 19 fixture dump, with the same area code, ends with the same contact
+      values, notes moves, "as received" lines and preference rows whether it came in by
+      `import-o19` or by in-place adoption.
+- [ ] Fix H: with `phoneprefix` `905-`, `905-416-555-1234` in a patient's home phone
+      becomes `+14165551234`, archived as "typo fixed" and listed; the same value in a
+      work phone, or with `phoneprefix` `604-`, is not fixed and moves out.
+- [ ] The dry runs of `import-o19`, `db-baseline` and `phone-convert` report counts per fix
+      and per outcome, and no value appears in their output.
 - [ ] The import's dry run reports the count of seven-digit numbers and the clinic's
       `phoneprefix`. The count comes from the conversion class and changes nothing.
 - [ ] A newer `carlos-ctl` with a CARLOS release that lacks the manifest section runs the
@@ -2097,6 +2231,8 @@ CDS
 | A place that manipulates the readable text is missed | It behaves as it does today for a North American number, because the getter returns the same text as today. |
 | A JSP or a serializer breaks on a changed type | No type changes: getters stay `String`, and the new accessor is not a bean property. Every JSP that reads a contact value is opened or compiled in CI. |
 | The round trip from the readable form fails for some number | Tested over every region's example numbers in the build. A failure would store the readable text, which the review page would show. |
+| An adopted database keeps legacy numbers because its history already records the migration | The check at the end of `db-migrate` and at start finds them and names `carlos-ctl phone-convert`; until it runs, the application rewrites no stored number. |
+| Fix H drops an area code that was part of the number | Only the clinic's own `phoneprefix`, only in the home phone box the form pre-fills, only before a whole number with its own area code; archived and listed under "Typos fixed". |
 | A route runs without the conversion | The application behaves as today, rewrites no stored number by itself, and the review page shows every number and says no conversion is on record. |
 | The mapping rewrites a value nobody archived | It changes nothing until a conversion is on record, and never clears or drops. Tested for every mapped entity. |
 | A history row or a form record cuts a number off | The columns filled from a contact field are widened to 40, and the build fails for one that is not. |
@@ -2105,7 +2241,7 @@ CDS
 | A long conversion delays the update | Measured on 250,000 patients before release. It runs once. |
 | The migration fails part way | Its changes roll back, the service stays stopped, and the operator is told what to run: `carlos-ctl db-repair`, then `carlos-ctl db-migrate`. Run on MariaDB 10.11. The post-install hint names only `db-migrate` today; it is extended. |
 | The CDS change disturbs a qualified import or export | It is in the PR with its re-review and its qualification on the native tier and the packaged WAR. No CDS-imported chart exists to protect. |
-| A typo fix reads the wrong number | Seven fixes only, each tied to a pattern seen in the data; none changes a digit of the number; the result must pass every rule; every use is archived and listed under "Typos fixed". |
+| A typo fix reads the wrong number | Eight fixes only, each tied to a pattern seen in the data or, for H, in OSCAR 19's form; none changes a digit of the number; the result must pass every rule; every use is archived and listed under "Typos fixed". |
 | A fax that sends today stops sending | Accepted with decision 3: a fax value that is not a full number, even after the typo fixes, is emptied. In the BC directory the fixes turn the two fax values that looked like real numbers (`604=875-8223`, `250-782_6360`) into numbers; 13 fax values are still emptied, two of them ten digits starting `0`, which are not North American numbers. Each is on the review page marked "emptied", with its text, and in the archive. Every value that is a full number sends with the same digits as today, tested over the directory and the preset fax numbers. |
 | A number someone needs is no longer in the field | A seven-digit number with no area code, a second number, or a number typed with a stray character moves to the notes field (or the archive) and is listed. It is not dialled or faxed from there. |
 | A clinic's own report or eForm SQL silently returns nothing | Found by the conversion and listed on the review page. |
@@ -2134,6 +2270,9 @@ one exists; and how `apconfig.xml` marks a column and returns a list.
 
 To verify first, because the design rests on them or they could not be checked here:
 
+- that the Flyway runner can hand `--local-area-code` and `phoneprefix` to the Java
+  migration (a Flyway placeholder is the first thing to try on 13.12.0), and how the
+  migration reads the deployed `phoneprefix`;
 - what the guide for Ontario's immunization repository prescribes for a telephone value,
   and that it does not exclude `rank` (the DHIR point-of-care FHIR guide, v4.0.3). If it
   names a format, that interface sends that format;
