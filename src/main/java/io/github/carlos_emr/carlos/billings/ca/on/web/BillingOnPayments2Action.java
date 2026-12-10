@@ -68,6 +68,8 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 /**
@@ -742,9 +744,11 @@ public class BillingOnPayments2Action extends ActionSupport {
         // are bundled under @Transactional inside BillingPaymentDeletionService —
         // a mid-sequence failure rolls back, keeping the header `paid` total
         // and ext keys in sync with the underlying payment table.
+        int paymentId;
+        BillingPaymentDeletionService.DeletedPayment deleted;
         try {
-            int paymentId = Integer.parseInt(request.getParameter("id"));
-            billingPaymentDeletionService.deletePayment(paymentId);
+            paymentId = Integer.parseInt(request.getParameter("id"));
+            deleted = billingPaymentDeletionService.deletePayment(paymentId);
         } catch (NumberFormatException nfe) {
             logger.warn("deletePayment: invalid id parameter: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     io.github.carlos_emr.carlos.utility.LogSafe.sanitize(request.getParameter("id")), nfe);
@@ -769,8 +773,28 @@ public class BillingOnPayments2Action extends ActionSupport {
             return "failure";
         }
 
+        auditPaymentDeletion(deleted, paymentId);
         return listPayments();
 
+    }
+
+    /**
+     * Records who removed the payment from which invoice. It runs after the deletion has
+     * committed (the service's transaction ended when it returned), and names the payment only:
+     * no amounts. {@code LogAction.addLogSynchronous} swallows a persistence failure, but it
+     * throws when the session no longer has a signed-in user; either way the deletion stands, so
+     * the operator still sees the payments rather than an error page that reads as "not deleted".
+     */
+    private void auditPaymentDeletion(BillingPaymentDeletionService.DeletedPayment deleted, int paymentId) {
+        try {
+            LogAction.addLogSynchronous(LoggedInInfo.getLoggedInInfoFromSession(request), LogConst.DELETE,
+                    LogConst.CON_BILLING, String.valueOf(deleted.billingNo()),
+                    ViewBillingOnHistory2Action.auditPatientNumber(String.valueOf(deleted.demographicNo())),
+                    "paymentId=" + paymentId);
+        } catch (RuntimeException auditFailure) {
+            logger.warn("deletePayment: audit entry not written for paymentId {}", // NOSONAR javasecurity:S5145 - numeric id
+                    paymentId, auditFailure);
+        }
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.

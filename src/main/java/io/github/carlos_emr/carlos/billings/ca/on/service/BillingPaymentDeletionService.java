@@ -78,11 +78,13 @@ public class BillingPaymentDeletionService {
      * {@code discount} and {@code credit} less what this payment carried.
      * Throws (so the surrounding tx rolls back) if the payment id is unknown.
      *
+     * @return the bill the payment was taken off and that bill's patient (null when the bill has
+     *         none), so the caller can audit the deletion once it has committed
      * @throws PaymentNotFoundException when no payment row exists for {@code paymentId}
      * @throws BillingValidationException before any write when the bill is a Ministry or deleted bill,
      *         when the payment's amount cannot be confirmed, or when deleting it would leave the invoice's net paid below zero
      */
-    public void deletePayment(int paymentId) {
+    public DeletedPayment deletePayment(int paymentId) {
         Date now = new Date();
         BillingONPayment payment = billingONPaymentDao.find(paymentId);
         if (payment == null) {
@@ -167,6 +169,14 @@ public class BillingPaymentDeletionService {
             reduceAccountVal(billingNo, ch1.getDemographicNo(), BillingONExtDao.KEY_DISCOUNT, removed.discount(), now);
             reduceAccountVal(billingNo, ch1.getDemographicNo(), BillingONExtDao.KEY_CREDIT, removed.credit(), now);
         }
+        return new DeletedPayment(billingNo, ch1.getDemographicNo());
+    }
+
+    /**
+     * What a committed deletion removed a payment from, for the caller's audit row: the invoice
+     * and its patient (null when the invoice has none). Carries no amounts.
+     */
+    public record DeletedPayment(int billingNo, Integer demographicNo) {
     }
 
     /**

@@ -43,6 +43,8 @@ import io.github.carlos_emr.carlos.commn.model.BillingOnItemPayment;
 import io.github.carlos_emr.carlos.commn.model.BillingOnTransaction;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
@@ -902,6 +904,99 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(model.getErrors()).containsExactly("Payments on a Ministry or deleted bill cannot be deleted here.");
         verify(payments, never()).remove(anyInt());
         verify(headers, never()).merge(any());
+    }
+
+    // -- Payment deletion audit (#7154 F3): who removed which payment from which invoice.
+
+    /** A POST deleting payment 9 of invoice 4242 whose deletion service is {@code deletion}. */
+    private MockHttpServletRequest deletePayment9Of4242(BillingPaymentDeletionService deletion) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setMethod("POST");
+        request.setParameter("id", "9");
+        request.setParameter("billingNo", "4242");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        registerMock(BillingPaymentDeletionService.class, deletion);
+        BillingONCHeader1Dao headers = mock(BillingONCHeader1Dao.class);
+        BillingONCHeader1 header = new BillingONCHeader1();
+        header.setTotal(new BigDecimal("50.00"));
+        header.setPaid(new BigDecimal("20.00"));
+        when(headers.find((Object) Integer.valueOf(4242))).thenReturn(header);
+        registerMock(BillingONCHeader1Dao.class, headers);
+        return request;
+    }
+
+    @Test
+    void shouldAuditDeletion_whenPaymentDeleted() throws Exception {
+        BillingPaymentDeletionService deletion = mock(BillingPaymentDeletionService.class);
+        when(deletion.deletePayment(9)).thenReturn(new BillingPaymentDeletionService.DeletedPayment(4242, 77));
+        deletePayment9Of4242(deletion);
+
+        String result = new BillingOnPayments2Action().deletePayment();
+
+        assertThat(result).isEqualTo("success");
+        logActionMock.verify(() -> LogAction.addLogSynchronous(mockLoggedInInfo, LogConst.DELETE,
+                LogConst.CON_BILLING, "4242", "77", "paymentId=9"), times(1));
+    }
+
+    @Test
+    void shouldAuditWithoutPatient_whenBillHasNoPatient() throws Exception {
+        BillingPaymentDeletionService deletion = mock(BillingPaymentDeletionService.class);
+        when(deletion.deletePayment(9)).thenReturn(new BillingPaymentDeletionService.DeletedPayment(4242, null));
+        deletePayment9Of4242(deletion);
+
+        new BillingOnPayments2Action().deletePayment();
+
+        logActionMock.verify(() -> LogAction.addLogSynchronous(mockLoggedInInfo, LogConst.DELETE,
+                LogConst.CON_BILLING, "4242", null, "paymentId=9"), times(1));
+    }
+
+    @Test
+    void shouldNotAudit_whenDeletionRefused() throws Exception {
+        BillingPaymentDeletionService deletion = mock(BillingPaymentDeletionService.class);
+        when(deletion.deletePayment(9)).thenThrow(new BillingValidationException("refused"));
+        MockHttpServletRequest request = deletePayment9Of4242(deletion);
+
+        String result = new BillingOnPayments2Action().deletePayment();
+
+        assertThat(result).isEqualTo("success");
+        assertThat(((BillingOnThirdPartyPaymentsViewModel) request.getAttribute("paymentsViewModel"))
+                .getErrors()).containsExactly("refused");
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldNotAudit_whenPaymentNotFound() throws Exception {
+        BillingPaymentDeletionService deletion = mock(BillingPaymentDeletionService.class);
+        when(deletion.deletePayment(9)).thenThrow(new BillingPaymentDeletionService.PaymentNotFoundException(9));
+        MockHttpServletRequest request = deletePayment9Of4242(deletion);
+
+        String result = new BillingOnPayments2Action().deletePayment();
+
+        assertThat(result).isEqualTo("success");
+        assertThat(request.getAttribute("paymentsViewModel")).isNotNull();
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldStillListPayments_whenAuditThrowsAfterDeletion() throws Exception {
+        // LogAction.addLogSynchronous swallows a persistence failure but throws
+        // IllegalStateException when the session has no signed-in user. The payment is already
+        // deleted and committed, so the operator must see the payments, not an error page.
+        BillingPaymentDeletionService deletion = mock(BillingPaymentDeletionService.class);
+        when(deletion.deletePayment(9)).thenReturn(new BillingPaymentDeletionService.DeletedPayment(4242, 77));
+        MockHttpServletRequest request = deletePayment9Of4242(deletion);
+
+        logActionMock.when(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), any(), any(), any(),
+                any(), any())).thenThrow(new IllegalStateException("An audit entry needs the signed-in user"));
+
+        String result = new BillingOnPayments2Action().deletePayment();
+
+        assertThat(result).isEqualTo("success");
+        BillingOnThirdPartyPaymentsViewModel model =
+                (BillingOnThirdPartyPaymentsViewModel) request.getAttribute("paymentsViewModel");
+        assertThat(model.getErrors()).isEmpty();
     }
 
     // -- One payment per rendering of the payments window (issue #4225) --------

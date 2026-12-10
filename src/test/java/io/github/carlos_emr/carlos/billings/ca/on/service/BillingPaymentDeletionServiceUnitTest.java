@@ -284,6 +284,18 @@ class BillingPaymentDeletionServiceUnitTest {
     }
 
     @Test
+    void shouldReturnBillAndPatient_whenPaymentDeleted() {
+        BillingONPayment payment = paymentWithHeader(42, 7);
+        when(paymentDao.find(101)).thenReturn(payment);
+        when(headerDao.findForUpdate(42)).thenReturn(payment.getBillingONCheader1());
+        stubOtherPayments(payment, "80.00", "10.00");
+
+        BillingPaymentDeletionService.DeletedPayment deleted = service.deletePayment(101);
+
+        assertThat(deleted).isEqualTo(new BillingPaymentDeletionService.DeletedPayment(42, 7));
+    }
+
+    @Test
     void shouldRebalanceHeaderAndUpdateExtKeys_onHappyPath() {
         BillingONPayment payment = paymentWithHeader(42, 7);
         when(paymentDao.find(101)).thenReturn(payment);
