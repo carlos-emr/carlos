@@ -435,12 +435,13 @@
 
                 <tr>
                     <td colspan="2" align="center">
-                        <input type="hidden" name="securityEditVersion"
+                        <%-- The version of the login this form was first rendered from (SecurityEditVersion):
+                             a save from a form opened before another save changed the login is refused instead
+                             of undoing it. A re-shown draft carries the posted version, not the current one.
+                             Exactly one field may carry it: the browser checks read it with a strict locator. --%>
+                        <input type="hidden" name="<%= SecurityEditVersion.PARAMETER %>"
                                value="<carlos:encode value='<%= isDraft ? java.util.Objects.toString(request.getParameter(SecurityEditVersion.PARAMETER), "") : SecurityEditVersion.of(security) %>' context="htmlAttribute"/>">
                         <input type="hidden" name="security_no" value="<carlos:encode value='<%= String.valueOf(security.getSecurityNo()) %>' context="htmlAttribute"/>">
-                        <%-- The version of the login this form shows (SecurityEditVersion): a save from a form
-                             opened before another save changed the login is refused instead of undoing it. --%>
-                        <input type="hidden" name="<%= SecurityEditVersion.PARAMETER %>" value="<carlos:encode value='<%= SecurityEditVersion.of(security) %>' context="htmlAttribute"/>">
                         <input type="submit" name="subbutton"
                                value='<fmt:message key="admin.securityupdatesecurity.btnSubmit"/>'>
                         <% if (!isDraft) { %>
