@@ -281,6 +281,94 @@ class BillingOnRaServiceUnitTest extends CarlosUnitTestBase {
                         org.assertj.core.groups.Tuple.tuple("20260415", "1", "1"));
     }
 
+    private final List<RaHeader> persistedHeaders = new ArrayList<>();
+    private final List<RaDetail> persistedDetails = new ArrayList<>();
+
+    /** Stateful DAO mocks: ids from 1, lookups by payment date, details by header id. */
+    private void stubStatefulRaDaos() {
+        final int[] nextId = {1};
+        doAnswer(invocation -> {
+            RaHeader header = invocation.getArgument(0);
+            ReflectionTestUtils.setField(header, "id", nextId[0]++);
+            persistedHeaders.add(header);
+            return null;
+        }).when(raHeaderDao).persist(any(RaHeader.class));
+        when(raHeaderDao.findCurrentByFilenamePaymentDate(any(), any())).thenAnswer(invocation -> {
+            String paymentDate = invocation.getArgument(1);
+            return persistedHeaders.stream().filter(h -> paymentDate.equals(h.getPaymentDate())).toList();
+        });
+        when(raHeaderDao.findByFilenamePaymentDate(any(), any())).thenAnswer(invocation -> {
+            String paymentDate = invocation.getArgument(1);
+            return persistedHeaders.stream().filter(h -> paymentDate.equals(h.getPaymentDate())).toList();
+        });
+        doAnswer(invocation -> {
+            persistedDetails.add(invocation.getArgument(0));
+            return null;
+        }).when(raDetailDao).persist(any(RaDetail.class));
+        when(raDetailDao.findByRaHeaderNo(anyInt())).thenAnswer(invocation -> {
+            int headerNo = invocation.getArgument(0);
+            return persistedDetails.stream().filter(d -> d.getRaHeaderNo() == headerNo).toList();
+        });
+    }
+
+    @Test
+    void shouldSaveDetailsOfEveryGroup_whenTwoH1RecordsShareAPaymentDate() throws Exception {
+        stubStatefulRaDaos();
+        Path file = tempDir.resolve("same-date.ra");
+        Files.write(file, List.of(
+                h1("20260401", "000001000", "0"), h4("00000001"), h5(),
+                h7("40", "C", "00000100", "+", "FIRST"),
+                h1("20260401", "000002000", "0"), h4("00000002"), h5(), h5(),
+                h7("40", "C", "00000200", "+", "SECOND")));
+
+        service.importRAFile(file.toString());
+
+        assertThat(persistedHeaders).hasSize(1);
+        assertThat(persistedDetails).hasSize(3).allMatch(detail -> detail.getRaHeaderNo() == 1);
+        RaHeader header = persistedHeaders.get(0);
+        assertThat(header.getRecords()).isEqualTo("2");
+        assertThat(header.getClaims()).isEqualTo("3");
+        assertThat(header.getContent()).contains("FIRST").contains("SECOND");
+    }
+
+    @Test
+    void shouldResumeFirstGroup_whenAnotherPaymentDateComesBetween() throws Exception {
+        stubStatefulRaDaos();
+        Path file = tempDir.resolve("interleaved.ra");
+        Files.write(file, List.of(
+                h1("20260401", "000001000", "0"), h4("00000001"), h5(),
+                h1("20260415", "000002000", "0"), h4("00000002"), h5(),
+                h1("20260401", "000003000", "0"), h4("00000003"), h5()));
+
+        service.importRAFile(file.toString());
+
+        assertThat(persistedHeaders)
+                .extracting(RaHeader::getPaymentDate, RaHeader::getRecords, RaHeader::getClaims)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("20260401", "2", "2"),
+                        org.assertj.core.groups.Tuple.tuple("20260415", "1", "1"));
+        assertThat(persistedDetails).extracting(RaDetail::getRaHeaderNo).containsExactly(1, 2, 1);
+    }
+
+    @Test
+    void shouldSaveNoDetails_whenFileWithRepeatedPaymentDateWasAlreadyImported() throws Exception {
+        RaHeader existing = new RaHeader();
+        ReflectionTestUtils.setField(existing, "id", 7);
+        existing.setPaymentDate("20260401");
+        when(raHeaderDao.findCurrentByFilenamePaymentDate(any(), any())).thenReturn(List.of(existing));
+        when(raHeaderDao.findByFilenamePaymentDate(any(), any())).thenReturn(List.of(existing));
+        when(raDetailDao.findByRaHeaderNo(7)).thenReturn(List.of(new RaDetail()));
+        Path file = tempDir.resolve("reimport.ra");
+        Files.write(file, List.of(
+                h1("20260401", "000001000", "0"), h4("00000001"), h5(),
+                h1("20260401", "000002000", "0"), h4("00000002"), h5()));
+
+        service.importRAFile(file.toString());
+
+        verify(raHeaderDao, never()).persist(any(RaHeader.class));
+        verify(raDetailDao, never()).persist(any(RaDetail.class));
+    }
+
     @Test
     void shouldStoreLeadingNegativeRaAmounts_whenImportFileUsesSeparateSignFields() throws Exception {
         List<RaHeader> persistedHeaders = new ArrayList<>();

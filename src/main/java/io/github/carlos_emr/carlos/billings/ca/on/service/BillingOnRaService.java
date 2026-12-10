@@ -29,8 +29,10 @@ import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 
@@ -138,6 +140,7 @@ public class BillingOnRaService {
         int accountno = 0, totalsum = 0, recFlag = 0, count = 0, tCount = 0, amountPaySum = 0, amountSubmitSum = 0;
         String raNo = "";
         boolean currentHeaderStarted = false;
+        Map<String, RaGroupState> groupsByPaymentDate = new HashMap<>();
         String documentDir = CarlosProperties.getInstance()
                 .getProperty("DOCUMENT_DIR", "").trim();
         if (documentDir.isEmpty()) {
@@ -180,7 +183,35 @@ public class BillingOnRaService {
                     if (currentHeaderStarted) {
                         mergeRaHeaderSummary(filename, paymentdate, total, transaction,
                                 abf_ca, abf_ad, abf_re, abf_de, count, tCount);
+                        groupsByPaymentDate.put(paymentdate, new RaGroupState(raNo, recFlag, count, tCount,
+                                transaction, message_txt, abf_ca, abf_ad, abf_re, abf_de));
                     }
+                    currentHeaderStarted = true;
+
+                    paymentdate = nextline.substring(21, 29);
+                    payable = nextline.substring(29, 59);
+                    total = nextline.substring(59, 68);
+                    totalStatus = nextline.substring(68, 69);
+
+                    total = formatRaSignedAmount(total, totalStatus, 2, true);
+
+                    RaGroupState earlier = groupsByPaymentDate.get(paymentdate);
+                    if (earlier != null) {
+                        // A second HR1 on a payment date this import already opened continues that
+                        // group: same header, running counts, appended transactions and messages.
+                        raNo = earlier.raNo();
+                        recFlag = earlier.recFlag();
+                        count = earlier.count();
+                        tCount = earlier.tCount();
+                        transaction = earlier.transaction();
+                        message_txt = earlier.messageTxt();
+                        abf_ca = earlier.abfCa();
+                        abf_ad = earlier.abfAd();
+                        abf_re = earlier.abfRe();
+                        abf_de = earlier.abfDe();
+                        continue;
+                    }
+
                     transaction = "";
                     message_txt = "";
                     abf_ca = "";
@@ -191,14 +222,6 @@ public class BillingOnRaService {
                     tCount = 0;
                     recFlag = 0;
                     raNo = "";
-                    currentHeaderStarted = true;
-
-                    paymentdate = nextline.substring(21, 29);
-                    payable = nextline.substring(29, 59);
-                    total = nextline.substring(59, 68);
-                    totalStatus = nextline.substring(68, 69);
-
-                    total = formatRaSignedAmount(total, totalStatus, 2, true);
 
                     List<RaHeader> headers = raHeaderDao.findCurrentByFilenamePaymentDate(filename, paymentdate);
                     for (RaHeader h : headers) {
@@ -386,6 +409,11 @@ public class BillingOnRaService {
         }
 
         return true;
+    }
+
+    /** Parse state of one HR1 group, kept so a later HR1 on the same payment date can continue it. */
+    private record RaGroupState(String raNo, int recFlag, int count, int tCount, String transaction,
+                                String messageTxt, String abfCa, String abfAd, String abfRe, String abfDe) {
     }
 
     private void mergeRaHeaderSummary(String filename, String paymentdate, String total,
