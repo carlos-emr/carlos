@@ -120,11 +120,10 @@ public class EchartDisplaySettings2Action extends ActionSupport {
         boolean saveRequested = "POST".equals(method) && saveIntent;
         boolean saved = false;
         boolean layoutInvalid = false;
-        boolean displayOcean;
+        boolean submittedOcean = "true".equals(request.getParameter(key.name()));
         ChartSpaceLayoutService.ClinicDefault clinicDefault = layoutService.clinicDefault();
         String selectedLayout = clinicDefault.chosen() ? clinicDefault.preset().id() : "";
         if (saveRequested) {
-            displayOcean = "true".equals(request.getParameter(key.name()));
             String submittedLayout = request.getParameter(LAYOUT_FIELD);
             Optional<ChartSpacePreset> layout = ChartSpacePreset.fromId(submittedLayout);
             if (submittedLayout != null && layout.isEmpty()) {
@@ -133,10 +132,16 @@ public class EchartDisplaySettings2Action extends ActionSupport {
             } else {
                 // A form rendered before the layout choice existed (a tab left open across an
                 // upgrade) sends no layout field: its save keeps the clinic's choice as it is.
-                persister.save(displayOcean, layout.orElse(null), loggedInInfo.getLoggedInProviderNo());
+                persister.save(submittedOcean, layout.orElse(null), loggedInInfo.getLoggedInProviderNo());
                 saved = true;
                 selectedLayout = layout.map(ChartSpacePreset::id).orElse(selectedLayout);
             }
+        }
+        // The page shows what is stored: a save refused for an unknown layout stored nothing, so it
+        // shows the stored Ocean setting, as it shows the stored calculator switches.
+        boolean displayOcean;
+        if (saved) {
+            displayOcean = submittedOcean;
         } else {
             var preference = systemPreferencesDao.findPreferenceByName(key);
             displayOcean = preference == null || preference.getValueAsBoolean();

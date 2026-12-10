@@ -254,4 +254,31 @@ class ChartSpaceRequestValidatorUnitTest {
 
         verifyNoInteractions(caseManagementManager);
     }
+
+    @Test
+    void shouldRefuseNotes_whenShowEChartLetsTheChartOpenOutsideTheDomain() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "2");
+        allowAll();
+        CarlosProperties.getInstance().setProperty(DOMAIN_KEY, "true");
+        when(caseManagementManager.isClientInProgramDomain("999998", "2")).thenReturn(false);
+        when(caseManagementManager.isClientReferredInProgramDomain("999998", "2")).thenReturn(false);
+
+        ChartSpaceRequestValidator.Validated validated = validator.validatePostedRead(request, response).orElseThrow();
+
+        assertThatThrownBy(() -> validator.requireNotesInProgramDomain(validated))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("patient outside program domain");
+    }
+
+    @Test
+    void shouldAllowNotes_whenPatientReferredIntoTheDomain() {
+        when(info.getLoggedInProviderNo()).thenReturn("999998");
+        when(caseManagementManager.isClientInProgramDomain("999998", "2")).thenReturn(false);
+        when(caseManagementManager.isClientReferredInProgramDomain("999998", "2")).thenReturn(true);
+
+        validator.requireNotesInProgramDomain(new ChartSpaceRequestValidator.Validated(info, 2));
+
+        verify(caseManagementManager).isClientReferredInProgramDomain("999998", "2");
+    }
 }

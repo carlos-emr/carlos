@@ -2924,14 +2924,6 @@ function updateCPPNote() {
     var sigCache = "";
 
     /**
-     * Opens an existing clinical note for editing. Replaces the read-only note
-     * display with a textarea, checks/acquires the concurrent edit lock, and
-     * binds keyup, paste, input.autosize, and wheel passthrough handlers.
-     *
-     * @param {Event} e - The click event on the note element
-     */
-    // The plain text of a rendered note view: <br> elements as newlines, entities decoded.
-    /**
      * The start of a shown note as escaped HTML for its one-line folded view: its visible text (not
      * the stored text in a formatted note's template), on one line, cut to max characters. Cutting
      * text rather than HTML never leaves half a tag or entity (#4349).
@@ -2955,6 +2947,7 @@ function updateCPPNote() {
         return div.innerHTML;
     }
 
+    // The plain text of a rendered note view: <br> elements as newlines, entities decoded.
     function renderedNoteText(el) {
         // A formatted note (#4349) keeps its stored text, marks and all, in a template.
         var source = el.querySelector ? el.querySelector("template.note-src") : null;
@@ -2987,6 +2980,10 @@ function updateCPPNote() {
     }
 
     /**
+     * Opens an existing clinical note for editing. Replaces the read-only note
+     * display with a textarea, checks/acquires the concurrent edit lock, and
+     * binds keyup, paste, input.autosize, and wheel passthrough handlers.
+     *
      * @param {Event} e the click on the note's Edit control
      * @param {string} [storedText] the note's stored text, once read from the server
      * @param {string} [lockHeld] the note whose lock this same click already took or moved to this window. Set on

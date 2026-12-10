@@ -49,8 +49,8 @@ import java.util.function.BiFunction;
  * <p>A read sent as a POST so the words, which can be clinical text, stay out of the URL and the
  * access logs; CSRFGuard checks its token. It makes the legacy note list's checks: ChartSpace's
  * patient checks ({@link ChartSpaceRequestValidator}: {@code _eChart}, {@code _demographic}, record
- * access, program domain) and {@code _casemgmt.notes r}, as {@code CaseManagementView2Action
- * .viewNotesOpt} does, and filters the notes by the same live active roles and provider number. The
+ * access, and the program domain whatever {@code program_domain.show_echart} says) and
+ * {@code _casemgmt.notes r}, as {@code CaseManagementView2Action.viewNotesOpt} does, and filters the notes by the same live active roles and provider number. The
  * words are never logged or echoed. {@code fresh=1} (sent by the page when a
  * new search starts) reloads the notes rather than using the ones kept from the last search.</p>
  *
@@ -99,6 +99,9 @@ public class ChartSpaceNoteSearch2Action extends ActionSupport {
         if (validated.isEmpty()) {
             return NONE;
         }
+        // The notes are refused outside the program domain even where program_domain.show_echart
+        // lets the chart open, as the legacy note list refuses them.
+        validator.requireNotesInProgramDomain(validated.get());
         String patient = String.valueOf(validated.get().demographicNo());
         PatientRecordAccess.require(securityInfoManager, validated.get().loggedInInfo(), patient,
                 "_casemgmt.notes", "r");

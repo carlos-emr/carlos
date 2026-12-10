@@ -1117,8 +1117,8 @@
      OSCAR 19's eChart Display Settings, made personal, plus CARLOS's click-to-dial
      phone links: what this provider's eChart header, note panel and left navigation
      show. Yes/No radios post "true"/"false" under each EchartDisplayPreference
-     property name; the defaults (everything on except click-to-dial, Referring
-     Doctor and Ocean) live in that enum.
+     property name; the defaults (everything on except Documents grouping,
+     click-to-dial, Referring Doctor and Open in ChartSpace) live in that enum.
      ═══════════════════════════════════════════════════════════════════════ --%>
 <fmt:message key="global.yes" var="echartYesLabel"/>
 <fmt:message key="global.no" var="echartNoLabel"/>

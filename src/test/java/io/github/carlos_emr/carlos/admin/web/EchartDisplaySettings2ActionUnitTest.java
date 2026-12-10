@@ -154,6 +154,24 @@ class EchartDisplaySettings2ActionUnitTest {
     }
 
     @Test
+    void shouldShowTheStoredOceanSetting_whenTheSaveIsRefusedForAnUnknownLayout() {
+        request.setMethod("POST");
+        request.setParameter("dboperation", "Save");
+        request.setParameter("echart_show_ocean", "false");
+        request.setParameter("chartspace_default_layout", "notALayout");
+        when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
+        when(preferences.findPreferenceByName(SystemPreferences.ECHART_PREFERENCE_KEYS.echart_show_ocean))
+                .thenReturn(new SystemPreferences("echart_show_ocean", "true"));
+
+        new EchartDisplaySettings2Action().execute();
+
+        verifyNoInteractions(persister);
+        assertThat(request.getAttribute("csLayoutInvalid")).isEqualTo(true);
+        assertThat(request.getAttribute("displayOceanUI")).as("what is stored, not the refused form's value")
+                .isEqualTo(true);
+    }
+
+    @Test
     void shouldSaveOceanAndKeepTheLayout_whenTheFormPredatesTheLayoutChoice() {
         // A tab left open across the upgrade: no layout field, so the clinic's choice stays as it is.
         request.setMethod("POST");

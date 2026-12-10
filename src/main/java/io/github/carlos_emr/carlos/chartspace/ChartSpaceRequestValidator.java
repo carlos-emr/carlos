@@ -60,6 +60,10 @@ import java.util.OptionalInt;
  * {@code domain-error.jsp}, ChartSpace throws {@link SecurityException} (the
  * decision is the same, only the failure surface differs).</p>
  *
+ * <p>That exemption opens the chart, not its notes: a read that returns encounter-note text also
+ * calls {@link #requireNotesInProgramDomain}, which the property never switches off, as the legacy
+ * note list's checks are not.</p>
+ *
  * <p>Nothing before the privilege check touches data, and the 405 and 400
  * paths never reach {@link SecurityInfoManager} or {@link CaseManagementManager}. Block-specific privileges
  * (for example {@code _allergy}) are checked by each block's loader, not here.</p>
@@ -167,15 +171,29 @@ public class ChartSpaceRequestValidator {
         }
 
         // Same policy as EctIncomingEncounter2Action: active unless explicitly set to "true".
+        Validated validated = new Validated(loggedInInfo, demographicNo.getAsInt());
         if (!"true".equals(CarlosProperties.getInstance().getProperty("program_domain.show_echart", "false"))) {
-            String providerNo = loggedInInfo.getLoggedInProviderNo();
-            String demographic = String.valueOf(demographicNo.getAsInt());
-            if (!caseManagementManager.isClientInProgramDomain(providerNo, demographic)
-                    && !caseManagementManager.isClientReferredInProgramDomain(providerNo, demographic)) {
-                throw new SecurityException("patient outside program domain");
-            }
+            requireNotesInProgramDomain(validated);
         }
+        return Optional.of(validated);
+    }
 
-        return Optional.of(new Validated(loggedInInfo, demographicNo.getAsInt()));
+    /**
+     * The program-domain check the legacy readers of encounter-note text make whatever
+     * {@code program_domain.show_echart} says ({@code CaseManagementView2Action.viewNotesOpt},
+     * {@code view} and {@code viewNote}): that property lets the chart open, never the notes. A
+     * ChartSpace read that returns note text calls this after {@link #validatePostedRead}.
+     *
+     * @param validated a request that passed the other checks
+     * @throws SecurityException if the patient is neither in the provider's program domain nor
+     *         referred into it
+     */
+    public void requireNotesInProgramDomain(Validated validated) {
+        String providerNo = validated.loggedInInfo().getLoggedInProviderNo();
+        String demographic = String.valueOf(validated.demographicNo());
+        if (!caseManagementManager.isClientInProgramDomain(providerNo, demographic)
+                && !caseManagementManager.isClientReferredInProgramDomain(providerNo, demographic)) {
+            throw new SecurityException("patient outside program domain");
+        }
     }
 }

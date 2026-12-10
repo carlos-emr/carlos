@@ -33,8 +33,8 @@ package io.github.carlos_emr.carlos.encounter.display;
  * is CARLOS's own addition (issue #852) and has no OSCAR 19 key.</p>
  *
  * <p>A provider who has never saved the section gets {@link #defaultValue()}: everything on
- * except document folders, click-to-dial phone links and the Referring Doctor widget, which a
- * provider has to opt in to. Values are stored as {@code "true"}/{@code "false"}, matching OSCAR 19's
+ * except document folders, click-to-dial phone links, the Referring Doctor widget and opening the
+ * chart in ChartSpace, which a provider has to opt in to. Values are stored as {@code "true"}/{@code "false"}, matching OSCAR 19's
  * radio values.</p>
  *
  * @since 2026-10-16

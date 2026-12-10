@@ -34,6 +34,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
@@ -46,6 +47,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -57,6 +59,7 @@ import org.springframework.mock.web.MockHttpSession;
  * checks, the query's limits, and the JSON answer.
  */
 @Tag("unit")
+@Isolated
 @DisplayName("ChartSpaceNoteSearch2Action")
 class ChartSpaceNoteSearch2ActionUnitTest {
 
@@ -68,7 +71,13 @@ class ChartSpaceNoteSearch2ActionUnitTest {
     private LoggedInInfo info;
     private SecurityInfoManager securityInfoManager;
     private ChartSpaceNoteSearchLoader loader;
+    private CaseManagementManager caseManagementManager;
     private ChartSpaceNoteSearch2Action action;
+
+    private static final String DOMAIN_KEY = "program_domain.show_echart";
+
+    /** Raw original value on the shared singleton (null when undefined), restored after each test. */
+    private Object originalDomainValue;
 
     @BeforeEach
     void setUp() {
@@ -83,7 +92,10 @@ class ChartSpaceNoteSearch2ActionUnitTest {
         session.setAttribute("user", "carlosdoc");
         ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
         securityInfoManager = mock(SecurityInfoManager.class);
-        CaseManagementManager caseManagementManager = mock(CaseManagementManager.class);
+        caseManagementManager = mock(CaseManagementManager.class);
+        // Hashtable read: getProperty(String) would log a missing-key warning and apply defaults.
+        originalDomainValue = CarlosProperties.getInstance().get(DOMAIN_KEY);
+        CarlosProperties.getInstance().remove(DOMAIN_KEY);
         when(info.getLoggedInProviderNo()).thenReturn("999998");
         // The login's live active role, as release/2026.08's note list reads it (#6958).
         Secuserrole doctor = new Secuserrole();
@@ -104,6 +116,11 @@ class ChartSpaceNoteSearch2ActionUnitTest {
     @AfterEach
     void tearDown() {
         ActionContext.clear();
+        if (originalDomainValue == null) {
+            CarlosProperties.getInstance().remove(DOMAIN_KEY);
+        } else {
+            CarlosProperties.getInstance().setProperty(DOMAIN_KEY, (String) originalDomainValue);
+        }
     }
 
     @Test
@@ -144,6 +161,18 @@ class ChartSpaceNoteSearch2ActionUnitTest {
 
         assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_casemgmt.notes)");
+        verifyNoInteractions(loader);
+    }
+
+    @Test
+    @DisplayName("should refuse a patient outside the program domain even where the chart may open, as the legacy note list does")
+    void shouldRefuse_whenPatientOutsideProgramDomain() {
+        CarlosProperties.getInstance().setProperty(DOMAIN_KEY, "true");
+        when(caseManagementManager.isClientInProgramDomain("999998", "2")).thenReturn(false);
+        when(caseManagementManager.isClientReferredInProgramDomain("999998", "2")).thenReturn(false);
+
+        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class)
+                .hasMessage("patient outside program domain");
         verifyNoInteractions(loader);
     }
 
