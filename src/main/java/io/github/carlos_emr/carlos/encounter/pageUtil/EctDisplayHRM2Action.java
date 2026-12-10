@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.text.DateFormat;
@@ -118,7 +119,8 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
 
 
                 item.setLinkTitle(displayHRMName + serviceDateStr);
-                item.setTitle(labRead + displayHRMName + labRead);
+                // The navbar prints titles as HTML; the report name comes from the outside sender (#7107).
+                item.setTitle(labRead + SafeEncode.forHtmlContent(displayHRMName) + labRead);
                 key = StringUtils.maxLenString((String) hrmDocument.get("report_type"), MAX_LEN_KEY, CROP_LEN_KEY, ELLIPSES) + "(" + serviceDateStr + ")";
 
                 Dao.addAutoCompleteItem(key, url, BGCOLOUR);
