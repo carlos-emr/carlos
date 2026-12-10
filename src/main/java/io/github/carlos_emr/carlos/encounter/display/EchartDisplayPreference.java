@@ -33,8 +33,8 @@ package io.github.carlos_emr.carlos.encounter.display;
  * is CARLOS's own addition (issue #852) and has no OSCAR 19 key.</p>
  *
  * <p>A provider who has never saved the section gets {@link #defaultValue()}: everything on
- * except click-to-dial phone links, the Referring Doctor widget and the Ocean toolbar, which a
- * provider has to opt in to. Values are stored as {@code "true"}/{@code "false"}, matching OSCAR 19's
+ * except document folders, click-to-dial phone links, the Referring Doctor widget and the Ocean
+ * toolbar, which a provider has to opt in to. Values are stored as {@code "true"}/{@code "false"}, matching OSCAR 19's
  * radio values.</p>
  *
  * @since 2026-10-16
@@ -44,8 +44,12 @@ public enum EchartDisplayPreference {
     /** The encounter timer button (pastes start/end/elapsed time into the note). */
     SHOW_TIMER("echart_show_timer", true),
 
-    /** File the left-nav Documents list into one folder per document type. */
-    GROUP_DOCUMENTS_BY_TYPE("echart_show_group_document_by_type", true),
+    /**
+     * File the left-nav Documents list into one folder per document type. Off until the provider
+     * opts in: on release/2026.08 an unset preference has always listed documents newest first
+     * ({@code EctDisplayDocs2Action}), and this setting reads the same property.
+     */
+    GROUP_DOCUMENTS_BY_TYPE("echart_show_group_document_by_type", false),
 
     /** Show the date of birth (yyyy-mm-dd) in the header instead of the age. */
     SHOW_DOB("echart_show_DOB", true),

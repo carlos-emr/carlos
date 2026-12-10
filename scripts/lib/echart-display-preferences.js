@@ -16,7 +16,7 @@ const h = require('./playwright-harness');
 /** In the order the Preferences page lists them, with the defaults the alpha tester asked for (click-to-dial: issue #852). */
 const ECHART_DISPLAY_SETTINGS = Object.freeze([
   { name: 'echart_show_timer', defaultValue: true },
-  { name: 'echart_show_group_document_by_type', defaultValue: true },
+  { name: 'echart_show_group_document_by_type', defaultValue: false },
   { name: 'echart_show_DOB', defaultValue: true },
   { name: 'echart_show_cell', defaultValue: true },
   { name: 'echart_phone_tel_links', defaultValue: false },

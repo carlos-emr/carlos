@@ -62,10 +62,12 @@ class EchartDisplayPreferenceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should default to on except for click-to-dial phone links, the Referring Doctor panel and Ocean")
-        void shouldDefaultToOn_exceptTelLinksReferringDoctorAndOcean() {
+        @DisplayName("should default to on except for document folders, click-to-dial phone links, the Referring Doctor panel and Ocean")
+        void shouldDefaultToOn_exceptFoldersTelLinksReferringDoctorAndOcean() {
             for (EchartDisplayPreference preference : EchartDisplayPreference.values()) {
-                boolean expected = preference != EchartDisplayPreference.PHONE_TEL_LINKS
+                // Document folders stay opt-in on release/2026.08, as they were before this section existed.
+                boolean expected = preference != EchartDisplayPreference.GROUP_DOCUMENTS_BY_TYPE
+                        && preference != EchartDisplayPreference.PHONE_TEL_LINKS
                         && preference != EchartDisplayPreference.SHOW_REFERRING_DOCTOR
                         && preference != EchartDisplayPreference.SHOW_OCEAN;
                 assertThat(preference.defaultValue()).as(preference.name()).isEqualTo(expected);
@@ -119,7 +121,7 @@ class EchartDisplayPreferenceUnitTest extends CarlosUnitTestBase {
             EchartDisplayPreferences preferences = EchartDisplayPreferences.defaults();
 
             assertThat(preferences.showTimer()).isTrue();
-            assertThat(preferences.groupDocumentsByType()).isTrue();
+            assertThat(preferences.groupDocumentsByType()).isFalse();
             assertThat(preferences.showDob()).isTrue();
             assertThat(preferences.showCell()).isTrue();
             assertThat(preferences.phoneTelLinks()).isFalse();

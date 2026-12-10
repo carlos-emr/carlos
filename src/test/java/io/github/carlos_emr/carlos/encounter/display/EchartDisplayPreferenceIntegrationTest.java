@@ -73,7 +73,7 @@ class EchartDisplayPreferenceIntegrationTest extends CarlosTestBase {
         EchartDisplayPreferences preferences = resolver.resolve(uniqueProviderNo());
 
         assertThat(preferences.showTimer()).isTrue();
-        assertThat(preferences.groupDocumentsByType()).isTrue();
+        assertThat(preferences.groupDocumentsByType()).isFalse();
         assertThat(preferences.showDob()).isTrue();
         assertThat(preferences.showCell()).isTrue();
         assertThat(preferences.showHin()).isTrue();

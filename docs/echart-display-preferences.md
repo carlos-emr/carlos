@@ -9,7 +9,7 @@ CARLOS adds one setting OSCAR 19 did not have: click-to-dial phone links (issue 
 | Setting | Default | What it changes |
 |---|---|---|
 | Display eChart Timer | Yes | The timer button in the note panel (click pastes start, end and elapsed time into the note; it turns green at 20 minutes and yellow at 50). |
-| File Documents in Folders by Document Type | Yes | The left-column Documents panel lists one collapsed folder per document type ("consult (2)", "lab (1)", ...) instead of a list by date. Documents without a type go in "Other documents". |
+| File Documents in Folders by Document Type | No | The left-column Documents panel lists one collapsed folder per document type ("consult (2)", "lab (1)", ...) instead of a list by date. Documents without a type go in "Other documents". |
 | Display Date of Birth (yyyy-mm-dd) | Yes | The header bar shows the date of birth with the age as its tooltip; No shows the age with the date of birth as its tooltip. |
 | Display Cell Phone Number if Available | Yes | The header bar shows the cell number (home number in the tooltip); No, or no cell on file, shows the home number, with the cell (if any) still in its tooltip as OSCAR 19 had it. A number the patient marked preferred (trailing `*`) is always shown instead. |
 | Display Phone Numbers as Click-to-Dial (tel:) Links | No | Each phone number in the header bar is a `tel:` link, so a click dials it through the workstation's softphone or calling app (whatever handles `tel:` links there) instead of copying it. The link dials the digits only, keeps a leading `+`, and passes an extension typed as `x123`, `ext 123`, `ext: 123`, `extension 123` or `#123` as `;ext=123`. The tooltip is unchanged. |
