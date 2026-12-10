@@ -10,6 +10,9 @@ import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.Episode;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
@@ -24,6 +27,8 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTempla
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
+import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
@@ -387,6 +392,57 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         assertThat(rendered.select("span.measureCol1").text()).startsWith(typeName);
     }
 
+    static Stream<Arguments> labTitles() {
+        return storedTexts().flatMap(label -> Stream.of(
+                Arguments.of("EctDisplayLabAction2", label),
+                Arguments.of("EctDisplayLabAction22Action", label)));
+    }
+
+    /**
+     * Both lab panels print the lab message's own label as the title, so it must render as text; the
+     * asterisks around an unread result are the panel's own marker and stay outside the encoding.
+     */
+    @ParameterizedTest
+    @MethodSource("labTitles")
+    void shouldEncodeLabLabel_andKeepUnreadMarkers(String producer, String label) {
+        // CommonLabResultData looks these up in static fields when it first loads; this path never uses them.
+        createAndRegisterMock(PatientLabRoutingDao.class);
+        createAndRegisterMock(ProviderLabRoutingDao.class);
+        createAndRegisterMock(QueueDocumentLinkDao.class);
+        var readLog = createAndRegisterMock(OscarLogDao.class);
+        when(readLog.hasRead("999998", "lab", "8")).thenReturn(true);
+        var unread = mdsLab("7", label);
+        var read = mdsLab("8", label);
+        EctDisplayAction action = "EctDisplayLabAction2".equals(producer)
+                ? spy(new EctDisplayLabAction2())
+                : spy(new EctDisplayLabAction22Action());
+        doReturn("Labs").when(action).getText(anyString());
+        var panel = new NavBarDisplayDAO();
+
+        try (var results = mockConstruction(CommonLabResultData.class, (labs, context) ->
+                when(labs.populateLabResultsData(user, "", "101", "", "", "", "U"))
+                        .thenReturn(new ArrayList<>(List.of(unread, read))))) {
+            assertThat(action.getInfo(bean, request, panel)).isTrue();
+        }
+
+        assertThat(panel.numItems()).isEqualTo(2);
+        for (int i = 0; i < panel.numItems(); i++) {
+            var item = panel.getItem(i);
+            boolean isUnread = item.getURL().contains("segmentID=7&");
+            assertThat(isUnread || item.getURL().contains("segmentID=8&")).isTrue();
+            assertRendersAsText(item.getTitle(), isUnread ? "*" + label + "*" : label);
+            assertThat(item.getLinkTitle()).isEqualTo(label + " ");
+        }
+    }
+
+    /** An MDS result: its title comes from the stored label and it needs no source lookup. */
+    private static LabResultData mdsLab(String segmentId, String label) {
+        var lab = new LabResultData(LabResultData.MDS);
+        lab.segmentID = segmentId;
+        lab.label = label;
+        return lab;
+    }
+
     /**
      * Producers whose data sources are awkward to stage in a unit test: each must hand its stored text to
      * the encoder in the line that sets the title, because the navbar prints titles as HTML (#7107).
@@ -394,8 +450,6 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
     static Stream<Arguments> encodedTitleLines() {
         String root = "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/";
         return Stream.of(
-                Arguments.of(root + "EctDisplayLabAction2.java", "item.setTitle(labRead + SafeEncode.forHtmlContent(labDisplayName) + labRead);"),
-                Arguments.of(root + "EctDisplayLabAction22Action.java", "item.setTitle(labRead + SafeEncode.forHtmlContent(labDisplayName) + labRead);"),
                 Arguments.of(root + "EctDisplayForm2Action.java", "item.setTitle(SafeEncode.forHtmlContent(strTitle.toString()));"),
                 Arguments.of(root + "EctDisplayPrevention2Action.java", "item.setTitle(prefix + SafeEncode.forHtmlContent(title));"),
                 Arguments.of(root + "EctDisplayDocs2Action.java", "title = SafeEncode.forHtml(StringUtils.maxLenString(rawTitle, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES));"),
