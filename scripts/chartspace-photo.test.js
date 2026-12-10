@@ -100,6 +100,110 @@ test('a chosen file is posted as multipart with the CSRF header, then the box sa
   }
 });
 
+const SAVED = { ok: true, status: 200, headers: { get: () => 'application/json' }, json: () => Promise.resolve({ id: 7 }) };
+
+test('a second photo is not sent while the first is saving; the buttons wait and come back after', async () => {
+  const page = setUp();
+  try {
+    const block = page.api.photoBlock('w1', { canWrite: true, contextPath: '', demographicNo: '2' });
+    const body = page.doc.createElement('div');
+    block.render(body, block.toViewModel(NONE), I18N);
+    const picker = byClass(body, 'cs-photo-file')[0];
+    const add = byClass(body, 'cs-photo-add')[0];
+    picker.files = [{ name: 'FAKE.jpg' }];
+    picker.dispatch('change');
+    await settle();
+    assert.equal(add.disabled, true);
+    picker.files = [{ name: 'FAKE.jpg' }];
+    picker.dispatch('change');
+    await settle();
+    assert.equal(page.requests.length, 1, 'the same photo chosen again is not filed twice');
+    assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Saving');
+    page.requests[0].resolve(SAVED);
+    await settle();
+    assert.equal(add.disabled, false);
+    picker.files = [{ name: 'FAKE2.jpg' }];
+    picker.dispatch('change');
+    await settle();
+    assert.equal(page.requests.length, 2, 'once it has settled, another may be added');
+  } finally {
+    page.done();
+  }
+});
+
+test('a page whose first token request failed asks for one again before sending, and sends nothing without one', async () => {
+  for (const [ensure, sent] of [
+    [(params) => { params.set('CSRF-TOKEN', 'FRESH-TOKEN'); return Promise.resolve(params); }, 'FRESH-TOKEN'],
+    [() => Promise.reject(new Error('CSRF token request timed out')), null]
+  ]) {
+    const page = setUp({ csrfTokenReady: Promise.reject(new Error('offline')), carlosEnsureCsrfParam: ensure, URLSearchParams });
+    try {
+      page.doc.querySelector('input[name="CSRF-TOKEN"]').value = '';
+      const block = page.api.photoBlock('w1', { canWrite: true, contextPath: '', demographicNo: '2' });
+      const body = page.doc.createElement('div');
+      block.render(body, block.toViewModel(NONE), I18N);
+      const picker = byClass(body, 'cs-photo-file')[0];
+      picker.files = [{ name: 'FAKE.jpg' }];
+      picker.dispatch('change');
+      await settle();
+      if (sent) {
+        assert.equal(page.requests.length, 1);
+        assert.equal(page.requests[0].init.headers['CSRF-TOKEN'], sent);
+      } else {
+        assert.equal(page.requests.length, 0, 'not sent to be refused');
+        assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Failed');
+        assert.equal(byClass(body, 'cs-photo-add')[0].disabled, false, 'the provider can try again');
+      }
+    } finally {
+      page.done();
+    }
+  }
+});
+
+test('a camera still is not filed when Cancel came before it was ready', async () => {
+  const stills = [];
+  const page = setUp({ navigator: { mediaDevices: { getUserMedia: () => new Promise(() => {}) } } });
+  try {
+    const create = page.doc.createElement.bind(page.doc);
+    page.doc.createElement = (tag) => {
+      const node = create(tag);
+      if (tag === 'dialog') {
+        node.open = false;
+        node.showModal = function () { this.open = true; };
+        node.close = function () { this.open = false; this.dispatch('close'); };
+      } else if (tag === 'canvas') {
+        node.toBlob = (done) => stills.push(done);
+      }
+      return node;
+    };
+    const block = page.api.photoBlock('w1', { canWrite: true, contextPath: '', demographicNo: '2' });
+    const body = page.doc.createElement('div');
+    block.render(body, block.toViewModel(NONE), I18N);
+    const openDialog = () => {
+      byClass(body, 'cs-photo-camera')[0].dispatch('click');
+      const dialog = byClass(page.doc.body, 'cs-camera')[0];
+      const [, keep] = byClass(dialog, 'btn-primary');
+      const [, cancel] = byClass(dialog, 'btn-outline-secondary');
+      return { dialog, keep, cancel };
+    };
+    const first = openDialog();
+    first.keep.dispatch('click');
+    first.cancel.dispatch('click');
+    stills[0]({ size: 1 });
+    await settle();
+    assert.equal(page.requests.length, 0, 'cancelled: nothing is filed');
+
+    const second = openDialog();
+    second.keep.dispatch('click');
+    stills[1]({ size: 1 });
+    await settle();
+    assert.equal(page.requests.length, 1);
+    assert.equal(byClass(second.dialog, 'cs-camera-msg')[0].textContent, 'Saving');
+  } finally {
+    page.done();
+  }
+});
+
 test('a file the server will not take as an image says which files can be saved', async () => {
   const page = setUp();
   try {

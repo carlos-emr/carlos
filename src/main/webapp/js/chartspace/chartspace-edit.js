@@ -237,7 +237,8 @@
    * @param {object} layout the layout
    * @param {{row: number, index: number}} from where the item is
    * @param {{row: number, index: number}} to   where it goes; an index past the end is the end
-   * @return {?object} the new layout, or null when from is not an item
+   * @return {?object} the new layout, or null when from is not an item, or when a spacer would join
+   *     a row that has one already
    */
   function moveHeaderItem(layout, from, to) {
     var rows = headerOf(layout);
@@ -246,6 +247,11 @@
       return null;
     }
     var row = Math.min(to.row, rows.length);
+    // A row holds one spacer (the header's normalize keeps the first): moved into a row that has
+    // one, it would simply be lost from its own row.
+    if (id === 'spacer' && row !== from.row && rows[row] && rows[row].indexOf('spacer') !== -1) {
+      return null;
+    }
     var index = Math.max(0, to.index);
     if (row === from.row && from.index < index) {
       index--;

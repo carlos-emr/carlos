@@ -15,18 +15,26 @@
  * /encounter/chartspace directly for CHARTSPACE_DEMOGRAPHIC_NO (default 2, a
  * FAKE- demo patient). It never writes and does not validate the schedule.
  *
- * Per width: no horizontal scroll, the Allergies card leaves LOADING and shows
- * text, the hidden-sections button signals data with btn-danger plus text, the
- * button has a visible keyboard focus ring, opening the hidden panel moves focus
- * to its title and Esc closes it and returns focus to the button, and the single
- * #cs-announcer status region carries a message once the card settles.
+ * Every page is shown with a known layout, Allergies alone in the right column,
+ * kept for this chart only in the window's sessionStorage as the page's own
+ * "this chart only" layouts are (chartspace.js readTemporary): the placement
+ * checks do not depend on the provider's preset (Cardiology turns Allergies
+ * off), and the provider's saved layout is never touched.
  *
- * Injected responses (page.route on the allergies JSON action, own page and
- * recorder): at 1180 an HTTP 500, a load error that ends in ERROR with text
- * rather than LOADING; at 390 a NO_ACCESS status (visible card, not hidden) and
- * an OK with a 300-character unbroken name plus markup (no horizontal scroll,
- * markup shown as text). The shell's .catch path is covered by the fake-DOM
- * test scripts/chartspace-shell.test.js, not here.
+ * Per width: no horizontal scroll, the Allergies card leaves LOADING and shows
+ * text, "More boxes" signals data with its yellow mark plus text (never red),
+ * the button has a visible keyboard focus ring, opening the hidden panel moves
+ * focus to its title and Esc closes it and returns focus to the button, and the
+ * one #cs-announcer status region carries a message once the card settles.
+ *
+ * Injected responses (page.route on the block endpoint, own page and recorder;
+ * the first load asks for Allergies in a batch, ids=..., whose answer has the
+ * injected block put in): at 1180 an HTTP 500 for the request carrying it, a
+ * load error that ends in ERROR with text rather than LOADING; at 390 a
+ * NO_ACCESS status (visible card, not hidden) and an OK with a 300-character
+ * unbroken name plus markup (no horizontal scroll, markup shown as text). Each
+ * case checks that its route answered a request. The shell's .catch path is
+ * covered by the fake-DOM test scripts/chartspace-shell.test.js, not here.
  *
  * A failed login ends the check as SKIP and is never retried (login_lock).
  *
@@ -55,9 +63,26 @@ const WIDTHS = [
   { width: 390, height: 844 },
 ];
 const CARD = '[data-block="allergies"]';
-// The Allergies block's request on the shared block endpoint; a predicate, as the id is a query value.
+// A request on the shared block endpoint that carries Allergies: alone (id=allergies, a refresh) or
+// in the first load's batch (ids=a,b,c, chartspace-block-fetch.js fetchBlocks). A predicate, as the
+// ids are query values.
 const ALLERGIES_ROUTE = (url) => url.pathname.endsWith('/encounter/chartspace/block')
-  && url.searchParams.get('id') === 'allergies';
+  && (url.searchParams.get('id') === 'allergies'
+    || (url.searchParams.get('ids') || '').split(',').includes('allergies'));
+// The page's own key for a layout kept for one chart (chartspace.js TEMPORARY_KEY).
+const TEMPORARY_KEY = 'chartspace.layout.temporary';
+const FIXTURE_LAYOUT = { version: 2, top: [], left: [], right: ['allergies'] };
+
+/** Shows every ChartSpace page this page opens with FIXTURE_LAYOUT, for this window only. */
+async function useFixtureLayout(page, demographicNo) {
+  await page.addInitScript(({ key, value }) => {
+    try {
+      window.sessionStorage.setItem(key, value);
+    } catch (e) {
+      // No storage: the page shows the saved layout, and the placement checks say so.
+    }
+  }, { key: TEMPORARY_KEY, value: JSON.stringify({ demographicNo, layout: FIXTURE_LAYOUT }) });
+}
 
 function pagePath(demographicNo) {
   return `/encounter/chartspace?demographicNo=${encodeURIComponent(demographicNo)}`;
@@ -75,8 +100,9 @@ async function waitForSettledCard(page) {
   return page.locator(CARD).getAttribute('data-state');
 }
 
-// The page-level status region: a non-empty message after the card settles, kept
-// outside the hidden panel, and the only aria-live element on the page.
+// The page-level status region: a non-empty message after the card settles, kept outside the
+// hidden panel, and the boxes' only announcer. The search summary and the layout status are live
+// regions of their own; no box is one (it would announce every row it draws).
 async function assertAnnouncer(page, label) {
   const announced = await page.waitForFunction(() => {
     const node = document.getElementById('cs-announcer');
@@ -87,13 +113,15 @@ async function assertAnnouncer(page, label) {
     return {
       present: !!node,
       inPanel: !!(node && node.closest('#cs-hidden-panel')),
-      liveCount: document.querySelectorAll('[aria-live]').length,
+      announcers: document.querySelectorAll('#cs-announcer[aria-live]').length,
+      liveBoxes: document.querySelectorAll('.cs-block[aria-live], .cs-block [aria-live]').length,
     };
   });
   assert(info.present, `${label}: #cs-announcer is missing`);
   assert(announced, `${label}: #cs-announcer stayed empty after the card settled`);
   assert(!info.inPanel, `${label}: #cs-announcer sits inside #cs-hidden-panel`);
-  assert(info.liveCount === 1, `${label}: expected exactly one aria-live element, found ${info.liveCount}`);
+  assert(info.announcers === 1, `${label}: expected one live #cs-announcer, found ${info.announcers}`);
+  assert(info.liveBoxes === 0, `${label}: ${info.liveBoxes} live region(s) inside the boxes`);
 }
 
 async function checkWidth(page, baseUrl, demographicNo, viewport) {
@@ -141,35 +169,43 @@ async function checkWidth(page, baseUrl, demographicNo, viewport) {
     `${label}: horizontal scroll (${overflow.scrollWidth} > ${overflow.clientWidth})`);
 
   const toggle = page.locator('#cs-hidden-toggle');
-  const hiddenLabel = await page.evaluate(() => {
-    const t = document.getElementById('cs-hidden-toggle');
-    return t ? t.textContent : '';
-  });
 
   // A state with text, never a bare or empty card.
   const cardText = (await page.locator(CARD).evaluate((node) => node.innerText || node.textContent || '')).trim();
   assert(cardText.length > 0, `${label}: allergies card has no text in state ${state}`);
   if (state === 'EMPTY') {
-    const inPanel = await page.locator(`#cs-hidden-panel ${CARD}`).count();
-    assert(inPanel === 1, `${label}: EMPTY allergies card is not inside #cs-hidden-panel`);
-    // Other blocks (Medications) may be empty for the same patient, so the count is every hidden card.
-    const hiddenCount = await page.locator('#cs-hidden-panel .cs-block').count();
-    assert(hiddenLabel.includes(`(${hiddenCount})`),
-      `${label}: hidden button does not show (${hiddenCount}): ${JSON.stringify(hiddenLabel)}`);
+    // The label and the count from one page state: a box settling between two reads changes both.
+    const hidden = await page.evaluate((card) => ({
+      label: (document.getElementById('cs-hidden-toggle') || {}).textContent || '',
+      count: document.querySelectorAll('#cs-hidden-panel .cs-block').length,
+      allergies: document.querySelectorAll(`#cs-hidden-panel ${card}`).length,
+    }), CARD);
+    assert(hidden.allergies === 1, `${label}: EMPTY allergies card is not inside #cs-hidden-panel`);
+    assert(hidden.label.includes(`(${hidden.count})`),
+      `${label}: hidden button does not show (${hidden.count}): ${JSON.stringify(hidden.label)}`);
   } else {
     assert(await page.locator(`#cs-hidden-panel ${CARD}`).count() === 0,
       `${label}: ${state} allergies card unexpectedly sits in the hidden panel`);
   }
 
-  // Hidden button signalling: colour AND text, never colour alone.
-  const hasData = await toggle.getAttribute('data-has-data');
-  const classes = (await toggle.getAttribute('class')) || '';
-  if (hasData === 'true') {
-    const flag = (await page.locator('#cs-hidden-toggle .cs-hidden-flag').innerText()).trim();
-    assert(classes.split(/\s+/).includes('btn-danger'), `${label}: data-has-data=true without btn-danger`);
-    assert(flag.length > 0 && hiddenLabel.includes(flag), `${label}: data-has-data=true without the msgHiddenHasData text`);
+  // "More boxes" signals data with a yellow mark AND text, never colour alone, and never red: red in
+  // the chart means an abnormal result.
+  const signal = await page.evaluate(() => {
+    const t = document.getElementById('cs-hidden-toggle');
+    const flag = t && t.querySelector('.cs-hidden-flag');
+    return {
+      hasData: t ? t.getAttribute('data-has-data') : null,
+      red: !!t && t.classList.contains('btn-danger'),
+      mark: !!(flag && flag.querySelector('.cs-warn-mark')),
+      flag: flag ? flag.textContent.replace(/\u25B2/g, '').trim() : '',
+    };
+  });
+  assert(!signal.red, `${label}: "More boxes" is red (btn-danger)`);
+  if (signal.hasData === 'true') {
+    assert(signal.mark, `${label}: data-has-data=true without the yellow mark`);
+    assert(signal.flag.length > 0, `${label}: data-has-data=true without the msgHiddenHasData text`);
   } else {
-    assert(!classes.split(/\s+/).includes('btn-danger'), `${label}: btn-danger present with data-has-data=${hasData}`);
+    assert(!signal.mark, `${label}: the yellow mark shows with data-has-data=${signal.hasData}`);
   }
 
   // Visible keyboard focus (outline), reached and re-reached by keyboard.
@@ -249,15 +285,28 @@ async function checkInjected(context, config, demographicNo, injected) {
   const page = await context.newPage();
   wireStrictPage(page, `chartspace-${label}`, recorder);
   await page.setViewportSize(viewport);
-  await page.route(ALLERGIES_ROUTE, (route) => route.fulfill({
-    status,
-    contentType: 'application/json',
-    body,
-  }));
+  await useFixtureLayout(page, demographicNo);
+  let answered = 0;
+  await page.route(ALLERGIES_ROUTE, async (route) => {
+    answered++;
+    const ids = new URL(route.request().url()).searchParams.get('ids');
+    if (!ids || status !== 200) {
+      // Alone, or a failure: the whole request answers as injected (a failed batch fails each box).
+      await route.fulfill({ status, contentType: 'application/json', body });
+      return;
+    }
+    // A batch: the real answer for the other boxes, with the injected Allergies put in.
+    const real = await route.fetch();
+    const json = await real.json().catch(() => ({}));
+    const blocks = json && typeof json.blocks === 'object' && json.blocks ? json.blocks : {};
+    blocks.allergies = JSON.parse(body);
+    await route.fulfill({ response: real, contentType: 'application/json', body: JSON.stringify({ ...json, blocks }) });
+  });
   try {
     await gotoApp(page, config.baseUrl, pagePath(demographicNo));
     await assertNotErrorPage(page, `${label} load`);
     const state = await waitForSettledCard(page);
+    assert(answered > 0, `${label}: no request for Allergies reached the injected route`);
     assert(state === expectedState, `${label}: ended in data-state=${state}, expected ${expectedState}`);
     const text = (await page.locator(CARD).evaluate((node) => node.innerText || '')).trim();
     assert(text.length > 0 && await page.locator(CARD).isVisible(), `${label}: ${state} allergies card has no visible text`);
@@ -365,6 +414,7 @@ async function main() {
       throw new SkipCheck(`login did not succeed with the configured credentials: ${error.message}`);
     }
     wireStrictPage(page, 'chartspace', recorder);
+    await useFixtureLayout(page, demographicNo);
     for (const viewport of WIDTHS) {
       const state = await checkWidth(page, config.baseUrl, demographicNo, viewport);
       console.log(`ok ${viewport.width}px allergies=${state}`);

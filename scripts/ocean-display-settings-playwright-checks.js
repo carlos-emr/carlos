@@ -13,9 +13,9 @@
  * setting (the GET/HEAD rejection contract for mutator 2Actions).
  *
  * The placeholder also needs the provider's own "Display OCEAN UI" eChart preference (Preferences >
- * eChart, off by default; scripts/echart-display-preferences-playwright-checks.js). This check turns
- * it on for the test login so the clinic switch is exercised on its own, and proves that a provider
- * who has not opted in sees no placeholder even with the clinic switch on.
+ * eChart, on by default as in OSCAR 19; scripts/echart-display-preferences-playwright-checks.js).
+ * This check sets it on for the test login so the clinic switch is exercised on its own, and proves
+ * that a provider who has turned it off sees no placeholder even with the clinic switch on.
  *
  * Owned state: the check records the pre-existing preference row (or its absence), the
  * OceanSetting singleton and the test login's own echart_show_ocean row, and restores all three in
@@ -174,7 +174,7 @@ async function workflow(s) {
     h.assert(rendered.count === 1, 'The encounter does not render #ocean_placeholder with Ocean turned on');
     h.assert(rendered.hidden, 'The Ocean placeholder must stay hidden until the toolbar script shows it');
   });
-  await s.step('a provider who has not opted in sees no placeholder even with the clinic switch on', async () => {
+  await s.step('a provider who turned their Ocean preference off sees no placeholder even with the clinic switch on', async () => {
     providerOcean.set('echart_show_ocean', false);
     h.assert((await placeholderCount(s)).count === 0,
       'The encounter renders #ocean_placeholder for a provider whose own Ocean preference is off');

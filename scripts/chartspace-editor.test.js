@@ -1,0 +1,175 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+// The layout editor's saving (chartspace-editor.js): what an answer that arrives late may still
+// change, and what is waited for before the template editor is left.
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const test = require('node:test');
+
+const { FakeDocument, byClass, make } = require('./chartspace-fake-dom.js');
+
+const JS_DIR = path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'chartspace');
+const EDITOR_PATH = path.join(JS_DIR, 'chartspace-editor.js');
+const edit = require(path.join(JS_DIR, 'chartspace-edit.js'));
+const layoutApi = require(path.join(JS_DIR, 'chartspace-layout.js'));
+const header = require(path.join(JS_DIR, 'chartspace-header.js'));
+
+const START = { version: 2, right: ['allergies'], sizes: { topRows: 10 } };
+const OK = (layout) => ({
+  ok: true,
+  headers: { get: () => 'application/json' },
+  json: () => Promise.resolve({ layout, source: 'PROVIDER', customised: true })
+});
+const REFUSED = { ok: false, headers: { get: () => 'text/html' } };
+
+const settle = async () => {
+  for (let i = 0; i < 6; i++) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+};
+
+/**
+ * Attaches the editor to a minimal page on the fake DOM. Requests wait in a queue the test answers;
+ * the save timer runs only when the test says so.
+ */
+function attach({ template, buttons = [], opener } = {}) {
+  const doc = new FakeDocument();
+  doc.body.classList = { toggle() {}, contains: () => false, add() {}, remove() {} };
+  const token = make(doc, doc.body, 'input', { name: 'CSRF-TOKEN' });
+  token.value = 'FAKE-TOKEN';
+  doc.querySelector = (selector) => (selector === 'input[name="CSRF-TOKEN"]' ? token : null);
+  doc.querySelectorAll = () => [];
+  make(doc, doc.body, 'span', { id: 'cs-layout-status' });
+  buttons.forEach((id) => make(doc, doc.body, 'button', { id }));
+  const main = make(doc, doc.body, 'main', {});
+  const top = make(doc, main, 'section', { id: 'cs-top' });
+  const requests = [];
+  const timers = [];
+  const told = [];
+  const closed = [];
+  const win = {
+    document: doc,
+    URLSearchParams,
+    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    location: { reload() { throw new Error('the page was not to reload'); } },
+    confirm: () => true,
+    close: () => closed.push(true),
+    opener: opener === undefined ? null : opener,
+    setTimeout: (fn) => timers.push(fn),
+    clearTimeout: (id) => { if (id) { timers[id - 1] = null; } },
+    fetch: (url, init) => new Promise((resolve) => requests.push({ url, init, resolve })),
+    ChartSpace: { edit, layout: layoutApi, header }
+  };
+  if (win.opener && win.opener.ChartSpace) {
+    win.opener.ChartSpace.applyLayout = (json, saved) => told.push({ layout: JSON.parse(json), saved });
+  }
+  global.window = win;
+  delete require.cache[require.resolve(EDITOR_PATH)];
+  try {
+    require(EDITOR_PATH);
+  } finally {
+    delete global.window;
+    delete require.cache[require.resolve(EDITOR_PATH)];
+  }
+  let current = START;
+  const shown = [];
+  win.ChartSpace.editor.attach({
+    doc,
+    options: { contextPath: '/carlos', i18n: { edit: { saving: 'Saving', saved: 'Saved', saveFailed: 'Not saved' } }, layout: START, template },
+    cards: {},
+    regions: { top },
+    drawer: null,
+    layout: () => current,
+    relayout: (next) => { current = next; shown.push(next); },
+    layoutEl: null,
+    topRoom: () => Infinity,
+    onFit() {},
+    hasData: () => false
+  });
+  const grow = byClass(main, 'cs-size-top')[0];
+  return {
+    doc,
+    requests,
+    told,
+    closed,
+    shown,
+    layout: () => current,
+    /** One more row above the notes, as the arrow key on its handle does. */
+    change: () => grow.dispatch('keydown', { key: 'ArrowDown', shiftKey: false }),
+    /** Runs the save timer, as SAVE_DELAY_MS passing would, and lets its request go out. */
+    tick: async () => {
+      const due = timers.splice(0).filter(Boolean);
+      due.forEach((fn) => fn());
+      await settle();
+    },
+    sent: (i) => Object.fromEntries(requests[i].init.body),
+    $: (id) => doc.getElementById(id)
+  };
+}
+
+test('an edit made while the save before it is on its way is neither undone by its answer nor lost', async () => {
+  const page = attach();
+  page.change();
+  await page.tick();
+  assert.equal(page.requests.length, 1);
+  assert.equal(JSON.parse(page.sent(0).layout).sizes.topRows, 11);
+  page.change();
+  page.requests[0].resolve(OK(JSON.parse(page.sent(0).layout)));
+  await settle();
+  assert.equal(page.layout().sizes.topRows, 12, 'the older answer leaves the newer edit on the page');
+  await page.tick();
+  assert.equal(page.requests.length, 2);
+  assert.equal(JSON.parse(page.sent(1).layout).sizes.topRows, 12, 'and the newer edit is what is saved next');
+});
+
+test('Reset waits for the save on its way and is not undone by its answer', async () => {
+  const page = attach({ buttons: ['cs-layout-reset'] });
+  page.change();
+  await page.tick();
+  page.$('cs-layout-reset').dispatch('click');
+  await settle();
+  assert.equal(page.requests.length, 1, 'sent after the save, so the server applies them in order');
+  page.requests[0].resolve(OK(JSON.parse(page.sent(0).layout)));
+  await settle();
+  assert.equal(page.requests.length, 2);
+  assert.equal(page.sent(1).method, 'reset');
+  assert.equal(page.layout().sizes.topRows, 11, 'the save\'s answer is not drawn over the reset');
+  const reset = { version: 2, left: ['allergies'] };
+  page.requests[1].resolve(OK(reset));
+  await settle();
+  assert.deepEqual(page.layout(), reset);
+});
+
+test('from a chart, a check answered after Discard does not bring the discarded layout back', async () => {
+  const opener = { closed: false, ChartSpace: {} };
+  const page = attach({ template: { sample: 'some', from: 'echart' }, buttons: ['cs-layout-discard'], opener });
+  page.change();
+  await page.tick();
+  assert.equal(page.sent(0).method, 'check');
+  page.$('cs-layout-discard').dispatch('click');
+  assert.deepEqual(page.told, [{ layout: START, saved: true }]);
+  page.requests[0].resolve(OK(JSON.parse(page.sent(0).layout)));
+  await settle();
+  assert.deepEqual(page.told, [{ layout: START, saved: true }], 'the chart keeps the saved layout');
+  assert.deepEqual(page.layout(), START);
+});
+
+test('Done sends the change still waiting and leaves once it is saved; a failed save keeps the editor open', async () => {
+  const opener = { closed: false };
+  const page = attach({ template: { sample: 'some', from: '' }, buttons: ['cs-layout-done'], opener });
+  page.change();
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  assert.equal(page.requests.length, 1, 'sent at once, not left to its timer');
+  assert.equal(page.$('cs-layout-done').disabled, true);
+  page.requests[0].resolve(REFUSED);
+  await settle();
+  assert.deepEqual(page.closed, [], 'not saved: the editor stays');
+  assert.equal(page.$('cs-layout-done').disabled, false);
+  assert.equal(page.$('cs-layout-status').textContent, 'Not saved');
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  assert.equal(page.requests.length, 2, 'Done tries the save again');
+  page.requests[1].resolve(OK(JSON.parse(page.sent(1).layout)));
+  await settle();
+  assert.deepEqual(page.closed, [true]);
+});

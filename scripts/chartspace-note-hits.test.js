@@ -10,7 +10,9 @@ const I18N = {
   notesFound: 'Notes that match: {0}',
   notesFoundSome: 'Notes that match: {0} (the {1} newest are listed)',
   notesNone: 'No encounter notes match.',
-  notesFailed: 'The notes could not be searched.'
+  notesFailed: 'The notes could not be searched.',
+  notesLoading: 'Loading every note…',
+  notesNotShown: 'That note is not shown in the notes.'
 };
 
 /** Loads the module on a fake window whose fetch answers from a queue the test controls. */
@@ -143,4 +145,62 @@ test('a new search asks for fresh notes; refining it does not, until the box is 
   page.flush();
   await settle();
   assert.deepEqual(page.requests.map((r) => r.init.body.get('fresh')), ['1', null, '1']);
+});
+
+/**
+ * The notes frame, with the notes it shows by anchor ('n' + id). notesLoadAll adds those in later;
+ * each note records its scrolls into view, and one the frame hides has no client rects.
+ */
+function notesFrame(page, shown, later) {
+  const scrolled = [];
+  const notes = {};
+  const add = (ids, drawn) => ids.forEach((id) => {
+    const card = { className: 'note', style: {}, scrollIntoView: () => scrolled.push(id), getClientRects: () => (drawn ? [{}] : []) };
+    notes['n' + id] = { parentNode: card };
+  });
+  add(shown.drawn || [], true);
+  add(shown.hidden || [], false);
+  // The fake host has no querySelector; note() asks it for its message line.
+  page.host.querySelector = (selector) => (selector === '.cs-note-hits-msg' ? byClass(page.host, 'cs-note-hits-msg')[0] || null : null);
+  const frame = make(page.doc, page.doc.body, 'iframe', { id: 'cs-notes-frame' });
+  frame.contentWindow = { notesLoadAll: () => add(later || [], true) };
+  frame.contentDocument = { getElementById: (id) => notes[id] || null };
+  return scrolled;
+}
+
+async function listed(page, anchors) {
+  page.search.search('pain');
+  page.flush();
+  await settle();
+  page.requests[0].resolve(answer({ total: anchors.length, hits: anchors.map((anchor) => ({ anchor, date: '', provider: '', snippet: 'pain' })) }));
+  await settle();
+  return byClass(page.host, 'cs-note-hit');
+}
+
+test('a jump still waiting for the notes to load gives way to a newer one, and to a new search', async () => {
+  const page = setUp();
+  const scrolled = notesFrame(page, { drawn: ['12'] }, ['11']);
+  const [older, newer] = await listed(page, ['11', '12']);
+  older.dispatch('click');
+  newer.dispatch('click');
+  assert.deepEqual(scrolled, ['12']);
+  page.flush();
+  assert.deepEqual(scrolled, ['12'], 'the first hit, loaded since, does not scroll the notes back');
+
+  const again = setUp();
+  const scrolledAgain = notesFrame(again, {}, ['11']);
+  const [hit] = await listed(again, ['11']);
+  hit.dispatch('click');
+  again.search.search('');
+  again.flush();
+  assert.deepEqual(scrolledAgain, [], 'the search was cleared: the notes stay where they are');
+});
+
+test('a note the frame does not draw is reported as not shown, not scrolled to', async () => {
+  const page = setUp();
+  const scrolled = notesFrame(page, { hidden: ['11'] });
+  const [hit] = await listed(page, ['11']);
+  hit.dispatch('click');
+  assert.deepEqual(scrolled, []);
+  assert.equal(byClass(page.host, 'cs-note-hits-msg')[0].textContent, I18N.notesNotShown);
 });

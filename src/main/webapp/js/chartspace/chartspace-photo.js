@@ -112,6 +112,10 @@
     var lastMessage = '';
     // The large photo now drawn, if any: what wantRows measures and fitTo scales.
     var shownImage = null;
+    // A photo being sent: a second one waits until it has settled, or a slow save chosen twice
+    // would file the photo twice. Kept across renders, as the buttons of the latest render are.
+    var uploading = false;
+    var buttons = [];
 
     /** The box's height other than the photo's: the bar and the caption. */
     function othersPx(bodyEl) {
@@ -151,19 +155,35 @@
       }
     }
 
+    /**
+     * The CSRF token for the upload. The page's own token request (csrf-token.jspf) is waited for;
+     * when it failed, the token is asked for again, within a time limit (carlosEnsureCsrfParam),
+     * so a retry once the network is back is not sent with the same empty token and refused.
+     */
+    function csrfToken(doc) {
+      var ready = root.csrfTokenReady ? Promise.resolve(root.csrfTokenReady).catch(function () {}) : Promise.resolve();
+      return ready.then(function () {
+        if (typeof root.carlosEnsureCsrfParam !== 'function') {
+          var input = doc.querySelector('input[name="CSRF-TOKEN"]');
+          return input ? input.value : '';
+        }
+        return root.carlosEnsureCsrfParam(new root.URLSearchParams(), options.contextPath).then(function (params) {
+          return params.get('CSRF-TOKEN');
+        });
+      });
+    }
+
     function upload(blob, name) {
       var doc = root.document;
-      var input = doc.querySelector('input[name="CSRF-TOKEN"]');
       var body = new root.FormData();
       body.append('demographicNo', String(options.demographicNo));
       body.append('photo', blob, name);
-      var ready = root.csrfTokenReady ? Promise.resolve(root.csrfTokenReady).catch(function () {}) : Promise.resolve();
-      return ready.then(function () {
+      return csrfToken(doc).then(function (token) {
         return root.fetch(options.contextPath + '/encounter/chartspace/photo', {
           method: 'POST',
           credentials: 'same-origin',
           // fetch() is not hijacked by CSRFGuard's script: the token goes in the header itself.
-          headers: { 'CSRF-TOKEN': input ? input.value : '', 'X-Requested-With': 'XMLHttpRequest' },
+          headers: { 'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
           body: body
         });
       }).then(function (response) {
@@ -213,17 +233,33 @@
       }
 
       function file(blob, name) {
+        if (uploading) {
+          return Promise.reject(new Error('busy'));
+        }
+        uploading = true;
+        enable(false);
         say(t.saving);
         return upload(blob, name).then(function () {
+          uploading = false;
+          enable(true);
           say(t.saved);
           if (typeof options.onSaved === 'function') {
             options.onSaved();
           }
         }).catch(function (error) {
+          uploading = false;
+          enable(true);
           say(error && error.message === 'type' ? t.wrongType : t.failed);
           throw error;
         });
       }
+
+      function enable(on) {
+        buttons.forEach(function (button) {
+          button.disabled = !on;
+        });
+      }
+      buttons = [];
 
       if (hasCamera()) {
         var camera = element(doc, 'button', 'btn btn-sm btn-outline-secondary cs-photo-camera', '📷');
@@ -233,6 +269,8 @@
         camera.addEventListener('click', function () {
           openCamera(doc, t, say, file);
         });
+        camera.disabled = uploading;
+        buttons.push(camera);
         bar.appendChild(camera);
       }
 
@@ -254,6 +292,8 @@
       add.addEventListener('click', function () {
         picker.click();
       });
+      add.disabled = uploading;
+      buttons.push(add);
       bar.appendChild(add);
       bar.appendChild(picker);
       bar.appendChild(status);
@@ -387,11 +427,16 @@
     keep.addEventListener('click', function () {
       keep.disabled = true;
       still.toBlob(function (blob) {
+        if (!dialog.open) {
+          return; // Cancel was pressed while the still was being encoded: nothing is filed
+        }
         if (!blob) {
           keep.disabled = false;
           message.textContent = t.failed || '';
           return;
         }
+        // From here the photo is sent: closing the dialog no longer takes it back.
+        message.textContent = t.saving || '';
         file(blob, 'photo.jpg').then(function () {
           dialog.close();
         }).catch(function () {

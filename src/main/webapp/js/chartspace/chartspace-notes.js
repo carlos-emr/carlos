@@ -101,7 +101,7 @@
       frame.style.height = frameHeight(root.innerHeight, rect.top + root.scrollY, BOTTOM_GAP) + 'px';
     }
 
-    frame.addEventListener('load', function () {
+    function onFrameLoad() {
       var location;
       var hasNotes = false;
       try {
@@ -119,7 +119,19 @@
       if (lost) {
         lost.hidden = kind === 'notes';
       }
-    });
+    }
+    frame.addEventListener('load', onFrameLoad);
+    // DOMContentLoaded, which this runs from, does not wait for the frame: a quick answer (an error
+    // page, the sign-in page) may have loaded already, and its load event has gone. Such a page is
+    // looked at now. The frame's first document, about:blank, is not: the src page is still coming.
+    try {
+      var loaded = frame.contentDocument;
+      if (loaded && loaded.readyState === 'complete' && frame.contentWindow.location.href !== 'about:blank') {
+        onFrameLoad();
+      }
+    } catch (e) {
+      // Not this application's page: the load handler leaves it alone too.
+    }
     if (reload) {
       reload.addEventListener('click', function () {
         if (lost) {

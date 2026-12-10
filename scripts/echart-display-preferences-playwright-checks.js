@@ -4,17 +4,18 @@
  * Per-provider eChart display settings (Preferences > eChart) and the OSCAR 19 header bar.
  *
  * WHY THIS ONE EXISTS. An alpha tester moving from OSCAR 19 asked for its configurable eChart header,
- * shown the way OSCAR 19 showed it, with the choices made by each provider rather than the clinic:
+ * shown the way OSCAR 19 showed it, with the choices made by each provider rather than the clinic.
+ * The defaults (lib/echart-display-preferences.js, as EchartDisplayPreference has them):
  *
- *   Display eChart Timer                         Yes (default)
- *   File Documents in Folders by Document Type   Yes
+ *   Display eChart Timer                         Yes
+ *   File Documents in Folders by Document Type   No
  *   Display Date of Birth (yyyy-mm-dd)           Yes
  *   Display Cell Phone Number if Available       Yes
  *   Display Health Insurance Number (HIN)        Yes
  *   Display Patient Email Address if Available   Yes
  *   Display Family Doctor                        Yes
  *   Display Referring Doctor                     No
- *   Display OCEAN UI                             No
+ *   Display OCEAN UI                             Yes (the clinic's switch still decides)
  *
  * This check drives that end to end the way a provider does: it opens Preferences from the schedule,
  * reads the eChart section's defaults, opens the chart and asserts what each default shows, flips
@@ -193,26 +194,24 @@ async function workflow(s) {
       && await page.locator('#header-top-row a[href^="tel:"]').count() === 0,
     'The header phone is a tel: link although click-to-dial is off by default');
     h.assert(await text(page, '#patient-email') === PATIENT.email, 'The header does not show the email address');
-    h.assert(await page.locator('#header a[href*="ViewCalculators"]').count() === 1, 'The header must offer exactly one calculators link');
+    // The calculators are a menu beside Filter in the note panel (ChartNotes.jsp), no longer a header link.
+    await page.locator('#chartCalculatorsToggle').waitFor({ state: 'attached', timeout: 10000 }).catch(() => {});
+    h.assert(await page.locator('#chartCalculatorsToggle').count() === 1, 'The note panel must offer exactly one calculators menu');
+    h.assert(await page.locator('#header a[href*="ViewCalculators"]').count() === 0, 'The header still carries a calculators link');
     h.assert(await page.locator('#aTimer').count() === 1, 'The note panel has no timer with the timer on');
     h.assert(await page.locator('#fDoc').count() === 1, 'The left column has no Family Doctor panel');
     h.assert((await text(page, '#fDoc')).includes(familyDoctorName), 'The Family Doctor panel does not name the family doctor contact');
     h.assert(await page.locator('#leftNavBar > div').first().getAttribute('id') === 'fDoc', 'The Family Doctor panel is not first in the left column');
     h.assert(await page.locator('#rDoc').count() === 0, 'The Referring Doctor panel shows although it is off by default');
-    const folders = await page.locator('#docs button.nav-folder-toggle').allInnerTexts();
-    h.assert(JSON.stringify(folders.map((folder) => folder.trim())) === JSON.stringify(['consult (1)', 'lab (1)']),
-      `The Documents panel did not file the documents by type: ${JSON.stringify(folders)}`);
-    const consult = page.locator('#docs button.nav-folder-toggle').first();
-    const listId = await consult.getAttribute('aria-controls');
-    h.assert(!await page.locator(`[id="${listId}"]`).isVisible(), 'A document folder starts open');
-    await consult.click();
-    h.assert(await consult.getAttribute('aria-expanded') === 'true' && await page.locator(`[id="${listId}"]`).isVisible(),
-      'Clicking a folder does not open it');
-    h.assert((await text(page, `[id="${listId}"]`)).includes(`${s.marker} consult`), 'The consult folder does not hold the consult document');
+    // Filing documents in folders by type is off by default: one flat list.
+    h.assert(await page.locator('#docs button.nav-folder-toggle').count() === 0, 'The Documents panel files by type although it is off by default');
+    h.assert((await text(page, '#docs')).includes(`${s.marker} consult`), 'The Documents panel does not list the documents');
     if (s.config.screenshotDir) {
       await page.locator('#leftNavBar').screenshot({ path: h.buildArtifactPath(s.config.screenshotDir, 'echart-display-defaults-left-column') });
     }
-    h.assert(await page.locator('#ocean_placeholder').count() === 0, 'The Ocean placeholder renders although Ocean is off by default');
+    // Display OCEAN UI is on by default, so the clinic's switch alone decides.
+    h.assert(await page.locator('#ocean_placeholder').count() === (clinicAllowsOcean ? 1 : 0),
+      `The Ocean placeholder does not follow the clinic switch (${clinicAllowsOcean ? 'on' : 'off'}) with the provider's default on`);
 
     // A patient who consented to email for care gets a mailto link, its "@" left literal.
     sql.execute(`UPDATE demographic SET consentToUseEmailForCare=1 WHERE demographic_no=${patient}`);
@@ -258,10 +257,17 @@ async function workflow(s) {
     h.assert(await page.locator('#fDoc').count() === 0, 'The Family Doctor panel still shows with it turned off');
     h.assert(await page.locator('#rDoc').count() === 1, 'The left column has no Referring Doctor panel with it turned on');
     h.assert((await text(page, '#rDoc')).includes(PATIENT.referralDoctor), 'The Referring Doctor panel does not name the referral doctor');
-    h.assert(await page.locator('#docs button.nav-folder-toggle').count() === 0, 'The Documents panel still files by type with it turned off');
-    h.assert((await text(page, '#docs')).includes(`${s.marker} consult`), 'The Documents panel no longer lists the documents');
-    h.assert(await page.locator('#ocean_placeholder').count() === (clinicAllowsOcean ? 1 : 0),
-      `The Ocean placeholder does not follow the provider's choice (clinic switch ${clinicAllowsOcean ? 'on' : 'off'})`);
+    const folders = await page.locator('#docs button.nav-folder-toggle').allInnerTexts();
+    h.assert(JSON.stringify(folders.map((folder) => folder.trim())) === JSON.stringify(['consult (1)', 'lab (1)']),
+      `The Documents panel did not file the documents by type with it turned on: ${JSON.stringify(folders)}`);
+    const consult = page.locator('#docs button.nav-folder-toggle').first();
+    const listId = await consult.getAttribute('aria-controls');
+    h.assert(!await page.locator(`[id="${listId}"]`).isVisible(), 'A document folder starts open');
+    await consult.click();
+    h.assert(await consult.getAttribute('aria-expanded') === 'true' && await page.locator(`[id="${listId}"]`).isVisible(),
+      'Clicking a folder does not open it');
+    h.assert((await text(page, `[id="${listId}"]`)).includes(`${s.marker} consult`), 'The consult folder does not hold the consult document');
+    h.assert(await page.locator('#ocean_placeholder').count() === 0, 'The Ocean placeholder renders although this provider turned it off');
   });
 
   await s.step('with ChartSpace chosen, a plain chart open goes to ChartSpace and its link back does not', async () => {

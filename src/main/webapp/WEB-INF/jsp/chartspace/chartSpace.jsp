@@ -29,8 +29,11 @@
   Request attribute: demographicNo (Integer), set by the gate action after its
            security check.
   Request attributes: csPatientName (full name, "Last, First") and csPatientAge (localized,
-           optional), both set by the gate action. Only name and age are rendered, in the
-           title and heading; no date of birth, sex, HIN or MRP. csLegacyChartUrl is the
+           optional), both set by the gate action: the page title and heading always show these
+           two and nothing else. The rest of the patient bar is the layout's to choose:
+           csHeaderValuesJson carries the details its header places and only those (for example
+           date of birth, sex, HIN, phones, e-mail, address, MRP; ChartSpaceHeaderViewModelAssembler),
+           written into the page as JSON and shown as text by chartspace-header.js. csLegacyChartUrl is the
            "Open legacy eChart" link for the same encounter (ChartViewRoute builds it); csNotesUrl the
            same legacy eChart with chartspaceNotes=true, shown in the notes frame.
            csLayoutJson, csLayoutLabelKey and csLayoutSource are the provider's resolved layout
@@ -39,7 +42,9 @@
            (Boolean) is the provider's "Expand ChartSpace Boxes on Hover" preference.
   csOceanConfigured / csOceanShown / csOceanScript (Boolean), csOceanHost: Ocean is configured
            (cme_js=ocean), may show for this provider (clinic setting and Display OCEAN UI), and the
-           layout has an Ocean widget, so the toolbar loader is included with the clinic's host.
+           saved layout has an Ocean widget, so the toolbar loader is included with the clinic's host.
+           The host and the loader's address also go to chartspace-ocean.js, which adds the loader
+           itself when a layout kept for this chart only shows an Ocean widget the saved one lacks.
   csCanEditLayout / csCanSaveClinicLayout (Boolean): whether the provider may change their own
            layout (_pref w) and the clinic default (_admin w). On a chart, "Edit layout" then opens
            the template editor; there the layout controls are offered, and saving is an AJAX POST
@@ -583,7 +588,11 @@
             // Ocean: configured offers the widget in "Add a widget"; shown lets its box host the toolbar.
             ocean: {
                 configured: ${csOceanConfigured ? 'true' : 'false'},
-                shown: ${csOceanShown ? 'true' : 'false'}
+                shown: ${csOceanShown ? 'true' : 'false'},
+                // For a widget the saved layout lacks (chartspace-ocean.js adds the loader then).
+                host: '${carlos:forJavaScript(csOceanHost)}',
+                jquery: '${carlos:forJavaScript(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js',
+                loader: '${carlos:forJavaScript(pageContext.request.contextPath)}/js/custom/ocean/cme.js'
             },
             photo: {
                 canWrite: ${csCanAddPhoto ? 'true' : 'false'}

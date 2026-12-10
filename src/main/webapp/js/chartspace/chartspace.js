@@ -232,6 +232,26 @@
     return !!object && typeof key === 'string' && Object.prototype.hasOwnProperty.call(object, key);
   }
 
+  /**
+   * A widget's definition (type, title, settings) as text that does not depend on key order, so a
+   * layout the server sent back and one the editor built compare equal when they say the same.
+   */
+  function widgetKey(widget) {
+    function canonical(value) {
+      if (Array.isArray(value)) {
+        return '[' + value.map(canonical).join(',') + ']';
+      }
+      if (value && typeof value === 'object') {
+        return '{' + Object.keys(value).sort().map(function (key) {
+          return JSON.stringify(key) + ':' + canonical(value[key]);
+        }).join(',') + '}';
+      }
+      return JSON.stringify(value === undefined ? null : value);
+    }
+    var w = widget && typeof widget === 'object' ? widget : {};
+    return canonical({ type: w.type, title: w.title, settings: w.settings || {} });
+  }
+
   /** This window's unsaved layout for a chart, or null. */
   function readTemporary() {
     try {
@@ -307,9 +327,15 @@
     // The layout's own widgets (w1, w2...): the data widgets answer the shared row JSON, so they load
     // and render like a list block, under the title the provider gave them.
     var widgetTypes = {};
+    // What each widget box was built from: a later layout that gives the same id another type,
+    // title or settings needs a reload, because a box is never rebuilt in place.
+    var builtWidgets = {};
     var layoutWidgets = serverLayout.widgets && typeof serverLayout.widgets === 'object' ? serverLayout.widgets : {};
     Object.keys(layoutWidgets).forEach(function (id) {
       var widget = layoutWidgets[id];
+      if (widget && typeof widget === 'object' && !Object.prototype.hasOwnProperty.call(blocks, id)) {
+        builtWidgets[id] = widgetKey(widget);
+      }
       if (widget && ROW_WIDGETS.indexOf(widget.type) !== -1 && typeof cs.rowBlock === 'function'
           && !Object.prototype.hasOwnProperty.call(blocks, id)) {
         blocks[id] = cs.rowBlock(id);
@@ -318,7 +344,7 @@
       } else if (widget && widget.type === 'ocean' && typeof cs.oceanBlock === 'function'
           && !Object.prototype.hasOwnProperty.call(blocks, id)) {
         // The box the Ocean toolbar draws itself into (chartspace-ocean.js).
-        blocks[id] = cs.oceanBlock(id, !!(options.ocean && options.ocean.shown));
+        blocks[id] = cs.oceanBlock(id, !!(options.ocean && options.ocean.shown), options.ocean);
         titles[id] = typeof widget.title === 'string' ? widget.title : '';
         widgetTypes[id] = widget.type;
       } else if (widget && widget.type === 'photos' && typeof cs.photoBlock === 'function'
@@ -426,9 +452,25 @@
       });
       card.addEventListener('mouseleave', function () {
         card.className = card.className.replace(/\s*is-hover\b/g, '');
+        unshut(card, 'hover');
+        if (!card.contains(doc.activeElement)) {
+          unshut(card, 'focus');
+        }
       });
-      card.addEventListener('focusin', function () {
+      card.addEventListener('focusin', function (event) {
+        if (!(event.relatedTarget && card.contains(event.relatedTarget))) {
+          unshut(card, 'focus'); // focus coming in from outside: a new visit opens the box
+        }
         placeOpen(id);
+      });
+      card.addEventListener('focusout', function (event) {
+        if (event.relatedTarget && card.contains(event.relatedTarget)) {
+          return;
+        }
+        unshut(card, 'focus');
+        if (card.className.indexOf('is-hover') === -1) {
+          unshut(card, 'hover');
+        }
       });
       head.appendChild(more);
       // Shown (CSS) while a search finds nothing in a box that has rows.
@@ -538,11 +580,18 @@
 
     function setPinned(id, pinned) {
       var card = cards[id];
-      var base = card.className.replace(/\s*is-open\b/g, '');
-      card.className = pinned ? base + ' is-open' : base;
+      var base = card.className.replace(/\s*\bis-(open|shut-hover|shut-focus)\b/g, '');
+      // "Show less" keeps the box shut against the hover and focus that would hold it open
+      // (chartspace.css): the button it was pressed on still has both. unshut ends each as it leaves.
+      card.className = base + (pinned ? ' is-open' : ' is-shut-hover is-shut-focus');
       mores[id].setAttribute('aria-expanded', pinned ? 'true' : 'false');
       size(id);
       placeOpen(id);
+    }
+
+    /** Ends a "Show less" (setPinned) for the pointer ('hover') or the focus ('focus'). */
+    function unshut(card, by) {
+      card.className = card.className.replace(new RegExp('\\s*\\bis-shut-' + by + '\\b', 'g'), '');
     }
 
     /**
@@ -569,16 +618,23 @@
       var shown = ownRows(id) === Infinity ? total : fitRows[id] || ownRows(id) || visibleRows;
       var hasMore = total > shown;
       var hovered = card.className.indexOf('is-hover') !== -1;
+      var shut = (card.className.match(/\bis-shut-(hover|focus)\b/g) || []).join(' ');
       var noMatch = !!query && matched[id] === 0;
       card.className = 'cs-block' + (total ? ' is-sized' : '') + (hasMore ? ' has-more' : '') + (pinned && hasMore ? ' is-open' : '')
-        + (hovered ? ' is-hover' : '') + (noMatch ? ' is-nomatch' : '');
+        + (hovered ? ' is-hover' : '') + (shut && hasMore ? ' ' + shut : '') + (noMatch ? ' is-nomatch' : '');
       if (!total) {
         card.removeAttribute('style');
         counts[id].hidden = true;
         mores[id].hidden = true;
         return;
       }
-      card.setAttribute('style', '--rows: ' + Math.min(total, shown));
+      var rows = String(Math.min(total, shown));
+      if (card.style && typeof card.style.setProperty === 'function') {
+        // Only --rows: an open box keeps where placeOpen put it (--cs-shift, --cs-open-rows).
+        card.style.setProperty('--rows', rows);
+      } else {
+        card.setAttribute('style', '--rows: ' + rows);
+      }
       counts[id].hidden = hasMore;
       mores[id].hidden = !hasMore;
       if (!hasMore) {
@@ -633,6 +689,14 @@
         regions.top.style.removeProperty('min-height'); // a phone stacks everything and scrolls
       }
       ids.forEach(size);
+      // A box open while another one settles may have moved, or have less room: placed again so it
+      // stays inside the window.
+      ids.forEach(function (id) {
+        var card = cards[id];
+        if (/\bis-(open|hover)\b/.test(card.className) || (doc.activeElement !== doc.body && card.contains(doc.activeElement))) {
+          placeOpen(id);
+        }
+      });
       fitListeners.forEach(function (listener) {
         listener();
       });
@@ -678,18 +742,19 @@
       } catch (e) {
         reopen = false;
       }
-      // The template editor opens editing at once: editing is what it is for.
+      function ignore() {
+        // load() has already reset itself for the next click; nothing else to do here.
+      }
+      // The template editor opens editing at once: editing is what it is for. Both early loads
+      // still leave the click below in place, so a script that failed to load is tried again.
       if (options.template) {
         load().then(function (editor) {
           if (editor) {
             editor.open();
           }
-        });
-        return;
-      }
-      if (reopen) {
-        load();
-        return;
+        }).catch(ignore);
+      } else if (reopen) {
+        load().catch(ignore);
       }
       button.addEventListener('click', function first() {
         if (cs.editor) {
@@ -700,7 +765,7 @@
           if (editor) {
             editor.open();
           }
-        });
+        }).catch(ignore);
       });
     }
 
@@ -993,9 +1058,11 @@
 
     /**
      * Puts "More boxes" at the end of a side column (left or right), or above the notes (null) when
-     * both are switched off. It is only moved when its place changes.
+     * both are switched off. It is only moved when its place changes. Named apart from placeDrawer
+     * (which sizes the open panel): one name for both made every call, the toggle's and the
+     * pointer's included, run this one, and a mouseenter event read as no side.
      */
-    function placeDrawer(side) {
+    function dockDrawer(side) {
       if (!drawer || !drawer.parentNode || !regions.top) {
         return;
       }
@@ -1037,7 +1104,7 @@
       if (layoutEl) {
         var editing = options.canEdit && /(^|\s)cs-editing(\s|$)/.test(doc.body.className || '');
         var drawerSide = !layout.closed.right ? 'right' : (!layout.closed.left ? 'left' : null);
-        placeDrawer(drawerSide);
+        dockDrawer(drawerSide);
         var shows = function (side) {
           return !layout.closed[side] && (editing || parts[side].length > 0
               || (side === drawerSide && parts.hidden.length > 0));
@@ -1060,6 +1127,10 @@
       size(id);
       place();
       fit();
+      if (query) {
+        // A box that settles during a search adds its rows to the count beside the field.
+        summarize();
+      }
       // An off block that stays out of the page (no data) is not announced.
       if (announcer && cards[id].parentNode) {
         announcer.textContent = fmt(i18n[ANNOUNCE[state]], [titles[id] || '', count]);
@@ -1248,11 +1319,14 @@
       }
       relayout(next);
       markTemporary();
-      var widgets = next.widgets && typeof next.widgets === 'object' ? Object.keys(next.widgets) : [];
+      var nextWidgets = next.widgets && typeof next.widgets === 'object' ? next.widgets : {};
       var reload = doc.getElementById('cs-layout-reload');
       if (reload) {
-        reload.hidden = widgets.every(function (id) {
-          return Object.prototype.hasOwnProperty.call(blocks, id);
+        // A new widget, or an id the editor reused for another widget, has no box of its own here.
+        reload.hidden = Object.keys(nextWidgets).every(function (id) {
+          return Object.prototype.hasOwnProperty.call(blocks, id)
+            && Object.prototype.hasOwnProperty.call(builtWidgets, id)
+            && builtWidgets[id] === widgetKey(nextWidgets[id]);
         });
       }
     }
@@ -1539,4 +1613,5 @@
   root.ChartSpace.init = init;
   root.ChartSpace.allocateRows = allocateRows;
   root.ChartSpace.openPlacement = openPlacement;
+  root.ChartSpace.widgetKey = widgetKey;
 })(typeof window !== 'undefined' ? window : this);

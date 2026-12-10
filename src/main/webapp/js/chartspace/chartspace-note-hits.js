@@ -122,10 +122,26 @@
     var seq = 0;
     // A new search (the box was empty) reloads the notes; refining it uses those kept on the server.
     var fresh = true;
+    // The latest jump to a note: one still waiting for the notes to load, or about to scroll again,
+    // gives way to a newer one (another hit, or another search) rather than scroll back.
+    var navigation = 0;
 
-    function token() {
-      var input = doc.querySelector('input[name="CSRF-TOKEN"]');
-      return input ? input.value : '';
+    /**
+     * The CSRF token for the search. The page's own token request (csrf-token.jspf) is waited for;
+     * when it failed, the token is asked for again, within a time limit (carlosEnsureCsrfParam),
+     * so a later search is not sent with the same empty token and refused.
+     */
+    function csrfToken() {
+      var ready = root.csrfTokenReady ? Promise.resolve(root.csrfTokenReady).catch(function () {}) : Promise.resolve();
+      return ready.then(function () {
+        if (typeof root.carlosEnsureCsrfParam !== 'function') {
+          var input = doc.querySelector('input[name="CSRF-TOKEN"]');
+          return input ? input.value : '';
+        }
+        return root.carlosEnsureCsrfParam(new root.URLSearchParams(), options.contextPath).then(function (params) {
+          return params.get('CSRF-TOKEN');
+        });
+      });
     }
 
     function clear() {
@@ -143,13 +159,12 @@
     }
 
     function request(q, reload) {
-      var ready = root.csrfTokenReady ? Promise.resolve(root.csrfTokenReady).catch(function () {}) : Promise.resolve();
-      return ready.then(function () {
+      return csrfToken().then(function (token) {
         return root.fetch(options.contextPath + '/encounter/chartspace/noteSearch', {
           method: 'POST',
           credentials: 'same-origin',
           // fetch() is not hijacked by CSRFGuard's script: the token goes in the header itself.
-          headers: { 'CSRF-TOKEN': token(), 'X-Requested-With': 'XMLHttpRequest' },
+          headers: { 'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
           body: new root.URLSearchParams(reload ? { demographicNo: String(options.demographicNo), q: q, fresh: '1' }
             : { demographicNo: String(options.demographicNo), q: q })
         });
@@ -220,7 +235,11 @@
       note('');
       var tries = 0;
       var askedForAll = false;
+      var mine = ++navigation;
       (function find() {
+        if (mine !== navigation) {
+          return;
+        }
         // While the frame is still loading notes its loader moves the scroll position when each batch
         // lands (notesLoadsInFlight, newCaseManagementView.js.jsp), so wait for it to finish.
         if (typeof win.notesLoadsInFlight === 'number' && win.notesLoadsInFlight > 0 && ++tries <= FIND_TRIES) {
@@ -231,6 +250,11 @@
         if (target) {
           var card = target.parentNode && target.parentNode.className
             && String(target.parentNode.className).indexOf('note') !== -1 ? target.parentNode : target;
+          if (typeof card.getClientRects === 'function' && !card.getClientRects().length) {
+            // On the page but not drawn: the frame hides it (a filter, or hidden document notes).
+            note(i18n.notesNotShown || '');
+            return;
+          }
           note('');
           // From its top: a long note is read from its beginning, and may be taller than the frame.
           card.scrollIntoView({ block: 'start' });
@@ -238,7 +262,9 @@
             // The legacy loader puts its own scroll position back once a batch is in; scroll again
             // after it has.
             root.setTimeout(function () {
-              card.scrollIntoView({ block: 'start' });
+              if (mine === navigation) {
+                card.scrollIntoView({ block: 'start' });
+              }
             }, SETTLE_MS);
           }
           card.style.boxShadow = '0 0 0 3px #ffcc00';
@@ -264,6 +290,7 @@
     function search(q) {
       root.clearTimeout(timer);
       var mine = ++seq;
+      navigation++;
       if (!q) {
         fresh = true;
         onResult(null);

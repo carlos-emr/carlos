@@ -53,3 +53,62 @@ test('an Ocean box that may not show says so, as text', () => {
     assert.equal(byClass(body, 'cs-state-text')[0].textContent, I18N.msgError);
   });
 });
+
+const OCEAN = { host: 'https://ocean.example/a b', jquery: '/carlos/library/jquery/jquery-3.7.1.min.js', loader: '/carlos/js/custom/ocean/cme.js' };
+
+function scripts(doc) {
+  return descendants(doc.body).filter((n) => n.tagName === 'SCRIPT' || n.tagName === 'script');
+}
+
+test('an Ocean box the page has no loader for adds jQuery, then the loader with the host, once', () => {
+  withDom((ocean, doc) => {
+    const body = doc.createElement('div');
+    doc.body.appendChild(body);
+    const block = ocean.oceanBlock('w1', true, OCEAN);
+    block.render(body, { state: 'OK', items: [] }, I18N);
+    assert.equal(global.window.section, 'chartspace');
+    let added = scripts(doc);
+    assert.equal(added.length, 1, 'jQuery first: the loader needs it');
+    assert.equal(added[0].src, OCEAN.jquery);
+    added[0].onload();
+    added = scripts(doc);
+    assert.equal(added.length, 2);
+    const loader = doc.getElementById(ocean.LOADER_ID);
+    assert.equal(loader.src, OCEAN.loader);
+    assert.equal(loader.getAttribute('ocean-host'), encodeURIComponent(OCEAN.host));
+    block.render(body, { state: 'OK', items: [] }, I18N);
+    assert.equal(scripts(doc).length, 2, 'a second render adds nothing');
+  });
+});
+
+test('an Ocean box leaves the loading to the page when it has the loader, may not show, or has no settings', () => {
+  withDom((ocean, doc) => {
+    const existing = doc.createElement('script');
+    existing.setAttribute('id', ocean.LOADER_ID);
+    doc.body.appendChild(existing);
+    const body = doc.createElement('div');
+    doc.body.appendChild(body);
+    ocean.oceanBlock('w1', true, OCEAN).render(body, { state: 'OK', items: [] }, I18N);
+    assert.equal(scripts(doc).length, 1);
+  });
+  withDom((ocean, doc) => {
+    const body = doc.createElement('div');
+    doc.body.appendChild(body);
+    ocean.oceanBlock('w1', false, OCEAN).render(body, { state: 'EMPTY', items: [] }, I18N);
+    ocean.oceanBlock('w2', true).render(body, { state: 'OK', items: [] }, I18N);
+    assert.equal(scripts(doc).length, 0);
+    assert.equal(global.window.section, undefined);
+  });
+});
+
+test('an Ocean box on a page that has jQuery adds only the loader', () => {
+  withDom((ocean, doc) => {
+    global.window.jQuery = function () {};
+    const body = doc.createElement('div');
+    doc.body.appendChild(body);
+    ocean.oceanBlock('w1', true, OCEAN).render(body, { state: 'OK', items: [] }, I18N);
+    const added = scripts(doc);
+    assert.equal(added.length, 1);
+    assert.equal(added[0].id, ocean.LOADER_ID);
+  });
+});

@@ -98,6 +98,17 @@
     var saveTimer = null;
     var saving = false;
     var pending = false;
+    // A change made and not sent yet (its timer is running), and whether the last save failed: what
+    // flush() needs before the page is left.
+    var dirty = false;
+    var saveFailed = false;
+    // Moved on by every change and by every action that replaces the layout (Save, Discard, Reset,
+    // the layout text). A save's answer is shown, and passed to the chart, only while its revision
+    // is still the latest: an older answer would bring back a layout the provider has moved past.
+    var revision = 0;
+    // The save in flight. Reset and the layout text wait for it, so the server applies the writes
+    // in the order they were made.
+    var inflight = Promise.resolve();
 
     function say(text) {
       if (status) {
@@ -116,28 +127,38 @@
       }
     }
 
-    function token() {
-      var input = doc.querySelector('input[name="CSRF-TOKEN"]');
-      return input ? input.value : '';
+    /**
+     * The CSRF token for a layout request. The page's own token request (csrf-token.jspf) is waited
+     * for; when it failed, the token is asked for again, within a time limit (carlosEnsureCsrfParam),
+     * so a later save is not sent with the same empty token and refused.
+     */
+    function csrfToken() {
+      var ready = root.csrfTokenReady ? Promise.resolve(root.csrfTokenReady).catch(function () {}) : Promise.resolve();
+      return ready.then(function () {
+        if (typeof root.carlosEnsureCsrfParam !== 'function') {
+          var input = doc.querySelector('input[name="CSRF-TOKEN"]');
+          return input ? input.value : '';
+        }
+        return root.carlosEnsureCsrfParam(new root.URLSearchParams(), options.contextPath).then(function (params) {
+          return params.get('CSRF-TOKEN');
+        });
+      });
     }
 
     /** POSTs to the layout endpoint; resolves with its JSON answer, rejects on any other answer. */
     function post(params) {
       var body = new root.URLSearchParams(params);
-      // csrf-token.jspf fetches the token on load; wait for it, but a failed fetch still lets the
-      // request go (and be refused) rather than leaving the save hanging.
-      var ready = root.csrfTokenReady ? Promise.resolve(root.csrfTokenReady).catch(function () {}) : Promise.resolve();
-      return ready.then(function () {
-        return send(body);
+      return csrfToken().then(function (token) {
+        return send(body, token);
       });
     }
 
-    function send(body) {
+    function send(body, token) {
       return root.fetch(url, {
         method: 'POST',
         credentials: 'same-origin',
         // fetch() is not hijacked by CSRFGuard's script: the token goes in the header itself.
-        headers: { 'CSRF-TOKEN': token(), 'X-Requested-With': 'XMLHttpRequest' },
+        headers: { 'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
         body: body
       }).then(function (response) {
         var type = response.headers.get('Content-Type') || '';
@@ -167,16 +188,37 @@
      * Where a changed layout goes: saved as the provider's own, or, opened from a chart, checked by
      * the server (nothing stored) and shown on that chart only.
      *
+     * @param {object} layout the layout
+     * @param {number} sent   the revision it was made at: the chart is only told while that is the latest
      * @return {Promise<object>} the server's answer, whose layout the page then shows
      */
-    function store(layout) {
+    function store(layout, sent) {
       if (!forChart) {
         return post({ method: 'save', scope: 'provider', layout: JSON.stringify(layout) });
       }
       return post({ method: 'check', scope: 'provider', layout: JSON.stringify(layout) }).then(function (answer) {
-        tellChart(answer.layout, false);
+        if (sent === revision) {
+          tellChart(answer.layout, false);
+        }
         return answer;
       });
+    }
+
+    /**
+     * Starts an action that replaces the layout: what is waiting to be saved, an earlier failed save
+     * and older answers all give way to it (the action reports its own outcome).
+     */
+    function supersede() {
+      root.clearTimeout(saveTimer);
+      dirty = false;
+      pending = false;
+      saveFailed = false;
+      revision++;
+    }
+
+    /** Resolves once no save is in flight (a queued one included). */
+    function idle() {
+      return saving ? inflight.then(idle) : Promise.resolve();
     }
 
     function save() {
@@ -186,24 +228,39 @@
       }
       saving = true;
       pending = false;
+      dirty = false;
+      var sent = revision;
       say(t.saving);
-      store(page.layout()).then(function (answer) {
+      inflight = store(page.layout(), sent).then(function (answer) {
         saving = false;
-        if (!forChart) {
-          showSource(answer.source, answer.customised);
-        }
+        saveFailed = false;
         if (pending) {
           save();
           return;
         }
-        // The server's copy wins: it may have dropped something this page could not check.
+        if (sent !== revision) {
+          return; // a later change, or an action that replaced the layout, has the last word
+        }
+        if (!forChart) {
+          showSource(answer.source, answer.customised);
+        }
+        // The server's copy wins: it may have dropped something this page could not check. A header
+        // item moved with the arrow keys keeps the focus through the redraw (its grip is rebuilt).
+        var moved = headerPlace(doc.activeElement);
         page.relayout(answer.layout);
+        if (moved && !headerBar.contains(doc.activeElement)) {
+          focusHeaderItem(answer.layout, moved.id, moved.row);
+        }
         say(forChart ? t.forChartOnly : t.saved);
       }).catch(function () {
         saving = false;
-        say(t.saveFailed);
+        saveFailed = true;
         if (pending) {
           save();
+          return;
+        }
+        if (sent === revision) {
+          say(t.saveFailed);
         }
       });
     }
@@ -213,9 +270,29 @@
       if (!next) {
         return;
       }
+      revision++;
+      dirty = true;
       page.relayout(next);
       root.clearTimeout(saveTimer);
       saveTimer = root.setTimeout(save, SAVE_DELAY_MS);
+    }
+
+    /**
+     * Sends a change still waiting for its timer and waits for every save, before the page is left
+     * (Done, another sample patient). Rejects when the last save failed: the editor then stays, so
+     * the provider can try again rather than lose the change.
+     */
+    function flush() {
+      if (dirty || saveFailed) {
+        // A failed save is sent again: leaving is when it is wanted.
+        root.clearTimeout(saveTimer);
+        save();
+      }
+      return idle().then(function () {
+        if (dirty || saveFailed) {
+          throw new Error('layout not saved');
+        }
+      });
     }
 
     // From a chart, "Reset my layout" would change the saved layout behind the chart's back: the
@@ -250,22 +327,30 @@
 
     if (forChart && keepButton) {
       keepButton.addEventListener('click', function () {
-        root.clearTimeout(saveTimer);
+        // Saves what the page shows, the change still waiting included; a check in flight is not
+        // passed to the chart after it.
+        supersede();
+        var mine = revision;
         say(t.saving);
         post({ method: 'save', scope: 'provider', layout: JSON.stringify(page.layout()) }).then(function (answer) {
           savedLayout = answer.layout;
+          showSource(answer.source, answer.customised);
+          if (mine !== revision) {
+            return; // changed since: that change's own check tells the chart
+          }
           tellChart(answer.layout, true);
           page.relayout(answer.layout);
-          showSource(answer.source, answer.customised);
           say(t.keptSaved);
         }).catch(function () {
-          say(t.saveFailed);
+          if (mine === revision) {
+            say(t.saveFailed);
+          }
         });
       });
     }
     if (forChart && discardButton) {
       discardButton.addEventListener('click', function () {
-        root.clearTimeout(saveTimer);
+        supersede();
         tellChart(savedLayout, true);
         say(t.discarded);
         showHere(savedLayout);
@@ -274,12 +359,19 @@
 
     if (resetButton) {
       resetButton.addEventListener('click', function () {
-        root.clearTimeout(saveTimer);
+        supersede();
+        var mine = revision;
         say(t.saving);
-        post({ method: 'reset', scope: 'provider' }).then(function (answer) {
-          page.relayout(answer.layout);
+        idle().then(function () {
+          return post({ method: 'reset', scope: 'provider' });
+        }).then(function (answer) {
+          if (mine !== revision) {
+            return;
+          }
           showSource(answer.source, answer.customised);
           say(t.resetDone);
+          // The layout reset to may bring widgets this page has no box for: showHere reloads then.
+          showHere(answer.layout);
         }).catch(function () {
           say(t.saveFailed);
         });
@@ -294,13 +386,19 @@
         if (!root.confirm(t.confirmResetClinic || '')) {
           return;
         }
-        root.clearTimeout(saveTimer);
+        supersede();
+        var mine = revision;
         say(t.saving);
-        post({ method: 'reset', scope: 'clinic' }).then(function (answer) {
+        idle().then(function () {
+          return post({ method: 'reset', scope: 'clinic' });
+        }).then(function (answer) {
+          if (mine !== revision) {
+            return;
+          }
           // What this administrator now sees: unchanged when they have their own layout.
-          page.relayout(answer.layout);
           showSource(answer.source, answer.customised);
           say(t.clinicResetDone);
+          showHere(answer.layout);
         }).catch(function () {
           say(t.saveFailed);
         });
@@ -320,15 +418,18 @@
           presetSelect.value = chosenPreset;
           return;
         }
-        root.clearTimeout(saveTimer);
+        supersede();
         presetSelect.disabled = true;
         say(t.saving);
         // From a chart, the preset is for that chart only until saved: checked, not switched to.
-        var asked = forChart
-          ? post({ method: 'check', scope: 'provider', preset: next }).then(function (answer) {
-            tellChart(answer.layout, false);
-          })
-          : post({ method: 'preset', scope: 'provider', preset: next });
+        // Sent after a save in flight, which would otherwise land on top of the preset.
+        var asked = idle().then(function () {
+          return forChart
+            ? post({ method: 'check', scope: 'provider', preset: next }).then(function (answer) {
+              tellChart(answer.layout, false);
+            })
+            : post({ method: 'preset', scope: 'provider', preset: next });
+        });
         asked.then(function () {
           say(fmt(t.presetDone, [name]));
           try {
@@ -943,8 +1044,13 @@
         message.textContent = shown || !list.children.length ? '' : (t.widgetNone || '');
       }
 
+      // Each fill() of the choices: an answer for a type chosen earlier (a slow eForm list after a
+      // switch to Findings) is dropped rather than added to the current type's list.
+      var filling = 0;
+
       function fill() {
         var spec = WIDGETS[type.value];
+        var current = ++filling;
         while (list.firstChild) {
           list.removeChild(list.firstChild);
         }
@@ -957,6 +1063,9 @@
         }
         message.textContent = t.widgetLoading || '';
         choicesFor(spec.list).then(function (items) {
+          if (current !== filling) {
+            return;
+          }
           message.textContent = '';
           items.forEach(function (item, index) {
             var row = el('div', 'form-check');
@@ -977,7 +1086,9 @@
           filter();
           suggestTitle();
         }).catch(function () {
-          message.textContent = t.widgetOptionsFailed || '';
+          if (current === filling) {
+            message.textContent = t.widgetOptionsFailed || '';
+          }
         });
       }
 
@@ -1009,10 +1120,14 @@
           return;
         }
         submit.disabled = true;
-        root.clearTimeout(saveTimer);
+        supersede();
+        var mine = revision;
         message.textContent = t.saving || '';
-        // A new widget needs its own card and data, so the page reloads once it is saved.
-        store(added.layout).then(function () {
+        // A new widget needs its own card and data, so the page reloads once it is saved, after any
+        // save in flight (the server would otherwise be left with that older layout).
+        idle().then(function () {
+          return store(added.layout, mine);
+        }).then(function () {
           try {
             root.sessionStorage.setItem(REOPEN_KEY, '1');
           } catch (e) {
@@ -1424,13 +1539,19 @@
           status.textContent = t.notJson || '';
           return;
         }
-        // Whatever was waiting to be saved is replaced by the text.
-        root.clearTimeout(saveTimer);
-        pending = false;
+        // Whatever was waiting to be saved is replaced by the text, sent once a save in flight is done.
+        supersede();
+        var mine = revision;
         use.disabled = true;
         status.textContent = t.saving || '';
         var widgetsBefore = JSON.stringify(page.layout().widgets || {});
-        store(parsed).then(function (answer) {
+        idle().then(function () {
+          return store(parsed, mine);
+        }).then(function (answer) {
+          if (mine !== revision) {
+            use.disabled = false;
+            return; // edited since: the page keeps the newer layout
+          }
           if (JSON.stringify((answer.layout && answer.layout.widgets) || {}) !== widgetsBefore) {
             // A widget added, taken out or changed needs its own card and data, as when one is
             // added: the page reloads, with the editor open again.
@@ -1721,9 +1842,12 @@
         if (needsValues) {
           // The page has only the details already in the header: save, then reload once for the new ones.
           addButton2.disabled = true;
-          root.clearTimeout(saveTimer);
+          supersede();
+          var mine = revision;
           message.textContent = t.saving || '';
-          store(next).then(function () {
+          idle().then(function () {
+            return store(next, mine);
+          }).then(function () {
             try {
               root.sessionStorage.setItem(REOPEN_KEY, '1');
             } catch (e) {
@@ -1818,7 +1942,12 @@
     if (doneButton) {
       doneButton.addEventListener('click', function () {
         if (template) {
-          leaveTemplate();
+          // The last change may still be waiting for its save (or, from a chart, its check).
+          doneButton.disabled = true;
+          flush().then(leaveTemplate, function () {
+            doneButton.disabled = false;
+            say(t.saveFailed);
+          });
           return;
         }
         setEditing(false);
@@ -1836,18 +1965,28 @@
       }
     }
 
-    // The made-up patient: choosing another reloads the page with it; the layout is already saved.
+    // The made-up patient: choosing another reloads the page with it, once the layout is saved.
     var sampleSelect = doc.getElementById('cs-template-sample');
     if (template && sampleSelect) {
+      var sample = sampleSelect.value;
       sampleSelect.addEventListener('change', function () {
-        var params = new root.URLSearchParams(root.location.search);
-        params.set('sample', sampleSelect.value);
-        try {
-          root.sessionStorage.setItem(REOPEN_KEY, '1');
-        } catch (e) {
-          // The template editor opens editing anyway.
-        }
-        root.location.search = params.toString();
+        var chosen = sampleSelect.value;
+        sampleSelect.disabled = true;
+        flush().then(function () {
+          var params = new root.URLSearchParams(root.location.search);
+          params.set('sample', chosen);
+          try {
+            root.sessionStorage.setItem(REOPEN_KEY, '1');
+          } catch (e) {
+            // The template editor opens editing anyway.
+          }
+          root.location.search = params.toString();
+        }, function () {
+          // Back to the patient shown, so choosing again tries again.
+          sampleSelect.value = sample;
+          sampleSelect.disabled = false;
+          say(t.saveFailed);
+        });
       });
     }
     if (editButton) {

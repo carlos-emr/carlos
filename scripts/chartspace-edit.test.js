@@ -159,6 +159,16 @@ test('moveHeaderItem moves within a row, to another row, and to a new row, witho
   assert.deepEqual(HEAD.header[0], ['name', 'dob', 'editLayout', 'spacer', 'search'], 'input unchanged');
 });
 
+test('moveHeaderItem keeps a spacer out of a row that has one, and still reorders one within its row', () => {
+  const spaced = Object.assign({}, BASE, { header: [['name', 'dob', 'editLayout', 'spacer', 'search'], ['hin', 'spacer', 'city']] });
+  assert.equal(edit.moveHeaderItem(spaced, { row: 0, index: 3 }, { row: 1, index: 0 }), null, 'the source row would lose it');
+  assert.deepEqual(edit.moveHeaderItem(spaced, { row: 1, index: 1 }, { row: 1, index: 3 }).header[1], ['hin', 'city', 'spacer']);
+  assert.deepEqual(edit.moveHeaderItem(spaced, { row: 1, index: 1 }, { row: 2, index: 0 }).header,
+    [['name', 'dob', 'editLayout', 'spacer', 'search'], ['hin', 'city']], 'a row of nothing but a spacer goes');
+  assert.deepEqual(edit.moveHeaderItem(HEAD, { row: 0, index: 3 }, { row: 1, index: 1 }).header,
+    [['name', 'dob', 'editLayout', 'search'], ['hin', 'spacer', 'city']], 'into a row without one');
+});
+
 test('removeHeaderItem never takes out a required item; addHeaderItem adds once (the spacer once per row)', () => {
   assert.equal(edit.removeHeaderItem(HEAD, { row: 0, index: 0 }), null, 'the name');
   assert.equal(edit.removeHeaderItem(HEAD, { row: 0, index: 1 }), null, 'the date of birth');

@@ -31,3 +31,44 @@ test('the frame reaches the bottom of the window but never gets shorter than its
   assert.equal(notes.frameHeight(1000, 300, 16), 684);
   assert.equal(notes.frameHeight(600, 300, 16), notes.MIN_HEIGHT);
 });
+
+const path = require('node:path');
+const { FakeDocument, make } = require('./chartspace-fake-dom.js');
+const NOTES_PATH = path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'chartspace', 'chartspace-notes.js');
+
+/** Attaches to a page whose notes frame already holds `loaded` (its href, pathname and notes). */
+function attachLoaded(loaded) {
+  const doc = new FakeDocument();
+  const frame = make(doc, doc.body, 'iframe', { id: 'cs-notes-frame', src: '/carlos/CaseManagementView' });
+  frame.style = {};
+  frame.getBoundingClientRect = () => ({ top: 100 });
+  frame.contentWindow = { location: { href: loaded.href, pathname: loaded.pathname } };
+  frame.contentDocument = { readyState: loaded.readyState || 'complete', getElementById: (id) => (id === 'notCPP' && loaded.notes ? {} : null) };
+  const lost = make(doc, doc.body, 'p', { id: 'cs-notes-lost', hidden: true });
+  const assigned = [];
+  global.window = { document: doc, innerHeight: 900, scrollY: 0, addEventListener() {}, location: { assign: (url) => assigned.push(url) } };
+  delete require.cache[require.resolve(NOTES_PATH)];
+  try {
+    require(NOTES_PATH).attach({ contextPath: '/carlos' });
+  } finally {
+    delete global.window;
+    delete require.cache[require.resolve(NOTES_PATH)];
+  }
+  return { lost, assigned };
+}
+
+test('a frame page that loaded before the page was wired is looked at all the same', () => {
+  const away = attachLoaded({ href: 'https://emr.example/carlos/login', pathname: '/carlos/login' });
+  assert.deepEqual(away.assigned, ['https://emr.example/carlos/login'], 'the sign-in page takes over the window');
+  const error = attachLoaded({ href: 'https://emr.example/carlos/CaseManagementEntry', pathname: '/carlos/CaseManagementEntry' });
+  assert.equal(error.lost.hidden, false, 'a chart page without the notes offers Reload notes');
+  const fine = attachLoaded({ href: 'https://emr.example/carlos/CaseManagementView', pathname: '/carlos/CaseManagementView', notes: true });
+  assert.equal(fine.lost.hidden, true);
+});
+
+test('the frame\'s first about:blank, or a page still loading, waits for its own load event', () => {
+  const blank = attachLoaded({ href: 'about:blank', pathname: 'blank' });
+  assert.equal(blank.lost.hidden, true);
+  const loading = attachLoaded({ href: 'https://emr.example/carlos/login', pathname: '/carlos/login', readyState: 'interactive' });
+  assert.deepEqual(loading.assigned, []);
+});

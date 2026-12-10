@@ -262,6 +262,23 @@ test('a box with more rows than it shows says "6 of 8" in a header button and re
   assert.match(doc.body.className, /\bcs-hover-expand\b/);
 });
 
+test('a box\'s closed height is set on its own, leaving where an open box was placed', async () => {
+  const { card } = await startShell(allergies(8), undefined,
+    { layout: { version: 2, right: ['allergies'], boxes: { allergies: { rows: 6 } } } }, undefined, (doc) => {
+      const create = doc.createElement.bind(doc);
+      doc.createElement = (tag) => {
+        const node = create(tag);
+        if (tag === 'article') {
+          node.style = { props: { '--cs-shift': '-40px' }, setProperty(name, value) { this.props[name] = value; } };
+        }
+        return node;
+      };
+    });
+  assert.equal(card.style.props['--rows'], '6');
+  assert.equal(card.style.props['--cs-shift'], '-40px', 'a whole style attribute would have dropped it');
+  assert.equal(card.getAttribute('style'), null);
+});
+
 test('Allergies has no limit by default: every row shows and nothing needs opening', async () => {
   const { card } = await startShell(allergies(12));
   assert.doesNotMatch(card.className, /has-more/);
@@ -304,6 +321,50 @@ test('the "more" button pins the box open and closes it again', async () => {
   more.click();
   assert.doesNotMatch(card.className, /is-open/);
   assert.equal(more.getAttribute('aria-expanded'), 'false');
+});
+
+test('"Show less" keeps the box closed against the hover and focus it was pressed with, until each leaves', async () => {
+  const { doc, card } = await startShell(allergies(8), undefined,
+    { layout: { version: 2, right: ['allergies'], boxes: { allergies: { rows: 6 } } } });
+  const more = byClass(card, 'cs-more')[0];
+  const head = byClass(card, 'cs-block-head')[0];
+  head.dispatch('mouseenter');
+  card.dispatch('focusin', { relatedTarget: doc.body });
+  more.focus();
+  more.click();
+  more.click();
+  assert.match(card.className, /\bis-shut-hover\b/);
+  assert.match(card.className, /\bis-shut-focus\b/);
+  assert.equal(more.getAttribute('aria-expanded'), 'false');
+  card.dispatch('mouseleave');
+  assert.doesNotMatch(card.className, /is-shut-hover/, 'the pointer has left: its next visit opens the box');
+  assert.match(card.className, /\bis-shut-focus\b/, 'the focus is still on the button: still closed');
+  head.dispatch('mouseenter');
+  card.dispatch('focusout', { relatedTarget: doc.body });
+  assert.doesNotMatch(card.className, /is-shut/);
+
+  more.focus();
+  more.click();
+  more.click();
+  card.dispatch('focusout', { relatedTarget: null });
+  assert.match(card.className, /\bis-shut-hover\b/, 'the pointer is still over it');
+  card.dispatch('mouseleave');
+  assert.doesNotMatch(card.className, /is-shut/);
+});
+
+test('a "Show less" pressed without moving the focus ends with the pointer, and a new focus entry opens the box', async () => {
+  const { doc, card } = await startShell(allergies(8), undefined,
+    { layout: { version: 2, right: ['allergies'], boxes: { allergies: { rows: 6 } } } });
+  const more = byClass(card, 'cs-more')[0];
+  more.click();
+  more.click();
+  card.dispatch('mouseleave');
+  assert.doesNotMatch(card.className, /is-shut/, 'the focus was never inside');
+  more.focus();
+  more.click();
+  more.click();
+  card.dispatch('focusout', { relatedTarget: doc.body });
+  assert.doesNotMatch(card.className, /is-shut/, 'no pointer over it either');
 });
 
 test('with hover turned off the page has no hover class and the button says to click', async () => {
@@ -391,6 +452,22 @@ test('search hides the rows that miss, marks the match and sums it up next to th
   assert.equal(byClass(card, 'cs-hit')[0].textContent, 'Hives');
   assert.equal($('cs-search-sum').textContent, 'Found 1');
   assert.doesNotMatch(card.className, /is-nomatch/);
+});
+
+test('a box that settles during a search adds its matches to the summary', async () => {
+  const search = require(SEARCH_PATH);
+  let answer = null;
+  const { $ } = await startShell(null, {
+    load() {
+      global.window.ChartSpace.search = search;
+      return new Promise((resolve) => { answer = resolve; });
+    }
+  }, undefined, NOW);
+  type($('cs-search'), 'hives');
+  assert.equal($('cs-search-sum').textContent, 'No matches', 'nothing loaded yet');
+  answer(OK_JSON);
+  await settleAll();
+  assert.equal($('cs-search-sum').textContent, 'Found 1');
 });
 
 test('search shrinks a box with nothing matching to its title bar and keeps it in its column', async () => {
@@ -656,6 +733,19 @@ test('a side column shows when it has boxes or the layout is edited, and never w
   assert.equal(none.$('cs-top').nextSibling, none.$('cs-drawer'));
 });
 
+test('opening More boxes, or pointing at it, leaves it at the end of its column', async () => {
+  const shell = await startShell({ status: 'EMPTY', items: [] }, undefined,
+    { layout: { version: 2, right: ['allergies'] }, canEdit: true }, undefined, withColumns(false));
+  const drawer = shell.$('cs-drawer');
+  const column = shell.$('cs-right').parentNode;
+  assert.equal(drawer.parentNode, column);
+  drawer.dispatch('mouseenter');
+  assert.equal(drawer.parentNode, column, 'the pointer only measures the window');
+  shell.$('cs-hidden-toggle').click();
+  assert.equal(shell.$('cs-hidden-panel').hidden, false);
+  assert.equal(drawer.parentNode, column, 'opening only measures the window');
+});
+
 /** A sessionStorage of the chart window's own. */
 function fakeStorage(initial) {
   const map = new Map(Object.entries(initial || {}));
@@ -706,6 +796,48 @@ test('a chart applies what its template editor sends: for it alone, or saved, an
   assert.equal(shell.$('cs-layout-reload').hidden, false, 'a widget with no box yet: the page offers a reload');
   cs.applyLayout('not json', false);
   assert.equal(storage.getItem(TEMPORARY_KEY), null, 'unreadable: ignored');
+});
+
+test('a chart offers a reload when the template editor gives a widget id to another widget', async () => {
+  const stub = (id) => ({
+    id,
+    load: () => Promise.resolve({ status: 'EMPTY', items: [] }),
+    toViewModel: () => ({ state: 'EMPTY', items: [] }),
+    render: () => {}
+  });
+  const latest = { type: 'latestResult', title: 'FAKE', settings: { types: ['BP'] } };
+  const built = Object.assign({}, OWN, { widgets: { w1: latest } });
+  const shell = await startShell(OK_JSON, undefined, { layout: built, canEdit: true },
+    { sessionStorage: fakeStorage(), chartSpace: { rowBlock: stub } },
+    (doc) => { make(doc, doc.body, 'p', { id: 'cs-layout-reload', hidden: true }); });
+  const cs = shell.window.ChartSpace;
+  const reordered = { settings: { types: ['BP'] }, title: 'FAKE', type: 'latestResult' };
+  cs.applyLayout(JSON.stringify(Object.assign({}, OWN, { widgets: { w1: reordered } })), false);
+  assert.equal(shell.$('cs-layout-reload').hidden, true, 'the same widget, its keys in another order');
+  cs.applyLayout(JSON.stringify(Object.assign({}, OWN, { widgets: { w1: { type: 'photos', title: 'FAKE', settings: {} } } })), false);
+  assert.equal(shell.$('cs-layout-reload').hidden, false, 'w1 is now another widget: its box was built for the old one');
+  cs.applyLayout(JSON.stringify(Object.assign({}, OWN, { widgets: { w1: Object.assign({}, latest, { settings: { types: ['WT'] } }) } })), false);
+  assert.equal(shell.$('cs-layout-reload').hidden, false, 'other settings load other rows');
+  cs.applyLayout(JSON.stringify(built), false);
+  assert.equal(shell.$('cs-layout-reload').hidden, true);
+});
+
+test('the template editor\'s script is tried again from "Edit layout" when it fails to load', async () => {
+  let head = null;
+  const shell = await startShell(OK_JSON, undefined,
+    { layout: OWN, canEdit: true, template: { sample: 'some', from: '' }, editorScript: '/editor.js' },
+    { sessionStorage: fakeStorage() },
+    (doc) => {
+      head = make(doc, doc.body, 'div', {});
+      doc.head = head;
+      make(doc, doc.body, 'button', { id: 'cs-layout-edit' });
+    });
+  assert.equal(head.children.length, 1, 'the template editor loads its script at once');
+  head.children[0].onerror(new Error('offline'));
+  await settleAll();
+  shell.$('cs-layout-edit').dispatch('click');
+  assert.equal(head.children.length, 2, 'the button tries again');
+  assert.equal(head.children[1].src, '/editor.js');
 });
 
 test('"Edit layout" on a chart opens the template editor in its window, and loads no editor here', async () => {

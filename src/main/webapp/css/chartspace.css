@@ -156,7 +156,9 @@ a.cs-hd-value { text-decoration: underline; }
 .cs-layout-name { font-size: .92em; background: rgba(255, 255, 255, .35); border-radius: 999px; padding: 0 .5rem; }
 .cs-layout-preset { display: inline-block; width: auto; font-size: .75rem; padding-block: 0; min-height: 0; }
 .cs-header .btn { --bs-btn-padding-y: 0; --bs-btn-font-size: .75rem; }
-#cs-legacy-link, .cs-header .btn-outline-secondary { background: var(--cs-bg); }
+/* A white resting background on the coloured patient bar, through Bootstrap's own variables: a plain
+   background here would also hold on hover and keyboard focus, where Bootstrap turns the text white. */
+#cs-legacy-link, .cs-header .btn-outline-secondary { --bs-btn-bg: var(--cs-bg); --bs-btn-disabled-bg: var(--cs-bg); }
 .cs-layout-status { font-size: .92em; }
 /* Chart search: the field, its result, the marked matches, and a box where nothing matched. */
 .cs-search { display: flex; align-items: center; gap: .375rem; }
@@ -288,8 +290,8 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
   clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
-.cs-hover-expand .cs-block.has-more.is-hover :is(.cs-tag, .cs-sev),
-.cs-block:focus-within :is(.cs-tag, .cs-sev),
+.cs-hover-expand .cs-block.has-more.is-hover:not(.is-shut-hover) :is(.cs-tag, .cs-sev),
+.cs-block:not(.is-shut-focus):focus-within :is(.cs-tag, .cs-sev),
 .cs-block.is-open :is(.cs-tag, .cs-sev) {
   position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto;
   padding: 0 .3rem; border: 1px solid currentColor;
@@ -312,9 +314,12 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
 }
 
 /* Open: from its title bar on hover (the provider's preference; chartspace.js sets is-hover), on
-   keyboard focus, or pinned by the "6 of 18" button. */
-.cs-hover-expand .cs-block.has-more.is-hover > .cs-box,
-.cs-block.has-more:focus-within > .cs-box,
+   keyboard focus, or pinned by the "6 of 18" button. "Show less" (chartspace.js setPinned) closes it
+   against both for as long as they last: is-shut-hover until the pointer leaves, is-shut-focus until
+   the focus leaves (it stays on the button). Otherwise the box would stay open under the provider's
+   own collapse while saying it is closed. The next hover or focus entry opens it again. */
+.cs-hover-expand .cs-block.has-more.is-hover:not(.is-shut-hover) > .cs-box,
+.cs-block.has-more:not(.is-shut-focus):focus-within > .cs-box,
 .cs-block.is-open > .cs-box {
   z-index: 30; width: max(100%, var(--cs-expanded-w));
   /* --cs-shift (chartspace.js placeOpen) moves a box near the bottom of the window up so it fits. */
@@ -322,19 +327,19 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
   box-shadow: 0 .5rem 1.5rem var(--cs-shadow), 0 0 0 1px var(--cs-border);
   transition: top var(--cs-anim) ease var(--cs-hover-delay), width var(--cs-anim) ease var(--cs-hover-delay), box-shadow var(--cs-anim) ease var(--cs-hover-delay), z-index 0s linear var(--cs-hover-delay);
 }
-.cs-hover-expand .cs-block.has-more.is-hover .cs-block-body > ul,
-.cs-block.has-more:focus-within .cs-block-body > ul,
+.cs-hover-expand .cs-block.has-more.is-hover:not(.is-shut-hover) .cs-block-body > ul,
+.cs-block.has-more:not(.is-shut-focus):focus-within .cs-block-body > ul,
 .cs-block.is-open .cs-block-body > ul {
   /* --cs-open-rows (chartspace.js placeOpen) is never more than the window can hold. */
   max-height: calc(var(--cs-open-rows, var(--cs-expand-rows)) * var(--cs-row-h)); overflow-y: auto;
   -webkit-mask-image: none; mask-image: none;
   transition: max-height var(--cs-anim) ease var(--cs-hover-delay);
 }
-.cs-hover-expand .cs-block.has-more.is-hover .cs-when-closed,
-.cs-block.has-more:focus-within .cs-when-closed,
+.cs-hover-expand .cs-block.has-more.is-hover:not(.is-shut-hover) .cs-when-closed,
+.cs-block.has-more:not(.is-shut-focus):focus-within .cs-when-closed,
 .cs-block.is-open .cs-when-closed { display: none; }
-.cs-hover-expand .cs-block.has-more.is-hover .cs-when-open,
-.cs-block.has-more:focus-within .cs-when-open,
+.cs-hover-expand .cs-block.has-more.is-hover:not(.is-shut-hover) .cs-when-open,
+.cs-block.has-more:not(.is-shut-focus):focus-within .cs-when-open,
 .cs-block.is-open .cs-when-open { display: inline; }
 /* Boxes in the main area and the hidden panel open downwards only. */
 .cs-main .cs-block > .cs-box, .cs-hidden-body .cs-block > .cs-box { width: 100% !important; }

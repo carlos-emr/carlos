@@ -65,3 +65,21 @@ test('Ctrl+B is left to the chart, whose Sign, Save & Bill shortcut it is', () =
   assert.equal(box.value, 'FAKE pain now');
   assert.ok(!prevented);
 });
+
+test('a caret at the very start marks the first line, even when the note starts with a newline', () => {
+  assert.equal(fmt.ACTIONS.bullets('\nabc', 0, 0).value, '- \nabc');
+  assert.equal(fmt.ACTIONS.heading('\nPlan', 0, 0).value, '## \nPlan');
+  assert.equal(fmt.ACTIONS.numbers('abc', 0, 0).value, '1. abc');
+  assert.equal(fmt.ACTIONS.bullets('\nabc', 1, 1).value, '\n- abc', 'the line after it, from its own start');
+});
+
+test('a bar whose note box has been taken away goes; one before its box stays', () => {
+  const removed = [];
+  const parent = { removeChild: (node) => removed.push(node) };
+  const kept = { parentNode: parent, nextElementSibling: { tagName: 'TEXTAREA', name: 'caseNote_note' } };
+  const orphan = { parentNode: parent, nextElementSibling: null };
+  const beforeOther = { parentNode: parent, nextElementSibling: { tagName: 'DIV', name: '' } };
+  const doc = { querySelectorAll: (selector) => (selector === '.' + fmt.BAR_CLASS ? [kept, orphan, beforeOther] : []) };
+  fmt.sweep(doc);
+  assert.deepEqual(removed, [orphan, beforeOther]);
+});

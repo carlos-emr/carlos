@@ -47,7 +47,9 @@
 
   /** The start of the line the position is on. */
   function lineStart(value, at) {
-    return value.lastIndexOf('\n', at - 1) + 1;
+    // lastIndexOf reads a negative position as 0, so at 0 it would find a newline that starts the
+    // text and put the line after it.
+    return at > 0 ? value.lastIndexOf('\n', at - 1) + 1 : 0;
   }
 
   /**
@@ -131,6 +133,10 @@
           event.preventDefault();
         });
         button.addEventListener('click', function () {
+          if (box.isConnected === false) {
+            sweep(doc); // its note has been closed: the bar goes, rather than change a box no one sees
+            return;
+          }
           apply(box, b[0]);
         });
         div.appendChild(button);
@@ -139,10 +145,43 @@
   }
 
   function isNoteBox(node) {
-    return node && node.tagName === 'TEXTAREA' && node.name === 'caseNote_note';
+    return !!node && node.tagName === 'TEXTAREA' && node.name === 'caseNote_note';
+  }
+
+  /**
+   * Takes out every bar whose note box is no longer right after it. Closing a note, the legacy editor
+   * removes only its text box (newCaseManagementView.js.jsp); the bar would stay, its buttons acting
+   * on that removed box, and opening the note again would add another.
+   */
+  function sweep(doc) {
+    Array.prototype.slice.call(doc.querySelectorAll('.' + BAR_CLASS)).forEach(function (div) {
+      if (!isNoteBox(div.nextElementSibling) && div.parentNode) {
+        div.parentNode.removeChild(div);
+      }
+    });
+  }
+
+  /** Sweeps after anything is taken out of the page (the bar's script runs before the body exists). */
+  function watch(doc) {
+    if (typeof root.MutationObserver !== 'function') {
+      return;
+    }
+    function start() {
+      new root.MutationObserver(function (records) {
+        if (records.some(function (record) { return record.removedNodes && record.removedNodes.length; })) {
+          sweep(doc);
+        }
+      }).observe(doc.body, { childList: true, subtree: true });
+    }
+    if (doc.body) {
+      start();
+    } else {
+      doc.addEventListener('DOMContentLoaded', start);
+    }
   }
 
   function attach(doc) {
+    watch(doc);
     doc.addEventListener('focusin', function (event) {
       var box = event.target;
       if (!isNoteBox(box) || !box.parentNode) {
@@ -165,7 +204,7 @@
     });
   }
 
-  var api = { wrap: wrap, prefixLines: prefixLines, link: link, ACTIONS: ACTIONS };
+  var api = { wrap: wrap, prefixLines: prefixLines, link: link, sweep: sweep, ACTIONS: ACTIONS, BAR_CLASS: BAR_CLASS };
 
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
