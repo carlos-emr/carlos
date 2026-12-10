@@ -25,9 +25,18 @@ import java.util.regex.Pattern;
  */
 public final class PhoneNumber {
 
+    /**
+     * The stored grammar's source, unanchored: ASCII digits only. The one definition, shared with
+     * the SQL shape test of {@link PhoneStorageCheck} (anchored there), so Java and SQL cannot drift.
+     */
+    static final String STORED_SHAPE =
+            "\\+(?:1[2-9][0-9]{2}[2-9][0-9]{6}|1310[0-9]{4}|[2-9][0-9]{6,14})(?:;ext=[0-9]{1,10})?";
+
+    /** The stored form of a separate extension field: one to ten ASCII digits. */
+    static final String STORED_EXTENSION_SHAPE = "[0-9]{1,10}";
+
     /** The stored grammar: ASCII digits only, the whole string. */
-    private static final Pattern STORED = Pattern.compile(
-            "\\+(?:1[2-9][0-9]{2}[2-9][0-9]{6}|1310[0-9]{4}|[2-9][0-9]{6,14})(?:;ext=[0-9]{1,10})?");
+    private static final Pattern STORED = Pattern.compile(STORED_SHAPE);
 
     private static final String EXT_MARK = ";ext=";
     private static final String EXT_SPELLING = " ext. ";

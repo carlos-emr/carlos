@@ -39,11 +39,8 @@ import org.junit.jupiter.api.Test;
 @DisplayName("Phone entity mapping policy")
 class PhoneMappingPolicyUnitTest {
 
-    /**
-     * Compared by name, not by class literal: the converter is written by a later task and
-     * this test has to compile before it exists.
-     */
-    private static final String CONVERTER = "io.github.carlos_emr.carlos.phone.StoredPhoneNumberConverter";
+    /** The one converter a contact column may carry. */
+    private static final Class<StoredPhoneNumberConverter> CONVERTER = StoredPhoneNumberConverter.class;
 
     @Test
     @DisplayName("every contact column is mapped by field with the stored form converter")
@@ -77,7 +74,7 @@ class PhoneMappingPolicyUnitTest {
             }
         }
         assertThat(checked).as("(column, entity) pairs checked").isGreaterThan(30);
-        assertThat(failing).as("contact columns not mapped by field with %s", CONVERTER).isEmpty();
+        assertThat(failing).as("contact columns not mapped by field with %s", CONVERTER.getName()).isEmpty();
         assertThat(nowPassing)
                 .as("[mapping] lines of %s that pass now; remove them (the section only shrinks)",
                         PhonePolicySupport.MAPPING_PENDING)
@@ -101,7 +98,7 @@ class PhoneMappingPolicyUnitTest {
             return problems;
         }
         Convert convert = field.getAnnotation(Convert.class);
-        if (convert == null || !CONVERTER.equals(convert.converter().getName())) {
+        if (convert == null || convert.converter() != CONVERTER) {
             problems.add("no @Convert(converter = StoredPhoneNumberConverter.class)");
         }
         Access access = field.getAnnotation(Access.class);
