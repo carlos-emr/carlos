@@ -355,6 +355,63 @@ class BatchBill2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldMarkAndUntickTheFailingRow_whenARowCannotBeBilled() {
+        request.setMethod("POST");
+        request.setParameter("bill", new String[] {
+                "A007A;250;41;999998", "A007A;250;42;999998", "A007A;250;43;999998"});
+        when(batchBillingSubmissionService.submitAll(any(), any(), any(), any()))
+                .thenThrow(new BatchBillingSubmissionService.RowNotBilledException(
+                        new BatchBillingSubmissionService.RowFailure(1,
+                                new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998"),
+                                "could not be billed", BatchBillingSubmissionService.Kind.NOT_BILLED),
+                        3, new IllegalStateException("x")));
+
+        String result;
+        try (io.github.carlos_emr.carlos.test.logging.LogCapture logs =
+                     io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(BatchBill2Action.class)) {
+            result = action().doBatchBill();
+            assertThat(logs.messages()).anySatisfy(message -> assertThat(message)
+                    .contains("rolled back at row 2 of 3"));
+            assertThat(logs.messages()).allSatisfy(message -> assertThat(message)
+                    .doesNotContain("A007A").doesNotContain("demographic").doesNotContain("999998"));
+        }
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        BatchBillingViewModelAssembler.Refusal refusal = refusalShown();
+        assertThat(refusal.message())
+                .isEqualTo("Row 2 of the 3 selected rows could not be billed. It is marked below and has been"
+                        + " unticked. Nothing in this batch was billed: generate the batch again to bill the other"
+                        + " selected rows.")
+                .doesNotContain("42").doesNotContain("A007A");
+        assertThat(refusal.refused()).containsExactly("A007A;250;42;999998");
+        assertThat(refusal.refusedRowLabelKey()).isEqualTo("billing.batchbilling.rowNotBilled");
+        assertThat(bundle().getString("billing.batchbilling.rowNotBilled")).isEqualTo("Could not be billed");
+    }
+
+    @Test
+    void shouldMarkAndUntickTheRemovedRows_whenRowsAreNoLongerInTheBatch() {
+        request.setMethod("POST");
+        request.setParameter("bill", new String[] {"A007A;250;41;999998", "A007A;250;42;999998"});
+        when(batchBillingSubmissionService.submitAll(any(), any(), any(), any()))
+                .thenReturn(new BatchBillingSubmissionService.SubmitResult(0, java.util.List.of(
+                        new BatchBillingSubmissionService.RowFailure(0,
+                                new BatchBillingSubmissionService.Row("A007A", "250", 41, "999998"),
+                                "no longer in the batch", BatchBillingSubmissionService.Kind.REMOVED))));
+
+        String result = action().doBatchBill();
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        BatchBillingViewModelAssembler.Refusal refusal = refusalShown();
+        assertThat(refusal.message())
+                .isEqualTo("1 of the 2 selected rows are no longer in the batch (removed, perhaps in another"
+                        + " window). They are marked below and have been unticked. Nothing in this batch was billed.")
+                .doesNotContain("41").doesNotContain("A007A");
+        assertThat(refusal.refused()).containsExactly("A007A;250;41;999998");
+        assertThat(refusal.refusedRowLabelKey()).isEqualTo("billing.batchbilling.rowRemoved");
+        assertThat(bundle().getString("billing.batchbilling.rowRemoved")).isEqualTo("No longer in the batch");
+    }
+
+    @Test
     void shouldSkipPlacesOutsideTheSubmission_whenNamingRefusedRows() {
         String[] submitted = {"a", "b", "c"};
 

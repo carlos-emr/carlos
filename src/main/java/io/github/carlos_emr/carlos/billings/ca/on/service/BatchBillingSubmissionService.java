@@ -71,7 +71,24 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationExc
 public class BatchBillingSubmissionService {
 
     public record Row(String serviceCode, String dxCode, Integer demographicNo, String providerNo) { }
-    public record RowFailure(int rowIndex, Row row, String message) { }
+
+    /**
+     * Why a row was refused: the patient record is gone, the row left the batch list, or billing it threw.
+     * The action picks its message and row label from the kind.
+     */
+    public enum Kind { PATIENT_NOT_FOUND, REMOVED, NOT_BILLED }
+
+    /**
+     * One refused row: its place in the submission (counted from 0), the row, a message that names neither
+     * patient nor fee code, and why it was refused.
+     */
+    public record RowFailure(int rowIndex, Row row, String message, Kind kind) {
+        /** A patient-record failure, the only kind before row failures were told apart. */
+        public RowFailure(int rowIndex, Row row, String message) {
+            this(rowIndex, row, message, Kind.PATIENT_NOT_FOUND);
+        }
+    }
+
     public record SubmitResult(int submittedCount, List<RowFailure> failures) { }
 
     /**
@@ -126,6 +143,36 @@ public class BatchBillingSubmissionService {
         }
     }
 
+    /**
+     * Billing one row threw, so the whole batch is rolled back. The message names the row by its place in
+     * the submission only, never by patient or fee code; {@link #failure()} lets the page mark and untick it.
+     */
+    public static class RowNotBilledException extends BillingValidationException {
+        private static final long serialVersionUID = 1L;
+
+        private final transient RowFailure failure;
+        private final int rowCount;
+
+        /**
+         * @param failure  the row that could not be billed
+         * @param rowCount how many rows the submission had
+         * @param cause    what went wrong; kept for the log, never shown
+         */
+        public RowNotBilledException(RowFailure failure, int rowCount, Throwable cause) {
+            super("Batch billing row " + (failure.rowIndex() + 1) + " of " + rowCount + " could not be billed", cause);
+            this.failure = failure;
+            this.rowCount = rowCount;
+        }
+
+        public RowFailure failure() {
+            return failure;
+        }
+
+        public int rowCount() {
+            return rowCount;
+        }
+    }
+
     private static final Comparator<Row> LOCK_ORDER = Comparator
             .comparing(Row::demographicNo, Comparator.nullsFirst(Comparator.naturalOrder()))
             .thenComparing(Row::serviceCode, Comparator.nullsFirst(Comparator.naturalOrder()));
@@ -153,7 +200,12 @@ public class BatchBillingSubmissionService {
         }
         // The messages name a row by its place in the submission, not by patient and fee code: the action
         // logs them with their stack trace, and that pair joins a patient to a billed service in the log.
-        Map<Row, BatchBilling> locked = lockSelectedRows(rows);
+        Map<Row, BatchBilling> locked = new HashMap<>();
+        // Rows that left the batch are found before any write, like a missing patient: the page names them.
+        List<RowFailure> removed = lockSelectedRows(rows, locked);
+        if (!removed.isEmpty()) {
+            return new SubmitResult(0, removed);
+        }
         List<RowFailure> failures = validateRows(rows);
         if (!failures.isEmpty()) {
             return new SubmitResult(0, failures);
@@ -174,44 +226,61 @@ public class BatchBillingSubmissionService {
             throw new AlreadyBilledException(alreadyBilled, rows.size());
         }
         int submitted = 0;
-        for (Row row : rows) {
+        for (int index = 0; index < rows.size(); index++) {
+            Row row = rows.get(index);
             BatchBilling batchBilling = locked.get(row);
-            String total = headerCreationService.createBill(row.providerNo(), row.demographicNo(),
-                    row.serviceCode(), row.dxCode(), clinicView, billingDate, currentUser);
-            batchBilling.setBillingAmount(total);
-            // A late entry for an earlier visit leaves the later date in place: the list shows the most recent
-            // visit billed, and the same-day check keeps refusing a repeat of that visit.
-            if (batchBilling.getLastBilledDate() == null
-                    || !toLocalDate(batchBilling.getLastBilledDate()).isAfter(serviceDay)) {
-                batchBilling.setLastBilledDate(billingDate);
+            try {
+                String total = headerCreationService.createBill(row.providerNo(), row.demographicNo(),
+                        row.serviceCode(), row.dxCode(), clinicView, billingDate, currentUser);
+                batchBilling.setBillingAmount(total);
+                // A late entry for an earlier visit leaves the later date in place: the list shows the most recent
+                // visit billed, and the same-day check keeps refusing a repeat of that visit.
+                if (batchBilling.getLastBilledDate() == null
+                        || !toLocalDate(batchBilling.getLastBilledDate()).isAfter(serviceDay)) {
+                    batchBilling.setLastBilledDate(billingDate);
+                }
+                batchBillingDAO.merge(batchBilling);
+            } catch (RuntimeException e) {
+                // Rethrown, so the transaction still rolls back every row billed before this one; the
+                // wrapper only names the row for the page.
+                throw new RowNotBilledException(
+                        new RowFailure(index, row, "could not be billed", Kind.NOT_BILLED), rows.size(), e);
             }
-            batchBillingDAO.merge(batchBilling);
             submitted++;
         }
         return new SubmitResult(submitted, List.of());
     }
 
     /**
-     * Locks every selected batch row, in patient-then-fee-code order, before anything else is read.
-     * A row selected twice in one submission is locked once and maps to the same entity, so its second
-     * appearance is refused before anything is billed.
+     * Locks every selected batch row, in patient-then-fee-code order, before anything else is read, filling
+     * {@code locked}. A row selected twice in one submission is locked once and maps to the same entity, so its
+     * second appearance is refused before anything is billed.
+     *
+     * @return one {@link Kind#REMOVED} failure per submitted row that is no longer in the batch, in
+     *         submission order; empty when every row was locked
      */
-    private Map<Row, BatchBilling> lockSelectedRows(List<Row> rows) {
+    private List<RowFailure> lockSelectedRows(List<Row> rows, Map<Row, BatchBilling> locked) {
         List<Row> ordered = new ArrayList<>(rows);
         ordered.sort(LOCK_ORDER);
-        Map<Row, BatchBilling> locked = new HashMap<>();
+        Set<Row> missing = new java.util.HashSet<>();
         for (Row row : ordered) {
-            if (locked.containsKey(row)) {
+            if (locked.containsKey(row) || missing.contains(row)) {
                 continue;
             }
             List<BatchBilling> batchBillingList = batchBillingDAO.findForUpdate(row.demographicNo(), row.serviceCode());
             if (batchBillingList.isEmpty()) {
-                throw new BillingValidationException("Batch billing row " + (rows.indexOf(row) + 1) + " of "
-                        + rows.size() + " is no longer in the batch");
+                missing.add(row);
+            } else {
+                locked.put(row, batchBillingList.get(0));
             }
-            locked.put(row, batchBillingList.get(0));
         }
-        return locked;
+        List<RowFailure> removed = new ArrayList<>();
+        for (int index = 0; index < rows.size(); index++) {
+            if (missing.contains(rows.get(index))) {
+                removed.add(new RowFailure(index, rows.get(index), "no longer in the batch", Kind.REMOVED));
+            }
+        }
+        return removed;
     }
 
     /** Whether {@code row} was already billed on {@code serviceDay}: by its batch entry, or by a claim. */
@@ -244,7 +313,7 @@ public class BatchBillingSubmissionService {
             // Ask, do not catch: an exception thrown through the header service's proxy would leave the
             // shared transaction rollback-only. The message names no patient; the action shows row positions.
             if (!headerCreationService.isBillableDemographic(row.demographicNo())) {
-                failures.add(new RowFailure(i, row, "patient record not found"));
+                failures.add(new RowFailure(i, row, "patient record not found", Kind.PATIENT_NOT_FOUND));
             }
         }
         return failures;

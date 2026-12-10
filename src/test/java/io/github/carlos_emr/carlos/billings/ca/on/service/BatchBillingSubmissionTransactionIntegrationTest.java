@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.commn.dao.BillingONItemDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.BatchBilling;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import java.util.Date;
 import java.util.List;
@@ -43,6 +44,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -87,6 +89,48 @@ class BatchBillingSubmissionTransactionIntegrationTest extends CarlosTestBase {
         assertThat(result.submittedCount()).isZero();
         assertThat(result.failures()).extracting(BatchBillingSubmissionService.RowFailure::rowIndex)
                 .containsExactly(0);
+        verify(batch, never()).merge(any());
+    }
+
+    @Test
+    void shouldReturnRemovedRowFailure_whenBatchRowIsGoneUnderRealTransaction() {
+        BillingOnHeaderCreationService headers = proxy(new BillingOnHeaderCreationService(
+                mock(BillingONCHeader1Dao.class), mock(ProviderDao.class), mock(DemographicDao.class),
+                mock(BillingServiceDao.class), mock(GstControlDao.class), mock(BillingPercLimitDao.class)));
+        BatchBillingDAO batch = mock(BatchBillingDAO.class);
+        when(batch.findForUpdate(43, "K005A")).thenReturn(List.of());
+        BatchBillingSubmissionService service = proxy(
+                new BatchBillingSubmissionService(headers, batch, mock(BillingONItemDao.class)));
+
+        BatchBillingSubmissionService.SubmitResult result = service.submitAll(
+                List.of(new BatchBillingSubmissionService.Row("K005A", "401", 43, "999999")),
+                "clinic-a", new Date(), "999998");
+
+        assertThat(result.submittedCount()).isZero();
+        assertThat(result.failures()).hasSize(1);
+        assertThat(result.failures().get(0).rowIndex()).isZero();
+        assertThat(result.failures().get(0).kind()).isEqualTo(BatchBillingSubmissionService.Kind.REMOVED);
+        verify(batch, never()).merge(any());
+    }
+
+    @Test
+    void shouldRollBackAndNameTheRow_whenCreatingABillFailsUnderRealTransaction() {
+        DemographicDao demographics = mock(DemographicDao.class);
+        when(demographics.getDemographicById(43)).thenReturn(new Demographic());
+        // The mocked DAOs cannot build a bill, so createBill throws inside the proxied header service.
+        BillingOnHeaderCreationService headers = proxy(new BillingOnHeaderCreationService(
+                mock(BillingONCHeader1Dao.class), mock(ProviderDao.class), demographics,
+                mock(BillingServiceDao.class), mock(GstControlDao.class), mock(BillingPercLimitDao.class)));
+        BatchBillingDAO batch = mock(BatchBillingDAO.class);
+        when(batch.findForUpdate(43, "K005A")).thenReturn(List.of(new BatchBilling()));
+        BatchBillingSubmissionService service = proxy(
+                new BatchBillingSubmissionService(headers, batch, mock(BillingONItemDao.class)));
+
+        assertThatThrownBy(() -> service.submitAll(
+                List.of(new BatchBillingSubmissionService.Row("K005A", "401", 43, "999999")),
+                "clinic-a", new Date(), "999998"))
+                .isInstanceOfSatisfying(BatchBillingSubmissionService.RowNotBilledException.class,
+                        failed -> assertThat(failed.failure().rowIndex()).isZero());
         verify(batch, never()).merge(any());
     }
 }

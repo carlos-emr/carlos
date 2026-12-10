@@ -103,8 +103,15 @@ class BatchBillingSubmissionServiceUnitTest {
                 new BatchBillingSubmissionService.Row("K005A", "401", 43, "999999"),
                 new BatchBillingSubmissionService.Row("G489A", "272", 44, "999997")),
                 "clinic-a", billingDate, "999998"))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("simulated create failure");
+                .isInstanceOfSatisfying(BatchBillingSubmissionService.RowNotBilledException.class, failed -> {
+                    assertThat(failed.failure().rowIndex()).isEqualTo(1);
+                    assertThat(failed.failure().kind()).isEqualTo(BatchBillingSubmissionService.Kind.NOT_BILLED);
+                    assertThat(failed.rowCount()).isEqualTo(3);
+                    assertThat(failed.getCause()).isInstanceOf(IllegalStateException.class)
+                            .hasMessage("simulated create failure");
+                    assertThat(failed.getMessage()).isEqualTo("Batch billing row 2 of 3 could not be billed")
+                            .doesNotContain("43").doesNotContain("K005A");
+                });
 
         verify(batchBillingDAO).merge(first);
         // Every row is locked before the first bill; the rows after the failure are never billed.
@@ -115,19 +122,96 @@ class BatchBillingSubmissionServiceUnitTest {
     }
 
     @Test
-    void shouldThrowBillingValidationException_whenBatchRowIsNoLongerInTheBatch() {
+    void shouldReturnRemovedRowFailure_whenBatchRowIsNoLongerInTheBatch() {
         when(batchBillingDAO.findForUpdate(42, "A007A")).thenReturn(List.of());
 
-        assertThatThrownBy(() -> service.submitAll(List.of(
+        BatchBillingSubmissionService.SubmitResult result = service.submitAll(List.of(
                 new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998")),
-                "clinic-a", billingDate, "999998"))
-                .isInstanceOf(BillingValidationException.class)
-                .hasMessageContaining("row 1 of 1")
-                .hasMessageContaining("no longer in the batch")
-                .satisfies(refused -> assertThat(refused.getMessage()).doesNotContain("42").doesNotContain("A007A"));
+                "clinic-a", billingDate, "999998");
 
+        assertThat(result.submittedCount()).isZero();
+        assertThat(result.failures()).hasSize(1).first().satisfies(failure -> {
+            assertThat(failure.rowIndex()).isZero();
+            assertThat(failure.kind()).isEqualTo(BatchBillingSubmissionService.Kind.REMOVED);
+            assertThat(failure.message()).contains("no longer in the batch")
+                    .doesNotContain("42").doesNotContain("A007A");
+        });
         verify(headerCreationService, never()).createBill(any(), any(), any(), any(), any(), any(), any());
         verify(batchBillingDAO, never()).merge(any());
+    }
+
+    @Test
+    void shouldNameEveryRemovedRow_inSubmissionOrder() {
+        BatchBilling kept = new BatchBilling();
+        kept.setId(2);
+        when(batchBillingDAO.findForUpdate(42, "A007A")).thenReturn(List.of());
+        when(batchBillingDAO.findForUpdate(43, "K005A")).thenReturn(List.of(kept));
+        when(batchBillingDAO.findForUpdate(44, "G489A")).thenReturn(List.of());
+
+        BatchBillingSubmissionService.SubmitResult result = service.submitAll(List.of(
+                new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998"),
+                new BatchBillingSubmissionService.Row("K005A", "401", 43, "999999"),
+                new BatchBillingSubmissionService.Row("G489A", "272", 44, "999997")),
+                "clinic-a", billingDate, "999998");
+
+        assertThat(result.submittedCount()).isZero();
+        assertThat(result.failures()).extracting(BatchBillingSubmissionService.RowFailure::rowIndex)
+                .containsExactly(0, 2);
+        assertThat(result.failures()).extracting(BatchBillingSubmissionService.RowFailure::kind)
+                .containsOnly(BatchBillingSubmissionService.Kind.REMOVED);
+        verify(headerCreationService, never()).isBillableDemographic(any());
+        verify(batchBillingDAO, never()).merge(any());
+    }
+
+    @Test
+    void shouldNameBothAppearances_whenARemovedRowIsSelectedTwice() {
+        when(batchBillingDAO.findForUpdate(42, "A007A")).thenReturn(List.of());
+        BatchBillingSubmissionService.Row row = new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998");
+
+        BatchBillingSubmissionService.SubmitResult result =
+                service.submitAll(List.of(row, row), "clinic-a", billingDate, "999998");
+
+        assertThat(result.failures()).extracting(BatchBillingSubmissionService.RowFailure::rowIndex)
+                .containsExactly(0, 1);
+        verify(batchBillingDAO).findForUpdate(42, "A007A");
+    }
+
+    @Test
+    void shouldKeepPatientNotFoundKind_whenPatientRecordIsMissing() {
+        BatchBilling first = new BatchBilling();
+        first.setId(1);
+        when(batchBillingDAO.findForUpdate(42, "A007A")).thenReturn(List.of(first));
+        when(headerCreationService.isBillableDemographic(42)).thenReturn(false);
+
+        BatchBillingSubmissionService.SubmitResult result = service.submitAll(List.of(
+                new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998")),
+                "clinic-a", billingDate, "999998");
+
+        assertThat(result.failures()).extracting(BatchBillingSubmissionService.RowFailure::kind)
+                .containsExactly(BatchBillingSubmissionService.Kind.PATIENT_NOT_FOUND);
+    }
+
+    @Test
+    void shouldDefaultThreeArgumentRowFailureToPatientNotFound_forCompatibility() {
+        BatchBillingSubmissionService.RowFailure failure = new BatchBillingSubmissionService.RowFailure(
+                0, new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998"), "x");
+
+        assertThat(failure.kind()).isEqualTo(BatchBillingSubmissionService.Kind.PATIENT_NOT_FOUND);
+    }
+
+    @Test
+    void shouldRollBackTheWholeBatch_whenARowCannotBeBilled() throws Exception {
+        BatchBillingSubmissionService.RowFailure failure = new BatchBillingSubmissionService.RowFailure(
+                0, new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998"), "could not be billed",
+                BatchBillingSubmissionService.Kind.NOT_BILLED);
+
+        var attribute = new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource()
+                .getTransactionAttribute(BatchBillingSubmissionService.class.getMethod("submitAll", List.class,
+                        String.class, Date.class, String.class), BatchBillingSubmissionService.class);
+
+        assertThat(attribute).isNotNull();
+        assertThat(attribute.rollbackOn(new BatchBillingSubmissionService.RowNotBilledException(
+                failure, 1, new IllegalStateException()))).isTrue();
     }
 
     @Test
