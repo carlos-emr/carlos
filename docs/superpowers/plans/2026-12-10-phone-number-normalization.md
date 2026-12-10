@@ -1638,6 +1638,13 @@ public final class PhoneStorageCheck {
   (section `mapping`: only the key/value entities of Task B10 remain)
 - Test: `…/phone/PhoneEntityMappingIntegrationTest.java`, `…/phone/PhoneEntityBeanShapeUnitTest.java`
 
+> **Amended during execution (B8 review, 2026-12-10):** an extension column
+> (`Contact.workPhoneExtension`, kind EXTENSION) takes `StoredPhoneExtensionConverter`
+> (Task B8 fix round 1), never `StoredPhoneNumberConverter`, which would rewrite a valid
+> extension such as `13101234` into `+13101234`. `PhoneMappingPolicyUnitTest` requires the
+> converter by kind. The SQL shape check anchors at the absolute end (`\z`), and a skipped
+> field keeps the converter passive.
+
 **Interfaces:**
 - Consumes: `PhoneColumn`, `StoredPhoneNumberConverter` (Task B8).
 - Produces, for every contact column `x` of these classes, exactly the spec's shape under
