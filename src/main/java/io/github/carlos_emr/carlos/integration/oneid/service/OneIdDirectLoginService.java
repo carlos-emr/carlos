@@ -51,6 +51,7 @@ import io.github.carlos_emr.carlos.login.NativeLocalAuthBridge;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PasswordPolicy;
@@ -93,6 +94,8 @@ import java.util.stream.Collectors;
  *   <li>Resolves UAO ({@code PENDING_LOCAL_PROOF -> PENDING_UAO}) <em>before</em> invoking
  *       {@link PrimarySessionCompletionService}, committing durable grant state +
  *       {@link LogAction#addLogStrict} prior to session publication.</li>
+ *   <li>Refuses the session, with {@code REAUTH_REQUIRED}, when {@link AccountAccessRevocationService}
+ *       revoked the login after its local proof was checked, including after the UAO picker.</li>
  * </ol>
  *
  * @since 2026-12-05
@@ -107,6 +110,13 @@ public class OneIdDirectLoginService {
 
     /** Pre-auth ephemeral Base32 TOTP secret stored during in-flow native MFA QR enrollment. */
     public static final String SESSION_PENDING_MFA_ENROLL_SECRET = "oneIdPendingMfaEnrollSecret";
+
+    /**
+     * Pre-auth revocation sequence ({@link AccountAccessRevocationService#currentRevocationEpoch()})
+     * taken before the local proof was checked, carried to the UAO picker so the session it
+     * activates is refused if the login was revoked in between.
+     */
+    public static final String SESSION_DIRECT_AUTH_START_EPOCH = "oneIdDirectAuthStartEpoch";
 
     /** Grant flow mode value for Direct ONE ID primary sessions. */
     public static final String FLOW_MODE_DIRECT = "DIRECT_LOGIN";
@@ -223,6 +233,7 @@ public class OneIdDirectLoginService {
     private final SecurityInfoManager securityInfoManager;
     private final MfaManager mfaManager;
     private final PrimarySessionCompletionService primarySessionCompletionService;
+    private final AccountAccessRevocationService accountAccessRevocationService;
     private final StrictAuditWriter strictAuditWriter;
     private final BooleanSupplier auaRequiredSupplier;
     private final Clock clock;
@@ -247,6 +258,7 @@ public class OneIdDirectLoginService {
             SecurityInfoManager securityInfoManager,
             MfaManager mfaManager,
             PrimarySessionCompletionService primarySessionCompletionService,
+            AccountAccessRevocationService accountAccessRevocationService,
             Clock clock) {
         this(
                 accountLinkDao,
@@ -264,6 +276,7 @@ public class OneIdDirectLoginService {
                 securityInfoManager,
                 mfaManager,
                 primarySessionCompletionService,
+                accountAccessRevocationService,
                 (providerNo, action, content, contentId, ip, data) ->
                         LogAction.addLogStrict(providerNo, action, content, contentId, ip, null, data),
                 AcceptableUseAgreementManager::hasAUA,
@@ -289,6 +302,7 @@ public class OneIdDirectLoginService {
             SecurityInfoManager securityInfoManager,
             MfaManager mfaManager,
             PrimarySessionCompletionService primarySessionCompletionService,
+            AccountAccessRevocationService accountAccessRevocationService,
             StrictAuditWriter strictAuditWriter,
             Clock clock) {
         this(
@@ -307,6 +321,7 @@ public class OneIdDirectLoginService {
                 securityInfoManager,
                 mfaManager,
                 primarySessionCompletionService,
+                accountAccessRevocationService,
                 strictAuditWriter,
                 () -> false,
                 clock);
@@ -331,6 +346,7 @@ public class OneIdDirectLoginService {
             SecurityInfoManager securityInfoManager,
             MfaManager mfaManager,
             PrimarySessionCompletionService primarySessionCompletionService,
+            AccountAccessRevocationService accountAccessRevocationService,
             StrictAuditWriter strictAuditWriter,
             BooleanSupplier auaRequiredSupplier,
             Clock clock) {
@@ -350,6 +366,8 @@ public class OneIdDirectLoginService {
         this.mfaManager = Objects.requireNonNull(mfaManager, "mfaManager");
         this.primarySessionCompletionService =
                 Objects.requireNonNull(primarySessionCompletionService, "primarySessionCompletionService");
+        this.accountAccessRevocationService =
+                Objects.requireNonNull(accountAccessRevocationService, "accountAccessRevocationService");
         this.strictAuditWriter = Objects.requireNonNull(strictAuditWriter, "strictAuditWriter");
         this.auaRequiredSupplier = Objects.requireNonNull(auaRequiredSupplier, "auaRequiredSupplier");
         this.clock = clock != null ? clock : Clock.systemUTC();
@@ -575,6 +593,10 @@ public class OneIdDirectLoginService {
             String remoteIp) {
         String deploymentId = config.getDeploymentIdAsString();
         Instant now = clock.instant();
+        // Taken before the live eligibility read and the proof checks, as native sign-in takes it
+        // before the password check: a revocation that lands after this point refuses the session
+        // this proof would activate, here or after the UAO picker.
+        long authStartEpoch = accountAccessRevocationService.currentRevocationEpoch();
         Optional<PendingGrantContext> ctxOpt = resolvePendingGrant(request, config);
         if (ctxOpt.isEmpty() || !GRANT_STATUS_PENDING_LOCAL_PROOF.equals(ctxOpt.get().grant().getStatus())) {
             String ref = auditService.record(deploymentId, "ONEID_DIRECT_PROOF_MISSING", "DENIED",
@@ -690,12 +712,14 @@ public class OneIdDirectLoginService {
             if (grant.getId() == null) {
                 browserGrantDao.merge(grant);
             }
+            preAuthSession.setAttribute(SESSION_DIRECT_AUTH_START_EPOCH, authStartEpoch);
             return new DirectLoginOutcome(OutcomeStatus.UAO_PICKER_REQUIRED, null, null, null);
         }
 
         return activateDirectPrimarySession(
                 request, response, config, security, grant, GRANT_STATUS_PENDING_LOCAL_PROOF,
-                ctx.rawHandle(), submission.mobileOptimized(), submission.submitType(), remoteIp, now);
+                ctx.rawHandle(), submission.mobileOptimized(), submission.submitType(), remoteIp, now,
+                authStartEpoch);
     }
 
     /**
@@ -728,6 +752,19 @@ public class OneIdDirectLoginService {
         OneIdBrowserGrant grant = ctxOpt.get().grant();
         HttpSession preAuthSession = request.getSession(false);
 
+        // The revocation sequence the local proof was checked under. Without it, or with one ahead
+        // of the current sequence (the counter is per JVM and restarts from zero), this request
+        // cannot tell whether the login was revoked after the proof, so it asks for a new sign-in.
+        Object storedEpoch = preAuthSession == null ? null : preAuthSession.getAttribute(SESSION_DIRECT_AUTH_START_EPOCH);
+        if (!(storedEpoch instanceof Long authStartEpoch)
+                || authStartEpoch > accountAccessRevocationService.currentRevocationEpoch()) {
+            revokePendingGrant(grant, preAuthSession, now);
+            String ref = auditService.record(deploymentId, "ONEID_DIRECT_UAO_REAUTH_REQUIRED", "DENIED",
+                    "REAUTH_REQUIRED", grant.getSecurityNo(), null, grant.getId(), remoteIp, null,
+                    "local proof revocation sequence missing after UAO selection");
+            return new DirectLoginOutcome(OutcomeStatus.DENIED, null, "REAUTH_REQUIRED", ref);
+        }
+
         // Revalidate live account link, security epoch, Security, Provider, roles, lockout, expiry,
         // and _oneid.use r BEFORE activating the primary session so recovery unlink or privilege
         // revocation during the UAO picker window immediately blocks login.
@@ -747,7 +784,7 @@ public class OneIdDirectLoginService {
         }
         return activateDirectPrimarySession(
                 request, response, config, security, grant, GRANT_STATUS_PENDING_UAO,
-                ctxOpt.get().rawHandle(), mobileOptimized, submitType, remoteIp, now);
+                ctxOpt.get().rawHandle(), mobileOptimized, submitType, remoteIp, now, authStartEpoch);
     }
 
     private DirectLoginOutcome activateDirectPrimarySession(
@@ -761,8 +798,16 @@ public class OneIdDirectLoginService {
             boolean mobileOptimized,
             String submitType,
             String remoteIp,
-            Instant now) {
+            Instant now,
+            long authStartEpoch) {
         String deploymentId = config.getDeploymentIdAsString();
+        // A revocation already recorded since the proof refuses before anything is activated, so no
+        // grant transition or sign-in audit row is written for it.
+        if (accountAccessRevocationService.wasRevokedSince(
+                security.getSecurityNo(), security.getProviderNo(), authStartEpoch)) {
+            revokePendingGrant(grant, request.getSession(false), now);
+            return revokedDuringSignIn(deploymentId, security, grant, remoteIp, null);
+        }
         Provider provider = providerDao.getProvider(security.getProviderNo());
         if (provider == null || !"1".equals(provider.getStatus())) {
             revokePendingGrant(grant, request.getSession(false), now);
@@ -792,6 +837,10 @@ public class OneIdDirectLoginService {
                 .remoteIp(remoteIp)
                 .mobileOptimized(mobileOptimized)
                 .submitType(submitType)
+                // One that lands while the session is being activated is caught after the session
+                // is registered; completion then unwinds it and runs the failure callback below.
+                .revokedSinceAuthentication(() -> accountAccessRevocationService.wasRevokedSince(
+                        security.getSecurityNo(), security.getProviderNo(), authStartEpoch))
                 .oneIdGrantCommitCallback((pendingFacility, resolvedFacilityId) -> {
                     String targetStatus = pendingFacility
                             ? PrimarySessionCompletionService.GRANT_STATUS_PENDING_FACILITY
@@ -849,6 +898,9 @@ public class OneIdDirectLoginService {
                     "provider record missing during activation");
             return new DirectLoginOutcome(OutcomeStatus.DENIED, outcome, "MISSING_PROVIDER", ref);
         }
+        if (outcome.getStatus() == PrimarySessionCompletionOutcome.Status.REVOKED) {
+            return revokedDuringSignIn(deploymentId, security, grant, remoteIp, outcome);
+        }
 
         String ref = auditService.record(
                 deploymentId,
@@ -866,6 +918,22 @@ public class OneIdDirectLoginService {
                 ? OutcomeStatus.PENDING_FACILITY
                 : OutcomeStatus.COMPLETED;
         return new DirectLoginOutcome(status, outcome, null, ref);
+    }
+
+    /**
+     * Denies a sign-in whose login was revoked after its local proof was checked; the caller has
+     * already revoked the pending grant and discarded the session.
+     */
+    private DirectLoginOutcome revokedDuringSignIn(
+            String deploymentId,
+            Security security,
+            OneIdBrowserGrant grant,
+            String remoteIp,
+            PrimarySessionCompletionOutcome outcome) {
+        String ref = auditService.record(deploymentId, "ONEID_DIRECT_LOGIN_REVOKED", "DENIED",
+                "REAUTH_REQUIRED", security.getSecurityNo(), null, grant.getId(), remoteIp, null,
+                "login revoked during Direct ONE ID sign-in");
+        return new DirectLoginOutcome(OutcomeStatus.DENIED, outcome, "REAUTH_REQUIRED", ref);
     }
 
     private DirectLoginOutcome handleFailedProofAttempt(

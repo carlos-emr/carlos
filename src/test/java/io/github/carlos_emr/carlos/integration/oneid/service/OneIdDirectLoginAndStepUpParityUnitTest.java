@@ -48,6 +48,8 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityEpoch;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdAssuranceCookie;
+import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionOutcome;
+import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionRequest;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
 import io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallenge2Action;
 import io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirm2Action;
@@ -56,6 +58,7 @@ import io.github.carlos_emr.carlos.login.NativeLocalAuthBridge;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
@@ -68,6 +71,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -85,6 +89,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -94,6 +99,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -127,6 +133,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
     private SecurityManager securityManager;
     private MfaManager mfaManager;
     private PrimarySessionCompletionService completionService;
+    private AccountAccessRevocationService revocationService;
 
     @BeforeEach
     void setUp() {
@@ -149,6 +156,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
         securityManager = mock(SecurityManager.class);
         mfaManager = mock(MfaManager.class);
         completionService = mock(PrimarySessionCompletionService.class);
+        revocationService = mock(AccountAccessRevocationService.class);
 
         when(auditService.record(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn("ONEID-FEDCBA9876543210");
@@ -253,7 +261,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
         OneIdDirectLoginService directService = new OneIdDirectLoginService(
                 linkDao, epochDao, grantDao, cleanupQueueDao, cleanupService, uaoService, rateLimiter,
                 auditService, securityDao, providerDao, secUserRoleDao, securityManager,
-                securityInfoManager, mfaManager, completionService,
+                securityInfoManager, mfaManager, completionService, revocationService,
                 (p, a, c, cid, ip, d) -> { }, CLOCK);
 
         OneIdProfileConfig config = activeConfig(true, false, false);
@@ -331,7 +339,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
         OneIdDirectLoginService auaDirectService = new OneIdDirectLoginService(
                 linkDao, epochDao, grantDao, cleanupQueueDao, cleanupService, uaoService, rateLimiter,
                 auditService, securityDao, providerDao, secUserRoleDao, securityManager,
-                securityInfoManager, mfaManager, completionService,
+                securityInfoManager, mfaManager, completionService, revocationService,
                 (p, a, c, cid, ip, d) -> { }, () -> true, CLOCK);
         try (MockedStatic<MfaManager> mfaStatic = mockStatic(MfaManager.class)) {
             mfaStatic.when(MfaManager::isOscarMfaEnabled).thenReturn(true);
@@ -589,7 +597,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
         OneIdDirectLoginService directService = new OneIdDirectLoginService(
                 linkDao, epochDao, grantDao, cleanupQueueDao, cleanupService, uaoService, new OneIdRateLimiter(),
                 auditService, securityDao, providerDao, secUserRoleDao, securityManager,
-                securityInfoManager, mfaManager, completionService,
+                securityInfoManager, mfaManager, completionService, revocationService,
                 (p, a, c, cid, ip, d) -> { }, CLOCK);
         String directHandle = "pending-uao-handle";
         String directSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(directHandle));
@@ -615,6 +623,9 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest uaoReq = new MockHttpServletRequest("POST", "/carlos/oneId/uaoSelect");
         MockHttpSession uaoSession = new MockHttpSession();
         uaoSession.setAttribute(OneIdDirectLoginService.SESSION_PENDING_DIRECT_HANDLE, directHandle);
+        // submitLocalProof records the revocation sequence its proof was checked under; with none
+        // revoked since, only the unlink below can deny this completion.
+        uaoSession.setAttribute(OneIdDirectLoginService.SESSION_DIRECT_AUTH_START_EPOCH, 0L);
         uaoReq.setSession(uaoSession);
 
         OneIdDirectLoginService.DirectLoginOutcome afterUnlink = directService.completeAfterUaoSelection(
@@ -683,7 +694,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             OneIdDirectLoginService directService = new OneIdDirectLoginService(
                     linkDao, epochDao, grantDao, cleanupQueueDao, cleanupService, uaoService, new OneIdRateLimiter(),
                     auditService, securityDao, providerDao, secUserRoleDao, securityManager,
-                    securityInfoManager, mfaManager, completionService,
+                    securityInfoManager, mfaManager, completionService, revocationService,
                     (p, a, c, cid, ip, d) -> { }, CLOCK);
 
             MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/oneId/directChallenge");
@@ -709,6 +720,173 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             verify(mfaManager).saveMfaSecret(any(LoggedInInfo.class), eq(mfaAndPinSec), eq("JBSWY3DPEHPK3PXP"));
             assertThat(preAuthSession.getAttribute(OneIdDirectLoginService.SESSION_PENDING_MFA_ENROLL_SECRET)).isNull();
         }
+    }
+
+    @Test
+    @DisplayName("should refuse the session without activating it when the login was revoked after the local proof began")
+    void shouldRefuseDirectSignIn_whenTheLoginWasRevokedBeforeActivation() {
+        try (MockedStatic<MfaManager> mfaStatic = passwordOnlyMfaPolicy()) {
+            OneIdProfileConfig config = activeConfig(true, false, false);
+            OneIdBrowserGrant grant = stageRevocationFixture(config, "2.16.840.1:CLINIC-A");
+            when(revocationService.currentRevocationEpoch()).thenReturn(41L);
+            when(revocationService.wasRevokedSince(404, "999996", 41L)).thenReturn(true);
+
+            OneIdDirectLoginService.DirectLoginOutcome outcome = revocationAwareService().submitLocalProof(
+                    preAuthRequest("revoked-handle"), new MockHttpServletResponse(), config, sampleProfile(),
+                    passwordProof(), "127.0.0.1");
+
+            assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.DENIED);
+            assertThat(outcome.reasonCode()).isEqualTo("REAUTH_REQUIRED");
+            assertThat(grant.getStatus()).isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
+            verify(completionService, never()).completePrimarySession(any());
+            verify(auditService).record(eq(DEPLOY_ID), eq("ONEID_DIRECT_LOGIN_REVOKED"), eq("DENIED"),
+                    eq("REAUTH_REQUIRED"), eq(404), any(), eq(905L), eq("127.0.0.1"), any(), any());
+        }
+    }
+
+    @Test
+    @DisplayName("should hand session completion the revocation check and deny a sign-in it reports revoked")
+    void shouldDenyDirectSignIn_whenCompletionReportsARevocationDuringActivation() {
+        try (MockedStatic<MfaManager> mfaStatic = passwordOnlyMfaPolicy()) {
+            OneIdProfileConfig config = activeConfig(true, false, false);
+            stageRevocationFixture(config, "2.16.840.1:CLINIC-A");
+            when(revocationService.currentRevocationEpoch()).thenReturn(41L);
+            when(completionService.completePrimarySession(any()))
+                    .thenReturn(PrimarySessionCompletionOutcome.revoked());
+
+            OneIdDirectLoginService.DirectLoginOutcome outcome = revocationAwareService().submitLocalProof(
+                    preAuthRequest("revoked-handle"), new MockHttpServletResponse(), config, sampleProfile(),
+                    passwordProof(), "127.0.0.1");
+
+            assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.DENIED);
+            assertThat(outcome.reasonCode()).isEqualTo("REAUTH_REQUIRED");
+            ArgumentCaptor<PrimarySessionCompletionRequest> sent =
+                    ArgumentCaptor.forClass(PrimarySessionCompletionRequest.class);
+            verify(completionService).completePrimarySession(sent.capture());
+            BooleanSupplier check = sent.getValue().getRevokedSinceAuthentication();
+            assertThat(check).isNotNull();
+            assertThat(check.getAsBoolean()).isFalse();
+            when(revocationService.wasRevokedSince(404, "999996", 41L)).thenReturn(true);
+            assertThat(check.getAsBoolean()).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("should judge a sign-in finished at the UAO picker by the revocation sequence its proof was checked under")
+    void shouldUseTheProofRevocationSequence_whenSignInCompletesAfterTheUaoPicker() {
+        try (MockedStatic<MfaManager> mfaStatic = passwordOnlyMfaPolicy()) {
+            OneIdProfileConfig config = activeConfig(true, false, false);
+            OneIdBrowserGrant grant = stageRevocationFixture(config, null);
+            when(grantDao.transitionStatusConditionally(905L, OneIdDirectLoginService.GRANT_STATUS_PENDING_LOCAL_PROOF,
+                    OneIdDirectLoginService.GRANT_STATUS_PENDING_UAO, NOW)).thenReturn(1);
+            when(revocationService.currentRevocationEpoch()).thenReturn(41L);
+            OneIdDirectLoginService service = revocationAwareService();
+            MockHttpServletRequest proofRequest = preAuthRequest("revoked-handle");
+
+            OneIdDirectLoginService.DirectLoginOutcome picker = service.submitLocalProof(
+                    proofRequest, new MockHttpServletResponse(), config, sampleProfile(), passwordProof(), "127.0.0.1");
+            assertThat(picker.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.UAO_PICKER_REQUIRED);
+            assertThat(proofRequest.getSession().getAttribute(OneIdDirectLoginService.SESSION_DIRECT_AUTH_START_EPOCH))
+                    .isEqualTo(41L);
+
+            // The login is revoked while the picker is open; later revocations of others move the sequence on.
+            grant.setSelectedUaoUpi("2.16.840.1:CLINIC-A");
+            when(revocationService.currentRevocationEpoch()).thenReturn(57L);
+            when(revocationService.wasRevokedSince(404, "999996", 41L)).thenReturn(true);
+            MockHttpServletRequest pickerRequest = new MockHttpServletRequest("POST", "/carlos/oneId/uaoSelect");
+            pickerRequest.setSession(proofRequest.getSession());
+
+            OneIdDirectLoginService.DirectLoginOutcome finished = service.completeAfterUaoSelection(
+                    pickerRequest, new MockHttpServletResponse(), config, false, null, "127.0.0.1");
+
+            assertThat(finished.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.DENIED);
+            assertThat(finished.reasonCode()).isEqualTo("REAUTH_REQUIRED");
+            verify(completionService, never()).completePrimarySession(any());
+        }
+    }
+
+    @Test
+    @DisplayName("should ask for a new sign-in after the UAO picker when the proof's revocation sequence is missing")
+    void shouldRequireANewSignIn_whenTheUaoPickerSessionHasNoProofSequence() {
+        OneIdProfileConfig config = activeConfig(true, false, false);
+        OneIdBrowserGrant grant = stageRevocationFixture(config, "2.16.840.1:CLINIC-A");
+        grant.setStatus(OneIdDirectLoginService.GRANT_STATUS_PENDING_UAO);
+
+        OneIdDirectLoginService.DirectLoginOutcome outcome = revocationAwareService().completeAfterUaoSelection(
+                preAuthRequest("revoked-handle"), new MockHttpServletResponse(), config, false, null, "127.0.0.1");
+
+        assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.DENIED);
+        assertThat(outcome.reasonCode()).isEqualTo("REAUTH_REQUIRED");
+        assertThat(grant.getStatus()).isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
+        verify(completionService, never()).completePrimarySession(any());
+    }
+
+    /** MFA and the legacy PIN off, so a direct sign-in asks for the local password only. */
+    private static MockedStatic<MfaManager> passwordOnlyMfaPolicy() {
+        MockedStatic<MfaManager> mfaStatic = mockStatic(MfaManager.class);
+        mfaStatic.when(MfaManager::isOscarMfaEnabled).thenReturn(false);
+        mfaStatic.when(MfaManager::isOscarLegacyPinEnabled).thenReturn(false);
+        return mfaStatic;
+    }
+
+    /**
+     * An eligible linked login 404 / provider 999996 with a direct grant 905 awaiting its local
+     * proof under the handle {@code revoked-handle}.
+     */
+    private OneIdBrowserGrant stageRevocationFixture(OneIdProfileConfig config, String selectedUao) {
+        OneIdRegistrationProfile profile = sampleProfile();
+        Security security = activeSecurity(404, "999996");
+        SecUserRole role = new SecUserRole();
+        role.setRoleName("doctor");
+        when(securityDao.find(404)).thenReturn(security);
+        when(providerDao.getProvider("999996")).thenReturn(activeProvider("999996"));
+        when(secUserRoleDao.getUserRoles("999996")).thenReturn(List.of(role));
+        when(securityInfoManager.hasPrivilegeReadOnly(any(), eq(OneIdPrivileges.USE), eq("r"), eq(null)))
+                .thenReturn(true);
+        when(linkDao.findByDeploymentAndSecurityNo(config.getDeploymentId(), 404))
+                .thenReturn(Optional.of(activeLink(404, "999996", profile.getIssuer(), "sub-revoked")));
+        when(securityManager.matchesPassword("GoodPass1!", security.getPassword())).thenReturn(true);
+
+        String handleSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes("revoked-handle"));
+        OneIdBrowserGrant grant = new OneIdBrowserGrant();
+        grant.setId(905L);
+        grant.setDeploymentId(config.getDeploymentId());
+        grant.setGrantHandleSha256(handleSha);
+        grant.setFlowMode(OneIdDirectLoginService.FLOW_MODE_DIRECT);
+        grant.setStatus(OneIdDirectLoginService.GRANT_STATUS_PENDING_LOCAL_PROOF);
+        grant.setSecurityNo(404);
+        grant.setExpectedProviderNo("999996");
+        grant.setSelectedUaoUpi(selectedUao);
+        grant.setLinkGeneration(1L);
+        grant.setAccountGeneration(1L);
+        grant.setProfileGeneration(1L);
+        grant.setModeGeneration(config.getDirectModeGeneration());
+        grant.setIdleExpiresAt(NOW.plusSeconds(600));
+        grant.setAbsoluteExpiresAt(NOW.plusSeconds(3600));
+        grant.setBrokerExpiresAt(NOW.plusSeconds(1800));
+        when(grantDao.findByGrantHandleSha256(handleSha)).thenReturn(Optional.of(grant));
+        return grant;
+    }
+
+    private OneIdDirectLoginService revocationAwareService() {
+        return new OneIdDirectLoginService(
+                linkDao, epochDao, grantDao, cleanupQueueDao, cleanupService, uaoService, new OneIdRateLimiter(),
+                auditService, securityDao, providerDao, secUserRoleDao, securityManager,
+                securityInfoManager, mfaManager, completionService, revocationService,
+                (p, a, c, cid, ip, d) -> { }, CLOCK);
+    }
+
+    private static MockHttpServletRequest preAuthRequest(String handle) {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/oneId/directChallenge");
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute(OneIdDirectLoginService.SESSION_PENDING_DIRECT_HANDLE, handle);
+        req.setSession(session);
+        return req;
+    }
+
+    private static OneIdDirectLoginService.ChallengeSubmission passwordProof() {
+        return new OneIdDirectLoginService.ChallengeSubmission(
+                "GoodPass1!", null, null, null, null, true, false, null);
     }
 
     private static String computeTestTotp(String base32Secret, Instant at) throws Exception {
