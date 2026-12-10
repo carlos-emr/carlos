@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -37,6 +38,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService;
+import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService.PrivilegeWriteResult;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -81,10 +83,12 @@ class ProviderPrivilege2ActionOneIdUnitTest extends CarlosUnitTestBase {
         loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn(ADMIN_NO);
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin"), eq("w"), isNull())).thenReturn(true);
-        when(providerPrivilegeService.addPrivileges(any(), anyString(), anyList(), any(), any())).thenReturn("added");
-        when(providerPrivilegeService.deletePrivilege(any(), any(), any(), any(), any())).thenReturn("deleted");
+        when(providerPrivilegeService.addPrivileges(any(), anyString(), anyList(), any(), any()))
+                .thenReturn(new PrivilegeWriteResult("added", true));
+        when(providerPrivilegeService.deletePrivilege(any(), any(), any(), any(), any()))
+                .thenReturn(new PrivilegeWriteResult("deleted", true));
         when(providerPrivilegeService.updatePrivilege(any(), any(), any(), any(), any(), any(), any()))
-                .thenReturn("updated");
+                .thenReturn(new PrivilegeWriteResult("updated", true));
 
         request = new MockHttpServletRequest("POST", "/carlos/admin/providerPrivilege");
         request.setRemoteAddr("192.0.2.10");
@@ -166,6 +170,80 @@ class ProviderPrivilege2ActionOneIdUnitTest extends CarlosUnitTestBase {
 
         verify(lifecycle).onProviderOrRoleChanged("101", ADMIN_NO, "192.0.2.10");
         verifyNoMoreInteractions(lifecycle);
+    }
+
+    @Test
+    @DisplayName("should send ONE ID nothing when the service refused the write and changed no row")
+    void shouldSendNothing_whenTheWriteChangedNoRow() throws Exception {
+        holder("101");
+        when(providerPrivilegeService.deletePrivilege(any(), any(), any(), any(), any()))
+                .thenReturn(new PrivilegeWriteResult("not deleted", false));
+        request.setParameter("submit", "Delete");
+        request.setParameter("roleUserGroup", "doctor");
+        request.setParameter("objectName", "_oneid.use");
+
+        assertThat(action(true).execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute(ProviderPrivilege2Action.MESSAGE_ATTRIBUTE)).isEqualTo("not deleted");
+        assertThat(roleLookups).isEmpty();
+        verifyNoInteractions(lifecycle);
+    }
+
+    @Test
+    @DisplayName("should still tell the other holders and show the saved change when ONE ID fails for one provider")
+    void shouldNotifyTheRemainingHolders_whenOneProviderFails() throws Exception {
+        holder("101");
+        holder("102");
+        doThrow(new IllegalStateException("ONE ID store unavailable"))
+                .when(lifecycle).onProviderOrRoleChanged("doctor", ADMIN_NO, "192.0.2.10");
+        doThrow(new IllegalStateException("ONE ID store unavailable"))
+                .when(lifecycle).onProviderOrRoleChanged("101", ADMIN_NO, "192.0.2.10");
+        request.setParameter("submit", "Delete");
+        request.setParameter("roleUserGroup", "doctor");
+        request.setParameter("objectName", "_oneid.use");
+
+        assertThat(action(true).execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute(ProviderPrivilege2Action.MESSAGE_ATTRIBUTE)).isEqualTo("deleted");
+        verify(lifecycle).onProviderOrRoleChanged("doctor", ADMIN_NO, "192.0.2.10");
+        verify(lifecycle).onProviderOrRoleChanged("101", ADMIN_NO, "192.0.2.10");
+        verify(lifecycle).onProviderOrRoleChanged("102", ADMIN_NO, "192.0.2.10");
+        verifyNoMoreInteractions(lifecycle);
+    }
+
+    @Test
+    @DisplayName("should still tell the row owner when the role holders cannot be read")
+    void shouldNotifyTheRowOwner_whenRoleHoldersCannotBeRead() throws Exception {
+        request.setParameter("buttonUpdate", "Update");
+        request.setParameter("roleUserGroup", "101");
+        request.setParameter("objectName", "_oneid.use");
+        request.setParameter("privilege", "r");
+        ProviderPrivilege2Action failingHolders = new ProviderPrivilege2Action(securityInfoManager,
+                providerPrivilegeService, () -> lifecycle, roleName -> {
+                    throw new IllegalStateException("role table unavailable");
+                });
+
+        assertThat(failingHolders.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        verify(lifecycle).onProviderOrRoleChanged("101", ADMIN_NO, "192.0.2.10");
+        verifyNoMoreInteractions(lifecycle);
+    }
+
+    @Test
+    @DisplayName("should show the saved change when the ONE ID lifecycle service cannot be found")
+    void shouldReturnSuccess_whenTheLifecycleLookupFails() throws Exception {
+        request.setParameter("submit", "Delete");
+        request.setParameter("roleUserGroup", "doctor");
+        request.setParameter("objectName", "_oneid.use");
+        ProviderPrivilege2Action failingLookup = new ProviderPrivilege2Action(securityInfoManager,
+                providerPrivilegeService, () -> {
+                    throw new IllegalStateException("context closed");
+                }, roleName -> holders);
+
+        assertThat(failingLookup.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute(ProviderPrivilege2Action.MESSAGE_ATTRIBUTE)).isEqualTo("deleted");
+        verifyNoInteractions(lifecycle);
     }
 
     @Test

@@ -105,6 +105,20 @@ public class SecurityManager {
     }
 
     /**
+     * An MFA enrollment refused because the login changed after it was verified, or already has a
+     * secret. It is thrown before anything is written, so it does not roll back a caller's
+     * transaction: a Direct ONE ID sign-in records the refusal and commits it.
+     */
+    public static final class MfaEnrollmentRefusedException extends IllegalStateException {
+
+        private static final long serialVersionUID = 1L;
+
+        MfaEnrollmentRefusedException(String message) {
+            super(message);
+        }
+    }
+
+    /**
      * Stores a first-time MFA enrollment secret only while the locked login still has no secret.
      *
      * <p>The submitted login copy is read when the one-time code is posted, so a second setup
@@ -113,12 +127,18 @@ public class SecurityManager {
      * working authenticator. Checking for an empty secret under the row lock makes concurrent
      * first-time setups produce exactly one enrollment.</p>
      *
+     * <p>A refusal is thrown before anything is written, and leaves a transaction this method joined
+     * able to commit. Otherwise Spring would mark that transaction rollback-only as the exception
+     * left this method, and a caller that answers the refusal with a denial and an audit row would
+     * fail at commit with {@code UnexpectedRollbackException} instead.</p>
+     *
      * @param actor LoggedInInfo the user completing enrollment
      * @param verified Security the login copy verified during sign-in
      * @param encryptedSecret String the encrypted secret staged for this setup
-     * @throws IllegalStateException if the login changed or already has an MFA secret
+     * @throws IllegalArgumentException if no secret is given
+     * @throws MfaEnrollmentRefusedException if the login changed or already has an MFA secret
      */
-    @org.springframework.transaction.annotation.Transactional
+    @org.springframework.transaction.annotation.Transactional(noRollbackFor = MfaEnrollmentRefusedException.class)
     public void enrollMfaSecretIfUnregistered(LoggedInInfo actor, Security verified, String encryptedSecret) {
         if (encryptedSecret == null || encryptedSecret.isEmpty()) {
             throw new IllegalArgumentException("An MFA enrollment needs a secret");
@@ -126,10 +146,10 @@ public class SecurityManager {
         String expectedVersion = SecurityEditVersion.forPasswordReset(verified);
         Security current = securityDao.findForUpdate(verified.getId());
         if (current == null || !SecurityEditVersion.forPasswordReset(current).equals(expectedVersion)) {
-            throw new IllegalStateException("Login credentials changed before the MFA update");
+            throw new MfaEnrollmentRefusedException("Login credentials changed before the MFA update");
         }
         if (!current.isMfaRegistrationNeeded()) {
-            throw new IllegalStateException("Login already completed MFA enrollment");
+            throw new MfaEnrollmentRefusedException("Login already completed MFA enrollment");
         }
         storeMfaSecret(actor, current, encryptedSecret);
     }

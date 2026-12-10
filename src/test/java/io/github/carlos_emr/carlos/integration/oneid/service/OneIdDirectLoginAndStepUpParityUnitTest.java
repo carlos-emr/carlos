@@ -73,6 +73,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -117,6 +118,10 @@ import static org.mockito.Mockito.when;
 class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
 
     private static final Instant NOW = Instant.parse("2026-12-05T06:00:00Z");
+    // One enrollment secret per test: the process-wide used-code cache refuses a code a login has
+    // already used, and these tests share login 404 and the fixed clock.
+    private static final String ENROLL_SECRET_A = "KRSXG5CTMVRXEZLU";
+    private static final String ENROLL_SECRET_B = "GEZDGNBVGY3TQOJQ";
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
     private static final String DEPLOY_ID = "carlos-on-clinic-1";
     private static final String NEW_PASSWORD = "Cl1nic-Reset-2026";
@@ -877,7 +882,8 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.PASSWORD_UPDATED);
             assertThat(outcome.reasonCode()).isEqualTo("PASSWORD_UPDATED");
             verify(revocationService).resetPasswordAndRevoke(404, version, "$2a$10$newhash");
-            verify(securityDao).flush();
+            // Nothing else changed the row in this transaction, so nothing needs writing out first.
+            verify(securityDao, never()).flush();
             verify(securityDao, never()).merge(any());
             // The service never changes the login copy itself; only the conditional reset writes.
             assertThat(security.getPassword()).isEqualTo("$2a$10$encoded");
@@ -886,6 +892,73 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             verify(completionService, never()).completePrimarySession(any());
             verify(auditService).record(eq(DEPLOY_ID), eq("ONEID_DIRECT_PASSWORD_RESET"), eq("SUCCESS"),
                     eq("PASSWORD_UPDATED"), eq(404), any(), eq(905L), eq("127.0.0.1"), any(), any());
+        }
+    }
+
+    @Test
+    @DisplayName("should save an MFA enrollment before the forced reset and bind the reset to the row it left")
+    void shouldEnrollMfaBeforeTheForcedReset_whenTheChallengeAsksForBoth() throws Exception {
+        try (MockedStatic<MfaManager> mfaStatic = mfaEnrollmentPolicy()) {
+            OneIdProfileConfig config = activeConfig(true, false, false);
+            OneIdBrowserGrant grant = stageRevocationFixture(config, "2.16.840.1:CLINIC-A");
+            Security security = forcedResetSecurity();
+            security.setUsingMfa(Boolean.TRUE);
+            String proofVersion = SecurityEditVersion.forPasswordReset(security);
+            when(revocationService.currentRevocationEpoch()).thenReturn(41L);
+            when(securityManager.encodePassword(NEW_PASSWORD)).thenReturn("$2a$10$newhash");
+            when(revocationService.resetPasswordAndRevoke(eq(404), any(), eq("$2a$10$newhash"))).thenReturn(true);
+            // Enrollment stamps the locked row, which this transaction's copy of the login shares.
+            org.mockito.Mockito.doAnswer(invocation -> {
+                security.setLastUpdateDate(Date.from(NOW.plusSeconds(1)));
+                return null;
+            }).when(mfaManager).saveMfaSecret(any(LoggedInInfo.class), eq(security), eq(ENROLL_SECRET_A));
+            MockHttpServletRequest request = preAuthRequest("revoked-handle");
+            request.getSession().setAttribute(OneIdDirectLoginService.SESSION_PENDING_MFA_ENROLL_SECRET, ENROLL_SECRET_A);
+
+            OneIdDirectLoginService.DirectLoginOutcome outcome = revocationAwareService().submitLocalProof(
+                    request, new MockHttpServletResponse(), config, sampleProfile(),
+                    resetAndEnrollProof(NEW_PASSWORD, computeTestTotp(ENROLL_SECRET_A, NOW)), "127.0.0.1");
+
+            assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.PASSWORD_UPDATED);
+            InOrder order = org.mockito.Mockito.inOrder(mfaManager, securityDao, revocationService);
+            order.verify(mfaManager).saveMfaSecret(any(LoggedInInfo.class), eq(security), eq(ENROLL_SECRET_A));
+            order.verify(securityDao).flush();
+            ArgumentCaptor<String> resetVersion = ArgumentCaptor.forClass(String.class);
+            order.verify(revocationService).resetPasswordAndRevoke(eq(404), resetVersion.capture(), eq("$2a$10$newhash"));
+            // The reset is bound to the row as the enrollment left it, not to the proof-time row.
+            assertThat(resetVersion.getValue())
+                    .isEqualTo(SecurityEditVersion.forPasswordReset(security))
+                    .isNotEqualTo(proofVersion);
+            assertThat(grant.getStatus()).isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
+        }
+    }
+
+    @Test
+    @DisplayName("should deny the sign-in and leave the password alone when its MFA enrollment is refused")
+    void shouldLeaveThePasswordAlone_whenTheMfaEnrollmentIsRefused() throws Exception {
+        try (MockedStatic<MfaManager> mfaStatic = mfaEnrollmentPolicy()) {
+            OneIdProfileConfig config = activeConfig(true, false, false);
+            OneIdBrowserGrant grant = stageRevocationFixture(config, "2.16.840.1:CLINIC-A");
+            Security security = forcedResetSecurity();
+            security.setUsingMfa(Boolean.TRUE);
+            when(revocationService.currentRevocationEpoch()).thenReturn(41L);
+            // Another window finished MFA setup for this login while this challenge was open.
+            org.mockito.Mockito.doThrow(new IllegalStateException("Login already completed MFA enrollment"))
+                    .when(mfaManager).saveMfaSecret(any(LoggedInInfo.class), eq(security), eq(ENROLL_SECRET_B));
+            MockHttpServletRequest request = preAuthRequest("revoked-handle");
+            request.getSession().setAttribute(OneIdDirectLoginService.SESSION_PENDING_MFA_ENROLL_SECRET, ENROLL_SECRET_B);
+
+            OneIdDirectLoginService.DirectLoginOutcome outcome = revocationAwareService().submitLocalProof(
+                    request, new MockHttpServletResponse(), config, sampleProfile(),
+                    resetAndEnrollProof(NEW_PASSWORD, computeTestTotp(ENROLL_SECRET_B, NOW)), "127.0.0.1");
+
+            assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.DENIED);
+            assertThat(outcome.reasonCode()).isEqualTo("MFA_ENROLLMENT_FAILED");
+            verify(revocationService, never()).resetPasswordAndRevoke(any(), any(), any());
+            verify(securityDao, never()).flush();
+            assertThat(grant.getStatus()).isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
+            verify(auditService).record(eq(DEPLOY_ID), eq("ONEID_DIRECT_MFA_ENROLLMENT_FAILED"), eq("DENIED"),
+                    eq("MFA_ENROLLMENT_FAILED"), eq(404), any(), eq(905L), eq("127.0.0.1"), any(), any());
         }
     }
 
@@ -967,6 +1040,23 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
     private static OneIdDirectLoginService.ChallengeSubmission resetProof(String newPassword) {
         return new OneIdDirectLoginService.ChallengeSubmission(
                 "GoodPass1!", newPassword, newPassword, null, null, true, false, null);
+    }
+
+    private static OneIdDirectLoginService.ChallengeSubmission resetAndEnrollProof(String newPassword, String mfaCode) {
+        return new OneIdDirectLoginService.ChallengeSubmission(
+                "GoodPass1!", newPassword, newPassword, null, mfaCode, true, false, null);
+    }
+
+    /**
+     * MFA on and not yet set up for the login, the legacy PIN off: a direct sign-in asks for a
+     * first-time MFA enrollment. The stored secret reads as absent.
+     */
+    private MockedStatic<MfaManager> mfaEnrollmentPolicy() throws Exception {
+        MockedStatic<MfaManager> mfaStatic = mockStatic(MfaManager.class);
+        mfaStatic.when(MfaManager::isOscarMfaEnabled).thenReturn(true);
+        mfaStatic.when(MfaManager::isOscarLegacyPinEnabled).thenReturn(false);
+        when(mfaManager.getMfaSecret(any())).thenReturn(null);
+        return mfaStatic;
     }
 
     /** MFA and the legacy PIN off, so a direct sign-in asks for the local password only. */

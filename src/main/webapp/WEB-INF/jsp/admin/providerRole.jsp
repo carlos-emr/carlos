@@ -58,6 +58,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
 <%@ page import="io.github.carlos_emr.carlos.admin.service.ProviderRoleUpdateService" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.web.OneIdProviderChangeInterceptor" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -192,6 +193,8 @@
                         SafeEncode.forHtmlContent(roleName), SafeEncode.forHtmlContent(providerNo));
             });
         } else {
+            // Refused before anything was written: ProviderRole2Action's ONE ID notice is not sent.
+            OneIdProviderChangeInterceptor.withdraw(request);
             msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotUpdated"),
                     SafeEncode.forHtmlContent(roleName), SafeEncode.forHtmlContent(providerNo));
         }
@@ -210,6 +213,7 @@
             // a rolled-back change and no committed change goes unaudited.
             msg = targetValidator.changeStaffRole(loggedInInfo, number, roleNew, null, formerRole -> {
                 if (!roleUpdates.replace(loggedInInfo, number, Integer.parseInt(roleId.trim()), roleOld, roleNew)) {
+                    OneIdProviderChangeInterceptor.withdraw(request);
                     return MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotUpdated"), encodedRoleNew, SafeEncode.forHtml(number));
                 }
                 RecycleBin recycleBin = new RecycleBin();
@@ -235,6 +239,8 @@
                 }
                 return MessageFormat.format(oscarRec.getString("admin.providerrole.msgUpdated"), encodedRoleNew, SafeEncode.forHtml(number));
             });
+        } else {
+            OneIdProviderChangeInterceptor.withdraw(request);
         }
     } else if (request.getParameter("submit") != null && request.getParameter("submit").equals(add)) {
 // add the role
@@ -258,6 +264,7 @@
                 return MessageFormat.format(oscarRec.getString("admin.providerrole.msgAdded"), encodedRoleNew, SafeEncode.forHtml(number));
             });
         } else {
+            OneIdProviderChangeInterceptor.withdraw(request);
             msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotAdded"), encodedRoleNew, SafeEncode.forHtml(number));
         }
     } else if (request.getParameter("submit") != null && request.getParameter("submit").equals(delete)) {
@@ -268,6 +275,7 @@
 
         msg = targetValidator.changeStaffRole(loggedInInfo, number, null, null, formerRole -> {
             if (!roleUpdates.delete(loggedInInfo, number, Integer.parseInt(roleId.trim()), roleOld)) {
+                OneIdProviderChangeInterceptor.withdraw(request);
                 return MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotDeleted"), encodedRoleOld, SafeEncode.forHtml(number));
             }
             RecycleBin recycleBin = new RecycleBin();

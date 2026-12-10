@@ -156,6 +156,8 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
         void shouldAllow_whenWriteIsPosted(String param) throws Exception {
             request.setMethod("POST");
             request.addParameter(param, "Update");
+            when(providerPrivilegeService.updatePrivilege(any(), any(), any(), any(), any(), any(), any()))
+                    .thenReturn(new ProviderPrivilegeService.PrivilegeWriteResult("", false));
 
             assertThat(new ProviderPrivilege2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);

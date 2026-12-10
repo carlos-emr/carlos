@@ -36,14 +36,17 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService;
 import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService.PrivilegeGrant;
+import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService.PrivilegeWriteResult;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
@@ -60,6 +63,8 @@ import org.apache.struts2.ServletActionContext;
 public class ProviderPrivilege2Action extends ActionSupport {
 
     private static final String ROLE_USER_GROUP = "roleUserGroup";
+
+    private static final Logger LOG = MiscUtils.getLogger();
 
     /** Request attribute holding the HTML-safe status message rendered by {@code providerPrivilege.jsp}. */
     public static final String MESSAGE_ATTRIBUTE = "providerPrivilegeMsg";
@@ -143,25 +148,29 @@ public class ProviderPrivilege2Action extends ActionSupport {
             if (msg != null && !msg.isEmpty()) {
                 request.setAttribute(MESSAGE_ATTRIBUTE, msg);
             }
-            notifyOneIdLifecycle(outcome.roleUserGroup(), loggedInInfo, request.getRemoteAddr());
+            notifyOneIdLifecycle(outcome.changedRoleUserGroup(), loggedInInfo, request.getRemoteAddr());
         }
 
         return SUCCESS;
     }
 
     /**
-     * What a write said and the privilege-row owner it named.
+     * What a write said and, when it changed a row, the privilege-row owner it changed.
      *
-     * @param message       String the status message for the page, possibly empty
-     * @param roleUserGroup String the {@code roleUserGroup} the write was made for, or {@code null}
-     *                      when the request named no write
+     * @param message              String the status message for the page, possibly empty
+     * @param changedRoleUserGroup String the {@code roleUserGroup} whose rows changed, or {@code null}
+     *                             when the request named no write or the service changed nothing
      */
-    private record WriteOutcome(String message, String roleUserGroup) {
+    private record WriteOutcome(String message, String changedRoleUserGroup) {
+
+        static WriteOutcome of(PrivilegeWriteResult result, String roleUserGroup) {
+            return new WriteOutcome(result.message(), result.changed() ? roleUserGroup : null);
+        }
     }
 
     /**
      * Tells ONE ID, after the write has been saved, that privileges changed for the provider or role
-     * the write named, so their ONE ID grants are checked again.
+     * the write changed, so their ONE ID grants are checked again.
      *
      * <p>A privilege row belongs to one provider, named by provider number (the page's
      * {@code roleUserGroup1}), or to a role, named by role name ({@code roleUserGroup}). Both
@@ -169,7 +178,11 @@ public class ProviderPrivilege2Action extends ActionSupport {
      * name. A value that names no linked provider changes nothing in ONE ID. Only Ontario billing
      * regions with the lifecycle service wired take part.</p>
      *
-     * @param roleUserGroup String the provider number or role name the write named
+     * <p>The privilege change has already committed, so a failure here must not turn it into an
+     * error page, and one provider's failure must not stop the others being told. Each failure is
+     * logged by exception class name only, as {@link OneIdProviderChangeInterceptor} does.</p>
+     *
+     * @param roleUserGroup String the provider number or role name whose rows changed, or {@code null}
      * @param loggedInInfo  LoggedInInfo the administrator who made the change
      * @param remoteIp      String the administrator's address
      */
@@ -178,24 +191,42 @@ public class ProviderPrivilege2Action extends ActionSupport {
         if (target == null) {
             return;
         }
-        OneIdLifecycleInvalidationService oneIdLifecycle = oneIdLifecycleLookup.get();
+        OneIdLifecycleInvalidationService oneIdLifecycle;
+        try {
+            oneIdLifecycle = oneIdLifecycleLookup.get();
+        } catch (RuntimeException failure) {
+            LOG.error("Privilege change saved, but the ONE ID lifecycle service could not be found: {}",
+                    failure.getClass().getName());
+            return;
+        }
         if (oneIdLifecycle == null) {
             return;
         }
         Set<String> providerNos = new LinkedHashSet<>();
         providerNos.add(target);
-        List<SecUserRole> holders = roleHolders.apply(target);
-        if (holders != null) {
-            for (SecUserRole holder : holders) {
-                String holderNo = holder != null ? StringUtils.trimToNull(holder.getProviderNo()) : null;
-                if (holderNo != null) {
-                    providerNos.add(holderNo);
+        try {
+            List<SecUserRole> holders = roleHolders.apply(target);
+            if (holders != null) {
+                for (SecUserRole holder : holders) {
+                    String holderNo = holder != null ? StringUtils.trimToNull(holder.getProviderNo()) : null;
+                    if (holderNo != null) {
+                        providerNos.add(holderNo);
+                    }
                 }
             }
+        } catch (RuntimeException failure) {
+            // The target itself is still told below.
+            LOG.error("Privilege change saved, but the providers holding its role could not be read for ONE ID: {}",
+                    failure.getClass().getName());
         }
         String actorProviderNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
         for (String providerNo : providerNos) {
-            oneIdLifecycle.onProviderOrRoleChanged(providerNo, actorProviderNo, remoteIp);
+            try {
+                oneIdLifecycle.onProviderOrRoleChanged(providerNo, actorProviderNo, remoteIp);
+            } catch (RuntimeException failure) {
+                LOG.error("Privilege change saved, but ONE ID grant revocation failed for one provider: {}",
+                        failure.getClass().getName());
+            }
         }
     }
 
@@ -209,7 +240,7 @@ public class ProviderPrivilege2Action extends ActionSupport {
             String objectName = request.getParameter("objectName");
             String privilege = collectPrivilegeFlags(request, "privilege");
             String priority = request.getParameter("priority");
-            return new WriteOutcome(providerPrivilegeService.updatePrivilege(
+            return WriteOutcome.of(providerPrivilegeService.updatePrivilege(
                     loggedInInfo, roleUserGroup, objectName, privilege, priority, remoteIp, locale), roleUserGroup);
         }
 
@@ -228,7 +259,7 @@ public class ProviderPrivilege2Action extends ActionSupport {
                 roleUserGroup = StringUtils.trimToEmpty(request.getParameter("roleUserGroup1"));
             }
             List<PrivilegeGrant> grants = collectAddGrants(request);
-            return new WriteOutcome(
+            return WriteOutcome.of(
                     providerPrivilegeService.addPrivileges(loggedInInfo, roleUserGroup, grants, remoteIp, locale),
                     roleUserGroup);
         }
@@ -236,7 +267,7 @@ public class ProviderPrivilege2Action extends ActionSupport {
         if ("Delete".equals(submit) || deleteLabel.equals(submit)) {
             String roleUserGroup = request.getParameter(ROLE_USER_GROUP);
             String objectName = request.getParameter("objectName");
-            return new WriteOutcome(
+            return WriteOutcome.of(
                     providerPrivilegeService.deletePrivilege(loggedInInfo, roleUserGroup, objectName, remoteIp, locale),
                     roleUserGroup);
         }

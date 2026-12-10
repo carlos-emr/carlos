@@ -686,16 +686,8 @@ public class OneIdDirectLoginService {
             enrolledMfaSecret = pendingSecret;
         }
 
-        // Every proof has passed. A forced reset is saved now, before an MFA enrollment, whose
-        // version check then sees the new password.
-        if (passwordResetVersion != null) {
-            DirectLoginOutcome refused = saveForcedPasswordReset(deploymentId, security, grant, preAuthSession,
-                    passwordResetVersion, submission.newPassword(), remoteIp, now, authStartEpoch);
-            if (refused != null) {
-                return refused;
-            }
-        }
-
+        // Every proof has passed. An MFA enrollment is saved first, as a native sign-in completes MFA
+        // before its forced reset page: a refused enrollment then leaves the password untouched.
         if (enrolledMfaSecret != null) {
             Provider enrollProvider = providerDao.getProvider(security.getProviderNo());
             LoggedInInfo enrollInfo = new LoggedInInfo();
@@ -711,6 +703,22 @@ public class OneIdDirectLoginService {
                 return new DirectLoginOutcome(OutcomeStatus.DENIED, null, "MFA_ENROLLMENT_FAILED", ref);
             }
             preAuthSession.removeAttribute(SESSION_PENDING_MFA_ENROLL_SECRET);
+            if (passwordResetVersion != null) {
+                // The enrollment changed the login row this transaction has held under lock since
+                // the enrollment checked it against the proof-time version, moving lastUpdateDate
+                // on. Write it out, since the reset reads the row again under lock and would
+                // otherwise discard it, and bind the reset to the row as the enrollment left it.
+                securityDao.flush();
+                passwordResetVersion = SecurityEditVersion.forPasswordReset(security);
+            }
+        }
+
+        if (passwordResetVersion != null) {
+            DirectLoginOutcome refused = saveForcedPasswordReset(deploymentId, security, grant, preAuthSession,
+                    passwordResetVersion, submission.newPassword(), remoteIp, now, authStartEpoch);
+            if (refused != null) {
+                return refused;
+            }
         }
 
         // Genuine local proof succeeded: clear local failure counters (never cleared on broker arrival).
@@ -963,8 +971,12 @@ public class OneIdDirectLoginService {
      * current password was checked against, and it removes the login's persisted grants and, once
      * the transaction commits, ends its sessions.</p>
      *
+     * <p>It runs after any MFA enrollment of the same challenge. A refused reset leaves that
+     * enrollment saved: its one-time code was verified, and the next sign-in asks for it.</p>
+     *
      * @param passwordResetVersion String the {@link SecurityEditVersion#forPasswordReset} of the login
-     *                             the current password was checked against
+     *                             the current password was checked against, or of the row as an MFA
+     *                             enrollment in this transaction left it
      * @return DirectLoginOutcome the refusal, or {@code null} when the new password was saved
      */
     private DirectLoginOutcome saveForcedPasswordReset(
@@ -991,9 +1003,6 @@ public class OneIdDirectLoginService {
                     "login changed after its forced password reset was checked; nothing saved");
             return new DirectLoginOutcome(OutcomeStatus.DENIED, null, "ACCOUNT_CHANGED", ref);
         }
-        // The reset changed the login row this transaction holds. Write it out now: an MFA
-        // enrollment reads the row again under lock, which would otherwise discard the change.
-        securityDao.flush();
         return null;
     }
 

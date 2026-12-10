@@ -189,7 +189,7 @@ class SecurityManagerUnitTest extends CarlosUnitTestBase {
         });
 
         assertThatThrownBy(() -> manager.enrollMfaSecretIfUnregistered(loggedInInfo, original, "FAKE-secret"))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(SecurityManager.MfaEnrollmentRefusedException.class);
         verifyNoInteractions(mockSecurityArchiveDao);
         assertThat(original.getPassword()).isEqualTo(ROTATED_DIGEST);
         assertThat(original.getMfaSecret()).isNull();
@@ -201,7 +201,7 @@ class SecurityManagerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityDao.findForUpdate(1)).thenReturn(null);
 
         assertThatThrownBy(() -> manager.enrollMfaSecretIfUnregistered(loggedInInfo, verified, "FAKE-secret"))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(SecurityManager.MfaEnrollmentRefusedException.class);
         verifyNoInteractions(mockSecurityArchiveDao);
     }
 
@@ -217,7 +217,7 @@ class SecurityManagerUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> manager.enrollMfaSecretIfUnregistered(
                 loggedInInfo, secondWindowCopy, "FAKE-second-enrolment"))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(SecurityManager.MfaEnrollmentRefusedException.class)
                 .hasMessageContaining("already completed MFA enrollment");
         assertThat(locked.getMfaSecret()).isEqualTo("FAKE-first-enrolment");
         verifyNoInteractions(mockSecurityArchiveDao);
@@ -234,10 +234,27 @@ class SecurityManagerUnitTest extends CarlosUnitTestBase {
         manager.enrollMfaSecretIfUnregistered(loggedInInfo, firstWindowCopy, "FAKE-first-enrolment");
         assertThatThrownBy(() -> manager.enrollMfaSecretIfUnregistered(
                 loggedInInfo, secondWindowCopy, "FAKE-second-enrolment"))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(SecurityManager.MfaEnrollmentRefusedException.class);
 
         assertThat(locked.getMfaSecret()).isEqualTo("FAKE-first-enrolment");
         verify(mockSecurityArchiveDao, times(1)).archiveRecord(same(locked));
+    }
+
+    @Test
+    void shouldLeaveTheCallersTransactionCommittable_whenEnrollmentIsRefused() throws Exception {
+        // A refusal writes nothing. Rolling back on it would mark a joined transaction rollback-only,
+        // and a Direct ONE ID sign-in's denial and audit row would then fail at commit.
+        java.lang.reflect.Method enroll = SecurityManager.class.getMethod("enrollMfaSecretIfUnregistered",
+                LoggedInInfo.class, Security.class, String.class);
+        org.springframework.transaction.interceptor.TransactionAttribute attribute =
+                new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource()
+                        .getTransactionAttribute(enroll, SecurityManager.class);
+
+        assertThat(attribute).isNotNull();
+        assertThat(attribute.rollbackOn(new SecurityManager.MfaEnrollmentRefusedException("refused"))).isFalse();
+        // Any other failure, which may come after a write, still rolls back.
+        assertThat(attribute.rollbackOn(new IllegalStateException("store failed"))).isTrue();
+        assertThat(attribute.rollbackOn(new IllegalArgumentException("no secret"))).isTrue();
     }
 
     @Test

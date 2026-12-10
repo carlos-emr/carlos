@@ -32,7 +32,8 @@ import org.apache.struts2.interceptor.AbstractInterceptor;
  *
  * <p>The notice is sent even when the page failed part way, because a write may already have
  * committed; revoking grants for an edit that did not finish only asks the provider to sign in
- * again. A failure to send it cannot change a page that has already been written, so it is logged
+ * again. A page that refuses the change before writing anything {@linkplain #withdraw withdraws}
+ * it instead, so a refused edit does not end the provider's ONE ID sign-ins. A failure to send it cannot change a page that has already been written, so it is logged
  * by exception class name (never the message, which may carry the provider number) and the
  * request goes on, as {@code providerupdate.jsp} does for its own access revocation.</p>
  *
@@ -96,6 +97,20 @@ public final class OneIdProviderChangeInterceptor extends AbstractInterceptor {
                 providerNo,
                 loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null,
                 request.getRemoteAddr()));
+    }
+
+    /**
+     * Withdraws the change this request scheduled, so ONE ID is not told about it. A result page
+     * calls this when it refuses the change and has written nothing, such as {@code providerRole.jsp}
+     * refusing a role for an inactive provider. A page that has written anything must leave the
+     * notice in place.
+     *
+     * @param request HttpServletRequest the current request
+     */
+    public static void withdraw(HttpServletRequest request) {
+        if (request != null) {
+            request.removeAttribute(PENDING_ATTRIBUTE);
+        }
     }
 
     @Override

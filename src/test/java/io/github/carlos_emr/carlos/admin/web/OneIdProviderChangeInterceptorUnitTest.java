@@ -151,6 +151,29 @@ class OneIdProviderChangeInterceptorUnitTest {
     }
 
     @Test
+    void shouldSendNothing_whenTheResultPageWithdrawsTheChange() throws Exception {
+        // providerRole.jsp withdraws the notice when it refuses a change and writes nothing.
+        when(invocation.invoke()).thenAnswer(call -> {
+            OneIdProviderChangeInterceptor.schedule(request, admin(), PROVIDER_NO);
+            OneIdProviderChangeInterceptor.withdraw(request);
+            return ActionSupport.SUCCESS;
+        });
+
+        assertThat(new OneIdProviderChangeInterceptor(() -> lifecycle).intercept(invocation))
+                .isEqualTo(ActionSupport.SUCCESS);
+
+        verifyNoInteractions(lifecycle);
+        assertThat(request.getAttribute(OneIdProviderChangeInterceptor.PENDING_ATTRIBUTE)).isNull();
+    }
+
+    @Test
+    void shouldIgnoreAMissingRequest_whenWithdrawing() {
+        OneIdProviderChangeInterceptor.withdraw(null);
+
+        assertThat(request.getAttribute(OneIdProviderChangeInterceptor.PENDING_ATTRIBUTE)).isNull();
+    }
+
+    @Test
     void shouldSendTheChangeOnce_whenAskedToSendTwice() {
         OneIdProviderChangeInterceptor.schedule(request, admin(), PROVIDER_NO);
         OneIdProviderChangeInterceptor interceptor = new OneIdProviderChangeInterceptor(() -> lifecycle);

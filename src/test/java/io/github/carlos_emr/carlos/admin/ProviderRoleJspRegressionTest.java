@@ -176,6 +176,33 @@ class ProviderRoleJspRegressionTest {
     }
 
     @Test
+    @DisplayName("every refusal that writes nothing should withdraw the ONE ID notice")
+    void shouldWithdrawTheOneIdNotice_whenTheChangeIsRefused() throws IOException {
+        String jsp = Files.readString(resolveProjectPath(PROVIDER_ROLE_JSP), StandardCharsets.UTF_8);
+
+        // ProviderRole2Action schedules the notice before the page decides; a refused change has
+        // written nothing and must not end the provider's ONE ID sign-ins.
+        for (String refusal : new String[] {
+                "admin.providerrole.msgNotUpdated", "admin.providerrole.msgNotAdded",
+                "admin.providerrole.msgNotDeleted"}) {
+            int from = 0;
+            int found = 0;
+            while ((from = jsp.indexOf(refusal, from)) >= 0) {
+                String before = jsp.substring(Math.max(0, from - 220), from);
+                assertThat(before).as("refusal %s at offset %d", refusal, from)
+                        .contains("OneIdProviderChangeInterceptor.withdraw(request);");
+                from += refusal.length();
+                found++;
+            }
+            assertThat(found).as("refusals of %s", refusal).isPositive();
+        }
+        // An update that names no new role writes nothing either.
+        assertThat(jsp).containsPattern(
+                "msgUpdated\"\\), encodedRoleNew, SafeEncode\\.forHtml\\(number\\)\\);\\s*\\}\\);\\s*\\}\\s*else\\s*\\{\\s*"
+                        + "OneIdProviderChangeInterceptor\\.withdraw\\(request\\);");
+    }
+
+    @Test
     @DisplayName("role column should show a withheld role on the row that holds it")
     void shouldShowWithheldRole_onItsOwnRow() throws IOException {
         String jsp = Files.readString(resolveProjectPath(PROVIDER_ROLE_JSP), StandardCharsets.UTF_8);
