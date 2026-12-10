@@ -207,3 +207,17 @@ Task B6: dispatched (BASE 598126d6d, opus implementer)
 Task B6: implementer aad0bd41642434172 (BASE for review: 3ca5b92ee). Told: compare converter by FQN string (B8 creates the class); stop if contact count != 46.
 Task B6: DONE_WITH_CONCERNS (20801f9de), pushed. Rulings: (1) BC WCB area/phone columns are RECORD not filledFromContact, no widening — spec ~L1476 calls them "a record in a fixed format" and B17 fills them from the object's parts — cost if wrong: two width lines. (2) key/value fields not in mapping section; CARRY TO B10: extend PhoneMappingPolicyUnitTest + pending file for KEY_VALUE/XML_TAG/DELIMITED_LIST stores. (3) eform_values, billing_on_ext, logs, CDS ledgers unlisted (no fixed keys; spec lists them as records). (4) implementer-worded labels accepted pending review.
 Task B6: reviewer dispatched (opus; classification-heavy guard task)
+Task B6: review Needs fixes (opus): Important 1 formCounseling.p_phone (varchar 16) prefilled from demo.getPhone() but filledFromContact=false; Important 2 raw-reader scan misses DemographicReportColumns, CdsExportPatientTableReadSupport, ContactDaoImpl and stale-line rule forbids hand-listing. Fix round 1 dispatched (resume aad0bd41642434172), FIX_BASE 20801f9de; asked for a sweep of all record prefills from contact getters, widened heuristic + by-hand section.
+Task B6: minor (deferred): raw-reader notes for FrmLabReq07Record/FrmLabReqRecord inaccurate (reads xml_p_specialty_code; patient phone via getter).
+Task B6: minor (deferred, B19): release/019toCARLOS.sql and release/demo.sql lines are writes, not reads — give a non-pending handling in B19.
+Task B6: minor (deferred): NOT_A_PHONE Javadoc should mention dead stores (fax_config.faxReply, specialistsJavascript.javascriptString).
+Task B6: minor (deferred): entity check verifies @Entity but not that it maps field.table().
+Task B6: minor (deferred): COMMENT_LINE treats any line starting with `*` as a comment (SQL continuation `* FROM` edge case).
+Task B6: minor (deferred): PhoneMappingPolicyUnitTest get/is prefix check on <field>AsNumber is effectively dead.
+Task B6: CARRY TO B17: confirm Misc.areaCode/Misc.phoneNumber split the new readable/stored form correctly for WCB.
+Task B6: fix round 1 committed 14e4ecc51 (pushed); re-review dispatched (sonnet)
+Task B6: fix round 1/5 (2 addressed, 0 open — formCounseling.p_phone + sweep; raw-reader rule 2 + [by-hand]; commits 20801f9..14e4ecc)
+Task B6: minor (deferred): DemographicReportColumns caught by the scan only via the exception-message literal "Unknown demographic report column"; containsKeys assertion fails loudly if it drops; harden rule 2 or move to [by-hand] then.
+Task B6: minor (deferred): prefill sweep covered forms only; non-form writers (consultation letterhead etc.) were classified in the first review as filledFromContact already. FrmPositionHazardRecord:66 sets phoneNumber from getPhone() with no table column (prop) — confirm in final review.
+- Task B6: complete (commits 3ca5b92..14e4ecc, review clean)
+Task B7: dispatched (opus implementer); scratch MariaDB 11.8.10 restarted at 127.0.0.1:3311 (task b3mwby8l9)

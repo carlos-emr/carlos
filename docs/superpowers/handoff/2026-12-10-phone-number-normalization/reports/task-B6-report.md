@@ -322,3 +322,169 @@ Every line is `pending` with a note saying what it reads.
    entries.
 5. **Labels are my choice.** Most follow the UI wording. "Prescription phone/fax",
    "Other phones/faxes" and "Sending fax number" (the protocol entry) are mine.
+
+---
+
+# Fix round 1
+
+Commit: `14e4ecc51 fix: mark every record filled from a contact field; let the raw-reader list carry what the scan cannot see`
+(on top of the coordinator's 9a059f311; not pushed)
+
+## 1. `formCounseling.p_phone` is now marked as filled from a contact field
+
+- `PhoneFields`: `record("formCounseling", "p_phone", PATIENT, true)`. The comment now says the
+  page fills the box with `Demographic.getPhone()`: `formCounseling.jsp:191-193`.
+- `phone-mapping-pending.txt` `[widths]`: added `formCounseling.p_phone`, which is
+  `varchar(16)` in both contracts. The section now has 20 lines.
+
+### The sweep: what I searched and what I found
+
+1. **Every record column marked not filled** (27 columns). I searched JSP, JSPF, JS and Java
+   under `src/main/webapp` and `src/main/java` for each column name in quotes, and read how
+   each input gets its value.
+   - Only `formCounseling.p_phone` is filled from a contact field.
+   - Typed: every other input is filled only with `props.getProperty("<col>")`, the form's
+     own saved value, or a bound form bean. That covers:
+     - `formBCHP` md/emergency contact;
+     - `formBCINR.c_phone3`;
+     - `formCounseling` `t_phone`/`t_fax`;
+     - `formDischargeSummary` 1-4;
+     - `formLabReq07`/`10` `b_*TelNo`;
+     - `formMentalHealthForm1`, `formPositionHazard`, `formreceptionassessment`;
+     - `formRhImmuneGlobulin` ×4;
+     - `dataExport.contactPhone`.
+   - WCB columns: get Teleplan digits (unchanged concern 1).
+2. **Contact getter reads in the form JSPs, `Frm*Record` classes and form services.** Pattern:
+   - getters: `getPhone`, `getPhone2`, `getPhone1`, `getWorkPhone`, `getFax`, `getFaxNumber`,
+     `getPhoneNumber`, `getClinicPhone`, `getClinicFax`, `getClinicDelim*`, `getCellPhone`,
+     `getResidencePhone`, `getContactPhone`, `getTelephone`, `getPrivatePhoneNumber`,
+     `getCellPhoneNumber`, `getPagerNumber`, `getWorkPhoneExtension`;
+   - keys and tags: `demo_cell`, `"rxPhone"`, `"faxnumber"`, `xml_p_*`, `PHONE_CELL`/`PHONE_EXT`,
+     appointment card keys.
+
+   41 hits in 13 files. Every hit either feeds a column already marked filled, or goes
+   somewhere that is not a record column:
+   - `FrmPositionHazardRecord` `"phoneNumber"`: there is no such column.
+   - `FrmCustomedPDFServlet`: a prescription PDF or fax job.
+   - `formCounseling.jsp`: the miss, now fixed.
+3. **Raw-SQL prefills in form code** (`getString("phone"|"phone2"|"comments"|...)`). Every hit
+   feeds a column already marked filled, or a property or table that is not in the contracts:
+   - `formRhImmuneGlobulin` `"phone"`;
+   - `c_phone` of `formAdfV2`, `formInvoice`, `formBCClientChartChecklist`;
+   - `*_cur` display values.
+4. **JavaScript lookups in the 11 form pages with phone boxes** (`search(`, `opener`, `.value =`).
+   The only lookups are `formConsultant`'s referral search into `t_phone`/`t_fax`, already
+   marked filled, and `formbcinr`'s `*_cur` copy into `c_phone1`/`2`, also already filled.
+5. **Contact getters copied into a setter, `setProperty` or `put` anywhere else in
+   `src/main/java`** (144 hits in 47 files). None writes a record table:
+   - views, PDFs, DTOs and REST converters (`EmbeddedRecordSnapshots` builds response
+     snapshots and does not store them);
+   - contact-to-contact copies (`DemographicContactCreator`, specialist actions);
+   - `faxes.fax_line`, which gets `fax_config.faxNumber`, the protocol value;
+   - the Rourke export's own `dataExport.contactPhone` round trip.
+
+**Result:** one miss, `formCounseling.p_phone`, now fixed. The filled record count goes
+from 48 to 49, and `[widths]` from 19 lines to 20.
+
+## 2. Raw readers: a wider scan, plus a by-hand route
+
+### (a) Rule 2, "column lists" (Java files only)
+
+A Java file matches a contact table when all three of these hold:
+
+1. **It builds or runs queries.** It calls `createNativeQuery`, `createQuery`,
+   `createSQLQuery`, `prepareStatement`, `executeQuery`, `getPreparedResultSet` or
+   `searchDBRecord`, or uses `JdbcTemplate`. Or its class name contains `Dao`, `DAO`, `Query`,
+   `ReadSupport` or `Columns`.
+2. **A string literal names the table.** The SQL name or an entity simple name, as a whole
+   word, with case kept.
+3. **A string literal names one of the table's columns.** The literal is exactly a contact
+   column, attribute, key or tag (`"workPhone"`, `"demo_cell"`). Or it holds one after an alias
+   of one to three lowercase letters (`"d.phone"`, `"pro.faxNumber"`). The generic holders
+   `value` and `comments` are left out of this rule.
+
+### (b) The `[by-hand]` section
+
+- The format is unchanged: `<path> | <handling> | <note>`.
+- A by-hand line is exempt from the still-matches rule. But the file must exist, must contain
+  a contact column, attribute, key or tag as a whole word, and must not be found by the scan.
+  If the scan finds it, the test asks for the line to move to the scanned list.
+- Any section name other than `[by-hand]` is reported as malformed.
+- Both routes are documented in the test's Javadoc and in the list file's header.
+- The test also pins that both rules keep matching what they exist for: `apconfig.xml`,
+  `DemographicReportColumns.java` and `ContactDaoImpl.java` must always be found.
+
+### What the widened scan added
+
+**6 new lines**, all caught by rule 2. The scanned list grows from 35 to 41 lines. Adding
+keys and tags to the literal words brought in nothing extra.
+
+The three files the review named:
+- `report/data/DemographicReportColumns.java`. Its note names the two builders that run its
+  projections; they contain no column word themselves.
+- `commn/dao/CdsExportPatientTableReadSupport.java`.
+- `commn/dao/ContactDaoImpl.java`.
+
+Three more, all real readers:
+- `commn/dao/ProfessionalContactDaoImpl.java`: the same allowlists as `ContactDaoImpl`.
+- `commn/dao/Billing3rdPartyAddressDaoImpl.java`: a search allowlist with `telephone` and `fax`.
+- `commn/dao/ServiceSpecialistsDaoImpl.java`: JPQL `pro.faxNumber`, whose `FROM` is more than
+  20 lines away.
+
+**1 by-hand line:** `daos/security/SecProviderDao.java`, which holds the `PHONE`/`WORK_PHONE`
+property names. `SecProviderDaoImpl.findByPhone`/`findByWorkPhone` pass them to
+`findByProperty`, which builds JPQL on `SecProvider`.
+- I found it by listing every query-building file that holds a contact-column literal but
+  that rule 2 drops for lack of a table literal; it was the only one.
+- Neither rule can see it: the interface has no table literal, and the Impl has no column word.
+
+All 42 lines are `pending`.
+
+## Test runs
+
+**Command:**
+`cd /home/user/carlos-release && JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 mvn -o -q test -Dtest='PhoneFields*UnitTest,PhoneMappingPolicyUnitTest,PhoneRawReaderPolicyUnitTest,Phone*UnitTest'`
+
+**First run after the change:** exit 1. Only the raw-reader test failed, listing the 6 new
+files. The width test already passed, with the new `[widths]` line in place.
+
+**Final run:** exit 0. 46 tests, 0 failures, 0 errors. Apart from the environment's
+`Picked up ...` and `WARNING: sun.misc.Unsafe` lines there was no output.
+
+| Class | Tests |
+|---|---|
+| PhoneFieldsContract | 7 |
+| PhoneMappingPolicy | 1 |
+| PhoneRawReaderPolicy | 1 |
+| PhoneFix | 7 |
+| PhoneLibraryBoundary | 1 |
+| PhoneNumberCases | 2 |
+| PhoneNumberParser | 13 |
+| PhoneNumber | 11 |
+| PhoneTakeOut | 3 |
+
+### Mutation checks
+
+Each check used the three policy test classes; the files were restored after each run. The
+raw-reader guards share one test method and AssertJ stops at the first failed assertion, so
+they needed separate runs.
+
+| Run | Mutation | Result |
+|---|---|---|
+| A | removed `survey.dateLaunched` from the list | `shouldClassifyEveryPhoneLikeColumn` failed |
+| A | removed `formCounseling.p_phone` from `[widths]` | `shouldRequireWidth40` failed |
+| A | removed `site.fax \| …Site` from `[mapping]` | `shouldMapEveryContactColumn` failed |
+| A | removed the `ContactDaoImpl.java` line (rule 2) | raw reader failed: "does not list above [by-hand]" |
+| B | pointed the by-hand line at a missing file | raw reader failed: "[by-hand] lines that cannot be checked" |
+| C | pointed the by-hand line at `utility/SafeEncode.java`, which has no contact word | same failure as B |
+
+After restoring, `git diff` showed only the intended changes, and the final green run above
+was made on that tree.
+
+## Remaining concerns
+
+Concerns 1-5 of the first report are unchanged. One addition:
+
+6. Rule 2 attributes a table loosely: a string literal anywhere in the file that names the
+   table. So the "reads ..." tables can over-report, for example `program` for
+   `DemographicDaoImpl`. File-level matching was precise: all 6 new files are real readers.
