@@ -1265,6 +1265,55 @@ class OhipClaimFileServiceUnitTest {
                 .contains("<td colspan='9'><font color='red'>The billing no:12345678 is a WCB claim");
     }
 
+    @Test
+    void shouldShowWcbClaimLeftOutInThePreview_whenARealFileHoldsAnOutOfProvinceCard() throws Exception {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 header = hcpHeader();
+        header.setPayProgram("WCB");
+        stubPatient123(loggedInInfo, chartWithProvince("BC"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(header));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678))).thenReturn(List.of(hcpItem()));
+        service.stageRegeneratedBatchHeader(completeBatchHeader(), () -> { });
+        prepare(service);
+
+        service.createBillingFileStr(loggedInInfo, "42", new String[] {"O"}, false, "P", false);
+
+        assertThat(service.getValue()).doesNotContain("12345678");
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+        assertThat(service.getHtmlCode())
+                .contains("<td colspan='11'><font color='red'>The billing no:12345678 is a WCB claim");
+    }
+
+    @Test
+    void shouldLeaveRmbClaimOutOfTheSiteFile_whenHealthCardTypeIsNotTwoLetters() throws Exception {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        stubPatient123(loggedInInfo, chartWithProvince("US-AK"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(hcpHeader()));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678))).thenReturn(List.of(hcpItem()));
+        service.stageRegeneratedBatchHeader(completeBatchHeader(), () -> { });
+        prepare(service);
+
+        service.createSiteBillingFileStr(loggedInInfo, "42", new String[] {"O"});
+
+        assertThat(service.getValue()).doesNotContain("12345678");
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+        assertThat(service.getHtmlCode())
+                .contains("<td colspan='9'><font color='red'>The billing no:12345678 has a health card type that is not a two-letter province code");
+    }
+
+    @Test
+    void shouldKeepPatPayProgram_whenPatientHealthCardIsAnotherProvince() throws Exception {
+        BillingONCHeader1 header = hcpHeader();
+        header.setPayProgram("PAT");
+        runClaimWithChart(header, chartWithProvince("BC"));
+
+        assertThat(claimRecord(service.getValue(), "12345678")).contains("12345678PATP");
+        assertThat(service.getValue()).doesNotContain("RMB");
+        assertThat(service.getErrorMsg()).isEmpty();
+    }
+
     private static BillingONCHeader1 hcpHeader() throws Exception {
         BillingONCHeader1 header = new BillingONCHeader1();
         setEntityId(header, 12345678);
