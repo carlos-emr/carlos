@@ -691,7 +691,7 @@ known operation.
 | `BillingFileImportException` | Exception | Typed import failure for transactional rollback and user-facing upload errors |
 | `BillingFileWriteException` | Exception | Typed OHIP/MOH file write failure with sanitized filename context |
 | `BillingFormConfigurationService` | Service | Billing form/service/diagnosis/location configuration writes |
-| `BillingObecOutputApplyService` | Service | Applies parsed OBEC output records to batch eligibility state |
+| `BillingObecOutputApplyService` | Service | Applies parsed OBEC output records to charts; skips 50-59 (no update needed), 90-99 (system information) and 9A-9M (unauthorized user) with a reason |
 | `BillingOnAuditLogService` | Service | Audit log writes |
 | `BillingOnClaimLoader` | Loader | Bulk + filtered claim queries, history, code/fee lookups |
 | `BillingOnClaimPersister` | Persister | Header/item/ext record inserts and updates |
