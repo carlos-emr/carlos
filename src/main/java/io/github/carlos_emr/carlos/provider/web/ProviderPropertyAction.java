@@ -170,8 +170,6 @@ public class ProviderPropertyAction {
         saveCheckbox(request, propertyDAO, providerNo, UserProperty.LAB_ACK_COMMENT, "lab_ack_comment");
 
         // Display preferences
-        saveAllowEmpty(request, propertyDAO, providerNo, UserProperty.ECHART_GROUP_DOCUMENTS_BY_TYPE,
-                UserProperty.ECHART_GROUP_DOCUMENTS_BY_TYPE);
         saveAllowEmpty(request, propertyDAO, providerNo, UserProperty.PATIENT_NAME_LENGTH, "patient_name_length");
         saveAllowEmpty(request, propertyDAO, providerNo, UserProperty.DISPLAY_DOCUMENT_AS, "display_document_as");
         saveCheckbox(request, propertyDAO, providerNo, UserProperty.EDOC_BROWSER_IN_DOCUMENT_REPORT, "edoc_browser_in_document_report");
@@ -182,7 +180,9 @@ public class ProviderPropertyAction {
         saveScheduleNavigationMode(request, propertyDAO, providerNo);
         saveIfPresent(request, propertyDAO, providerNo, "quickChartSize", "quickChartSize");
 
-        // eChart display settings (Yes/No radios; an absent or malformed value leaves the stored one)
+        // eChart display settings (Yes/No radios; an absent or malformed value leaves the stored one).
+        // This is the only writer of the Documents grouping preference: a blank or malformed value
+        // leaves it as stored rather than clearing it.
         SpringUtils.getBean(EchartDisplayPreferencePersister.class).persist(providerNo, request::getParameter);
         // ChartSpace layout (#4349): a preset id, or blank for the clinic default; an unknown id is ignored.
         SpringUtils.getBean(io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService.class)
