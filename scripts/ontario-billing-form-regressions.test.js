@@ -148,3 +148,74 @@ test('premium checkboxes total through calculateTotal', () => {
   assert.ok(body.includes('calculateTotal();'));
   assert.ok(!body.includes('Math.round'));
 });
+
+// Renders the JSP's onCheckMaster for the given handlers (the c:forEach over percJsHandlers) and
+// runs it against fake form controls named as the page names them.
+function premiumHandlerHarness(handlers, boxes, extraSubtotals = []) {
+  const start = review.indexOf('function onCheckMaster() {');
+  const end = review.indexOf('var ntotal', start);
+  assert.ok(start >= 0 && end > start);
+  const template = review.slice(start, end);
+  const loop = /<c:forEach var="ph" items="\$\{reviewModel\.percJsHandlers\}">([\s\S]*?)<\/c:forEach>/.exec(template);
+  assert.ok(loop, 'percJsHandlers loop not found');
+  const rendered = handlers.map(h => loop[1]
+    .replaceAll('${ph.iCheckNo}', String(h.n))
+    .replaceAll('${carlos:forJavaScript(ph.min)}', h.min)
+    .replaceAll('${carlos:forJavaScript(ph.max)}', h.max)).join('\n');
+  const fn = template.replace(loop[0], rendered).trim().replace(/\}\s*$/, '}');
+  const form = { total: { value: '0.00' } };
+  const subtotals = [];
+  for (const h of handlers) {
+    form['percCode_' + h.n] = boxes[h.n];
+    form['percCodeSubtotal_' + h.n] = { value: '0.00' };
+    subtotals.push(form['percCodeSubtotal_' + h.n]);
+  }
+  const context = {
+    document: {
+      forms: [form],
+      getElementById: id => (id === 'total' ? form.total : null),
+      querySelectorAll: () => subtotals.concat(extraSubtotals),
+    },
+  };
+  load(review, ['percentSubtotal', 'updateElement', 'calculateTotal'], context);
+  vm.runInContext(fn, context);
+  return { context, form };
+}
+
+test('premium checkbox handler sums only checked boxes and totals through the page', () => {
+  // (a) a single checkbox is a bare element, not a list, and must not be counted twice
+  let h = premiumHandlerHarness([{ n: 1, min: '0', max: '100' }], { 1: { checked: true, value: '1.0050' } });
+  h.context.onCheckMaster();
+  assert.equal(h.form.percCodeSubtotal_1.value, '1.01');
+  assert.equal(h.form.total.value, '1.01');
+
+  // (b) several boxes, only the checked ones are summed
+  const list = [{ checked: true, value: '0.5025' }, { checked: false, value: '9.99' }, { checked: true, value: '0.5025' }];
+  h = premiumHandlerHarness([{ n: 2, min: '0', max: '100' }], { 2: list });
+  h.context.onCheckMaster();
+  assert.equal(h.form.percCodeSubtotal_2.value, '1.01');
+  list[0].checked = false;
+  list[2].checked = false;
+  h.context.onCheckMaster();
+  assert.equal(h.form.percCodeSubtotal_2.value, '0.00');
+
+  // (c) min and max clamp
+  h = premiumHandlerHarness([{ n: 3, min: '5', max: '8' }], { 3: [{ checked: true, value: '2.00' }, { checked: false, value: '1' }] });
+  h.context.onCheckMaster();
+  assert.equal(Number(h.form.percCodeSubtotal_3.value), 5);
+  h = premiumHandlerHarness([{ n: 3, min: '5', max: '8' }], { 3: [{ checked: true, value: '20.00' }, { checked: false, value: '1' }] });
+  h.context.onCheckMaster();
+  assert.equal(Number(h.form.percCodeSubtotal_3.value), 8);
+
+  // (d) an unparseable fee gives 0.00 instead of NaN
+  h = premiumHandlerHarness([{ n: 4, min: '0', max: '100' }], { 4: { checked: true, value: 'abc' } });
+  h.context.onCheckMaster();
+  assert.equal(h.form.percCodeSubtotal_4.value, '0.00');
+  assert.equal(h.form.total.value, '0.00');
+
+  // (e) the total includes the premium subtotal and an edited service subtotal
+  h = premiumHandlerHarness([{ n: 5, min: '0', max: '100' }], { 5: { checked: true, value: '2.1350' } }, [{ value: '30.00' }]);
+  h.context.onCheckMaster();
+  assert.equal(h.form.percCodeSubtotal_5.value, '2.14');
+  assert.equal(h.form.total.value, '32.14');
+});
