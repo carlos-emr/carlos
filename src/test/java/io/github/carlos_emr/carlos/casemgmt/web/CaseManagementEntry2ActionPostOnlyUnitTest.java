@@ -171,7 +171,7 @@ class CaseManagementEntry2ActionPostOnlyUnitTest {
 
             String operation = request.getParameter("method");
             if (operation == null) operation = (String) request.getAttribute("method");
-            if (!"POST".equals(httpMethod) && java.util.Set.of("releaseNoteLock", "isNoteEdited", "updateNoteLock")
+            if (!"POST".equals(httpMethod) && java.util.Set.of("releaseNoteLock", "isNoteEdited", "updateNoteLock", "renewNoteLock")
                     .contains(operation == null ? "" : operation)) {
                 Mockito.verifyNoInteractions(securityInfoManager);
             } else {
