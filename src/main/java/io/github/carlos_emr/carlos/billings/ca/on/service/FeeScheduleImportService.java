@@ -52,6 +52,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.UnaryOperator;
 /**
  * Preview/apply service for Ontario Schedule of Benefits fee uploads.
  *
@@ -382,9 +383,11 @@ public class FeeScheduleImportService {
                     effectiveDate,
                     terminationDate,
                     // ISO forms of the two dates: a date that is not a date (20261301) fails
-                    // here and is reported as a "line" error, never at apply time.
-                    BillingDates.ohipEffectiveDate(effectiveDate, LocalDate.now(clock)),
-                    OhipScheduleDates.terminationDate(terminationDate),
+                    // here and is reported as a "line" error naming the column, never at
+                    // apply time.
+                    fileDate("effective date", effectiveDate,
+                            raw -> BillingDates.ohipEffectiveDate(raw, LocalDate.now(clock))),
+                    fileDate("termination date", terminationDate, OhipScheduleDates::terminationDate),
                     BillingMoney.ohipFeeAmountLegacyBigDecimal(rawLine.substring(20, 31)),
                     BillingMoney.ohipFeeAmountLegacyBigDecimal(rawLine.substring(31, 42)),
                     BillingMoney.ohipFeeAmountLegacyBigDecimal(rawLine.substring(42, 53)),
@@ -400,6 +403,19 @@ public class FeeScheduleImportService {
                     lineNumber, e.getClass().getSimpleName(), e);
             errors.add(new FeeScheduleValidationError(lineNumber, rawLine, "line", e.getMessage()));
             return null;
+        }
+    }
+
+    /**
+     * Parses one date column of a file line, restating a failure so the upload page can say
+     * which column of which line is wrong (the parsers' own messages name neither).
+     */
+    private static String fileDate(String column, String raw, UnaryOperator<String> parser) {
+        try {
+            return parser.apply(raw);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("The " + column + " " + LogSafe.sanitizeForDisplay(raw)
+                    + " is not a yyyyMMdd date", e);
         }
     }
 

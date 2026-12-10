@@ -493,7 +493,28 @@ class FeeScheduleImportServiceUnitTest {
         assertThat(result.validationErrors()).singleElement().satisfies(error -> {
             assertThat(error.lineNumber()).isEqualTo(1);
             assertThat(error.field()).isEqualTo("line");
+            assertThat(error.message()).isEqualTo("The termination date 20261301 is not a yyyyMMdd date");
         });
+    }
+
+    @Test
+    void shouldReportALineError_whenTheEffectiveDateHasDayZero() {
+        // Terminations may end on a month (yyyyMM00), but an effective date must be a real day:
+        // a file that ever starts a fee on day 00 is named line by line, not imported.
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        when(billingServiceDao.findMostRecentByServiceCode("A001A")).thenReturn(Collections.emptyList());
+
+        FeeScheduleImportResult result = newService(billingServiceDao).preview(
+                stream(datedLine("A001", "20260428", "99999999", "00000010050")
+                        + datedLine("A002", "20260400", "99999999", "00000010050")),
+                new FeeScheduleImportRequest(true, false, false, null, null));
+
+        assertThat(result.validationErrors()).singleElement().satisfies(error -> {
+            assertThat(error.lineNumber()).isEqualTo(2);
+            assertThat(error.field()).isEqualTo("line");
+            assertThat(error.message()).isEqualTo("The effective date 20260400 is not a yyyyMMdd date");
+        });
+        assertThat(result.changes()).extracting(change -> change.feeCode()).containsExactly("A001A");
     }
 
     @Test

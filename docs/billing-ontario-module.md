@@ -591,7 +591,10 @@ them when changing the code around them.
   date onto the stored row instead of adding a row; the result line says
   "terminates on". A changed fee on a new date still inserts a new row.
   Selected rows posted back with a date that is not a `yyyyMMdd` date are
-  refused before anything is applied, and the page names each refused row.
+  refused before anything is applied, and the page names each refused change by
+  its fee code. A file line whose effective or termination date (or fee) cannot
+  be read is named on the upload page by its file line number and reason, and
+  nothing from that file is previewed or applied, "Force update" included.
 
 ## 6 — Hibernate fetch policy
 

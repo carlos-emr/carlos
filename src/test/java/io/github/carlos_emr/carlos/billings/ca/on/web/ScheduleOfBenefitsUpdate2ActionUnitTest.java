@@ -241,7 +241,7 @@ class ScheduleOfBenefitsUpdate2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(change).containsEntry("value", "33.70");
             assertThat(change).containsEntry("terminationDate", null);
         });
-        assertThat(mockRequest.getAttribute("invalidChangeRows")).isNull();
+        assertThat(mockRequest.getAttribute("invalidChanges")).isNull();
     }
 
     @ParameterizedTest
@@ -262,7 +262,10 @@ class ScheduleOfBenefitsUpdate2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(mockRequest.getAttribute("changes")).isEqualTo(List.of());
         assertThat(mockRequest.getAttribute("validationErrors"))
                 .isEqualTo(List.of("Invalid selected fee schedule change at row 2"));
-        assertThat(mockRequest.getAttribute("invalidChangeRows")).isEqualTo(List.of(2));
+        // Named by its fee code, which the result page can show; the position among the ticked
+        // boxes would name nothing the user can find there.
+        assertThat(mockRequest.getAttribute("invalidChanges"))
+                .isEqualTo(List.of(Map.of("code", "A765A", "position", "2")));
         verify(mockImportService, never()).applySelected(anyList());
         verify(mockImportService, never()).applyAll(anyList());
     }
@@ -279,7 +282,31 @@ class ScheduleOfBenefitsUpdate2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verify(mockImportService, never()).applyAll(anyList());
+        verify(mockImportService, never()).applySelected(anyList());
+    }
+
+    @Test
+    void shouldNameARefusedChangeByPositionAsText_whenItCarriesNoFeeCode() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
+                .thenReturn(true);
+        // 1187 ticked boxes; the last two are unreadable and carry no usable fee code (markup in
+        // the code position is never shown).
+        String[] posted = new String[1187];
+        java.util.Arrays.fill(posted, "A765A|16.55|20250601|20260400|Desc");
+        posted[1185] = "not-a-valid-change";
+        posted[1186] = "<b>x</b>|16.55|20250601|2026-04-01|Desc";
+        mockRequest.setParameter("change", posted);
+
+        ScheduleOfBenefitsUpdate2Action action =
+                new ScheduleOfBenefitsUpdate2Action(mockSecurityInfoManager, mockImportService);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        // Text, not an Integer: fmt:param would format 1186 as "1,186" in English.
+        assertThat(mockRequest.getAttribute("invalidChanges")).isEqualTo(List.of(
+                Map.of("code", "", "position", "1186"),
+                Map.of("code", "", "position", "1187")));
         verify(mockImportService, never()).applySelected(anyList());
     }
 }
