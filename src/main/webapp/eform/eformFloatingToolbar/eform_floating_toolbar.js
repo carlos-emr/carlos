@@ -956,6 +956,17 @@ eformToolbarJQuery()(document).on('click', '*[data-poload]', function () {
             closeBtn.html("Save and Close");
         },
 
+        close: function () {
+            // The picker fragment cancels a preview still loading on dialogclose, but binds that
+            // handler through window.jQuery. A form that loads its own jQuery has replaced it, and
+            // this dialog's events, raised through the saved copy, never reach it: closing (Escape
+            // included) would leave the preview's locked spinner over the form. Cancelling twice
+            // where both run is harmless.
+            if (typeof window.cancelAttachmentPreview === "function") {
+                window.cancelAttachmentPreview();
+            }
+        },
+
         beforeClose: function (event, ui) {
             if (!pickerLoaded) return;
             // before the dialog is closed:

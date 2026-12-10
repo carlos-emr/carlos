@@ -36,6 +36,7 @@ const attachCode = slice('function eformToolbarJQuery()',
 function fakeJQuery(label, withUi) {
   const log = [];
   const handlers = [];
+  const dialogs = [];
   const fn = {
     on(event, selector, handler) { handlers.push({ event, selector, handler }); return this; },
     data(key, value) { if (value !== undefined) { this.stored = value; return this; } return this.stored; },
@@ -45,7 +46,9 @@ function fakeJQuery(label, withUi) {
     find() { return Object.assign(Object.create(fn), { length: 0, each() { return this; } }); },
     get length() { return 0; },
   };
-  if (withUi) fn.dialog = function (options) { log.push(['dialog', this.selector, options.title]); return this; };
+  if (withUi) {
+    fn.dialog = function (options) { log.push(['dialog', this.selector, options.title]); dialogs.push(options); return this; };
+  }
   function jq(selector) {
     return Object.assign(Object.create(fn), { selector });
   }
@@ -53,6 +56,7 @@ function fakeJQuery(label, withUi) {
   jq.label = label;
   jq.log = log;
   jq.handlers = handlers;
+  jq.dialogs = dialogs;
   return jq;
 }
 
@@ -80,6 +84,7 @@ function page({ saved, global }) {
   return {
     errors,
     toolbarElement,
+    window,
     click() {
       assert.ok(registered, 'the Attach click handler was registered');
       registered.handler.call({ id: 'attachButton' });
@@ -120,6 +125,31 @@ test('without jQuery UI the toolbar says so, loads nothing and stays enabled', (
   assert.equal(p.errors.length, 1);
   assert.match(p.errors[0], /attachment picker could not be opened/);
   assert.deepEqual(p.toolbarElement.classList.added, []);
+});
+
+test('closing the picker cancels a preview still loading when the form replaced window.jQuery', () => {
+  // The picker fragment's own dialogclose cleanup is bound through window.jQuery, here the form's
+  // copy, so the events of a dialog opened through the saved copy never reach it.
+  const carlos = fakeJQuery('carlos', true);
+  const formCopy = fakeJQuery('form', false);
+  const p = page({ saved: carlos, global: formCopy });
+  const cancelled = [];
+  p.window.cancelAttachmentPreview = () => cancelled.push('cancelled');
+
+  p.click();
+  assert.equal(carlos.dialogs.length, 1);
+  carlos.dialogs[0].close.call({});
+
+  assert.deepEqual(cancelled, ['cancelled']);
+});
+
+test('closing the picker before its fragment defined the preview cleanup does nothing', () => {
+  const carlos = fakeJQuery('carlos', true);
+  const p = page({ saved: null, global: carlos });
+
+  p.click();
+
+  assert.doesNotThrow(() => carlos.dialogs[0].close.call({}));
 });
 
 test('eform_page_jquery.js keeps the first jQuery and nothing the form runs later replaces it', () => {
