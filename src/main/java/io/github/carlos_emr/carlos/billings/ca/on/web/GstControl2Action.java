@@ -32,6 +32,7 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.math.BigDecimal;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -55,6 +56,9 @@ public class GstControl2Action extends ActionSupport implements ServletRequestAw
 
     private static final String NOT_SAVED_MESSAGE =
             "Enter the GST percent as a whole number, for example 5 or 13. Nothing was saved.";
+
+    /** ASCII digits only: a whole-number rate. The 0 to 100 bound is checked after the match. */
+    private static final Pattern WHOLE_PERCENT = Pattern.compile("\\d{1,3}");
 
     private final SecurityInfoManager securityInfoManager;
     private final GstSettingsService gstSettingsService;
@@ -85,12 +89,12 @@ public class GstControl2Action extends ActionSupport implements ServletRequestAw
         if ("POST".equalsIgnoreCase(request.getMethod())) {
             if (submittedPercent == null || submittedPercent.isEmpty()) {
                 addActionError(NOT_SAVED_MESSAGE);
+            } else if (!WHOLE_PERCENT.matcher(submittedPercent).matches()
+                    || Integer.parseInt(submittedPercent) > 100) {
+                // Refused as typed (5.5, -1, 101, 1e2): never saved as a different number.
+                addActionError(NOT_SAVED_MESSAGE);
             } else {
-                try {
-                    gstSettingsService.setCurrentPercent(new BigDecimal(submittedPercent));
-                } catch (NumberFormatException e) {
-                    addActionError(NOT_SAVED_MESSAGE);
-                }
+                gstSettingsService.setCurrentPercent(new BigDecimal(submittedPercent));
             }
         }
 

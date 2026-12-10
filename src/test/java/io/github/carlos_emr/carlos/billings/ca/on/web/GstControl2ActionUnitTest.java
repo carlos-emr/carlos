@@ -33,6 +33,8 @@ import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,6 +44,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -81,6 +84,49 @@ class GstControl2ActionUnitTest {
 
         assertThat(action.getActionErrors()).containsExactly(NOT_SAVED);
         verify(service, never()).setCurrentPercent(any(BigDecimal.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "13", "100"})
+    void shouldPersist_whenPercentIsWholeNumberFromZeroToHundred(String value) {
+        GstSettingsService service = newService();
+        GstControl2Action action = newAction(service, "POST", value);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(action.getActionErrors()).isEmpty();
+        verify(service, times(1)).setCurrentPercent(new BigDecimal(value));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"101", "-1", "5.5", "1000", "1e2", "\u0663"})
+    void shouldAddErrorAndNotPersist_whenPercentIsNotWholeNumberFromZeroToHundred(String value) {
+        GstSettingsService service = newService();
+        GstControl2Action action = newAction(service, "POST", value);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(action.getActionErrors()).containsExactly(NOT_SAVED);
+        verify(service, never()).setCurrentPercent(any(BigDecimal.class));
+    }
+
+    @Test
+    void shouldSaveTypedNumber_whenPercentHasSurroundingWhitespace() {
+        GstSettingsService service = newService();
+        GstControl2Action action = newAction(service, "POST", " 13 ");
+
+        action.execute();
+
+        assertThat(action.getActionErrors()).isEmpty();
+        verify(service, times(1)).setCurrentPercent(new BigDecimal("13"));
+    }
+
+    @Test
+    void shouldNotRewriteEnteredPercent_forPageContract() throws Exception {
+        String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/gstControl.jsp"));
+
+        assertThat(jsp).doesNotContain("extractNums", "submitcheck", "replace(/\\D/g");
+        assertThat(jsp).contains("inputmode=\"numeric\"");
     }
 
     @Test
