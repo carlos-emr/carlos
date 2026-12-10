@@ -116,7 +116,7 @@ public final class SessionEndedDuringRequest {
     // FindSecBugs SERVLET_SESSION_ID: only whether the request carried a session id, and whether that session is still valid; the id value is never logged, stored, compared or trusted.
     @SuppressFBWarnings(value = "SERVLET_SESSION_ID", justification = "presence and validity check only; the requested session id value is never logged, stored, compared or trusted")
     public static boolean sessionEnded(HttpServletRequest request) {
-        return request.getRequestedSessionId() != null && !request.isRequestedSessionIdValid();
+        return request.getRequestedSessionId() != null && !request.isRequestedSessionIdValid(); // NOSONAR java:S2254 — only null/non-null is checked; the session ID value is never logged, stored, compared or trusted
     }
 
     /**

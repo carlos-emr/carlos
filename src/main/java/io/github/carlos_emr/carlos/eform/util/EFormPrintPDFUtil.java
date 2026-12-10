@@ -34,7 +34,7 @@ package io.github.carlos_emr.carlos.eform.util;
 
 import java.sql.SQLException;
 import java.time.DateTimeException;
-import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Enumeration;
@@ -170,11 +170,11 @@ public final class EFormPrintPDFUtil {
         }
         try {
             int y = Integer.parseInt(year);
-            if (y < 1) {
+            // YearMonth refuses month 00 or 13; isValidDay refuses day 00, 32 or 30 February. Neither
+            // normalises them into a neighbouring date.
+            if (y < 1 || !YearMonth.of(y, Integer.parseInt(month)).isValidDay(Integer.parseInt(day))) {
                 return null;
             }
-            // Refuses month 00 or 13 and day 00, 32 or 30 February instead of normalising them.
-            LocalDate.of(y, Integer.parseInt(month), Integer.parseInt(day));
         } catch (NumberFormatException | DateTimeException incomplete) {
             return null;
         }
