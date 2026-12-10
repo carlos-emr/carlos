@@ -113,6 +113,18 @@ class BcBillStagingUnitTest {
     }
 
     @Test
+    void shouldFindNoBill_whenTheRequestHasNoSession() {
+        String key = open(bill("101"));
+        // A well-formed key from a request whose session ended, or that never had one.
+        MockHttpServletRequest noSession = new MockHttpServletRequest();
+        noSession.setParameter(BcBillStaging.KEY_PARAMETER, key);
+
+        assertThat(BcBillStaging.resume(noSession)).isNull();
+        assertThat(noSession.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).isNull();
+        assertThat(noSession.getSession(false)).isNull();
+    }
+
+    @Test
     void shouldChangeNothing_whenFinishingARequestThatNamesNoBill() {
         String key = open(bill("101"));
         Object before = session.getAttribute(session.getAttributeNames().nextElement());
