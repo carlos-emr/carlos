@@ -40,10 +40,12 @@ the end, under "Calls made in this plan".
 - **No pull request and no issue is opened until the owner asks.** The issue's title, when
   asked for: "Phone and fax numbers: stored as E.164, read through one object, converted
   once" (type Feature; closes #7148; refers to #852, #3153, #7153).
-- **Write-deny.** `.claude/settings.json` denies Claude `Write(database/**)` and
-  `Write(.github/**)`. Tasks B7 and B28 create or regenerate files under `database/`. The
-  agent prepares the exact content and the owner (or a session the owner has given that
-  permission) writes those files. Do not work round the deny.
+- **Files under `database/`.** The owner gave permission on 2026-12-10 for this work, and
+  the agents doing it, to create and edit files under `database/`. Tasks B7 and B28 do,
+  and touch only the files they name. `.claude/settings.json` still lists
+  `Write(database/**)` as denied and is not edited by this work; where the Write tool is
+  refused for that reason, the file is written through the shell. `Write(.github/**)`
+  stays denied: a task that turns out to need a workflow change stops and reports.
 - **Never edit a Flyway migration present in a published tag.** New migrations only:
   `V1.0.59.71` (SQL) and `V1.0.59.72` (Java). `V1.0.59.68` is reserved by PR #6291 and
   `V1.0.59.66` stays an unused gap.
@@ -197,9 +199,12 @@ named.
    characters is refused before any pattern runs) and returns in bounded time; the whole
    value still moves to the notes and the archive. Tests in Task B2 and Task B21.
 3. **NULL versus empty, per column.** A setter given `null` or `""` must store what that
-   column's writers store today (`demographic.phone` is `NOT NULL DEFAULT ''` on some
-   schemas and nullable on others), and the conversion never rewrites one as the other.
-   Tests in Task B9 and Task B25.
+   column's writers store today. `billing_on_3rdPartyAddress.telephone` and `fax` are
+   `NOT NULL DEFAULT ''` in the shipped schema, and an adopted OSCAR 19 database can have
+   others; a setter that kept NULL where a form posts `""` would make those inserts fail.
+   An untouched empty box is left unwritten one level up, by the form check and the
+   intake, never by the setter guessing. The conversion never rewrites one as the other.
+   Tests in Tasks B8, B9, B12 and B25.
 4. **Comparison under the database's collation.** The schema's collations are
    case-insensitive and pad spaces: `'+16045551234 '` equals `'+16045551234'` and
    `';EXT=22'` equals `';ext=22'` in SQL. Every "is this the stored shape" and "does the
@@ -587,7 +592,7 @@ it says "same commit as". Commands, from the repository root:
 | `…/phone/review/PhoneReview2Action.java`, `PhoneReviewViewModelAssembler.java`, `PhoneReviewViewModel.java`, `PhoneReviewDao.java` | The review page |
 | `src/main/webapp/share/javascript/carlosPhoneInput.js`, `src/main/webapp/WEB-INF/jspf/carlos-phone-input.jspf` | The shared browser script and the fragment that puts it on a page |
 | `scripts/fixtures/phone/phone-number-cases.json`, `phone-entry-generated.json`, `public-source-corrections.json`; `scripts/generate-phone-entries.js` | The shared case file, the generated entries and their tool, the eleven corrections |
-| `database/mysql/migration/common/V1.0.59.71__phone_number_columns_and_archive.sql` | Widening, InnoDB, the archive table (written by the owner; see Global Constraints) |
+| `database/mysql/migration/common/V1.0.59.71__phone_number_columns_and_archive.sql` | Widening, InnoDB, the archive table |
 
 Names the spec left to the builder are settled here: entity accessors are `<field>AsNumber()`
 (`phoneAsNumber()`, `faxAsNumber()`, `privatePhoneNumberAsNumber()`), not `phoneNumber()`,
@@ -639,12 +644,19 @@ building" appended to this plan, one line per item with what was run and what wa
   `extras`; whether any reader depends on an empty `demo_cell`, `hPhoneExt` or `wPhoneExt`
   row existing; whether a disabled Master Record phone box is omitted from the request;
   whether any REST, SOAP or CDS length limit is under 36.
-- [ ] **Step 7:** For the owner, not the agent: the Ontario DHIR point-of-care FHIR guide
-  v4.0.3 (what it prescribes for a telephone value, and whether it excludes `rank`) and
-  what WCB and Teleplan require for a number outside North America. Until the owner
-  answers, Task B22 sends the readable form with `rank` on the preferred number and
-  Task B17 sends an empty area code for a number outside North America, and the PR says
-  both are unconfirmed.
+- [ ] **Step 7:** Nothing to verify here. Two points the spec left for a guide nobody
+  could read were settled by the owner on 2026-12-10 as best practice, and the pull
+  request says they are a best-practice choice and were not checked against the
+  receivers' guides:
+  - **FHIR.** A North American number goes out in the readable national form
+    (`604-555-1234 ext. 22`) and any other number in the international form
+    (`+44 20 7946 0958`), which are the two notations of E.123 that base FHIR points to.
+    The preferred number, and only that one, carries `rank` 1, a standard element of
+    `ContactPoint`. An extension is part of the value. Never a `*`.
+  - **WCB and Teleplan.** Their fields are a three-digit area code and a seven-digit
+    number. A number outside North America cannot be written that way, so both fields
+    are left empty for it: nothing is sent in place of a number cut to fit. An extension
+    is never sent in those fields.
 - [ ] **Step 8:** Read every preset fax number in `eformbox` (about 700) and whether any
   shipped template carries a visible `otherFaxInput`. Record the count that does not read
   as one whole number; those are listed in the PR.
@@ -1017,9 +1029,9 @@ public final class PhoneFields {
 ### Task B7: Wider columns, InnoDB, the archive table
 
 **Files:**
-- Create (written by the owner; see Global Constraints):
+- Create:
   `database/mysql/migration/common/V1.0.59.71__phone_number_columns_and_archive.sql`
-- Modify (written by the owner, regenerated by tools): `database/mysql/schema-contract/on.json`,
+- Modify (regenerated by tools): `database/mysql/schema-contract/on.json`,
   `bc.json`, `o19-pre-copy-transitions.json`, `database/mysql/migration/README.md`
 - Modify: `src/main/resources/db/reporting/carlos_report_grants.sql`;
   `…/report/data/QueryByExampleSqlValidator.java` (`SECURITY_SENSITIVE_TABLES`, line 98);
@@ -1074,7 +1086,7 @@ twice changes nothing (the README's rule for a forward migration):
 | `shouldCreateArchiveTable_withContractColumns` | column names, types and nullability equal the contract's table, row by row, written out in the test |
 
 - [ ] **Step 2: Run** it on the MariaDB tier. Expected: FAIL, the migration file is missing.
-- [ ] **Step 3: Prepare the migration's text** and hand it to the owner to write. Run the
+- [ ] **Step 3: Write the migration.** Run the
   test. Expected: PASS on fresh ON and BC.
 - [ ] **Step 4: Grants.** Add
   `('phone_number_original', 'restricted', NULL, 'Copies of phone and fax values, including values from restricted tables (professionalSpecialists, property)'),`
@@ -1084,8 +1096,7 @@ twice changes nothing (the README's rule for a forward migration):
 - [ ] **Step 5: Lengths.** Set each contact column's `@Column(length = …)` to the widened
   width and `Demographic.PHONE_MAX_LENGTH` to 32. No other entity change in this task.
 - [ ] **Step 6: Regenerate,** each with its tool, never by hand:
-  `python3 scripts/ci/run-cds-native-tier.py --maven mvn --refresh-schema-contracts`
-  (the owner commits the two contract files);
+  `python3 scripts/ci/run-cds-native-tier.py --maven mvn --refresh-schema-contracts`;
   `python3 scripts/generate-cds-export-source-schema.py --table <t>` for each changed
   table, a ruling for `phone_number_original` in the source catalogue (not exported: it
   holds copies, not chart data), then
@@ -1156,9 +1167,13 @@ public final class PhoneStorageCheck {
   `shown(current)` after `PhoneNumberParser.fold` on both; or both read as the same number
   with the same extension; or `current` is null or blank and `typed` is null or reads as
   `EMPTY`.
-- **`PhoneColumn.assign`:** `current` (the same reference) when `unchanged`; otherwise read
-  on route `SETTER`: `NUMBER` gives the stored form, `EMPTY` gives `""`, `REFUSED` gives
-  `typed` as given. `assignExtension` is the same over `readExtension(typed, SETTER)`,
+- **`PhoneColumn.assign`:** when `current` and `typed` are both empty (null, blank, or a
+  placeholder typed over nothing) it returns what today's setter stores: `null` for a
+  `null` argument, otherwise `""`. It never decides between NULL and `''` any other way,
+  because an entity cannot tell a new row from a loaded one and a kept NULL would fail an
+  insert into a `NOT NULL` column. Otherwise: `current` (the same reference) when
+  `unchanged`; else read on route `SETTER`: `NUMBER` gives the stored form, `EMPTY` gives
+  `""` (`null` for a `null` argument), `REFUSED` gives `typed` as given. `assignExtension` is the same over `readExtension(typed, SETTER)`,
   which applies no fix: `x22` and `ext. 22` give `22`, anything it cannot read is kept.
 - **`PhoneStorageCheck.notStored`** counts, per contact field, values that are not null,
   not blank and not of the stored shape. For a column and for a key/value key it is one
@@ -1182,7 +1197,7 @@ public final class PhoneStorageCheck {
 | `shouldNeverClearOrDrop_whenConversionIsOnRecord` | active: `n/a`, `905-`, `604-555-1234 ext`, `604-555-1234*`, `604=555-1234`, `604-555-1234 (mom)` are returned as given |
 | `shouldKeepCurrent_whenTypedIsWhatWasShown` (`PhoneColumnUnitTest`) | `assign("+16045551234;ext=22", "604-555-1234 ext. 22", PHONE)` and `assign(…, "(604) 555-1234 x22", PHONE)` return the same reference |
 | `shouldKeepUnreadableText_whenBrowserChangedOnlyItsSpaces` | current `604-555  1234 (mom)`, typed `" 604-555 1234 (mom)\r\n"`: the same reference |
-| `shouldKeepNullAndEmpty_whenNothingStoredAndNothingTyped` | current `null` with typed `""`, `"  "`, `n/a`: `null`. Current `""` with typed `null`: `""` |
+| `shouldStoreWhatTodaysSetterStores_whenNothingStoredAndNothingTyped` | current `null` or `""` with typed `""`, `"  "` or `n/a`: `""`. With typed `null`: `null` |
 | `shouldStoreEmpty_whenPlaceholderReplacesAValue` | current `+16045551234`, typed `n/a` or `""`: `""` |
 | `shouldKeepTypedText_whenItCannotBeRead` | typed `604-555-1234 (mom)` over an empty field: the typed text |
 | `shouldCountByBytes_notByCollation` (MariaDB) | `+16045551234 ` (trailing space) and `+16045551234;EXT=22` are counted; `+16045551234;ext=22`, `''`, `NULL` and a value of spaces are not |
@@ -1215,6 +1230,7 @@ public final class PhoneStorageCheck {
   returns the number `withFieldExtension(workPhoneExtension)`. `Provider`, `SecProvider`
   and `Program` are mapped by getter today: their number columns move to field access and
   the getters are marked `@Transient`. Field initialisers do not change.
+  `getX()` of a NULL column is `null`, so `setX(getX())` never turns NULL into `''`.
 - `Demographic.validateFieldLengths` measures `phoneAsNumber().stored()` and
   `phone2AsNumber().stored()` against `PHONE_MAX_LENGTH`, not the typed text.
 
@@ -1229,7 +1245,8 @@ public final class PhoneStorageCheck {
 | `shouldWriteNothing_whenLoadedAndCommitted` | Hibernate's entity update count stays 0 |
 | `shouldWriteNothing_whenTheShownValueIsPostedBack` | `setX(getX())`, flush: update count 0 |
 | `shouldKeepUnreadableText_whenRowIsSavedForAnotherReason` | native insert of `604-555-1234 (mom)`; change another field; the column is byte-identical |
-| `shouldKeepNullAndEmpty_whenAnEmptyValueIsPostedBack` | for a nullable column holding `NULL`: `setX("")`, another field changed, flush: still `NULL`. For a column holding `''`: `setX(null)`: still `''` |
+| `shouldStoreNullAndEmpty_asTodaysSetterDoes` | over a column holding `NULL`: `setX(getX())` leaves `NULL` with no update; `setX("")` stores `''`, as on the untouched branch. Over `''`: `setX("")` writes nothing |
+| `shouldInsertANewRow_whenAnEmptyNumberIsSetOnANotNullColumn` | a new `Billing3rdPartyAddress` with `setTelephone("")` and `setFax("")` is inserted and holds `''` in both |
 | `shouldRewriteNothing_whenNoConversionIsOnRecord` | passive: every legacy style from the case file, inserted natively, survives load, an unrelated change and flush byte for byte |
 | `shouldStoreReadableValueWrittenPastTheEntity_onTheNextSaveOfItsRow` | active: native `(604) 555-9999`; load and commit: no update; change another field: column is `+16045559999` |
 | `shouldLeavePlaceholderAndBareLabel_writtenPastTheEntity` | active: native `n/a` and `604-555-1234 ext` survive an unrelated save unchanged |
@@ -1436,7 +1453,7 @@ public class PhoneOriginalDao {                       // Spring; joins the calle
 |---|---|
 | `shouldSaveTheStoredForm_forEachUsualStyle` | `6045551234`, `(604) 555-1234`, `1-604-555-1234 x22`: the entity receives the stored form |
 | `shouldRefuseAndSaveNothing_whenAChangedValueIsNotANumber` | `604-555-1234 (mom)`: nothing saved; the answer carries the message key and the posted values |
-| `shouldWriteNoContactField_whenNoneWasChanged` | legacy text in every contact field, posted back as shown: no setter receives a different value and no row is written for them |
+| `shouldWriteNoContactField_whenNoneWasChanged` | legacy text in every contact field, and one field holding `NULL` behind an empty box, posted back as shown: no setter is called for them, a `NULL` column is still `NULL`, and no row is written for them |
 
   Plus the cases the spec names, each as its own test in the writer it belongs to: a
   Master Record save with the cell number and both extensions empty creates no
@@ -1457,8 +1474,9 @@ public class PhoneOriginalDao {                       // Spring; joins the calle
 - [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement,** one area at a time in the
   order above; the BC third-party address page is the model for drawing a form again
   with the posted values. `Contact2Action`, `SitesManage2Action` and
-  `ProgramManager2Action` bind request parameters onto the entity: check first, then
-  bind. **Step 4: Run** each area's tests, `MutatorActionGetRejectionContractUnitTest`,
+  `ProgramManager2Action` bind request parameters onto the entity: check first, bind,
+  then put the stored value back into every phone field that is not in `toStore`, so an
+  untouched box writes nothing (an empty one over NULL included). **Step 4: Run** each area's tests, `MutatorActionGetRejectionContractUnitTest`,
   and `jspc`. Expected: PASS.
 - [ ] **Step 5: Commit** per area: `fix: check phone and fax values on the <area> forms`.
 
@@ -1673,8 +1691,8 @@ check(root)                  // root: a form, an element or the document; true w
   `sameNumberAndExtensionAs`, `toString()`.
 - Produces: `Misc.areaCode(String)` and `Misc.phoneNumber(String)` keep their signatures
   and answer from `PhoneNumber.fromStored`-or-typed parts: for a number, `areaCode()` and
-  `localNumber()` (empty area code outside North America, unconfirmed until the owner
-  answers Task B0 step 7); for unreadable text, today's rule. A patient's joined number is
+  `localNumber()`; for a number outside North America both are empty (Task B0 step 7);
+  for unreadable text, today's rule. A patient's joined number is
   `demographic.phoneAsNumber().withFieldExtension(<hPhoneExt>)` everywhere.
 
 - [ ] **Step 1: Write the failing tests.**
@@ -1683,6 +1701,7 @@ check(root)                  // root: a form, an element or the document; true w
 |---|---|
 | `shouldGiveTodaysParts_forANorthAmericanNumberWithoutExtension` | for each legacy style of `604-555-1234`, converted: `604` and `5551234`, byte-identical WCB and Teleplan output |
 | `shouldGiveTheLocalNumber_whenTheNumberHasAnExtension` | `+16045551234;ext=22`: `604`, `5551234` in both WCB forms |
+| `shouldSendNoParts_forANumberOutsideNorthAmerica` | `+442079460958`: area code and number are both empty in the WCB and Teleplan output |
 | `shouldUseTodaysRule_forUnreadableText` | `604-555-1234 (mom)`: the first three digits, as today |
 | `shouldJoinAsExtDot_atEachOfTheFiveSites` | number `+16045551234` with field `22` reads `604-555-1234 ext. 22` at every site |
 | `shouldKeepTheNumbersOwnExtension_whenTheFieldDiffers` | `+16045551234;ext=22` with field `201` reads `604-555-1234 ext. 22`, and the Ext box still shows `201` |
@@ -1866,7 +1885,7 @@ public class PhonePreferenceService {
 
 ```java
 public record PhoneIntakeValue(PhoneField field, String current, String sent) {}
-public record PhoneIntakeResult(Map<PhoneField, String> toStore,     // every value given, as it is to be stored
+public record PhoneIntakeResult(Map<PhoneField, String> toStore,     // changed values only, as each is to be stored
                                 String notes,                        // the notes field's new text, or null for no change
                                 Optional<PreferredPhone> preferred,  // set only when exactly one number carried a *
                                 boolean worthALook,
@@ -1887,7 +1906,8 @@ public final class PhoneNoteComposer {
 
   `route` is `MACHINE` or `CDS_IMPORT`; `archiveRoute` is `rest`, `hl7`, `eform-endpoint`
   or `cds-import`. `read` never refuses. A value that equals what is stored (by
-  `PhoneColumn.unchanged`) is passed through and gets no row. A missing, null or empty
+  `PhoneColumn.unchanged`) is left out of `toStore`, so its setter is never called and a
+  NULL column stays NULL, and it gets no row. A missing, null or empty
   value clears, as today. An extension inside a patient's number stays with the number.
   Moved text goes after `notesSetByRequest` when the request sets the notes; on a record
   with no notes field the row's kind is `text-not-kept`. One row per changed column value
@@ -1938,6 +1958,7 @@ public final class PhoneNoteComposer {
 | Test | Assertion |
 |---|---|
 | `shouldSendTheReadableForm_withRankOnThePreferredNumberOnly` | `Patient` with home `+16045551234`, work `+16045559999;ext=22` preferred: values `604-555-1234` and `604-555-9999 ext. 22`; only the work telecom has `rank` 1; no value holds `*` |
+| `shouldSendTheInternationalForm_forANumberOutsideNorthAmerica` | `+442079460958` goes out as `+44 20 7946 0958` |
 | `shouldSendUnreadableTextUnchanged_andAnEmptyValueAsToday` | for `Patient`, `Practitioner`, `Organization` |
 | `shouldPutTheReadableForm_inComponent12` | the prescription message's patient and clinic numbers |
 | `shouldReadTheNumber_fromComponents5To8_whenComponent1IsEmpty` | an ADT and an MFN^M02 with country `1`, area `604`, local `5551234`, extension `22` store `+16045551234;ext=22` |
@@ -2229,8 +2250,8 @@ public record PhoneConversionReport(…) { public String toJson(); }   // exactl
   `scripts/flyway-merge-order.txt`; `.devcontainer/development/scripts/make` (runs the
   command line once after the database and the demo data are loaded, route
   `developer-build`); `scripts/deb-upgrade-verify.sh` (a beta 10 fixture with mixed
-  formats); written by the owner: `database/mysql/migration/README.md` (one migration is
-  Java) and the regenerated contracts
+  formats); `database/mysql/migration/README.md` (one migration is Java) and the
+  regenerated contracts
 - Test: `…/phone/conversion/PhoneConversionMigrationMariaDbIntegrationTest.java`,
   `…/phone/conversion/BcDirectoryConversionMariaDbIntegrationTest.java`,
   `scripts/migration/o19/tests/` (the generator's test for the section),
@@ -2416,7 +2437,7 @@ public record PhoneConversionReport(…) { public String toJson(); }   // exactl
   every input whose result changes (a fax number with an extension is dialled as the
   number alone; sender accounts now preselected; providers now offered; search now finds
   every style; Query by Example shows the stored form); each existing test expectation
-  that changed, with its reason; what is unconfirmed (Task B0 step 7); the preset fax
+  that changed, with its reason; the two best-practice choices (Task B0 step 7); the preset fax
   numbers that do not read as one number; the three timings; the defects fixed on the
   way and the ones to file separately, as the spec lists them.
 
@@ -2471,10 +2492,16 @@ Choices the spec left open or did not foresee. Each is the owner's to overrule.
   `phone-raw-readers.txt`) let the build-failing lists land in commit 2, before the code
   that satisfies them. Both are empty of pending entries by the end of commit 5, and a
   test holds that.
-- **A new row whose form posts an empty number box stores what the entity's field starts
-  with** (NULL for most nullable columns), where today it stores `''`. The spec requires
-  that an empty box posted over a NULL column writes nothing, and an entity cannot tell a
-  loaded row from a new one. Both mean "no value" everywhere this work reads them.
+- **A setter stores NULL and `''` exactly as today's setter does** (`null` for `null`,
+  `''` for an empty or placeholder value typed over nothing). The spec's run of the
+  mapping kept a NULL column NULL when a form posted an empty value; here that is done one
+  level up: the form check and the intake leave an unchanged value out of what they hand
+  to the setters, and the three writers that bind a request onto an entity put the stored
+  value back. The first draft of this plan had the setter keep NULL instead. Checked
+  against the release tree, that would have failed the insert of a new third-party
+  address with a blank phone or fax (`billing_on_3rdPartyAddress.telephone` and `fax` are
+  `NOT NULL`, the entity's fields start as null, and `BillingThirdPartyService` sets
+  `""`), and of any row on an adopted database whose phone column is `NOT NULL`.
 - **An extension setter applies no typo fix** (`x22` becomes `22`; `ex 22` is kept as
   given until the form check or an interface reads it), as a number setter applies none.
 - **The conversion does not retry a value that changed under it** and never writes a value
@@ -2498,6 +2525,5 @@ Choices the spec left open or did not foresee. Each is the owner's to overrule.
   B23 and B24; the review page, B29. Not covered, by the spec's own choice: the ten lab
   handlers, and the items under "To file separately".
 - **Open until Task B0 runs:** MariaDB 11.8, the environment variables in the runner's
-  JVM, the `.sql`-only tools, the form-record columns, the CDS phone comment, the two
-  owner items (the DHIR guide; WCB and Teleplan), the `eformbox` presets, and how the
+  JVM, the `.sql`-only tools, the form-record columns, the CDS phone comment, the `eformbox` presets, and how the
   MariaDB tier and the browser fixtures register a test.
