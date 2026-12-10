@@ -1118,13 +1118,26 @@ the notes field already held is kept as it was. The notes fields are unbounded t
 nothing is cut. If the same line is already in the field word for word, it is not added
 again.
 
+**A patient's own numbers: the value as received** (owner, 2026-12-10). For a patient's
+home, work and cell numbers, the one-time conversion (the OSCAR 19 import, and the package
+update on an adopted OSCAR 19 database) and the CDS import write the whole original
+instead of the moved part, whenever what is stored is not exactly what was there apart
+from formatting: a typo was fixed, an area code was added, text was moved out, or the field
+was emptied. One line per number: `Home phone as received: 604=875-8223`,
+`Work phone as received: 604-555-1234 (mom)`. A value that differed only in formatting
+(`(604) 555-1234`, `1-604-555-1234`) and a placeholder cleared (`N/A`) add no line. So a
+clinician opening the Master Record sees what OSCAR 19 or the sending EMR held, without
+going to the archive. Machine interfaces keep the shorter `Home phone: mom` line, because
+the sender is still there to ask.
+
 **Who moves it.**
 
 - **The one-time conversion**, for legacy data. The number column and the notes field each
   get their own archive row, so both originals are on file and the move can be read back.
+  For a patient's own numbers it writes the "as received" line (above).
 - **Machine interfaces** (REST, HL7 patient and staff updates, the eForm endpoint) and the
   **CDS import**, because they never refuse a value. For a patient's own numbers the CDS
-  import writes the whole value as received instead (see "CDS import and export"). If the
+  import writes the "as received" line (above). If the
   same request also sets the
   notes field, the moved text is added after what it sets.
 - **Not interactive forms.** A person typing anything but a number is refused with a
@@ -1223,15 +1236,10 @@ What changes:
   field emptied), never the value. The value as sent is still in the import's ledger.
   The extension element gets the extension-field reader and fix B, so `x22` or `ex 22`
   sent there becomes `22`.
-- **What was received goes on the patient's record too** (owner, 2026-12-10). For the
-  patient's own home, work and cell numbers, whenever what is stored is not exactly what
-  the chart sent, apart from formatting (a typo was fixed, text was moved out, the field
-  was emptied), the value as received is added as a line to the patient's phone comment:
-  `Home phone as received: 604=875-8223`. That one line holds the whole original, so it
-  replaces the shorter `Home phone: mom` line the move would otherwise write. A clinician
-  opening the Master Record sees what the sending EMR held without going to the import's
-  ledger or the archive. A value that differed only in formatting (`(604) 555-1234`) adds
-  no line. Contacts' and pharmacies' numbers keep the rule for their own records: moved
+- **What was received goes on the patient's record too**, as it does for the OSCAR 19
+  import: for the patient's own numbers, any value stored differently from what the chart
+  sent, apart from formatting, adds a `Home phone as received: …` line to the phone
+  comment (see "Whatever is not the number"). Contacts' and pharmacies' numbers keep the rule for their own records: moved
   text goes to the contact's or pharmacy's notes field.
 - **The prepared values hold the stored form**, and the prepared phone comment holds the
   added lines, so "what the import prepared", "what the import wrote" and "what is there
@@ -1280,6 +1288,7 @@ shape of the stored form and is still read, noted and listed (rule 11).
 | Value | Example | Action |
 |---|---|---|
 | Reads as itself | `+16045551234` | None. Archived only when the reader has something to note about it (kind "noted") |
+| A patient's own number that needs more than formatting (typo fixed, area code added, text moved, field emptied) | `604=875-8223` in `demographic.phone` | As the row for that case, plus a `Home phone as received: 604=875-8223` line in the phone comment, archived with the comment's original (see "Whatever is not the number") |
 | Reads as a number | `604-555-1234`, `(604) 555-1234`, `1-604-555-1234`, `604.555.1234 ext 22`, `604-555-1234 ext` | Archive, then write the stored form |
 | A patient's number with a `*` | `604-555-1234*` | Archive the original. Write `+16045551234`; the `*` is not stored. Write the preference row (see "Preferred number") |
 | Placeholder | `905-`, `(604)`, `N/A`, `none`, `-` | Archive, then clear |
@@ -1691,7 +1700,7 @@ The first three are larger than the rest.
 - Bare digits are never treated as a placeholder, except a value made only of zeros;
   other bare digits are moved out like other text. A
   clinic whose `phoneprefix` was bare digits (`604`) and whose staff left it in the phone
-  box will find those as one grouped line on the review page, and a `Home phone: 604` line
+  box will find those as one grouped line on the review page, and a `Home phone as received: 604` line
   in each such patient's phone comment.
 - No phone library in the browser; the server is the authority.
 - Reference-directory defects shipped in CARLOS's seed data are listed, not hand-corrected.
@@ -1710,7 +1719,8 @@ The first three are larger than the rest.
    says what is accepted. A note typed beside a number is refused with a pointer to the
    notes box.
 4. Notes that were written beside a number in OSCAR 19 (`604-555-1234 (mom)`) are in the
-   record's notes field after the import, on a line naming the number (`Home phone: mom`),
+   record's notes field after the import; on a patient, as the whole original
+   (`Home phone as received: 604-555-1234 (mom)`),
    and are listed for administrators under "Notes moved".
 5. A leading `1-` is no longer shown.
 6. Searching by phone works whatever punctuation is typed.
@@ -1967,7 +1977,7 @@ Conversion and archive
 - [ ] No short code is cleared or rewritten; no bare-digit value is treated as a placeholder.
 - [ ] A `|`-separated clinic list keeps its number of entries and its separators.
 - [ ] A legacy `604-555-1234 (mom)` on a patient ends as `+16045551234` with
-      `Home phone: mom` on its own line in the phone comment, any earlier comment kept, and
+      `Home phone as received: 604-555-1234 (mom)` on its own line in the phone comment, any earlier comment kept, and
       both originals archived. On a contact, specialist, pharmacy and institution the note
       goes to that record's notes field. On a record with no notes field (a referral
       doctor, a site) the number is stored in the stored form, the note is in the archive,
@@ -2050,6 +2060,11 @@ Routes
 
 CDS
 
+- [ ] After the OSCAR 19 import, a patient whose home phone was `604=875-8223`, whose work
+      phone was `555-1234` (area code 604 given) and whose cell was `unlisted` has one
+      "as received" line for each in the phone comment, after any comment OSCAR 19 held; a
+      patient whose numbers differed only in formatting or were placeholders gains none;
+      the import's value check passes with the comment checked.
 - [ ] A CDS import of a chart whose home phone is `604=875-8223`, whose work phone is
       `604-555-1234 (mom)` and whose cell is `unlisted` stores `+16048758223`,
       `+16045551234` and nothing; the phone comment gains one "as received" line for each,
