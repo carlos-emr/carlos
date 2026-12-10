@@ -197,12 +197,88 @@ class BillingOnRaServiceUnitTest extends CarlosUnitTestBase {
         b.setBillingNo(1001); // dupe
         RaDetail c = new RaDetail();
         c.setBillingNo(1002);
-        when(raDetailDao.findByRaHeaderNoAndServiceCodes(99, Arrays.asList("A001A")))
+        when(raDetailDao.findByRaHeaderNoAndServiceCodes(99, List.of("A001A")))
                 .thenReturn(List.of(a, b, c));
 
-        List<String> ret = service.getRABillingNo4Code("99", "A001A");
+        List<String> ret = service.getRABillingNo4Code("99", List.of("A001A"));
 
         assertThat(ret).containsExactlyInAnyOrder("1001", "1002");
+    }
+
+    @Test
+    void shouldPassEachCodeAsItsOwnElement_whenLookingUpBillingNos() {
+        when(raDetailDao.findByRaHeaderNoAndServiceCodes(99, List.of("P006A", "P020A")))
+                .thenReturn(Collections.emptyList());
+
+        service.getRABillingNo4Code("99", List.of("P006A", "P020A"));
+
+        verify(raDetailDao).findByRaHeaderNoAndServiceCodes(99, List.of("P006A", "P020A"));
+    }
+
+    @Test
+    void shouldReturnNoBillingNos_whenNoCodesAreGiven() {
+        assertThat(service.getRABillingNo4Code("99", List.of())).isEmpty();
+        assertThat(service.getRABillingNo4Code("99", null)).isEmpty();
+
+        verify(raDetailDao, never()).findByRaHeaderNoAndServiceCodes(anyInt(), anyList());
+    }
+
+    @Test
+    void shouldLeaveOutUnlinkedClaims_whenBillingNoIsNotPositive() {
+        RaDetail unlinked = new RaDetail();
+        unlinked.setBillingNo(-1);
+        RaDetail zero = new RaDetail();
+        zero.setBillingNo(0);
+        RaDetail linked = new RaDetail();
+        linked.setBillingNo(12);
+        when(raDetailDao.findByRaHeaderNoAndServiceCodes(99, List.of("A001A")))
+                .thenReturn(List.of(unlinked, zero, linked));
+
+        assertThat(service.getRABillingNo4Code("99", List.of("A001A"))).containsExactly("12");
+    }
+
+    static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> accountingNumbers() {
+        return java.util.stream.Stream.of(
+                org.junit.jupiter.params.provider.Arguments.of(null, 0),
+                org.junit.jupiter.params.provider.Arguments.of("        ", 0),
+                org.junit.jupiter.params.provider.Arguments.of("99999999999", -1),
+                org.junit.jupiter.params.provider.Arguments.of("00000123", 123),
+                org.junit.jupiter.params.provider.Arguments.of("12-3    ", -1),
+                org.junit.jupiter.params.provider.Arguments.of("12 3    ", -1),
+                org.junit.jupiter.params.provider.Arguments.of("ABC12345", -1),
+                org.junit.jupiter.params.provider.Arguments.of("-       ", -1),
+                org.junit.jupiter.params.provider.Arguments.of("-0000123", -1),
+                org.junit.jupiter.params.provider.Arguments.of("\uFF11\uFF12\uFF13     ", -1));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.MethodSource("accountingNumbers")
+    void shouldMapAccountingNumber_toClaimId(String accountingNumber, int expected) {
+        assertThat(BillingOnRaService.claimIdFromAccountingNumber(accountingNumber)).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldImportTheClaimAsUnlinked_whenTheAccountingNumberIsNotAllDigits() throws Exception {
+        stubStatefulRaDaos();
+        Path file = tempDir.resolve("unlinked.ra");
+        Files.write(file, List.of(h1("20260401", "000001000", "0"), h4("12-3    "), h5()));
+
+        service.importRAFile(file.toString());
+
+        assertThat(persistedDetails).hasSize(1);
+        assertThat(persistedDetails.get(0).getBillingNo()).isEqualTo(-1);
+    }
+
+    @Test
+    void shouldLinkTheClaim_whenTheAccountingNumberIsZeroPadded() throws Exception {
+        stubStatefulRaDaos();
+        Path file = tempDir.resolve("linked.ra");
+        Files.write(file, List.of(h1("20260401", "000001000", "0"), h4("00000123"), h5()));
+
+        service.importRAFile(file.toString());
+
+        assertThat(persistedDetails).hasSize(1);
+        assertThat(persistedDetails.get(0).getBillingNo()).isEqualTo(123);
     }
 
     // ---- updateBillingStatus -------------------------------------------

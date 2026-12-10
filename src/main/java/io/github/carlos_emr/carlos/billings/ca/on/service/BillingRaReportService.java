@@ -90,13 +90,13 @@ public class BillingRaReportService {
 
      * @param raNo String
 
-     * @param codes String
+     * @param codes List of service codes, one per element
 
      * @return List<String>
 
      */
 
-    public List<String> getRABillingNo4Code(String raNo, String codes) {
+    public List<String> getRABillingNo4Code(String raNo, List<String> codes) {
         List<String> ret = raService.getRABillingNo4Code(raNo, codes);
         return ret;
     }

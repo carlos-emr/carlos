@@ -43,10 +43,10 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingRaReportService
 @org.springframework.stereotype.Service
 public class OnRaSummaryViewModelAssembler {
 
-    private static final String OB_CODES =
-            "'P006A','P020A','P022A','P028A','P023A','P007A','P009A','P011A','P008B','P018B','E502A','C989A','E409A','E410A','E411A','H001A'";
-    private static final String COLPOSCOPY_CODES =
-            "'A004A','A005A','Z731A','Z666A','Z730A','Z720A'";
+    /** One list element per service code: the DAO binds the list to {@code serviceCode in ?2}. */
+    static final List<String> OB_CODES = List.of("P006A", "P020A", "P022A", "P028A", "P023A", "P007A", "P009A",
+            "P011A", "P008B", "P018B", "E502A", "C989A", "E409A", "E410A", "E411A", "H001A");
+    static final List<String> COLPOSCOPY_CODES = List.of("A004A", "A005A", "Z731A", "Z666A", "Z730A", "Z720A");
 
     private final BillingRaReportService prep;
 

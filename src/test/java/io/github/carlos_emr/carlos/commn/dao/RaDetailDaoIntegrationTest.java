@@ -636,6 +636,27 @@ public class RaDetailDaoIntegrationTest extends CarlosTestBase {
 
     @Test
     @Tag("read")
+    @DisplayName("should match every listed code when service codes are separate elements")
+    void shouldMatchEveryListedCode_whenServiceCodesAreSeparateElements() throws Exception {
+        String[] codes = {"P006A", "A004A", "A001A"};
+        int[] billingNos = {11, 12, 13};
+        for (int i = 0; i < codes.length; i++) {
+            RaDetail d = new RaDetail();
+            EntityDataGenerator.generateTestDataForModelClass(d);
+            d.setRaHeaderNo(100);
+            d.setServiceCode(codes[i]);
+            d.setBillingNo(billingNos[i]);
+            dao.persist(d);
+        }
+        hibernateTemplate.flush();
+
+        List<RaDetail> result = dao.findByRaHeaderNoAndServiceCodes(100, Arrays.asList("P006A", "A004A"));
+
+        assertThat(result).extracting(RaDetail::getBillingNo).containsExactlyInAnyOrder(11, 12);
+    }
+
+    @Test
+    @Tag("read")
     @DisplayName("should return non-null result when finding by raHeaderNo and providerOhipNo")
     void shouldReturnNonNullResult_byRaHeaderNoAndProviderOhipNo() throws Exception {
         List<RaDetail> result = dao.findByRaHeaderNoAndProviderOhipNo(100, "10");

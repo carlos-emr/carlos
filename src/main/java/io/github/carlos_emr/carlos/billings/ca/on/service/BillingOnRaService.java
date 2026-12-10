@@ -269,28 +269,8 @@ public class BillingOnRaService {
 
                     count = count + 1;
 
-                    String validnum = "0123456789- ";
-                    boolean valid = true;
-                    for (int i = 0; i < account.length(); i++) {
-                        char c = account.charAt(i);
-                        if (validnum.indexOf(c) == -1) {
-                            valid = false;
-                            break;
-                        }
-                    }
-
-                    if (valid) {
-                        if ("".equals(account.trim())) {
-                            accountno = 0;
-                            account = "0";
-                        } else {
-                            accountno = Integer.parseInt(account.trim());
-                            account = String.valueOf(accountno);
-                        }
-                    } else {
-                        accountno = -1;
-                        account = "-1";
-                    }
+                    accountno = claimIdFromAccountingNumber(account);
+                    account = String.valueOf(accountno);
                 }
 
                 if (headerCount.compareTo("5") == 0) {
@@ -630,14 +610,50 @@ public class BillingOnRaService {
         return claim_no;
     }
 
-    public List<String> getRABillingNo4Code(String id, String codes) {
+    /**
+     * Claim ids of the RA details whose service code is in {@code codes}. Claims that never
+     * linked to a CARLOS claim (billing number zero or {@code -1}) are left out.
+     *
+     * @param id    RA header number
+     * @param codes service codes, one per element; null or empty yields no billing numbers
+     */
+    public List<String> getRABillingNo4Code(String id, List<String> codes) {
+        if (codes == null || codes.isEmpty()) {
+            // An empty JPQL "in" list is invalid, and no codes can match anything.
+            return new ArrayList<String>();
+        }
         Set<String> ret = new HashSet<String>();
 
-        for (RaDetail r : raDetailDao.findByRaHeaderNoAndServiceCodes(ConversionUtils.fromIntString(id), Arrays.asList(codes))) {
-            ret.add("" + r.getBillingNo());
+        for (RaDetail r : raDetailDao.findByRaHeaderNoAndServiceCodes(ConversionUtils.fromIntString(id), codes)) {
+            if (r.getBillingNo() > 0) {
+                ret.add("" + r.getBillingNo());
+            }
         }
 
         return new ArrayList<String>(ret);
+    }
+
+    /**
+     * Maps an HR4 accounting number to a claim id. The field is 8 characters and alphanumeric in
+     * the MOH specification; CARLOS writes the claim id zero-padded. Blank is 0 (no claim
+     * reference); anything that is not all ASCII digits is {@code -1} (unlinked).
+     */
+    static int claimIdFromAccountingNumber(String accountingNumber) {
+        String trimmed = accountingNumber == null ? "" : accountingNumber.trim();
+        if (trimmed.isEmpty()) {
+            return 0;
+        }
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            if (c < '0' || c > '9') {
+                return -1;
+            }
+        }
+        try {
+            return Integer.parseInt(trimmed);
+        } catch (NumberFormatException tooLong) {
+            return -1;
+        }
     }
 
     public List<Properties> getRASummary(String id, String providerOhipNo) {
