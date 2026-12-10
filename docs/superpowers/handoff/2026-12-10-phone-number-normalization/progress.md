@@ -239,3 +239,5 @@ Task B7: fix round 1/5 (3 addressed, 0 open — FormIntakeInfo varchar(40) via g
 Task B7: CARRY TO B23: CdsContactNormalizationService:109 `> 30` cap is safe only while phoneNumber is read with the 25-char cap; when B23 lifts it, derive limits per target column (workPhone/fax 32; residencePhone/cellPhone 40 minus the " ext "+ext suffix).
 - Task B7: complete (commits 8030bbc..f28c15c, review clean)
 Task B8: dispatching (opus)
+Task B8: implementer ab7e2f489d2940971 (BASE for review: 670f6c415); tier-B MariaDB test + maven-project.yml lanes
+Task B8: DONE_WITH_CONCERNS (76b3f3842), pushed; concerns: extension fields checked against 1–10 digit shape; unchanged() folds CR/LF to spaces; loader bean in spring_jpa.xml after flywaySchemaValidator (where that bean lives); kv key column map hand-written+tested. Reviewer dispatched (opus).
