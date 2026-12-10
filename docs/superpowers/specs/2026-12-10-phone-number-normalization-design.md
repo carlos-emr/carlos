@@ -1,15 +1,17 @@
 # Design: One stored form for phone and fax numbers, backed by libphonenumber
 
 **Date:** 2026-12-10
-**Status:** Draft for review. Nothing is built. Seven decisions are open (next section); the
-target branch is settled.
+**Status:** Draft for review. Nothing is built. Eight decisions are open (next section). Two
+things are settled: the target branch, and that HL7 and FHIR are followed wherever they say
+something and the library allows.
 **Target:** `release/2026.08` (owner's decision, 2026-12-10). The forward merge to `develop`
 is not part of this work; checking it is tracked in #7153.
 **Revisions, all the same day:** (1) first draft; (2) originals are archived, an owner
 requirement; (3) an independent builder's read; (4) target set to `release/2026.08`;
 (5) a five-pass double check against the release tree; (6) a second full five-pass review
-cycle of the revised plan; (7) a focused check of what revision 6 changed. "How this was
-checked" lists what each check changed.
+cycle of the revised plan; (7) a focused check of what revision 6 changed; (8) every
+recommendation checked against the library, HL7, FHIR and common practice, at the owner's
+request. "How this was checked" lists what each check changed.
 
 ## Summary
 
@@ -29,13 +31,17 @@ The proposal:
 3. **A one-time conversion that only restyles.** It rewrites a value when it can prove the
    result is the same number, and clears a small fixed set of placeholders. It changes that
    one value and nothing else in the row, never moves anything from one field to another, and
-   never guesses. Everything else stays exactly as it is and is listed for review.
-4. **Originals kept.** Every value that was not already in the stored form when the conversion
-   first met it is archived as it was, whether the conversion then changed it or left it.
+   never guesses. Everything else stays exactly as it is and is listed for review. An
+   administrator starts it, after seeing what it would change.
+4. **Originals kept.** Every value that was not already in the stored form is archived as it
+   was: in the same step that changes it, or when the conversion decides to leave it.
 5. **Nothing silent.** A value that is not in the stored form is visible on a review page,
    whichever route it arrived by.
 6. **Saving gets strict; sending does not.** A fax that can be sent today can still be sent,
    with the same digits dialled.
+7. **Standards at the edge.** HL7 and FHIR say how a number is exchanged, not how it is
+   stored. What CARLOS puts in an HL7 or FHIR number field is the number and nothing else,
+   and a preferred number is marked the way the standard marks it.
 
 It fits one issue and one pull request in `carlos`. Nothing has to change in `carlos-ctl`.
 There is no change to existing columns: the schema change is two new tables.
@@ -44,17 +50,96 @@ There is no change to existing columns: the schema change is two new tables.
 
 | # | Decision | Recommended | Alternative | Why it matters |
 |---|---|---|---|---|
-| 1 | What is physically stored | `604-555-1234` (national style; E.164 derived on demand) | `+16045551234` (E.164 text in the column) | The database is read directly by eForm templates (about 950 in `eformbox` alone), report templates and billing code. See "Approaches". |
+| 1 | What is physically stored | `604-555-1234` (national style; E.164 derived on demand) | `+16045551234` (E.164 text in the column) | The database is read directly by eForm templates (about 950 in `eformbox` alone), report templates and billing code. See "Approaches". Neither HL7 nor FHIR says how to store a number, and Ontario's eReferral FHIR guide writes one exactly this way when the country code is left out. |
 | 2 | Target branch | **Settled: `release/2026.08`** | — | `docs/release-process.md` reserves release branches for high-priority bug and security fixes. This is a feature going there by your decision, so the PR records it as an owner exception, as the HTML-to-PDF consolidation did (#5442, #5444). |
-| 3 | What starts the conversion | The application, as a background task shortly after it starts and once a day. One PR, no operator step, every route covered | Operator-run only: a step in `carlos-ctl db-migrate` and `import-o19`, plus matching steps in `carlos-podman` and the devcontainer script. Three repositories, and a banner until someone runs it | It changes patient contact data with no operator command. CARLOS already writes data at start-up in a few places, but none of them touches patient rows. |
+| 3 | What starts the conversion | **Changed by the last check.** The application does the work, and an administrator starts it. Until then the background task only examines the data and shows what it would change. Pressing Start on the review page begins the conversion, which from then on also picks up later arrivals. One PR, every route covered. A property lets a site start without asking | (a) Start automatically, a few minutes after the application first runs with patients. This was my earlier recommendation. (b) Operator-run only: steps in `carlos-ctl db-migrate` and `import-o19`, in `carlos-podman` and in the devcontainer script. Three repositories | It changes patient contact data. CARLOS's own rule for production database changes is that an operator starts them after a backup, never the application at boot. Starting by hand also lets the import's review compare untouched numbers with OSCAR 19. The cost: a clinic where nobody presses Start keeps its legacy text, with a banner saying so. |
 | 4 | Text typed beside a number, e.g. `604-555-1234 (mom)` | Leave the value exactly as it is and list it for review. **This reverses my first recommendation.** | Convert the number and move the text to the patient's phone comment | The phone comment is shown only on the Master Record. In `eformbox` about 670 templates print the home phone and none prints the comment, so a moved note disappears from every printout. |
 | 5 | Seven-digit numbers, e.g. `555-1234` | Leave as they are and list them for review | Add the clinic's `phoneprefix` area code | Adding an area code is a guess; overlay regions make it wrong for some patients. |
-| 6 | The `*` that marks a patient's preferred number | Keep it in the number, as part of the stored form: `604-555-1234*`. Nothing printed or sent changes | Move it to a stored preference with a Master Record control. The `*` disappears from every printout, and the REST and eForm readers of the marker have to change | Staff may rely on seeing the `*` on printed forms and labels. Outside systems also receive it today. |
+| 6 | The `*` that marks a patient's preferred number | **Narrowed by the last check.** Keep it in the column as CARLOS's own mark, always last: `604-555-1234*`. Printed forms and labels keep showing it. It is no longer sent inside an HL7 or FHIR number: FHIR output marks the preferred number with `rank`, and HL7 output carries the number alone (decision 9) | Move it out of the number to a stored preference with a Master Record control. That is the storage the standards would draw. The `*` disappears from every printout, and the REST and eForm readers of the marker have to change | FHIR (`ContactPoint.rank`) and current HL7 (XTN.18) carry a preference beside the number, never in it, and the library drops a `*` without notice. But about 670 `eformbox` templates print the home phone straight from the column, and the `*` is how staff see which number to call. |
 | 7 | Data written by the CDS import | Do not convert rows a CDS import wrote, and change no CDS class in this PR. A follow-up issue brings CDS in | Bring the CDS import writers, the export's phone logic, the contract and a fresh qualification into this PR | The CDS export treats a changed phone on an imported chart as an edit made in CARLOS and drops the chart's other source numbers of that type. See "CDS import and export". |
-| 8 | Fax numbers at a clinic still on the legacy fax relay. That is the default type of a fax account, and an account keeps it until it is set to SRFax | While such an account is active, fax-number fields stay as they are today: saved as typed, not converted, and the review page says so. The next run after the clinic moves to SRFax converts them | Normalize fax fields everywhere. The relay is then handed ten digits where a number was stored or typed with a leading `1`, and a dial-out prefix such as `9` can no longer be stored | The relay is handed the digits as stored. Whether a given relay needs the `1` or a prefix cannot be known from the code, and the stored form cannot hold either. SRFax adds the `1` itself and is unaffected. Found by the last check. |
+| 8 | Fax numbers at a clinic set up for the legacy fax relay. The administration page creates SRFax accounts only and the import does not carry OSCAR 19's fax accounts over, so a relay account exists only where someone set one up directly in the database | While such an account is active, fax-number fields stay as they are today: saved as typed, not converted, and the review page says so. The next run after the clinic moves to SRFax converts them | Normalize fax fields everywhere. The relay is then handed ten digits where a number was stored or typed with a leading `1`, and a dial-out prefix such as `9` can no longer be stored | The relay is handed the digits as stored. Whether a given relay needs the `1` or a prefix cannot be known from the code, and the stored form cannot hold either. SRFax adds the `1` itself and is unaffected. It protects few sites, at the price of one test. |
+| 9 | How a number is written in HL7 and FHIR output. The direction is yours: follow the standards where they say something and the library allows. This row is how far that goes in this PR | The number field holds the number and nothing else. No `*`: FHIR marks the preferred number with `rank` 1. An extension stored with the number is written `ext. 22` in FHIR. The number stays in the national form `604-555-1234`, which is what these interfaces receive today for a well-kept number. The prescription HL7 message keeps its one text component. Incoming HL7 patient and staff updates also read the structured number parts | Also send the country code: FHIR as `+1 604-555-1234` (the library's international form) or `+1-604-555-1234` (Ontario's eReferral form), and the prescription message as separate country, area, local and extension components | Base FHIR asks for ITU-T E.123 and accepts legacy text. Ontario's eReferral guide prescribes hyphens and lets the country code be left out. The guide for the system CARLOS actually sends to, Ontario's immunization repository, could not be read from here. Adding `+1` changes what a live receiver gets, on a guess. It is a one-line change per interface once that guide has been read. |
 
 Calls I made that you can overrule are listed under "Calls made in this design". Four of them
-are larger than the rest and are marked there.
+are larger than the rest and are marked there. The evidence behind each recommendation is in
+the next section.
+
+## The recommendations, checked
+
+At your request each recommendation was checked against the library, against HL7, FHIR and
+the telephone standards they point to, and against common practice. Quotes are from the pages
+listed at the end of this section.
+
+**Is libphonenumber an active and appropriate library?** Yes to both, with the rules this
+design puts around it.
+
+- **Active.** It is Google's, under Apache-2.0, and not archived. Maven Central lists 316
+  releases. The latest, 9.0.45, reached it on 2 December 2026, and the five most recent
+  releases came 10 to 19 days apart. The project says "we release fortnightly". Each of those
+  releases "contains mostly metadata changes": the numbering data is what is being kept up,
+  which is what CARLOS needs from it.
+- **Light.** The published artifact declares no dependencies and targets Java 8. CARLOS ships
+  nothing else that reads phone numbers: none is in `pom.xml` or the lock file, and HAPI FHIR
+  and HAPI HL7 v2, which CARLOS uses, carry a number as text without reading it.
+- **Appropriate, but not alone.** It is where the standard forms come from: E.164, RFC 3966,
+  and national and international forms that are "consistent with the definition in ITU-T
+  Recommendation E.123", with the note "we follow local conventions such as using '-' instead
+  of whitespace as separators". It is also lenient by design, as "What the library does to
+  legacy values" measures, and its own guidance says what to do about that: "Unless a piece
+  of user-supplied data has actually been verified to be a phone number, it should be stored
+  as-is as entered by the user." This design follows that rule for everything it cannot
+  prove.
+- **Two things to keep in mind.** The Java library is Google's own. The Python port used for
+  the prototypes is a third party's, so the builder runs the whole case file in Java (the 49
+  values compared so far agreed). And Maven dependencies are not updated automatically in
+  this repository (Dependabot is set up for GitHub Actions only), so raising the library's
+  version has to be someone's named chore. A stale copy costs wrong "area code not
+  recognised" notes, never a refused number.
+
+| # | Recommendation | What the check found | Result |
+|---|---|---|---|
+| 1 | Store `604-555-1234` | No standard says how to store a number. HL7 and FHIR define exchange; E.164 defines the number itself. The library advises a neutral form for storage ("you are highly advised to use the PhoneNumber class"), which is alternative A. What decides it here is that hundreds of templates print the column directly. The stored form is the library's own grouping for a North American number and is Ontario's eReferral FHIR format with the country code left out. | Stands |
+| 3 | What starts the conversion | `docs/database-schema-management.md` has production database changes started by an operator after `carlos-ctl db-backup`, "Never on app boot". Elsewhere, large data changes are run as this design runs them, by the application in small, repeatable, pausable batches, and are begun on purpose. | **Changed:** an administrator starts it |
+| 4 | Text beside a number: leave and list | FHIR expects such values: "Additional text data such as phone extension numbers, or notes about use of the contact are sometimes included in the value", and "Need to support legacy numbers that are not in a tightly controlled format." HL7 has one component for such text (XTN.9) and one for a number that cannot be parsed (XTN.12). The library would drop the text or read its letters as digits. | Stands |
+| 5 | Seven digits: leave and list | The library: such numbers "are not valid, because without the rest of the number it is impossible for the library to canonicalize this." RFC 3966: a local number's context "does NOT indicate a prefix that turns the local number into a global (E.164) number". Ten-digit dialling has been required across Canada since 2023 (CRTC 2022-234, with small exceptions), so a seven-digit number can no longer be dialled as written, and overlays make the missing area code a guess. | Stands |
+| 6 | The `*` | FHIR has `rank`: "ContactPoints with lower rank values are more preferred". Current HL7 has XTN.18, "Preference Order". Neither puts a mark in the number, and the library drops one silently. | **Narrowed:** kept in the column, never sent inside an HL7 or FHIR number |
+| 7 | CDS-written rows: do not convert | The standard that governs there is Ontario's CDS schema, not HL7 or FHIR: one text of up to 25 characters or separate area code, number and exchange, an extension of up to five characters, and a type. It is its own tested contract, which is the reason to give it its own change. | Stands |
+| 8 | Fax on the legacy relay | SRFax's interface takes eleven digits for the destination and ten for the caller ID. That is what CARLOS sends it today, and the stored form changes neither. A relay account exists only where someone set one up directly in the database. | Stands; its description is corrected |
+| 9 | HL7 and FHIR output | New. See "HL7 and FHIR". | New |
+
+Not checked, or checked only at second hand:
+
+- The guide for Ontario's immunization repository, the one system CARLOS's FHIR code sends
+  to. Its server refused an automated read. It is the first item under "To verify first".
+- The Canadian FHIR baseline patient profile (page not found).
+- ITU-T E.123 itself. Its rules were read from a summary, not from the ITU's text.
+- HL7 v2.6's own chapter on telephone numbers. v2.5's component table and the current
+  standard were read.
+- The CRTC decision, the Government of Canada style guide and GitLab's migration guide were
+  read through search results or summaries, not word for word.
+- This revision has not had an independent review. The change to decision 3 and the HL7
+  and FHIR section deserve one focused check before the work is planned.
+
+Sources read:
+[libphonenumber](https://github.com/google/libphonenumber),
+its [FAQ](https://github.com/google/libphonenumber/blob/master/FAQ.md),
+[FALSEHOODS](https://github.com/google/libphonenumber/blob/master/FALSEHOODS.md),
+[releases](https://github.com/google/libphonenumber/releases) and
+[Maven Central listing](https://repo1.maven.org/maven2/com/googlecode/libphonenumber/libphonenumber/maven-metadata.xml);
+FHIR ContactPoint in [STU3](https://hl7.org/fhir/STU3/datatypes.html#ContactPoint) and
+[R4](https://hl7.org/fhir/R4/datatypes.html#ContactPoint);
+HL7 v2 XTN in [v2.5](https://hl7.eu/HL7v2x/v25/hl7v25typXTN.htm) and the
+[current standard](https://usnistgov.github.io/v2plusDemo/data-type/XTN.html);
+HL7's [mapping from XTN to ContactPoint](https://hl7.org/fhir/uv/v2mappings/ConceptMap-datatype-xtn-to-contactpoint.html);
+[E.123](https://en.wikipedia.org/wiki/E.123) and [E.164](https://en.wikipedia.org/wiki/E.164);
+[RFC 3966](https://www.rfc-editor.org/rfc/rfc3966.txt);
+the [Ontario eReferral FHIR guide](https://simplifier.net/guide/eReferral-Ontario/ConformanceRules);
+[CRTC 2022-234](https://www.crtc.gc.ca/eng/archive/2022/2022-234.htm);
+the [SRFax Queue_Fax interface](https://www.srfax.com/api-page/queue_fax/);
+[GitLab's batched background migrations](https://docs.gitlab.com/development/database/batched_background_migrations/);
+the [Canada.ca Content Style Guide](https://design.canada.ca/style-guide/).
+Not readable:
+the [DHIR point-of-care FHIR guide, v4.0.3](https://ehealthontario.on.ca/files/public/support/Standards/Ontario_DHIR_FHIR_Implementation_Guide_Point_of_Care_v4.0.3_20200219.pdf).
 
 ## How this was checked
 
@@ -80,6 +165,9 @@ are larger than the rest and are marked there.
   cycle changed and asked to break it. It re-ran the rules on 60,000 generated strings and
   compared the rules' text with the prototype. The extension-field rule was then added to
   the prototype and run on 100,000 generated strings.
+- **The recommendations were checked against the library and the standards** (previous
+  section). CARLOS's own HL7 and FHIR code was read to see what it sends and reads today,
+  and the reading rules were run on each standard's own written form of a number.
 
 What the first cycle changed:
 
@@ -125,6 +213,18 @@ What the focused check changed:
 | `ProfessionalSpecialist.workPhone` is private and has a caller that stores its result | The writer stores the stored form; the one display method shared with the CDS export keeps ` ext `. |
 | Two release-branch gates (coverage floors, path bindings) were not in the chores | Added. |
 | The rules' text and the prototype differed in four small places | The text now says what the prototype does, and the case file decides. |
+
+What the check of the recommendations changed:
+
+| Found | Change |
+|---|---|
+| CARLOS's own rule has an operator start production database changes, after a backup | Decision 3: an administrator starts the conversion. |
+| FHIR and HL7 carry a preference beside the number; the plan sent the `*` inside it | The `*` is no longer sent in an HL7 or FHIR number. FHIR output sets `rank`. |
+| FHIR and E.123 write an extension as `ext.` | FHIR output writes it so. The stored form keeps ` x`, which is HL7's own letter and fits the columns. |
+| Incoming HL7 patient and staff updates read only the number component HL7 withdrew, so a sender that uses the structured parts clears the stored number | They read the structured parts too. |
+| The relay is not where a fax account starts: the administration page makes SRFax accounts only, and the import does not carry OSCAR 19's fax accounts over | Decision 8's description corrected. |
+| `HL7CreateFile` and the well-baby FHIR builder have no caller | Dropped from the list of outputs. |
+| Maven dependencies are not updated automatically here | Keeping the library current is a named chore. |
 
 Limits. No clinic data was available; patient data will hold more free text than reference
 directories. Nothing here has been built or run inside CARLOS: the rules were run as a
@@ -224,6 +324,8 @@ Measured, default region `CA`. This is why the library sits behind strict rules 
 - The original of every value that was not in the stored form is kept, so later validation
   can compare against what the clinic's data said, and the conversion can be undone.
 - No number, extension, note or preference is lost, moved or hidden.
+- What CARLOS writes into an HL7 or FHIR number field is a number as those standards
+  describe one, and what a standard has its own place for (a preference) goes there.
 - What users and outside systems see for an ordinary number does not change, and nothing
   that can be sent today stops being sendable or is dialled with different digits.
 
@@ -234,8 +336,9 @@ Measured, default region `CA`. This is why the library sits behind strict rules 
 - Changing the eForms in `eformbox` or anything in `carlos-portal`.
 - Rewriting copies of a number that are part of a record (see "Scope").
 - Tidying free text that mentions a number.
-- Removing the extension or the `*` from what outside systems receive. They receive both
-  today; changing that is a separate decision per interface.
+- Changing what REST, SOAP and the CDS export send. They hand over the stored text,
+  extension and `*` included, as today. HL7 and FHIR output is decision 9.
+- Changing how the ten lab handlers read a patient's phone from a received lab message.
 - Bulk editing on the review page, and clinic-defined placeholders.
 
 ## Anti-goals
@@ -337,6 +440,10 @@ Extension field:   <1-10 digits>               123
   (decision 6).
 - The form is defined by this grammar, not by the library's formatter, so a library upgrade
   cannot change what counts as the stored form.
+- It follows the standards where they speak. It is the E.164 number in the national
+  grouping the library uses for North America, and ` x` is the letter HL7 v2 itself puts
+  before an extension. FHIR and E.123 spell an extension `ext.`, which is longer than some
+  columns allow; FHIR output writes it that way (see "HL7 and FHIR").
 - A value must fit its column. A result that does not fit is refused on a form, stored as
   sent by a machine interface, and left by the conversion. It is never cut off. No column is
   widened: every phone column holds a North American number with an extension of at least
@@ -399,11 +506,15 @@ For an extension field: the same fold; empty and the placeholder words read as e
 10 digits, with or without one of the labels in front, read as those digits; anything else,
 a bare label included, is refused.
 
-It also answers: is this text in the stored form; the E.164 form; whether two values are the
-same number (ignoring extension and marker, or including them, as the caller asks); a number
-joined with a separately stored extension (the marker stays last; if the number already
-carries a different extension both are shown, as today); the `tel:` address; and the digits
-to dial (next paragraph).
+It also answers: is this text in the stored form; the E.164 form; the number's parts
+(country code, area code, local number, extension), which BC billing needs and which HL7's
+structured components hold; the text for a FHIR value (the number without the marker, an
+extension spelled `ext.`); whether two values are the same number (ignoring extension and
+marker, or including them, as the caller asks); a number joined with a separately stored
+extension (the marker stays last; if the number already carries a different extension both
+are shown, as today); the `tel:` address of RFC 3966; and the digits to dial (next
+paragraph). The library's international form (`+1 604-555-1234`) is one call away and is
+added when an interface needs it (decision 9's alternative).
 
 **Dial digits are tolerant.** For a value in the stored form the dial digits come from the
 parsed number and equal today's. For any other text each call site works them out as it
@@ -565,8 +676,8 @@ PR lists every input whose result changes.
 
 Outputs that change for outside systems are listed under "What outside systems will notice".
 Checked and needing no change, because they pass the stored text through: Jasper reports,
-the other eForm variables, the eForms shipped with CARLOS, HL7 XTN output, FHIR output, and
-inbound fax-line matching.
+the other eForm variables, the eForms shipped with CARLOS, and inbound fax-line matching.
+HL7 and FHIR output has its own section below.
 
 ### CDS import and export
 
@@ -645,25 +756,90 @@ branch.
 
 ### Preferred number
 
-Recommended (decision 6): the `*` stays in the number. It is part of the stored form for a
-patient's home, work and cell numbers, always last: `604-555-1234*`, `604-555-1234 x22*`.
-Legacy values that carry it first, or before the extension, are restyled with it last; both
-readers of the marker look for it anywhere in the value, so they keep working. Code that
-dials, faxes, searches or compares reads the number through the shared class, which sets the
-marker aside. Code that hands the stored text to an outside system hands it over as it is,
-`*` included, as today: FHIR for the immunization submission, the prescription HL7 message,
-`HL7CreateFile`, the CDS export, REST and SOAP. A patient with more than one marked number is
-shown under "Worth a look"; nothing is changed for them.
+Recommended (decision 6): the `*` stays in the column, as CARLOS's own mark. It is part of
+the stored form for a patient's home, work and cell numbers, always last: `604-555-1234*`,
+`604-555-1234 x22*`. Legacy values that carry it first, or before the extension, are
+restyled with it last; both readers of the marker look for it anywhere in the value, so they
+keep working. Code that dials, faxes, searches or compares reads the number through the
+shared class, which sets the marker aside.
+
+The standards keep a preference beside the number, never in it. FHIR has
+`ContactPoint.rank` ("ContactPoints with lower rank values are more preferred") and current
+HL7 has XTN.18, "Preference Order". So HL7 and FHIR output no longer carries the `*` inside
+the number (next section). CARLOS's own interfaces hand over the stored text, `*` included,
+as today: REST, SOAP and the CDS export. Printed forms, labels and eForms read the column
+and keep showing it. A patient with more than one marked number is shown under "Worth a
+look"; nothing is changed for them.
 
 Alternative: move the marker to the existing, unused `phone_preference` key with a Master
-Record control. Printed forms and outside systems then see no `*`, and the REST converter,
-the eForm variable and the handling of OSCAR 19 data all need a rule for the move.
+Record control. That is the storage the standards would draw: the number in one place and
+the preference in another. Printed forms then show no `*`. About 670 `eformbox` templates
+print the home phone from the column and would have to change to show a preference again.
+The REST converter, the eForm variable and the handling of OSCAR 19 data all need a rule
+for the move. It can be done later as its own change.
+
+### HL7 and FHIR
+
+Your direction: follow HL7 and FHIR wherever they say something and the library allows.
+What they say, read from the standards themselves:
+
+| Standard | What it says about a telephone number |
+|---|---|
+| FHIR `ContactPoint`, in STU3 (the version CARLOS sends) and R4, in the same words | "the value should be a properly formatted telephone number according to ITU-T E.123. However, this is frequently not possible due to legacy data and/or clerical practices when recording contact details." Phone values "are not handled as formal URLs". A preference is `rank`. |
+| ITU-T E.123 | How to write a number: `+` and spaces internationally, the national custom nationally, an extension after "ext.". |
+| ITU-T E.164 | What a number is: the country code first, at most 15 digits, nothing else. |
+| HL7 v2 `XTN` | The one formatted string (component 1, with an `X` before an extension) "was deprecated as of v2.3 and the detail was withdrawn and removed from the standard as of v2.6". Since then a number is its country code, area code, local number and extension in components 5 to 8, or the whole number as text in component 12, which is "required when, and allowed only if" the local number and the email address are both absent. A preference is component 18. |
+| Ontario eReferral FHIR guide | `+[country code]-[area code]-[first three digits]-[remaining digits] ext.[extension]`, and "if country code is not used, the "+" prefix is skipped". |
+
+None of them says how to store a number. They say what goes on the wire, so that is where
+this design follows them, with one rule: **a number field carries a number, and what the
+standard has its own place for goes in that place.** The shared class supplies each form
+from the library.
+
+| Interface | Today | In this PR |
+|---|---|---|
+| FHIR `Patient`, `Practitioner` and `Organization`. One caller: the immunization submission to Ontario's repository | The stored text as it is: `*`, extension, legacy text and all | For a stored value that is a number: the number in the stored form, without the `*`. The marked number gets `rank` 1. An extension stored with the number is written `ext. 22`. A value that is not a number is sent as it is, which FHIR allows for. An empty value is sent as today. |
+| The prescription HL7 message (v2.6, printed as a QR code; off unless a provider turns it on) | The stored text in component 12, the component for a number sent as text | The same component, holding the number in the stored form without the `*`. |
+| Incoming HL7 patient and staff updates (`PhsStarHandler`) | Reads component 1 only. A sender that fills components 5 to 8 or 12 instead, as HL7 has asked since v2.3, is read as sending no number, and the stored number is cleared | When component 1 is empty, the number is put together from components 5 to 8, or taken from component 12. When component 1 is present it is read as today. |
+| REST and SOAP | The stored text | Unchanged. These are CARLOS's own interfaces. |
+| CDS export | Ontario's CDS schema | Unchanged (decision 7). |
+| Lab results received by HL7 | Ten lab handlers show the patient's phone from component 1 only | Not in this PR. These are records of what a lab sent, and each handler needs that lab's sample messages. Filed separately. |
+
+Why the number goes out in national form and not with `+1` (decision 9). Base FHIR points to
+E.123, which has a national and an international notation, and the library's national
+grouping is the one North America uses. The one Ontario FHIR guide that could be read
+prescribes exactly this form when the country code is left out. The guide of the system
+CARLOS actually sends to could not be read. And a well-kept number goes out as
+`604-555-1234` today. Adding `+1` would change what a live receiver gets on the strength of
+a guess. With the shared class it is a one-line change per interface once that guide has
+been read (see "To verify first").
+
+`rank` is set only on a marked number, and only if the receiving guide does not exclude the
+element (the same check). If it does, the marker is simply not sent. A patient's home and
+work extensions are stored in their own fields and are not part of FHIR output today; that
+stays so.
+
+The reading rules were run on each standard's own written form. Read as the number they
+are: `+1 604 555 1234` and `(604) 555 1234` (E.123), `+16045551234` (E.164),
+`+1 604-555-1234 ext. 22` (the library's international form),
+`+1-604-555-1234 ext. 123456` (the Ontario guide), `(604)555-1234X22` (HL7's formatted
+string) and `+1 604 5551234 X22` (how HL7's own mapping to FHIR writes one). Not read as a
+number: RFC 3966's `tel:+1-604-555-1234;ext=22`, because FHIR does not treat a phone value
+as a URL and nothing sends CARLOS one. A machine interface stores it as sent; a form
+refuses it.
+
+One limit to know about. HL7 v2.5 sizes the extension component at five digits, and so
+does Ontario's CDS schema; the stored form allows ten. Nothing in this PR writes either of
+those fields, so it is noted for the CDS follow-up.
 
 ### Fax numbers while a legacy fax relay is in use
 
-CARLOS has two fax transports. SRFax is the supported one. The older relay ("middleware") is
-hidden from the administration page but is still the default type of a fax account
-(`fax_config.providerType` defaults to it). The relay is handed the digits of the stored
+CARLOS has two fax transports. SRFax is the supported one and the only one the
+administration page creates; a relay account opened on that page is saved back as SRFax.
+The import keeps OSCAR 19's fax accounts aside and does not carry them into CARLOS. So the
+older relay ("middleware") is in use only
+where someone has set up an account directly in the database, where the column
+`fax_config.providerType` still defaults to it. The relay is handed the digits of the stored
 number as they are, seven to eleven of them, a leading `1` or a dial-out `9` included:
 `1-604-555-1234` reaches it as `16045551234`, and after a restyle would reach it as
 `6045551234`. Whether a given relay needs the `1` cannot be known from the code, and the
@@ -710,8 +886,9 @@ How it writes:
   11.8). The conversion therefore cannot be one half of a deadlock with a user's save,
   whatever order that save locks its rows in. (The Master Record locks the patient and then
   updates its extension rows in the form's key order, not id order; bulk provider
-  reassignment updates many patients in one transaction.) A skipped row is counted, tried again at the end of the
-  pass, and reported if it is still held; the next run meets it again.
+  reassignment updates many patients in one transaction.) A skipped row is counted, tried
+  again at the end of the pass, and reported if it is still held; the next run meets it
+  again.
 - **Only the value changes.** Each change is one statement that sets that one column by
   primary key. Columns the database stamps on every update are held at their value. In the
   shipped schema these are `pharmacyInfo.addDate` and `Contact.updateDate` (the CDS export
@@ -805,10 +982,20 @@ Data reaches a CARLOS database by five routes, and no existing step is common to
 A Flyway migration or hook cannot be the trigger: it misses imports, the devcontainer and
 Podman. The one thing every route has is the application running.
 
-**Recommended (decision 3): the application converts.** A scheduled background task, first
-run a few minutes after start and then once a day, walks the contact fields and converts
-what it can.
+**Recommended (decision 3): the application does the work, and an administrator starts
+it.** A scheduled background task, first run a few minutes after start and then once a day,
+walks the contact fields. Until an administrator has pressed Start it only examines them.
+After that it converts what it can.
 
+- **An administrator starts it.** Before Start the task changes no contact value. It reads
+  every value, fills the review lists, and records what a run would do: how many values it
+  would restyle and how many it would clear, by table and field. The review page shows
+  those counts, with a sample of values beside what each would become, and administrators
+  see a banner saying that phone numbers have not been standardized yet. Start needs
+  administrator write access, is recorded with who pressed it and when, applies to the
+  database and so to every server, and survives restarts. From then on the task converts,
+  and each daily run picks up whatever has arrived since. Nothing else waits for Start:
+  forms, search, faxing and the saving rule all work on legacy values.
 - **No patients, no conversion.** While the `demographic` table is empty the task does
   nothing at all and writes nothing, not even a status row. This is what makes the import
   safe. `import-o19` deletes the seed rows of three BC directory tables and copies the
@@ -832,13 +1019,17 @@ what it can.
 - **It checks the schema is there.** Outside the Debian package the application can start on
   a database that has not been migrated (Podman starts before the SQL is loaded). If the
   archive table is missing the task does nothing and logs one line.
-- **Two switches.** A pause switch stored in the database, set from the review page, applies
-  to every server and survives restarts. Paused, the task still reads every value and
-  refreshes the review lists and the counts, including how many values are waiting to be
-  converted, and changes no contact value. A property,
-  `carlos.phone.conversion = auto | off`, stops the task on one server altogether; the
-  review page then says the conversion is switched off there and shows the last run any
-  server made.
+- **Three states and one property.** The state is stored in the database, is set from the
+  review page, applies to every server and survives restarts. It is one of: not started,
+  running, paused. Not started and paused behave alike: the task still reads every value
+  and refreshes the review lists and the counts, including how many values are waiting to
+  be converted, and changes no contact value. A property,
+  `carlos.phone.conversion = ask | auto | off`, is set per server. `ask`, the default,
+  waits for Start. `auto` presses Start itself the first time it finds the state not
+  started, and records that the configuration did so; the devcontainer and the test
+  configurations set it, and a site that wants no manual step can. `off` stops the task on
+  that server altogether; the review page then says the conversion is switched off there
+  and shows the last run any server made.
 - **Failures.** A batch that fails is rolled back whole, its archive rows with it, and its
   rows are then tried one at a time, so one bad row cannot hold back the others. A row that
   still fails is skipped and counted, the run continues and is recorded as incomplete, and
@@ -849,17 +1040,28 @@ what it can.
   table and field, which is how an unexpected source of unconverted values is noticed.
 
 This covers a fresh install, an upgrade, an import, an adoption, a restored old backup, rows
-loaded by hand, the devcontainer and Podman, with no step for anyone to forget. After
-`import-o19` the first start converts the clinic's rows. That start is the first step the
-import prints, before its post-import review, so reviewers comparing with OSCAR 19 will see
-restyled numbers; the runbook says so and points them to the archive.
+loaded by hand, the devcontainer and Podman, with one deliberate step: Start. After
+`import-o19` nothing is converted until then, so the import's post-import review compares
+CARLOS with OSCAR 19 on untouched numbers. The runbook's last step is to open the review
+page, read what would change, confirm that a backup exists, and press Start. A clinic where
+nobody does keeps its legacy text and its banner; nothing else is affected.
 
-`docs/database-schema-management.md` says production schema changes never happen on app
-boot. That rule is about Flyway; this changes no schema. CARLOS already writes data at
-start-up (`ContextStartupListener`). What is new is that patient rows are among the rows
-written, with no operator command, which is why it is your decision and not my call.
+Why it does not start by itself. `docs/database-schema-management.md` has production
+database changes started by an operator, after `carlos-ctl db-backup`, and "Never on app
+boot". That rule is written about schema, and this changes none, but the reason for it
+holds with more force for patient contact data. Elsewhere, large data changes are run the
+way this design runs them, by the application in small, repeatable, pausable batches
+(GitLab's batched background migrations are an example), and are begun on purpose. The
+library's own guidance points the same way: text that has not been verified to be a number
+is kept as entered, so someone should see what will be rewritten before it is.
 
-**Alternative: operator-run only.** The conversion is exposed as a Flyway after-migrate
+**Alternative (a): start automatically.** The same design with `auto` as the default: the
+first run after the application starts with patients converts. No step for anyone to
+forget, and no banner. It changes patient contact data with no operator command, and after
+`import-o19` the post-import review would see restyled numbers. This was my recommendation
+before the check.
+
+**Alternative (b): operator-run only.** The conversion is exposed as a Flyway after-migrate
 callback registered by `FlywayRunner`, so `carlos-ctl db-migrate` runs it. `import-o19` gains
 a step after its verification phase (a `carlos-ctl` PR), `carlos-podman` gains one (a third
 PR), and `populate_db.sh` gains one. The application only counts and shows a banner until it
@@ -883,6 +1085,10 @@ or the finding no longer holds, the line is dropped. Before the first run the pa
 nothing has been examined yet. Rows marked deleted are left out unless "Include deleted
 records" is ticked.
 
+- **What a run would change.** Shown until the conversion has been started, and while it
+  is paused: the counts, by table and field, of the values a run would restyle and clear,
+  and a sample of values beside what each would become. The sample is read from a bounded
+  number of rows when the page is opened.
 - **To review.** Values the conversion left ("left" rows). Each line: where it is, the
   value, the reason, and a link to the record. It can be grouped by value, so a placeholder
   a clinic used a thousand times shows as one line with a count. Read-only; fixing is done
@@ -898,16 +1104,16 @@ records" is ticked.
 - **Fax numbers** (decision 8). While a legacy fax relay is in use, a notice that fax fields
   are not being converted, with the count of fax values not in the stored form.
 - **Runs.** Each run's time, state and counts by table and field, including rows skipped
-  because they were locked; whether the conversion is running, paused, switched off, or
-  waiting because there are no patients yet; and, while paused, how many values are
-  waiting.
-- **Actions,** for an administrator with write access: "Run now", "Pause"/"Resume", and
-  "Undo this run" with a confirmation.
+  because they were locked; whether the conversion is not started, running, paused,
+  switched off, or waiting because there are no patients yet; who started it and when; and,
+  while it is not started or paused, how many values are waiting.
+- **Actions,** for an administrator with write access: "Start" with a confirmation, once;
+  then "Run now", "Pause"/"Resume", and "Undo this run" with a confirmation.
 
 Opening the page needs administrator read access; seeing patient values on it also needs
-read access to patient records. Viewing is logged. Administrators see a banner while a run
-has failed, while the conversion is paused with values waiting, or while it is switched
-off.
+read access to patient records. Viewing is logged. Administrators see a banner until the
+conversion has been started, while a run has failed, while the conversion is paused with
+values waiting, or while it is switched off.
 
 ### Schema
 
@@ -915,7 +1121,8 @@ Forward Flyway migrations only, in the release line's sequence, from `V1.0.59.71
 (`V1.0.59.68` is reserved by PR #6291 and `V1.0.59.66` is an unused gap that stays unused).
 Plain SQL, because the devcontainer and Podman load the files directly.
 
-- Two new tables: `phone_number_original`, and one for run status and the pause switch.
+- Two new tables: `phone_number_original`, and one for run status and the conversion's
+  state (not started, running or paused, and who started it).
   No existing column changes.
 - Both tables are added to `carlos_report_grants.sql`. `phone_number_original` is
   `restricted`, which also means a reason on its row and adding it to
@@ -993,16 +1200,26 @@ The first four are larger than the rest.
 - Imported values are recorded in the archive although nothing changes them, so that they
   can be listed and later runs need not read the import's ledger.
 - Inside a `|`-separated clinic list an entry is restyled in place and never cleared.
-- The property `off` stops the task on that server altogether; the pause switch keeps it
-  reading and listing.
+- The property `off` stops the task on that server altogether; not started and paused keep
+  it reading and listing. `auto` is for the devcontainer, tests and sites that want no
+  manual step.
+- HL7 and FHIR output sends a number in the national stored form, not with `+1`
+  (decision 9), and sets `rank` only on a marked number.
+- RFC 3966 text (`tel:…`, `;ext=22`) is not read as a typed number.
+- The ten lab handlers that read only HL7's withdrawn number component are not changed
+  here.
+- A patient's home and work extensions are not added to FHIR output; they are not sent
+  today.
 - `ProfessionalSpecialist.healthCareTeamConsultant` keeps ` ext ` until the CDS follow-up.
 - The Master Record stops saving empty rows for the cell number and the two extensions.
 - A value typed or sent after the conversion is saved in the stored form as it arrives, and
   its typed spelling is not kept, as the Master Record's on-blur script already behaves.
-- Between the first start with patients and the end of the first pass, a legacy value that
-  staff replace by hand is not in the archive. The first pass takes minutes and normally
-  ends before a clinic goes live. Closing this fully means every save path archives before
-  it replaces; say so and it is added.
+- Until the conversion has been started and its first pass has ended, a legacy value that
+  staff replace by hand is not in the archive, unless the examining pass had already listed
+  it for review. With an administrator starting the conversion, that window lasts until
+  someone presses Start, which is one more reason the runbook puts Start before go-live.
+  Closing it fully means the examining pass archives every legacy value it meets, not only
+  those it will leave; say so and it is added.
 - Archived originals are kept for good; there is no purge.
 - Placeholders are cleared, not listed. Each is archived first.
 - Short codes such as `911` are left and listed, never cleared. `program.emergencyNumber`
@@ -1040,6 +1257,9 @@ The first four are larger than the rest.
     what is stored. The conversion sets the style.
 13. At a clinic still on the legacy fax relay, fax boxes behave as they do today until the
     clinic moves to SRFax (decision 8).
+14. Until an administrator starts the conversion, stored numbers keep their legacy text and
+    administrators see a banner. Numbers typed from then on are saved in the new form
+    either way.
 
 ## What outside systems will notice
 
@@ -1052,9 +1272,18 @@ The first four are larger than the rest.
   field in an HL7 update.
 - A legacy fax relay is handed the same digits as today, because fax fields are not
   converted while one is in use (decision 8).
-- An extension and a `*` are sent wherever they are sent today.
+- REST, SOAP and the CDS export send an extension and a `*` wherever they do today.
 - CDS import and export of imported charts behave as before (decision 7).
-- Fax, HL7 and FHIR output for a number already written `NNN-NNN-NNNN` does not change.
+- Fax, HL7 and FHIR output for a number already written `NNN-NNN-NNNN`, with no `*` and no
+  extension, does not change.
+- FHIR output (the immunization submission) no longer carries a `*` inside a number; the
+  marked number has `rank` 1 instead. An extension stored with a provider's or clinic's
+  number reads `ext. 22`.
+- The prescription HL7 message no longer carries a `*` inside the patient's number.
+- An HL7 patient or staff update that gives a number only in the structured components is
+  stored. Today it clears the number.
+- Nothing stored is restyled, for any outside system, until an administrator has started
+  the conversion.
 
 ## One issue, one pull request
 
@@ -1075,9 +1304,9 @@ reviewed in order:
 5. Saving: the "unchanged" rule and form checks at every listed writer, shared browser
    script.
 6. Using: fax, sender account, billing, search, extension joining, history popup, small
-   readers; old helpers removed.
-7. Review page, run status, banner, actions.
-8. The background task. This is the commit that turns it on.
+   readers, HL7 and FHIR output and the incoming HL7 reader; old helpers removed.
+7. Review page, run status, what a run would change, banner, actions including Start.
+8. The background task, waiting for Start. This is the commit that turns it on.
 9. Documentation: a new `docs/phone-numbers.md`, a `CLAUDE.md` section, release notes, the
    import runbook; browser checks; the release line's coverage records and path bindings.
 
@@ -1163,9 +1392,14 @@ Conversion and archive
       the CDS guard's classifier.
 - [ ] A failed run is logged, shown on the review page and retried. A failure does not
       prevent start-up or any request.
-- [ ] With the pause switch set, no contact value changes, the lists and counts are
-      refreshed, and the banner shows how many values are waiting. With the property `off`
-      the task does not run on that server, and the page says so.
+- [ ] Before Start, and while paused, no contact value changes, the lists and counts are
+      refreshed, and the banner shows how many values are waiting. With the
+      property `off` the task does not run on that server, and the page says so.
+- [ ] Start is refused without administrator write access, is recorded with the user and
+      the time, and takes effect on a second server without a restart. With `auto` the
+      first run converts and the record says the configuration started it.
+- [ ] The counts shown before Start equal what the first run after Start does, on a
+      database nobody edits in between.
 
 Saving and using
 
@@ -1201,6 +1435,20 @@ Saving and using
 - [ ] An eForm that prints `phone`, `cell`, `clinic_fax` and `preferredPhone` shows the same
       text as before for a number that was already `NNN-NNN-NNNN`, with and without a `*`.
 - [ ] On the Master Record a typed `*` survives the on-blur script and the save.
+- [ ] FHIR `Patient`, `Practitioner` and `Organization` output: a stored number is sent in
+      the stored form with no `*`; the marked number, and only that one, has `rank` 1; an
+      extension stored with the number reads `ext. 22`; a value that is not a number is
+      sent unchanged; an empty value is sent as today. The existing FHIR tests pass
+      unchanged, or each changed expectation is listed with its reason.
+- [ ] The prescription HL7 message carries the patient's and the clinic's numbers in
+      component 12 without a `*`; a value that is not a number is sent unchanged.
+- [ ] An incoming HL7 patient or staff update with the number in components 5 to 8, or in
+      component 12, and component 1 empty stores that number. With component 1 present it
+      behaves as today. With all of them empty it clears the number as today.
+- [ ] Every form the shared class writes for people or for HL7 and FHIR (the stored form,
+      E.164, the FHIR text) is read back by it as the same number and extension, and each
+      standard's written form listed under "HL7 and FHIR" is in the shared case file with
+      the result stated there.
 - [ ] Phone search finds a patient from `6045551234`, `604-555-1234` and `(604) 555-1234`,
       at every listed entry point.
 - [ ] After the browser and API checks have exercised every write path, a conversion run
@@ -1225,10 +1473,11 @@ Routes
 
 - [ ] The install test (`scripts/deb-upgrade-verify.sh`) and an `import-o19` run over a
       fixture dump with mixed phone formats both end, after the first start with patients,
-      with converted data and archived originals; the import's verification result is
-      unchanged; the packaged log audit passes.
-- [ ] The devcontainer's demo data converts at first start, and a developer reset leaves no
-      archive row behind.
+      with no contact value changed and the review page showing what would change; and,
+      after Start, with converted data and archived originals. The import's verification
+      result is unchanged and the packaged log audit passes.
+- [ ] The devcontainer, which sets `auto`, converts its demo data at first start, and a
+      developer reset leaves no archive row behind.
 - [ ] On a database without the new tables the application starts, serves, and logs one
       line.
 - [ ] The review page lists exactly the values the last run left, noted or found imported,
@@ -1250,11 +1499,12 @@ Routes
 | Originals attach to the wrong rows | No conversion before the first patient; the service cannot start during an import; the developer reset empties the archive. |
 | Something that sends today stops sending | Dial digits for text not in the stored form are computed as today; fax fields are not converted while a legacy relay is in use; tested over the directory and preset fax numbers for both transports. |
 | The conversion and a user's save block each other | The conversion never waits for a row lock. A row it skips is retried and reported. |
-| Library data goes stale | Range recognition never refuses. The stored form does not depend on the library's formatter. |
+| Library data goes stale | Range recognition never refuses. The stored form does not depend on the library's formatter. Raising the version is a named chore, because Maven dependencies are not updated automatically here. |
 | The PR is too large to review well | Ordered commits; build-failing lists. |
 | Something goes wrong in the field | Pause switch for all servers; undo per run; the import takes its own backup before any clinic data is loaded. |
 | A second copy of phone numbers exists | It holds nothing the database did not already hold, and is closed to the reporting account. |
-| Conversion runs with no operator command | Decision 3. Background, repeatable, pausable, undoable, and it changes one value per change and nothing else. |
+| Nobody starts the conversion | Decision 3. A banner for administrators until it is started; the runbook's last step; nothing else waits for it. `auto` for a site that wants no step. |
+| A receiver objects to the changed HL7 or FHIR output | Decision 9. The number itself goes out as it does today for a well-kept value. What changes is that a `*` is no longer inside it and FHIR gains `rank`. The receiving guide is read first. |
 | A feature lands on a release branch | Decision 2, recorded as an owner exception. No published migration is edited and no existing column changes. |
 | The forward merge meets phone code this work never saw | #7153, to be settled before the merge. |
 
@@ -1265,12 +1515,24 @@ the columns and indexes of the two new tables; which ledger columns make the mar
 the receipts are streamed (they are JSON text, and SQL naming the import's tables is
 inspected by its guard, so the set is built in Java); the test for "a legacy fax relay is in
 use"; which occurrence to splice if a tag appears twice in `provider.comments` (the first is
-the one the readers were seen to use); the banner's and messages' wording; the privilege objects for the
-review page (`_admin` read and `_demographic` read are the starting point); how the
-writer-list test scans sources (`PatientLetterArchitectureUnitTest` is a model).
+the one the readers were seen to use); the banner's and messages' wording; the privilege
+objects for the review page (`_admin` read and `_demographic` read are the starting
+point); how the
+writer-list test scans sources (`PatientLetterArchitectureUnitTest` is a model); how many
+rows the review page reads for its sample; how the area code of a number outside North
+America is taken from the library for HL7's components; and where the chore of raising the
+library's version is written down.
 
 To verify first, because the design rests on them or the reviewers could not check them:
 
+- what the guide for Ontario's immunization repository prescribes for a telephone value,
+  and that it does not exclude `rank` (the DHIR point-of-care FHIR guide, v4.0.3: the
+  Patient example in section 5.1.4 and its profiles). Its server refused an automated
+  read. If it names a format, that interface sends that format;
+- what HL7 v2.6's own chapter says of component 12, since the prescription message is
+  v2.6 (v2.5's table and the current standard were read);
+- that the Java library gives the same answers as the Python port over the whole case
+  file (49 values compared so far);
 - that MariaDB behaves as assumed: a locking read with `SKIP LOCKED` over a primary-key
   range, reads after a locking read seeing everything committed before the lock was
   granted, and a timestamp column assigned to itself keeping its value (no database was
@@ -1293,8 +1555,7 @@ To verify first, because the design rests on them or the reviewers could not che
   (read as yes in the code, not run);
 - what the WCB and Teleplan formats require for a number outside North America;
 - whether a "requires review" contact outcome holds up a patient's CDS export today;
-- whether the immunization submission, WCB or Teleplan reject a `*` or an extension that
-  they are already being sent;
+- whether WCB or Teleplan reject a `*` or an extension that they are already being sent;
 - how often fixed-width boxes in `eformbox` templates overflow when `6045551234` becomes
   `604-555-1234` (two characters longer); nothing was rendered;
 - that a request really omits a disabled Master Record phone box, which today would wipe the
@@ -1319,9 +1580,14 @@ Fixed here because this work rewrites the code:
   unasked.
 - The Master Record saves an empty row for the cell number and each extension on every
   save, which the CDS export then reads as an edit to an imported chart.
+- Incoming HL7 patient and staff updates read only the number component HL7 withdrew, so a
+  sender that uses the structured components clears the stored number.
 
 To file separately: SOAP `DemographicTransfer.phone2` overwrites `phone`; FHIR
-`FhirUtils.getContactPointBySystem` returns the last telecom of any type; WCB correction reads
+`FhirUtils.getContactPointBySystem` returns the last telecom of any type, where it should
+choose by `use` and `rank`; the ten lab handlers show a patient's phone only from the HL7
+component withdrawn in v2.6; `HL7CreateFile` and the well-baby FHIR builder (`BIS`) have no
+caller; WCB correction reads
 the work phone where the WCB view reads the home phone; `DemographicAddRecord2Action` saves
 the patient row and its ext rows in separate transactions, and its history rows take the raw
 request values; the provider form escapes `&`, `<` and `>` in `comments` again on every save;
