@@ -22,17 +22,8 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.io.IOException;
-import java.text.MessageFormat;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.Enumeration;
-import java.util.List;
-import java.util.ResourceBundle;
-import java.util.TreeSet;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -43,7 +34,7 @@ import io.github.carlos_emr.carlos.billing.CA.dao.BillingInrDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingInr;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingInrReportViewModelAssembler;
-import io.github.carlos_emr.carlos.billings.ca.on.validator.InrBillingServiceDateValidator;
+import io.github.carlos_emr.carlos.billings.ca.on.service.InrBatchBillingService;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -57,7 +48,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationExc
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -73,7 +63,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * line. Closes the popup window via a {@code self.close()} script — the
  * legacy contract callers expect.</p>
  *
- * <p>#7154 A8: the batch is one transaction. Each rendering of the INR Batch
+ * <p>#7154 A8 (shared with the Ontario claim generator through
+ * {@link InrBatchBillingService}): the batch is one transaction. Each rendering of the INR Batch
  * Billing page carries a {@link FormSubmissionGuard.Scope#INR_BATCH} token, so a
  * double click, a reload or a second post of the same page bills nothing more
  * and closes the window as the first post did; a post without a token is
@@ -87,14 +78,11 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public class ViewInrBillingGeneration2Action extends ActionSupport {
 
-    private static final Pattern INR_BILLING_PARAM = Pattern.compile("^inrbilling(\\d+)$");
-
     private final SecurityInfoManager securityInfoManager;
     private final BillingInrDao billingInrDao;
     private final BillingDao billingDao;
     private final BillingDetailDao billingDetailDao;
-    private final BillingInrReportViewModelAssembler assembler;
-    private final PlatformTransactionManager transactionManager;
+    private final InrBatchBillingService batches;
 
     public ViewInrBillingGeneration2Action(SecurityInfoManager securityInfoManager,
                                 BillingInrDao billingInrDao,
@@ -106,8 +94,7 @@ public class ViewInrBillingGeneration2Action extends ActionSupport {
         this.billingInrDao = billingInrDao;
         this.billingDao = billingDao;
         this.billingDetailDao = billingDetailDao;
-        this.assembler = assembler;
-        this.transactionManager = transactionManager;
+        this.batches = new InrBatchBillingService(billingInrDao, assembler, transactionManager);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -135,29 +122,6 @@ public class ViewInrBillingGeneration2Action extends ActionSupport {
             return NONE;
         }
 
-        // Read before the claim, so nothing can fail between taking the token and closing it.
-        List<Integer> ids = selectedInrBillingNos(request);
-
-        // Claimed only after the method check above, so a GET or HEAD never uses up the token.
-        FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
-                request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.INR_BATCH, null,
-                FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
-        switch (attempt.verdict()) {
-            case PROCEED -> { }
-            case ALREADY_SAVED -> {
-                // This rendering's batch is billed: close the window as the first post did.
-                return closeWindow(response);
-            }
-            case ABSENT -> {
-                // Every rendering of the page carries a token; a post without one cannot be told
-                // apart from a repeat, so it bills nothing.
-                return FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.STALE);
-            }
-            default -> {
-                return FormSubmissionGuard.refuse(request, response, attempt.verdict());
-            }
-        }
-
         String clinicNo = request.getParameter("clinic_no");
         String clinicRefCode = request.getParameter("xml_location");
         String creator = request.getParameter("curUser");
@@ -166,54 +130,19 @@ public class ViewInrBillingGeneration2Action extends ActionSupport {
 
         SimpleDateFormat timeFormatter = new SimpleDateFormat("HH:mm");
 
-        // One transaction for the whole batch: a refused or failed batch writes nothing, and the
-        // rollback frees the token for the corrected retry.
-        try (FormSubmissionGuard.Claim claim = attempt.claim()) {
-            String refusal = new TransactionTemplate(transactionManager).execute(status -> {
-                claim.storageStarted();
-                if (ids.isEmpty()) {
-                    return null;
+        // The token, the row locks, the same-day check and the transaction are shared with the
+        // Ontario claim generator; only the bills written for each row are this action's.
+        return batches.generate(request, response, loggedInInfo, ids -> {
+            int clinicNoValue = parseRequiredInt(clinicNo, "clinic_no");
+            for (Integer billingInrNo : ids) {
+                for (Object[] row : billingInrDao.search_inrbilling_dt_billno(billingInrNo)) {
+                    BillingInr inr = (BillingInr) row[0];
+                    Demographic demo = (Demographic) row[1];
+                    persistOneBilling(inr, demo, billingInrNo, clinicNoValue, clinicRefCode,
+                                      creator, curDate, appointmentDate, timeFormatter);
                 }
-                ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
-                Date serviceDay = ConversionUtils.fromDateString(appointmentDate);
-                if (serviceDay == null) {
-                    status.setRollbackOnly();
-                    return bundle.getString("billing.inr.serviceDateMissing");
-                }
-                List<BillingInr> locked = new ArrayList<>(ids.size());
-                for (Integer id : ids) {
-                    BillingInr row = billingInrDao.findForUpdate(id);
-                    if (row != null) {
-                        locked.add(row);
-                    }
-                }
-                List<Integer> billed = InrBillingServiceDateValidator.alreadyBilled(locked, serviceDay);
-                if (!billed.isEmpty()) {
-                    status.setRollbackOnly();
-                    return MessageFormat.format(bundle.getString("billing.inr.alreadyBilledRows"),
-                            String.valueOf(billed.size()), String.valueOf(ids.size()));
-                }
-
-                int clinicNoValue = parseRequiredInt(clinicNo, "clinic_no");
-                for (Integer billingInrNo : ids) {
-                    for (Object[] row : billingInrDao.search_inrbilling_dt_billno(billingInrNo)) {
-                        BillingInr inr = (BillingInr) row[0];
-                        Demographic demo = (Demographic) row[1];
-                        persistOneBilling(inr, demo, billingInrNo, clinicNoValue, clinicRefCode,
-                                          creator, curDate, appointmentDate, timeFormatter);
-                    }
-                }
-                return null;
-            });
-            if (refusal != null) {
-                response.setStatus(HttpServletResponse.SC_CONFLICT);
-                response.setHeader("Cache-Control", "no-store");
-                request.setAttribute("reportInrModel", assembler.assembleAfterRefusal(request, loggedInInfo, refusal));
-                return "refused";
             }
-            claim.saved("billed");
-        }
-        return closeWindow(response);
+        }, () -> closeWindow(response));
     }
 
     /** Ends the popup the legacy way: a {@code self.close()} script and no Struts result. */
@@ -226,19 +155,6 @@ public class ViewInrBillingGeneration2Action extends ActionSupport {
             MiscUtils.getLogger().warn("Failed to write window-close response", e);
         }
         return NONE;
-    }
-
-    /** The posted {@code inrbilling<id>} row ids, each once, in ascending order (the lock order). */
-    private static List<Integer> selectedInrBillingNos(HttpServletRequest request) {
-        TreeSet<Integer> ids = new TreeSet<>();
-        Enumeration<String> paramNames = request.getParameterNames();
-        while (paramNames.hasMoreElements()) {
-            Integer billingInrNo = inrBillingNoFromParam(paramNames.nextElement());
-            if (billingInrNo != null) {
-                ids.add(billingInrNo);
-            }
-        }
-        return new ArrayList<>(ids);
     }
 
     private void persistOneBilling(BillingInr inr, Demographic demo, int billingInrNo,
@@ -329,14 +245,6 @@ public class ViewInrBillingGeneration2Action extends ActionSupport {
             return amount;
         }
         return amount.substring(0, dot) + amount.substring(dot + 1);
-    }
-
-    private static Integer inrBillingNoFromParam(String name) {
-        Matcher matcher = INR_BILLING_PARAM.matcher(name);
-        if (!matcher.matches()) {
-            return null;
-        }
-        return Integer.parseInt(matcher.group(1));
     }
 
     private static int parseRequiredInt(String value, String fieldName) {

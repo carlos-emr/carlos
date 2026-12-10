@@ -23,9 +23,11 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingInrDao;
+import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingInr;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingInrReportViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingInrReportViewModel;
@@ -50,6 +52,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.AdditionalAnswers;
 import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -65,6 +68,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
@@ -262,14 +266,35 @@ class ViewInrBillingGeneration2ActionIntegrationTest extends CarlosTestBase {
     @Test
     void shouldRollBackTheRowsAlreadyBilled_whenALaterRowFails() throws Exception {
         int first = committedInrRow("O", null, "33.70");
-        // A legacy row with no amount fails while its bill is built, after the first row's bill.
-        committedInrRow("O", null, null);
+        int second = committedInrRow("O", null, "33.70");
+        // The real DAO writes the first row's detail line; the second row's line fails on purpose,
+        // after the first row's bill, its detail line and its INR stamp were all written.
+        AtomicInteger detailLines = new AtomicInteger();
+        BillingDetailDao failingOnSecondRow = mock(BillingDetailDao.class, AdditionalAnswers.delegatesTo(billingDetailDao));
+        doAnswer(invocation -> {
+            if (detailLines.incrementAndGet() == 2) {
+                throw new IllegalStateException("synthetic failure on the second row");
+            }
+            billingDetailDao.persist(invocation.getArgument(0));
+            return null;
+        }).when(failingOnSecondRow).persist(any(BillingDetail.class));
+        ViewInrBillingGeneration2Action action = new ViewInrBillingGeneration2Action(securityInfoManager,
+                billingInrDao, billingDao, failingOnSecondRow, assembler, transactions);
 
-        assertThatThrownBy(() -> newAction().execute()).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(action::execute)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("synthetic failure on the second row");
 
+        assertThat(detailLines).hasValue(2);
         assertThat(billsForOwnedPatients()).isZero();
         assertThat(detailLinesForOwnedPatients()).isZero();
-        assertThat(reload(first).getStatus()).isEqualTo("O");
-        assertThat(reload(first).getCreateDateTime()).isNull();
+        for (int id : List.of(first, second)) {
+            assertThat(reload(id).getStatus()).isEqualTo("O");
+            assertThat(reload(id).getCreateDateTime()).isNull();
+        }
+        // The rollback freed the token, so the same rendering bills both rows on a retry.
+        assertThat(newAction().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(billsForOwnedPatients()).isEqualTo(2);
+        assertThat(detailLinesForOwnedPatients()).isEqualTo(2);
     }
 }
