@@ -659,8 +659,9 @@ public class BillingCorrectionService {
      * share a code (#7154 A6). Deleted lines are never paired, so they stay deleted. A row with no
      * rendered values was added on the page and becomes a new line. A row whose rendered values
      * match no remaining line comes from a page that is out of date, and the save is refused rather
-     * than guess which line it meant. An active line whose row was cleared or not posted is
-     * soft-deleted.</p>
+     * than guess which line it meant. A row whose code was changed is a new line, and the line it
+     * was rendered from is soft-deleted, as is an active line whose row was cleared or not
+     * posted.</p>
      *
      * @throws BillingCorrectionRefusedException when a row's amount is not a number, or is blank
      *         and its code has no current fee in the schedule
@@ -702,6 +703,12 @@ public class BillingCorrectionService {
             String serviceCodeId = request.getParameter("servicecode" + i);
             if (serviceCodeId == null || serviceCodeId.isEmpty()) {
                 continue;
+            }
+            if (stored != null && !serviceCodeId.trim().equals(nullToEmpty(stored.getServiceCode()).trim())) {
+                // The row's code was changed: that is a different service, not a correction of
+                // this line. The row becomes a new line, priced as one, and the line it was
+                // rendered from is soft-deleted (never repriced across codes).
+                stored = null;
             }
             String itemStatus = "O";
             if (request.getParameter("itemStatus" + i) != null)
@@ -806,8 +813,8 @@ public class BillingCorrectionService {
 
     /**
      * Applies a {@link #readLineCorrection read} correction: each paired line takes its row's
-     * values (its old values go to the audit trail first), each new row is appended, and each
-     * active line with no row is soft-deleted.
+     * values, each new row is appended, and each active line with no row is soft-deleted. A
+     * changed or deleted line's old values go to the audit trail first.
      */
     private void applyLineCorrection(BillingONCHeader1 bCh1, LineCorrection lines, Locale locale) {
         String dx = lines.dx();
@@ -850,10 +857,12 @@ public class BillingCorrectionService {
             }
         }
 
-        // Soft-delete every active line no posted row kept — these are the rows the user removed
-        // in the form. markDeleted() flips status, leaving the row in place for audit so a
-        // recovery rerun can resurrect it.
+        // Soft-delete every active line no posted row kept — the rows the user removed in the
+        // form, and lines whose row now names another code. markDeleted() flips status, leaving
+        // the row in place so a recovery rerun can resurrect it; its values before the deletion
+        // go to the audit trail like any other line change.
         for (BillingONItem stored : lines.removed()) {
+            billRepoDao.createBillingONItemEntry(stored, locale);
             stored.markDeleted();
         }
     }

@@ -827,6 +827,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
             assertThat(item.getStatus()).isEqualTo("D");
         });
         assertThat(reloaded.getTotal()).isEqualByComparingTo("30.00");
+        assertThat(auditedItemIds()).containsExactly(removed.getId());
     }
 
     @Test
@@ -914,6 +915,92 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         });
         assertThat(reloaded.getTotal()).isEqualByComparingTo("40.00");
         Mockito.verify(billRepoDao).createBillingONItemEntry(Mockito.any(BillingONItem.class), Mockito.any());
+    }
+
+    @Test
+    void shouldReplaceTheLine_whenARowsCodeIsChangedWithATypedAmount() {
+        BillingONItem original = persistItem("A007A", "1", "30.00", "O");
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        request.setParameter("xml_diagnostic_detail", "250");
+        renderRow(0, "A007A", "1", "30.00");
+        postRow(0, "K005A", "1", "45.00");
+
+        service.updateInvoice(loggedInInfo, request);
+        BillingONCHeader1 reloaded = reloadWithItems();
+
+        // The A007A line keeps its values and is deleted; K005A is a new line at the typed amount.
+        assertThat(itemWithId(reloaded, original.getId())).satisfies(item -> {
+            assertThat(item.getServiceCode()).isEqualTo("A007A");
+            assertThat(item.getFee()).isEqualTo("30.00");
+            assertThat(item.getStatus()).isEqualTo("D");
+        });
+        assertThat(reloaded.getBillingItems()).filteredOn(BillingONItem::isActive).singleElement()
+                .satisfies(item -> {
+                    assertThat(item.getId()).isNotEqualTo(original.getId());
+                    assertThat(item.getServiceCode()).isEqualTo("K005A");
+                    assertThat(item.getServiceCount()).isEqualTo("1");
+                    assertThat(item.getFee()).isEqualTo("45.00");
+                });
+        assertThat(reloaded.getTotal()).isEqualByComparingTo("45.00");
+        // The deleted line's values before the deletion are in the audit trail; the new line is
+        // its own record.
+        assertThat(auditedItemIds()).containsExactly(original.getId());
+    }
+
+    @Test
+    void shouldPriceTheNewCodeFromTheSchedule_whenARowsCodeIsChangedWithABlankAmount() {
+        BillingONItem original = persistItem("A007A", "1", "30.00", "O");
+        BillingService schedule = new BillingService();
+        schedule.setServiceCode("K005A");
+        schedule.setValue("50.00");
+        schedule.setTerminationDate(java.sql.Date.valueOf("9999-12-31"));
+        when(billingServiceDao.searchBillingCode(Mockito.eq("K005A"), Mockito.eq("ON"), Mockito.any(Date.class)))
+                .thenReturn(schedule);
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        request.setParameter("xml_diagnostic_detail", "250");
+        renderRow(0, "A007A", "1", "30.00");
+        postRow(0, "K005A", "2", "");
+
+        service.updateInvoice(loggedInInfo, request);
+        BillingONCHeader1 reloaded = reloadWithItems();
+
+        assertThat(itemWithId(reloaded, original.getId()).getStatus()).isEqualTo("D");
+        // 2 units of K005A at 50.00, priced once, never scaled from the A007A line's 30.00.
+        assertThat(reloaded.getBillingItems()).filteredOn(BillingONItem::isActive).singleElement()
+                .satisfies(item -> {
+                    assertThat(item.getServiceCode()).isEqualTo("K005A");
+                    assertThat(item.getServiceCount()).isEqualTo("2");
+                    assertThat(item.getFee()).isEqualTo("100.00");
+                });
+        assertThat(reloaded.getTotal()).isEqualByComparingTo("100.00");
+        assertThat(auditedItemIds()).containsExactly(original.getId());
+    }
+
+    @Test
+    void shouldReplaceTheLineAndAddAnother_whenRowOnesCodeIsChangedAndItsOldCodeIsAddedBelow() {
+        BillingONItem original = persistItem("A007A", "1", "30.00", "O");
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        request.setParameter("xml_diagnostic_detail", "250");
+        renderRow(0, "A007A", "1", "30.00");
+        // Row 1 is retyped in place as K005A; A007A is entered again in the empty row 2.
+        postRow(0, "K005A", "1", "50.00");
+        postRow(1, "A007A", "1", "30.00");
+
+        service.updateInvoice(loggedInInfo, request);
+        BillingONCHeader1 reloaded = reloadWithItems();
+
+        assertThat(itemWithId(reloaded, original.getId()).getStatus()).isEqualTo("D");
+        assertThat(reloaded.getBillingItems()).filteredOn(BillingONItem::isActive)
+                .hasSize(2)
+                .allSatisfy(item -> assertThat(item.getId()).isNotEqualTo(original.getId()))
+                .extracting(BillingONItem::getServiceCode, BillingONItem::getFee)
+                .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple("K005A", "50.00"),
+                        org.assertj.core.groups.Tuple.tuple("A007A", "30.00"));
+        assertThat(reloaded.getTotal()).isEqualByComparingTo("80.00");
+        assertThat(auditedItemIds()).containsExactly(original.getId());
     }
 
     @Test
