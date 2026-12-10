@@ -1161,7 +1161,9 @@ public final class PhoneStorageCheck {
 ```
 
 - **The converter's rule** (`convertToDatabaseColumn`; `convertToEntityAttribute` returns
-  its argument): `null` and `""` as given; a value of the stored shape as given; when
+  its argument): `null` and `""` as given; a value of the stored shape as given; a value
+  holding `%` or `_` as given (Hibernate 7.4.14 passes every `LIKE` pattern, parameter,
+  literal and Criteria alike, through the converter: Task B0, item 1a); when
   `!PhoneStorageState.active()`, as given; otherwise read with
   `PhoneReadContext.of(PHONE, SETTER)` and return `number.stored()` only when the outcome
   is `NUMBER` and `leftoverDropped` is false; anything else as given.
@@ -1196,6 +1198,7 @@ public final class PhoneStorageCheck {
 |---|---|
 | `shouldPassEveryValueThrough_whenNoConversionIsOnRecord` | passive: `(604) 555-1234`, `n/a`, `+16045551234`, `null`, `""` are returned as given |
 | `shouldStoreReadableNumber_whenConversionIsOnRecord` | active: `(604) 555-1234 x22` and `604-555-1234 ext. 22` give `+16045551234;ext=22` |
+| `shouldPassLikePatternsThrough_whenConversionIsOnRecord` | active: `%6045551234%`, `%604-555%`, `604555%`, `604_555_1234` and `+1604555%` are returned as given |
 | `shouldNeverClearOrDrop_whenConversionIsOnRecord` | active: `n/a`, `905-`, `604-555-1234 ext`, `604-555-1234*`, `604=555-1234`, `604-555-1234 (mom)` are returned as given |
 | `shouldKeepCurrent_whenTypedIsWhatWasShown` (`PhoneColumnUnitTest`) | `assign("+16045551234;ext=22", "604-555-1234 ext. 22", PHONE)` and `assign(…, "(604) 555-1234 x22", PHONE)` return the same reference |
 | `shouldKeepUnreadableText_whenBrowserChangedOnlyItsSpaces` | current `604-555  1234 (mom)`, typed `" 604-555 1234 (mom)\r\n"`: the same reference |
