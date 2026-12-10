@@ -27,6 +27,14 @@
         </font></th>
     </tr>
 </table>
+<%-- Why nothing was saved (issue #7114); fixed text, never invoice content. --%>
+<% if (request.getAttribute("correctionStale") != null) { %>
+<p>The invoice was changed after this correction was started, for example by a correction submitted
+    from another window. Nothing was saved. Open the invoice again to see its current state and redo the correction.</p>
+<% } else if (request.getAttribute("correctionExpired") != null) { %>
+<p>This correction is no longer open: it was already submitted, or too many other corrections were started
+    since. Nothing was saved by this request. Open the invoice again to check it.</p>
+<% } %>
 
 <form action="${pageContext.request.contextPath}/billing/CA/BC/ViewBillingCorrection">
     <input type="hidden" name="billing_no" value="">

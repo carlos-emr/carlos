@@ -22,7 +22,7 @@ gets one of these outcomes:
 | `UNCONFIRMED` | The first submission may have saved but recorded no result | Writes nothing; HTTP 409 asking the user to check the record |
 | `IN_PROGRESS` | The first submission is still saving after a 20 s wait | Writes nothing; HTTP 409 |
 | `STALE` | Not a token this session issued for this scope and binding, or it was evicted | Writes nothing; HTTP 409 |
-| `ABSENT` | No token was posted | Keeps the endpoint's previous behaviour |
+| `ABSENT` | No token was posted | Keeps the endpoint's previous behaviour, except where every page that posts there issues a token (`Add3rdPartyPayment`, the BC correction and BC Save Bill refuse it as `STALE`) |
 
 The browser keeps whichever response arrived last, often the repeat's. That is why
 `ALREADY_SAVED` answers with the same page the first save would have shown: the popup closes, the
@@ -103,9 +103,41 @@ token for the next payment.
 
 `billing/CA/ON/Add3rdPartyPayment` records one payment or refund against an invoice and has no
 page that posts to it yet. It uses `BILLING_ON_THIRD_PARTY_PAYMENT`, bound to `billing_no`, and is
-the one guarded endpoint that refuses `ABSENT` (as `STALE`, HTTP 409): with no rendering to tie a
+the first guarded endpoint to refuse `ABSENT` (as `STALE`, HTTP 409): with no rendering to tie a
 post to, a retried request could not be told from a new payment. A page that posts there must
 issue the token. A repeat of a recorded rendering ends on the correction page without writing.
+
+The BC billing correction (`billing/CA/BC/BillingCorrectionSubmit`, issue #7114) uses
+`BILLING_BC_CORRECTION`, bound to the correction's `BcCorrectionStaging` key. The validation step
+stages each correction under its own key instead of the login-wide session, so a second window's
+correction can no longer replace the first's before it is submitted. The review gate issues the
+token, and the review page posts it with the key. Like `Add3rdPartyPayment`, the submit refuses
+`ABSENT` as `STALE`: every review page carries a token. A repeat of a submitted review ends on the
+success page without writing. Because a correction is an edit, the submit also checks the stored
+invoice: the entry page records a digest of the invoice header and its detail rows
+(`BillingCorrectionSubmitService.rowState`, covering every field of each detail row, so an edit
+made to a row in place counts too), and the submit locks the invoice row and refuses the
+correction if the digest has changed. `update_date` holds only a day, so it cannot show this.
+
+BC Save Bill (`billing/CA/BC/SaveBilling`, issue #7115) uses `BILLING_BC_SAVE`, bound to the
+bill's `BcBillStaging` key. The review page (`billingCreated.jsp`) issues the token. A repeat of a
+saved review ends where the first save ended, without writing: the saved page, the bill form for
+"Another Bill", or a receipt for the invoices the first save stored. `ABSENT` is refused with
+HTTP 409, as for the correction, because every review page issues a token. Two reviews of one
+bill (two windows, or the review reloaded) hold different tokens, so the bill itself is taken for
+each save: `BcBillStaging.beginSave` lets one request at a time save it, and `endSave` releases it
+in a `finally`. Every store of the bill gives it a new revision, which the review page posts as
+`billRevision`. A save while another save of the bill runs is refused as in progress. A review
+older than the bill's last change is refused as stale (HTTP 409); that covers another review of it
+already saved with "Another Bill", and a review left open while Continue was pressed again. A
+final save (anything but "Another Bill") removes the bill from `BcBillStaging`; pressing Back and
+saving the bill form again is refused as an expired bill (HTTP 400) and bills nothing. The
+appointment status, every line's invoice header and claim line, their archive rows and the notes
+are written in one `TransactionTemplate` that calls `claim.storageStarted()` first.
+`BillingmasterDAO.save(Billing)` and `save(Billingmaster)` are `MANDATORY`, so they join that
+transaction instead of committing alone. A failure on a later line rolls back the earlier lines
+and leaves the token free, so the corrected review can be submitted again without billing a
+line twice.
 
 ### When a token is freed for a retry
 

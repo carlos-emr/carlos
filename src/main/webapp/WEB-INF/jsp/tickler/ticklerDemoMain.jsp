@@ -969,10 +969,10 @@
                             </TD>
                             <TD ROWSPAN="1" class="<%=cellColour%>"><a
                                     href=#
-                                    onClick="popupPage(600,800,'<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=<%=t.getDemographicNo()%>')"><%=d.getLastName()%>
-                                ,<%=d.getFirstName()%>
+                                    onClick="popupPage(600,800,'<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=<%=t.getDemographicNo()%>')"><%= SafeEncode.forHtmlContent(d.getLastName()) %>
+                                ,<%= SafeEncode.forHtmlContent(d.getFirstName()) %>
                             </a></TD>
-                            <TD ROWSPAN="1" class="<%=cellColour%>"><%=provider%>
+                            <TD ROWSPAN="1" class="<%=cellColour%>"><%= SafeEncode.forHtmlContent(provider) %>
                             </TD>
                             <TD ROWSPAN="1" class="<%=cellColour%>">
                                 <%
@@ -992,7 +992,7 @@
                             </TD>
                             <TD ROWSPAN="1" class="<%=cellColour%>"><%=t.getPriority()%>
                             </TD>
-                            <TD ROWSPAN="1" class="<%=cellColour%>"><%=taskAssignedTo%>
+                            <TD ROWSPAN="1" class="<%=cellColour%>"><%= SafeEncode.forHtmlContent(taskAssignedTo) %>
                             </TD>
                             <TD ROWSPAN="1"
                                 class="<%=cellColour%>"><%=String.valueOf(t.getStatus()).equals("A") ? "Active" : String.valueOf(t.getStatus()).equals("C") ? "Completed" : String.valueOf(t.getStatus()).equals("D") ? "Deleted" : String.valueOf(t.getStatus())%>
