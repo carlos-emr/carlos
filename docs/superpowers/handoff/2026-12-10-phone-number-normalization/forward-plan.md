@@ -118,7 +118,9 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   `src/test/resources/policy/phone-mapping-pending.txt`. The file can only shrink.
   Extension columns (`Contact.workPhoneExtension`) take `StoredPhoneExtensionConverter`;
   every other contact column takes `StoredPhoneNumberConverter` (B8 ruling; the mapping
-  policy test requires the converter by kind).
+  policy test requires the converter by kind). The policy still demands length ≥ 32 and an
+  `AsNumber()` accessor for the extension column (varchar(10)): make it kind-aware for
+  EXTENSION, or that `[mapping]` line can never clear.
 - **B10 (key/value, XML, delimited stores):**
   - Extend `PhoneMappingPolicyUnitTest` and the pending file to the KEY_VALUE, XML_TAG and
     DELIMITED_LIST fields. B6 checks only plain column fields.
