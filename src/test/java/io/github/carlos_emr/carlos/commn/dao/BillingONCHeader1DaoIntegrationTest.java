@@ -869,6 +869,25 @@ public class BillingONCHeader1DaoIntegrationTest extends CarlosTestBase {
             assertThat(result).isNotEmpty();
             assertThat(result.get(0)).isInstanceOf(Long.class);
         }
+
+        @Test
+        @DisplayName("should count claim with null facility when counting other visits")
+        void shouldCountClaimWithNullFacility_whenCountingOtherVisits() {
+            BillingONCHeader1 noFacility = createHeader(DEMO_NO, PROVIDER_NO, "O", today);
+            noFacility.setVisitType("02");
+            noFacility.setFaciltyNum(null);
+            entityManager.persist(noFacility);
+            BillingONCHeader1 listedFacility = createHeader(DEMO_NO, PROVIDER_NO, "O", today);
+            listedFacility.setVisitType("02");
+            listedFacility.setFaciltyNum("F001");
+            entityManager.persist(listedFacility);
+            entityManager.flush();
+
+            List<Long> result = billingONCHeader1Dao.count_larrykain_other(
+                    "F001", "F002", "F003", "F004", "F005", yesterday, nextWeek);
+
+            assertThat(result.get(0)).isEqualTo(1L);
+        }
     }
 
     // ========================================================================

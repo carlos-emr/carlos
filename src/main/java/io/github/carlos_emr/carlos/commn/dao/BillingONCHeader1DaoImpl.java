@@ -449,7 +449,7 @@ public class BillingONCHeader1DaoImpl extends AbstractDaoImpl<BillingONCHeader1>
     public List<Long> count_larrykain_other(String facilityNum1, String facilityNum2, String facilityNum3,
                                             String facilityNum4, String facilityNum5, Date startDate, Date endDate) {
         Query q = entityManager.createQuery(
-                "select count(b) from BillingONCHeader1 b where b.visitType<>'00' and status<>'D' and  (b.faciltyNum<>?1 and b.faciltyNum<>?2 and b.faciltyNum<>?3 and b.faciltyNum<>?4 and b.faciltyNum<>?5) and b.billingDate >=?6 and b.billingDate<=?7");
+                "select count(b) from BillingONCHeader1 b where b.visitType<>'00' and status<>'D' and (b.faciltyNum is null or (b.faciltyNum<>?1 and b.faciltyNum<>?2 and b.faciltyNum<>?3 and b.faciltyNum<>?4 and b.faciltyNum<>?5)) and b.billingDate >=?6 and b.billingDate<=?7");
 
         q.setParameter(1, facilityNum1);
         q.setParameter(2, facilityNum2);
