@@ -14,6 +14,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
@@ -112,6 +113,8 @@ public final class SessionEndedDuringRequest {
      * @param request the request
      * @return {@code true} when the request carried a session id and that session no longer exists
      */
+    // FindSecBugs SERVLET_SESSION_ID: only whether the request carried a session id, and whether that session is still valid; the id value is never logged, stored, compared or trusted.
+    @SuppressFBWarnings(value = "SERVLET_SESSION_ID", justification = "presence and validity check only; the requested session id value is never logged, stored, compared or trusted")
     public static boolean sessionEnded(HttpServletRequest request) {
         return request.getRequestedSessionId() != null && !request.isRequestedSessionIdValid();
     }
