@@ -4065,9 +4065,13 @@ function updateCPPNote() {
     }
 
     var closeWithoutSaveMsg;
-    /** The encounter window: the ChartSpace page when the chart is in its notes frame (#4349). */
+    /**
+     * The encounter window: the ChartSpace page when the chart is in its notes frame (#4349), and
+     * this window otherwise, including where no distinct top window is reachable.
+     */
     function encounterWindow() {
-        return window.top !== window ? window.top : window;
+        var top = window.top;
+        return top && top !== window ? top : window;
     }
 
     function closeEnc(e) {
