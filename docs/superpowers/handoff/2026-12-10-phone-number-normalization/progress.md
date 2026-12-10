@@ -191,3 +191,16 @@ Task B3b: pushed 201304e5a; reviewer dispatched (sonnet), package review-b5aaa07
 Task B3b: review Approved, 0 Critical/Important; minors: bracketed-shape reason (ruled, flagged to owner), case name `905-011 44 20 7946 0958` says "prefix" (defensible), stale target/ resource (mvn clean). Carry to final review: spec line ~836 general sentence says a form gives the digit-count message for two area codes; bracketed shapes give noteBesideNumber per ruling — owner told, awaiting any answer.
 - Task B3b: complete (commits b5aaa07..201304e, review clean)
 Task B5: dispatched (BASE 21fbfae07, sonnet implementer a29ba756da41d3c2b). Brief extended by controller with B23's parts rules (brief said "see Task B23") and dropped a stray "Commit 2" heading from extraction.
+Task B5: DONE_WITH_CONCERNS (cd5513591), pushed; review package review-584b376d9..cd5513591.diff
+Task B5: reviewer dispatched (sonnet)
+Task B5: review Approved (sonnet). Ruling: ⚠️ risk (c) confirmed as a real gap (bare country code in XTN comp 5 shadows a real number in comp 12) and reviewer's Minor 3 reclassified to Important (exchange + non-4-digit number joins into a plausible wrong number, silently stored; owner's bar: no silent failures) — both into fix round 1 — cost if wrong: one small extra round.
+Task B5: minor (deferred): no committed test reads CdsPhoneParser's joined text through PhoneNumberParser (verified by reviewer: `604-5551234` → +16045551234 on CDS_IMPORT); B23's shouldStoreTheSameStoredForm_forBothInputShapes pins it.
+Task B5: minor (deferred): `fits` has no test for a long unreadable text with an extension.
+Task B5: minor (deferred): join gives `604-5551234` where CdsPhoneComponents.combine gave `604-555-1234`; same stored value.
+Task B5: fix round 1 dispatched (resume a29ba756da41d3c2b), FIX_BASE cd5513591
+Task B5: fix round 1 committed 598126d6d (pushed); scoped re-review dispatched (haiku). ZzTmpUnitTest surefire report = B5 reviewer's deleted throwaway; tree clean.
+Task B5: fix round 1/5 (2 addressed, 0 open — XTN bare country code; CDS exchange with non-4-digit number; commits cd55135..598126d)
+Task B5: minor (deferred): XtnPhoneParser Javadoc paragraph ~line 96 over-long and ambiguous "else"; reflow.
+Task B5: minor (deferred, CARRY TO B23): CdsPhoneParser with area/exchange but blank `number` returns "" with partsDisagree false — the parts vanish with no note; B23 must still put such parts in the notes as received (or B23 treats it as disagree).
+- Task B5: complete (commits 584b376..598126d, review clean)
+Task B6: dispatched (BASE 598126d6d, opus implementer)
