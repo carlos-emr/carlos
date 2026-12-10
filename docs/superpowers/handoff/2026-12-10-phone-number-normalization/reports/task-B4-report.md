@@ -264,3 +264,73 @@ Coverage-floor and release-verification rows are left to B30, as in B1 to B3.
    for 05788, VGH for 8117), because the spec's own Source cell for those rows has no link.
 4. **The commit trailer names the model,** because the dispatch prescribed the exact `Co-Authored-By`
    line. That conflicts with the instruction not to put a model name in commits.
+
+## Fix round 1
+
+Commit `02a2f82f6` on `claude/phone-normalization-2026.08` (base `ddb3644ce`), not pushed.
+
+### What changed
+
+- **Critical 1 (bracketed area code).** In `PhoneNumberParser.standsOnItsOwnBefore`, a group in round or square brackets that holds a digit or a `+` now joins like a digit (`joinsLikeADigit`). This applies when the group is directly before the stretch or one joining character away. An opening bracket (round or square) directly before is still looked through, and a closing one directly after. `(604) 555-0123` alone and `1 (778) 555-0153` still read as they are, and `(250` is not cut. Bracket groups after a number do not join, because the spec keeps `604-555-1234 (22)` and moves `22`.
+- **Important 1 (prefix through joiners).** `prefixInFront` skips any run of joining characters and opening brackets before checking for `+`, or for `011` or `00` standing as digits of their own.
+- **Important 2 (oracle).** The take-out property in `PhoneTakeOutUnitTest` was rewritten without the parser's helpers.
+  - `standingSpans` puts the design's words into code. A `+`, `011` or `00` in front, through joiners or opening brackets, is allowed only when the kept digits are all of the number (its international reading). A seven-digit completion never allows one.
+  - A NANP number may be typed without its `1` only when no prefix is in front. The `) ` leniency and the `+ - ` leniency are gone.
+  - `accountedFor` now needs a standing span of the kept number. Everything outside that span, with the preference mark taken off, must equal the moved text. Separators and brackets are not counted. So an unmoved `+` or label letter counts only when it sits inside the kept number's own text: its digits, its prefix as rule 5 reads it, its extension and label, or a dropped leftover.
+  - The generator now also makes square-bracket groups, `9`, `[`, `]`, `+ -`, `--` and ` -- `.
+- **Minors.**
+  - `addNote` keeps a `-` directly before digits (`604-555-0123 / -28775216` moves `-28775216`).
+  - `Folded.whole()` keeps a `tel:` that the fold took off, so `tel:+abc` moves `tel:+abc`.
+  - `addNote` and `closingBracket` treat square brackets as they treat round ones. Without this, the number's own `[ ]` was moved as the note `[ ]`.
+  - The `takeOut` Javadoc now says: "The archive always keeps the whole original value; the moved text is the note as typed."
+- **Case file (+35 take-out cases, all CONVERSION, PHONE).**
+  - With area code 604 and with none: `9-(250) 555-0123`, `+ (250) 555-0123`, `011 (250) 555-0123`, `9 (250) 555-0123`, `[250] 555-0123`, `(+44) 604-555-0123`, `(011) 604-555-0123`, `+ - 604-555-0123`, `+--604-555-0123`, `011 - 604-555-0123` and `00 - 604-555-0123`. Each is emptied with all of the value moved.
+  - Also with 604 and with none: `604-555-0123 / -28775216` (kept; moves `-28775216`), `tel:+abc` (emptied; moves `tel:+abc`), and `(604) 555-0123` and `1 (778) 555-0153` (read as they are).
+  - With no area code: `6040-870-3277`, `604-555 CELL`, `604-555-1234 (22)` (keeps `+16045551234`, moves `22`), `021-913-6660` and `604-555-1234 5`.
+  - Each case has its form refusal.
+- Left as ruled: the 11240 correction test and the 05788/8117 links.
+
+### Covering tests
+
+- `PhoneNumberCasesUnitTest.shouldReadEveryCase_asTheCaseFileSays`: the 35 new cases.
+- `PhoneTakeOutUnitTest.shouldNeverCutANumber_outOfALongerRunOfDigits`: the new oracle (seed 20261212, 100,000 values).
+- `PhoneTakeOutUnitTest.shouldNeverReturnRefused_fromTakeOut`: the new accounting check.
+- `PhoneTakeOutUnitTest.shouldRefuseOnAForm_whatTakeOutWouldTakeApart`: the form refusal of each new case.
+
+### Command
+
+`JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 mvn -o test -Dtest='Phone*UnitTest,CanadianAreaCodes*UnitTest,PublicSourceCorrections*UnitTest'`
+
+**RED: the final tests and case file against the pre-fix parser** (`git show ddb3644ce:…/PhoneNumberParser.java`, restored afterwards):
+
+```
+[ERROR]   PhoneNumberCasesUnitTest.shouldReadEveryCase_asTheCaseFileSays:51   (21 of the new cases)
+[ERROR]   PhoneTakeOutUnitTest.shouldNeverCutANumber_outOfALongerRunOfDigits:77 [3025 numbers cut out of longer runs]
+  "[[+ -] +1 778 555 0188  +44 20 7946 0958 x22`1] PHONE CDS_IMPORT 604 -> NUMBER +17785550188",
+  "[(+44 20 7946 0958)_1 (250) 555-0150  (2505550110)] FAX CDS_IMPORT 604 -> NUMBER +12505550150",
+  "[030, 6 1 (416) 555-0131`n/a] PATIENT_PHONE CONVERSION 604 -> NUMBER +16045550131", ...
+[ERROR]   PhoneTakeOutUnitTest.shouldNeverReturnRefused_fromTakeOut:104 [3100 failures]
+[ERROR] Tests run: 42, Failures: 3, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+```
+
+**GREEN: after the fix:**
+
+```
+Tests run: 11 -- in PhoneNumber
+Tests run: 1 -- in libphonenumber boundary
+Tests run: 2 -- in public-source phone corrections (5.5 s)
+Tests run: 3 -- in CanadianAreaCodes
+Tests run: 2 -- in phone number case file
+Tests run: 3 -- in taking out what is not the number (15.1 s)
+Tests run: 13 -- in PhoneNumberParser (20.1 s)
+Tests run: 7 -- in PhoneFix (25.2 s)
+Tests run: 42, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+```
+
+### Notes for review
+
+- The bracket-group rule is applied only before a number. The spec keeps `604-555-1234 (22)` and moves `22`, so a group after a number does not join it.
+- The spec's words are "a group that holds a digit". Taken literally, a bracketed note with a digit in it, one joining character or less before a number, now empties the field. For example, `(after 5pm) 604-555-0123` is emptied.
+- Rule 5 still reads `+ / 1 (250) 555-0194` as one number, including its `+`, because `/` is number punctuation for rule 5. The accounting allows that `+` as the number's own. `/` is not a joining character, so `+ / 604-555-0123` keeps `+16045550123` and moves `+ /` as a note.
