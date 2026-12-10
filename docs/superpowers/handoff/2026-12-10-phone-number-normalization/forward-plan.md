@@ -116,6 +116,9 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
     `StoredPhoneNumberConverter` exists. Switch it to the class literal then, if wanted.
 - **B9 (entity mapping):** empty the `[mapping]` section of
   `src/test/resources/policy/phone-mapping-pending.txt`. The file can only shrink.
+  Extension columns (`Contact.workPhoneExtension`) take `StoredPhoneExtensionConverter`;
+  every other contact column takes `StoredPhoneNumberConverter` (B8 ruling; the mapping
+  policy test requires the converter by kind).
 - **B10 (key/value, XML, delimited stores):**
   - Extend `PhoneMappingPolicyUnitTest` and the pending file to the KEY_VALUE, XML_TAG and
     DELIMITED_LIST fields. B6 checks only plain column fields.
@@ -154,6 +157,8 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
     "" with `partsDisagree` false, so B23 must still move those parts to the notes as
     received;
   - an exchange given with a `number` that is not 4 digits is a disagreement (B5 fix).
+- **B25 (conversion):** the extension check accepts 1–10 digits, including telephone-shaped
+  ones such as `5551234` that the conversion empties; leave none behind, or narrow the check.
 - **B27 / B28:**
   - After an OSCAR 19 import replaces contact rows, the archive rows of `V1.0.59.72` could
     point at the wrong rows: key or order the archive against the import.
