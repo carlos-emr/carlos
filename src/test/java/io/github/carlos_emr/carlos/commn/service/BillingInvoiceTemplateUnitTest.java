@@ -37,7 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Billing invoice Jasper template")
 @Tag("unit")
 @Tag("billing")
-class BillingInvoiceTemplateCompileTest {
+class BillingInvoiceTemplateUnitTest {
 
     private static final String BILLING_INVOICE_TEMPLATE =
             "org/oscarehr/common/web/BillingInvoiceTemplate.jrxml";
@@ -49,7 +49,7 @@ class BillingInvoiceTemplateCompileTest {
 
     @BeforeAll
     static void compileTemplate() throws Exception {
-        try (InputStream template = BillingInvoiceTemplateCompileTest.class.getClassLoader()
+        try (InputStream template = BillingInvoiceTemplateUnitTest.class.getClassLoader()
                 .getResourceAsStream(BILLING_INVOICE_TEMPLATE)) {
             report = JasperCompileManager.compileReport(template);
         }
