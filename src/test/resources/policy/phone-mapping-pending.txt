@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 CARLOS Contributors
+#
+# Allowances for the phone field policy tests. Both sections only shrink: a line whose
+# column or mapping now passes fails the test until it is removed.
+#
+# [widths]  Record columns CARLOS fills with the readable form of a contact field that are
+#           still narrower than 40 in a schema contract (PhoneFieldsContractUnitTest).
+#           Emptied when the columns are widened.
+# [mapping] <table>.<column> | <entity class> pairs of contact columns not yet mapped by field
+#           with StoredPhoneNumberConverter (PhoneMappingPolicyUnitTest). Emptied by the
+#           entity mapping.
+
+[widths]
+demographicArchive.phone
+demographicArchive.phone2
+providerArchive.phone
+formBCINR.c_phone1
+formBCINR.c_phone2
+formBPMH.familyDrFax
+formBPMH.familyDrPhone
+formConsult.cl_fax
+formConsult.cl_phone
+formConsult.p_phone
+formConsult.t_fax
+formConsult.t_phone
+formCounseling.cl_fax
+formCounseling.cl_phone
+formIntakeInfo.phone
+formLabReq.phoneNumber
+formLabReq07.phoneNumber
+formLabReq10.phoneNumber
+formMentalHealth.c_homePhone
+
+[mapping]
+demographic.phone | io.github.carlos_emr.carlos.commn.model.Demographic
+demographic.phone2 | io.github.carlos_emr.carlos.commn.model.Demographic
+provider.phone | io.github.carlos_emr.carlos.commn.model.Provider
+provider.phone | io.github.carlos_emr.carlos.commn.model.ProviderData
+provider.phone | io.github.carlos_emr.carlos.model.security.SecProvider
+provider.work_phone | io.github.carlos_emr.carlos.commn.model.Provider
+provider.work_phone | io.github.carlos_emr.carlos.commn.model.ProviderData
+provider.work_phone | io.github.carlos_emr.carlos.model.security.SecProvider
+clinic.clinic_phone | io.github.carlos_emr.carlos.commn.model.Clinic
+clinic.clinic_fax | io.github.carlos_emr.carlos.commn.model.Clinic
+site.phone | io.github.carlos_emr.carlos.commn.model.Site
+site.fax | io.github.carlos_emr.carlos.commn.model.Site
+Contact.residencePhone | io.github.carlos_emr.carlos.commn.model.Contact
+Contact.residencePhone | io.github.carlos_emr.carlos.commn.model.ProfessionalContact
+Contact.cellPhone | io.github.carlos_emr.carlos.commn.model.Contact
+Contact.cellPhone | io.github.carlos_emr.carlos.commn.model.ProfessionalContact
+Contact.workPhone | io.github.carlos_emr.carlos.commn.model.Contact
+Contact.workPhone | io.github.carlos_emr.carlos.commn.model.ProfessionalContact
+Contact.fax | io.github.carlos_emr.carlos.commn.model.Contact
+Contact.fax | io.github.carlos_emr.carlos.commn.model.ProfessionalContact
+Contact.workPhoneExtension | io.github.carlos_emr.carlos.commn.model.Contact
+Contact.workPhoneExtension | io.github.carlos_emr.carlos.commn.model.ProfessionalContact
+professionalSpecialists.phone | io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist
+professionalSpecialists.fax | io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist
+professionalSpecialists.privatePhoneNumber | io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist
+professionalSpecialists.cellPhoneNumber | io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist
+professionalSpecialists.pagerNumber | io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist
+pharmacyInfo.phone1 | io.github.carlos_emr.carlos.commn.model.PharmacyInfo
+pharmacyInfo.phone2 | io.github.carlos_emr.carlos.commn.model.PharmacyInfo
+pharmacyInfo.fax | io.github.carlos_emr.carlos.commn.model.PharmacyInfo
+billingreferral.phone | io.github.carlos_emr.carlos.commn.model.Billingreferral
+billingreferral.fax | io.github.carlos_emr.carlos.commn.model.Billingreferral
+billing_on_3rdPartyAddress.telephone | io.github.carlos_emr.carlos.billing.CA.ON.model.Billing3rdPartyAddress
+billing_on_3rdPartyAddress.fax | io.github.carlos_emr.carlos.billing.CA.ON.model.Billing3rdPartyAddress
+Institution.phone | io.github.carlos_emr.carlos.commn.model.Institution
+Institution.fax | io.github.carlos_emr.carlos.commn.model.Institution
+Facility.contactPhone | io.github.carlos_emr.carlos.commn.model.Facility
+program.phone | io.github.carlos_emr.carlos.PMmodule.model.Program
+program.fax | io.github.carlos_emr.carlos.PMmodule.model.Program
