@@ -156,6 +156,46 @@ class SessionEndedDuringRequestUnitTest extends CarlosUnitTestBase {
         assertThat(SessionEndedDuringRequest.refusedByEndedSession(first)).isFalse();
     }
 
+    @Test
+    @DisplayName("should stop walking a cause chain at its bound")
+    void shouldReturnFalse_whenRefusalLiesBeyondCauseBound() {
+        Throwable failure = tomcatRefusal();
+        for (int depth = 0; depth < 100; depth++) {
+            failure = new RuntimeException("FAKE wrapper", failure);
+        }
+
+        assertThat(SessionEndedDuringRequest.refusedByEndedSession(failure)).isFalse();
+    }
+
+    @Test
+    @DisplayName("should not take an IllegalStateException without a stack trace for Tomcat's refusal")
+    void shouldReturnFalse_forIllegalStateWithoutStackTrace() {
+        // The JVM can drop the trace of an exception it throws often; nothing then says who threw it.
+        IllegalStateException traceless = new IllegalStateException("FAKE");
+        traceless.setStackTrace(new StackTraceElement[0]);
+
+        assertThat(SessionEndedDuringRequest.refusedByEndedSession(traceless)).isFalse();
+    }
+
+    @Test
+    @DisplayName("should decide on the request's own address when it was not forwarded from another")
+    void shouldAnswerWithStatus_whenErrorPageRequestWasNotForwarded() throws Exception {
+        MockHttpServletRequest direct = endedSessionRequest(SCHEDULE_URI);
+        direct.setRequestURI("/carlos/Download/report.pdf");
+        direct.removeAttribute(RequestDispatcher.FORWARD_REQUEST_URI);
+        MockHttpServletRequest forwardedToItself = endedSessionRequest("/carlos/Download/report.pdf");
+        forwardedToItself.setRequestURI("/carlos/Download/report.pdf");
+
+        for (MockHttpServletRequest request : new MockHttpServletRequest[] {direct, forwardedToItself}) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            assertThat(SessionEndedDuringRequest.answer(tomcatRefusal(), request, response)).isTrue();
+
+            assertThat(response.getStatus()).isEqualTo(401);
+            assertThat(response.getRedirectedUrl()).isNull();
+        }
+    }
+
     /** What Tomcat throws when a page reads a session that another request has invalidated. */
     private static IllegalStateException tomcatRefusal() {
         StandardSession session = new StandardSession(null);
