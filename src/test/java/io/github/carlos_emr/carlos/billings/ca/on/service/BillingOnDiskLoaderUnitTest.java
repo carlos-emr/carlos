@@ -155,6 +155,26 @@ class BillingOnDiskLoaderUnitTest {
     }
 
     @Test
+    void shouldHoldNoSharedDateFormat_forTypeContract() {
+        // SimpleDateFormat is mutable and the loader is a singleton serving concurrent requests.
+        assertThat(BillingOnDiskLoader.class.getDeclaredFields())
+                .noneMatch(field -> java.text.Format.class.isAssignableFrom(field.getType()));
+    }
+
+    @Test
+    void shouldFormatDiskDatesAsBefore_whenDiskHasSqlTimestamp() {
+        BillingONDiskName d = new BillingONDiskName();
+        d.setCreateDateTime(java.sql.Timestamp.valueOf("2026-04-01 13:05:09"));
+        d.setTimestamp(java.sql.Timestamp.valueOf("2026-04-01 13:05:09"));
+        // getDiskCreateDate reads find(int); getDisknameObj reads find(Object). Stub both.
+        when(diskNameDao.find(12)).thenReturn(d);
+        when(diskNameDao.find((Object) 12)).thenReturn(d);
+
+        assertThat(loader.getDiskCreateDate("12")).isEqualTo("2026-04-01");
+        assertThat(loader.getDisknameObj("12").getCreatedatetime()).isEqualTo("2026-04-01 13:05:09");
+    }
+
+    @Test
     void shouldReportOhipFilenameInUse_fromAllOntarioOutputNames() {
         when(outputFilenames.isInUse("HJ054321.001")).thenReturn(true);
 
