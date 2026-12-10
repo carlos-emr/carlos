@@ -576,6 +576,17 @@ them when changing the code around them.
   - The third-party invoice and Edit Appointment show the header's `paid`, which
     CARLOS keeps equal to the `payment` row and which is current on OSCAR 19
     invoices too.
+- **The invoice PDF prints the stored Bill-To, and item text as typed** (#7154
+  C2). `BillingInvoiceTemplate.jrxml` prints the bill's stored `billTo`
+  (`billext_billto`) under "Bill To:" whenever it holds text, as the on-screen
+  invoice does, and then leaves out the patient's name, address, email, phone
+  and chart number. With no stored Bill-To it prints the patient block, unless
+  `useBillTo` (`use_billext`) is `on`: the user chose to leave the Bill-To blank,
+  so "Bill To:" prints empty. A missing parameter counts as not set. The six
+  item columns are styled text joined by `<br/>`;
+  `StyledReportText.escapeKeepingBreaks` escapes `&`, `<` and `>` and keeps only
+  those breaks, so "Forms & letters" prints as typed and a stored tag is
+  printed, never applied. A custom `billing_template_file` is not changed.
 - **A private bill saved from the review page records its typed payment.**
   The payment is recorded when `billingAction` is `SAVE`, `SAVE_ADD_ANOTHER` or
   `SAVE_PRINT`, or when the post carries a legacy submit label
