@@ -5,7 +5,9 @@
 package io.github.carlos_emr.carlos.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -26,8 +28,11 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.ServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.Part;
 
 /**
  * Multipart requests through the real {@link CarlosCsrfGuardFilter} and the shipped
@@ -296,6 +301,59 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
         assertThat(outcome.reached()).isFalse();
         assertThat(outcome.status()).isEqualTo(413);
         assertThat(request.bodyRead()).isFalse();
+    }
+
+    @Test
+    @DisplayName("should delete the spooled parts once the chain completes")
+    void shouldDeleteSpooledParts_afterChainCompletes() throws Exception {
+        AtomicReference<Part> holder = new AtomicReference<>();
+
+        Outcome outcome = run(spooledUpload(), req -> holder.set(spooledPartOf(req)));
+
+        assertThat(outcome.reached()).isTrue();
+        assertThatThrownBy(() -> holder.get().getInputStream()).isInstanceOf(IOException.class);
+    }
+
+    @Test
+    @DisplayName("should delete the spooled parts when the downstream servlet throws")
+    void shouldDeleteSpooledParts_whenDownstreamThrows() throws Exception {
+        AtomicReference<Part> holder = new AtomicReference<>();
+
+        assertThatThrownBy(() -> run(spooledUpload(), req -> {
+            holder.set(spooledPartOf(req));
+            throw new IllegalStateException("downstream failure");
+        })).isInstanceOf(IllegalStateException.class);
+
+        assertThatThrownBy(() -> holder.get().getInputStream()).isInstanceOf(IOException.class);
+    }
+
+    /** An authenticated multipart POST with a valid token and a file part of 1 MB + 1 byte. */
+    private RecordingRequest spooledUpload() throws Exception {
+        MockHttpSession session = authenticatedSession("999998");
+        String token = issueToken(session);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(("--" + BOUNDARY + "\r\n"
+                + "Content-Disposition: form-data; name=\"CSRF-TOKEN\"\r\n\r\n"
+                + token + "\r\n"
+                + "--" + BOUNDARY + "\r\n"
+                + "Content-Disposition: form-data; name=\"file\"; filename=\"big.bin\"\r\n"
+                + "Content-Type: application/octet-stream\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        out.write(new byte[1_048_577]);
+        out.write(("\r\n--" + BOUNDARY + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        RecordingRequest request = multipartPost(UPLOAD_PATH, "multipart/form-data; boundary=" + BOUNDARY,
+                out.toByteArray());
+        request.setSession(session);
+        return request;
+    }
+
+    private static Part spooledPartOf(ServletRequest req) throws IOException {
+        try {
+            Part part = ((HttpServletRequest) req).getPart("file");
+            part.getInputStream().close();
+            return part;
+        } catch (ServletException e) {
+            throw new IOException(e);
+        }
     }
 
     // ------------------------------------------------------------------
