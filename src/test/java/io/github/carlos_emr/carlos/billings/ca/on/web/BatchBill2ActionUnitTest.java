@@ -44,6 +44,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -509,6 +510,44 @@ class BatchBill2ActionUnitTest extends CarlosUnitTestBase {
         org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("DB outage simulation");
+    }
+
+    // --- #7154 F7: the batch row's creator is the session provider, not the posted "creator" ---
+
+    private void postAddWithSpoofedCreator() {
+        request.setMethod("POST");
+        request.setParameter("demographic_no", "41");
+        request.setParameter("createdate", "2026/04/26 10:00:00");
+        request.setParameter("xml_other1", "A007A");
+        request.setParameter("creator", "spoofed");
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+    }
+
+    @Test
+    void shouldRecordTheSessionProviderAsCreator_whenAddIgnoresThePostedCreator() {
+        postAddWithSpoofedCreator();
+        when(batchBillingDAO.find(41, "A007A")).thenReturn(List.of());
+
+        assertThat(action().add()).isEqualTo("saved");
+
+        ArgumentCaptor<BatchBilling> persisted = ArgumentCaptor.forClass(BatchBilling.class);
+        verify(batchBillingDAO).persist(persisted.capture());
+        assertThat(persisted.getValue().getCreator()).isEqualTo("999998");
+    }
+
+    @Test
+    void shouldRecordTheSessionProviderAsCreator_whenAddUpdatesAnExistingRow() {
+        postAddWithSpoofedCreator();
+        BatchBilling existing = new BatchBilling();
+        existing.setId(78);
+        existing.setCreator("111111");
+        when(batchBillingDAO.find(41, "A007A")).thenReturn(List.of(existing));
+
+        assertThat(action().add()).isEqualTo("saved");
+
+        verify(batchBillingDAO).merge(existing);
+        verify(batchBillingDAO, never()).persist(any());
+        assertThat(existing.getCreator()).isEqualTo("999998");
     }
 
     private BatchBill2Action action() {

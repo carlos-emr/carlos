@@ -373,8 +373,7 @@ public class BatchBill2Action extends ActionSupport {
         }
         String providersParam = request.getParameter("providers");
         String billingProviderNo = providersParam != null ? providersParam.trim() : "";
-        String creatorParam = request.getParameter("creator");
-        String creatorProviderNo = creatorParam != null ? creatorParam.trim() : "";
+        String creatorProviderNo = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
         // service_code may be absent for bulk batch billing entries; passed through as-is, no downstream validation
         String serviceCodeParam = request.getParameter("xml_other1");
         String service_code = serviceCodeParam != null ? serviceCodeParam.trim() : null;

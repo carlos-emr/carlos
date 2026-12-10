@@ -97,7 +97,7 @@ public class ViewGenGroupReport2Action extends ActionSupport {
         }
 
         List<OhipReportGenerationService.FailedProvider> skipped =
-                ohipReportGenerationService.generateReport(request, OhipReportGenerationService.Mode.GROUP_REPORT);
+                ohipReportGenerationService.generateReport(loggedInInfo, request, OhipReportGenerationService.Mode.GROUP_REPORT);
         // The hybrid SOLO_REPORT action forwards its failures on the same request.
         if (request.getAttribute("skippedProviders") instanceof List<?> soloSkipped) {
             skipped = Stream.concat(soloSkipped.stream().map(OhipReportGenerationService.FailedProvider.class::cast),
