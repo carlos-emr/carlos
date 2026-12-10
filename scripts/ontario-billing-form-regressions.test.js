@@ -219,3 +219,64 @@ test('premium checkbox handler sums only checked boxes and totals through the pa
   assert.equal(h.form.percCodeSubtotal_5.value, '2.14');
   assert.equal(h.form.total.value, '32.14');
 });
+
+// ---- Task 8: bill entry checks, SLI echo, grid click, favourites header ----
+function dateChecks(fields, alerts) {
+  const formNoCif = form.replace(/<\/?c:if[^>]*>/g, '');
+  const f = {
+    xml_provider: { value: '999998' },
+    xml_visittype: { options: [{ selected: false }, { selected: false }, { selected: false }] },
+    xml_vdate: { value: '' }, service_date: { value: '' }, referralCode: { value: '' },
+  };
+  for (const [name, value] of Object.entries(fields)) f[name].value = value;
+  return load(formNoCif, ['checkAllDates', 'checkServiceDate', 'isInteger'], {
+    document: { forms: [f] }, alert: message => alerts.push(message),
+  });
+}
+
+test('referral code is checked when a service date is set', () => {
+  for (const [referral, expected] of [['12', false], ['123456', true], ['', true], ['12345a', false]]) {
+    const alerts = [];
+    const context = dateChecks({ service_date: '2026-01-15', referralCode: referral }, alerts);
+    assert.equal(context.checkAllDates(), expected, referral);
+    assert.deepEqual(alerts, expected ? [] : ['Wrong referral code!'], referral);
+  }
+});
+
+test('service date is checked even when an admission date is set', () => {
+  const alerts = [];
+  const context = dateChecks({ xml_vdate: '2026-01-10', service_date: '2999-01-01' }, alerts);
+  assert.equal(context.checkAllDates(), false);
+  assert.match(alerts.join('|'), /Wrong year/);
+});
+
+test('an unselected provider and a missing admission date are still refused with their alerts', () => {
+  let alerts = [];
+  assert.equal(dateChecks({ xml_provider: '000000' }, alerts).checkAllDates(), false);
+  assert.deepEqual(alerts, ['Please select a provider.']);
+  alerts = [];
+  const context = dateChecks({}, alerts);
+  context.document.forms[0].xml_visittype.options[2].selected = true;
+  assert.equal(context.checkAllDates(), false);
+  assert.deepEqual(alerts, ['Need an admission date.']);
+});
+
+test('single-click grid inputs carry exactly one onclick attribute', () => {
+  const blocks = form.match(/<input[^>]*name="xml_\$\{carlos:forHtmlAttribute\(entry\.serviceCode\)\}"[\s\S]*?\/>/g) || [];
+  assert.equal(blocks.length, 3);
+  for (const block of blocks) {
+    assert.equal((block.match(/\bonclick\s*=/gi) || []).length, 1);
+    assert.ok(block.includes('if (this.checked) onClickServiceCode(this);'));
+  }
+});
+
+test('every SLI option re-selects from the echoed value', () => {
+  for (const code of ['HDS', 'HED', 'HIP', 'HOP', 'HRP', 'IHF', 'OFF', 'OTN', 'PDF', 'RTF']) {
+    assert.ok(form.includes(`__sliEcho eq '${code}' ? 'selected' : ''`), code);
+  }
+});
+
+test('favourites header has no inert help icon and the pen labels the Edit link', () => {
+  assert.ok(!form.includes('fa-circle-question'));
+  assert.match(form, /<a[^>]*ViewBillingONFavourite[^>]*>\s*<i class="fa-solid fa-pen-to-square" aria-hidden="true"><\/i>/);
+});

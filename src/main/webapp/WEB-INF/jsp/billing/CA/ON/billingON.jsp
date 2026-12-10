@@ -226,29 +226,30 @@
         }
 
         function checkAllDates() {
-            var b = true;
+            var f = document.forms[0];
 
-            if (document.forms[0].xml_provider.value == "000000") {
+            if (f.xml_provider.value == "000000") {
                 alert("Please select a provider.");
-                b = false;
+                return false;
             }
                 <c:if test="${not formModel.multisite.rmaEnabled}">
-            else if (document.forms[0].xml_visittype.options[2].selected && (document.forms[0].xml_vdate.value == "" || document.forms[0].xml_vdate.value == "0000-00-00")) {
+            if (f.xml_visittype.options[2].selected && (f.xml_vdate.value == "" || f.xml_vdate.value == "0000-00-00")) {
                 alert("Need an admission date.");
-                b = false;
+                return false;
             }
                 </c:if>
-            else if (document.forms[0].xml_vdate.value.length > 0) {
-                b = checkServiceDate(document.forms[0].xml_vdate.value);
-            } else if (document.forms[0].service_date.value.length > 0) {
-                b = checkServiceDate(document.forms[0].service_date.value);
-            } else if (document.forms[0].referralCode.value.length > 0) {
-                if (document.forms[0].referralCode.value.length != 6 || !isInteger(document.forms[0].referralCode.value)) {
-                    alert("Wrong referral code!");
-                    b = false;
-                }
+            // Each check runs independently: an admission date no longer hides a bad service date or referral code.
+            if (f.xml_vdate.value.length > 0 && !checkServiceDate(f.xml_vdate.value)) {
+                return false;
             }
-            return b;
+            if (f.service_date.value.length > 0 && !checkServiceDate(f.service_date.value)) {
+                return false;
+            }
+            if (f.referralCode.value.length > 0 && (f.referralCode.value.length != 6 || !isInteger(f.referralCode.value))) {
+                alert("Wrong referral code!");
+                return false;
+            }
+            return true;
         }
 
         function updateDate() {
@@ -846,10 +847,9 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
            style="width: 100%; background-color: silver;">
         <tr>
             <td><H4><i class="fa-solid fa-money-bill" style="margin-left:10px;"></i>&nbsp;<fmt:message key="oscar.billing.ca.on.billingON.headerTitle"/></H4></td>
-            <td style="text-align: right"><i class="fa-solid fa-circle-question"></i>&nbsp;
-                <i class="fa-solid fa-pen-to-square"></i><a href="javascript:void(0);"
+            <td style="text-align: right"><a href="javascript:void(0);"
                                               onclick="popupPage(800,700,billingContextPath + '/billing/CA/ON/ViewBillingONFavourite'); return false;">
-                    <fmt:message key="oscar.billing.ca.on.billingON.edit"/>
+                    <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> <fmt:message key="oscar.billing.ca.on.billingON.edit"/>
                 </a> <select name="cutlist" id="cutlist" onchange="changeCut(this)">
                     <option selected="selected" value=""><fmt:message key="oscar.billing.ca.on.billingON.superCodes"/></option>
                     <c:forEach var="fav" items="${formModel.lookupData.billingFavouriteOptions}">
@@ -1163,38 +1163,39 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                 </tr>
                                 <tr>
                                     <td><b><fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode"/></b></td>
+                                    <c:set var="__sliEcho" value="${formModel.requestContext.requestParamEchoes['xml_slicode']}"/>
                                     <td colspan="3"><select name="xml_slicode">
                                         <option value="<carlos:encode value='${formModel.visit.clinicNo}' context='htmlAttribute'/>">
                                             <fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode.NA"/>
                                         </option>
-                                        <option value="HDS">
+                                        <option value="HDS" ${__sliEcho eq 'HDS' ? 'selected' : ''}>
                                             <fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode.HDS"/>
                                         </option>
-                                        <option value="HED">
+                                        <option value="HED" ${__sliEcho eq 'HED' ? 'selected' : ''}>
                                             <fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode.HED"/>
                                         </option>
-                                        <option value="HIP">
+                                        <option value="HIP" ${__sliEcho eq 'HIP' ? 'selected' : ''}>
                                             <fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode.HIP"/>
                                         </option>
-                                        <option value="HOP">
+                                        <option value="HOP" ${__sliEcho eq 'HOP' ? 'selected' : ''}>
                                             <fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode.HOP"/>
                                         </option>
-                                        <option value="HRP">
+                                        <option value="HRP" ${__sliEcho eq 'HRP' ? 'selected' : ''}>
                                             <fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode.HRP"/>
                                         </option>
-                                        <option value="IHF">
+                                        <option value="IHF" ${__sliEcho eq 'IHF' ? 'selected' : ''}>
                                             <fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode.IHF"/>
                                         </option>
-                                        <option value="OFF">
+                                        <option value="OFF" ${__sliEcho eq 'OFF' ? 'selected' : ''}>
                                             <fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode.OFF"/>
                                         </option>
-                                        <option value="OTN">
+                                        <option value="OTN" ${__sliEcho eq 'OTN' ? 'selected' : ''}>
                                             <fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode.OTN"/>
                                         </option>
-                                        <option value="PDF">
+                                        <option value="PDF" ${__sliEcho eq 'PDF' ? 'selected' : ''}>
                                             <fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode.PDF"/>
                                         </option>
-                                        <option value="RTF">
+                                        <option value="RTF" ${__sliEcho eq 'RTF' ? 'selected' : ''}>
                                             <fmt:message key="oscar.billing.CA.ON.billingON.OB.SLIcode.RTF"/>
                                         </option>
                                     </select></td>
@@ -1276,9 +1277,8 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                             <input
                                                     type="checkbox" id="xml_${carlos:forHtmlAttribute(entry.serviceCode)}"
                                                     name="xml_${carlos:forHtmlAttribute(entry.serviceCode)}" value="checked"
-                                                    onclick="refreshServicesChecked(this);"
-                                                    <c:if test="${param[xmlParamKey] eq 'checked'}">checked</c:if>
-                                                    <c:if test="${formModel.visit.singleClickEnabled}">onClick='onClickServiceCode(this)'</c:if> />
+                                                    onclick="refreshServicesChecked(this);<c:if test='${formModel.visit.singleClickEnabled}'> if (this.checked) onClickServiceCode(this);</c:if>"
+                                                    <c:if test="${param[xmlParamKey] eq 'checked'}">checked</c:if> />
                                             <span id="sc${rowLoop.index}${carlos:forHtmlAttribute(entry.serviceCode)}"
                                                   data-service-code="${carlos:forHtmlAttribute(entry.serviceCode)}"
                                                   onclick="getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();"
@@ -1329,9 +1329,8 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                             <input
                                                     type="checkbox" id="xml_${carlos:forHtmlAttribute(entry.serviceCode)}"
                                                     name="xml_${carlos:forHtmlAttribute(entry.serviceCode)}" value="checked"
-                                                    onclick="refreshServicesChecked(this);"
-                                                    <c:if test="${param[xmlParamKey] eq 'checked'}">checked</c:if>
-                                                    <c:if test="${formModel.visit.singleClickEnabled}">onClick='onClickServiceCode(this)'</c:if> />
+                                                    onclick="refreshServicesChecked(this);<c:if test='${formModel.visit.singleClickEnabled}'> if (this.checked) onClickServiceCode(this);</c:if>"
+                                                    <c:if test="${param[xmlParamKey] eq 'checked'}">checked</c:if> />
                                             <span id="sc${rowLoop.index}${carlos:forHtmlAttribute(entry.serviceCode)}"
                                                   data-service-code="${carlos:forHtmlAttribute(entry.serviceCode)}"
                                                   onclick="getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();"
@@ -1383,9 +1382,8 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                             <input
                                                     type="checkbox" id="xml_${carlos:forHtmlAttribute(entry.serviceCode)}"
                                                     name="xml_${carlos:forHtmlAttribute(entry.serviceCode)}" value="checked"
-                                                    onclick="refreshServicesChecked(this);"
-                                                    <c:if test="${param[xmlParamKey] eq 'checked'}">checked</c:if>
-                                                    <c:if test="${formModel.visit.singleClickEnabled}">onClick='onClickServiceCode(this)'</c:if> />
+                                                    onclick="refreshServicesChecked(this);<c:if test='${formModel.visit.singleClickEnabled}'> if (this.checked) onClickServiceCode(this);</c:if>"
+                                                    <c:if test="${param[xmlParamKey] eq 'checked'}">checked</c:if> />
                                             <span id="sc${rowLoop.index}${carlos:forHtmlAttribute(entry.serviceCode)}"
                                                   data-service-code="${carlos:forHtmlAttribute(entry.serviceCode)}"
                                                   onclick="getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();"
