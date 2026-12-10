@@ -298,10 +298,13 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
                         assertThat(refused.reason()).isEqualTo(Reason.PAID_EXCEEDS_TOTAL);
                         assertThat(refused.argument()).isNull();
                     });
-            // One warning, naming the bill by number only.
+            // One warning, naming the bill by number only: no amount (paid 80.00, corrected 60.00).
             assertThat(logs.events()).filteredOn(event -> event.getLevel() == org.apache.logging.log4j.Level.WARN)
                     .singleElement()
-                    .satisfies(event -> assertThat(event.getMessage().getFormattedMessage()).contains("42"));
+                    .satisfies(event -> assertThat(event.getMessage().getFormattedMessage())
+                            .isEqualTo("Bill correction refused: payments on bill 42 exceed its corrected total;"
+                                    + " nothing saved")
+                            .doesNotContain("80.00", "60.00", "100.00", "20.00"));
         }
         verify(payments, never()).createPayment(any(), any(), any(), any(), any(), any());
     }
@@ -344,6 +347,24 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
         // Repricing a bill that was already settled does not collect the difference.
         assertThat(bill.getTotal()).isEqualByComparingTo("200.00");
         verify(payments, never()).createPayment(any(), any(), any(), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"total", "paid"})
+    void shouldRefuseThirdPartySettlement_whenBalanceIsMissing(String field) {
+        // Legacy rows can hold NULL: the settle must refuse as the Ministry settle does, not fail with a 500.
+        bill.setPayProgram("PAT");
+        request.setParameter("payProgram", "PAT");
+        request.setParameter("oldStatus", "thirdParty");
+        when(payments.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of());
+        if (field.equals("total")) bill.setTotal(null);
+        else bill.setPaid(null);
+
+        assertThatThrownBy(() -> service.updateInvoice(operator, request))
+                .isExactlyInstanceOf(BillingValidationException.class)
+                .hasMessage("Bill could not be settled: missing invoice balance; refresh and retry.");
+        verify(payments, never()).createPayment(any(), any(), any(), any(), any(), any());
+        verify(payments, never()).persist(any(BillingONPayment.class));
     }
 
     /** A patient-billed bill with one A007A line, posted for settlement from the third-party page. */

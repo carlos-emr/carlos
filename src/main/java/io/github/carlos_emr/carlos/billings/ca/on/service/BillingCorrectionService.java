@@ -510,9 +510,7 @@ public class BillingCorrectionService {
     }
 
     private void recordMinistrySettlement(BillingONCHeader1 bill, String providerNo) {
-        if (bill.getTotal() == null || bill.getPaid() == null) {
-            throw new BillingValidationException("Bill could not be settled: missing invoice balance; refresh and retry.");
-        }
+        requireInvoiceBalance(bill);
         BigDecimal outstanding = bill.getTotal().subtract(bill.getPaid());
         if (outstanding.signum() < 0) {
             throw paidExceedsTotal(bill);
@@ -543,16 +541,31 @@ public class BillingCorrectionService {
      * {@link BillingPaymentLedger}). The header row lock taken by {@link #updateInvoice} keeps a
      * competing settle from collecting it twice.</p>
      *
+     * @throws BillingValidationException when the invoice's total or paid amount is missing, as the
+     *         Ministry settle refuses it; the transaction rolls back
      * @throws BillingCorrectionRefusedException {@link BillingCorrectionRefusedException.Reason#PAID_EXCEEDS_TOTAL}
      *         when the payments already exceed the corrected total; the transaction rolls back
      */
     private void settleThirdPartyBalance(BillingONCHeader1 bCh1, Locale locale, String providerNo) {
+        // Legacy rows can hold NULL here: the subtraction below and createPayment's running paid
+        // total would otherwise fail with a NullPointerException, shown to the user as a 500.
+        requireInvoiceBalance(bCh1);
         BigDecimal outstanding = bCh1.getTotal().subtract(paymentLedger(bCh1).netPaid());
         if (outstanding.signum() < 0) {
             throw paidExceedsTotal(bCh1);
         }
         if (outstanding.signum() > 0) {
             createPaymentAndMergeHeader(bCh1, locale, BillingONPayment.PAYMENT, outstanding, "", providerNo);
+        }
+    }
+
+    /**
+     * Refuses a settle on an invoice whose total or paid amount is missing: there is no balance to
+     * collect. Both settle paths answer it with the same validation error page.
+     */
+    private static void requireInvoiceBalance(BillingONCHeader1 bill) {
+        if (bill.getTotal() == null || bill.getPaid() == null) {
+            throw new BillingValidationException("Bill could not be settled: missing invoice balance; refresh and retry.");
         }
     }
 
