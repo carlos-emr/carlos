@@ -250,4 +250,39 @@ class ProviderRole2ActionUnitTest extends CarlosUnitTestBase {
                 .isThrownBy(action::execute)
                 .withMessageContaining("missing required sec object (_admin or _admin.userAdmin)");
     }
+
+    @Test
+    @DisplayName("should leave the ONE ID notice for after the page, when a role update passes every check")
+    void shouldScheduleTheOneIdNotice_whenARoleUpdatePassesEveryCheck() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("w"), isNull()))
+                .thenReturn(true);
+        request.setMethod("POST");
+        request.setParameter("buttonUpdate", "Update");
+        request.setParameter("providerId", "200");
+        request.setParameter("roleId", "10");
+        Secuserrole owned = new Secuserrole();
+        owned.setId(10);
+        owned.setProviderNo("200");
+        owned.setRoleName("doctor");
+        when(secuserroleDao.findById(10)).thenReturn(owned);
+
+        assertThat(new ProviderRole2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        // providerRole.jsp has not written the change yet, so ONE ID is only told once it has.
+        assertThat(request.getAttribute(OneIdProviderChangeInterceptor.PENDING_ATTRIBUTE))
+                .isInstanceOfSatisfying(OneIdProviderChangeInterceptor.PendingChange.class,
+                        change -> assertThat(change.providerNo()).isEqualTo("200"));
+    }
+
+    @Test
+    @DisplayName("should schedule no ONE ID notice when the role write is refused")
+    void shouldScheduleNoOneIdNotice_whenTheRoleWriteIsRefused() {
+        request.setMethod("POST");
+        request.setParameter("buttonSetPrimaryRole", "Update Primary EMR Role");
+        request.setParameter("primaryRoleProvider", "200");
+
+        assertThatExceptionOfType(SecurityException.class).isThrownBy(new ProviderRole2Action()::execute);
+
+        assertThat(request.getAttribute(OneIdProviderChangeInterceptor.PENDING_ATTRIBUTE)).isNull();
+    }
 }

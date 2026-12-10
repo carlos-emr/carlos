@@ -183,7 +183,7 @@ public class ProviderRole2Action extends ActionSupport {
                     || !targetValidator.mayAssignRole(loggedInInfo, targetRoleName)) {
                 throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
             }
-            notifyOneIdLifecycle(request, loggedInInfo, targetProviderNo);
+            OneIdProviderChangeInterceptor.schedule(request, loggedInInfo, targetProviderNo);
             return SUCCESS;
         }
 
@@ -229,30 +229,9 @@ public class ProviderRole2Action extends ActionSupport {
             }
         }
 
-        notifyOneIdLifecycle(request, loggedInInfo, targetProviderNo);
+        // providerRole.jsp writes the role change; ONE ID is told once it has (see the interceptor).
+        OneIdProviderChangeInterceptor.schedule(request, loggedInInfo, targetProviderNo);
         return SUCCESS;
-    }
-
-    /**
-     * Tells ONE ID that the target provider's roles are changing, once the request has passed
-     * every check above. Only Ontario billing regions with the lifecycle service wired take part.
-     */
-    private static void notifyOneIdLifecycle(HttpServletRequest request, LoggedInInfo loggedInInfo,
-                                             String targetProviderNo) {
-        if (targetProviderNo != null && !targetProviderNo.isBlank()
-                && new io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability().isOntarioBillingRegion()
-                && SpringUtils.getBeanFactory() != null
-                && SpringUtils.getBeanFactory().containsBean("oneIdLifecycleInvalidationService")) {
-            io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService oneIdLifecycle =
-                    SpringUtils.getBean(
-                            io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService.class);
-            if (oneIdLifecycle != null) {
-                oneIdLifecycle.onProviderOrRoleChanged(
-                        targetProviderNo,
-                        loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null,
-                        request.getRemoteAddr());
-            }
-        }
     }
 
     private static Integer parsePositiveInteger(String raw) {

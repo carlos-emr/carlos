@@ -112,21 +112,10 @@ public class ProviderUpdate2Action extends ActionSupport {
             }
         }
 
-        // Only an update that passed every check above tells ONE ID the provider is changing.
-        if (providerNo != null && !providerNo.isBlank()
-                && new io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability().isOntarioBillingRegion()
-                && SpringUtils.getBeanFactory() != null
-                && SpringUtils.getBeanFactory().containsBean("oneIdLifecycleInvalidationService")) {
-            io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService oneIdLifecycle =
-                    SpringUtils.getBean(
-                            io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService.class);
-            if (oneIdLifecycle != null) {
-                oneIdLifecycle.onProviderOrRoleChanged(
-                        providerNo,
-                        loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null,
-                        request.getRemoteAddr());
-            }
-        }
+        // Only an update that passed every check above tells ONE ID the provider changed, and only
+        // after providerupdate.jsp has written it: revoking first left a gap in which a ONE ID
+        // sign-in could finish against the record as it was before the edit.
+        OneIdProviderChangeInterceptor.schedule(request, loggedInInfo, providerNo);
 
         return SUCCESS;
     }

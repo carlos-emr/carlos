@@ -65,6 +65,39 @@ class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldLeaveTheOneIdNoticeForAfterThePage_whenTheProviderUpdatePassesEveryCheck() throws Exception {
+        authorizeEndpoint("w", "_admin");
+        MockHttpServletRequest request = request("POST");
+        request.setParameter("provider_no", "999001");
+        try (var context = mockStatic(ServletActionContext.class)) {
+            context.when(ServletActionContext::getRequest).thenReturn(request);
+            context.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+
+            assertThat(new ProviderUpdate2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        // providerupdate.jsp writes the provider after this; ONE ID is told once it has.
+        assertThat(request.getAttribute(OneIdProviderChangeInterceptor.PENDING_ATTRIBUTE))
+                .isInstanceOfSatisfying(OneIdProviderChangeInterceptor.PendingChange.class,
+                        change -> assertThat(change.providerNo()).isEqualTo("999001"));
+    }
+
+    @Test
+    void shouldScheduleNoOneIdNotice_whenTheProviderUpdateIsRefused() {
+        authorizeEndpoint("r", "_admin", "_admin.userAdmin");
+        MockHttpServletRequest request = request("POST");
+        request.setParameter("provider_no", "999001");
+        try (var context = mockStatic(ServletActionContext.class)) {
+            context.when(ServletActionContext::getRequest).thenReturn(request);
+            context.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+
+            assertThatThrownBy(new ProviderUpdate2Action()::execute).isInstanceOf(SecurityException.class);
+        }
+
+        assertThat(request.getAttribute(OneIdProviderChangeInterceptor.PENDING_ATTRIBUTE)).isNull();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
     void shouldRefuseProviderWrites_whenRequestIsNotPost(String verb) throws Exception {
