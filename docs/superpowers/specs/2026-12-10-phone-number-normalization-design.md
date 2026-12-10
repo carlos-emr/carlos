@@ -1123,7 +1123,9 @@ again.
 - **The one-time conversion**, for legacy data. The number column and the notes field each
   get their own archive row, so both originals are on file and the move can be read back.
 - **Machine interfaces** (REST, HL7 patient and staff updates, the eForm endpoint) and the
-  **CDS import**, because they never refuse a value. If the same request also sets the
+  **CDS import**, because they never refuse a value. For a patient's own numbers the CDS
+  import writes the whole value as received instead (see "CDS import and export"). If the
+  same request also sets the
   notes field, the moved text is added after what it sets.
 - **Not interactive forms.** A person typing anything but a number is refused with a
   pointer to the notes box, and moves it themselves. On a form for a record with no notes
@@ -1215,11 +1217,26 @@ What changes:
 - **The import writes numbers through the reader.** Both input shapes give the same stored
   form. An extension goes where the record keeps it: the patient's extension fields, a
   contact's work-extension field, or `;ext=` in the column. A value that is not one clean
-  number goes through "Taking out what is not the number", with an import notice, as
-  today's competing-value cases are. The value as sent is still in the import's ledger.
-- **The prepared values hold the stored form**, so "what the import prepared", "what the
-  import wrote" and "what is there now" are the same bytes for an untouched chart, and the
-  export's comparison keeps its meaning.
+  number first gets the typo fixes ("Fixing clear typos"), and then, if it still is not,
+  goes through "Taking out what is not the number". Each gets an import notice, as today's
+  competing-value cases do, naming the field and what was done (typo fixed, text moved,
+  field emptied), never the value. The value as sent is still in the import's ledger.
+  The extension element gets the extension-field reader and fix B, so `x22` or `ex 22`
+  sent there becomes `22`.
+- **What was received goes on the patient's record too** (owner, 2026-12-10). For the
+  patient's own home, work and cell numbers, whenever what is stored is not exactly what
+  the chart sent, apart from formatting (a typo was fixed, text was moved out, the field
+  was emptied), the value as received is added as a line to the patient's phone comment:
+  `Home phone as received: 604=875-8223`. That one line holds the whole original, so it
+  replaces the shorter `Home phone: mom` line the move would otherwise write. A clinician
+  opening the Master Record sees what the sending EMR held without going to the import's
+  ledger or the archive. A value that differed only in formatting (`(604) 555-1234`) adds
+  no line. Contacts' and pharmacies' numbers keep the rule for their own records: moved
+  text goes to the contact's or pharmacy's notes field.
+- **The prepared values hold the stored form**, and the prepared phone comment holds the
+  added lines, so "what the import prepared", "what the import wrote" and "what is there
+  now" are the same bytes for an untouched chart, and the export's comparison keeps its
+  meaning.
 - **The export writes from the object.** `phoneNumber` is the readable form and `extension`
   is its own element, as the schema intends. Today an inline extension goes out inside the
   number text. The existing rule for a value that does not fit (carry it, never cut it)
@@ -2033,6 +2050,13 @@ Routes
 
 CDS
 
+- [ ] A CDS import of a chart whose home phone is `604=875-8223`, whose work phone is
+      `604-555-1234 (mom)` and whose cell is `unlisted` stores `+16048758223`,
+      `+16045551234` and nothing; the phone comment gains one "as received" line for each,
+      with the whole original, after any comment the chart carried; each has an import
+      notice and an archive row. A chart whose numbers differ only in formatting gains no
+      line. An export of that chart right after the import reports no phone or comment
+      as edited in CARLOS.
 - [ ] After a CDS import of fixtures holding phones in every legacy style and both input
       shapes, every stored number is in the stored form or empty, every value something was
       taken out of has an import notice and an archive row, and every source value is in
@@ -2109,6 +2133,9 @@ To verify first, because the design rests on them or they could not be checked h
   a URL without the application's `jdbcCompliantTruncation=false`, and the run here with
   a plain URL was strict. The conversion is written to depend on neither;
 - that every JSP reading a contact value still translates (none was compiled);
+- how the CDS import writes the phone comment today (it was not found among the import's
+  writers), and how the export treats it, so the added "as received" lines are carried in
+  the prepared values and are not reported as edits;
 - that the import's pristine check, its merge checks and the manifest generator accept a
   non-empty `phone_number_original` and seed rows already converted by the migration (read
   as row counts only, not run);
