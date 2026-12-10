@@ -82,6 +82,9 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
     private CaseManagementManager caseManagementManager;
     private DemographicManager demographicManager;
 
+    /** The provider's programs, as EctProgram finds them through the web application context. */
+    private EctProgramManager programs;
+
     @BeforeEach
     void setUpGate() {
         // Deny-all default so each allow-test must grant the specific privilege it relies on.
@@ -113,7 +116,7 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(ChartSpaceHeaderViewModelAssembler.class, headerValues);
         // The window's chart program is chosen as the legacy chart chooses it (EctProgram reads the
         // program manager from the web application context): this provider has one program, 7.
-        EctProgramManager programs = mock(EctProgramManager.class);
+        programs = mock(EctProgramManager.class);
         when(programs.getProgramBeans(anyString(), any())).thenReturn(List.of(new LabelValueBean("FAKE program", "7")));
         when(programs.getDefaultProgramId(anyString())).thenReturn(7);
         StaticWebApplicationContext web = new StaticWebApplicationContext();
@@ -147,6 +150,30 @@ class ViewChartSpace2ActionIntegrationTest extends CarlosWebTestBase {
         assertThat((String) context).matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{43}");
         assertThat((String) mockRequest.getAttribute("csNotesUrl")).contains("&chartContext=" + context);
         assertThat((String) mockRequest.getAttribute("csLegacyChartUrl")).contains("&chartContext=" + context);
+    }
+
+    @Test
+    @DisplayName("should keep the schedule provider's default program for a chart opened from their schedule")
+    void shouldUseScheduleProvidersDefault_whenOpenedFromTheirSchedule() throws Exception {
+        addRequestParameter("demographicNo", "2");
+        addRequestParameter("providerNo", "999997");
+        allowPrivilege("_eChart", "r");
+
+        assertThat(executeAction(new ViewChartSpace2Action())).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(mockRequest.getAttribute("csChartContext")).isNotNull();
+        org.mockito.Mockito.verify(programs).getDefaultProgramId("999997");
+    }
+
+    @Test
+    @DisplayName("should fall back to the caller's default program when the schedule provider is malformed")
+    void shouldUseCallersDefault_whenScheduleProviderIsMalformed() throws Exception {
+        addRequestParameter("demographicNo", "2");
+        addRequestParameter("providerNo", "FAKE provider");
+        allowPrivilege("_eChart", "r");
+
+        assertThat(executeAction(new ViewChartSpace2Action())).isEqualTo(ActionSupport.SUCCESS);
+        org.mockito.Mockito.verify(programs).getDefaultProgramId("999998");
+        org.mockito.Mockito.verify(programs, org.mockito.Mockito.never()).getDefaultProgramId("FAKE provider");
     }
 
     @Test
