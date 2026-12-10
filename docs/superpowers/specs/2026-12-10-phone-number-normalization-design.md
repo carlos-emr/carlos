@@ -3,7 +3,8 @@
 **Date:** 2026-12-10
 **Status:** Draft for review. Nothing is built. Five decisions are open (next section).
 Revised the same day for an owner requirement: the original of every value the conversion
-changes is archived and kept (see "Originals").
+changes is archived and kept (see "Originals"). Revised again after an independent reviewer
+read the first draft as its builder (see "How this was checked").
 **Target:** `develop` proposed (decision 2). The inventory below was taken on `main`
 (`2026.08.0-beta11`); `develop` has more phone code (SMS, patient-portal contact review).
 
@@ -54,6 +55,13 @@ Calls I made that you can overrule are listed under "Calls made in this design".
 - **Prototype conversion rules were run** over CARLOS's own BC reference data
   (`bc/V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql`): 41,036 non-empty phone
   and fax values in `billingreferral`, `pharmacyInfo` and `professionalSpecialists`.
+- **A builder's read.** An independent reviewer read the first draft against the code as the
+  person who would have to build from it. It confirmed the column widths, the `preferredPhone`
+  defect, the named helpers and writers, and that the OSCAR 19 import's pristine check and
+  verification are not disturbed. It found four gaps, each now closed in this document: the
+  first trigger design did not reach the devcontainer; the `*` marker was missing from the
+  rules; nothing said what a save does with the add-patient form's prefilled `905-` or with
+  an inline extension; and the CDS import's receipts were not considered.
 
 Limits: the sweeps read `main`, not `develop`. The prototype rules are rough (they mishandle
 some extension spellings), so its "left for review" count is an upper bound. No clinic data was
@@ -237,7 +245,10 @@ it.
 It reads a value and answers one of: empty, a number (stored form, E.164, extension, and
 whether the library recognises the range), or refused with a reason. Rules, in order:
 
-1. Trim. Unusual digits, dashes and spaces are folded by the library.
+1. Trim. A placeholder reads as empty: a word on a fixed list (`N/A`, `none`, `-`, …), an
+   area code with nothing after it (`905-`, `(604)`), or the clinic's configured
+   `phoneprefix`. A short service code such as `911` is neither a placeholder nor a number: it
+   is refused and never cleared. Unusual digits, dashes and spaces are folded by the library.
 2. Refuse if any character is present other than digits, spaces and `+ - . ( ) /`, except a
    recognised extension label (`x`, `ext`, `ext.`, `poste`, `#`) followed by digits. A
    dangling label with no digits is dropped. This is what stops letters being read as digits
@@ -253,6 +264,10 @@ whether the library recognises the range), or refused with a reason. Rules, in o
 It also answers: is this text in stored form (pure pattern check); the E.164 form; the dial
 digits a fax provider needs; whether two values are the same number; the `tel:` address.
 
+For a patient's home, work and cell values it also splits what was typed into its parts: the
+number, an inline extension, the `*` marker, and any text that holds no digits. The conversion
+and every save path use this one split, so they cannot disagree about the same value.
+
 A shared case file, `scripts/fixtures/phone/phone-number-cases.json`, lists inputs and the
 expected answer. The Java test and the browser-script test both run from it, as
 `data-uri-carrier-cases.json` does for eForm signatures. Every value in "What the library does
@@ -262,14 +277,15 @@ to legacy values" is in it.
 
 | Route | Behaviour |
 |---|---|
-| Interactive forms (patient, provider, preferences, clinic, site, pharmacy, specialist, contact, program, facility, institution, referral doctor, third-party address, fax and SMS settings) | A changed value must read as a number. If not, the form returns with the typed value kept and a message showing accepted examples. An unchanged value is never checked, so a legacy value cannot block an unrelated edit. Fixes #7148. |
-| Machine interfaces (REST, SOAP, CDS import, HL7 patient create and update, portal contact review) | Never refuse on a phone value. Store the stored form if it reads as a number; otherwise store it as sent, and it appears on the review page. |
+| Interactive forms (patient, provider, preferences, clinic, site, pharmacy, specialist, contact, program, facility, institution, referral doctor, third-party address, fax and SMS settings) | A changed value must read as a number or as empty. If not, the form returns with the typed value kept and a message showing accepted examples. A placeholder is saved as empty, so the add-patient form's prefilled `905-` (`add-form-personal.jsp:703`) does not block a registration. On the patient form an inline extension goes to the extension box when that is empty or equal and is refused when it differs; a trailing `*` sets the preferred number; text beside a number is refused with a pointer to the phone comment box. An unchanged value is never checked, so a legacy value cannot block an unrelated edit. Fixes #7148. |
+| Machine interfaces (REST, SOAP, CDS import, HL7 patient create and update, portal contact review) | Never refuse on a phone value. A number is stored in the stored form and a placeholder as empty. For a patient value with an extension, marker or text beside the number, a route that can write the patient's extension rows applies the same split as the conversion; a route that cannot stores the value as sent, and the next conversion run splits it (text as decision 4 settles) and archives what was sent. Anything else is stored as sent and appears on the review page. The CDS import is stricter: see "CDS import and export". |
 | A write path that skips these checks | It stores what it was given. Nothing rewrites it on the way in. The conversion's next run converts it and archives what was stored, like any legacy value. Only the conversion ever rewrites a value that is already stored, so there is exactly one place where originals have to be archived. |
 | Key/value stores and `provider.comments` | Handled at their writers, which are few and listed in the sweep (`DemographicAddRecord2Action`, `DemographicEditVersion`, `CdsDemographicPersister`, `ProviderPropertyAction`, `ProEditPhoneNum2Action`, `ProEditFaxNum2Action`, `ProviderManager2`, `ProviderProperty2Action`, `UserPreference2Action`, the two provider admin JSPs). |
 
-The server decides. The browser keeps one small shared script that tidies a ten- or
-eleven-digit entry on blur, as today, replacing the two copies and the five other patterns.
-No phone library is shipped to the browser.
+The server decides. The browser keeps one small shared script that tidies an entry of ten or
+eleven digits and ordinary punctuation on blur, replacing the two copies and the five other
+patterns. Unlike today's script it leaves a value alone when it holds an extension, a `*` or
+any other text, so the server sees what was typed. No phone library is shipped to the browser.
 
 ### Using a number
 
@@ -283,7 +299,7 @@ its output contract:
   positions.
 - **CDS:** `CdsPhoneComponents` keeps its contract. The inline extension spelling changes from
   ` ext ` to ` x`; `docs/cds-clinical-import-contract.md` and the 20-character rules are updated
-  with it.
+  with it. The import's own writers change too: see "CDS import and export".
 - **Search:** the typed term is reduced to digits and matched against the stored text with
   punctuation ignored, and also matched as typed so legacy values are still found.
 - **`develop`:** `SmsPhoneNumbers` and the portal contact-review consumer call the shared
@@ -292,11 +308,49 @@ its output contract:
 Print surfaces, eForm variables, REST, SOAP, HL7 and FHIR output need no change: they already
 output the stored text.
 
+### CDS import and export
+
+Checked in the code after the reviewer raised it:
+
+- The CDS import writes a source phone that arrives as one text value exactly as it was sent
+  (`CdsDemographicPersister`, `CdsContactPersister`, `CdsDemographicRelationsService`). Only a
+  number sent as separate parts is built as `AAA-EEE-NNNN`.
+- The import keeps a receipt of each row it wrote. A resumed import checks those receipts and
+  treats a difference as drift that needs reconciliation (`docs/cds-import-ledger.md`).
+- The CDS export compares a patient's phone rows with those receipts. A changed row is
+  exported as a CARLOS edit that replaces the source's phones
+  (`CdsExportDemographicRetainedPhonesReconciler`).
+
+A conversion that restyled a value the import wrote would therefore make a paused import fail
+its check, and make an untouched imported chart export as edited. Two things prevent it:
+
+1. **The import writes the stored form itself.** Its three phone writers read each value
+   through `PhoneNumbers`, with the same patient split, before the row and its receipt are
+   written. The import report gets a notice, as `CDS_PHONE_COMPONENTS_COMBINED` and
+   `CDS_CANADIAN_PROVINCE_NORMALIZED` give today. The source value stays in the import's
+   retained source, as now. Nothing the import writes is then a value the conversion would
+   change.
+2. **The conversion keeps out of the import's way.** It does not run while a CDS import holds
+   the maintenance state or has an unfinished run, and it checks again before each batch.
+
+Charts imported through the CDS import before this version are treated like any other stored
+data: converted, with the original archived. A later CDS export of such a chart reports its
+phone as edited in CARLOS and sends the current number, and an import left unfinished across
+the upgrade needs the documented reconciliation. CARLOS is not in clinical use and import
+admission is off by default, so this should reach test systems only. It is listed under
+"Calls made".
+
+`CLAUDE.md` requires a change to the import's persisters to follow the clinical and
+legacy-reader contracts and to be qualified on the fresh ON and BC MariaDB tier with the
+packaged WAR. That qualification is part of this pull request.
+
 ### Preferred number
 
 The `*` marker moves out of the number into the existing, currently unused,
 `phone_preference` key (`H`, `W` or `C`). The Master Record shows which number is preferred
-and lets staff choose it; typing a trailing `*` still works and sets the preference. The
+and lets staff choose it. A trailing `*`, typed or sent, is read the same way on every route
+and sets the preference. (Today the Master Record's on-blur script removes a typed `*` from a
+ten- or eleven-digit number, so in CARLOS the marker survives only in imported data.) The
 `preferredPhone` eForm variable reads the key and prints the number without the `*`. This also
 fixes that variable returning the home number when the work number is marked.
 
@@ -312,8 +366,8 @@ batches. For each value:
 | Extension inline, field has a separate extension | patient `phone` = `604-555-1234 x22` | Rewrite the number; put `22` in `hPhoneExt` if that is empty or equal. If it holds a different extension, leave both and list for review |
 | Preferred marker | patient `phone` = `604-555-1234*` | Rewrite the number; set `phone_preference` |
 | One number plus text with no digits, patient fields only (decision 4) | `604-555-1234 (mom)` | Rewrite the number; append `Home phone: (mom)` to the phone comment |
-| Placeholder with no number | `905-`, `604`, `N/A`, `none`, `-` (fixed list in the case file) | Clear |
-| Anything else | `555-1234`, `604-555-1234 or 778-555-0000`, `604-555-123`, `unlisted` | Leave exactly as it is |
+| Placeholder with no number | `905-`, `(604)`, `N/A`, `none`, `-` (rule 1; fixed list in the case file) | Clear |
+| Anything else | `555-1234`, `604-555-1234 or 778-555-0000`, `604-555-123`, `unlisted`, `911` | Leave exactly as it is |
 
 Properties:
 
@@ -384,6 +438,17 @@ each update applies only if the value is unchanged. When nothing is left it does
 records each run's status and counts. A property, `carlos.phone.conversion = auto | off`,
 turns it off; `off` still counts and reports.
 
+A failure never stops the application from starting or serving. A row whose update fails is
+skipped and counted, the rest of the run continues, and the run is recorded as incomplete and
+tried again at the next one. If the lock is held, another server is converting and this one
+does nothing. Rows loaded while the application is running (`carlos-ctl demo-data`, a load by
+hand) are converted at the next daily run or start, or at once from "Run now" on the review
+page.
+
+After the first complete run, a later run that finds something to convert means some write
+path is not using the shared rule. The run still converts and archives it, and records a
+warning naming the table and field, which the review page shows.
+
 This covers a fresh install, an upgrade, an import (the first start after `import-o19`
 converts the clinic's rows, after the import's own verification has finished), an adoption, a
 restored old backup, rows loaded by hand, the devcontainer and Podman, with no step for anyone
@@ -400,7 +465,12 @@ callback registered by `FlywayRunner`, so `carlos-ctl db-migrate` runs it. `impo
 a step after its verification phase (a `carlos-ctl` PR), `carlos-podman` gains one (a third
 PR), and `populate_db.sh` gains one. The application only counts and shows a banner until it
 has been run. Nothing is silent, but it is three repositories and it depends on each tool
-being updated.
+being updated. It also raises questions the recommended route does not. The package's
+post-install step runs `carlos-ctl db-migrate` and leaves the service stopped when it fails,
+so a conversion failure would have to be reported without failing the migrate. `FlywayRunner`
+is given only `FLYWAY_*` settings, so the off switch could not be a `carlos.properties`
+value. And `db-migrate` does not check whether the application is running or a CDS import is
+unfinished.
 
 Either way, the application's own check is what detects unconverted values; it never relies
 on a flag that says the conversion was run.
@@ -410,11 +480,14 @@ on a flag that says the conversion was run.
 Administration → "Phone numbers to review". A live query over the contact fields for values
 not in stored form, so there is no second table to fall out of step. Each row: where it is,
 the value, the reason, a suggestion where one exists (for example the single number found in
-the text), and a link to the record. Read-only; fixing is done on the record's own form.
+the text), and a link to the record. The list is read-only; fixing is done on the record's
+own form.
 Viewing is logged. A second filter lists stored-form numbers whose range the library does not
 recognise, as a prompt to check for typing errors. The page also shows the conversion's state:
 finished and when, running, failed, or switched off with the number of values waiting.
-Administrators see a banner while it is failed or switched off with values waiting.
+Administrators see a banner while it is failed or switched off with values waiting. An
+administrator with write access can start a run from the page ("Run now"). The page also
+shows, by table and field, any values converted after the first complete run.
 
 ### Schema
 
@@ -458,6 +531,14 @@ Forward Flyway migrations only:
 - The preferred-number marker becomes a stored preference with a small Master Record control.
 - Reference-directory defects shipped in CARLOS's seed data are listed, not hand-corrected.
 - `fax_config.faxNumber` stays ten digits because SRFax and the inbound match require it.
+- The CDS import stores the stored form and reports a notice. Charts it imported before this
+  version are converted like other data and afterwards export as edited (see "CDS import and
+  export"). If you have such systems to protect, say so.
+- A placeholder typed in a form is saved as empty, not refused.
+- On the patient form, text typed beside a number is refused, because the user is there to
+  move it. From a machine interface it is stored and handled by the conversion (decision 4).
+- Short service codes such as `911` are left as they are and listed, never cleared.
+- The review page has a "Run now" button.
 
 ## What users will notice
 
@@ -487,9 +568,10 @@ reviewed in order:
 3. Migrations, grant list, regenerated contract and manifests.
 4. The conversion and its tests. Not yet triggered.
 5. Saving: form checks, key/value writers, shared browser script.
-6. Using: fax, billing, CDS, search, SMS and portal on `develop`; old helpers removed.
+6. Using: fax, billing, CDS (import writers, contract documents, qualification), search, SMS
+   and portal on `develop`; old helpers removed.
 7. Preferred number.
-8. Review page, conversion status, banner.
+8. Review page, conversion status, banner, "Run now".
 9. The background task at start. This is the commit that turns it on.
 10. Documentation: a new `docs/phone-numbers.md`, a `CLAUDE.md` section, release notes, the
     import runbook, the CDS contract; browser checks.
@@ -526,7 +608,18 @@ other way, this PR becomes required and larger: see "When the conversion runs".
 - [ ] `phone_number_original` cannot be read through Query by Example or Report by Template.
 - [ ] Each interactive form: accepted styles save as stored form; a bad changed value returns
       with the value kept and the message; an unchanged legacy value does not block the save.
+- [ ] The add-patient form saved with the home phone left at its prefilled `phoneprefix`
+      stores an empty phone and is not refused.
 - [ ] REST, SOAP, CDS import and HL7 patient updates never fail on a phone value.
+- [ ] After a CDS import of fixtures holding phones in every legacy style, a conversion run
+      changes nothing; a resumed import passes its receipt check with a conversion run in
+      between; the CDS export of an imported, unedited chart is identical before and after a
+      conversion run.
+- [ ] The conversion does not start, and stops between batches, while a CDS import holds the
+      maintenance state or has an unfinished run.
+- [ ] After the browser and API checks have exercised every write path, a conversion run
+      changes nothing.
+- [ ] No short service code is cleared or rewritten.
 - [ ] The existing fax, CDS and WCB tests pass unchanged, or each changed expectation is
       listed with its reason.
 - [ ] An eForm that prints `phone`, `cell`, `clinic_fax` and `preferredPhone` shows the same
@@ -536,7 +629,9 @@ other way, this PR becomes required and larger: see "When the conversion runs".
 - [ ] Starting the application over unconverted data converts it in the background; with two
       servers on one database only one converts; with the property `off` nothing changes and
       the banner shows the count.
-- [ ] A failed run is logged, shown on the review page, and retried at the next start.
+- [ ] A failed run is logged, shown on the review page, and retried at the next run. A
+      failure does not prevent start-up or any request; failing rows are counted and the run
+      is shown as incomplete.
 - [ ] The install test (`scripts/deb-upgrade-verify.sh`) and an `import-o19` run over a fixture
       dump with mixed phone formats both end, after first start, with converted data; the
       import's verification result is unchanged.
@@ -550,6 +645,7 @@ other way, this PR becomes required and larger: see "When the conversion runs".
 |---|---|
 | The conversion changes a number | Rule 5: digits must match or nothing is written. Tested against the case file and by generated inputs. |
 | A write path is missed | The value is stored as given, shows on the review page, and is converted and archived by the next daily run. |
+| The conversion disturbs a CDS import or export | The import writes the stored form before it takes its receipts; the conversion waits for an import; three acceptance tests. |
 | Library data goes stale | Range recognition never refuses. The stored form does not depend on the library's formatter. |
 | The PR is too large to review well | Ordered commits; the field-list and boundary tests fail the build on an omission. |
 | Something goes wrong in the field | Property switch; every change can be undone from `phone_number_original`; the import also takes its own backup before any clinic data is loaded, and `carlos-ctl db-migrate` tells the operator to back up before an upgrade. |
@@ -569,7 +665,10 @@ flow compares copied data again after the application has started; that the impo
 "pristine database" check still passes on a host whose application has already started and
 converted the seed rows (it counts rows today, which conversion does not change); that the
 new table and the run status do not trip that check, and that the import does not expect
-`phone_number_original` to be empty or try to copy over it.
+`phone_number_original` to be empty or try to copy over it; how the conversion best detects
+a CDS import's maintenance state and an unfinished run; that the CDS clinical contract lets
+the import's writers store the stored form with a notice; and whether
+`program.emergencyNumber` or any other contact field is used for short codes.
 
 ## Defects found on the way
 
