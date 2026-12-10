@@ -25,7 +25,13 @@
   CARLOS Error 500 page. Triggered by the package-level
   <global-exception-mappings> in struts-billing.xml.
 
-  Failure scenarios that reach this page:
+  Two wordings share this page. A BillingFileWriteException or a
+  BillingDataLoadException raised during claim-file generation
+  (duringClaimFileGeneration(): CLAIM_EXTRACT, BATCH_HEADER_LOOKUP) gets the
+  "OHIP claim file generation failed" wording. Any other BillingDataLoadException
+  (DAO_QUERY, DATE_PARSE: a read path) gets "Billing data could not be loaded".
+
+  Failure scenarios that reach the claim-file wording:
     - HOME_DIR missing, full or not writable (a missing or read-only folder is
       reported before generation starts, so nothing was changed)
     - Path-traversal attempt rejected by PathValidationUtils

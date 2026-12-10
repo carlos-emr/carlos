@@ -460,8 +460,10 @@
               a "no records exist" empty grid — the canonical "clean
               books" misread that the typed-exception conversion was
               supposed to close. The JSP is shared with the file-write
-              banner because the operator-facing message is the same:
-              "operation failed; do not trust the displayed list".
+              banner but words the two differently: a failure during claim-file
+              generation (CLAIM_EXTRACT, BATCH_HEADER_LOOKUP) gets the claim-file
+              wording, any other load failure gets "Billing data could not be
+              loaded".
             -->
             <result name="billingDataLoadError">/WEB-INF/jsp/billing/CA/ON/billingFileWriteError.jsp</result>
             <!-- A refused request renders the shared refusal page (HTTP 403, incident id), as in the other modules. -->

@@ -701,6 +701,30 @@ class OhipClaimFileServiceUnitTest {
     }
 
     @Test
+    void shouldAbortAsClaimFileFailure_whenAdmissionDateIsUnparseable() throws Exception {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 header = org.mockito.Mockito.spy(hcpHeader());
+        org.mockito.Mockito.doThrow(new java.text.ParseException("bad", 0)).when(header).getAdmissionDate();
+        BillingONItem item = hcpItem();
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "123456789", "AB", "ON", "F"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(header));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678)))
+                .thenReturn(List.of(item));
+
+        service.setProviderNo("999998");
+        service.setDateRange(new DateRange(
+                BillingDates.parseIsoDate("2026-04-01"),
+                BillingDates.parseIsoDate("2026-04-30")));
+        service.setEFlag("0");
+        service.setContextPath("");
+
+        assertThatThrownBy(() -> service.createBillingFileStr(loggedInInfo, "0", new String[] {"O"}, true, "P", false))
+                .isInstanceOfSatisfying(BillingDataLoadException.class,
+                        e -> assertThat(e.duringClaimFileGeneration()).isTrue());
+    }
+
+    @Test
     void shouldReportMissingBirthDateAsFatal_whenClaimIsBilledForAPatient() throws Exception {
         // The other side of #6994: the check still applies to every claim that names a patient.
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);

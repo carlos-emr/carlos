@@ -319,12 +319,13 @@ public class OhipClaimFileService {
             // claim with admission_date stripped to the MOH submission
             // file, and the operator sees "file generated" with no
             // signal that one row inside is malformed. Throw the typed
-            // BillingDataLoadException (data integrity, not file write)
-            // so the operator-facing banner names the right cause.
+            // BillingDataLoadException with Phase.CLAIM_EXTRACT: it aborts
+            // claim-file generation, so the error page words it as a claim
+            // file failure ("claim batch was not submitted").
             throw new BillingDataLoadException(
                     "OHIP claim file aborted: bill " + h.getId()
                             + " has unparseable admission_date", e,
-                    BillingDataLoadException.Phase.DATE_PARSE,
+                    BillingDataLoadException.Phase.CLAIM_EXTRACT,
                     java.util.Map.of(
                             "billId", String.valueOf(h.getId()),
                             "field", "admission_date"));
