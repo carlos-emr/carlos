@@ -321,8 +321,8 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
 
         assertThatThrownBy(() -> run(spooledUpload(), req -> {
             holder.set(spooledPartOf(req));
-            throw new IllegalStateException("downstream failure");
-        })).isInstanceOf(IllegalStateException.class);
+            throw new ServletException("downstream failure");
+        })).isInstanceOf(ServletException.class);
 
         assertThatThrownBy(() -> holder.get().getInputStream()).isInstanceOf(IOException.class);
     }
@@ -420,7 +420,7 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
 
     @FunctionalInterface
     private interface Downstream {
-        void accept(ServletRequest request) throws IOException;
+        void accept(ServletRequest request) throws IOException, ServletException;
     }
 
     private record Outcome(boolean reached, int status) {
