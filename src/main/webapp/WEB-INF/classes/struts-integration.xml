@@ -30,10 +30,16 @@
 
         <global-results>
             <result name="securityError">/WEB-INF/jsp/error/securityError.jsp</result>
+            <!-- A posted MCEDT resource id that is not a whole number is the caller's mistake, not a
+                 server fault: answer 400 instead of the generic error page's 500. -->
+            <result name="mcedtBadRequest" type="httpheader">
+                <param name="error">400</param>
+            </result>
         </global-results>
 
         <global-exception-mappings>
             <exception-mapping exception="java.lang.SecurityException" result="securityError"/>
+            <exception-mapping exception="io.github.carlos_emr.carlos.integration.mcedt.McedtResourceIdException" result="mcedtBadRequest"/>
         </global-exception-mappings>
 
         <action name="web/dashboard/OutcomesDashboard" class="io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboard2Action"/>

@@ -38,6 +38,7 @@ import jakarta.servlet.http.HttpSession;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import static io.github.carlos_emr.carlos.integration.mcedt.McedtConstants.*;
 
@@ -45,6 +46,9 @@ import static io.github.carlos_emr.carlos.integration.mcedt.McedtConstants.*;
  * Defines utility methods for action classes.
  */
 public class ActionUtils {
+
+    /** An EDT resource id as the selection forms post it: ASCII digits and nothing else. */
+    private static final Pattern RESOURCE_ID = Pattern.compile("[0-9]+");
 
     static Detail getDetails(HttpServletRequest request) {
         Detail result = (Detail) request.getSession().getAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST);
@@ -97,6 +101,18 @@ public class ActionUtils {
         return result;
     }
 
+    /**
+     * Reads the posted EDT resource ids, in request order.
+     *
+     * <p>Ids are kept as {@link BigInteger} so one larger than an {@code int} reaches the EDT
+     * service intact. A value that is blank, signed, padded or not plain ASCII digits is refused
+     * with {@link McedtResourceIdException}, which the {@code integration} Struts package answers
+     * with HTTP 400; every caller reads the ids before it calls the service or writes a byte.</p>
+     *
+     * @param request HttpServletRequest the MCEDT request carrying {@code resourceId} values
+     * @return List&lt;BigInteger&gt; the ids; empty when none was posted
+     * @throws McedtResourceIdException when a posted id is not a whole number
+     */
     public static List<BigInteger> getResourceIds(HttpServletRequest request) {
         String[] resourceIds = request.getParameterValues(REQUEST_ATTR_KEY_RESOURCE_ID);
 
@@ -106,6 +122,11 @@ public class ActionUtils {
         }
 
         for (String i : resourceIds) {
+            // new BigInteger alone would also take "+1", "-1" and non-ASCII digits, and throws
+            // NumberFormatException (an HTTP 500) for anything else.
+            if (i == null || !RESOURCE_ID.matcher(i).matches()) {
+                throw new McedtResourceIdException();
+            }
             ids.add(new BigInteger(i));
         }
         return ids;
