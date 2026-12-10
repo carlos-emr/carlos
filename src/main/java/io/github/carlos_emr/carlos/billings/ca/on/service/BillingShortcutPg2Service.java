@@ -156,6 +156,7 @@ public class BillingShortcutPg2Service {
         // usable for a future preview-only caller.
         CalcResult calc = calculate(request);
         b.calculationHtml(calc.html).totalAmount(calc.total);
+        b.warningMsg(demo.warningMsg + calc.warningHtml);
 
         if (!"Confirm".equals(trim(request.getParameter("addition")))) {
             return b.postSaveAction(BillingShortcutPg2ViewModel.PostSaveAction.NONE).build();
@@ -432,6 +433,18 @@ public class BillingShortcutPg2Service {
             }
         }
 
+        // A percentage line is priced once, whatever unit count was entered; say so rather than
+        // letting the unit look honoured.
+        StringBuilder warningHtml = new StringBuilder();
+        for (PercentageCodeRow row : percentageRows) {
+            String unit = row.unit() == null ? "" : row.unit().trim();
+            if (!"1".equals(unit) && !"01".equals(unit)) {
+                warningHtml.append("<br><font color='orange'>Warning: percentage code ")
+                        .append(SafeEncode.forHtml(row.code()))
+                        .append(" is billed once; its unit count was ignored.</font><br>");
+            }
+        }
+
         int size = percentageRows.size();
         String[] aMinFee = new String[size];
         String[] aMaxFee = new String[size];
@@ -495,6 +508,7 @@ public class BillingShortcutPg2Service {
         result.total = "" + bdTotal;
         result.lines = lines;
         result.percentageRows = percentageRows;
+        result.warningHtml = warningHtml.toString();
         result.bdPercs = bdPercs;
         result.size = size;
         return result;
@@ -519,7 +533,7 @@ public class BillingShortcutPg2Service {
                     for (int idx4 = 0; idx4 < calc.size; idx4++) {
                         PercentageCodeRow row = calc.percentageRows.get(idx4);
                         calc.lines.add(new BillingServiceLine(
-                                row.code(), row.description(), row.unit(), "" + calc.bdPercs[idx4]));
+                                row.code(), row.description(), "1", "" + calc.bdPercs[idx4]));
                     }
                 }
                 BillingClaimSubmissionService.BillingClaimSubmission submission =
@@ -578,7 +592,7 @@ public class BillingShortcutPg2Service {
         if (!calc.percentageRows.isEmpty()) {
             PercentageCodeRow first = calc.percentageRows.get(0);
             calc.lines.add(new BillingServiceLine(
-                    first.code(), first.description(), first.unit(), "" + calc.bdPercs[0]));
+                    first.code(), first.description(), "1", "" + calc.bdPercs[0]));
             appendedPercentageRow = true;
         }
 
@@ -728,6 +742,7 @@ public class BillingShortcutPg2Service {
     private static class CalcResult {
         String html;
         String total;
+        String warningHtml = "";
         List<BillingServiceLine> lines = new ArrayList<>();
         List<PercentageCodeRow> percentageRows = new ArrayList<>();
         BigDecimal[] bdPercs = new BigDecimal[0];

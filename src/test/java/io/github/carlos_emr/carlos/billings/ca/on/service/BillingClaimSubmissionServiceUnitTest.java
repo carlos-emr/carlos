@@ -636,7 +636,7 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
         return request;
     }
 
-    private MockHttpServletRequest hospitalBillingRequest() {
+    static MockHttpServletRequest hospitalBillingRequest() {
         // Hospital/ODP billing uses a slightly different field mix than the
         // standard office-billing path, so it gets its own baseline fixture.
         MockHttpServletRequest request = new MockHttpServletRequest();

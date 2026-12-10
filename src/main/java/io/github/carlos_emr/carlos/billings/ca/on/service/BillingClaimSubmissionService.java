@@ -552,7 +552,7 @@ public class BillingClaimSubmissionService {
 
         claim1Header = claim1Header.withDemographicNo(val.getParameter("demographic_no"));
         if (IsPropertiesOn.isMultisitesEnable()) {
-            claim1Header = claim1Header.withProviderNo(beforePipe(requiredParam(val, "xml_provider"), "xml_provider"));
+            claim1Header = claim1Header.withProviderNo(providerNoFromSelection(requiredParam(val, "xml_provider")));
         } else {
             claim1Header = claim1Header.withProviderNo(requiredParam(val, "xml_provider"));
         }
@@ -757,6 +757,18 @@ public class BillingClaimSubmissionService {
                             + LogSafe.sanitizeForDisplay(raw) + "]");
         }
         return raw.substring(0, length);
+    }
+
+    /**
+     * Provider number from the shortcut's page-1 provider selection. With multisites on, page 1 posts
+     * the bare provider number, while the other billing forms post "number|ohipNo"; both are accepted.
+     * A selection that starts with a pipe has no provider number and is refused.
+     */
+    private String providerNoFromSelection(String raw) {
+        if (raw.indexOf('|') < 0) {
+            return raw;
+        }
+        return beforePipe(raw, "xml_provider");
     }
 
     private String beforePipe(String raw, String fieldName) {
