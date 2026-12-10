@@ -102,7 +102,7 @@ Java launch against it; Part B's Task B27 implements it.
 ```
 java -cp <WEBAPP>/WEB-INF/classes:<WEBAPP>/WEB-INF/lib/* \
      io.github.carlos_emr.carlos.phone.conversion.PhoneNumberConversionCli \
-     <mode> --route <route> [--local-area-code NNN] [--clinic-prefix TEXT] [--schema NAME]
+     <mode> --route <route> [--local-area-code NNN] [--schema NAME]
             [--stale-archive-tables T1,T2,...]
 ```
 
@@ -111,7 +111,6 @@ java -cp <WEBAPP>/WEB-INF/classes:<WEBAPP>/WEB-INF/lib/* \
 | `<mode>` | `convert` (changes data), `dry-run` (reads everything, changes nothing, same report), `check` (shape-only count, no library, changes nothing) |
 | `--route` | `import`, `demo-data`, `developer-build`, `container-image`, `operator-command`. The Flyway migration uses `migration` and is not launched this way |
 | `--local-area-code` | three digits; refused before the run starts when not shaped like an area code or when a service code (`211`…`911`) |
-| `--clinic-prefix` | the clinic's `phoneprefix` as written (`905-`, `604`); default `905-` |
 | `--schema` | a schema other than the connection's, for the import's count over the staged dump. A table or column of the field list that the schema lacks is skipped and named in the report |
 | `--stale-archive-tables` | route `import` only: contact tables the import emptied or replaced. Archive rows of earlier runs for these tables are deleted inside the run's own transaction, and only when no run of route `import` is on record yet. A second import-route run deletes nothing and changes nothing |
 | Credentials | environment `FLYWAY_URL`, `FLYWAY_USER`, `FLYWAY_PASSWORD`, the same three `dbops.run_flyway` sets. Never argv |
@@ -121,12 +120,12 @@ java -cp <WEBAPP>/WEB-INF/classes:<WEBAPP>/WEB-INF/lib/* \
 ```json
 {
   "mode": "convert", "route": "import", "runId": 7, "changed": 1204,
-  "notStored": 0, "sevenDigit": 31, "clinicPrefix": "905-",
+  "notStored": 0, "sevenDigit": 31,
   "byKind": {"converted": 1100, "cleared": 40, "completed": 0, "typo-fixed": 12,
              "text-moved": 30, "note-added": 25, "text-not-kept": 2, "left": 1,
              "noted": 4, "corrected": 0},
   "emptied": {"text-moved": 9, "text-not-kept": 1},
-  "byFix": {"A": 4, "B": 3, "C": 1, "D": 0, "E": 0, "G": 1, "H": 2, "I": 0, "J": 1, "K": 0, "L": 0},
+  "byFix": {"A": 4, "B": 5, "C": 1, "D": 0, "E": 0, "G": 1, "I": 0, "J": 1, "K": 0},
   "zerosOrX": 3,
   "byField": [{"table": "demographic", "field": "phone", "kind": "converted", "count": 900}],
   "addedRows": {"demographicExt.phone_preference": 12, "demographicExt.phoneComment": 9},
@@ -139,10 +138,15 @@ java -cp <WEBAPP>/WEB-INF/classes:<WEBAPP>/WEB-INF/lib/* \
 (after a `convert` it is 0). `check` fills `mode`, `route`, `notStored`, `byField` (kind
 `not-stored`) and `skipped` only.
 
-**The migration's two inputs.** `V1_0_59_72__Convert_phone_numbers` reads the environment
-variables `CARLOS_PHONE_LOCAL_AREA_CODE` and `CARLOS_PHONE_PREFIX` of the JVM it runs in.
-`carlos-ctl db-migrate --local-area-code NNN` sets the first; `db-migrate` always sets the
-second from the deployed properties' `phoneprefix`. Unset means no area code and `905-`.
+**The migration's one input.** `V1_0_59_72__Convert_phone_numbers` reads the environment
+variable `CARLOS_PHONE_LOCAL_AREA_CODE` of the JVM it runs in, which
+`carlos-ctl db-migrate --local-area-code NNN` sets. Unset means no area code.
+
+**No clinic prefix (owner, 2026-12-10).** Fix H, the only reader of the clinic's
+`phoneprefix`, is withdrawn, so the command has no `--clinic-prefix`, the report no
+`clinicPrefix`, `byFix` no `H` or `L`, and the migration no `CARLOS_PHONE_PREFIX`. An
+unknown option is a bad argument (exit status 2). `carlos-ctl` still reads `phoneprefix`
+itself, to show it beside `sevenDigit`.
 
 **The marker.** The OSCAR 19 schema manifest (`o19map_schema.json` under
 `debian/assets/o19-manifest/`, installed under `/usr/share/carlos-emr/o19-manifest/`) gains
@@ -266,9 +270,10 @@ every test fakes the launch against the contract above.
     it has `"version": 1`, else `None`. A `ManifestError` or a missing directory is `None`.
   - `phones.valid_area_code(text: str) -> bool`: three digits, first 2-9, not ending `11`.
   - `phones.deployed_prefix() -> str`: `phoneprefix` from `dbops.PROPERTIES`, else `905-`.
+    Shown in the summaries only; never passed to the conversion (as amended; see "Follow-up
+    to Part A" below).
   - `phones.run_conversion(mode: str, route: str, *, area_code: Optional[str] = None,
-    clinic_prefix: Optional[str] = None, schema: Optional[str] = None,
-    stale_tables: Sequence[str] = ()) -> dict`: launches the contract's command with
+    schema: Optional[str] = None, stale_tables: Sequence[str] = ()) -> dict`: launches the contract's command with
     `capture_output`, passes stderr through, returns the parsed JSON. Exit status other
     than 0, or stdout that is not one JSON object, is `die` with the status and no stdout
     echoed.
@@ -312,10 +317,10 @@ def test_launch_passes_credentials_by_environment_only(self):
     self.assertNotIn("s3cret", " ".join(argv))
 
 def test_launch_adds_each_option_once(self):
-    calls = self._run_conversion("convert", "import", area_code="604", clinic_prefix="905-",
+    calls = self._run_conversion("convert", "import", area_code="604",
                                  schema="o19_import", stale_tables=("demographic", "provider"),
                                  stdout="{}")
-    self.assertEqual(calls[0][0][6:], ["--local-area-code", "604", "--clinic-prefix", "905-",
+    self.assertEqual(calls[0][0][6:], ["--local-area-code", "604",
                                        "--schema", "o19_import",
                                        "--stale-archive-tables", "demographic,provider"])
 
@@ -373,8 +378,8 @@ returns the list of `(argv, env)` it saw.
 | `test_refuses_while_the_service_runs` | `app_running_refusal()` returns `"carlos-emr is active"` | dies quoting that reason |
 | `test_refuses_with_a_migration_pending` | `run_flyway("validate")` returns 1 | dies with `` run `carlos-ctl db-migrate` first `` |
 | `test_refuses_a_bad_area_code` | `--local-area-code 911` | dies with `not an area code` |
-| `test_dry_run_changes_nothing` | `--dry-run` | one call, mode `dry-run`, route `operator-command`; prints counts by kind and by fix, `sevenDigit` and `clinicPrefix`; returns 0 |
-| `test_convert_passes_area_code_and_prefix` | `--local-area-code 604`, `deployed_prefix()` is `604-` | one call, mode `convert`, `area_code="604"`, `clinic_prefix="604-"` |
+| `test_dry_run_changes_nothing` | `--dry-run` | one call, mode `dry-run`, route `operator-command`; prints counts by kind and by fix, `sevenDigit` and `phoneprefix: ` with `deployed_prefix()`; returns 0 |
+| `test_convert_passes_the_area_code` | `--local-area-code 604`, `deployed_prefix()` is `604-` | one call, mode `convert`, `area_code="604"`, and no clinic prefix in the call or its argv |
 | `test_convert_warns_to_back_up_first` | plain run | `warn` was called with text containing `backup` before the launch |
 
 - [ ] **Step 2: Run** the class. Expected: FAIL, `cmd_phone_convert` missing.
@@ -397,7 +402,7 @@ returns the list of `(argv, env)` it saw.
 **Interfaces:**
 - Consumes: Task A1.
 - Produces: `db-migrate [--local-area-code NNN]`; environment
-  `CARLOS_PHONE_LOCAL_AREA_CODE` and `CARLOS_PHONE_PREFIX` on the Flyway launch.
+  `CARLOS_PHONE_LOCAL_AREA_CODE` on the Flyway launch when the option is given.
 
 - [ ] **Step 1: Write the failing tests.**
 
@@ -405,20 +410,20 @@ returns the list of `(argv, env)` it saw.
 |---|---|
 | `test_db_migrate_without_the_marker_is_unchanged` | `run_flyway` called as `("migrate", None)`-equivalent (no phone variables in `extra_env`); `run_conversion` never called; nothing printed about phones |
 | `test_db_migrate_area_code_without_the_marker_refuses` | dies with `the installed CARLOS has no phone conversion`; `run_flyway` not called |
-| `test_db_migrate_sets_prefix_always_and_area_code_when_given` | with the marker: `extra_env == {"CARLOS_PHONE_PREFIX": "905-"}`; with `--local-area-code 604` it also holds `"CARLOS_PHONE_LOCAL_AREA_CODE": "604"` |
+| `test_db_migrate_sets_the_area_code_only_when_given` | with the marker and no option: `extra_env` holds no phone variable; with `--local-area-code 604`: `extra_env == {"CARLOS_PHONE_LOCAL_AREA_CODE": "604"}`; `CARLOS_PHONE_PREFIX` is never set |
 | `test_db_migrate_warns_and_still_succeeds_when_values_remain` | Flyway returns 0, `check` reports `notStored` 3: `warn` receives `not_stored_lines`; return value 0 |
 | `test_db_migrate_does_not_check_after_a_failed_migration` | Flyway returns 1: no `check`; return value 1 |
 | `test_db_migrate_refuses_an_unknown_option` | `--frobnicate` dies with `unknown option` |
-| `test_demo_data_runs_the_conversion_after_its_load` | with the marker: one `run_conversion("convert", "demo-data", clinic_prefix=...)` after the marker table is created and before the two closing `log` lines |
+| `test_demo_data_runs_the_conversion_after_its_load` | with the marker: one `run_conversion("convert", "demo-data")` after the marker table is created and before the two closing `log` lines |
 | `test_demo_data_already_loaded_runs_nothing` | the early path makes no launch |
 | `test_demo_data_without_the_marker_is_unchanged` | no launch |
-| `test_db_baseline_dry_run_reports_phone_counts` (in `tests/test_dbadopt.py`) | with the marker: output holds `seven-digit phone numbers: 31`, `phoneprefix: 905-`, counts by kind and by fix, and still ends with the existing `Nothing was changed.` line |
-| `test_db_baseline_closing_line_names_the_area_code_option` | a real run with `sevenDigit` 31 ends `adopted. Now run: carlos-ctl db-migrate --local-area-code NNN (31 seven-digit phone numbers; this clinic's phoneprefix is 905-)`; with `sevenDigit` 0 the closing line is today's, unchanged |
+| `test_db_baseline_dry_run_reports_phone_counts` (in `tests/test_dbadopt.py`) | with the marker: output holds `seven-digit phone numbers: 31`, `phoneprefix: 905-` (from `deployed_prefix()`, not the report), counts by kind and by fix, and still ends with the existing `Nothing was changed.` line |
+| `test_db_baseline_closing_line_names_the_area_code_option` | a real run with `sevenDigit` 31 ends `adopted. Now run: carlos-ctl db-migrate --local-area-code NNN (31 seven-digit phone numbers; this clinic's phoneprefix is 905-)`, the prefix from `deployed_prefix()`; with `sevenDigit` 0 the closing line is today's, unchanged |
 | `test_db_baseline_without_the_marker_is_unchanged` | byte-identical output to today's fixtures |
 
 - [ ] **Step 2: Run** them. Expected: FAIL.
 - [ ] **Step 3: Implement.** `cmd_db_migrate` parses its one option by hand. `db-baseline`
-  calls `phones.run_conversion("dry-run", "operator-command", clinic_prefix=...)` against
+  calls `phones.run_conversion("dry-run", "operator-command")` against
   the database being adopted (the class skips columns an OSCAR 19 schema lacks). Update
   `tests/test_cli_arguments.py::test_every_listed_verb_ignores_argv_in_its_handler` only
   by removing `db-migrate` from the set it reads.
@@ -445,7 +450,8 @@ returns the list of `(argv, env)` it saw.
   - `phones.stale_tables(section: dict, tables: dict) -> List[str]`: the tables of
     `contact_columns`, `contact_keys` and `whole_columns` whose manifest class is not
     `merge`.
-  - `phones.bundle_prefix(properties) -> str`: `phoneprefix` from the bundle, else `905-`.
+  - `phones.bundle_prefix(properties) -> str`: `phoneprefix` from the bundle, else `905-`;
+    shown in the dry-run section only, never passed to the conversion.
 
 - [ ] **Step 1: Write the failing tests** in `tests/test_phones_import.py`, swapping the
   host with `mock.patch.object(o19import, "HOST", host)`:
@@ -455,11 +461,11 @@ returns the list of `(argv, env)` it saw.
 | `test_step_is_skipped_silently_without_the_marker` | `host.phone_conversion` not called; no `phones` key in the ledger; report unchanged |
 | `test_area_code_without_the_marker_refuses_before_anything_runs` | dies with `the installed CARLOS has no phone conversion`; `run_p0` not called |
 | `test_step_runs_after_props_and_before_verify` | call order recorded by fakes is `run_p4`, `run_p5`, `run_p6`, `run_phones`, `run_p7` |
-| `test_step_passes_route_area_code_prefix_and_stale_tables` | `host.phone_conversion("convert", "import", area_code="604", clinic_prefix="604-", stale_tables=[...copy-class contact tables only...])`; `property` (class `merge`) is not in the list |
+| `test_step_passes_route_area_code_and_stale_tables` | `host.phone_conversion("convert", "import", area_code="604", stale_tables=[...copy-class contact tables only...])`; `property` (class `merge`) is not in the list |
 | `test_step_records_run_id_and_added_rows_from_the_database` | `run_id` is the result of the `MIN(id)` query in the contract, `appended["demographicExt"]` the result of `appended_row_count_sql("demographicExt", ...)`; neither is taken from the report |
 | `test_resumed_import_does_not_repeat_a_finished_step` | with `phases.phones.status == "done"`: no launch |
 | `test_resumed_import_repeats_an_unfinished_step_safely` | no `phones` entry but an import run row exists: the launch happens again and the ledger ends with the same `run_id` and `appended` |
-| `test_dry_run_reports_counts_from_the_staged_dump` | one `host.phone_conversion("dry-run", "import", schema="o19_import", clinic_prefix=..., area_code=...)`; the report gains a `Phone numbers (dry run)` section with counts by kind, by fix, `seven-digit phone numbers`, and `phoneprefix`; no value appears |
+| `test_dry_run_reports_counts_from_the_staged_dump` | one `host.phone_conversion("dry-run", "import", schema="o19_import", area_code=...)`; the report gains a `Phone numbers (dry run)` section with counts by kind, by fix, `seven-digit phone numbers`, and `phoneprefix` (from `bundle_prefix`); no value appears |
 | `test_dry_run_with_dev_target_says_the_count_was_not_run` | one line, no launch |
 
 - [ ] **Step 2: Run** `python3 -m unittest tests.test_phones_import -v`. Expected: FAIL.
@@ -558,6 +564,43 @@ This is the part of the design that was read and never run. Prove it first, on M
   PASS with no phone step run. This is acceptance criterion "A newer `carlos-ctl` with a
   CARLOS release that lacks the manifest section runs … exactly as before".
 
+### Follow-up to Part A: no clinic prefix in the launch (owner, 2026-12-10)
+
+Part A was built and pushed (`carlos-ctl` 4b8cb5f..67413e4) before the owner withdrew
+fixes H and L ("no to any two area codes!!!"). Fix H was the only reader of the clinic's
+prefix in the conversion, so the contract above lost `--clinic-prefix`, the report's
+`clinicPrefix`, `byFix` `H` and `L`, and `CARLOS_PHONE_PREFIX`. The class of Task B27 refuses
+an unknown option with exit status 2, so this commit lands on the same `carlos-ctl` branch
+before 1.5.0 is tagged (if it has been, the commit raises the version, and Task B28's pin
+and `Depends` floor follow it) and before Task B27 runs Part A's live tests against the
+class.
+One commit,
+`fix: stop passing the clinic prefix to the phone conversion`:
+
+- `carlos_ctl/phones.py`: `run_conversion` loses `clinic_prefix` and the `--clinic-prefix`
+  argument; `cmd_phone_convert` stops passing it; the `phoneprefix:` summary line takes the
+  prefix from its caller (`deployed_prefix()`, or `bundle_prefix()` for the import) and no
+  longer reads `report["clinicPrefix"]`. `deployed_prefix`, `bundle_prefix` and
+  `DEFAULT_PREFIX` stay: the spec still shows the clinic's `phoneprefix` beside the count of
+  seven-digit numbers, for the operator's choice of area code (decision 4).
+- `carlos_ctl/dbops.py`: `cmd_db_migrate`'s `extra_env` no longer holds
+  `CARLOS_PHONE_PREFIX` (only `CARLOS_PHONE_LOCAL_AREA_CODE`, when given); `cmd_demo_data`
+  stops passing `clinic_prefix`.
+- `carlos_ctl/dbadopt.py`: the `db-baseline` dry run stops passing `clinic_prefix`; its
+  closing line takes the prefix from `phones.deployed_prefix()`, not from the report.
+- `carlos_ctl/o19import.py`: `_phone_inputs` gives the area code for the launch; the
+  bundle's prefix is used only for the dry-run section's `phoneprefix` line.
+- Tests (`tests/test_phones.py`, `tests/test_phones_import.py`, `tests/test_dbadopt.py`): as
+  Tasks A1 to A4 now state them; the fixture reports drop `clinicPrefix` and the `H` and
+  `L` keys of `byFix`; no assertion names `--clinic-prefix`, `clinic_prefix` or
+  `CARLOS_PHONE_PREFIX`; the assertions that the `phoneprefix:` line shows the properties'
+  value stay.
+- Documentation: `man/carlos-ctl.8` and `docs/carlos-ctl.md` describe the `phoneprefix`
+  setting in the summary, which stays; neither names `--clinic-prefix` or
+  `CARLOS_PHONE_PREFIX`, so no change is expected. Check, and correct anything that does.
+- Run `python3 -m unittest discover -s tests -t .` and `ruff check carlos_ctl tests`.
+  Expected: PASS.
+
 ---
 
 # Part B: `carlos` (the large pull request)
@@ -586,7 +629,6 @@ it says "same commit as". Commands, from the repository root:
 | `src/main/java/io/github/carlos_emr/carlos/phone/PhoneNumber.java` | The immutable value: states, stored grammar, readable form, every output method |
 | `…/phone/PhoneNumberParser.java` | The reader: rules 1 to 13, the fixes, taking out what is not the number, the extension-field reader. The only class with `PhoneNumber` that imports libphonenumber |
 | `…/phone/PhoneFieldKind.java`, `PhoneRoute.java`, `PhoneFix.java`, `PhoneRefusal.java`, `PhoneReadContext.java`, `PhoneReading.java`, `ExtensionReading.java` | Small enums and records the reader takes and returns |
-| `…/phone/CanadianAreaCodes.java` + `src/main/resources/phone/canadian-area-codes.json` | Area code to province, for fix L, with its source |
 | `…/phone/PhoneFields.java`, `PhoneField.java` | The field list: every phone-like column and key, its kind, its notes field, its form controls |
 | `…/phone/PhoneColumn.java` | The three lines every entity getter, setter and accessor share |
 | `…/phone/StoredPhoneNumberConverter.java`, `PhoneStorageState.java`, `PhoneStorageCheck.java`, `PhoneConversionStateLoader.java` | The mapping, whether it is active, the shape-only count, the check at start |
@@ -1055,12 +1097,12 @@ public boolean sameNumberAndExtensionAs(PhoneNumber other);
 
 ```java
 public enum PhoneFieldKind { PHONE, FAX, PATIENT_PHONE, EXTENSION }
-public enum PhoneRoute { FORM, ADD_PATIENT_FORM, MACHINE, CDS_IMPORT, CONVERSION, SETTER }
+public enum PhoneRoute { FORM, MACHINE, CDS_IMPORT, CONVERSION, SETTER }   // as amended by Task B3b
 public enum PhoneRefusal { AREA_CODE_NEEDED, DIGIT_COUNT, NOTE_BESIDE_NUMBER, MORE_THAN_ONE_NUMBER,
                            NOT_A_NUMBER, EXTENSION_NOT_DIGITS, EXTENSION_CONFLICT, TWO_PREFERRED;
                            public String messageKey(); }   // "phone.error.<camelCase>"
 public record PhoneReadContext(PhoneFieldKind kind, PhoneRoute route, String recordRegion,
-                               String clinicPrefix, String localAreaCode) {
+                               String localAreaCode) {                    // as amended by Task B3b
     public static PhoneReadContext of(PhoneFieldKind kind, PhoneRoute route); }
 public record PhoneReading(Outcome outcome, PhoneNumber number, boolean markedPreferred,
                            PhoneFix fix, boolean leftoverDropped, boolean areaCodeAdded,
@@ -1080,23 +1122,27 @@ public final class PhoneNumberParser {
 
   Route `SETTER` is rules 1 and 3 to 13 with no preference mark, no fix and no area code:
   what an entity setter may do without telling anyone. `recordRegion` is an ISO 3166-1
-  alpha-2 code or `null`. `PhoneFix` exists as an enum in this task (values `A B C D E G H I J K L`)
+  alpha-2 code or `null`. `PhoneFix` exists as an enum in this task (values `A B C D E G H I J K L`
+  as built; `A B C D E G I J K` after Task B3b)
   and no fix is applied until Task B3: in this task a value a fix would read is `REFUSED`.
+  As built, this task also had route `ADD_PATIENT_FORM` and a `clinicPrefix` in the context,
+  both for fix H only; Task B3b removes them.
 
 - **The case file's shape,** fixed here because the browser test reads it too:
 
 ```json
 {"cases": [
   {"name": "brackets and a space", "value": "(604) 555-1234", "kind": "phone", "route": "form",
-   "country": null, "prefix": null, "areaCode": null,
+   "country": null, "areaCode": null,
    "outcome": "number", "stored": "+16045551234", "shown": "604-555-1234",
    "preferred": false, "fix": null, "leftover": false, "moved": null, "refusal": null,
    "browser": true}
 ]}
 ```
 
-  `browser: true` marks a case the script's test also runs (route `form` or
-  `add-patient-form`, North American or left-as-typed). `operation` is `"read"` by default
+  `browser: true` marks a case the script's test also runs (route `form`, North American
+  or left-as-typed). As built the file also had a `prefix` key and route
+  `add-patient-form`, for fix H only; Task B3b removes both. `operation` is `"read"` by default
   and `"takeOut"` or `"extension"` where the case is for those.
 
 - [ ] **Step 1: Write the case file** from the spec. It must hold, with the answer the spec
@@ -1138,42 +1184,42 @@ public final class PhoneNumberParser {
 
 ### Task B3: The typo fixes
 
+Built in commits 0852f0045 and 63f7cc7dc with eleven fixes, H and L among them. The owner
+withdrew H and L on 2026-12-10 ("no to any two area codes!!!"). This task is stated below
+as amended by Task B3b, which makes the built code match it.
+
 **Files:**
-- Create: `…/phone/PhoneFix.java` (if not already split out), `…/phone/CanadianAreaCodes.java`,
-  `src/main/resources/phone/canadian-area-codes.json`
+- Create: `…/phone/PhoneFix.java` (if not already split out)
 - Modify: `…/phone/PhoneNumberParser.java`, `scripts/fixtures/phone/phone-number-cases.json`
-- Test: `…/phone/PhoneFixUnitTest.java`, `…/phone/CanadianAreaCodesUnitTest.java`
+- Test: `…/phone/PhoneFixUnitTest.java`
 
 **Interfaces:**
 - Produces: `PhoneFix.allowedOn(PhoneRoute route, PhoneFieldKind kind) -> boolean`, exactly
   the spec's second fix table: A, B, C, D, E, G, J on every route and kind (G by the
-  field's own kind); I on every route, never `FAX`; H on `CONVERSION` and
-  `ADD_PATIENT_FORM`, kind `PATIENT_PHONE` in the home phone only (the context's
-  `clinicPrefix` is non-null only there); K and L on `CONVERSION`, `MACHINE` and
-  `CDS_IMPORT`, never on a form; none on `SETTER`.
-  `CanadianAreaCodes.provinceOf(String areaCode) -> String` (two-letter code or `null`).
+  field's own kind); I on every route, never `FAX`; K on `CONVERSION`, `MACHINE` and
+  `CDS_IMPORT`, never on a form; none on `SETTER`. There is no H and no L (as amended by
+  Task B3b).
   `PhoneNumberParser.readExtension` applies fix B on every route except `SETTER`.
 
 - [ ] **Step 1: Add the cases.** Every example in the two fix tables, under "Not fixed",
   and in the bullet list "How they are used" (`604=555-1234 ex 22`, `T: 604=555-1234`,
-  `555=1234` and `T: 555-1234` with and without area code 604, `604=555-1234 loc`,
-  `905-416-555-1234` with prefix `905-` naming H), each on every route its row allows and
-  on one route it does not. Remove `since: "B3"` from the cases written in Task B2.
+  `555=1234` and `T: 555-1234` with and without area code 604, `604=555-1234 loc`),
+  each on every route its row allows and on one route it does not. Remove
+  `since: "B3"` from the cases written in Task B2.
 - [ ] **Step 2: Write the failing tests** in `PhoneFixUnitTest`:
 
 | Test | Assertion |
 |---|---|
-| `shouldAllowEachFix_onlyWhereItsRowSays` | `allowedOn` for all 11 fixes × 6 routes × 4 kinds equals a table written out in the test |
+| `shouldAllowEachFix_onlyWhereItsRowSays` | `allowedOn` for all 9 fixes × 5 routes × 4 kinds equals a table written out in the test (as amended by Task B3b) |
 | `shouldNeverCombineTwoFixes_forGeneratedInput` | 200,000 seeded values built by applying two different typo patterns to a valid number: none reads as `NUMBER` with a fix |
-| `shouldUseNeither_whenTwoFixesDisagree` | a constructed value that A and C read as different numbers is `REFUSED` |
-| `shouldNameTheEarlierLetter_whenTwoFixesAgree` | `905-416-555-1234`, home phone, prefix `905-`, route `CONVERSION`: fix `H` |
-| `shouldChangeOnlyWhatTheFixAllows_forGeneratedInput` | for each fix, over generated inputs: the digits of the result differ from the typed digits only by that fix's allowance (A: none; D: `00`; E: one `0`; H, L: the leading area code; K: country code added, trunk `0` removed; I: letters mapped by E.161) |
+| `shouldUseNeither_whenTwoFixesDisagree` | a constructed value that two fixes read as different numbers is `REFUSED` (as built: C and K on `639-555-0123-45` on a Philippine record) |
+| `shouldChangeOnlyWhatTheFixAllows_forGeneratedInput` | for each fix, over generated inputs: the digits of the result differ from the typed digits only by that fix's allowance (A: none; D: `00`; E: one `0`; K: country code added, trunk `0` removed; I: letters mapped by E.161) |
 | `shouldReadFixB_inAnExtensionField` | `ex 22`, `loc 22`, `(x22)`, `Ext #1` give `22`, `22`, `22`, `1` with fix `B` |
 | `shouldNotFollowAFix_withAnAreaCode` | `555=1234` with `localAreaCode` 604 on `CONVERSION`: `read` is `REFUSED` |
 
-  `CanadianAreaCodesUnitTest`: `shouldKnowEveryCanadianAreaCode_fromTheNumberingAdministrator`
-  asserts the file names its source and date, that 604, 778, 236, 672, 250 are `BC`, 416,
-  905, 647 are `ON`, and that no code maps to two provinces.
+  As built, the table also held `shouldNameTheEarlierLetter_whenTwoFixesAgree` (H and L
+  on `905-416-555-1234`) and a `CanadianAreaCodesUnitTest`, for fix L; Task B3b removes
+  both.
 
 - [ ] **Step 3: Run.** Expected: FAIL.
 - [ ] **Step 4: Implement.** Each fix is tried by itself on the folded value with the
@@ -1181,8 +1227,81 @@ public final class PhoneNumberParser {
   `recordRegion` and the library's validity for that region). Collect the results of all
   allowed fixes; one distinct number means it is used and the earliest letter is named.
   The label words fix I refuses are the spec's twenty, as a constant.
-- [ ] **Step 5: Run** `mvn test -Dtest='Phone*UnitTest,CanadianAreaCodesUnitTest'`. Expected: PASS.
-- [ ] **Step 6: Commit** `feat: fix eleven clear phone number typos, one at a time`.
+- [ ] **Step 5: Run** `mvn test -Dtest='Phone*UnitTest'`. Expected: PASS.
+- [ ] **Step 6: Commit** `feat: fix eleven clear phone number typos, one at a time` (the
+  message as built; Task B3b's commit records the withdrawal).
+
+### Task B3b: Remove fixes H and L
+
+The owner's decision of 2026-12-10, "no to any two area codes!!!": a value that carries two
+area codes is never fixed into a number (spec, "Fixing clear typos": "There is no fix H and
+no fix L"). Task B3 built both, so this task takes them out of the code. Do it before
+Task B5 starts; where Task B4 is already under way when this lands, right after B4.
+It touches only the files below.
+
+**Files:**
+- Modify: `…/phone/PhoneFix.java`, `…/phone/PhoneRoute.java`, `…/phone/PhoneReadContext.java`,
+  `…/phone/PhoneNumberParser.java`, `scripts/fixtures/phone/phone-number-cases.json`
+- Delete: `…/phone/CanadianAreaCodes.java`, `src/main/resources/phone/canadian-area-codes.json`,
+  `src/test/java/…/phone/CanadianAreaCodesUnitTest.java`
+- Test: `…/phone/PhoneFixUnitTest.java`, `…/phone/PhoneNumberCasesUnitTest.java`, and any
+  other test that builds a `PhoneReadContext` or names `ADD_PATIENT_FORM`
+
+**What the change does:**
+- `PhoneFix` loses `H` and `L`; its values are `A B C D E G I J K`. `allowedOn` loses their
+  rows and is exactly the spec's second fix table.
+- `PhoneNumberParser`: the H and L code paths go (`fixH`, `fixL`, their `case` arms in the
+  fix loop, and any helper only they use). A value with two area codes then reads as
+  `REFUSED` on every route (`DIGIT_COUNT` for the shapes the spec's message table names:
+  each has 13 digits), and `takeOut` empties it, because the whole number in it does not
+  stand on its own.
+- `CanadianAreaCodes`, its resource and its test are deleted: fix L was their only user
+  (the spec names the list only in L's row, and the CDS import compares area codes as
+  digits, not provinces).
+- `PhoneReadContext` loses `clinicPrefix` (fix H was its only use; the add-patient form's
+  prefill is "what was shown", which the form check of Task B11 gets as the field's `shown`
+  value, so it needs no prefix in the reader). `PhoneReadContext.of(kind, route)` is
+  unchanged.
+- `PhoneRoute` loses `ADD_PATIENT_FORM`: once H is gone it answers every fix and rule
+  exactly as `FORM` does, so the add-patient form uses `FORM`. Its Javadoc and the case
+  file reader's route mapping (`add-patient-form`) go with it.
+- The case file:
+  - every case naming fix `H` or `L` is rewritten to the outcome the spec now gives. On
+    route `form` it is `refused`: `digitCount` where the spec's message table names the
+    shape, otherwise the refusal the matching `form` case already has; on `machine`,
+    `cds-import` and `conversion` a `read` is `refused` with that refusal, and a twin with
+    `operation: "takeOut"` is `empty` with the whole value as sent in `moved` (carrying
+    `since: "B4"` if Task B4 has not landed); a case that only said a fix is not used
+    keeps its outcome. The names lose "fix H" and "fix L" and say "two area codes";
+  - every case on route `add-patient-form` moves to route `form`; one that then repeats a
+    `form` case is deleted;
+  - the `prefix` key goes from every case; the two rule 3 cases named "fix H does not
+    undo rule 3" stay as rule 3 cases (`905-` alone is empty on `form` and `conversion`);
+  - new cases, kind `phone` unless named: `902-782-555-0123`, `250-778-716-8990`, and
+    `905-416-555-1234` as a patient's home phone (what OSCAR 19's `905-` prefill leaves),
+    each on `form` (`refused`, `digitCount`, 13 digits, `browser: true`) and on
+    `conversion` (`read`: `refused`, `digitCount`; `takeOut`: `empty`, the whole value in
+    `moved`). New numbers other than these use 555-01XX.
+
+- [ ] **Step 1: Rewrite the cases** as above, and change the tests:
+
+| Test | Change |
+|---|---|
+| `shouldAllowEachFix_onlyWhereItsRowSays` | the written-out table is 9 fixes × 5 routes (`FORM`, `MACHINE`, `CDS_IMPORT`, `CONVERSION`, `SETTER`) × 4 kinds |
+| `shouldNeverCombineTwoFixes_forGeneratedInput` | the generator applies no H or L pattern |
+| `shouldNameTheEarlierLetter_whenTwoFixesAgree` | deleted: H and L were the only pair of fixes that could read one value alike, and B3's own search over generated values found no other. The earliest-letter rule stays in the parser |
+| `shouldChangeOnlyWhatTheFixAllows_forGeneratedInput` | the generator makes no H or L input; `clinicPrefixDropped` and `sameProvinceAreaCodeDropped` go; each remaining fix is still seen more than 200 times |
+| `shouldReadEveryCase_asTheCaseFileSays`, `shouldHoldEveryKey_forEveryCase` | read the case file without `prefix` and without route `add-patient-form` |
+| `shouldRefuseTwoAreaCodes_onEveryRoute` (new, `PhoneFixUnitTest`) | `250-778-716-8990`, `905-416-555-1234`, `905-905-555-1234`, `604604-555-1234` and `902-782-555-0123`, in a phone, a fax and a patient's phone: `read` is `REFUSED` with no fix on `FORM`, `MACHINE`, `CDS_IMPORT` and `CONVERSION`; once Task B4 has landed, `takeOut` on `CONVERSION` is `EMPTY` with the whole value as `movedText` |
+
+- [ ] **Step 2: Run** `mvn test -Dtest='Phone*UnitTest'` before the code change. Expected:
+  FAIL (the rewritten cases and the new test).
+- [ ] **Step 3: Remove** the code above. `grep -rn "CanadianAreaCodes\|clinicPrefix\|ADD_PATIENT_FORM\|add-patient-form" src scripts/fixtures/phone`
+  finds nothing.
+- [ ] **Step 4: Run** `mvn test -Dtest='Phone*UnitTest'`. Expected: PASS. Coverage floors
+  and path bindings are left to Task B30, as for Tasks B1 to B3; none exists yet for the
+  deleted files.
+- [ ] **Step 5: Commit** `fix: never read a phone value with two area codes as one number`.
 
 ### Task B4: Taking out what is not the number; the corrections file
 
@@ -1203,7 +1322,9 @@ public final class PhoneNumberParser {
 
 - [ ] **Step 1: Add the cases** (`operation: "takeOut"`): every example under "Taking out
   what is not the number" and the "stands on its own" paragraph, each with and without
-  area code 604, in a phone and in a fax field; the seven-digit completion rules
+  area code 604, in a phone and in a fax field (the values with two area codes are Task
+  B3b's; where B3b has not landed, fix L or H still reads some of them, so leave them to
+  it); the seven-digit completion rules
   (service-code exchange, 310 never completed, `555-1234*` completed and marked);
   `555-1234 loc` with 604 completes (the prototype differs; the spec decides). Remove
   `since: "B4"`.
@@ -1257,8 +1378,8 @@ CdsPhoneParser.typedValue(String phoneNumberText, String areaCode, String number
   combinations in the spec's HL7 table row (component 1 present; 5 to 8 only; 12 only;
   1 and 12; all empty). For `CdsPhoneParser`: one text; `areaCode` 604 + `number`
   `5551234`; `areaCode` 416 + `number` `416-555-1234` (the number is read alone);
-  `areaCode` 905 + `number` `416-555-1234` (value `905-416-555-1234`, for fix L);
-  `areaCode` 604 + `number` `416-555-1234` (`partsDisagree` true).
+  `areaCode` 905 + `number` `416-555-1234` and `areaCode` 604 + `number` `416-555-1234`
+  (`partsDisagree` true: two area codes, which are never fixed).
 - [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement.** **Step 4: Run.** Expected: PASS;
   `PhoneLibraryBoundaryUnitTest` still passes (the adapters import HAPI, not libphonenumber).
 - [ ] **Step 5: Commit** `feat: add HL7, FHIR and CDS adapters for phone numbers`.
@@ -1646,7 +1767,7 @@ public record PhoneFormResult(Map<String, String> toStore,          // input nam
                               List<PhoneOriginalRow> serverFixes) { // kind typo-fixed, route form
     public boolean refused(); }
 public final class PhoneFormValidator {
-    public static PhoneFormResult check(List<PhoneFormValue> values, PhoneRoute route, String clinicPrefix,
+    public static PhoneFormResult check(List<PhoneFormValue> values, PhoneRoute route,
                                         String notesBoxLabel /* null when the record has none */);
 }
 public record PhoneOriginalRow(Long runId, String route, String kind, String table, String field, String rowKey,
@@ -1661,8 +1782,8 @@ public class PhoneOriginalDao {                       // Spring; joins the calle
 
 - `check` applies "Saving" to every value before it returns: an input the request does not
   carry (`present` false), or one that is `unchanged`, is not in `toStore` and never an
-  error. A changed value is read on `route` (`FORM`, or `ADD_PATIENT_FORM` with the
-  clinic's prefix for the home phone): `NUMBER` is stored; `EMPTY` clears; an inline
+  error. A changed value is read on `route` (`FORM`; the add-patient form too, whose
+  home phone gives its prefill as `shown`): `NUMBER` is stored; `EMPTY` clears; an inline
   extension goes to the extension input when that is empty or holds the same digits and is
   `EXTENSION_CONFLICT` otherwise; one `*` sets `preferred` and wins over a tick elsewhere;
   two are `TWO_PREFERRED`; a ticked box whose number ends empty gives `preferred` `""`.
@@ -1700,7 +1821,7 @@ public class PhoneOriginalDao {                       // Spring; joins the calle
 | `shouldSetThePreference_fromATypedStar` | one `*` with another box ticked: the starred one; two `*`: `TWO_PREFERRED` |
 | `shouldRemoveThePreference_whenItsNumberIsEmptied` | `preferred` is `""` |
 | `shouldRecordAServerFix_onlyWhenTheServerMadeIt` | posted `604=555-1234`: one row, kind `typo-fixed`, fix `A`, route `form`; posted `604-555-1234`: none |
-| `shouldSaveThePrefillAsEmpty_onTheAddPatientForm` | prefix `905-` and `604`, posted unchanged: `""`; `905-416-555-1234`: `+14165551234` with fix `H` |
+| `shouldSaveThePrefillAsEmpty_onTheAddPatientForm` | the prefill `905-` and `604` as `shown`, posted unchanged: `""`; `905-416-555-1234` posted: refused with `DIGIT_COUNT` (13), nothing stored (no fix reads two area codes) |
 
   `PhoneOriginalWriterIntegrationTest` (H2, the table created from the contract's
   columns): a row written and read back holds every column; `insertRun` then `finishRun`
@@ -1799,7 +1920,7 @@ public class PhoneOriginalDao {                       // Spring; joins the calle
 - Produces, on `window.carlosPhoneInput` (and as `module.exports` under Node):
 
 ```js
-read(value, kind, options)   // kind: "phone" | "fax" | "patient" | "ext"; options: {prefill, extValue}
+read(value, kind, options)   // kind: "phone" | "fax" | "patient" | "ext"; options: {extValue}
   // -> {outcome: "number" | "empty" | "asTyped" | "flagged", shown, ext, preferred, fix, messageKey, messageArgs}
 tidy(input)                  // what leaving a changed field does; returns the same object
 setValue(input, value)       // for code that writes a number into a marked box; never flags
@@ -1808,8 +1929,9 @@ check(root)                  // root: a form, an element or the document; true w
 
   Attributes: `data-carlos-phone` (`phone`, `fax`, `patient`, `ext`, `phone-list`,
   `fax-list`), `data-carlos-phone-ext` and `data-carlos-phone-preferred` (the `name` of the
-  companion in the same form), `data-carlos-phone-prefill` (the prefix),
-  `data-carlos-phone-skip` on a submit control that is not a save. `asTyped` is a number
+  companion in the same form), `data-carlos-phone-skip` on a submit control that is not a
+  save. There is no prefill attribute: the add-patient prefill is the box's own value, and
+  a value the user did not change is never rewritten or flagged. `asTyped` is a number
   from another country left for the server. The fragment writes one
   `<script src>` tag and one hidden element `id="carlosPhoneMessages"` whose `data-`
   attributes carry the messages, encoded with `<carlos:encode context="htmlAttribute">`.
@@ -2301,10 +2423,10 @@ review of every pinned file it touched, and ends with
   classes read them from.
 - **The parts rules** (`CdsPhoneParser.typedValue`): one text is the value. For
   `areaCode` and `number`: when `number` reads alone as a whole number, it is the value
-  and the area code was sent twice; when its own area code differs from `areaCode`, the
-  value is `areaCode + "-" + number` so that fix L decides (same province: the number;
-  different provinces: nothing kept, `partsDisagree` true, and both parts go to the notes
-  as received); otherwise the parts are joined as written and read like any other value.
+  and the area code was sent twice, when its own area code equals `areaCode`; when its own
+  area code differs from `areaCode`, the value carries two area codes, which is never
+  fixed (owner, 2026-12-10): nothing kept, `partsDisagree` true, and both parts go to the
+  notes as received; otherwise the parts are joined as written and read like any other value.
   The patient's record region for fix K is the country part of the address's ISO 3166-2
   subdivision code; a contact has none.
 - An `extension` element is read with `readExtension(…, CDS_IMPORT)` and goes to the
@@ -2320,7 +2442,7 @@ review of every pinned file it touched, and ends with
 | Test | Assertion |
 |---|---|
 | `shouldStoreTheSameStoredForm_forBothInputShapes` | `604-555-1234` as one text, and as `areaCode` 604 with `number` `5551234` or with exchange: `+16045551234` |
-| `shouldReadPartsSentTwice_andLetFixLDecide` | 416 + `416-555-1234`: `+14165551234`; 905 + `416-555-1234`: `+14165551234`, notice "typo fixed, L"; 604 + `416-555-1234` and 604 + `555-123`: nothing kept, an "as received" line with what was sent |
+| `shouldReadPartsSentTwice_onlyWhenTheAreaCodesAgree` | 416 + `416-555-1234`: `+14165551234`; 905 + `416-555-1234`, 604 + `416-555-1234` and 604 + `555-123`: nothing kept, an "as received" line with what was sent |
 | `shouldUseTheAddressCountry_forFixK` | subdivision `GB-WIL`, home `44-1249 782204`: `+441249782204`, an "as received" line, a notice naming K and no value |
 | `shouldWriteAsReceivedLines_afterTheChartsOwnComment` | home `604=875-8223`, work `604-555-1234 (mom)`, cell `unlisted`: `+16048758223`, `+16045551234`, empty; three lines `Home phone as received: …`, `Work phone as received: …`, `Cell phone as received: unlisted` after the chart's comment; a notice and an archive row for each |
 | `shouldAddNoLine_forFormattingOrAPlaceholder` | `(604) 555-1234`, `N/A`: no line |
@@ -2385,7 +2507,7 @@ review of every pinned file it touched, and ends with
 ```java
 public final class PhoneNumberConversion {
     public enum Mode { CONVERT, DRY_RUN, CHECK }
-    public record Options(Mode mode, String route, String localAreaCode, String clinicPrefix,
+    public record Options(Mode mode, String route, String localAreaCode,
                           String schema, List<String> staleArchiveTables) {}
     public static PhoneConversionReport run(Connection connection, Options options) throws SQLException;
 }
@@ -2559,8 +2681,8 @@ public record PhoneConversionReport(…) { public String toJson(); }   // exactl
 - Consumes: `PhoneNumberConversion.run`; Part A released as `carlos-ctl` 1.5.0.
 - Produces: `V1_0_59_72__Convert_phone_numbers extends BaseJavaMigration`: `migrate(Context)`
   calls `PhoneNumberConversion.run(context.getConnection(), new Options(CONVERT,
-  "migration", System.getenv("CARLOS_PHONE_LOCAL_AREA_CODE"),
-  System.getenv("CARLOS_PHONE_PREFIX") or "905-", null, List.of()))` and nothing else. It
+  "migration", System.getenv("CARLOS_PHONE_LOCAL_AREA_CODE"), null, List.of()))` and
+  nothing else. It
   does not override `canExecuteInTransaction` (the default, true, is what makes a failure
   roll back). An area code that is not shaped like one throws before any read.
   The manifest gains the contract's `PHONE_CONVERSION` section, which is what switches
@@ -2574,7 +2696,7 @@ public record PhoneConversionReport(…) { public String toJson(); }   // exactl
 | `shouldLeaveNothingToConvert_onFreshOnAndBc` | `PhoneStorageCheck` total 0 after `migrate`; the application's state loader gives `ACTIVE` |
 | `shouldRollBackAndComplete_afterAFailurePartWay` | a fault injected part way: no value changed, the archive empty, the migration recorded as failed; after `repair`, `migrate` completes |
 | `shouldCompleteSevenDigits_whenTheLauncherGivesAnAreaCode` | with `CARLOS_PHONE_LOCAL_AREA_CODE=604` in the runner's environment |
-| `shouldGiveTheDesignsCounts_overTheBcDirectory` | on a fresh BC install with area code 604, over `billingreferral`, `pharmacyInfo` and `professionalSpecialists` (41,036 non-empty values): 40,897 a number as they stand (3 of them completed, 13 with a cut-off label dropped), 36 typo-fixed (A 4, B 10, C 4, D 2, E 1, G 1, I 1, J 2, K 10, L 1), 11 corrected, 19 with text moved and the number kept, 28 emptied with the text moved (9 of them fax fields), 45 placeholders cleared (13 of zeros or `x`); longest stored value 23 characters. With no area code: 40,894 and 31 emptied |
+| `shouldGiveTheDesignsCounts_overTheBcDirectory` | on a fresh BC install with area code 604, over `billingreferral`, `pharmacyInfo` and `professionalSpecialists` (41,036 non-empty values): 40,897 a number as they stand (3 of them completed, 13 with a cut-off label dropped), 35 typo-fixed (A 4, B 10, C 4, D 2, E 1, G 1, I 1, J 2, K 10), 11 corrected, 19 with text moved and the number kept, 29 emptied with the text moved (9 of them fax fields; `250-778-716-8990` among them), 45 placeholders cleared (13 of zeros or `x`); longest stored value 23 characters. With no area code: 40,894 and 32 emptied |
 | `shouldAcceptAJavaMigration_inTheSchemaContractTool` | `scripts/schema-contract.py` reads a history holding one `JDBC` row for `V1.0.59.72` and still refuses any other non-SQL row; its migration hash covers the Java class's source |
 | `shouldWriteThePhoneSection_fromTheFieldList` (generator test) | the section's lists equal `PhoneFields`; `--check` fails when they drift |
 | the pin contract test | the pin's tag and the `Depends` floor are both 1.5.0 |
@@ -2760,8 +2882,8 @@ Tests: `pytest tests/unit -q`, `tests/run-tests.sh`, `tests/db-migrate-integrati
   as a one-off container from the application image (`podman run --rm`, on the pod's
   network, the class path the image's webapp directory gives), with route
   `container-image`, the three `FLYWAY_*` variables passed by `--env` from the values
-  `db-migrate` already resolves and never on the command line of the Java process, and
-  `--clinic-prefix` from the deployed properties. An image whose webapp has no
+  `db-migrate` already resolves and never on the command line of the Java process. An
+  image whose webapp has no
   `PhoneNumberConversionCli` class makes it refuse and say that the image has no phone
   conversion. `db-migrate` prints, after it applies `V1.0.59.71`, that the Java migration
   `V1.0.59.72` is not applied by this tool and that `carlos-ctl phone-convert` converts
@@ -2812,6 +2934,14 @@ Choices the spec left open or did not foresee. Each is the owner's to overrule.
   a list's "seen" mark is a `property` row.
 - **MariaDB-backed tests in the phone package** create and drop their own schema, so they
   can run beside the CDS tier's.
+- **The clinic's `phoneprefix` is shown, never used** (after the owner's decision of
+  2026-12-10 withdrew fix H). The conversion takes no prefix; `carlos-ctl` reads the
+  setting itself and shows it beside the count of seven-digit numbers, as the spec's
+  "Seven-digit numbers are counted by the same class" asks, for the operator's choice of
+  area code. The add-patient form gives its prefill to the form check as the home
+  phone's `shown` value, which is all "Saving" needs to save an untouched prefill as
+  empty. Route `ADD_PATIENT_FORM` and the `data-carlos-phone-prefill` attribute went with
+  fix H, because nothing else read them.
 - **`carlos-podman` gets its own `phone-convert` verb** and does not run the conversion
   inside its `db-migrate`, because that verb applies only the files the operator names.
 

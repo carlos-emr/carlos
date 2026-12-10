@@ -71,8 +71,10 @@ The design was settled after most of this was written. Known differences:
    design the leftover is dropped by rule 4 and the number is completed.
 4. **The extension-field reader** (`read_ext`) does not read `ex 22`, `loc 22` or
    `(x22)`. The design reads them with fix B.
-5. **Fix H** does not accept a number written with `+` or `011` after the clinic's
-   prefix. The design does.
+5. **Fixes H and L** are here (`rules14.py`, `rules17.py`). The design withdrew both
+   (owner, 2026-12-10: a value with two area codes is never fixed). So the counts above
+   include `250-778-716-8990` as typo fixed by L; under the design it is emptied, which
+   gives typo fixed 35, emptied 29 (32 with no area code), and no L.
 6. **The public-source corrections** are a table inside `bc_counts.py`, not a data file.
 7. **`browser/phone-entry.js` and `browser/crosscheck.py` predate three decisions.** They
    flag a fax number with an extension (the design keeps it), flag a cut-off label or a
