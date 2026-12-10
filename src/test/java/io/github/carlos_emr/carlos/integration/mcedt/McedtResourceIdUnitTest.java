@@ -21,6 +21,8 @@ import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import io.github.carlos_emr.carlos.app.CarlosExceptionMappingInterceptor;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 
@@ -88,6 +90,19 @@ class McedtResourceIdUnitTest {
     void shouldRefuseTheId_whenItIsNotAWholeNumber(String posted) {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setParameter("resourceId", "12", posted);
+
+        assertThatThrownBy(() -> ActionUtils.getResourceIds(request))
+                .isInstanceOf(McedtResourceIdException.class)
+                .hasMessage("MCEDT resource id must be a whole number")
+                .hasNoCause();
+    }
+
+    @Test
+    @DisplayName("should refuse a missing value among the posted ids rather than fail with a null pointer")
+    void shouldRefuseTheId_whenTheRequestReportsANullValue() {
+        // Tomcat never reports a null element, but a wrapped or test request can.
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getParameterValues("resourceId")).thenReturn(new String[] {"12", null});
 
         assertThatThrownBy(() -> ActionUtils.getResourceIds(request))
                 .isInstanceOf(McedtResourceIdException.class)
