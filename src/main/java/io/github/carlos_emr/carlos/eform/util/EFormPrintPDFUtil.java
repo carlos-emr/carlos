@@ -178,8 +178,8 @@ public final class EFormPrintPDFUtil {
         } catch (NumberFormatException | DateTimeException incomplete) {
             return null;
         }
-        Calendar birthDay = demographic.getBirthDay();
-        return birthDay == null ? null : birthDay.getTime();
+        // All three parts are present and form a real date, so this neither fails nor rolls over.
+        return demographic.getBirthDay().getTime();
     }
 
     private static void addMeasurementsGroupHtWt(Properties props, Date dob, Integer demographicNo, String graphType) {

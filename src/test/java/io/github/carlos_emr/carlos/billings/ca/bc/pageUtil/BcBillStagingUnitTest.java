@@ -274,6 +274,25 @@ class BcBillStagingUnitTest {
     }
 
     @Test
+    void shouldLeaveAClosedBillClosed_whenAStepStoresOrFinishesItAgain() {
+        String key = open(bill("101"));
+        MockHttpServletRequest step = request();
+        step.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        BillingSessionBean continued = BcBillStaging.resume(step);
+        String shown = BcBillStaging.revision(step);
+        // Another request saved and closed the bill while this step still held its copy.
+        finish(key);
+
+        BcBillStaging.save(step, continued);
+        BcBillStaging.finish(step);
+
+        assertThat(resume(key)).isNull();
+        assertThat(BcBillStaging.revision(step)).isEqualTo(shown);
+        assertThat(BcBillStaging.beginSave(saveRequest(key, shown), shown).outcome())
+                .isEqualTo(BcBillStaging.SaveStart.EXPIRED);
+    }
+
+    @Test
     void shouldStoreAndCloseQuietly_whenTheSessionEndedAfterTheBillWasCommitted() {
         String key = open(bill("101"));
         // A logout in another tab ended the session after the save committed the bill.

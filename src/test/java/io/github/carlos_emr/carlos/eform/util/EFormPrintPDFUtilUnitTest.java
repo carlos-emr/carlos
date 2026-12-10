@@ -214,6 +214,7 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
         // calendar would roll it into a date in the year before year 1 rather than refuse it.
         List<String[]> birthDates = List.of(
                 new String[] {"0000", "00", "00"},
+                new String[] {"2026", "01", null},
                 new String[] {"2026", "00", "15"},
                 new String[] {"2026", "01", "00"},
                 new String[] {"2026", "13", "01"},
