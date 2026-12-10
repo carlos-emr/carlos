@@ -31,6 +31,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtConstants;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtMessageCreator;
+import io.github.carlos_emr.carlos.integration.mcedt.McedtResourceIdException;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -69,7 +70,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
  * {@code resourceTypeList}). FAKE data only; the EDT service is a recording stand-in, never a real endpoint.
  *
  * <p>The ticked ids are read as whole numbers of any size; an id that is not a number stops the request with
- * a {@link NumberFormatException} before any service is asked.</p>
+ * a {@link McedtResourceIdException} (answered with HTTP 400) before any service is asked.</p>
  *
  * <p>The privilege and method rules themselves are also covered by {@code McedtSecurityUnitTest} (the helper
  * asks the write right for {@code requireWrite}); this class pins that this action asks the write right and
@@ -410,7 +411,7 @@ class ReSubmit2ActionUnitTest {
             ReSubmit2Action action = scenario.action();
 
             // The ids are read before the try, so the parse failure leaves the action instead of becoming an error.
-            assertThatThrownBy(action::execute).isInstanceOf(NumberFormatException.class);
+            assertThatThrownBy(action::execute).isInstanceOf(McedtResourceIdException.class);
             assertThat(scenario.privilegeQuestions).containsExactly("_admin.billing w");
             assertThat(scenario.factoryAsks).isEmpty();
             assertThat(scenario.edt.calls).isEmpty();

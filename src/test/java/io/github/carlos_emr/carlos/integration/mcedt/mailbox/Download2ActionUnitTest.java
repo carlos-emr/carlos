@@ -31,6 +31,7 @@ import ca.ontario.health.edt.TypeListResult;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtConstants;
+import io.github.carlos_emr.carlos.integration.mcedt.McedtResourceIdException;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -74,7 +75,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
  *
  * <p>The resource ids of the page list are sorted as numbers. The ticked ids are read as whole numbers of
  * any size, and an id that is not a number stops {@code download} and {@code userDownload} with a
- * {@link NumberFormatException} before any service is asked. {@code changeDisplay} always replaces the rows
+ * {@link McedtResourceIdException} (answered with HTTP 400) before any service is asked. {@code changeDisplay} always replaces the rows
  * kept under {@code resourceListDL}: with an empty list, and the service's own message or the failure as an
  * action error, when the service refuses the list or fails.</p>
  *
@@ -625,7 +626,7 @@ class Download2ActionUnitTest {
             Download2Action action = scenario.action();
 
             // The ids are read before each method's try, so the parse failure leaves the action.
-            assertThatThrownBy(action::execute).isInstanceOf(NumberFormatException.class);
+            assertThatThrownBy(action::execute).isInstanceOf(McedtResourceIdException.class);
             assertThat(scenario.serviceIdsAsked).isEmpty();
             assertThat(scenario.calls).isEmpty();
             assertThat(scenario.inboxFiles()).isEmpty();

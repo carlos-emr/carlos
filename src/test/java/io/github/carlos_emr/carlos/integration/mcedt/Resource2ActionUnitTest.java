@@ -81,7 +81,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
  * of the service calls and what ends up in the session.</p>
  *
  * <p>The ticked resource ids are read as whole numbers of any size. An id that is not a number stops the
- * request with a {@link NumberFormatException} before any service is asked.</p>
+ * request with a {@link McedtResourceIdException} (answered with HTTP 400) before any service is asked.</p>
  */
 @Tag("unit")
 @Tag("mcedt")
@@ -741,7 +741,7 @@ class Resource2ActionUnitTest {
             Resource2Action action = scenario.action();
 
             // The ids are read before each method's try, so the parse failure leaves the action.
-            assertThatThrownBy(action::execute).isInstanceOf(NumberFormatException.class);
+            assertThatThrownBy(action::execute).isInstanceOf(McedtResourceIdException.class);
             assertThat(scenario.edt.calls).isEmpty();
             assertThat(scenario.response.calls).isEmpty();
             assertThat(scenario.response.getContentAsByteArray()).isEmpty();
