@@ -40,6 +40,16 @@ public interface RaHeaderDao extends AbstractDao<RaHeader> {
 
     List<RaHeader> findByFilenamePaymentDate(String filename, String paymentDate);
 
+    /**
+     * Current (not deleted, status other than {@code D}) headers of a payment date, from any
+     * file, in id order. The RA import compares each against the file it is importing to
+     * recognise a copy of an RA already imported under another name.
+     *
+     * @param paymentDate the payment date as stored, {@code yyyyMMdd}
+     * @return the matching headers, oldest first; empty when there are none
+     */
+    List<RaHeader> findCurrentByPaymentDate(String paymentDate);
+
     List<RaHeader> findAllExcludeStatus(String status);
 
     List<RaHeader> findByHeaderDetailsAndProviderMagic(String status, String providerNo);

@@ -50,6 +50,8 @@ public class OnRaImportService {
         NOT_REQUESTED(true),
         EMPTY_FILENAME(true),
         IMPORTED(true),
+        /** A renamed copy of an RA already imported; nothing was written, the page says so. */
+        ALREADY_IMPORTED(true),
         DOCUMENT_DIR_MISSING(false),
         BLOCKED_PATH(false),
         IMPORT_FAILED(false);
@@ -76,8 +78,10 @@ public class OnRaImportService {
      * {@code billing_on_payment} out of sync with reality and reconciliation
      * drifts.
      *
-     * @return {@code true} when no import was requested or the import
-     *         succeeded; {@code false} when an import was attempted but
+     * @return {@code true} when no import was requested, the import
+     *         succeeded, or the file was refused as a copy of an RA already
+     *         imported (the request then carries {@code raAlreadyImported});
+     *         {@code false} when an import was attempted but
      *         was blocked, misconfigured, or threw. Callers should surface
      *         {@code false} to the user rather than silently rendering the
      *         post-import view.
@@ -113,6 +117,18 @@ public class OnRaImportService {
                     "Blocked unsafe RA import filename '{}'",
                     LogSafe.sanitize(filename), e);
             return ImportOutcome.BLOCKED_PATH;
+        } catch (RaAlreadyImportedException e) {
+            // A renamed copy of an RA already imported: the service rolled the file back. Not a
+            // failure (the RA is in CARLOS), so the page shows its own banner naming the stored
+            // file instead of "RA import failed". File names, a date and a total; no patient data.
+            request.setAttribute("raAlreadyImported", Boolean.TRUE);
+            request.setAttribute("raAlreadyImportedFile", e.getStoredFilename());
+            request.setAttribute("raAlreadyImportedPaymentDate", e.getPaymentDate());
+            request.setAttribute("raAlreadyImportedTotal", e.getTotal());
+            MiscUtils.getLogger().info(
+                    "RA file {} was not imported: the same remittance advice was already imported from {}",
+                    LogSafe.sanitize(filename), LogSafe.sanitize(e.getStoredFilename()));
+            return ImportOutcome.ALREADY_IMPORTED;
         } catch (Exception e) {
             MiscUtils.getLogger().error(
                     "Failed to import RA file: {}",

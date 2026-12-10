@@ -127,6 +127,19 @@
         MOH files page first if it has not been imported.
     </div>
 </c:if>
+<%-- OnRaImportService sets `raAlreadyImported=true` when the file just uploaded is a copy,
+     under another name (such as the `name-2` DocumentUploadServlet stores), of a remittance
+     advice already imported: same payment date, payee, total, record and claim counts. The
+     import was rolled back, so nothing changed; the banner names the stored file so the user
+     can find the RA already listed below. --%>
+<c:if test="${raAlreadyImported}">
+    <div class="alert alert-warning" role="alert">
+        Remittance advice not imported: CARLOS already has this remittance advice (payment date
+        <carlos:encode value="${raAlreadyImportedPaymentDate}"/>, total
+        <carlos:encode value="${raAlreadyImportedTotal}"/>) from the file
+        <carlos:encode value="${raAlreadyImportedFile}"/>. Nothing was changed.
+    </div>
+</c:if>
 
 <div class="container-fluid card card-body bg-body-tertiary report-print-plain">
     <button class="btn btn-primary float-end d-print-none report-print-hide" type='button' name='print' value='Print'

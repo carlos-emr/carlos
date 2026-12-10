@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.DocumentBean;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 import org.junit.jupiter.api.AfterEach;
@@ -191,6 +192,49 @@ class OnRaImportServiceUnitTest {
             assertThat(outcome).isEqualTo(OnRaImportService.ImportOutcome.IMPORT_FAILED);
             assertThat(outcome.ok()).isFalse();
             verify(mockRaService).importRAFile(anyString());
+        }
+    }
+
+    @Test
+    void shouldReportAlreadyImported_whenTheServiceRefusesADuplicate() throws Exception {
+        DocumentBean db = mock(DocumentBean.class);
+        when(db.getFilename()).thenReturn("PA0001.001-2");
+        request.setAttribute("documentBean", db);
+
+        try (MockedStatic<PathValidationUtils> pathMock = mockStatic(PathValidationUtils.class)) {
+            pathMock.when(() -> PathValidationUtils.validatePath(anyString(), any(File.class)))
+                    .thenReturn(new File("/tmp/PA0001.001-2"));
+            when(mockRaService.importRAFile(anyString()))
+                    .thenThrow(new RaAlreadyImportedException("PA0001.001", "20261115", "123.45"));
+
+            OnRaImportService.ImportOutcome outcome = service.importDocumentBeanFileOutcome(request);
+
+            assertThat(outcome).isEqualTo(OnRaImportService.ImportOutcome.ALREADY_IMPORTED);
+            assertThat(outcome.ok()).isTrue();
+            assertThat(request.getAttribute("raAlreadyImported")).isEqualTo(Boolean.TRUE);
+            assertThat(request.getAttribute("raAlreadyImportedFile")).isEqualTo("PA0001.001");
+            assertThat(request.getAttribute("raAlreadyImportedPaymentDate")).isEqualTo("20261115");
+            assertThat(request.getAttribute("raAlreadyImportedTotal")).isEqualTo("123.45");
+        }
+    }
+
+    @Test
+    void shouldLogBothFileNames_whenTheServiceRefusesADuplicate() throws Exception {
+        DocumentBean db = mock(DocumentBean.class);
+        when(db.getFilename()).thenReturn("PA0001.001-2");
+        request.setAttribute("documentBean", db);
+
+        try (MockedStatic<PathValidationUtils> pathMock = mockStatic(PathValidationUtils.class);
+             LogCapture logs = LogCapture.forLogger(OnRaImportService.class)) {
+            pathMock.when(() -> PathValidationUtils.validatePath(anyString(), any(File.class)))
+                    .thenReturn(new File("/tmp/PA0001.001-2"));
+            when(mockRaService.importRAFile(anyString()))
+                    .thenThrow(new RaAlreadyImportedException("PA0001.001", "20261115", "123.45"));
+
+            service.importDocumentBeanFileOutcome(request);
+
+            assertThat(logs.messages()).contains(
+                    "RA file PA0001.001-2 was not imported: the same remittance advice was already imported from PA0001.001");
         }
     }
 }

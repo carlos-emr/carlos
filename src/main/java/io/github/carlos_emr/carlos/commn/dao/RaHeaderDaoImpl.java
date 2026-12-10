@@ -63,6 +63,15 @@ public class RaHeaderDaoImpl extends AbstractDaoImpl<RaHeader> implements RaHead
     }
 
     @Override
+    public List<RaHeader> findCurrentByPaymentDate(String paymentDate) {
+        Query query = entityManager.createQuery(
+                "select h from RaHeader h where h.paymentDate = ?1 and h.status <> ?2 order by h.id");
+        query.setParameter(1, paymentDate);
+        query.setParameter(2, "D");
+        return query.getResultList();
+    }
+
+    @Override
     public List<RaHeader> findAllExcludeStatus(String status) {
         Query query = entityManager.createQuery("SELECT r FROM RaHeader r WHERE r.status != ?1 ORDER BY r.paymentDate DESC, r.readDate DESC");
         query.setParameter(1, status);

@@ -186,6 +186,40 @@ class BillingOnPartialResultBannersJspIntegrationTest {
                 .containsExactly("Synthetic & Co", "107/2", "Edit ERR");
     }
 
+    @Test
+    void shouldShowTheAlreadyImportedBanner_withTheStoredFileNameEncoded() throws Exception {
+        JspRenderServer.RenderedPage page = server.render(PAGES + "onGenRA.jsp", request -> {
+            request.setAttribute("onGenRAModel", OnRaViewModel.builder().build());
+            // What OnRaImportService sets when the service refuses a renamed copy of an imported RA.
+            request.setAttribute("raAlreadyImported", Boolean.TRUE);
+            request.setAttribute("raAlreadyImportedFile", "<img src=x>.001");
+            request.setAttribute("raAlreadyImportedPaymentDate", "20261115");
+            request.setAttribute("raAlreadyImportedTotal", "123.45");
+        }).assertOk();
+
+        Document html = page.document();
+        List<Element> banners = bannersMentioning(html, "Remittance advice not imported");
+        assertThat(banners).hasSize(1);
+        assertThat(page.body()).contains("&lt;img src=x&gt;.001");
+        assertThat(html.select("img[src=x]")).isEmpty();
+        assertThat(banners.get(0).text())
+                .contains("payment date 20261115, total 123.45")
+                .contains("from the file <img src=x>.001")
+                .contains("Nothing was changed.");
+        assertThat(bannersMentioning(html, "RA import failed")).isEmpty();
+        assertThat(html.select("table.report-print-table")).hasSize(1);
+    }
+
+    @Test
+    void shouldLeaveTheAlreadyImportedBannerOut_whenNothingWasRefused() throws Exception {
+        Document html = server.render(PAGES + "onGenRA.jsp",
+                request -> request.setAttribute("onGenRAModel", OnRaViewModel.builder().build()))
+                .assertOk().document();
+
+        assertThat(bannersMentioning(html, "Remittance advice not imported")).isEmpty();
+        assertThat(html.select("table.report-print-table")).hasSize(1);
+    }
+
     private static OnRaErrorViewModel raError(boolean partial) {
         return OnRaErrorViewModel.builder().raNo("77").partial(partial).build();
     }

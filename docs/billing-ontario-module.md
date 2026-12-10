@@ -95,6 +95,14 @@ claims for Ontario-resident patients. It implements:
   With Ministry file management on, the upload is also copied to `ONEDT_INBOX`;
   when that copy fails (or no inbox is set) the import still runs and the RA
   page shows a separate warning (`raInboxCopyFailed`).
+  The import keys a header by file name and payment date. A re-import under a
+  known name reuses that header, even an empty one (a zero-claim RA), and
+  writes no detail twice. A copy under another name (`name-2`, or a renamed
+  file) is recognised by payment date, payee, total, claim and record counts
+  against current headers of other files, and refused with
+  `RaAlreadyImportedException`: nothing is written (the import's rollback
+  undoes every group of the file) and the RA page shows a "Remittance advice
+  not imported" banner naming the stored file (`raAlreadyImported`, #7154 B4).
 - **Service-code admin** — manage the `billing_service` table, including the
   underscore-prefixed "private" billing codes.
 
@@ -719,6 +727,7 @@ known operation.
 | `OnRaSettlementService` | Service | RA settlement workflow |
 | `OnRaSummaryTotalsService` | Service | RA summary local/pay total merge workflow |
 | `PatientEndYearStatementService` | Service | Year-end statement generation |
+| `RaAlreadyImportedException` | Exception | Renamed copy of an imported RA; rolls the import back |
 | `RaDescriptionFileParser` | Parser | Fixed-width OHIP RA description file parsing and RA content XML fragment generation |
 | `RaHeaderTotalsPersister` | Persister | RA header totals/content writes and lazy RA premium population for RA description/summary pages |
 | `ServiceCodeLoader` | Loader | `billing_service` table reads (code attrs, dropdown desc) |

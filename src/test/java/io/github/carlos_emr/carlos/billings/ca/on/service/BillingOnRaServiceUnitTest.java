@@ -445,6 +445,260 @@ class BillingOnRaServiceUnitTest extends CarlosUnitTestBase {
         verify(raDetailDao, never()).persist(any(RaDetail.class));
     }
 
+    // ---- B4: header reuse and renamed-copy refusal ---------------------
+
+    /** A header already in the database: payee "PAYABLE", one record, one claim, status N. */
+    private static RaHeader storedHeader(Integer id, String filename, String paymentDate, String total) {
+        RaHeader header = new RaHeader();
+        if (id != null) {
+            ReflectionTestUtils.setField(header, "id", id);
+        }
+        header.setFilename(filename);
+        header.setPaymentDate(paymentDate);
+        header.setPayable("PAYABLE");
+        header.setTotalAmount(total);
+        header.setRecords("1");
+        header.setClaims("1");
+        header.setStatus("N");
+        header.setContent("<xml_cheque>" + total + "</xml_cheque>");
+        return header;
+    }
+
+    /**
+     * Answers {@code findCurrentByPaymentDate} with the given headers of that date from other
+     * files, plus the headers this import has persisted on that date.
+     */
+    private void stubCurrentByPaymentDate(RaHeader... others) {
+        when(raHeaderDao.findCurrentByPaymentDate(any())).thenAnswer(invocation -> {
+            String paymentDate = invocation.getArgument(0);
+            List<RaHeader> found = new ArrayList<>();
+            for (RaHeader other : others) {
+                if (paymentDate.equals(other.getPaymentDate())) {
+                    found.add(other);
+                }
+            }
+            persistedHeaders.stream().filter(h -> paymentDate.equals(h.getPaymentDate())).forEach(found::add);
+            return found;
+        });
+    }
+
+    @Test
+    void shouldWriteNoDetails_whenAnEarlierHeaderOfTheFileHoldsTheDetails() throws Exception {
+        RaHeader withDetails = storedHeader(7, "reimport.ra", "20260401", "10.00");
+        RaHeader empty = storedHeader(8, "reimport.ra", "20260401", "10.00");
+        when(raHeaderDao.findCurrentByFilenamePaymentDate(any(), any())).thenReturn(List.of(withDetails, empty));
+        when(raDetailDao.findByRaHeaderNo(7)).thenReturn(List.of(new RaDetail()));
+        when(raDetailDao.findByRaHeaderNo(8)).thenReturn(List.of());
+        Path file = tempDir.resolve("reimport.ra");
+        Files.write(file, List.of(h1("20260401", "000001000", "0"), h4("00000001"), h5()));
+
+        service.importRAFile(file.toString());
+
+        verify(raHeaderDao, never()).persist(any(RaHeader.class));
+        verify(raDetailDao, never()).persist(any(RaDetail.class));
+    }
+
+    @Test
+    void shouldReuseTheEmptyHeader_whenTheSameZeroClaimFileIsImportedAgain() throws Exception {
+        RaHeader empty = storedHeader(7, "zero.ra", "20260401", "10.00");
+        empty.setRecords("0");
+        empty.setClaims("0");
+        when(raHeaderDao.findCurrentByFilenamePaymentDate(any(), any())).thenReturn(List.of(empty));
+        when(raHeaderDao.findByFilenamePaymentDate(any(), any())).thenReturn(List.of(empty));
+        when(raDetailDao.findByRaHeaderNo(7)).thenReturn(List.of());
+        Path file = tempDir.resolve("zero.ra");
+        Files.write(file, List.of(h1("20260401", "000001000", "0"), h7("40", "C", "00001000", "+", "PAYMENT")));
+
+        service.importRAFile(file.toString());
+
+        verify(raHeaderDao, never()).persist(any(RaHeader.class));
+        ArgumentCaptor<RaHeader> merged = ArgumentCaptor.forClass(RaHeader.class);
+        verify(raHeaderDao, org.mockito.Mockito.times(1)).merge(merged.capture());
+        assertThat(merged.getValue()).isSameAs(empty);
+        assertThat(merged.getValue().getRecords()).isEqualTo("0");
+        assertThat(merged.getValue().getClaims()).isEqualTo("0");
+        assertThat(merged.getValue().getContent()).contains("PAYMENT");
+    }
+
+    @Test
+    void shouldWriteDetailsUnderTheLowestEmptyHeader_whenSeveralEmptyHeadersMatch() throws Exception {
+        RaHeader nine = storedHeader(9, "two-empty.ra", "20260401", "10.00");
+        RaHeader seven = storedHeader(7, "two-empty.ra", "20260401", "10.00");
+        when(raHeaderDao.findCurrentByFilenamePaymentDate(any(), any())).thenReturn(List.of(nine, seven));
+        when(raDetailDao.findByRaHeaderNo(anyInt())).thenReturn(List.of());
+        Path file = tempDir.resolve("two-empty.ra");
+        Files.write(file, List.of(h1("20260401", "000001000", "0"), h4("00000001"), h5()));
+
+        service.importRAFile(file.toString());
+
+        verify(raHeaderDao, never()).persist(any(RaHeader.class));
+        ArgumentCaptor<RaDetail> detail = ArgumentCaptor.forClass(RaDetail.class);
+        verify(raDetailDao).persist(detail.capture());
+        assertThat(detail.getValue().getRaHeaderNo()).isEqualTo(7);
+    }
+
+    @Test
+    void shouldWriteDetailsUnderTheLowestEmptyHeader_whenItIsListedFirst() throws Exception {
+        RaHeader seven = storedHeader(7, "two-empty.ra", "20260401", "10.00");
+        RaHeader nine = storedHeader(9, "two-empty.ra", "20260401", "10.00");
+        when(raHeaderDao.findCurrentByFilenamePaymentDate(any(), any())).thenReturn(List.of(seven, nine));
+        when(raDetailDao.findByRaHeaderNo(anyInt())).thenReturn(List.of());
+        Path file = tempDir.resolve("two-empty.ra");
+        Files.write(file, List.of(h1("20260401", "000001000", "0"), h4("00000001"), h5()));
+
+        service.importRAFile(file.toString());
+
+        verify(raHeaderDao, never()).persist(any(RaHeader.class));
+        ArgumentCaptor<RaDetail> detail = ArgumentCaptor.forClass(RaDetail.class);
+        verify(raDetailDao).persist(detail.capture());
+        assertThat(detail.getValue().getRaHeaderNo()).isEqualTo(7);
+    }
+
+    @Test
+    void shouldRefuseTheFile_whenAnotherFileAlreadyHoldsTheSameRemittanceAdvice() throws Exception {
+        stubStatefulRaDaos();
+        stubCurrentByPaymentDate(storedHeader(1000, "PA0001.001", "20261115", "123.45"));
+        Path file = tempDir.resolve("PA0001.001-2");
+        Files.write(file, List.of(h1("20261115", "000012345", "0"), h4("00000001"), h5()));
+
+        assertThatThrownBy(() -> service.importRAFile(file.toString()))
+                .isInstanceOfSatisfying(RaAlreadyImportedException.class, refused -> {
+                    assertThat(refused.getStoredFilename()).isEqualTo("PA0001.001");
+                    assertThat(refused.getPaymentDate()).isEqualTo("20261115");
+                    assertThat(refused.getTotal()).isEqualTo("123.45");
+                    assertThat(refused.getMessage())
+                            .isEqualTo("Remittance advice already imported from another file")
+                            .doesNotContain("PA0001");
+                });
+    }
+
+    @Test
+    void shouldRefuseTheWholeFile_whenOnlyOneOfItsPaymentDatesWasImportedFromAnotherFile() throws Exception {
+        stubStatefulRaDaos();
+        stubCurrentByPaymentDate(storedHeader(1000, "PA0001.001", "20261115", "123.45"));
+        Path file = tempDir.resolve("PA0001.001-2");
+        Files.write(file, List.of(
+                h1("20261101", "000099999", "0"), h4("00000001"), h5(),
+                h1("20261115", "000012345", "0"), h4("00000002"), h5()));
+
+        assertThatThrownBy(() -> service.importRAFile(file.toString()))
+                .isInstanceOfSatisfying(RaAlreadyImportedException.class, refused -> {
+                    assertThat(refused.getStoredFilename()).isEqualTo("PA0001.001");
+                    assertThat(refused.getPaymentDate()).isEqualTo("20261115");
+                    assertThat(refused.getTotal()).isEqualTo("123.45");
+                });
+    }
+
+    @Test
+    void shouldCompareTheWholeGroup_whenAPaymentDateRepeatsInTheFile() throws Exception {
+        stubStatefulRaDaos();
+        RaHeader stored = storedHeader(1000, "PA0001.001", "20261115", "123.45");
+        stored.setRecords("2");
+        stored.setClaims("2");
+        stubCurrentByPaymentDate(stored);
+        Path file = tempDir.resolve("PA0001.001-2");
+        Files.write(file, List.of(
+                h1("20261115", "000012345", "0"), h4("00000001"), h5(),
+                h1("20261120", "000050000", "0"), h4("00000002"), h5(),
+                h1("20261115", "000012345", "0"), h4("00000003"), h5()));
+
+        assertThatThrownBy(() -> service.importRAFile(file.toString()))
+                .isInstanceOfSatisfying(RaAlreadyImportedException.class, refused -> {
+                    assertThat(refused.getPaymentDate()).isEqualTo("20261115");
+                    assertThat(refused.getTotal()).isEqualTo("123.45");
+                });
+    }
+
+    @Test
+    void shouldRefuseTheFile_whenTheStoredTotalIsWrittenWithAThousandsSeparator() throws Exception {
+        stubStatefulRaDaos();
+        stubCurrentByPaymentDate(storedHeader(1000, "PA0001.001", "20261115", "1,234.50"));
+        Path file = tempDir.resolve("PA0001.001-2");
+        Files.write(file, List.of(h1("20261115", "000123450", "0"), h4("00000001"), h5()));
+
+        assertThatThrownBy(() -> service.importRAFile(file.toString()))
+                .isInstanceOfSatisfying(RaAlreadyImportedException.class,
+                        refused -> assertThat(refused.getTotal()).isEqualTo("1234.50"));
+    }
+
+    @Test
+    void shouldImportNormally_whenOnlyThePaymentDateMatches() throws Exception {
+        stubStatefulRaDaos();
+        stubCurrentByPaymentDate(storedHeader(1000, "PA0001.001", "20261115", "999.99"));
+        Path file = tempDir.resolve("PA0001.001-2");
+        Files.write(file, List.of(h1("20261115", "000012345", "0"), h4("00000001"), h5()));
+
+        assertThat(service.importRAFile(file.toString())).isTrue();
+
+        assertThat(persistedHeaders).hasSize(1);
+        assertThat(persistedDetails).hasSize(1);
+    }
+
+    @Test
+    void shouldImportNormally_whenAnOlderHeaderHasNoUsableSignature() throws Exception {
+        stubStatefulRaDaos();
+        // Headers OSCAR 19 left behind, each matching the file except in one field.
+        RaHeader nullTotal = storedHeader(1001, "OLD1", "20261115", null);
+        RaHeader unreadableTotal = storedHeader(1002, "OLD2", "20261115", "N/A");
+        RaHeader nullPayable = storedHeader(1003, "OLD3", "20261115", "123.45");
+        nullPayable.setPayable(null);
+        RaHeader nullContentAndRecords = storedHeader(1004, "OLD4", "20261115", "123.45");
+        nullContentAndRecords.setContent(null);
+        nullContentAndRecords.setRecords(null);
+        RaHeader otherRecords = storedHeader(1005, "OLD5", "20261115", "123.45");
+        otherRecords.setRecords("2");
+        RaHeader nullClaims = storedHeader(1006, "OLD6", "20261115", "123.45");
+        nullClaims.setClaims(null);
+        RaHeader otherClaims = storedHeader(1007, "OLD7", "20261115", "123.45");
+        otherClaims.setClaims("2");
+        RaHeader otherPayee = storedHeader(1008, "OLD8", "20261115", "123.45");
+        otherPayee.setPayable("OTHER PAYEE");
+        stubCurrentByPaymentDate(nullTotal, unreadableTotal, nullPayable, nullContentAndRecords,
+                otherRecords, nullClaims, otherClaims, otherPayee);
+        Path file = tempDir.resolve("PA0001.001-2");
+        Files.write(file, List.of(h1("20261115", "000012345", "0"), h4("00000001"), h5()));
+
+        assertThat(service.importRAFile(file.toString())).isTrue();
+
+        assertThat(persistedHeaders).hasSize(1);
+        assertThat(persistedDetails).hasSize(1);
+    }
+
+    @Test
+    void shouldNotCompareTheFile_whenItWasAlreadyImportedUnderItsOwnName() throws Exception {
+        // A re-import of a file whose header holds details writes nothing, so it is not a copy.
+        RaHeader own = storedHeader(7, "PA0001.001", "20261115", "123.45");
+        when(raHeaderDao.findCurrentByFilenamePaymentDate(any(), any())).thenReturn(List.of(own));
+        when(raDetailDao.findByRaHeaderNo(7)).thenReturn(List.of(new RaDetail()));
+        stubCurrentByPaymentDate(storedHeader(1000, "PA0001.002", "20261115", "123.45"));
+        Path file = tempDir.resolve("PA0001.001");
+        Files.write(file, List.of(h1("20261115", "000012345", "0"), h4("00000001"), h5()));
+
+        assertThat(service.importRAFile(file.toString())).isTrue();
+
+        verify(raHeaderDao, never()).persist(any(RaHeader.class));
+        verify(raDetailDao, never()).persist(any(RaDetail.class));
+    }
+
+    @Test
+    void shouldStoreTheLatestTotalAndRunningCounts_whenAPaymentDateRepeatsWithoutAMatch() throws Exception {
+        stubStatefulRaDaos();
+        // Signature on 20261115 is 1 record/1 claim after the first group and 2/2 after the
+        // third: a stored header holding the first group's counts must not match.
+        stubCurrentByPaymentDate(storedHeader(1000, "PA0001.001", "20261115", "123.45"));
+        Path file = tempDir.resolve("PA0001.001-2");
+        Files.write(file, List.of(
+                h1("20261115", "000012345", "0"), h4("00000001"), h5(),
+                h1("20261120", "000050000", "0"), h4("00000002"), h5(),
+                h1("20261115", "000012345", "0"), h4("00000003"), h5()));
+
+        assertThat(service.importRAFile(file.toString())).isTrue();
+
+        assertThat(persistedHeaders).extracting(RaHeader::getPaymentDate, RaHeader::getRecords)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("20261115", "2"),
+                        org.assertj.core.groups.Tuple.tuple("20261120", "1"));
+    }
+
     @Test
     void shouldStoreLeadingNegativeRaAmounts_whenImportFileUsesSeparateSignFields() throws Exception {
         List<RaHeader> persistedHeaders = new ArrayList<>();

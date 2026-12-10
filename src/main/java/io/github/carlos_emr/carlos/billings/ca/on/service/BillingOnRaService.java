@@ -31,6 +31,7 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -141,6 +142,7 @@ public class BillingOnRaService {
         String raNo = "";
         boolean currentHeaderStarted = false;
         Map<String, RaGroupState> groupsByPaymentDate = new HashMap<>();
+        Map<String, RaSignature> signatures = new LinkedHashMap<>();
         String documentDir = CarlosProperties.getInstance()
                 .getProperty("DOCUMENT_DIR", "").trim();
         if (documentDir.isEmpty()) {
@@ -183,6 +185,7 @@ public class BillingOnRaService {
                     if (currentHeaderStarted) {
                         mergeRaHeaderSummary(filename, paymentdate, total, transaction,
                                 abf_ca, abf_ad, abf_re, abf_de, count, tCount);
+                        recordSignature(signatures, recFlag, paymentdate, payable, total, count, tCount);
                         groupsByPaymentDate.put(paymentdate, new RaGroupState(raNo, recFlag, count, tCount,
                                 transaction, message_txt, abf_ca, abf_ad, abf_re, abf_de));
                     }
@@ -223,23 +226,30 @@ public class BillingOnRaService {
                     recFlag = 0;
                     raNo = "";
 
+                    // A header this file already has on this payment date is never duplicated.
+                    // One holding details means the file was imported: write nothing more
+                    // (recFlag 0). An empty one (a zero-claim RA, or a run that stored no
+                    // claims) is reused, so a re-import does not add one more empty header.
+                    // The lowest id wins, so repeated imports always land on the same row.
                     List<RaHeader> headers = raHeaderDao.findCurrentByFilenamePaymentDate(filename, paymentdate);
+                    Integer withDetails = null;
+                    Integer empty = null;
                     for (RaHeader h : headers) {
-                        raNo = "" + h.getId();
+                        Integer id = h.getId();
+                        if (!raDetailDao.findByRaHeaderNo(id).isEmpty()) {
+                            withDetails = lowerId(withDetails, id);
+                        } else {
+                            empty = lowerId(empty, id);
+                        }
                     }
 
-                    // judge if it is empty in table radt
-                    int radtNum = 0;
-                    if (raNo != null && raNo.length() > 0) {
-                        // can't make sure the record has only one result here
-                        radtNum = raDetailDao.findByRaHeaderNo(Integer.parseInt(raNo)).size();
-
-                        // if there is no radt record for the rahd, update the
-                        // rahd status to "D"
-                        // if (radtNum == 0) update rahd
-                    }
-
-                    if (raNo.compareTo("") == 0 || raNo == null || radtNum == 0) {
+                    if (withDetails != null) {
+                        raNo = withDetails.toString();
+                        recFlag = 0;
+                    } else if (empty != null) {
+                        raNo = empty.toString();
+                        recFlag = 1;
+                    } else {
                         recFlag = 1;
 
                         RaHeader h = new RaHeader();
@@ -386,7 +396,10 @@ public class BillingOnRaService {
         if (currentHeaderStarted) {
             mergeRaHeaderSummary(filename, paymentdate, total, transaction,
                     abf_ca, abf_ad, abf_re, abf_de, count, tCount);
+            recordSignature(signatures, recFlag, paymentdate, payable, total, count, tCount);
         }
+
+        refuseRenamedCopy(filename, signatures);
 
         return true;
     }
@@ -394,6 +407,80 @@ public class BillingOnRaService {
     /** Parse state of one HR1 group, kept so a later HR1 on the same payment date can continue it. */
     private record RaGroupState(String raNo, int recFlag, int count, int tCount, String transaction,
                                 String messageTxt, String abfCa, String abfAd, String abfRe, String abfDe) {
+    }
+
+    /**
+     * What a payment-date group this import wrote says about its remittance advice: the values
+     * {@link #mergeRaHeaderSummary} stores on its header. Kept only for groups the import wrote
+     * ({@code recFlag == 1}); a group already imported under this file's own name wrote nothing.
+     */
+    private record RaSignature(String paymentDate, String payable, String total, int records, int claims) {
+    }
+
+    private static Integer lowerId(Integer current, Integer candidate) {
+        return current == null || candidate < current ? candidate : current;
+    }
+
+    /**
+     * Records a written group's signature at its end. A payment date that repeats in the file
+     * continues one header, so its entry keeps the first group's payee and takes the latest total
+     * and the running counts, as {@link #mergeRaHeaderSummary} stores them.
+     */
+    private static void recordSignature(Map<String, RaSignature> signatures, int recFlag, String paymentDate,
+                                        String payable, String total, int records, int claims) {
+        if (recFlag != 1) {
+            return;
+        }
+        RaSignature earlier = signatures.get(paymentDate);
+        String firstPayable = earlier == null ? payable : earlier.payable();
+        signatures.put(paymentDate, new RaSignature(paymentDate, firstPayable, total, records, claims));
+    }
+
+    /**
+     * Refuses the file when it is a copy, under another name, of a remittance advice already
+     * imported (#7154 B4). The Ministry's file names repeat, and {@code DocumentUploadServlet}
+     * stores a second upload of the same RA as {@code name-2}, so the file-name-and-payment-date
+     * key cannot see it. A group matches a current header stored from another file when the payee,
+     * the total (as a number, thousands separators ignored), the record count and the claim count
+     * are all equal; a stored header missing or unreadable in any of them matches nothing (headers
+     * OSCAR 19 left behind may lack them). {@code content} is never compared.
+     *
+     * <p>Runs after every group was written, so the exception is what undoes them: the class's
+     * {@code rollbackFor = Exception.class} rolls the whole file back.</p>
+     */
+    private void refuseRenamedCopy(String filename, Map<String, RaSignature> signatures)
+            throws RaAlreadyImportedException {
+        for (RaSignature signature : signatures.values()) {
+            for (RaHeader h : raHeaderDao.findCurrentByPaymentDate(signature.paymentDate())) {
+                if (!filename.equals(h.getFilename()) && sameRemittanceAdvice(h, signature)) {
+                    throw new RaAlreadyImportedException(h.getFilename(), signature.paymentDate(),
+                            signature.total());
+                }
+            }
+        }
+    }
+
+    private static boolean sameRemittanceAdvice(RaHeader stored, RaSignature signature) {
+        return stored.getPayable() != null
+                && stored.getPayable().trim().equals(signature.payable().trim())
+                && sameAmount(stored.getTotalAmount(), signature.total())
+                && stored.getRecords() != null
+                && stored.getRecords().trim().equals(String.valueOf(signature.records()))
+                && stored.getClaims() != null
+                && stored.getClaims().trim().equals(String.valueOf(signature.claims()));
+    }
+
+    /** Numeric equality of two stored totals; a total that does not parse equals nothing. */
+    private static boolean sameAmount(String storedTotal, String fileTotal) {
+        if (storedTotal == null) {
+            return false;
+        }
+        try {
+            return new java.math.BigDecimal(storedTotal.replace(",", "").trim())
+                    .compareTo(new java.math.BigDecimal(fileTotal)) == 0;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     private void mergeRaHeaderSummary(String filename, String paymentdate, String total,
