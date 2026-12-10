@@ -136,11 +136,13 @@ class NoteMarkdownUnitTest {
         assertThat(NoteMarkdown.toHtml("- - [dose]: 5mg")).as("nested bullet").contains("[dose]: 5mg");
         assertThat(NoteMarkdown.toPlainText("- - [dose]: 5mg")).contains("[dose]: 5mg");
         assertThat(NoteMarkdown.toHtml("1. - [INR]: 2.4")).as("bullet in a numbered item").contains("[INR]: 2.4");
+        assertThat(NoteMarkdown.toPlainText("1. - [INR]: 2.4")).contains("[INR]: 2.4");
         assertThat(NoteMarkdown.toHtml("[dose \\] today]: 5mg")).as("escaped bracket in the label")
                 .contains("[dose ] today]: 5mg");
         assertThat(NoteMarkdown.toPlainText("[dose \\] today]: 5mg")).isEqualTo("[dose ] today]: 5mg");
         assertThat(NoteMarkdown.toPlainText("[dose\nam]: 5mg")).as("label over two lines")
                 .isEqualTo("[dose\nam]: 5mg");
+        assertThat(NoteMarkdown.toHtml("[dose\nam]: 5mg")).contains("[dose").contains("am]: 5mg");
         assertThat(NoteMarkdown.toHtml("[a[b]: c")).as("a bare bracket is no label, and is left alone")
                 .contains("[a[b]: c");
     }

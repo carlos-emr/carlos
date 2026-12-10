@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const test = require('node:test');
 
-const { FakeDocument, byClass, make } = require('./chartspace-fake-dom.js');
+const { FakeDocument, byClass, byTag, make } = require('./chartspace-fake-dom.js');
 
 const JS_DIR = path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'chartspace');
 const EDITOR_PATH = path.join(JS_DIR, 'chartspace-editor.js');
@@ -33,6 +33,25 @@ const settle = async () => {
  */
 function attach({ template, buttons = [], opener, extra } = {}) {
   const doc = new FakeDocument();
+  // The add dialogs: a <dialog> opens and closes (firing close), and a form finds its inputs.
+  const create = doc.createElement.bind(doc);
+  doc.createElement = (tag) => {
+    const node = create(tag);
+    Object.defineProperty(node, 'id', {
+      get: () => node.getAttribute('id') || '',
+      set: (value) => node.setAttribute('id', value)
+    });
+    node.querySelectorAll = (selector) => (selector === 'input' ? byTag(node, 'input') : []);
+    if (tag === 'dialog') {
+      node.open = false;
+      node.showModal = () => { node.open = true; };
+      node.close = () => {
+        node.open = false;
+        node.dispatch('close');
+      };
+    }
+    return node;
+  };
   doc.body.classList = { toggle() {}, contains: () => false, add() {}, remove() {} };
   const token = make(doc, doc.body, 'input', { name: 'CSRF-TOKEN' });
   token.value = 'FAKE-TOKEN';
@@ -256,4 +275,68 @@ test('from a chart, Save pressed while a preset is being checked is sent after i
   page.requests[1].resolve(OK(START));
   await settle();
   assert.deepEqual(page.told, [{ layout: START, saved: true }]);
+});
+
+test('a failed save that Reset replaced is not sent again when the template editor is left', async () => {
+  const opener = { closed: false };
+  const page = attach({ template: { sample: 'some', from: '' }, buttons: ['cs-layout-reset', 'cs-layout-done'], opener });
+  page.change();
+  await page.tick();
+  page.$('cs-layout-reset').dispatch('click');
+  await settle();
+  page.requests[0].resolve(REFUSED);
+  await settle();
+  assert.equal(page.requests.length, 2);
+  assert.equal(page.sent(1).method, 'reset');
+  page.requests[1].resolve(OK({ version: 2, left: ['allergies'] }));
+  await settle();
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  assert.equal(page.requests.length, 2, 'Done does not save the replaced layout over the reset');
+  assert.deepEqual(page.closed, [true]);
+});
+
+test('from a chart, a new box checked after the dialog is closed and Discard pressed does not reload the page', async () => {
+  const opener = { closed: false, ChartSpace: {} };
+  const page = attach({ template: { sample: 'some', from: 'echart' }, buttons: ['cs-layout-add-widget', 'cs-layout-discard'], opener });
+  page.$('cs-layout-add-widget').dispatch('click');
+  const adder = byClass(page.doc.body, 'cs-adder')[0];
+  assert.equal(adder.open, true);
+  const type = page.$('cs-w-type');
+  type.value = 'photos';
+  type.dispatch('change');
+  byClass(adder, 'cs-adder-form')[0].dispatch('submit');
+  await settle();
+  // The first request is the list the dialog opened on (Latest result's measurements).
+  assert.match(page.requests[0].url, /widgetOptions\?list=measurements$/);
+  assert.equal(page.sent(1).method, 'check');
+  assert.ok(JSON.stringify(JSON.parse(page.sent(1).layout).widgets).includes('photos'));
+  adder.close();
+  page.$('cs-layout-discard').dispatch('click');
+  page.requests[1].resolve(OK(JSON.parse(page.sent(1).layout)));
+  await settle();
+  assert.deepEqual(page.reloaded, [], 'the page stays on the discarded-to layout');
+  assert.deepEqual(page.told, [{ layout: START, saved: true }], 'the chart is not given the checked box');
+  assert.deepEqual(page.layout(), START);
+});
+
+test('a header item saved after the dialog is closed and the layout changed does not reload the page over that change', async () => {
+  const page = attach({ buttons: ['cs-layout-add-header'] });
+  page.$('cs-layout-add-header').dispatch('click');
+  const adder = byClass(page.doc.body, 'cs-header-adder')[0];
+  assert.equal(adder.open, true);
+  const patient = byClass(adder, 'cs-header-choices')[0].children[0];
+  patient.dispatch('click');
+  byClass(adder, 'btn-primary')[0].dispatch('click');
+  await settle();
+  assert.equal(page.requests.length, 1);
+  assert.equal(page.sent(0).method, 'save');
+  adder.close();
+  page.change();
+  page.requests[0].resolve(OK(JSON.parse(page.sent(0).layout)));
+  await settle();
+  assert.deepEqual(page.reloaded, [], 'the later change is not cut off by a reload');
+  await page.tick();
+  assert.equal(page.requests.length, 2, 'and is saved');
+  assert.equal(JSON.parse(page.sent(1).layout).sizes.topRows, 11);
 });

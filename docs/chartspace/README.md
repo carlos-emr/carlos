@@ -81,7 +81,9 @@ one place per box:
   it, so two windows open on the same patient under different programs each read under their own.
 - The layout editor sends its writes one after another (each save, Save, Reset, a preset, the layout
   text, an added widget): the server applies them in the order they were made, and an answer that
-  arrives after a newer change or action is not shown.
+  arrives after a newer change or action is not shown. Nor does it reload the page (a preset, an
+  added widget or header detail), and a save that fails after an action replaced it is not sent
+  again by Done.
 
 ## Test patients
 

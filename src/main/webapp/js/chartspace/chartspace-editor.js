@@ -276,7 +276,10 @@
         say(forChart ? t.forChartOnly : t.saved);
       }).catch(function () {
         saving = false;
-        saveFailed = true;
+        // Only the latest layout is sent again. One an action has replaced since (Reset, a preset,
+        // Discard) stays given up, or Done would save it over that action; a later change sends
+        // itself (dirty or pending).
+        saveFailed = sent === revision;
         if (pending) {
           save();
           return;
@@ -1173,6 +1176,13 @@
         queue(function () {
           return store(added.layout, mine);
         }).then(function () {
+          if (mine !== revision) {
+            // The dialog was closed and the layout changed, saved or discarded while this was
+            // sent: that has the last word, and a reload now could cut off its save.
+            submit.disabled = false;
+            message.textContent = '';
+            return;
+          }
           try {
             root.sessionStorage.setItem(REOPEN_KEY, '1');
           } catch (e) {
@@ -1181,7 +1191,7 @@
           root.location.reload();
         }).catch(function () {
           submit.disabled = false;
-          message.textContent = t.saveFailed || '';
+          message.textContent = mine === revision ? (t.saveFailed || '') : '';
         });
       });
 
@@ -1893,6 +1903,12 @@
           queue(function () {
             return store(next, mine);
           }).then(function () {
+            if (mine !== revision) {
+              // Closed, then changed, saved or discarded while this was sent: as for a new widget.
+              addButton2.disabled = false;
+              message.textContent = '';
+              return;
+            }
             try {
               root.sessionStorage.setItem(REOPEN_KEY, '1');
             } catch (e) {
@@ -1901,7 +1917,7 @@
             root.location.reload();
           }).catch(function () {
             addButton2.disabled = false;
-            message.textContent = t.saveFailed || '';
+            message.textContent = mine === revision ? (t.saveFailed || '') : '';
           });
           return;
         }
