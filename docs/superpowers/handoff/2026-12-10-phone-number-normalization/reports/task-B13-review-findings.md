@@ -14,3 +14,7 @@ The reviewer verified keyboard Save on the Jasper-rendered specialist popup, the
 ## Round 1 re-review
 
 The reviewer confirmed all four original findings were addressed by `37b91338499` (`a2fb78796b4` on the topic). The length guard also refused an international number with a domestic trunk zero and padding at 251 characters. The Java FORM route accepted both the plus and international access-prefix spellings under fix E. This new Important finding entered round 2.
+
+## Round 2 re-review
+
+The independent reviewer marked the international trunk-zero finding addressed at `8814e61c966` (`5f087c7923b` on the topic). Both prefix spellings reach Java unchanged. The review verified the domestic length boundaries, folded size cap, extension conflict and recovery. The fix introduced no further breakage. The only deferred item is the test-method naming Minor.

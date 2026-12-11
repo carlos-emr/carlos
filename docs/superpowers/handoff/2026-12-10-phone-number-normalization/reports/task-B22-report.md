@@ -54,3 +54,5 @@ First-run measured source coverage is below. Counts are covered/total for the en
 | Clinic (pre-fix) | 32/95 | 0/12 |
 
 Self-review covered typed accessors, native preference ordering and ambiguity, extension precedence, both FHIR profiles, bounded HAPI exceptions, missing/extra STF repetitions, the upload delegation, the actual database-backed B21 note/archive boundary, entity-backed and native-column REST output and both SOAP transfers. No workflows or shared coverage/binding manifests were edited. The pre-existing OMP medication tests produced an untracked HAPI id_file; it was moved into scratch after the first run.
+
+The final corrected-source run passed 300/300 with no skips. The measured JaCoCo XML SHA256 is `29f793983dd34be832bfaad2233a9e242d07e6ca8d03897c4e79c82d5bfb4e81`.
