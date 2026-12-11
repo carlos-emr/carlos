@@ -50,25 +50,33 @@ class MetadataDocumentPersistenceIntegrationTest extends CarlosTestBase {
         return result;
     }
 
-    private int fixture() {
+    private record MetadataFixture(int documentId, int patientId) { }
+
+    private MetadataFixture createFixture() {
         return transaction().execute(status -> {
+            Demographic patient = Demographic.create("Metadata", "Synthetic", "U", "01", "01", "1980", "", "");
+            patient.setPrefName("");
+            entityManager.persist(patient);
             Document document = new Document(); document.setDocfilename("metadata-owned.pdf");
             document.setDocdesc("original metadata"); document.setDoctype("Lab"); document.setStatus('A');
             document.setDoccreator("991811"); document.setResponsible("991811");
             document.setContenttype("application/pdf"); document.setPublic1(0); document.setNumberofpages(3);
             document.setRestrictToProgram(false); documents.persist(document); entityManager.flush();
-            CtlDocument link = new CtlDocument(); link.setId(new CtlDocumentPK("demographic", 991810, document.getId()));
+            CtlDocument link = new CtlDocument();
+            link.setId(new CtlDocumentPK("demographic", patient.getDemographicNo(), document.getId()));
             link.setStatus("A"); links.persist(link);
-            return document.getId();
+            return new MetadataFixture(document.getId(), patient.getDemographicNo());
         });
     }
 
-    private void cleanup(int id) {
+    private void cleanup(MetadataFixture fixture) {
         transaction().executeWithoutResult(status -> {
+            int id = fixture.documentId();
             for (ProviderInboxItem item : inbox.getProvidersWithRoutingForDocument("DOC", id)) inbox.remove(item.getId());
             for (PatientLabRouting route : patients.findByLabNoAndLabType(id, "DOC")) patients.remove(route.getId());
             for (CtlDocument link : links.findByDocumentNoAndModule(id, "demographic")) links.remove(link.getId());
             documents.remove(id);
+            entityManager.remove(entityManager.find(Demographic.class, fixture.patientId()));
         });
     }
 
@@ -84,10 +92,11 @@ class MetadataDocumentPersistenceIntegrationTest extends CarlosTestBase {
         });
     }
 
-    private MockHttpServletResponse save(int id, String providerNo, String description,
+    private MockHttpServletResponse save(MetadataFixture fixture, String providerNo, String description,
                                          DocumentDao documentBean, PatientLabRoutingDao patientBean, boolean ajax, boolean routeProvider) {
         MockHttpServletRequest request = new MockHttpServletRequest(); request.setMethod("POST");
-        request.setParameter("documentId", String.valueOf(id)); request.setParameter("demog", "991810");
+        request.setParameter("documentId", String.valueOf(fixture.documentId()));
+        request.setParameter("demog", String.valueOf(fixture.patientId()));
         request.setParameter("documentDescription", description); request.setParameter("docType", "Consult");
         request.setParameter("observationDate", "2026-09-28");
         if (routeProvider) request.setParameter("flagproviders", providerNo);
@@ -117,7 +126,8 @@ class MetadataDocumentPersistenceIntegrationTest extends CarlosTestBase {
     }
 
     @Test void failureAfterRealProviderAndPatientRoutingRollsBackMetadataAndBothRoutes() throws Exception {
-        int id = fixture();
+        MetadataFixture fixture = createFixture();
+        int id = fixture.documentId();
         AtomicBoolean persisted = new AtomicBoolean();
         PatientLabRoutingDao failing = intercept(PatientLabRoutingDao.class, patients, (method, arguments) ->
             "persist".equals(method) ? () -> {
@@ -129,7 +139,7 @@ class MetadataDocumentPersistenceIntegrationTest extends CarlosTestBase {
                 throw new IllegalStateException("Injected failure after real route persistence");
             } : null);
         try {
-            MockHttpServletResponse response = save(id, "991811", "would roll back", documents, failing, false, true);
+            MockHttpServletResponse response = save(fixture, "991811", "would roll back", documents, failing, false, true);
             assertThat(response.getStatus()).isEqualTo(500); assertThat(persisted).isTrue();
             assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString()).path("accepted").asBoolean()).isFalse();
             transaction().executeWithoutResult(status -> {
@@ -139,11 +149,12 @@ class MetadataDocumentPersistenceIntegrationTest extends CarlosTestBase {
                 assertThat(inbox.getProvidersWithRoutingForDocument("DOC", id)).isEmpty();
                 assertThat(links.findByDocumentNoAndModule(id, "demographic")).hasSize(1);
             });
-        } finally {cleanup(id);}
+        } finally {cleanup(fixture);}
     }
 
     @Test void twoIndependentSessionsWaitOnRealRowLockAndCreateExactlyOneDocPatientRoute() throws Exception {
-        int id = fixture();
+        MetadataFixture fixture = createFixture();
+        int id = fixture.documentId();
         CountDownLatch firstLocked = new CountDownLatch(1), releaseFirst = new CountDownLatch(1), secondAttempt = new CountDownLatch(1);
         ExecutorService workers = Executors.newFixedThreadPool(2);
         DocumentDao first = intercept(DocumentDao.class, documents, (method, args) -> "findForPageMutation".equals(method) ? () -> {
@@ -156,9 +167,9 @@ class MetadataDocumentPersistenceIntegrationTest extends CarlosTestBase {
             return null;
         });
         try {
-            Future<MockHttpServletResponse> a = workers.submit(() -> save(id, "991811", "first session", first, patients, true, false));
+            Future<MockHttpServletResponse> a = workers.submit(() -> save(fixture, "991811", "first session", first, patients, true, false));
             assertThat(firstLocked.await(5, TimeUnit.SECONDS)).isTrue();
-            Future<MockHttpServletResponse> b = workers.submit(() -> save(id, "991812", "second session", second, patients, true, false));
+            Future<MockHttpServletResponse> b = workers.submit(() -> save(fixture, "991812", "second session", second, patients, true, false));
             assertThat(secondAttempt.await(5, TimeUnit.SECONDS)).isTrue();
             assertThatThrownBy(() -> b.get(150, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
             releaseFirst.countDown();
@@ -166,13 +177,13 @@ class MetadataDocumentPersistenceIntegrationTest extends CarlosTestBase {
             assertThat(b.get(5, TimeUnit.SECONDS).getStatus()).isEqualTo(200);
             transaction().executeWithoutResult(status -> {
                 assertThat(patients.findByLabNoAndLabType(id, "DOC")).hasSize(1)
-                        .allSatisfy(route -> assertThat(route.getDemographicNo()).isEqualTo(991810));
+                        .allSatisfy(route -> assertThat(route.getDemographicNo()).isEqualTo(fixture.patientId()));
                 assertThat(documents.find(id).getDocdesc()).isEqualTo("second session");
                 assertThat(links.findByDocumentNoAndModule(id, "demographic")).hasSize(1);
             });
         } finally {
             releaseFirst.countDown(); workers.shutdownNow();
-            assertThat(workers.awaitTermination(10, TimeUnit.SECONDS)).isTrue(); cleanup(id);
+            assertThat(workers.awaitTermination(10, TimeUnit.SECONDS)).isTrue(); cleanup(fixture);
         }
     }
 }
