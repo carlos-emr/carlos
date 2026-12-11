@@ -86,7 +86,9 @@ class PortalSelfBookingAvailabilityServiceUnitTest {
     @ParameterizedTest
     @CsvSource({
         "patient_portal.enabled, false",
+        "patient_portal.enabled, yes",
         "patient_portal.booking.self_booking.enabled, false",
+        "patient_portal.booking.self_booking.enabled, on",
         "patient_portal.booking.self_booking.provider_types, ''",
         "patient_portal.booking.self_booking.provider_types, '101:follow_up:B,101:follow_up:C'",
         "patient_portal.booking.self_booking.provider_types, '101:follow_up:B,102:lab_review:_'",
@@ -114,7 +116,7 @@ class PortalSelfBookingAvailabilityServiceUnitTest {
             singleton.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(service.preview("101", "follow_up")).isEmpty();
 
-            when(properties.getProperty(PREFIX + "enabled")).thenReturn("true");
+            when(properties.getProperty(PREFIX + "enabled")).thenReturn(" TrUe ");
             assertThat(service.preview("101", "follow_up")).hasValueSatisfying(times -> assertThat(times).isEmpty());
         }
     }

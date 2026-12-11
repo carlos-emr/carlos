@@ -37,6 +37,7 @@ record PortalSelfBookingSettings(Map<Selection, Set<Character>> allowedCodes,
 
     private static final String PREFIX = PortalBookingSettings.PREFIX + "self_booking.";
     private static final int MAX_SELECTIONS = 100;
+    private static final Pattern ENABLED = Pattern.compile("true", Pattern.CASE_INSENSITIVE);
     private static final Pattern PROVIDER = Pattern.compile("[A-Za-z0-9][A-Za-z0-9-]{0,5}");
     private static final Pattern APPOINTMENT_TYPE = Pattern.compile("[a-z][a-z0-9_]{0,31}");
     private static final Pattern TEMPLATE_CODES = Pattern.compile("[A-Za-z0-9]{1,16}");
@@ -91,7 +92,7 @@ record PortalSelfBookingSettings(Map<Selection, Set<Character>> allowedCodes,
     }
 
     private static boolean enabled(String value) {
-        return value != null && "true".equalsIgnoreCase(value.strip());
+        return value != null && ENABLED.matcher(value.strip()).matches();
     }
 
     private static int bounded(String value, int fallback, int min, int max) {
