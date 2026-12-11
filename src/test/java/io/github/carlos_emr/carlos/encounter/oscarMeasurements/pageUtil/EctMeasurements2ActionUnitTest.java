@@ -197,7 +197,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
         postReading(0, "TEMP", "37.1", "");
         var drafts = new java.util.ArrayList<String>();
         try (var chart = mockStatic(CaseManagementEntry2Action.class)) {
-            chart.when(CaseManagementEntry2Action::measurementDraftWriter).thenReturn(text -> {
+            chart.<java.util.function.Predicate<String>>when(CaseManagementEntry2Action::measurementDraftWriter).thenReturn(text -> {
                 assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
                 return false;
             }).thenReturn(drafts::add);
