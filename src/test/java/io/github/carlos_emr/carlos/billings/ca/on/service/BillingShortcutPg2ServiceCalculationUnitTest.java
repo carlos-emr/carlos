@@ -264,6 +264,35 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         assertThat(model.getCombinedMsgs()).doesNotContain("billed once");
     }
 
+    @Test
+    void shouldSkipNonDateEntries_whenNoServiceDateCanBeBilled() {
+        MockHttpServletRequest request = baseRequest("1");
+        request.setParameter("billDate", "unused");
+        confirm(request);
+
+        service.assemble(request, mock(LoggedInInfo.class));
+
+        verify(submissionService, never()).getHospitalSubmission(any(), any(), any(), any());
+        verify(billingDao, never()).persist(any());
+    }
+
+    @Test
+    void shouldRefuseTheBatch_whenAnInvalidMinistryLineIsOnlyAvailableOnTheLaterDate() {
+        CarlosProperties.getInstance().setProperty("isNewONbilling", "true");
+        MockHttpServletRequest request = baseRequest("1");
+        request.setParameter("billDate", "2026-06-15\n2026-07-15");
+        request.setParameter("serviceUnit0", "100");
+        confirm(request);
+        when(billingServiceDao.findByServiceCodeAndLatestDate("A007A",
+                io.github.carlos_emr.carlos.util.ConversionUtils.fromDateString("2026-06-15")))
+                .thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.assemble(request, mock(LoggedInInfo.class)))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("whole number from 1 to 99");
+        verify(submissionService, never()).getHospitalSubmission(any(), eq("2026-07-15"), any(), any());
+    }
+
     private static final String UNIT_ERROR =
             "Error: service units for OHIP, WCB and bonus claims must be a whole number from 1 to 99.";
 
