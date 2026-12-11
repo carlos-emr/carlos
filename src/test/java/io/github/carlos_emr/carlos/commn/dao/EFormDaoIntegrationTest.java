@@ -87,6 +87,14 @@ public class EFormDaoIntegrationTest extends CarlosTestBase {
     class FindByStatus {
 
         @Test
+        void shouldListBothStatusesInNameOrder_whenTheLibraryRequestsAllTemplates() {
+            var rows = io.github.carlos_emr.carlos.eform.EFormUtil.listEForms(
+                    io.github.carlos_emr.carlos.eform.EFormUtil.NAME, "all");
+            assertThat(rows).extracting(row -> row.get("fid").toString())
+                    .containsSubsequence(activeFormId.toString(), inactiveFormId.toString());
+        }
+
+        @Test
         @DisplayName("should return only active forms when status is true")
         void shouldReturnActiveForms_whenStatusTrue() throws Exception {
             List<EForm> activeForms = dao.findByStatus(true, EFormSortOrder.NAME);

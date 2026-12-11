@@ -74,7 +74,7 @@ A save through the API does what the browser save does, apart from the handoffs 
   template's `<template>` section, with the same nonblank values the browser save passes. They run
   in the save's transaction, so a failure stores neither the form nor part of its chart entries.
   Notes use the provider's default program and link to the form at the application's base URL.
-  The API rejects invalid prevention and referral dates and unknown prevention statuses.
+  The API rejects invalid prevention and referral dates, unknown prevention statuses or results, and prevention or referral providers that cannot be found.
 - **Attachments (PUT).** The revision takes the old row's place in the chart: the old row's
   attachments (documents, labs, forms, eForms, HRM reports) are copied to the revision, and the
   consultation packets and other current eForms that attached the old row attach the revision

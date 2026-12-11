@@ -103,24 +103,18 @@ public class EFormDaoImpl extends AbstractDaoImpl<EForm> implements EFormDao {
      */
     @Override
     public List<EForm> findAll(Boolean current) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("select x from ");
-        sb.append(modelClass.getSimpleName());
-        sb.append(" x");
+        return findAll(current, null);
+    }
 
-        if (current != null) {
-            sb.append(" where x.current=?1");
-        }
-
-        Query query = entityManager.createQuery(sb.toString());
+    @Override
+    public List<EForm> findAll(Boolean current, EFormSortOrder sortOrder) {
+        String filter = current == null ? "" : " WHERE ef.current = ?1";
+        var query = entityManager.createQuery("FROM " + modelClass.getSimpleName() + " ef"
+                + filter + getSortOrderClause(sortOrder), EForm.class);
         if (current != null) {
             query.setParameter(1, current);
         }
-
-        @SuppressWarnings("unchecked")
-        List<EForm> results = query.getResultList();
-
-        return (results);
+        return query.getResultList();
     }
 
     /**
@@ -143,19 +137,12 @@ public class EFormDaoImpl extends AbstractDaoImpl<EForm> implements EFormDao {
      *                  providers
      * @return Returns the list of all forms with the specified status.
      */
-    @SuppressWarnings("unchecked")
     @Override
     public List<EForm> findByStatus(boolean status, EFormSortOrder sortOrder) {
-        StringBuilder buf = new StringBuilder("FROM " + modelClass.getSimpleName() + " ef WHERE ef.current = ?1");
-        buf.append(getSortOrderClause(sortOrder));
-
-        Query query = entityManager.createQuery(buf.toString());
-        query.setParameter(1, status);
-
-        return query.getResultList();
+        return findAll(status, sortOrder);
     }
 
-    private Object getSortOrderClause(EFormSortOrder sortOrder) {
+    private String getSortOrderClause(EFormSortOrder sortOrder) {
         if (sortOrder == null)
             return "";
 

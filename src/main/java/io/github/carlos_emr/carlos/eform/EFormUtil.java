@@ -195,23 +195,20 @@ public class EFormUtil {
 
         // sends back a list of forms that were uploaded (those that can be added to the patient)
 
-        List<io.github.carlos_emr.carlos.commn.model.EForm> eforms = null;
-        Boolean status = null;
-        if (deleted.equals("deleted")) {
-            status = false;
-        } else if (deleted.equals("current")) {
-            status = true;
-        } else if (deleted.equals("all")) {
-            status = null;
-        }
-
         EFormSortOrder sortOrder = null;
         if (NAME.equals(sortBy)) sortOrder = EFormSortOrder.NAME;
         else if (SUBJECT.equals(sortBy)) sortOrder = EFormSortOrder.SUBJECT;
         else if (FILE_NAME.equals(sortBy)) sortOrder = EFormSortOrder.FILE_NAME;
         else if (DATE.equals(sortBy)) sortOrder = EFormSortOrder.DATE;
 
-        eforms = eformDao().findByStatus(status, sortOrder);
+        List<io.github.carlos_emr.carlos.commn.model.EForm> eforms;
+        if ("all".equals(deleted)) {
+            eforms = eformDao().findAll(null, sortOrder);
+        } else if (CURRENT.equals(deleted) || DELETED.equals(deleted)) {
+            eforms = eformDao().findByStatus(CURRENT.equals(deleted), sortOrder);
+        } else {
+            throw new IllegalArgumentException("Unknown eForm listing status");
+        }
 
         ArrayList<HashMap<String, ? extends Object>> results = new ArrayList<HashMap<String, ? extends Object>>();
         for (io.github.carlos_emr.carlos.commn.model.EForm eform : eforms) {
@@ -935,6 +932,14 @@ public class EFormUtil {
         }
     }
 
+    /** Resolve the provider credited by an instance template before filing its chart entry. */
+    private static String chartProvider(String value, String submittingProvider) {
+        String provider = StringUtils.trimToEmpty(value);
+        requireChartWrite(true, !provider.isEmpty()
+                && (provider.equals(submittingProvider) || providerDao().getProvider(provider) != null));
+        return provider;
+    }
+
     private static Date strictChartDate(String value) {
         try {
             return io.github.carlos_emr.carlos.utility.IsoDates.parseStrictDate(value);
@@ -1053,7 +1058,7 @@ public class EFormUtil {
             prevention.setPreventionType(preventionType);
             prevention.setPreventionDate(strict ? strictChartDate(preventionDate)
                     : UtilDateUtilities.StringToDate(preventionDate, "yyyy-MM-dd"));
-            prevention.setProviderNo(preventionProvider);
+            prevention.setProviderNo(strict ? chartProvider(preventionProvider, eForm.getProviderNo()) : preventionProvider);
             prevention.setDemographicId(Integer.valueOf(eForm.getDemographicNo()));
             prevention.setCreatorProviderNo(eForm.getProviderNo());
             if (preventionStatus.equalsIgnoreCase("refused")) prevention.setRefused(true);
@@ -1071,9 +1076,11 @@ public class EFormUtil {
             if ((extData = binder.content("comments", template, null)) != null) extHash.put("comments", extData);
             if ((extData = binder.content("reason", template, null)) != null) extHash.put("reason", extData);
             if ((extData = binder.content("result", template, null)) != null) {
-                extData = extData.toLowerCase();
+                extData = Ascii.toLowerCase(extData);
                 if (extData.equals("pending") || extData.equals("normal") || extData.equals("abnormal") || extData.equals("other")) {
                     extHash.put("result", extData);
+                } else {
+                    requireChartWrite(strict, extData.isBlank());
                 }
             }
             preventionManager().addPreventionWithExts(prevention, extHash);
@@ -1226,7 +1233,7 @@ public class EFormUtil {
 
             consult.setServiceId(serviceId);
             consult.setDemographicId(Integer.parseInt(eForm.getDemographicNo()));
-            consult.setProviderNo(referredBy);
+            consult.setProviderNo(strict ? chartProvider(referredBy, eForm.getProviderNo()) : referredBy);
             consult.setFdid(Integer.parseInt(fdid));
 
             if (strict && referralDate != null) {
