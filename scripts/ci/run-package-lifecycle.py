@@ -21,6 +21,7 @@ import uuid
 import release_verification as gate
 from junit_evidence import EvidenceError
 from lifecycle_baselines import BASELINE_TAGS, candidate_cli, required_baselines
+from modsecurity_packages import verify_package as verify_backport, versions as modsecurity_versions
 from package_lifecycle import validate_config, validate_inventory, require_checkout_playwright
 from process_group import run_process_group
 
@@ -85,7 +86,7 @@ def retained_inputs(directory, output, passed):
     return inputs
 
 
-def package_inputs(config, baselines, target_cli):
+def package_inputs(config, baselines, target_cli, backports=()):
     for baseline in baselines:
         for name, prefix in (('emr', 'carlos-emr_'), ('drugref', 'carlos-emr-drugref_'), ('ctl', 'carlos-ctl_')):
             pin = next(row for row in baseline['assets'] if row['name'].startswith(prefix))
@@ -96,6 +97,8 @@ def package_inputs(config, baselines, target_cli):
         raise EvidenceError('Lifecycle target CLI differs from its reviewed pin')
     for packages in config['packages'].values():
         for row in packages.values(): checked_file(row['path'], row['sha256'])
+    for name, version in backports:
+        verify_backport(config['packages']['target'][name]['path'], name, version)
 
 
 def run_lifecycle():
@@ -119,11 +122,12 @@ def run_lifecycle():
         if not source['clean']: raise EvidenceError('Lifecycle requires frozen committed source')
         require_checkout_playwright(gate.ROOT, gate.read_json)
         config_path = checked_file(os.environ['CARLOS_PACKAGE_LIFECYCLE_CONFIG'])
-        config = validate_config(gate.read_json(config_path))
+        backports = modsecurity_versions(gate.ROOT)
+        config = validate_config(gate.read_json(config_path), target_backports=backports)
         pins = gate.read_json(gate.ROOT / 'docs/testing/release-2026.08-lifecycle-baselines.json')
         baselines = required_baselines(pins)
         target_cli = candidate_cli(pins)
-        package_inputs(config, baselines, target_cli)
+        package_inputs(config, baselines, target_cli, backports.items())
         artifact = checked_file(args.artifact); artifact_hash = gate.digest(artifact)
         checked_file(config['caFile']); checked_file(Path(config['browserDirectory']) / 'chrome')
         image = json.loads(docker('image', 'inspect', config['runtimeImage'], capture=True))
@@ -192,7 +196,7 @@ def run_lifecycle():
                            target_package_hash=config['packages']['target']['emr']['sha256'])
         if gate.source_identity() != source or gate.digest(artifact) != artifact_hash:
             raise EvidenceError('Lifecycle source or artifact changed during execution')
-        package_inputs(config, baselines, target_cli)
+        package_inputs(config, baselines, target_cli, backports.items())
         passed = True
     except (Exception, KeyboardInterrupt) as failure:
         document['failureType'] = type(failure).__name__

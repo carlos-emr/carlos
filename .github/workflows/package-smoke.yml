@@ -76,7 +76,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build the complete install set from source
+      - name: Build the complete CARLOS install set from source
         # checkout's temporary HOME does not configure Maven's later git child.
         # Trust exactly this CI checkout through inherited command-scope config.
         env:
@@ -174,7 +174,7 @@ jobs:
           fi
       - name: Install complete packages and reset the initial account
         run: bash scripts/deb-docker-validation.sh up
-      - name: Verify installed browser, driver and firewall versions
+      - name: Verify the live CARLOS renderer and firewall versions
         run: |
           docker exec "$CONTAINER" bash -euc '
             . /root/carlos/debian/chromium.pin
@@ -192,6 +192,7 @@ jobs:
               [[ $installed == "$deb_version" ]]
             done
             nginx -t
+            /usr/lib/carlos-emr/carlos-emr-nginx-modsecurity-current
           '
       - name: Verify the installed report lease upgrade
         run: docker exec -i "$CONTAINER" python3 - < scripts/ci/test-installed-report-lease-upgrade.py

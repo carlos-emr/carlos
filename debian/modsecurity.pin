@@ -1,3 +1,4 @@
+# Copyright (C) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
 # ModSecurity source with both CVE-2026-52747 and CVE-2026-104269 fixed.
 upstream_version=3.0.17
 upstream_sha256=f283b33d5c21130fd3a15c84a93a1abe12bd1949edaf44288b12af571b671a50

@@ -31,9 +31,12 @@ eForm PDF rendering, and the `carlos-ctl` administration tool — with every
 long-running component under an unprivileged account.
 
 Download the release's `.deb` files and checksums into one empty directory.
+If a newer fixed ModSecurity pair is already installed, move both backport
+`.deb` files and their checksums out of that directory before installing.
 
 ```bash
-sha256sum -c ./*.deb.sha256 && sudo apt install --no-remove ./*.deb
+(set -e; for deb in ./*.deb; do sha256sum -c "$deb.sha256"; done) &&
+  sudo apt install --no-remove ./*.deb
 sudo carlos-ctl check
 ```
 

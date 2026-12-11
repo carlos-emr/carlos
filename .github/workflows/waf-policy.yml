@@ -58,7 +58,7 @@ jobs:
             require('node:fs').writeFileSync('/tmp/waf-apt-roots.pem',
               require('node:tls').rootCertificates.join('\n') + '\n', {mode: 0o644});
             require('node:fs').chmodSync('/tmp/waf-apt-roots.pem', 0o644);
-      - name: Install real-engine and backport build dependencies
+      - name: Install CARLOS WAF and backport build dependencies
         run: |
           set -euo pipefail
           mkdir -p "$WAF_EVIDENCE"
@@ -81,7 +81,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build and install the release backport over Ubuntu's engine
+      - name: Build and install the CARLOS ModSecurity backport
         id: dependencies
         run: |
           set -euo pipefail

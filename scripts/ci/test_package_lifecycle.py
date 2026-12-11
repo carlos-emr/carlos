@@ -133,6 +133,7 @@ class PackageLifecycleTest(unittest.TestCase):
                 patch.object(host, 'require_checkout_playwright'), \
                 patch.object(host, 'required_baselines', return_value=baselines), \
                 patch.object(host, 'candidate_cli', return_value=target['ctl']), \
+                patch.object(host, 'modsecurity_versions', return_value={}), \
                 patch.object(host, 'docker', side_effect=docker), \
                 patch.object(subprocess, 'run', return_value=SimpleNamespace(returncode=0)), \
                 patch.object(host, 'stop_failed_cell', return_value=True), patch.object(host, 'validate_inventory'):
@@ -647,6 +648,17 @@ class PackageLifecycleTest(unittest.TestCase):
         for name in ('drugref', 'ctl'):
             broken = copy.deepcopy(config); broken['packages']['2026.08.0-beta5'].pop(name)
             with self.assertRaises(EvidenceError): validate_config(broken)
+
+        backports = ('libmodsecurity3t64', 'libmodsecurity-dev')
+        with self.assertRaises(EvidenceError):
+            validate_config(config, target_backports=backports)
+        candidate = copy.deepcopy(config)
+        candidate['packages']['target'] = {**packages, **{
+            name: {'path': '/FAKE/' + name + '.deb', 'sha256': 'b' * 64} for name in backports}}
+        validate_config(candidate, target_backports=backports)
+        candidate['packages']['target'].pop('libmodsecurity-dev')
+        with self.assertRaises(EvidenceError):
+            validate_config(candidate, target_backports=backports)
 
     def test_host_collection_and_final_verification_require_lifecycle_byte_binding(self):
         from test_verify_release_evidence import ReleaseEvidenceTest

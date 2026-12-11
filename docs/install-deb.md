@@ -105,10 +105,13 @@ checksums into one empty directory. Releases carrying the ModSecurity backport
 include `libmodsecurity3t64` and `libmodsecurity-dev` for amd64. Keep those
 two packages together in the install transaction. The nginx connector depends
 on the development package, which requires the matching library version.
+If a newer fixed Ubuntu pair is already installed, move both backport `.deb`
+files and their checksums out of the directory before running the command.
 
 ```bash
 sudo apt update
-sha256sum -c ./*.deb.sha256 && sudo apt install --no-remove ./*.deb
+(set -e; for deb in ./*.deb; do sha256sum -c "$deb.sha256"; done) &&
+  sudo apt install --no-remove ./*.deb
 ```
 
 `<version>` is the release's Debian version as it appears in the asset name,
@@ -127,8 +130,7 @@ gh attestation verify carlos-ctl_<ctl-version>_all.deb --repo carlos-emr/carlos-
 The ModSecurity packages also carry CARLOS provenance attestations. The
 3.0.17 backport includes the fixes for CVE-2026-52747 and CVE-2026-104269.
 `dpkg-query -W libmodsecurity3t64 libmodsecurity-dev` reports the installed
-version. If Ubuntu provides a newer fixed pair, keep it and omit the two
-backport files from the transaction.
+versions.
 
 > **Releases up to and including 2026.08.0-alpha15** shipped `carlos-ctl`
 > inside `carlos-emr`; there is no separate file to download for them, and

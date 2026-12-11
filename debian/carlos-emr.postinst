@@ -200,17 +200,8 @@ sd_invoke() {
     deb-systemd-invoke "$@"
 }
 
-# Reloading reuses the nginx master's existing ModSecurity mapping. Compare
-# the mapped inode with the installed library so an upgrade takes effect even
-# when the unchanged front-door listeners would otherwise only need a reload.
 nginx_uses_installed_modsecurity() {
-    modsecurity_pid=$(systemctl show --property=MainPID --value nginx.service) || return 1
-    case "$modsecurity_pid" in ''|0|*[!0-9]*) return 1 ;; esac
-    modsecurity_lib=$(readlink -e /usr/lib/x86_64-linux-gnu/libmodsecurity.so.3) || return 1
-    modsecurity_inode=$(stat -Lc '%i' -- "$modsecurity_lib") || return 1
-    awk -v inode="$modsecurity_inode" -v library="$modsecurity_lib" \
-        '"i" $5 == "i" inode && $6 == library && NF == 6 { mapped = 1 } END { exit !mapped }' \
-        "/proc/$modsecurity_pid/maps"
+    /usr/lib/carlos-emr/carlos-emr-nginx-modsecurity-current
 }
 
 # CARLOS_BIND_IP as Settings reads it: the last value, without surrounding

@@ -17,7 +17,7 @@ import installed_package_state as state
 import release_verification as gate
 from junit_evidence import EvidenceError
 from lifecycle_baselines import candidate_cli, select_baseline
-from modsecurity_packages import versions as modsecurity_versions
+from modsecurity_packages import verify_package as verify_backport, versions as modsecurity_versions
 from release_deployment import attest, attest_package, local_target, package_contents
 from process_group import ProcessGroupFailure, run_process_group
 
@@ -109,11 +109,11 @@ def main():
             if not pinned(path, sha256):
                 raise EvidenceError('ModSecurity backport differs from its supplied digest')
             name = package_field(path, 'Package')
-            if (name not in expected_waf or name in waf_packages or package_field(path, 'Architecture') != 'amd64'
-                    or package_field(path, 'Version') != expected_waf[name]):
+            if name not in expected_waf or name in waf_packages:
                 raise EvidenceError('Unexpected ModSecurity backport package')
+            verify_backport(path, name, expected_waf[name])
             waf_packages[name] = path
-        if waf_packages and waf_packages.keys() != expected_waf.keys():
+        if waf_packages.keys() != expected_waf.keys():
             raise EvidenceError('Supply both ModSecurity backport packages together')
         prior_version = installed_version('carlos-emr')
         if (package_field(args.drugref, 'Version') != version

@@ -1,7 +1,10 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
 """Identify the Ubuntu ModSecurity backport shipped with a CARLOS release."""
 from pathlib import Path
 import re
+import subprocess
+
+from evidence_errors import EvidenceError
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,6 +23,13 @@ def versions(root=ROOT):
 
 def install_paths(packages):
     return [packages[name]['path'] for name in NAMES if name in packages]
+
+
+def verify_package(path, name, version):
+    metadata = subprocess.check_output(
+        ['dpkg-deb', '-f', str(path), 'Package', 'Version', 'Architecture'], text=True, timeout=20)
+    if metadata != f'Package: {name}\nVersion: {version}\nArchitecture: amd64\n':
+        raise EvidenceError(f'Unexpected CARLOS ModSecurity backport package: {name}')
 
 
 if __name__ == '__main__':
