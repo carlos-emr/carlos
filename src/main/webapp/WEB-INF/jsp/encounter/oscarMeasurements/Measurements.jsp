@@ -186,7 +186,7 @@
                         return;
                     }
                     setMeasurementSaving(true);
-                    const saveUrl = '${carlos:forJavaScript(pageContext.request.contextPath)}/encounter/Measurements?ajax=true';
+                    const saveUrl = document.getElementById('theForm').action + '?ajax=true';
                     const options = {
                         method: 'POST',
                         credentials: 'same-origin',

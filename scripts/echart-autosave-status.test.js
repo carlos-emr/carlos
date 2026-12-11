@@ -1092,3 +1092,50 @@ test('autosave itself sends no keep-alive', () => {
   assert.equal(h.heartbeats.length, 0);
   assert.equal(renewals(h).length, 0);
 });
+
+test('a committed measurement group with a lost reply retries the same observation and inserts its draft text once', async () => {
+  const editor = {value: 'Original draft', isConnected: true};
+  const attempts = [];
+  const source = {fetch: async (url, options) => {
+    attempts.push(options.body);
+    throw new TypeError('Simulated lost response after the group committed');
+  }};
+  let holds = 0;
+  let committed = true;
+  const chart = {location: new URL('https://clinic.example/carlos/encounter'), fetch: async (url, options) => {
+    attempts.push(options.body);
+    return committed
+      ? Response.json({draftSaved: true, submission: 'form-a', demographicNo: '101', encounterText: '\nHR    72 bpm\n'})
+      : Response.json({errors: ['The changed form was already saved']}, {status: 409});
+  }};
+  const context = vm.createContext({
+    document: {getElementById: () => editor}, window: chart, URL, AbortSignal, caseNote: 'editor',
+    ctx: '/carlos', chartContext: 'program-window', demographicNo: '101',
+    isExpectedMeasurementSource: candidate => candidate === source, heldNoteReference: () => '0',
+    autoSaveOperation: null, noteSwitchSavePending: false, noteSignPreflightPending: false, issueUpdatesPending: 0,
+    noteLockIsSettling: () => false, beginNoteSwitchSave: () => { ++holds; return () => --holds; },
+    adjustCaseNote: () => {}, acknowledgedDrafts: new WeakMap(),
+  });
+  const from = modernSource.indexOf('var measurementDraftPending');
+  const to = modernSource.indexOf('function receiveMessage(', from);
+  vm.runInContext(modernSource.slice(from, to), context);
+  const form = new URLSearchParams({demographicNo: '101', carlosFormSubmission: 'form-a', 'date-0': '2026-10-15'});
+  const endpoint = '/carlos/encounter/Measurements?ajax=true';
+  const first = context.beginMeasurementDraft(source, form);
+  assert.equal(holds, 1);
+  await first(endpoint, {method: 'POST', body: form.toString()});
+  assert.equal(holds, 0);
+  assert.equal(attempts.length, 2);
+  assert.equal(attempts[0], attempts[1]);
+  assert.equal(new URLSearchParams(attempts[1]).get('date-0'), '2026-10-15');
+  assert.equal(new URLSearchParams(attempts[1]).get('note'), 'Original draft');
+  const confirmed = 'Original draft\nHR    72 bpm\n';
+  assert.equal(editor.value, confirmed);
+  assert.equal(context.acknowledgedDrafts.get(editor).text, confirmed);
+
+  committed = false;
+  const repeat = context.beginMeasurementDraft(source, form);
+  assert.equal((await repeat(endpoint, {method: 'POST', body: form.toString()})).status, 409);
+  assert.equal(editor.value, confirmed);
+  assert.equal(holds, 0);
+});

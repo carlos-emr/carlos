@@ -228,6 +228,27 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseAMissingObservationDateBeforeClaimingEitherForm() throws Exception {
+        var readings = createAndRegisterMock(MeasurementDao.class);
+        request.setParameter("demographicNo", "123");
+        request.setParameter("numType", "1");
+        request.setParameter("ajax", "true");
+        postReading(0, "TEMP", "37.1", "");
+        request.setParameter("date-0", " ");
+        submitAgain();
+        assertThat(response.getContentAsString()).contains("errors.invalidDate");
+        String token = FormSubmissionGuard.issue(request.getSession(), FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, "123");
+        request.setParameter(FormSubmissionGuard.PARAMETER, token);
+        request.removeParameter("date-0");
+        submitAgain();
+        assertThat(response.getContentAsString()).contains("errors.invalidDate");
+        var attempt = FormSubmissionGuard.attempt(request.getSession(), token, FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, "123", 0);
+        assertThat(attempt.verdict()).isEqualTo(FormSubmissionGuard.Verdict.PROCEED);
+        attempt.claim().close();
+        org.mockito.Mockito.verifyNoInteractions(readings);
+    }
+
+    @Test
     @DisplayName("should not audit a reading when validation refuses the submission")
     void shouldNotAudit_whenTheSubmissionIsInvalid() throws Exception {
         request.setParameter("demographicNo", "123");
