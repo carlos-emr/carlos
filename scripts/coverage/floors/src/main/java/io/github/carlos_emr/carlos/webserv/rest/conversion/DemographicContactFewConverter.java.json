@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicContactFewConverter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 81.25,
+    "instructions": 74.0,
+    "branches": 67.6470588235294,
+    "sourceBlob": "eef759f455443cde27ec4c5e91c93b38d5036003"
+  },
+  "evidenceSha256": "c7310843f7f429f5af5a6845204909ded00c103aab6f514f674faca70d07cb6c"
+}

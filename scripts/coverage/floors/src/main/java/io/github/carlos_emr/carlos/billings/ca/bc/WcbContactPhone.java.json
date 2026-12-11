@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/WcbContactPhone.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 83.33333333333333,
+    "sourceBlob": "fc02daa2d85f7e59f1af4f409aba89a13b22953a"
+  },
+  "evidenceSha256": "c7310843f7f429f5af5a6845204909ded00c103aab6f514f674faca70d07cb6c"
+}

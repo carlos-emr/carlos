@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCB2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 50.0,
+    "sourceBlob": "a153c797e2ae22146dca09a850564442bc3c63ec"
+  },
+  "evidenceSha256": "c7310843f7f429f5af5a6845204909ded00c103aab6f514f674faca70d07cb6c"
+}

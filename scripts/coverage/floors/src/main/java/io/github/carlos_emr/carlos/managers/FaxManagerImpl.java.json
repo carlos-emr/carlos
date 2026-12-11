@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/FaxManagerImpl.java",
   "kind": "floor",
   "floor": {
-    "lines": 80.64516129032258,
-    "instructions": 80.74866310160428,
+    "lines": 83.33333333333333,
+    "instructions": 83.88625592417061,
     "branches": 100.0,
-    "sourceBlob": "07cab0a84855db48ffe820c7abe4de355f4c752c"
+    "sourceBlob": "3437deac4260ad312afdabc2ae7417714e531965"
   },
-  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+  "evidenceSha256": "c7310843f7f429f5af5a6845204909ded00c103aab6f514f674faca70d07cb6c"
 }
