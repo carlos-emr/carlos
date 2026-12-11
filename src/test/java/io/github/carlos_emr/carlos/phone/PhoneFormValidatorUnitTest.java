@@ -115,6 +115,13 @@ class PhoneFormValidatorUnitTest {
         var conflict = check(paired("604-555-0123 x22", "201", "201"));
         assertThat(conflict.errors()).containsEntry("home", "phone.error.extensionConflict");
         assertThat(conflict.toStore()).isEmpty();
+
+        String foreign = "+44 20 7946 0123 ext. 22";
+        assertThat(check(paired(foreign, "33", "33")).errors()).containsEntry("home", "phone.error.extensionConflict");
+        assertThat(check(paired(foreign, "33", "22")).toStore())
+                .containsExactlyInAnyOrderEntriesOf(Map.of("home", "+442079460123", "ext", "22"));
+        assertThat(check(paired("+999 555 0123 ext. 22", "22", "22")).errors())
+                .containsEntry("home", "phone.error.notANumber");
     }
 
     @Test

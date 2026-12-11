@@ -217,6 +217,56 @@ async function main() {
         await Promise.all([page.waitForRequest(req => new URL(req.url()).pathname === '/save'),
             page.locator('#save').click()]);
         assert.equal(await page.evaluate(() => window.confirmations), 3);
+
+        const contactPhone = external.locator('[name="pcontact.workPhone"]');
+        const contactExt = external.locator('[name="pcontact.workPhoneExtension"]');
+        await contactExt.evaluate(input => {
+            const stored = input.cloneNode();
+            stored.defaultValue = 'loc 007';
+            stored.value = stored.defaultValue;
+            input.replaceWith(stored);
+        });
+        await contactPhone.fill('6045550123 x007');
+        assert.equal(await check(external), true);
+        assert.equal(await contactPhone.inputValue(), '604-555-0123');
+        assert.equal(await contactExt.inputValue(), 'loc 007');
+
+        await contactExt.fill('33');
+        await contactPhone.fill('+44 20 7946 0123 ext. 22');
+        assert.equal(await check(external), false);
+        assert.equal(await contactPhone.inputValue(), '+44 20 7946 0123 ext. 22');
+        assert.equal(await contactExt.inputValue(), '33');
+        const conflict = await contactPhone.getAttribute('aria-describedby');
+        assert.equal(await page.locator('#' + conflict).textContent(), 'Extensions do not match.');
+        await contactExt.fill('22');
+        assert.equal(await check(external), true);
+        assert.equal(await contactPhone.getAttribute('aria-invalid'), null);
+        assert.equal(await contactPhone.inputValue(), '+44 20 7946 0123 ext. 22');
+        await contactExt.fill('33');
+        assert.equal(await check(external), false);
+        await contactExt.fill('22');
+        assert.equal(await check(external), true);
+        await contactPhone.fill('+999 555 0123 ext. 22');
+        assert.equal(await check(external), true);
+        assert.equal(await contactPhone.inputValue(), '+999 555 0123 ext. 22');
+
+        await contactExt.fill('');
+        await contactPhone.fill('(6045550123-22');
+        assert.equal(await check(external), true);
+        assert.equal(await contactPhone.inputValue(), '604-555-0123');
+        assert.equal(await contactExt.inputValue(), '22');
+        await contactPhone.fill('1 (6045550123-22');
+        assert.equal(await check(external), false);
+        assert.equal(await contactPhone.inputValue(), '1 (6045550123-22');
+
+        const longPhone = '6045550123' + '-'.repeat(241);
+        await contactPhone.fill(longPhone);
+        assert.equal(await check(external), false);
+        assert.equal(await contactPhone.inputValue(), longPhone);
+        assert.equal(await contactPhone.getAttribute('aria-invalid'), 'true');
+        await contactPhone.fill(longPhone.slice(0, -1));
+        assert.equal(await check(external), true);
+        assert.equal(await contactPhone.inputValue(), '604-555-0123');
     } finally {
         await browser.close();
     }

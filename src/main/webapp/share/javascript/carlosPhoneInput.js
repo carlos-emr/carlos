@@ -42,6 +42,9 @@
         if (!numberChars.test(body) || body.indexOf('+', 1) >= 0) return null;
         const all = digits(body);
         if (/^(?:\+?1[ .-]?)?310[ .-]?[0-9]{4}$/.test(body)) return '310-' + all.slice(-4);
+        // After the 310 exception, Java passes the number part to libphonenumber's
+        // parse(), which rejects input longer than 250 characters before parsing digits.
+        if (body.length > 250) return null;
         if (/^\+/.test(body) && !all.startsWith('1') || /^011/.test(body)) {
             const length = all.length - (body.startsWith('011') ? 3 : 0);
             return length >= 7 && length <= 15 ? 'asTyped' : null;
@@ -88,9 +91,10 @@
         const group = !ext && body.match(/^(.*[0-9])(?:-| ?[,;] ?| )([0-9]{2,6})$/);
         if (group && /^[2-9][0-9]{2}-[2-9][0-9]{2}-[0-9]{4}$/.test(core(group[1]) || '')) {
             const runs = group[1].match(/[0-9]+/g);
-            if (runs[0] === '1') runs.shift();
-            if (runs.map(run => run.length).join() === '3,3,4') tryFix('C', group[1] + ' x' + group[2]);
-            if (runs.length === 1 && !group[1].includes('(')) tryFix('J', group[1] + ' x' + group[2]);
+            const separateOne = runs[0] === '1';
+            const groups = separateOne ? runs.slice(1) : runs;
+            if (groups.map(run => run.length).join() === '3,3,4') tryFix('C', group[1] + ' x' + group[2]);
+            if (groups.length === 1 && (!separateOne || !group[1].includes('('))) tryFix('J', group[1] + ' x' + group[2]);
         }
         if (/^00 ?[1-9]/.test(s)) tryFix('D', s.replace(/^00 ?/, '+'));
         const label = kind === 'fax' ? /^(?:fax|f): ?/i : /^(?:phone|tel|ph|t): ?/i;
@@ -152,11 +156,11 @@
             || (/^[0x(). /-]+$/i.test(s) && /[0x]/i.test(s))) return result('empty', '');
         const number = whole(s) || fixed(s, kind);
         if (!number) return flag(raw, ...refusal(s, split(s)));
-        if (number.shown === 'asTyped') return result('asTyped', raw);
         if (number.ext && options.extValue != null && options.extValue !== '') {
             const existing = read(options.extValue, 'ext');
             if (existing.outcome !== 'empty' && existing.shown !== number.ext) return flag(raw, 'extensionConflict');
         }
+        if (number.shown === 'asTyped') return result('asTyped', raw);
         const shown = number.shown + (number.ext && options.extValue == null ? ' ext. ' + number.ext : '');
         return result('number', shown, number.ext, marked, number.fix || null,
             number.fix ? 'phone.changedFrom' : null, number.fix ? [raw] : []);
@@ -260,7 +264,7 @@
         if (answer.preferred && (!pref || pref.disabled)) return;
         input.value = answer.shown;
         const ext = companion(input, 'data-carlos-phone-ext');
-        if (answer.ext && editable(ext)) {
+        if (answer.ext && editable(ext) && read(ext.value, 'ext').outcome === 'empty') {
             const original = state.get(ext)?.original ?? ext.value;
             setValue(ext, answer.ext);
             if (edited && companion(ext, 'data-carlos-phone-joined-base') === input) {
@@ -276,8 +280,10 @@
         if (!editable(input) || !entry || !entry.dirty) return result('asTyped', input.value);
         const ext = companion(input, 'data-carlos-phone-ext');
         const joinedBase = companion(input, 'data-carlos-phone-joined-base');
+        // A foreign number keeps its inline extension in the input, even after a valid edit.
+        const recheckCompanion = entry.answer?.outcome === 'flagged' || entry.answer?.outcome === 'asTyped';
         if (entry.last === input.value && entry.baseValue === joinedBase?.value
-                && (entry.answer.outcome !== 'flagged' || entry.extValue === ext?.value)) return entry.answer;
+                && (!recheckCompanion || entry.extValue === ext?.value)) return entry.answer;
         clearMessage(input, entry);
         if (comparable(input.value) === comparable(entry.original) || (input.value !== entry.typed && input.value !== entry.last)) {
             entry.dirty = false;

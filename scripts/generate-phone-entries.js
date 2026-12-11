@@ -13,8 +13,14 @@ function generate() {
     };
     const areas = ['204', '250', '306', '403', '416', '514', '604', '613', '778', '902', '905'];
     const digits = '0123456789';
+    const boundaries = [
+        '(6045550123-22', '1 (6045550123-22', '(16045550123-22', '1 6045550123-22',
+        '+44 20 7946 0123 ext. 22', '011 44 20 7946 0123 ext. 22', '00 44 20 7946 0123 ext. 22',
+        '+999 555 0123 ext. 22', '6045550123 x007',
+        ...[240, 241, 246, 247].map(count => '6045550123' + '-'.repeat(count))
+    ];
     const rows = [];
-    for (let i = 0; i < 5000; i++) {
+    for (let i = 0; i < 5000 - boundaries.length; i++) {
         const area = pick(areas);
         const local = '01' + pick(digits) + pick(digits);
         const number = area + '-555-' + local;
@@ -45,7 +51,7 @@ function generate() {
         const [entryKind, value] = entries[i % entries.length];
         rows.push({kind: entryKind, value});
     }
-    return rows;
+    return rows.concat(boundaries.map(value => ({kind: 'phone', value})));
 }
 
 if (require.main === module) process.stdout.write(JSON.stringify(generate()) + '\n');
