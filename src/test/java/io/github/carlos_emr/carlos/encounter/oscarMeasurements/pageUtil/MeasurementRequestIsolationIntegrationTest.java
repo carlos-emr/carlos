@@ -36,6 +36,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -57,7 +58,7 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entityManager;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private MeasurementDao measurements;
-    @Autowired private CaseManagementNoteDAO noteDao;
+    @Autowired @Qualifier("CaseManagementNoteDAO") private CaseManagementNoteDAO noteDao;
     private TransactionTemplate tx;
     private Demographic a;
     private Demographic b;

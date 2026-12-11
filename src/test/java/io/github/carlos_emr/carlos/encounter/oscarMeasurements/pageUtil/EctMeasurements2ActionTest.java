@@ -16,6 +16,7 @@ import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.ResourceBundle;
 
 import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,8 +43,16 @@ import static org.mockito.Mockito.when;
 @Tag("clinical")
 class EctMeasurements2ActionTest extends CarlosWebTestBase {
 
+    private EctMeasurements2Action action;
+
     @BeforeEach
     void setUpAction() {
+        // This fixture invokes the action directly, outside the Struts text-provider interceptor.
+        action = new EctMeasurements2Action() {
+            @Override public String getText(String key) {
+                return ResourceBundle.getBundle("oscarResources", mockRequest.getLocale()).getString(key);
+            }
+        };
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any()))
                 .thenReturn(false);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), any(Integer.class)))
@@ -55,7 +64,7 @@ class EctMeasurements2ActionTest extends CarlosWebTestBase {
     @Test
     @DisplayName("should deny when _measurement write privilege is missing")
     void shouldThrowException_whenMeasurementWriteMissing() {
-        assertThatThrownBy(() -> executeAction(new EctMeasurements2Action()))
+        assertThatThrownBy(() -> executeAction(action))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_measurement");
     }
@@ -66,7 +75,7 @@ class EctMeasurements2ActionTest extends CarlosWebTestBase {
         mockRequest.setMethod("GET");
         clearInvocations(mockSecurityInfoManager);
 
-        String result = executeAction(new EctMeasurements2Action());
+        String result = executeAction(action);
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -81,7 +90,7 @@ class EctMeasurements2ActionTest extends CarlosWebTestBase {
         mockRequest.setMethod("HEAD");
         clearInvocations(mockSecurityInfoManager);
 
-        String result = executeAction(new EctMeasurements2Action());
+        String result = executeAction(action);
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -99,7 +108,7 @@ class EctMeasurements2ActionTest extends CarlosWebTestBase {
         addRequestParameter("numType", "0");
         addRequestParameter("skipCreateNote", "true");
 
-        String result = executeAction(new EctMeasurements2Action());
+        String result = executeAction(action);
 
         assertThat(result).isEqualTo("submissionErrors");
         assertThat(mockSession.getAttribute("textOnEncounter")).isEqualTo("stale");
@@ -115,7 +124,7 @@ class EctMeasurements2ActionTest extends CarlosWebTestBase {
         addRequestParameter("skipCreateNote", "true");
         addRequestParameter("ajax", "true");
 
-        String result = executeAction(new EctMeasurements2Action());
+        String result = executeAction(action);
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(mockSession.getAttribute("textOnEncounter")).isEqualTo("stale");
