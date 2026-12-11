@@ -92,22 +92,16 @@
 <%@ page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicContactDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.enumerator.ConsultationRequestExtKey" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao" %>
-<%@ page import="io.github.carlos_emr.carlos.managers.ConsultationManager" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.data.EctFormData" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.PathValidationUtils" %>
 <%@ page import="java.io.File" %>
 
-<%@ page import="io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData" %>
-<%@ page import="io.github.carlos_emr.carlos.documentManager.EDocUtil" %>
 <%@ page import="io.github.carlos_emr.carlos.documentManager.EDoc" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType" %>
 <%@ page import="io.github.carlos_emr.carlos.casemgmt.service.CppTextLoader" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.RxInformation" %>
-<%@ page import="io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData" %>
 <%@ page import="io.github.carlos_emr.carlos.lab.ca.on.LabResultData" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.LookupListManager" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
@@ -120,17 +114,26 @@
 
 
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationFormPatientResolver" %>
+<%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationEditSnapshotLoader" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao" %>
 <%
     Integer verifiedConsultPatient;
+    ConsultationEditSnapshotLoader.Snapshot editSnapshot = null;
     String suppliedPatient = request.getParameter("de");
     if (suppliedPatient == null || suppliedPatient.isBlank()) suppliedPatient = (String) request.getAttribute("demographicId");
     String suppliedRequest = request.getParameter("requestId");
     if (suppliedRequest == null || suppliedRequest.isBlank()) suppliedRequest = (String) request.getAttribute("reqId");
     try {
-        verifiedConsultPatient = new ConsultationFormPatientResolver(SpringUtils.getBean(ConsultationRequestDao.class),
-                SpringUtils.getBean(SecurityInfoManager.class)).resolve(
-                LoggedInInfo.getLoggedInInfoFromSession(request), suppliedRequest, suppliedPatient);
+        if (suppliedRequest != null && !suppliedRequest.isBlank() && !"null".equals(suppliedRequest)) {
+            editSnapshot = SpringUtils.getBean(ConsultationEditSnapshotLoader.class).load(
+                    LoggedInInfo.getLoggedInInfoFromSession(request), suppliedRequest, suppliedPatient,
+                    (EctConsultationFormRequest2Form) request.getAttribute("EctConsultationFormRequest2Form"), request.getSession());
+            verifiedConsultPatient = editSnapshot.patient();
+        } else {
+            verifiedConsultPatient = new ConsultationFormPatientResolver(SpringUtils.getBean(ConsultationRequestDao.class),
+                    SpringUtils.getBean(SecurityInfoManager.class)).resolve(
+                    LoggedInInfo.getLoggedInInfoFromSession(request), null, suppliedPatient);
+        }
     } catch (SecurityException deniedConsultPatient) {
         response.sendError(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
         return;
@@ -197,40 +200,15 @@
         Provider thisProvider = rx.getProvider(providerNo);
         ClinicData clinic = new ClinicData();
 
-        EctConsultationFormRequestUtil consultUtil = new EctConsultationFormRequestUtil();
+        EctConsultationFormRequestUtil consultUtil = editSnapshot == null
+                ? new EctConsultationFormRequestUtil() : editSnapshot.details();
 
         String consultSecurityTarget = StringUtils.isNullOrEmpty(demo) ? null : demo;
-        String verifiedConsultSecurityTarget = null;
-        if (requestId != null
-                && consultSecurityTarget != null
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, consultSecurityTarget)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, consultSecurityTarget)) {
             response.sendRedirect(request.getContextPath() + "/securityError?type=_con");
             return;
         }
-        if (requestId != null && consultSecurityTarget != null) {
-            verifiedConsultSecurityTarget = consultSecurityTarget;
-        }
-
-        if (requestId != null) {
-            consultUtil.estRequestFromId(loggedInInfo, requestId, true);
-            if (!StringUtils.isNullOrEmpty(consultUtil.appointmentNo)) appNo = consultUtil.appointmentNo;
-            if (!StringUtils.isNullOrEmpty(consultUtil.demoNo)) {
-                demo = consultUtil.demoNo;
-            }
-        }
-
-        if (demo == null) {
-            demo = consultUtil.demoNo;
-        }
-
-        consultSecurityTarget = StringUtils.isNullOrEmpty(demo) ? null : demo;
-        boolean consultReadAlreadyVerified = consultSecurityTarget != null
-                && consultSecurityTarget.equals(verifiedConsultSecurityTarget);
-        if (!consultReadAlreadyVerified
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, consultSecurityTarget)) {
-            response.sendRedirect(request.getContextPath() + "/securityError?type=_con");
-            return;
-        }
+        if (editSnapshot != null && !StringUtils.isNullOrEmpty(consultUtil.appointmentNo)) appNo = consultUtil.appointmentNo;
         boolean canWriteConsult = securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, consultSecurityTarget);
         Integer consultPatientId = null;
         if (consultSecurityTarget != null) {
@@ -322,17 +300,14 @@
 			// Get attached documents and labs
 		 --%>
     <%
-        if (requestId != null && Integer.parseInt(requestId) > 0) {
-            List<EDoc> attachedDocuments = EDocUtil.listDocs(loggedInInfo, demo, requestId, EDocUtil.ATTACHED);
-            CommonLabResultData commonLabResultData = new CommonLabResultData();
-            List<LabResultData> attachedLabs = commonLabResultData.populateLabResultsData(loggedInInfo, demo, requestId, CommonLabResultData.ATTACHED);
-            ConsultationManager consultationManager = SpringUtils.getBean(ConsultationManager.class);
-            // Share the stored relationships between the visible panels and the omission notice.
-            List<ConsultDocs> storedForms = consultationManager.getAttachedDocumentsByType(loggedInInfo, Integer.parseInt(requestId), ConsultDocs.DOCTYPE_FORM);
-            List<ConsultDocs> storedHRMDocuments = consultationManager.getAttachedDocumentsByType(loggedInInfo, Integer.parseInt(requestId), ConsultDocs.DOCTYPE_HRM);
-            List<EctFormData.PatientForm> attachedForms = consultationManager.getAttachedForms(loggedInInfo, Integer.parseInt(requestId), Integer.parseInt(demo), storedForms);
-            List<EFormData> attachedEForms = consultationManager.getAttachedEForms(requestId);
-            ArrayList<HashMap<String, ? extends Object>> attachedHRMDocuments = consultationManager.getAttachedHRMDocuments(loggedInInfo, demo, requestId, storedHRMDocuments);
+        if (editSnapshot != null) {
+            List<EDoc> attachedDocuments = editSnapshot.documents();
+            List<LabResultData> attachedLabs = editSnapshot.labs();
+            List<ConsultDocs> storedForms = editSnapshot.storedForms();
+            List<ConsultDocs> storedHRMDocuments = editSnapshot.storedHrms();
+            List<EctFormData.PatientForm> attachedForms = editSnapshot.forms();
+            List<EFormData> attachedEForms = editSnapshot.eForms();
+            List<HashMap<String, ?>> attachedHRMDocuments = editSnapshot.hrms();
             if (canWriteConsult && CarlosProperties.getInstance().isOntarioBillingRegion()
                     && securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.READ, (String) null)) {
                 java.util.Set<String> availableHrmIds = attachedHRMDocuments.stream()
@@ -346,44 +321,10 @@
             }
 
 
-            pageContext.setAttribute("unavailableHrmSelection", SpringUtils.getBean(
-                io.github.carlos_emr.carlos.documentManager.UnavailableHrmAttachmentService.class)
-                .prepare(loggedInInfo, Integer.parseInt(requestId), storedHRMDocuments, request.getSession()));
-
-            Collections.sort(attachedLabs);
-            List<LabResultData> attachedLabsSortedByVersions = new ArrayList<>();
-            for (LabResultData attachedLab1 : attachedLabs) {
-                if (attachedLabsSortedByVersions.contains(attachedLab1)) {
-                    continue;
-                }
-                // Version chains exist for HL7 labs only, and segment ids are only unique within a
-                // source: the chain is walked for HL7 labs and matched on source and id, so an
-                // MDS/CML/BCP lab sharing an id with an HL7 version is never pulled into its place.
-                boolean hl7Lab = !attachedLab1.isAttachmentUnavailable() && LabResultData.HL7TEXT.equals(attachedLab1.getLabType());
-                String[] matchingLabIds = hl7Lab
-                        ? Hl7textResultsData.getMatchingLabs(attachedLab1.getSegmentID()).split(",")
-                        : new String[]{attachedLab1.getSegmentID()};
-                if (matchingLabIds.length == 1) {
-                    attachedLabsSortedByVersions.add(attachedLab1);
-                    continue;
-                }
-                for (int i = matchingLabIds.length - 1; i >= 0; i--) {
-                    for (LabResultData attachedLab2 : attachedLabs) {
-                        if (!attachedLab2.getSegmentID().equals(matchingLabIds[i])
-                                || !LabResultData.HL7TEXT.equals(attachedLab2.getLabType())) {
-                            continue;
-                        }
-                        if (i != matchingLabIds.length - 1) {
-                            attachedLab2.setDescription("v" + (i + 1));
-                        }
-                        attachedLabsSortedByVersions.add(attachedLab2);
-                        break;
-                    }
-                }
-            }
+            pageContext.setAttribute("unavailableHrmSelection", editSnapshot.unavailableHrmSelection());
 
             pageContext.setAttribute("attachedDocuments", attachedDocuments);
-            pageContext.setAttribute("attachedLabs", attachedLabsSortedByVersions);
+            pageContext.setAttribute("attachedLabs", attachedLabs);
             pageContext.setAttribute("attachedForms", attachedForms);
             pageContext.setAttribute("attachedEForms", attachedEForms);
             pageContext.setAttribute("attachedHRMDocuments", attachedHRMDocuments);
@@ -2584,7 +2525,8 @@ if (userAgent != null) {
 
             if (thisForm != null) {
                 if (requestId != null && !"null".equals(requestId) && !requestId.isEmpty()) {
-                    EctViewRequest2Action.fillFormValues(LoggedInInfo.getLoggedInInfoFromSession(request), thisForm, new Integer(requestId));
+                    thisForm = editSnapshot.form();
+                    request.setAttribute("EctConsultationFormRequest2Form", thisForm);
                     thisForm.setSiteName(consultUtil.siteName);
                     defaultSiteName = consultUtil.siteName;
 
@@ -2903,9 +2845,7 @@ if (userAgent != null) {
         <%-- Right Main Column --%>
         <div class="col-md-9 col-lg-10">
                         <% if (requestId != null && "ocean".equals(props.get("cme_js"))) {
-                            ConsultationRequestExtDao consultationRequestExtDao = SpringUtils.getBean(ConsultationRequestExtDao.class);
-                            Integer consultId = Integer.parseInt(requestId);
-                            String eReferralRef = consultationRequestExtDao.getConsultationRequestExtsByKey(consultId, ConsultationRequestExtKey.EREFERRAL_REF.getKey());
+                            String eReferralRef = thisForm.geteReferralId();
                             if (eReferralRef != null) {
                         %>
                         <input id="ereferral_ref" type="hidden" value="<carlos:encode value='<%= eReferralRef %>' context="htmlAttribute"/>"/>
@@ -3755,7 +3695,7 @@ if (userAgent != null) {
                                         initializeConsultation(
                                             restoredService, restoredServiceName,
                                             '<carlos:encode value='<%= request.getAttribute("consultationSubmittedValues") == null ? consultUtil.specialist : thisForm.getSpecialist() %>' context="javaScriptBlock"/>',
-                                            '<%=((consultUtil.specialist==null)?"":SafeEncode.forJavaScript(consultUtil.getSpecailistsName(consultUtil.specialist.toString())))%>',
+                                            '<%=((consultUtil.specialist==null)?"":SafeEncode.forJavaScript(editSnapshot == null ? consultUtil.getSpecailistsName(consultUtil.specialist.toString()) : consultUtil.directoryConsultantName))%>',
                                             '<carlos:encode value='<%= consultUtil.specPhone %>' context="javaScriptBlock"/>',
                                             '<carlos:encode value='<%= consultUtil.specFax %>' context="javaScriptBlock"/>',
                                             '<carlos:encode value='<%= consultUtil.specAddr %>' context="javaScriptBlock"/>'
