@@ -44,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
@@ -1012,5 +1013,66 @@ class MultiReadHttpServletRequestUnitTest {
             public void setReadListener(ReadListener listener) {
             }
         };
+    }
+
+    // ------------------------------------------------------------------
+    // deleteParts
+    // ------------------------------------------------------------------
+
+    /** Covers the end-of-request removal of multipart parts spooled to disk. */
+    @Nested
+    @DisplayName("deleteParts")
+    class DeletePartsTest {
+
+        private static final String BOUNDARY = "----DeletePartsBoundary";
+
+        /** A part of 1 MB + 1 byte, one over the 1 MB threshold that sends a part to disk. */
+        private MultiReadHttpServletRequest wrapperWithSpooledPart() throws IOException {
+            byte[] head = ("--" + BOUNDARY + "\r\n"
+                    + "Content-Disposition: form-data; name=\"file\"; filename=\"big.bin\"\r\n"
+                    + "Content-Type: application/octet-stream\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1);
+            byte[] tail = ("\r\n--" + BOUNDARY + "--\r\n").getBytes(StandardCharsets.ISO_8859_1);
+            byte[] data = new byte[1_048_577];
+            Arrays.fill(data, (byte) 'a');
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            out.write(head);
+            out.write(data);
+            out.write(tail);
+            MockHttpServletRequest mock = new MockHttpServletRequest();
+            mock.setContentType("multipart/form-data; boundary=" + BOUNDARY);
+            mock.setContent(out.toByteArray());
+            return new MultiReadHttpServletRequest(mock);
+        }
+
+        @Test
+        @DisplayName("should delete a spooled part when deleteParts is called")
+        void shouldDeleteSpooledPart_whenDeletePartsCalled() throws Exception {
+            MultiReadHttpServletRequest wrapper = wrapperWithSpooledPart();
+            Part big = wrapper.getPart("file");
+            big.getInputStream().close();
+
+            wrapper.deleteParts();
+
+            assertThatThrownBy(big::getInputStream).isInstanceOf(IOException.class);
+        }
+
+        @Test
+        @DisplayName("should do nothing when parts were never parsed or are already deleted")
+        void shouldDoNothing_whenPartsWereNeverParsedOrAlreadyDeleted() throws Exception {
+            MockHttpServletRequest mock = new MockHttpServletRequest();
+            mock.setContentType("multipart/form-data; boundary=" + BOUNDARY);
+            MultiReadHttpServletRequest neverParsed = new MultiReadHttpServletRequest(mock);
+            assertThatCode(() -> {
+                neverParsed.deleteParts();
+                neverParsed.deleteParts();
+            }).doesNotThrowAnyException();
+
+            MultiReadHttpServletRequest parsed = wrapperWithSpooledPart();
+            parsed.getParts();
+            assertThatCode(() -> {
+                parsed.deleteParts();
+                parsed.deleteParts();
+            }).doesNotThrowAnyException();
+        }
     }
 }
