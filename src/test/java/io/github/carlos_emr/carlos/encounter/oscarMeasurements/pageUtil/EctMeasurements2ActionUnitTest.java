@@ -208,8 +208,17 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
 
             submitAgain();
             assertThat(drafts).containsExactly("Original draft.\nTEMP    37.1 NA \n");
-            assertThat(response.getContentAsString()).contains("\"draftSaved\":true");
+            String receipt = response.getContentAsString();
+            assertThat(receipt).contains("\"draftSaved\":true");
+            // A delayed reconciliation receives the original acknowledgment without re-writing
+            // the draft, even if the lease holder has since saved additional material.
+            String laterDraft = drafts.get(0) + "Further clinical text";
+            drafts.set(0, laterDraft);
             submitAgain();
+            assertThat(response.getContentAsString()).isEqualTo(receipt);
+            submitAgain();
+            assertThat(response.getContentAsString()).isEqualTo(receipt);
+            assertThat(drafts).containsExactly(laterDraft);
             assertThat(transactions.commits).isOne();
             org.mockito.Mockito.verify(readings).persist(any(Measurement.class));
 

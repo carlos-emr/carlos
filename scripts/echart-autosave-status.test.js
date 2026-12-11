@@ -1093,60 +1093,108 @@ test('autosave itself sends no keep-alive', () => {
   assert.equal(renewals(h).length, 0);
 });
 
-test('a committed measurement group with a lost reply retries the same observation and inserts its draft text once', async () => {
-  const editor = {value: 'Original draft', isConnected: true};
-  const attempts = [];
-  const source = {fetch: async (url, options) => {
-    attempts.push(options.body);
-    throw new TypeError('Simulated lost response after the group committed');
-  }};
-  let holds = 0;
-  let committed = true;
-  const chart = {location: new URL('https://clinic.example/carlos/encounter'), fetch: async (url, options) => {
-    attempts.push(options.body);
-    return committed
-      ? Response.json({draftSaved: true, submission: 'form-a', demographicNo: '101', encounterText: '\nHR    72 bpm\n'})
-      : Response.json({errors: ['The changed form was already saved']}, {status: 409});
-  }};
-  const context = vm.createContext({
-    document: {getElementById: () => editor}, window: chart, URL, AbortSignal, caseNote: 'editor',
-    ctx: '/carlos', chartContext: 'program-window', demographicNo: '101',
+const measurementText = '\nHR    72 bpm\n';
+const measurementReceipt = () => Response.json({draftSaved: true, submission: 'form-a', demographicNo: '101', encounterText: measurementText});
+
+function chartMeasurement() {
+  const h = modern();
+  const source = {};
+  const form = h.context.document.forms.caseManagementEntryForm;
+  const sign = {disabled: false};
+  Object.assign(h.editor, {value: 'Original draft', disabled: false, isConnected: true, focus() {}});
+  Object.assign(form, {elements: [h.editor], querySelectorAll: () => [sign], setAttribute() {}, removeAttribute() {}});
+  h.status.appendChild = function (button) { this.retryButton = button; };
+  h.context.document.createElement = () => ({});
+  const chart = {location: new URL('https://clinic.example/carlos/encounter')};
+  Object.assign(h.context, {window: chart, AbortSignal, ctx: '/carlos', chartContext: 'program-window',
     isExpectedMeasurementSource: candidate => candidate === source, heldNoteReference: () => '0',
-    autoSaveOperation: null, noteSwitchSavePending: false, noteSignPreflightPending: false, issueUpdatesPending: 0,
-    noteLockIsSettling: () => false, beginNoteSwitchSave: () => { ++holds; return () => --holds; },
-    adjustCaseNote: () => {}, acknowledgedDrafts: new WeakMap(),
-  });
-  const from = modernSource.indexOf('var measurementDraftPending');
-  const to = modernSource.indexOf('function receiveMessage(', from);
-  vm.runInContext(modernSource.slice(from, to), context);
-  const form = new URLSearchParams({demographicNo: '101', carlosFormSubmission: 'form-a', 'date-0': '2026-10-15'});
-  const endpoint = '/carlos/encounter/Measurements?ajax=true';
-  const first = context.beginMeasurementDraft(source, form);
-  assert.equal(holds, 1);
-  await first(endpoint, {method: 'POST', body: form.toString()});
-  assert.equal(holds, 0);
+    issueUpdatesPending: 0, noteSwitchSavePending: false, noteSavingMessage: 'Saving', alert() {},
+    adjustCaseNote() {}, setCaretPosition() {}, noteSaveAwaitingConfirmation: false});
+  function declarations(from, to) {
+    const start = modernSource.indexOf(from);
+    const end = modernSource.indexOf(to, start);
+    assert.ok(start >= 0 && end > start);
+    vm.runInContext(modernSource.slice(start, end), h.context);
+  }
+  declarations('var noteSignPreflightPending', 'var insertTemplateError');
+  declarations('function beginNoteSwitchSave(', 'function setNoteIssueControlsBusy(');
+  declarations('var measurementDraftPending', 'function receiveMessage(');
+  function post(value = '72') {
+    const params = new URLSearchParams({demographicNo: '101', carlosFormSubmission: 'form-a', 'inputValue-0': value, 'date-0': '2026-10-15'});
+    return h.context.beginMeasurementDraft(source, params)('/carlos/encounter/Measurements?ajax=true', {
+      method: 'POST', headers: {'X-Requested-With': 'XMLHttpRequest'}, body: params.toString(),
+    });
+  }
+  return {...h, source, chart, sign, post};
+}
+
+test('a lost measurement receipt retries the same request and keeps concurrent template text unsaved', async () => {
+  const h = chartMeasurement();
+  const attempts = [];
+  let loseFirst;
+  h.source.fetch = (url, options) => { attempts.push(options); return new Promise((resolve, reject) => { loseFirst = reject; }); };
+  h.chart.fetch = async (url, options) => { attempts.push(options); return measurementReceipt(); };
+  const saving = h.post();
+  h.context.writeToEncounterNote({responseText: '\nTemplate text'});
+  assert.equal(h.editor.value, 'Original draft');
+  h.editor.value += ' local edit';
+  loseFirst(new TypeError('The first acknowledgment was lost'));
+  await saving;
   assert.equal(attempts.length, 2);
-  assert.equal(attempts[0], attempts[1]);
-  assert.equal(new URLSearchParams(attempts[1]).get('date-0'), '2026-10-15');
-  assert.equal(new URLSearchParams(attempts[1]).get('note'), 'Original draft');
-  const confirmed = 'Original draft\nHR    72 bpm\n';
-  assert.equal(editor.value, confirmed);
-  assert.equal(context.acknowledgedDrafts.get(editor).text, confirmed);
+  assert.equal(attempts[0].body, attempts[1].body);
+  assert.equal(new URLSearchParams(attempts[1].body).get('note'), 'Original draft');
+  assert.equal(h.editor.value, 'Original draft local edit' + measurementText + '\nTemplate text');
+  assert.equal(h.context.acknowledgedDrafts.get(h.editor).text, 'Original draft' + measurementText);
+  h.context.backup();
+  assert.equal(new URLSearchParams(h.requests[0].options.postBody).get('note'), h.editor.value);
+});
 
-  committed = false;
-  const repeat = context.beginMeasurementDraft(source, form);
-  assert.equal((await repeat(endpoint, {method: 'POST', body: form.toString()})).status, 409);
-  assert.equal(editor.value, confirmed);
-  assert.equal(holds, 0);
+test('two uncertain measurement replies block stale saves and signing until the original receipt is confirmed', async () => {
+  const h = chartMeasurement();
+  const attempts = [];
+  h.source.fetch = async (url, options) => { attempts.push(options.body); throw new TypeError('First reply lost'); };
+  h.chart.fetch = async (url, options) => { attempts.push(options.body); return Response.json({draftSaved: true, submission: 'wrong'}); };
+  await assert.rejects(h.post());
+  assert.equal(h.editor.disabled, true);
+  assert.equal(h.sign.disabled, true);
+  assert.equal(h.context.noteSaveAwaitingConfirmation, true);
+  h.context.backup();
+  assert.equal(h.requests.length, 0);
+  assert.equal(h.context.deferNoteSaveUntilIssues(() => assert.fail('A stale draft must not be signed')), true);
+  h.context.writeToEncounterNote({responseText: '\nLate template'});
+  assert.throws(() => h.post('90'), 'A changed measurement form cannot replace the retained request');
+  let confirm;
+  h.chart.fetch = (url, options) => { attempts.push(options.body); return new Promise(resolve => { confirm = resolve; }); };
+  h.status.retryButton.onclick();
+  const fromPopup = h.post();
+  confirm(measurementReceipt());
+  await fromPopup;
+  assert.equal((await h.post()).status, 200, 'the original popup can retrieve the confirmed chart retry');
+  assert.equal(attempts.length, 3, 'chart and popup share one reconciliation');
+  assert.equal(new Set(attempts).size, 1);
+  assert.equal(h.editor.value, 'Original draft' + measurementText + '\nLate template');
+  assert.equal(h.context.acknowledgedDrafts.get(h.editor).text, 'Original draft' + measurementText);
+  assert.equal(h.editor.disabled, false);
+  assert.equal(h.sign.disabled, false);
+  assert.equal(h.context.noteSaveAwaitingConfirmation, false);
+});
 
-  const beforeFailure = attempts.length;
-  source.fetch = async (url, options) => {
-    attempts.push(options.body);
-    return new Response('Measurement group failed', {status: 500});
-  };
-  const failed = context.beginMeasurementDraft(source, form);
-  assert.equal((await failed(endpoint, {method: 'POST', body: form.toString()})).status, 500);
-  assert.equal(attempts.length, beforeFailure + 1);
-  assert.equal(editor.value, confirmed);
-  assert.equal(holds, 0);
+test('measurement validation releases the editor while an ambiguous HTTP failure is reported immediately and stays recoverable', async () => {
+  const h = chartMeasurement();
+  let calls = 0;
+  h.chart.fetch = () => assert.fail('An explicit HTTP failure must be returned before a user retries');
+  h.source.fetch = async () => { ++calls; return Response.json({errors: ['Invalid reading']}, {status: 400}); };
+  assert.equal((await h.post()).status, 400);
+  assert.equal(h.editor.disabled, false);
+  h.source.fetch = async () => { ++calls; return new Response('Gateway timeout', {status: 504}); };
+  assert.equal((await h.post()).status, 504);
+  assert.equal(calls, 2);
+  assert.equal(h.editor.disabled, true);
+  h.chart.fetch = async () => Response.json({errors: ['Receipt unavailable']}, {status: 409});
+  assert.equal((await h.post()).status, 409);
+  assert.equal(h.editor.disabled, true, 'a subsequent refusal cannot disprove the earlier commit');
+  h.chart.fetch = async () => measurementReceipt();
+  await h.post();
+  assert.equal(h.editor.disabled, false);
+  assert.equal(h.editor.value, 'Original draft' + measurementText);
 });

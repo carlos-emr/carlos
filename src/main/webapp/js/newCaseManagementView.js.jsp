@@ -55,6 +55,8 @@
 <fmt:message var="draftSavingLabel" key="encounter.draftSaving.msg"/>
 <fmt:message var="draftSaveFailedLabel" key="encounter.draftSaveFailed.msg"/>
 <fmt:message var="draftSaveConflictLabel" key="encounter.draftSaveConflict.msg"/>
+<fmt:message var="measurementUnconfirmedLabel" key="oscarEncounter.measurements.confirmDraft"/>
+<fmt:message var="measurementRetryLabel" key="encounter.Index.btnRetryLoadNotes"/>
     var invalidObservationDateError = "${carlos:forJavaScriptBlock(invalidObservationDateLabel)}";
 
     var noteEditorLabel = "${carlos:forJavaScriptBlock(noteEditorLabel)}";
@@ -2059,14 +2061,12 @@ function updateCPPNote() {
 
     }
 
-    // Text a template or a measurement window adds to the note while Sign & Save waits for the
-    // sign-in check. It is held back so the submission signs only what the user saw when they
-    // chose Sign & Save; it is put into the note once that save is refused, or before the user is
-    // asked to look again (see the Sign & Save preflight below).
+    // Hold insertions while Sign & Save checks the text the clinician chose to sign, or while
+    // a measurement group saves its draft snapshot. Apply them as edits when the hold ends.
     var noteSignPreflightPending = false;
     var heldNoteInsertions = [];
     function holdNoteInsertion(apply, sourceWindow) {
-        if (!noteSignPreflightPending) return false;
+        if (!noteSignPreflightPending && !(typeof measurementDraftPending !== 'undefined' && measurementDraftPending)) return false;
         // A calculator stays open during preflight. Keep its latest explicit Paste at its
         // original position alongside other calculators and template insertions.
         var pending = sourceWindow && heldNoteInsertions.find(function (entry) { return entry.sourceWindow === sourceWindow; });
@@ -5679,57 +5679,115 @@ function autoSave() {
     // Save into the same recoverable draft the clinician is editing, leaving the standalone
     // note path for windows without an active chart editor. Hold the editor until the group
     // transaction completes so signing or an autosave cannot race the captured text.
-    var measurementDraftPending = false;
+    var measurementDraftPending = null;
+    var confirmedMeasurementForms = new WeakMap();
+    var measurementUnconfirmedMessage = "${carlos:forJavaScriptBlock(measurementUnconfirmedLabel)}";
     function beginMeasurementDraft(source, params) {
         if (!isExpectedMeasurementSource(source) || String(params.get('demographicNo')) !== String(demographicNo)) {
             return null;
+        }
+        var form = params.toString();
+        var saved = confirmedMeasurementForms.get(source);
+        if (saved && saved.form === form) return function () { return Promise.resolve(saved.response.clone()); };
+        if (measurementDraftPending) {
+            if (measurementDraftPending.source === source && measurementDraftPending.form === form && measurementDraftPending.retry) {
+                return measurementDraftPending.retry;
+            }
+            throw new Error(measurementDraftPending.retry ? measurementUnconfirmedMessage : noteSavingMessage);
         }
         var editor = document.getElementById(caseNote);
         if (!editor || editor.readOnly) return null;
         var reference = heldNoteReference();
         if (reference === null) throw new Error(draftSaveConflictMessage);
-        if (editor.disabled || measurementDraftPending || autoSaveOperation || noteSwitchSavePending
+        if (editor.disabled || autoSaveOperation || noteSwitchSavePending
                 || noteSignPreflightPending || issueUpdatesPending || noteLockIsSettling(reference)) {
             throw new Error(noteSavingMessage);
         }
         var original = editor.value;
         var token = params.get('carlosFormSubmission');
+        if (!token) throw new Error(draftSaveFailedMessage);
         params.set('note', original);
         params.set('note_id', reference);
         if (chartContext) params.set('chartContext', chartContext);
         var release = beginNoteSwitchSave(true);
-        measurementDraftPending = true;
-        // The opener owns the request and the editor lease even if the popup closes. A lost
-        // response can follow a commit, so retry the identical guarded POST before giving up.
+        var pending = {source: source, form: form, retry: null};
+        measurementDraftPending = pending;
+        function releaseEditor() {
+            measurementDraftPending = null;
+            release();
+            releaseHeldNoteInsertions();
+            if (editor.isConnected) adjustCaseNote();
+        }
+        // The chart owns the original request and editor lease even if the popup closes.
         return async function postGroup(url, options) {
-            try {
-                var target = new URL(url, window.location.href);
-                if (target.origin !== window.location.origin
-                        || (target.pathname !== ctx + '/encounter/Measurements' && target.pathname !== ctx + '/encounter/Measurements2')) {
-                    throw new Error(draftSaveFailedMessage);
-                }
-                async function send(sender) {
-                    var response = await sender.fetch(target.href, Object.assign({}, options, {signal: AbortSignal.timeout(30000)}));
-                    if (!response.ok) return response;
-                    var data = await response.clone().json();
-                    if (!data.errors) {
-                        if (!data.draftSaved || data.submission !== token || String(data.demographicNo) !== String(demographicNo)
-                                || typeof data.encounterText !== 'string') throw new Error(draftSaveFailedMessage);
-                        editor.value = original + data.encounterText;
-                        acknowledgedDrafts.set(editor, {noteId: String(reference), text: editor.value, needsRetry: false});
-                    }
-                    return response;
-                }
-                try {
-                    return await send(source);
-                } catch (uncertain) {
-                    return await send(window);
-                }
-            } finally {
-                measurementDraftPending = false;
-                release();
-                if (editor.isConnected) adjustCaseNote();
+            var target;
+            try { target = new URL(url, window.location.href); } catch (invalid) { /* Refuse before posting. */ }
+            if (!target || target.origin !== window.location.origin
+                    || (target.pathname !== ctx + '/encounter/Measurements' && target.pathname !== ctx + '/encounter/Measurements2')) {
+                releaseEditor();
+                throw new Error(draftSaveFailedMessage);
             }
+            var request = Object.assign({}, options, {headers: Object.assign({}, options.headers), body: params.toString()});
+            async function receipt(sender) {
+                var response = await sender.fetch(target.href, Object.assign({}, request, {signal: AbortSignal.timeout(30000)}));
+                if (!response.ok) {
+                    return {response: response, uncertain: response.status === 408 || response.status >= 500};
+                }
+                var data = await response.clone().json();
+                if (Array.isArray(data.errors) && data.errors.length) return {response: response};
+                if (!data.draftSaved || data.submission !== token || String(data.demographicNo) !== String(demographicNo)
+                        || typeof data.encounterText !== 'string') throw new Error(measurementUnconfirmedMessage);
+                return {response: response, text: data.encounterText};
+            }
+            function apply(answer) {
+                if (answer.text !== undefined) {
+                    editor.value += answer.text;
+                    acknowledgedDrafts.set(editor, {noteId: String(reference), text: original + answer.text, needsRetry: false});
+                    confirmedMeasurementForms.set(source, {form: form, response: answer.response.clone()});
+                }
+                releaseEditor();
+                return answer.response;
+            }
+            function offerRetry() {
+                pending.retry = retry;
+                var status = document.getElementById('autosaveTime');
+                if (!status) return;
+                status.textContent = measurementUnconfirmedMessage + ' ';
+                var button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = "${carlos:forJavaScriptBlock(measurementRetryLabel)}";
+                button.onclick = function () {
+                    button.disabled = true;
+                    retry().catch(function () { /* offerRetry displays the failure and restores Retry. */ });
+                };
+                status.appendChild(button);
+            }
+            var retrying;
+            function retry() {
+                if (!retrying) {
+                    retrying = receipt(window).then(function (answer) {
+                        if (answer.text !== undefined) return apply(answer);
+                        // A refusal now cannot rule out an earlier commit with a lost response.
+                        offerRetry();
+                        return answer.response;
+                    }, function (error) {
+                        offerRetry();
+                        throw error;
+                    }).finally(function () { if (measurementDraftPending === pending) retrying = null; });
+                }
+                return retrying;
+            }
+            var first;
+            try {
+                first = await receipt(source);
+            } catch (uncertain) {
+                return retry();
+            }
+            if (first.uncertain) {
+                offerRetry();
+                return first.response;
+            }
+            return apply(first);
         };
     }
 

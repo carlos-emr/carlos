@@ -40,6 +40,7 @@
 %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message var="unconfirmedMeasurement" key="oscarEncounter.measurements.confirmSubmission"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -242,7 +243,7 @@
                         if (errorsList && errorDiv) {
                             errorsList.textContent = '';
                             var li = document.createElement('li');
-                            li.textContent = 'Failed to save measurements. Please try again. If the problem persists, refresh the page.';
+                            li.appendChild(document.createTextNode('${carlos:forJavaScript(unconfirmedMeasurement)}'));
                             errorsList.appendChild(li);
                             errorDiv.style.display = 'block';
                             errorDiv.scrollIntoView({ behavior: 'smooth', block: 'start' });

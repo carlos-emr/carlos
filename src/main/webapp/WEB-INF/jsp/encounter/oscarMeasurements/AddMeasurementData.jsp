@@ -77,6 +77,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message var="unconfirmedMeasurement" key="oscarEncounter.measurements.confirmSubmission"/>
 
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 
@@ -224,7 +225,7 @@
                     if (opener != null && !opener.beginMeasurementDraft) opener.location.reload();
                     window.close();
                 }).catch(function () {
-                    showErrors(['The measurement save could not be confirmed. Check the chart or retry this form.']);
+                    showErrors(['${carlos:forJavaScript(unconfirmedMeasurement)}']);
                 }).finally(function () { button.disabled = false; });
 
                 return false;
