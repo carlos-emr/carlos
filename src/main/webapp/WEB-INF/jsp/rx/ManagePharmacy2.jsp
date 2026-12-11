@@ -88,8 +88,20 @@
                 let first;
                 for (const name of ['pharmacyPhone1', 'pharmacyPhone2', 'pharmacyFax']) {
                     const message = typeof errors[name] === 'string' ? errors[name] : '';
-                    document.getElementById(name + 'Error').textContent = message;
-                    if (message && !first) first = document.getElementById(name);
+                    if (!message) continue;
+                    const input = document.getElementById(name);
+                    const notice = document.getElementById(name + 'Error');
+                    if (!notice.textContent) {
+                        const priorInvalid = input.getAttribute('aria-invalid');
+                        input.addEventListener('input', () => {
+                            notice.textContent = '';
+                            if (priorInvalid === null) input.removeAttribute('aria-invalid');
+                            else input.setAttribute('aria-invalid', priorInvalid);
+                        }, {once: true});
+                    }
+                    notice.textContent = message;
+                    input.setAttribute('aria-invalid', 'true');
+                    if (!first) first = input;
                 }
                 if (first) first.focus();
                 return Boolean(first);
@@ -127,14 +139,13 @@
 <% } %>
             function savePharmacy() {
                 const form = document.getElementById('pharmacyForm');
-                showPharmacyPhoneErrors({});
                 if (window.carlosPhoneInput && !window.carlosPhoneInput.check(form)) return false;
+                sanitizeAllElements();
                 if (!form.elements.pharmacyFax.value.trim()) {
                     alert('${carlos:forJavaScript(msg_faxRequired)}');
                     form.elements.pharmacyFax.focus();
                     return false;
                 }
-                sanitizeAllElements();
                 const typeName = new URLSearchParams(window.location.search).get('type');
                 if (typeName && typeName.toLowerCase() === "edit") {
                     const saveWarningStr = "WARNING - you are about to edit a pharmacy's entry in the clinic's database. Any changes will automatically apply to all patients who already have this pharmacy as a preferred pharmacy.\n\nOnly proceed if you are absolutely sure. Type \"yes\" in the box below to proceed.";

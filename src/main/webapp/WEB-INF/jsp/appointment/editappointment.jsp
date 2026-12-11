@@ -731,8 +731,8 @@
                 }
 
                 // Unseparated nine- and ten-digit terms are health numbers in this search.
-                const phone = carlosPhoneInput.read(keyVal, "phone");
-                if (!reHIN.test(keyVal) && phone.outcome === "number") {
+                const phone = window.carlosPhoneInput?.read(keyVal, "phone");
+                if (!reHIN.test(keyVal) && phone?.outcome === "number") {
                     keyObj.value = phone.shown;
                     document.getElementById("search_mode").value = "search_phone";
                 }

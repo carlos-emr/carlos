@@ -109,13 +109,20 @@ for (const mode of ['add', 'edit']) {
             pharmacyId: {value: mode === 'edit' ? '42' : ''},
             pharmacyName: {value: 'Test pharmacy'},
             pharmacyPhone1: {value: ''}, pharmacyPhone2: {value: ''}, pharmacyFax: {value: ''},
-            pharmacyNotes: {value: 'fixture'},
+            pharmacyAddress: {value: 'Fixture address'}, pharmacyNotes: {value: 'fixture'},
         };
         const form = {elements: fields};
         let focused;
         const controls = {pharmacyForm: form, ...fields};
         for (const name of ['pharmacyPhone1', 'pharmacyPhone2', 'pharmacyFax']) {
-            fields[name].focus = () => { focused = name; };
+            const attributes = new Map();
+            fields[name] = Object.assign(new EventTarget(), fields[name], {
+                id: name, focus() { focused = name; },
+                getAttribute: key => attributes.get(key) ?? null,
+                setAttribute: (key, value) => attributes.set(key, value),
+                removeAttribute: key => attributes.delete(key),
+            });
+            controls[name] = fields[name];
             controls[name + 'Error'] = {textContent: ''};
         }
         let accepted = true;
@@ -128,21 +135,29 @@ for (const mode of ['add', 'edit']) {
                 Object.entries(fields).map(([key, element]) => [key, element.value])).toString()};
         }
         $.post = (url, payload) => posts.push({url, payload});
+        const helper = {check(scope) { assert.equal(scope, form); return accepted; }};
         const context = {
-            $, document: {getElementById: id => controls[id]},
-            window: {location: {search: '?type=' + mode},
-                carlosPhoneInput: {check(scope) {assert.equal(scope, form); return accepted;}}}, URLSearchParams,
+            $, document: {
+                getElementById: id => controls[id],
+                querySelectorAll: selector => selector === 'textarea' ? [fields.pharmacyNotes]
+                    : Object.entries(fields).filter(([name]) => !['pharmacyId', 'pharmacyNotes'].includes(name))
+                        .map(([, input]) => input),
+            },
+            window: {location: {search: '?type=' + mode}}, URLSearchParams,
             setTimeout: callback => callback(),
             prompt() { confirmations++; return 'yes'; }, alert: message => alerts.push(message),
-            sanitizeAllElements() {},
         };
-        vm.runInNewContext(handler + '\n' + save, context);
+        const sanitizer = fs.readFileSync(path.join(dir, '../../../js/validateTextInputs.js'), 'utf8');
+        vm.runInNewContext(sanitizer + '\n' + handler + '\n' + save, context);
+        // With the shared helper blocked, the sanitizer can empty a nonempty fax control.
+        fields.pharmacyFax.value = '\x7f';
         context.savePharmacy();
         assert.equal(posts.length, 0);
         assert.equal(confirmations, 0);
         assert.equal(focused, 'pharmacyFax');
         assert.ok(alerts.some(message => message.includes('msg_faxRequired')));
         fields.pharmacyFax.value = '604-555-0101 ext. 22';
+        context.window.carlosPhoneInput = helper;
         accepted = false;
         context.savePharmacy();
         assert.equal(posts.length, 0);
@@ -154,12 +169,42 @@ for (const mode of ['add', 'edit']) {
         assert.ok(posts[0].url.includes('method=' + (mode === 'edit' ? 'save' : 'add')));
         assert.ok(new URLSearchParams(posts[0].payload).has('pharmacyFax'));
         const errors = {pharmacyPhone2: '<localized reason>', pharmacyFax: 'second reason'};
-        context.reportPharmacyFailure(null, {status: 400, responseJSON: {success: false, errors}},
-            {url: '/rx/managePharmacy?method=' + (mode === 'edit' ? 'save' : 'add')});
-        assert.equal(controls.pharmacyPhone2Error.textContent, errors.pharmacyPhone2);
-        assert.equal(controls.pharmacyFaxError.textContent, errors.pharmacyFax);
-        assert.equal(focused, 'pharmacyPhone2');
-        assert.ok(fields.pharmacyFax.value === '604-555-0101 ext. 22');
+        const settings = {url: '/rx/managePharmacy?method=' + (mode === 'edit' ? 'save' : 'add')};
+        for (const available of [true, false]) {
+            if (!available) delete context.window.carlosPhoneInput;
+            context.reportPharmacyFailure(null, {status: 400, responseJSON: {success: false, errors}}, settings);
+            assert.equal(controls.pharmacyPhone2Error.textContent, errors.pharmacyPhone2);
+            assert.equal(controls.pharmacyFaxError.textContent, errors.pharmacyFax);
+            assert.equal(fields.pharmacyPhone2.getAttribute('aria-invalid'), 'true');
+            assert.equal(fields.pharmacyFax.getAttribute('aria-invalid'), 'true');
+            assert.equal(focused, 'pharmacyPhone2');
+            assert.ok(fields.pharmacyFax.value === '604-555-0101 ext. 22');
+
+            fields.pharmacyPhone2.value = '604-555-0102';
+            fields.pharmacyPhone2.dispatchEvent(new Event('input'));
+            assert.equal(controls.pharmacyPhone2Error.textContent, '');
+            assert.equal(fields.pharmacyPhone2.getAttribute('aria-invalid'), null);
+            if (available) {
+                accepted = false;
+                context.savePharmacy();
+                assert.equal(posts.length, 1);
+                assert.equal(confirmations, mode === 'edit' ? 1 : 0);
+                accepted = true;
+            }
+            assert.equal(controls.pharmacyFaxError.textContent, errors.pharmacyFax);
+            assert.equal(fields.pharmacyFax.getAttribute('aria-invalid'), 'true');
+            fields.pharmacyFax.dispatchEvent(new Event('input'));
+            assert.equal(controls.pharmacyFaxError.textContent, '');
+            assert.equal(fields.pharmacyFax.getAttribute('aria-invalid'), null);
+        }
+        // An unrelated address edit may still submit a nonempty, unchanged legacy fax.
+        fields.pharmacyFax.value = 'legacy text';
+        fields.pharmacyAddress.value = 'Edited address';
+        context.savePharmacy();
+        assert.equal(posts.length, 2);
+        const retry = new URLSearchParams(posts[1].payload);
+        assert.equal(retry.get('pharmacyAddress'), 'Edited address');
+        assert.ok(retry.get('pharmacyFax') === fields.pharmacyFax.value);
         assert.equal(fields.pharmacyNotes.value, 'fixture');
     });
 }

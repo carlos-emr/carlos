@@ -242,37 +242,43 @@ for (const [jsp, formName] of [['addappointment.jsp', 'ADDAPPT'], ['editappointm
     const start = source.indexOf('function parseSearch() {');
     const end = source.indexOf('\n            }', start) + '\n            }'.length;
     assert.ok(start >= 0 && end > start);
-    for (const [typed, mode, expected] of [
-      ['1980', 'search_dob', '1980'], [' 1980-01 ', 'search_dob', '1980-01'], ['1980/01', 'search_dob', '1980-01'],
-      ['1980-%-01', 'search_dob', '1980-%-01'], ['19800101', 'search_dob', '1980-01-01'],
-      ['%b6100541234567890', 'search_hin', '1234567890'],
-      ['Example Patient', 'search_name', 'Example Patient'],
-      ['  Example Patient  ', 'search_name', 'Example Patient'],
-      ['1980 Main Street', 'search_address', '1980 Main Street'],
-      ['604-555-0100', 'search_phone', '604-555-0100'],
-      ['(604) 555-0100 ext. 22', 'search_phone', '604-555-0100 ext. 22'],
-      ['6045550100', 'search_hin', '6045550100'], ['1234567890', 'search_hin', '1234567890'],
-    ]) {
+    function parse(typed, helper) {
       const form = { keyword: { value: typed }, displaymode: { value: '' } };
       const searchMode = { value: '' };
-      const logs = [];
-      const context = { CarlosDobSearch: dob, carlosPhoneInput: phone, console: { log: (...args) => logs.push(args) },
+      const logs = [], alerts = [];
+      const context = { window: {}, CarlosDobSearch: dob,
+        console: { log: (...args) => logs.push(args) }, alert: message => alerts.push(message),
         document: { forms: { [formName]: form }, getElementById: () => searchMode } };
+      if (helper) context.window.carlosPhoneInput = context.carlosPhoneInput = helper;
       require('node:vm').runInNewContext(source.slice(start, end), context);
-      assert.equal(context.parseSearch(), true);
-      assert.equal(searchMode.value, mode);
-      assert.equal(form.keyword.value, expected);
+      const accepted = context.parseSearch();
       assert.equal(logs.length, 0, 'search terms must not reach the console');
+      return { accepted, mode: searchMode.value, keyword: form.keyword.value, alerts };
     }
-    for (const typed of ['1980-13', '1980-01-32', '19801301', '%', '1980--01']) {
-      const form = { keyword: { value: typed }, displaymode: { value: '' } };
-      const alerts = [];
-      const context = { CarlosDobSearch: dob, carlosPhoneInput: phone, alert: text => alerts.push(text),
-        document: { forms: { [formName]: form }, getElementById: () => ({ value: '' }) } };
-      require('node:vm').runInNewContext(source.slice(start, end), context);
-      assert.equal(context.parseSearch(), false, typed);
-      assert.equal(alerts.length, 1);
-      assert.equal(form.keyword.value, typed);
+    for (const helper of [phone, undefined]) {
+      for (const [typed, mode, expected] of [
+        ['1980', 'search_dob', '1980'], [' 1980-01 ', 'search_dob', '1980-01'], ['1980/01', 'search_dob', '1980-01'],
+        ['1980-%-01', 'search_dob', '1980-%-01'], ['19800101', 'search_dob', '1980-01-01'],
+        ['%b6100541234567890', 'search_hin', '1234567890'],
+        ['Example Patient', 'search_name', 'Example Patient'],
+        ['  Example Patient  ', 'search_name', 'Example Patient'],
+        ['1980 Main Street', 'search_address', '1980 Main Street'],
+        ['604-555-0100', 'search_phone', '604-555-0100'],
+        ['(604) 555-0100 ext. 22', 'search_phone', '604-555-0100 ext. 22'],
+        ['6045550100', 'search_hin', '6045550100'], ['1234567890', 'search_hin', '1234567890'],
+      ]) {
+        const result = parse(typed, helper);
+        assert.equal(result.accepted, true);
+        const fallback = !helper && mode === 'search_phone';
+        assert.equal(result.mode, fallback ? 'search_name' : mode);
+        assert.ok(result.keyword === (fallback ? typed : expected));
+      }
+      for (const typed of ['1980-13', '1980-01-32', '19801301', '%', '1980--01']) {
+        const result = parse(typed, helper);
+        assert.equal(result.accepted, false);
+        assert.equal(result.alerts.length, 1);
+        assert.equal(result.keyword, typed);
+      }
     }
     assert.match(source, /onclick="if \(!parseSearch\(\)\) return false;/);
   });
