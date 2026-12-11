@@ -88,7 +88,10 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   database writes and preserved both native numbers and SQL NULL on an address
   edit. The consolidated B12 run passed all 1,924 tests with zero failures,
   errors or skips. Jasper compiled 1,003 JSPs and eight fragments, and the CDS
-  crosswalk verified 407 fields. Independent review is underway.
+  crosswalk verified 407 fields. Independent review found four Important items.
+  Fix round 1 covers inherited-fax clearing, the specialist Ext field without
+  a work number, identifier-free contact-link logging and two missing
+  request-bearing specialist persistence tests.
 - **Parallel work.** B13 browser input (`fa51b23d1b3`), B14 page validators
   (`0e878a0a23a`), and B15 send-time fax entry (`f3eeef19539`) are implemented.
   B15 passed 870 Java tests, 8,833 Node cases and 1,433 Chromium assertions.
@@ -213,6 +216,11 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   dial digits, omitting an extension. Keep ten domestic digits for legacy
   middleware. Preserve SRFax's compact international queue form for long
   country numbers, so its existing transmission boundary expands `011` once.
+  At the old middleware string entry point, retain the existing seven-digit
+  fallback when the typed reader refuses it. Typed international numbers use
+  their dial digits. Count separately the directory values that the owner’s
+  country repair (fix K) makes dialable and any old transport-accepted values
+  for which that repair changes the digits.
 - **B17 (BC billing):** confirm that `Misc.areaCode` and `Misc.phoneNumber` split the new
   form correctly for WCB. The WCB area and phone columns are records in a fixed format: not
   widened, and filled from the object's parts.
