@@ -4,7 +4,7 @@ package io.github.carlos_emr.carlos.casemgmt.service;
 import jakarta.persistence.LockTimeoutException;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.PessimisticLockException;
-import java.sql.SQLException;
+import org.hibernate.exception.GenericJDBCException;
 import org.hibernate.exception.SnapshotIsolationException;
 import org.springframework.dao.ConcurrencyFailureException;
 
@@ -26,8 +26,8 @@ public class StaleNoteRevisionException extends RuntimeException {
     }
 
     /**
-     * Classifies note contention using typed exceptions or MariaDB's ER_CHECKREAD code.
-     * Some Hibernate dialect and driver combinations leave ER_CHECKREAD in a generic JDBC exception.
+     * Classifies typed note contention, including MariaDB ER_CHECKREAD when Hibernate leaves it
+     * in a generic JDBC exception.
      */
     public static boolean isConflict(RuntimeException failure) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
@@ -38,8 +38,8 @@ public class StaleNoteRevisionException extends RuntimeException {
                     || cause instanceof OptimisticLockException
                     || cause instanceof org.hibernate.PessimisticLockException
                     || cause instanceof SnapshotIsolationException
-                    || (cause instanceof SQLException sql && sql.getErrorCode() == MARIADB_RECORD_CHANGED
-                            && "HY000".equals(sql.getSQLState()))) {
+                    || (cause instanceof GenericJDBCException jdbc && jdbc.getErrorCode() == MARIADB_RECORD_CHANGED
+                            && "HY000".equals(jdbc.getSQLState()))) {
                 return true;
             }
         }

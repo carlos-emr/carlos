@@ -10,6 +10,7 @@ import jakarta.persistence.RollbackException;
 import org.hibernate.JDBCException;
 import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.MariaDBDialect;
+import org.hibernate.exception.GenericJDBCException;
 import org.hibernate.exception.SnapshotIsolationException;
 import org.hibernate.exception.internal.SQLExceptionTypeDelegate;
 import org.hibernate.exception.internal.SQLStateConversionDelegate;
@@ -85,7 +86,21 @@ class StaleNoteRevisionExceptionUnitTest {
     }
 
     @Test
-    void shouldRecognizeTypedFailures_withoutGuessingFromSqlMessagesOrVendorCodes() {
+    void shouldRecognizeRecordChanged_whenHibernateLeavesTheErrorInAGenericJdbcException() {
+        var recordChanged = new GenericJDBCException("locking read",
+                new SQLException("record changed", "HY000", 1020));
+        var differentState = new GenericJDBCException("locking read",
+                new SQLException("record changed", "07000", 1020));
+        var differentCode = new GenericJDBCException("locking read",
+                new SQLException("other database error", "HY000", 1021));
+
+        assertThat(StaleNoteRevisionException.isConflict(new JpaSystemException(recordChanged))).isTrue();
+        assertThat(StaleNoteRevisionException.isConflict(differentState)).isFalse();
+        assertThat(StaleNoteRevisionException.isConflict(differentCode)).isFalse();
+    }
+
+    @Test
+    void shouldRecognizeTypedFailures_withoutGuessingFromUnclassifiedSqlErrors() {
         assertThat(StaleNoteRevisionException.isConflict(new StaleNoteRevisionException())).isTrue();
         assertThat(StaleNoteRevisionException.isConflict(new OptimisticLockException())).isTrue();
         assertThat(StaleNoteRevisionException.isConflict(new PersistenceException(
