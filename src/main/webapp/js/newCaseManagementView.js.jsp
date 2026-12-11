@@ -4083,9 +4083,20 @@ function updateCPPNote() {
     }
 
     var closeWithoutSaveMsg;
-    /** The encounter window: the ChartSpace page when the chart is in its notes frame (#4349). */
+    /**
+     * The encounter window: the ChartSpace page when the chart is in its notes frame (#4349), else
+     * this window, as before. Only a ChartSpace page is taken for it: the chart in any other frame
+     * (a portal, another page of another origin) still closes itself, never the page around it.
+     */
     function encounterWindow() {
-        return window.top !== window ? window.top : window;
+        try {
+            if (window.top && window.top !== window && window.top.ChartSpace) {
+                return window.top;
+            }
+        } catch (otherOrigin) {
+            // A page of another origin around the chart is not ChartSpace.
+        }
+        return window;
     }
 
     function closeEnc(e) {

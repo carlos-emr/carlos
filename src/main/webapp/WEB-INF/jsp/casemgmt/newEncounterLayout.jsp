@@ -532,16 +532,20 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
             month[11] = "<fmt:message key="share.CalendarPopUp.msgDec"/>";
 
 
+            // Whether this chart is ChartSpace's notes frame (#4349), read by the start-up block below.
+            var chartSpaceNotesOnly = <%= chartSpaceNotesOnly ? "true" : "false" %>;
+
             // The blocking chart and CSRFGuard scripts are installed before DOM ready.
             // The clinical panes can start while the remaining images are loading.
             jQuery(document).ready(function () {
                 viewFullChart(false);
-
-                <% if (!chartSpaceNotesOnly) { %>
-                var navBars = new navBarLoader();
-                navBars.load();
-                getPreferenceBasedEChart();
-                <% } %>
+                // In ChartSpace's notes frame (#4349) the boxes are ChartSpace's own: no navbar here.
+                // Written without braces: the start-up block is checked as plain script
+                // (scripts/echart-navbar-readiness.test.js); undefined there means an ordinary chart.
+                var sidebars = typeof chartSpaceNotesOnly === 'undefined' || !chartSpaceNotesOnly;
+                var navBars = sidebars ? new navBarLoader() : null;
+                navBars && navBars.load();
+                sidebars && getPreferenceBasedEChart();
             });
 
             jQuery(window).on("load", function () {
