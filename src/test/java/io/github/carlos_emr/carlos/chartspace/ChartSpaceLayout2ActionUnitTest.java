@@ -39,6 +39,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -313,7 +315,31 @@ class ChartSpaceLayout2ActionUnitTest {
         assertThat(answer.get("layout").get("preset").asText()).isEqualTo("cardiology");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         verify(layoutService, never()).saveProviderLayout(anyString(), anyString());
-        verify(layoutService, never()).resolve(anyString());
+        verify(layoutService, never()).applyProviderPreset(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("should give a checked widget a fresh id when the saved layout uses its id for another widget")
+    void shouldGiveFreshWidgetId_whenSavedLayoutUsesIdForAnotherWidget() throws Exception {
+        grant("_pref");
+        ask("check", "provider");
+        ChartSpaceLayout saved = layoutWith("w1", new ChartSpaceWidget("latestResult", "Latest BP", Map.of("mtype", "BP")));
+        ChartSpaceLayout checked = layoutWith("w1", new ChartSpaceWidget("latestResult", "Latest A1C", Map.of("mtype", "A1C")));
+        when(layoutService.resolve("999998")).thenReturn(
+                new ChartSpaceLayoutService.Resolved(saved, ChartSpaceLayoutService.Source.PROVIDER, true));
+        when(layoutService.checkLayout(LAYOUT)).thenReturn(Optional.of(checked));
+
+        action.execute();
+
+        JsonNode layout = JSON.readTree(response.getContentAsString()).get("layout");
+        assertThat(layout.get("widgets").has("w1")).as("never under the saved BP widget's id").isFalse();
+        assertThat(layout.get("widgets").get("w2").get("title").asText()).isEqualTo("Latest A1C");
+        assertThat(layout.get("left").get(0).asText()).isEqualTo("w2");
+    }
+
+    private static ChartSpaceLayout layoutWith(String id, ChartSpaceWidget widget) {
+        return new ChartSpaceLayout(ChartSpaceLayout.CURRENT_VERSION, "familyPractice", List.of(), List.of(id), List.of(),
+                Map.of(), Map.of(id, widget), ChartSpacePageSizes.DEFAULT, ChartSpaceHeaderItem.DEFAULT_ROWS);
     }
 
     @Test

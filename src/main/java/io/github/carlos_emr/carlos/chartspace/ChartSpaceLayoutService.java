@@ -21,8 +21,14 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -238,6 +244,53 @@ public class ChartSpaceLayoutService {
      */
     public Optional<ChartSpaceLayout> checkLayout(String json) {
         return validator.parseSubmitted(json);
+    }
+
+    /**
+     * A checked layout as a chart may show it before it is saved. The chart loads a widget's rows by
+     * the widget's id from the saved layout ({@link ChartSpaceWidgetResolver}), and the editor gives
+     * a new widget the lowest free id, so a widget taken out and another added would share an id:
+     * the chart would show the saved widget's values (Latest BP) under the new one's title (Latest
+     * A1C). Each widget whose id the saved layout gives to a different widget (another type or other
+     * settings) is moved to an id neither layout uses, in the regions and box settings too.
+     *
+     * @param checked the layout a check answers
+     * @param saved   the provider's layout as the chart resolves it
+     * @return {@code checked}, or a copy with those widgets' ids changed
+     */
+    static ChartSpaceLayout separateWidgetIds(ChartSpaceLayout checked, ChartSpaceLayout saved) {
+        Set<String> taken = new HashSet<>(saved.widgets().keySet());
+        taken.addAll(checked.widgets().keySet());
+        Map<String, String> renamed = new HashMap<>();
+        Map<String, ChartSpaceWidget> widgets = new LinkedHashMap<>();
+        int next = 1;
+        for (Map.Entry<String, ChartSpaceWidget> entry : checked.widgets().entrySet()) {
+            String id = entry.getKey();
+            ChartSpaceWidget widget = entry.getValue();
+            ChartSpaceWidget other = saved.widgets().get(id);
+            if (other != null && !(other.type().equals(widget.type()) && other.settings().equals(widget.settings()))) {
+                while (taken.contains("w" + next)) {
+                    next++;
+                }
+                String fresh = "w" + next;
+                taken.add(fresh);
+                renamed.put(id, fresh);
+                id = fresh;
+            }
+            widgets.put(id, widget);
+        }
+        if (renamed.isEmpty()) {
+            return checked;
+        }
+        Map<String, ChartSpaceBoxSettings> boxes = new LinkedHashMap<>();
+        checked.boxes().forEach((id, box) -> boxes.put(renamed.getOrDefault(id, id), box));
+        return new ChartSpaceLayout(checked.version(), checked.preset(), renamedIds(checked.top(), renamed),
+                renamedIds(checked.left(), renamed), renamedIds(checked.right(), renamed), boxes, widgets,
+                checked.sizes(), checked.header());
+    }
+
+    private static List<String> renamedIds(List<String> ids, Map<String, String> renamed) {
+        return ids.stream().map(id -> renamed.getOrDefault(id, id)).toList();
     }
 
     /**

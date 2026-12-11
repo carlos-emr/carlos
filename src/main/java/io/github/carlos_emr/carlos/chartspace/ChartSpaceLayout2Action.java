@@ -128,7 +128,7 @@ public class ChartSpaceLayout2Action extends ActionSupport {
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         if ("check".equals(method)) {
-            return writeChecked(response, request.getParameter("layout"), request.getParameter("preset"));
+            return writeChecked(response, providerNo, request.getParameter("layout"), request.getParameter("preset"));
         }
         if ("save".equals(method)) {
             String submitted = request.getParameter("layout");
@@ -170,8 +170,13 @@ public class ChartSpaceLayout2Action extends ActionSupport {
     /**
      * Answers a check: the layout a save of {@code submitted}, or a switch to {@code presetId}, would
      * give. Nothing is stored. Exactly one of the two must be sent, and be valid, else 400.
+     *
+     * <p>A chart shows the answer before it is saved, and loads each widget's rows by its id from the
+     * saved layout, so a widget the saved layout knows by another widget's id is given a fresh id
+     * ({@link ChartSpaceLayoutService#separateWidgetIds}).</p>
      */
-    private String writeChecked(HttpServletResponse response, String submitted, String presetId) throws IOException {
+    private String writeChecked(HttpServletResponse response, String providerNo, String submitted, String presetId)
+            throws IOException {
         Optional<ChartSpaceLayout> checked;
         if (presetId != null && submitted == null) {
             checked = ChartSpacePreset.fromId(presetId).map(layoutService::presetLayout);
@@ -185,8 +190,9 @@ public class ChartSpaceLayout2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
+        ChartSpaceLayout saved = layoutService.resolve(providerNo).layout();
         Map<String, Object> answer = new LinkedHashMap<>();
-        answer.put("layout", checked.get());
+        answer.put("layout", ChartSpaceLayoutService.separateWidgetIds(checked.get(), saved));
         answer.put("checked", true);
         byte[] body = JSON.writeValueAsBytes(answer);
         response.setContentType("application/json;charset=UTF-8");

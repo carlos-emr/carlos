@@ -379,4 +379,38 @@ class ChartSpaceLayoutServiceUnitTest {
             verify(storedLayouts).deleteClinic();
         }
     }
+
+    @Test
+    @DisplayName("should keep a checked widget's id when the saved layout has the same widget there, or none")
+    void shouldKeepWidgetIds_whenTheyDoNotCollide() {
+        ChartSpaceWidget bp = new ChartSpaceWidget("latestResult", "Latest BP", Map.of("mtype", "BP"));
+        ChartSpaceWidget renamedBp = new ChartSpaceWidget("latestResult", "My BP", Map.of("mtype", "BP"));
+        ChartSpaceLayout saved = layout(Map.of("w1", bp));
+        ChartSpaceLayout checked = layout(Map.of("w1", renamedBp, "w2", bp));
+
+        assertThat(ChartSpaceLayoutService.separateWidgetIds(checked, saved)).isSameAs(checked);
+    }
+
+    @Test
+    @DisplayName("should move a checked widget to an id neither layout uses, in its region and box settings too")
+    void shouldMoveWidget_whenSavedLayoutUsesItsIdForAnother() {
+        ChartSpaceWidget bp = new ChartSpaceWidget("latestResult", "Latest BP", Map.of("mtype", "BP"));
+        ChartSpaceWidget a1c = new ChartSpaceWidget("latestResult", "Latest A1C", Map.of("mtype", "A1C"));
+        ChartSpaceLayout saved = layout(Map.of("w1", bp, "w2", bp));
+        ChartSpaceLayout checked = new ChartSpaceLayout(ChartSpaceLayout.CURRENT_VERSION, "familyPractice", List.of(),
+                List.of("w1", "labs"), List.of(), Map.of("w1", ChartSpaceBoxSettings.of(ChartSpaceBoxMode.ALWAYS)),
+                Map.of("w1", a1c), ChartSpacePageSizes.DEFAULT, ChartSpaceHeaderItem.DEFAULT_ROWS);
+
+        ChartSpaceLayout answer = ChartSpaceLayoutService.separateWidgetIds(checked, saved);
+
+        assertThat(answer.widgets()).containsOnlyKeys("w3").containsValue(a1c);
+        assertThat(answer.left()).containsExactly("w3", "labs");
+        assertThat(answer.boxes()).containsOnlyKeys("w3");
+    }
+
+    private static ChartSpaceLayout layout(Map<String, ChartSpaceWidget> widgets) {
+        return new ChartSpaceLayout(ChartSpaceLayout.CURRENT_VERSION, "familyPractice", List.of(),
+                List.copyOf(new java.util.TreeSet<>(widgets.keySet())), List.of(), Map.of(), widgets,
+                ChartSpacePageSizes.DEFAULT, ChartSpaceHeaderItem.DEFAULT_ROWS);
+    }
 }
