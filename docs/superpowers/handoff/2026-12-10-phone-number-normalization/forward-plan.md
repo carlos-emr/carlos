@@ -146,7 +146,10 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   combined candidate. The first complete combined Node run detected the old
   two-field raw phone oracle. Independent review approved the corrected
   three-field digit search check at `2117ad9a154`. All 29 focused tests passed.
-  The complete Node inventory run is underway.
+  The authenticated phone search matched three charts through home, work and
+  cell. The address check matched two. The chart-number smoke case had no
+  eligible seed. The complete Node run passed all 8,850 tests in 618 files.
+  The official generator reproduced the inventory byte-for-byte at `2c5687e5a82`.
   B19 readers (`2e8799f9894`) classified
   all 39 paths. Its 264 native dashboard checks, seven PDF labels and 58 eForm
   cases passed. The six font configurations and Jasper passed. The one
@@ -225,11 +228,15 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   the fresh OSCAR import. P7 verified all 14 joins across both synthetic charts,
   64 import report entries and the original and converted values. In the next
   real import the Java transaction committed 13 archive changes before the
-  importer recorded completion. The genuine `--resume` is running.
-  Companion review found gaps in the byte comparison of new notes and in
-  pairing a copied note that retains a collation-equivalent native key spelling.
-  The verification fix and a new tested package are in progress. Adoption and
-  the log audit follow-up continue.
+  importer recorded completion. The genuine `--resume` preserved the same run
+  and the exact 13 archive rows with zero duplicates. P7 then failed because a
+  fresh process lacked the archive schema setting. Independent review approved
+  `72d3c38d85a` after the ON and BC regressions verified both the failure and
+  the correction. Independent review also approved `6f368f9c230` after all 40
+  companion note verification cases passed. Existing key spellings and exact
+  original and converted bytes are checked, including new rows. The reviewed
+  tree is at local companion `81998cd6234`. The rebuilt Debian package and
+  installed repeat are underway. Adoption and the log audit follow-up continue.
   B29's administration page passed 17 native tests per province at `edccfc51a4d`.
   Scoped re-review approved the final signed-ID Clinic fix at `9fe89846126`.
   It passed 31 focused JVM tests and 313 authorization and mutation tests.
@@ -466,8 +473,8 @@ ten-digit message. Both are refused. The spec, plan and existing
 - **B28 package-smoke checkout.** Its literal companion source still points to
   1.3.9. The existing contract test requires an exact match with the 1.5.0 pin.
   The owner will decide whether to authorize that single workflow line. The
-  independent review also requires regenerating the Node inventory from the full
-  integrated tree. The release maintainer handles publication.
+  official Node inventory has been regenerated from the complete passing
+  integrated run. The release maintainer handles publication.
 - **B16 fax wire acceptance.** The binding parity requirement conflicts with
   the canonical representation and the conversion's specified repairs and
   refusals. Published evidence includes the optional domestic prefix change in
