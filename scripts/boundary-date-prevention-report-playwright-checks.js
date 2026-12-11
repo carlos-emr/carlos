@@ -13,6 +13,7 @@
  */
 const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
+const { csrfToken } = require('./lib/front-door-checks');
 const { runWorkflow } = require('./lib/workflow-session');
 
 const AS_OF = '2026-10-15';
@@ -120,6 +121,46 @@ async function workflow(s) {
       }
     });
   }
+  await s.step('the saved REST report preserves confirmed doses and withholds unclassified eligibility', async () => {
+    // The REST report selects by age. Use an unoccupied birth year to restrict it to the three owned charts.
+    const birthYear = Array.from({length: 30}, (_, offset) => 1900 - offset)
+      .find(year => sql.value('SELECT COUNT(*) FROM demographic WHERE year_of_birth=?', [String(year)]) === '0');
+    h.assert(birthYear, 'Could not isolate the synthetic REST report cohort');
+    sql.execute('UPDATE demographic SET year_of_birth=? WHERE demographic_no IN (?, ?, ?) AND last_name LIKE ?',
+      [String(birthYear), ids.before, ids.on, ids.after, `${marker}-P%`]);
+    const reportName = `${marker} REST`;
+    s.cleanup(() => {
+      sql.execute('DELETE FROM PreventionReport WHERE reportName=? AND providerNo=?', [reportName, provider]);
+      h.assert(sql.value('SELECT COUNT(*) FROM PreventionReport WHERE reportName=?', [reportName]) === '0',
+        'The owned REST report definition survived cleanup');
+    });
+    const asOf = Date.parse(`${AS_OF}T12:00:00Z`);
+    const criteria = {reportName, ageStyle:'3', ageCalc:'1', age1:String(Number(AS_OF.slice(0, 4)) - birthYear),
+      ageAsOf:asOf, rosterAsOf:asOf, preventions:[{name:'Inf', dateCalcType:1, asOfDate:asOf,
+        cutoffTimefromAsOfDate:12, howManyPreventions:1}]};
+    sql.execute('INSERT INTO PreventionReport (providerNo,reportName,json,uuid,createDate,updateDate,active,archived) VALUES (?,?,?,UUID(),NOW(),NOW(),0,1)',
+      [provider, reportName, JSON.stringify(criteria)]);
+    const id = sql.value('SELECT id FROM PreventionReport WHERE providerNo=? AND reportName=?', [provider, reportName]);
+    h.assert(/^[1-9]\d*$/.test(id), 'The owned REST report definition was not created');
+    const response = await s.context.request.post(h.appUrl(s.config.baseUrl, `/ws/rs/reporting/preventionReport/runReport/${id}`), {
+      data:{providerNo:provider}, headers:{'CSRF-TOKEN':await csrfToken(report, s.config.baseUrl)}, maxRedirects:0,
+    });
+    try {
+      h.assert(response.status() === 200, `The REST prevention report returned HTTP ${response.status()}`);
+      const result = await response.json();
+      h.assert(result.totalPatients === 3 && result.up2date === 1 && result.eligibilityReviewPatients === 2
+        && !Object.hasOwn(result, 'ineligiblePatients'), 'The REST report published an unconfirmed cohort total');
+      const byId = new Map(result.items.map(item => [String(item.demographicNo), item]));
+      const mixed = byId.get(ids.before), onlyIneligible = byId.get(ids.after), confirmed = byId.get(ids.on);
+      h.assert(mixed?.state === 'Eligibility requires review' && mixed.lastDate && mixed.bonusStatus === 'N',
+        'The mixed REST history lost its administered dose or received a billing bonus');
+      h.assert(onlyIneligible?.state === 'Eligibility requires review' && !onlyIneligible.lastDate && onlyIneligible.bonusStatus === 'N',
+        'The REST report represented an ineligible event as a dose');
+      h.assert(confirmed?.state === 'Up to date' && confirmed.lastDate, 'The REST report lost the unaffected administered dose');
+    } finally {
+      await response.dispose();
+    }
+  });
 }
 
 if (require.main === module) runWorkflow('boundary-date-prevention-report', workflow, { openPatient: false });
