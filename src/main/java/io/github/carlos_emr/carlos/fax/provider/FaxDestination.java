@@ -1,11 +1,38 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL version 2 or later. */
 package io.github.carlos_emr.carlos.fax.provider;
 
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
+import io.github.carlos_emr.carlos.phone.PhoneNumberParser;
+import io.github.carlos_emr.carlos.phone.PhoneReadContext;
+import io.github.carlos_emr.carlos.phone.PhoneRefusal;
+import io.github.carlos_emr.carlos.phone.PhoneRoute;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 
 /** Provider-aware validation before files are published or fax jobs are queued. */
 public final class FaxDestination {
     private FaxDestination() {}
+
+    /** Read a required, transient destination. The parser performs no archive or queue writes. */
+    public static PhoneNumber readTyped(String text) {
+        var reading = PhoneNumberParser.read(text, PhoneReadContext.of(PhoneFieldKind.FAX, PhoneRoute.FORM));
+        if (!reading.number().isNumber()) {
+            throw new FaxNumberRefusedException(reading.refusal() == null ? PhoneRefusal.NOT_A_NUMBER : reading.refusal(),
+                    reading.digitCount());
+        }
+        return reading.number();
+    }
+
+    /** Apply the selected provider's queue rules to dial digits, excluding the extension. */
+    public static String forQueue(PhoneNumber number, FaxConfig.ProviderType providerType) throws FaxProviderException {
+        String dial = number.dialDigits();
+        // SRFax stores international numbers compactly and expands them on transmission. Its
+        // 15-digit limit applies to the E.164 base, before the 011 access prefix is added.
+        if (providerType == FaxConfig.ProviderType.SRFAX && dial.startsWith("011")) {
+            return forQueue(number.e164(), providerType);
+        }
+        return forQueue(dial, providerType);
+    }
 
     /**
      * Selects a compatible sender explicitly instead of depending on browser selection of

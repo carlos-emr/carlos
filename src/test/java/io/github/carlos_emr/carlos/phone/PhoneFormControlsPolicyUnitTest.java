@@ -143,6 +143,19 @@ class PhoneFormControlsPolicyUnitTest {
         assertThat(professional).contains("fieldname == \"pcontact.workPhone\" && fieldvalue.length == 0");
     }
 
+    @Test
+    void shouldDefineNoFaxValidator_inSendTimePagesOrManager() throws IOException {
+        String consultation = Files.readString(WEB.resolve(JSP + "encounter/oscarConsultationRequest/ConsultationFormRequest.jsp"));
+        assertThat(consultation).doesNotContain("checkPhone(").contains("requestScope.phoneFaxError", "requestScope.errorMessage");
+        String resend = Files.readString(WEB.resolve(JSP + "admin/manageFaxes.jsp"));
+        assertThat(resend).contains("carlosPhoneInput.read(answer, 'fax')").doesNotContain("answer.trim().replace", "{7,15}");
+        String cover = Files.readString(WEB.resolve(JSP + "fax/CoverPage.jsp"));
+        assertThat(cover).doesNotContain("minlength:", ".val().length > 6");
+        assertThat(cover).contains("carlos:forHtmlAttribute(recipient.formFragment)");
+        assertThat(Files.readString(Path.of("src/main/java/io/github/carlos_emr/carlos/managers/FaxManagerImpl.java")))
+                .doesNotContain("validateFaxNumber(");
+    }
+
     private Matcher inputTags(String jsp) {
         // Remove nested server tags before scanning the HTML. The UserPreferences action
         // writes its name and value as a pair, so the expression is its binding in source.

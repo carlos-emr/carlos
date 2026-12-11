@@ -26,6 +26,8 @@
 
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.logging.log4j.Logger;
@@ -302,10 +304,7 @@ public class FaxManagerImpl implements FaxManager {
     public List<FaxJob> createAndSaveFaxJob(LoggedInInfo loggedInInfo, Map<String, Object> faxJobMap) {
 
         // Recipient parsing is side-effect free and applies to the complete batch.
-        String[] copytoRecipients = (String[]) faxJobMap.get("copyToRecipients");
-        List<FaxRecipient> parsedRecipients = (copytoRecipients != null && copytoRecipients.length > 0)
-                ? parseFaxRecipients(copytoRecipients)
-                : List.of();
+        List<FaxRecipient> parsedRecipients = faxRecipients(faxJobMap);
 
         String sourcePath = (String) faxJobMap.get("faxFilePath");
         boolean promotedForAttempt = sourcePath != null
@@ -442,12 +441,12 @@ public class FaxManagerImpl implements FaxManager {
      * Map should contain values for:
      * faxFilePath
      * recipient
-     * recipientFaxNumber
+     * recipientFaxNumber (PhoneNumber for typed destinations, String for existing callers)
      * comments (for cover page)
      * coverpage
      * senderFaxNumber
      * demographicNo
-     * copyToRecipients (as String[])
+     * copyToRecipients (validated FaxRecipient[] or legacy String[] of JSON members)
      * The FaxJob returned is NEW UN-PERSISTED FaxJob Object with a single recipient
      */
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
@@ -461,12 +460,12 @@ public class FaxManagerImpl implements FaxManager {
 
         String faxFilePath = (String) faxJobMap.get("faxFilePath");
         String recipient = (String) faxJobMap.get("recipient");
-        String recipientFaxNumber = (String) faxJobMap.get("recipientFaxNumber");
+        Object destination = faxJobMap.get("recipientFaxNumber");
         String senderFaxNumber = (String) faxJobMap.get("senderFaxNumber");
         Integer demographicNo = (Integer) faxJobMap.get("demographicNo");
 
-        String rawRecipientFaxNumber = recipientFaxNumber;
-        recipientFaxNumber = recipientFaxNumber == null ? "" : recipientFaxNumber.replaceAll("\\D", "");
+        String recipientFaxNumber = destination instanceof PhoneNumber number ? number.dialDigits()
+                : destination == null ? "" : ((String) destination).replaceAll("\\D", "");
 
         // Build the job shell before any validation so every ERROR return below is display-ready:
         // CoverPage.jsp renders recipient/destination/status/statusString per job on the preview.
@@ -494,7 +493,7 @@ public class FaxManagerImpl implements FaxManager {
 
         // No valid account means no fax can be sent.
         if (faxConfig == null) {
-            logger.error("Fax account {} is not found, invalid, or inactive", LogSafe.sanitize(senderFaxNumber));
+            logger.error("Fax account is not found, invalid, or inactive");
             faxJob.setStatus(STATUS.ERROR);
             faxJob.setStatusString("Fax account " + senderFaxNumber + " is not found, invalid, or inactive");
             return faxJob;
@@ -502,14 +501,11 @@ public class FaxManagerImpl implements FaxManager {
 
         faxJob.setFax_line(faxConfig.getFaxNumber());
         try {
-            faxJob.setDestination(io.github.carlos_emr.carlos.fax.provider.FaxDestination.forQueue(
-                    rawRecipientFaxNumber, faxConfig.getProviderType()));
-            String[] copies = (String[]) faxJobMap.get("copyToRecipients");
-            if (copies != null) {
-                for (FaxRecipient copy : parseFaxRecipients(copies)) {
-                    io.github.carlos_emr.carlos.fax.provider.FaxDestination.forQueue(
-                            copy.getRawFax(), faxConfig.getProviderType());
-                }
+            faxJob.setDestination(destination instanceof PhoneNumber number
+                    ? FaxDestination.forQueue(number, faxConfig.getProviderType())
+                    : FaxDestination.forQueue((String) destination, faxConfig.getProviderType()));
+            for (FaxRecipient copy : faxRecipients(faxJobMap)) {
+                queueDestination(copy, faxConfig.getProviderType());
             }
         } catch (io.github.carlos_emr.carlos.fax.provider.FaxProviderException | IllegalArgumentException invalidDestination) {
             faxJob.setStatus(STATUS.ERROR);
@@ -583,6 +579,18 @@ public class FaxManagerImpl implements FaxManager {
         return addRecipients(loggedInInfo, faxJob, parseFaxRecipients(faxRecipients));
     }
 
+    private List<FaxRecipient> faxRecipients(Map<String, Object> params) {
+        Object copies = params.get("copyToRecipients");
+        if (copies instanceof FaxRecipient[] typed) return List.of(typed);
+        return copies == null ? List.of() : parseFaxRecipients((String[]) copies);
+    }
+
+    private String queueDestination(FaxRecipient recipient, FaxConfig.ProviderType provider)
+            throws io.github.carlos_emr.carlos.fax.provider.FaxProviderException {
+        return recipient.getTypedNumber() == null ? FaxDestination.forQueue(recipient.getRawFax(), provider)
+                : FaxDestination.forQueue(recipient.getTypedNumber(), provider);
+    }
+
     /**
      * Parses the indexed JSON recipient entries, failing fast when any entry is null, blank, or
      * unparseable. This method has no filesystem or persistence side effects.
@@ -647,9 +655,8 @@ public class FaxManagerImpl implements FaxManager {
         for (FaxRecipient faxRecipient : faxRecipients) {
             String destination;
             try {
-                destination = io.github.carlos_emr.carlos.fax.provider.FaxDestination.forQueue(
-                        faxRecipient.getRawFax(), faxJob.getFaxAccount() == null ? null
-                                : faxJob.getFaxAccount().getProviderType());
+                destination = queueDestination(faxRecipient, faxJob.getFaxAccount() == null ? null
+                        : faxJob.getFaxAccount().getProviderType());
             } catch (io.github.carlos_emr.carlos.fax.provider.FaxProviderException invalidDestination) {
                 // createAndSaveFaxJob validates this same complete recipient list in
                 // createFaxJob before publishing files and returns a displayable ERROR there.
@@ -1158,9 +1165,9 @@ public class FaxManagerImpl implements FaxManager {
 
             // Validate both unchanged and replacement destinations using the actual account.
             try {
-                reSentFaxJob.setDestination(io.github.carlos_emr.carlos.fax.provider.FaxDestination.forQueue(
-                        destination == null || destination.isEmpty() ? faxJob.getDestination() : destination,
-                        account.getProviderType()));
+                reSentFaxJob.setDestination(destination == null || destination.isEmpty()
+                        ? FaxDestination.forQueue(faxJob.getDestination(), account.getProviderType())
+                        : FaxDestination.forQueue(FaxDestination.readTyped(destination), account.getProviderType()));
             } catch (io.github.carlos_emr.carlos.fax.provider.FaxProviderException invalidDestination) {
                 return false;
             }
@@ -1340,31 +1347,5 @@ public class FaxManagerImpl implements FaxManager {
 
         return resolvedPath;
     }
-
-    /**
-     * Validates a fax number format.
-     * Ensures the fax number contains only valid characters: digits, spaces, hyphens, plus sign, and parentheses.
-     *
-     * @param faxNumber the fax number to validate
-     * @param fieldName the name of the field being validated (for error messages)
-     * @throws SecurityException if the fax number format is invalid
-     */
-    @Override
-    public void validateFaxNumber(String faxNumber, String fieldName) {
-        // Regex pattern for fax number validation: allows digits, spaces, hyphens, plus sign, and parentheses
-        final String FAX_NUMBER_PATTERN = "^[0-9\\-\\+\\(\\)\\s]+$";
-
-        // This method validates FORMAT only for non-empty numbers.
-        // Callers are responsible for checking required/non-empty fax numbers separately.
-        if (faxNumber != null && !faxNumber.trim().isEmpty()) {
-            if (!faxNumber.matches(FAX_NUMBER_PATTERN)) {
-                String errorMsg = "Invalid " + fieldName + " format: contains illegal characters";
-                // faxNumber failed format validation, so it may carry injection/control chars — sanitize.
-                logger.error("{} - {}", errorMsg, LogSafe.sanitize(faxNumber));
-                throw new SecurityException(errorMsg);
-            }
-        }
-    }
-
 
 }

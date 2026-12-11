@@ -237,6 +237,9 @@ public interface FaxManager {
      * Faxes can be resent by the user if the fax contains a status of
      * ERROR or COMPLETE.  The fax status of the original fax will be changed to
      * RESENT and cannot be resent again.
+     *
+     * @param destination a typed replacement, or null/empty to reuse the stored destination
+     * @throws io.github.carlos_emr.carlos.fax.provider.FaxNumberRefusedException if a replacement is not one whole number
      */
     boolean resendFax(LoggedInInfo loggedInInfo, String jobId, String destination);
 
@@ -270,16 +273,6 @@ public interface FaxManager {
      * @throws IOException if the file does not exist or is not a regular file
      */
     Path resolveAndValidateFilePath(String filePath) throws IOException;
-
-    /**
-     * Validates a fax number format.
-     * Ensures the fax number contains only valid characters: digits, spaces, hyphens, plus sign, and parentheses.
-     *
-     * @param faxNumber the fax number to validate
-     * @param fieldName the name of the field being validated (for error messages)
-     * @throws SecurityException if the fax number format is invalid
-     */
-    void validateFaxNumber(String faxNumber, String fieldName);
 
     /**
      * Check if fax services are enabled.

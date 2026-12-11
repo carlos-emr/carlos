@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.fax.core;
 
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
 import java.util.Date;
 
 import io.github.carlos_emr.carlos.commn.model.FaxJob.STATUS;
@@ -40,6 +41,7 @@ public class FaxRecipient {
     private String name;
     private String fax;
     private String rawFax;
+    private PhoneNumber typedNumber;
     private Date sent;
     private STATUS status;
 
@@ -61,6 +63,29 @@ public class FaxRecipient {
     }
 
     
+    /** Form posts carry the two JSON members without the outer braces, including the original fax text. */
+    public String getFormFragment() {
+        var object = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        object.put("name", name);
+        object.put("fax", rawFax);
+        String json = object.toString();
+        return json.substring(1, json.length() - 1);
+    }
+
+    /** A recipient already read at the interactive send boundary. */
+    public static FaxRecipient typed(String name, PhoneNumber number) {
+        FaxRecipient recipient = new FaxRecipient();
+        recipient.name = name;
+        recipient.rawFax = number.toString();
+        recipient.fax = number.dialDigits();
+        recipient.typedNumber = number;
+        return recipient;
+    }
+
+    public PhoneNumber getTypedNumber() {
+        return typedNumber;
+    }
+
     public String getName() {
         return name;
     }
@@ -74,6 +99,7 @@ public class FaxRecipient {
     }
 
     public void setFax(String fax) {
+        typedNumber = null;
         rawFax = fax;
         // Normalize then assign consistently. Previously a blank/null input was a silent no-op (it kept
         // a stale previous value) while a non-blank input with no digits stored "" — two trap states on

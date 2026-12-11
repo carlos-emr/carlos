@@ -103,6 +103,7 @@
                             </div>
                             <label for="remoteFaxNumber">Fax number</label>
                             <input data-carlos-phone="fax" type="tel" class="form-control" id="remoteFaxNumber" placeholder="Enter a fax number">
+                            <small class="form-text"><fmt:message key="phone.faxExtensionNotDialled"/></small>
                             <small>The eForm's selected fax number is used until you choose or enter another.</small>
                         </div>
                     </details>

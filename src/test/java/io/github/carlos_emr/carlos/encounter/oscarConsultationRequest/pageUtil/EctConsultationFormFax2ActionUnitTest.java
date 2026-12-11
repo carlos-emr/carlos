@@ -160,9 +160,99 @@ class EctConsultationFormFax2ActionUnitTest extends CarlosUnitTestBase {
         } else {
             action.setRecipientFaxNumber(scenario);
         }
-        assertThat(action.execute()).isEqualTo("error");
+        assertThat(action.execute()).isEqualTo("inactive".equals(scenario) || "null-sender".equals(scenario) ? "error" : "preview");
         org.mockito.Mockito.verifyNoInteractions(documentAttachmentManager, nioFileManager, faxJobDao);
         verify(faxManager, never()).persistAndLogConsultationFaxJobs(any(), any(), org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"555-0101,areaCodeNeeded", "604-555-010,digitCount",
+            "604-555-0101 or 778-555-0102,moreThanOneNumber", "QQQQQQQ,notANumber"})
+    void shouldRefuseBeforeRendering_forInvalidTypedCopy(String typed, String reason) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("r"), isNull())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_fax"), eq("w"), isNull())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_fax"), eq("r"), isNull())).thenReturn(true);
+        action.setFaxRecipients(new String[]{"\"name\":\"Copy\",\"fax\":\"" + typed + "\""});
+        assertThat(action.execute()).isEqualTo("preview");
+        assertThat(request.getAttribute("phoneFaxError")).isEqualTo("phone.error." + reason);
+        org.mockito.Mockito.verifyNoInteractions(documentAttachmentManager, nioFileManager, faxManager);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"6045550101", "(604) 555-0101", "604.555.0101", "1-604-555-0101", "+1 604 555 0101", "604-555-0101 x22", "604=555-0101"})
+    void shouldQueueOnlyTheBase_forTypedConsultationRecipient(String typed) throws Exception {
+        var archive = createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
+        when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("r"), isNull())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_fax"), eq("w"), isNull())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_fax"), eq("r"), isNull())).thenReturn(true);
+        when(faxConfigDao.findAll(null, null).get(0).getProviderType()).thenReturn(FaxConfig.ProviderType.SRFAX);
+        action.setRecipientFaxNumber(typed);
+        Path pdf = java.nio.file.Files.writeString(temporaryDirectory.resolve("fixture.pdf"), "fixture");
+        when(documentAttachmentManager.renderConsultationFormWithAttachments(request, response)).thenReturn(pdf);
+        when(nioFileManager.promoteApplicationTempFile(pdf)).thenReturn(pdf);
+        try (var edoc = mockStatic(io.github.carlos_emr.carlos.documentManager.EDocUtil.class)) {
+            edoc.when(() -> io.github.carlos_emr.carlos.documentManager.EDocUtil.getPDFPageCount(pdf.toString())).thenReturn(1);
+            assertThat(action.execute()).isEqualTo("success");
+            verify(faxManager).persistAndLogConsultationFaxJobs(eq(loggedInInfo),
+                    org.mockito.ArgumentMatchers.argThat(jobs -> jobs.size() == 1
+                            && "16045550101".equals(jobs.get(0).getDestination())), eq(456));
+        }
+        org.mockito.Mockito.verifyNoInteractions(archive);
+    }
+
+    @Test
+    void shouldKeepAPendingCopyUntilCorrectedAndQueueBothOnce() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("r"), isNull())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_fax"), eq("w"), isNull())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_fax"), eq("r"), isNull())).thenReturn(true);
+        action.setRecipientFaxNumber("604-555-0101");
+        request.setParameter("additionalRecipient_fax", "555-0102");
+        assertThat(action.execute()).isEqualTo("preview");
+        assertThat(request.getAttribute("phoneFaxError")).isEqualTo("phone.error.areaCodeNeeded");
+        verify(faxManager, never()).persistAndLogConsultationFaxJobs(any(), any(), org.mockito.ArgumentMatchers.anyInt());
+        request.setParameter("additionalRecipient_fax", "604-555-0102");
+        Path pdf = java.nio.file.Files.writeString(temporaryDirectory.resolve("pending.pdf"), "fixture");
+        when(documentAttachmentManager.renderConsultationFormWithAttachments(request, response)).thenReturn(pdf);
+        when(nioFileManager.promoteApplicationTempFile(pdf)).thenReturn(pdf);
+        try (var edoc = mockStatic(io.github.carlos_emr.carlos.documentManager.EDocUtil.class)) {
+            edoc.when(() -> io.github.carlos_emr.carlos.documentManager.EDocUtil.getPDFPageCount(pdf.toString())).thenReturn(1);
+            assertThat(action.execute()).isEqualTo("success");
+            verify(faxManager).persistAndLogConsultationFaxJobs(eq(loggedInInfo),
+                    org.mockito.ArgumentMatchers.argThat(jobs -> jobs.stream().map(j -> j.getDestination()).toList()
+                            .equals(java.util.List.of("6045550101", "6045550102"))), eq(456));
+        }
+    }
+
+    @Test
+    void shouldReturnAVisibleProviderRefusal_andCancelWithoutQueuingOrAuditing() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("r"), isNull())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_fax"), eq("w"), isNull())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_fax"), eq("r"), isNull())).thenReturn(true);
+        action.setRecipientFaxNumber("+44 20 7946 0101");
+        assertThat(action.execute()).isEqualTo("preview");
+        assertThat(request.getAttribute("faxCorrection")).asString().contains("cannot dial");
+        action.setRecipientFaxNumber("604-555-0101");
+        action.setMethod("cancel");
+        assertThat(action.execute()).isEqualTo("cancel");
+        verify(faxManager, never()).persistAndLogConsultationFaxJobs(any(), any(), org.mockito.ArgumentMatchers.anyInt());
+        org.mockito.Mockito.verifyNoInteractions(nioFileManager, documentAttachmentManager);
+    }
+
+    @Test
+    void shouldKeepQuotedCopyIntact_betweenConsultationAndCoverPage() throws Exception {
+        String entered = "604-555-0101 \"desk\" & notes";
+        String name = "Clinic \"A\" & B";
+        var copy = new io.github.carlos_emr.carlos.fax.core.FaxRecipient(name, entered);
+        action.setFaxRecipients(new String[]{copy.getFormFragment()});
+        var recipient = action.getCopiedTo().iterator().next();
+        assertThat(recipient.getName()).isEqualTo(name);
+        assertThat(recipient.getRawFax()).isEqualTo(entered);
+        when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("r"), isNull())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_fax"), eq("w"), isNull())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_fax"), eq("r"), isNull())).thenReturn(true);
+        assertThat(action.execute()).isEqualTo("preview");
+        assertThat(request.getAttribute("phoneFaxError")).isEqualTo("phone.error.noteBesideNumber");
+        org.mockito.Mockito.verifyNoInteractions(documentAttachmentManager, faxManager);
     }
 
     @AfterEach
@@ -185,7 +275,7 @@ class EctConsultationFormFax2ActionUnitTest extends CarlosUnitTestBase {
         FaxConfig selected = faxConfigDao.findAll(null, null).get(0);
         when(selected.getProviderType()).thenReturn(FaxConfig.ProviderType.SRFAX);
         action.setRecipientFaxNumber(destination);
-        assertThat(action.execute()).isEqualTo("error");
+        assertThat(action.execute()).isEqualTo("preview");
         org.mockito.Mockito.verifyNoInteractions(nioFileManager, faxJobDao);
         verify(faxManager, never()).persistAndLogConsultationFaxJobs(any(), any(), org.mockito.ArgumentMatchers.anyInt());
     }
@@ -439,7 +529,7 @@ class EctConsultationFormFax2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(request.getAttribute("faxSuccessful")).isEqualTo(true);
             verify(faxManager).persistAndLogConsultationFaxJobs(eq(loggedInInfo),
                     org.mockito.ArgumentMatchers.argThat(jobs -> jobs.size() == 1
-                            && (srfax ? "+442079460100" : "19876543210").equals(jobs.get(0).getDestination())), eq(456));
+                            && (srfax ? "+442079460100" : "9876543210").equals(jobs.get(0).getDestination())), eq(456));
         }
     }
 

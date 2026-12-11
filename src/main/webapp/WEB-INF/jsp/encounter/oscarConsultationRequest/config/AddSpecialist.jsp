@@ -307,8 +307,8 @@
                             $('#firstName').val(physician.firstName);
                             $('#lastName').val(physician.lastName);
                             $('#address').val(physician.address);
-                            $('#phone').val(physician.phone);
-                            $('#fax').val(physician.fax);
+                            carlosPhoneInput.setValue(document.getElementById('phone'), physician.phone);
+                            carlosPhoneInput.setValue(document.getElementById('fax'), physician.fax);
                             container.hide();
                         });
 

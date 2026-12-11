@@ -160,7 +160,7 @@
             const existing = read(options.extValue, 'ext');
             if (existing.outcome !== 'empty' && existing.shown !== number.ext) return flag(raw, 'extensionConflict');
         }
-        if (number.shown === 'asTyped') return result('asTyped', raw);
+        if (number.shown === 'asTyped') return result('asTyped', raw, number.ext);
         const shown = number.shown + (number.ext && options.extValue == null ? ' ext. ' + number.ext : '');
         return result('number', shown, number.ext, marked, number.fix || null,
             number.fix ? 'phone.changedFrom' : null, number.fix ? [raw] : []);
@@ -199,20 +199,27 @@
         entry.invalid = false;
     }
 
-    function showMessage(input, entry, answer) {
-        const messages = input.ownerDocument.getElementById('carlosPhoneMessages');
-        if (!messages || !answer.messageKey) return;
+    function messageText(answer, input) {
+        if (!answer.messageKey) return '';
+        const messages = (input?.ownerDocument || root?.document)?.getElementById('carlosPhoneMessages');
+        if (!messages) return answer.messageKey;
         let key = answer.messageKey.split('.').pop();
-        let args = answer.messageArgs;
+        let args = answer.messageArgs || [];
         if (key === 'noteBesideNumber') {
-            const label = messages.dataset[input.dataset.carlosPhoneNotes];
+            const label = messages.dataset[input?.dataset.carlosPhoneNotes];
             if (label) args = [label];
             else key = 'noteNoNotesBox';
         }
+        return (messages.dataset[key] || answer.messageKey).replace(/\{([0-9]+)\}/g, (_, i) => args[i] ?? '');
+    }
+
+    function showMessage(input, entry, answer) {
+        const text = messageText(answer, input);
+        if (!text) return;
         const message = input.ownerDocument.createElement('div');
         message.id = 'carlos-phone-message-' + (++nextId);
         message.setAttribute('role', answer.outcome === 'flagged' ? 'alert' : 'status');
-        message.textContent = (messages.dataset[key] || '').replace(/\{([0-9]+)\}/g, (_, i) => args[i] ?? '');
+        message.textContent = text;
         input.after(message);
         const prior = input.getAttribute('aria-describedby');
         input.setAttribute('aria-describedby', prior ? prior + ' ' + message.id : message.id);
@@ -373,7 +380,7 @@
             if (check(this)) return submit.apply(this, arguments);
         };
     }
-    const api = {read, tidy, setValue, check};
+    const api = {read, tidy, setValue, check, messageText};
     if (root) root.carlosPhoneInput = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : null);

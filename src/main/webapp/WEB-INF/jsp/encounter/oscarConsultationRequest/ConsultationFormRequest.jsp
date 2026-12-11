@@ -288,7 +288,7 @@
             MiscUtils.getLogger().debug("Missing both requestId and segmentId.");
         }
 
-        if (request.getParameter("error") != null) {
+        if (request.getParameter("error") != null && request.getAttribute("phoneFaxError") == null) {
             String errorMessage = (String) request.getAttribute("errorMessage");
             if (StringUtils.isNullOrEmpty(errorMessage)) {
                 // The "error" result is shared by the save, print and fax actions on this form, so the
@@ -2363,23 +2363,16 @@ if (userAgent != null) {
 
         function AddOtherFaxProvider() {
             var name = jQuery("#searchHealthCareTeamInput").val();
-            var fax = jQuery("#copytoSpecialistFax").val();
-            if (checkPhone(fax)) {
-                _AddOtherFax(name, fax);
-                jQuery("#searchHealthCareTeamInput").val("");
-                jQuery("#copytoSpecialistFax").val("");
-            } else {
-                alert("The fax number you entered is invalid.");
+            const input = document.getElementById('copytoSpecialistFax');
+            if (!carlosPhoneInput.check(input)) return;
+            const answer = carlosPhoneInput.read(input.value, 'fax');
+            if (answer.outcome === 'flagged' || answer.outcome === 'empty') {
+                alert(carlosPhoneInput.messageText(answer) || carlosPhoneInput.messageText({messageKey: 'phone.error.notANumber'}));
+                return;
             }
-        }
-
-        function AddOtherFax() {
-            var number = jQuery("#otherFaxInput").val();
-            if (checkPhone(number)) {
-                _AddOtherFax(number, number);
-            } else {
-                alert("The fax number you entered is invalid.");
-            }
+            _AddOtherFax(name, answer.shown);
+            jQuery("#searchHealthCareTeamInput").val("");
+            carlosPhoneInput.setValue(input, '');
         }
 
         function _AddOtherFax(name, number) {
@@ -2399,16 +2392,6 @@ if (userAgent != null) {
             row.append(jQuery('<td>').addClass('tite1').append(removeLink).append(' ').append(hiddenInput));
             jQuery("#addFaxRecipient").append(row);
             updateFaxButton();
-        }
-
-        function checkPhone(str) {
-            str = str.trim().replace(/\D/g, '');
-            var phone = /^((\+\d{1,3}(-| )?\(?\d\)?(-| )?\d{1,5})|(\(?\d{2,6}\)?))(-| )?(\d{3,4})(-| )?(\d{4})(( x| ext)\d{1,5}){0,1}$/
-            if (str.match(phone)) {
-                return true;
-            } else {
-                return false;
-            }
         }
 
         function removeRecipient(el) {
@@ -2520,6 +2503,9 @@ if (userAgent != null) {
     <%=WebUtils.popErrorMessagesAsAlert(session)%>
 
     <body onload="window.focus();disableDateFields();disableEditing();showSignatureImage();">
+        <c:if test="${not empty requestScope.phoneFaxError}">
+            <p class="alert alert-danger" role="alert"><carlos:encode value="${requestScope.errorMessage}" context="html"/></p>
+        </c:if>
         <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <jsp:include page="/WEB-INF/jsp/includes/spinner.jspf" flush="true"/>
     <%
@@ -3484,6 +3470,7 @@ if (userAgent != null) {
                                         <td class="consult-form-label">
                                             Fax <input data-carlos-phone="fax" type="text" id="copytoSpecialistFax" placeholder="${carlos:forHtmlAttribute(phFaxNumber)}"
                                                        value=""/>
+                                            <small class="form-text"><fmt:message key="phone.faxExtensionNotDialled"/></small>
                                         </td>
                                         <td class="consult-form-label">
                                             <button onclick="AddOtherFaxProvider(); return false;"> Add Recipient
@@ -3868,7 +3855,7 @@ function removeUnavailableHrmAttachments(button) {
                 },
                 select: function (event, ui) {
                     event.preventDefault();
-                    jQuery("#copytoSpecialistFax").val(ui.item.contact.fax);
+                    carlosPhoneInput.setValue(document.getElementById('copytoSpecialistFax'), ui.item.contact.fax);
                     jQuery("#searchHealthCareTeamInput").val(ui.item.contact.lastName + ", " + ui.item.contact.firstName);
                 }
             });

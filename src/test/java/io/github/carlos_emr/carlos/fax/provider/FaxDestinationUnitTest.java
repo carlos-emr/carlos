@@ -13,6 +13,20 @@ import static org.assertj.core.api.Assertions.*;
 @DisplayName("Provider-aware fax destination validation")
 class FaxDestinationUnitTest {
     @ParameterizedTest
+    @CsvSource({"MIDDLEWARE,+16045550101;ext=22,6045550101", "SRFAX,+16045550101;ext=22,16045550101",
+            "SRFAX,+49305550101123;ext=22,+49305550101123"})
+    void shouldKeepProviderQueueFormat_forTypedFax(FaxConfig.ProviderType provider, String stored, String expected)
+            throws Exception {
+        var number = FaxDestination.readTyped(stored);
+        String queued = FaxDestination.forQueue(number, provider);
+        assertThat(queued).isEqualTo(expected);
+        if (provider == FaxConfig.ProviderType.SRFAX) {
+            assertThat(SRFaxProviderClient.normalizeDestinationNumber(queued))
+                    .isEqualTo(expected.startsWith("+") ? "011" + expected.substring(1) : expected);
+        }
+    }
+
+    @ParameterizedTest
     @CsvSource(value = {"NULL,2222222222", "1111111111,2222222222", "missing,2222222222", "3333333333,3333333333"}, nullValues = "NULL")
     @DisplayName("should explicitly select the preferred usable sender or the first usable fallback")
     void shouldSelectUsableSender_whenPreferredIsUnavailable(String preferred, String expected) {

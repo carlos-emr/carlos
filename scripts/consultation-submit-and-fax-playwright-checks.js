@@ -32,8 +32,8 @@ const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { insertId } = h;
 const q = h.sqlString;
 const TIMEOUT = 30000;
-const CONSULTANT_FAX = '555-0171';
-const EXTRA = { name: 'FAKE-PW Copy, Recipient', fax: '905-555-0199' };
+const CONSULTANT_FAX = '416-555-0171';
+const EXTRA = { name: 'FAKE-PW Copy "A" & B', fax: '905-555-0199 ext. 22' };
 
 async function workflow(s) {
   const { sql, marker, patient } = s;
@@ -98,14 +98,17 @@ async function workflow(s) {
     await form.locator('#searchHealthCareTeamInput').waitFor({ state: 'visible', timeout: 15000 });
     const addButton = form.locator('#addFaxRecipient button', { hasText: 'Add Recipient' });
     await form.locator('#searchHealthCareTeamInput').fill(EXTRA.name);
-    await form.locator('#copytoSpecialistFax').fill('12');
-    const refused = await h.withExpectedDialogs(form, () => addButton.click());
-    h.assert(refused.length === 1 && refused[0].type === 'alert' && /fax number you entered is invalid/i.test(refused[0].text),
-      `An invalid fax number raised ${JSON.stringify(refused)}, not the invalid-number alert`);
-    h.assert((await added()).length === 0, 'Add Recipient listed an invalid fax number');
-    await form.locator('#copytoSpecialistFax').fill(EXTRA.fax);
+    const copyFax = form.locator('#copytoSpecialistFax');
+    await copyFax.fill('555-0101');
     await addButton.click();
-    h.assert(JSON.stringify(await added()) === JSON.stringify([EXTRA]), `Add Recipient listed ${JSON.stringify(await added())}, not the typed recipient`);
+    h.assert(await copyFax.evaluate(input => input.getAttribute('aria-invalid') === 'true'
+      && document.getElementById(input.getAttribute('aria-describedby')).textContent
+        === document.getElementById('carlosPhoneMessages').dataset.areaCodeNeeded),
+      'The copy field did not show the missing-area-code reason');
+    h.assert((await added()).length === 0, 'Add Recipient listed an invalid fax number');
+    await copyFax.fill('(905) 555-0199 x22');
+    await addButton.click();
+    h.assert(JSON.stringify(await added()) === JSON.stringify([EXTRA]), 'Add Recipient changed the selected recipient');
     h.assert(await form.locator('#searchHealthCareTeamInput').inputValue() === '' && await form.locator('#copytoSpecialistFax').inputValue() === '',
       'Add Recipient did not clear its name and fax boxes');
   });
@@ -126,9 +129,9 @@ async function workflow(s) {
     h.assert(await form.locator('#searchProfessionalSpecialist_fax').inputValue() === CONSULTANT_FAX,
       'The cover page is not addressed to the consultant\'s fax number');
     const copies = await form.locator('#coverPageForm input[type="hidden"][name="copyToRecipients"]').evaluateAll(inputs => inputs.map(input => input.value));
-    // The cover page keeps the recipient's fax number as digits only.
-    h.assert(copies.length === 1 && copies[0].includes(`"fax":"${EXTRA.fax.replace(/\D/g, '')}"`) && copies[0].includes(`"name":"${EXTRA.name}"`),
-      `The cover page's copy recipients are ${JSON.stringify(copies)}, not the added recipient`);
+    const copy = copies.length === 1 ? JSON.parse('{' + copies[0] + '}') : {};
+    h.assert(copy.fax === EXTRA.fax && copy.name === EXTRA.name,
+      'The copy name or fax extension changed between the consultation and its cover page');
     h.assert(faxJobs() === '0', 'Submit And Fax queued a fax job before Send');
   });
 

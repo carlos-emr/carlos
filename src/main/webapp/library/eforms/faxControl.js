@@ -89,7 +89,15 @@
         var keepTyped = selectedSource === 'otherFaxInput' && input && typedValue !== null
             && input.value.trim() === typedValue;
         if (input && select && input.value.trim()) {
-            var option = Array.from(select.options).find(item => item.value === input.value.trim());
+            var answer = window.carlosPhoneInput.read(input.value, 'fax');
+            if (answer.outcome === 'flagged') {
+                window.alert(window.carlosPhoneInput.messageText(answer));
+                return false;
+            }
+            if (answer.outcome === 'empty') return false;
+            input.value = answer.shown;
+            if (keepTyped) typedValue = answer.shown;
+            var option = Array.from(select.options).find(item => item.value === answer.shown);
             if (!option) {
                 option = new Option(input.value.trim(), input.value.trim());
                 select.add(option);
@@ -105,7 +113,13 @@
         var input = ensureInput();
         var select = document.getElementById('otherFaxSelect');
         if (input && select && select.value.trim()) {
-            input.value = select.value;
+            var answer = window.carlosPhoneInput.read(select.value, 'fax');
+            if (answer.outcome === 'flagged') {
+                window.alert(window.carlosPhoneInput.messageText(answer));
+                return false;
+            }
+            if (answer.outcome === 'empty') return false;
+            input.value = answer.shown;
             select.dispatchEvent(new Event('change', {bubbles: true}));
         }
         return false;

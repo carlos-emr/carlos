@@ -14,6 +14,8 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
+import io.github.carlos_emr.carlos.fax.provider.FaxNumberRefusedException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.openpdf.text.DocumentException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -28,6 +30,7 @@ import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.fax.core.FaxAccount;
 import io.github.carlos_emr.carlos.fax.core.FaxRecipient;
+import io.github.carlos_emr.carlos.fax.core.FaxCoverForm;
 import io.github.carlos_emr.carlos.managers.FaxManager;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.managers.FilePromotionException;
@@ -49,7 +52,6 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.ArrayList;
 import java.util.List;
-import io.github.carlos_emr.carlos.utility.LogSafe;
 import java.util.Set;
 
 import org.apache.struts2.ActionSupport;
@@ -213,9 +215,12 @@ public class EctConsultationFormFax2Action extends ActionSupport {
         request.setAttribute("demographicId", demoNo);
         Path pdfToFax;
         List<FaxConfig> faxConfigs = faxConfigDao.findAll(null, null);
-        Set<FaxRecipient> faxRecipients;
+        List<FaxRecipient> copies = FaxCoverForm.nativeCopies(request);
+        List<FaxRecipient> faxRecipients = new java.util.ArrayList<>();
         try {
-            faxRecipients = this.getAllFaxRecipients();
+            copies.addAll(getCopiedTo());
+            faxRecipients.add(new FaxRecipient(getRecipient(), getRecipientFaxNumber()));
+            faxRecipients.addAll(copies);
         } catch (RuntimeException e) {
             logger.error("Consultation fax aborted: could not parse the copy-to recipient list ({})", e.getClass().getSimpleName());
             request.setAttribute("errorMessage",
@@ -232,28 +237,24 @@ public class EctConsultationFormFax2Action extends ActionSupport {
             }
         }
         if (matchedConfig == null) {
-            logger.error("Consultation fax aborted: no active fax account configured for the sender fax number {}",
-                    LogSafe.sanitize(faxNumber));
+            logger.error("Consultation fax aborted: no active fax account configured");
             request.setAttribute("errorMessage",
                     "This fax could not be sent. \n\nThe sending fax account is not configured; please contact your administrator.");
             return "error";
         }
-        List<String> invalidRecipients = new ArrayList<>();
-        java.util.Map<FaxRecipient, String> destinations = new java.util.HashMap<>();
+
+        java.util.Map<String, FaxRecipient> destinations = new java.util.LinkedHashMap<>();
         for (FaxRecipient faxRecipient : faxRecipients) {
             try {
-                destinations.put(faxRecipient, io.github.carlos_emr.carlos.fax.provider.FaxDestination.forQueue(
-                        faxRecipient.getRawFax(), matchedConfig.getProviderType()));
+                var number = FaxDestination.readTyped(faxRecipient.getRawFax());
+                String destination = FaxDestination.forQueue(number, matchedConfig.getProviderType());
+                destinations.putIfAbsent(destination, FaxRecipient.typed(faxRecipient.getName(), number));
+            } catch (FaxNumberRefusedException refused) {
+                request.setAttribute("phoneFaxError", refused.getMessage());
+                return correction(copies, refused.userMessage(request), faxConfigs);
             } catch (io.github.carlos_emr.carlos.fax.provider.FaxProviderException invalidDestination) {
-                invalidRecipients.add(faxRecipient.getName());
+                return correction(copies, FaxCoverForm.providerRefusal(request), faxConfigs);
             }
-        }
-        if (!invalidRecipients.isEmpty()) {
-            logger.error("Consultation fax aborted: {} recipient(s) have an invalid fax number; no jobs queued",
-                    invalidRecipients.size());
-            request.setAttribute("errorMessage",
-                    "This fax could not be sent. \n\nOne or more recipients have an invalid fax number; no faxes were queued.");
-            return "error";
         }
         sender.setFaxNumberOwner(matchedConfig.getAccountName());
 
@@ -285,21 +286,15 @@ public class EctConsultationFormFax2Action extends ActionSupport {
 
         // Build the complete filesystem-backed batch before the transactional database write.
         List<FaxJob> builtFaxJobs = new ArrayList<>();
-        Set<String> queuedDestinations = new HashSet<>();
         try {
-            for (FaxRecipient faxRecipient : faxRecipients) {
-
+            for (var entry : destinations.entrySet()) {
+                FaxRecipient faxRecipient = entry.getValue();
                 // reset target pdf.
                 pdfToFax = faxPdf;
 
-                String faxNo = destinations.get(faxRecipient);
-                if (!queuedDestinations.add(faxNo)) continue;
-
-                logger.info("Setting up consultation fax to {}", LogSafe.sanitize(faxRecipient.getName()));
-
                 FaxJob faxJob = new FaxJob();
                 faxJob.setDirection(FaxJob.Direction.OUT);
-                faxJob.setDestination(faxNo);
+                faxJob.setDestination(entry.getKey());
                 faxJob.setRecipient(faxRecipient.getName());
                 faxJob.setFax_line(faxNumber);
                 faxJob.setStamp(new Date());
@@ -364,6 +359,18 @@ public class EctConsultationFormFax2Action extends ActionSupport {
         }
         request.setAttribute("faxSuccessful", true);
         return SUCCESS;
+    }
+
+    private String correction(List<FaxRecipient> copies, String message, List<FaxConfig> accounts) {
+        if ("consultRequest".equals(getTransType())) {
+            EctConsultationFormRequest2Action.describeFaxCoverAttachments(request, LoggedInInfo.getLoggedInInfoFromSession(request),
+                    getRequestId(), getDemographicNo(), SpringUtils.getBean(io.github.carlos_emr.carlos.managers.ConsultationManager.class));
+        }
+        request.setAttribute("transactionType", "CONSULTATION");
+        request.setAttribute("demographicNo", getDemographicNo());
+        request.setAttribute("transType", getTransType());
+        request.setAttribute("accounts", accounts.stream().filter(FaxConfig::isActive).toList());
+        return FaxCoverForm.correction(request, message, getRecipient(), getRecipientFaxNumber(), getSenderFaxNumber(), copies);
     }
 
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN",
@@ -559,7 +566,7 @@ public class EctConsultationFormFax2Action extends ActionSupport {
     public Set<FaxRecipient> getCopiedTo() {
         if (copiedTo == null) {
             // Publish the parsed set only when every copy-to entry is valid.
-            Set<FaxRecipient> parsed = new HashSet<FaxRecipient>();
+            Set<FaxRecipient> parsed = new java.util.LinkedHashSet<>();
             int failures = 0;
             for (String faxRecipient : getFaxRecipients()) {
                 try {

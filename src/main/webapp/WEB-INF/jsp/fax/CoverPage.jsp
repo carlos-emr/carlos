@@ -64,6 +64,7 @@
 
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -123,7 +124,7 @@
         // Show loading screen after submiting and validating the form.
         function submitForm(event) {
             const submit = event.submitter;
-            if (submit.id === 'btnCancel') {
+            if (submit && submit.id === 'btnCancel') {
                 return true;
             }
 
@@ -268,9 +269,13 @@
 				<c:set var="formAction" value="${ctx}/encounter/oscarConsultationRequest/ConsultationFormFax" />
 			</c:if>
 			
-			<form id="coverPageForm" class="d-flex flex-wrap align-items-center gap-2" action='${ formAction }' onsubmit="return submitForm(event)" method="post" novalidate>
+			<c:if test="${not empty faxCorrection}">
+                <div class="alert alert-danger" role="alert">${carlos:forHtml(faxCorrection)}</div>
+            </c:if>
+            <form id="coverPageForm" class="d-flex flex-wrap align-items-center gap-2" action='${ formAction }' onsubmit="return submitForm(event)" method="post" novalidate>
 			
-				<input type="hidden" name="requestId" value="<carlos:encode value='${ reqId }' context="htmlAttribute"/>" />
+				<input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
+                <input type="hidden" name="requestId" value="<carlos:encode value='${ reqId }' context="htmlAttribute"/>" />
 				<input type="hidden" name="reqId" value="<carlos:encode value='${ reqId }' context="htmlAttribute"/>" />
 				<input type="hidden" name="transactionId" value="<carlos:encode value='${ not empty reqId ? reqId : transactionId }' context="htmlAttribute"/>" />
 				<input type="hidden" name="transactionType" value="<carlos:encode value='${ transactionType }' context="htmlAttribute"/>" />
@@ -356,8 +361,9 @@
 								 </div>
 								 <div class="col-sm-4 mb-3">
 									<label for="searchProfessionalSpecialist_fax"><fmt:message key="coverPage.lbl.fax"/></label>
-									<input data-carlos-phone="fax" class="form-control" type="text" name="recipientFaxNumber" value="<carlos:encode value='${ not empty fax ? fax : param.fax }' context="htmlAttribute"/>"
+									<input data-carlos-phone="fax" class="form-control" type="text" name="recipientFaxNumber" value="<carlos:encode value='${ not empty faxCorrection or not empty fax ? fax : param.fax }' context="htmlAttribute"/>"
 										id="searchProfessionalSpecialist_fax" placeholder="${carlos:forHtmlAttribute(phFaxNumber)}" required/>
+                                            <small class="form-text"><fmt:message key="phone.faxExtensionNotDialled"/></small>
 								</div>
 							</div>
 						</div>
@@ -374,14 +380,15 @@
                             <div class="row" id="additionalRecipientControlPanel">
                                 <div class="col-sm-7 mb-3" style="position:relative;">
                                     <label for="additionalRecipient_name"><fmt:message key="coverPage.lbl.name"/></label>
-                                    <input class="form-control" type="text" value=""
+                                    <input class="form-control" type="text" value="${carlos:forHtmlAttribute(correctionCopies[0].name)}"
                                         id="additionalRecipient_name" name="additionalRecipient_name" placeholder="${carlos:forHtmlAttribute(phNameSearch)}" autocomplete="off"/>
                                     <div id="faxCcDropdown" class="fax-ac-dropdown"></div>
 								</div>
 									<div class="col-sm-3 mb-3">
                                     <label for="additionalRecipient_fax"><fmt:message key="coverPage.lbl.fax"/></label>
-                                    <input data-carlos-phone="fax" class="autocomplete form-control" name="additionalRecipient_fax" type="text" value=""
+                                    <input data-carlos-phone="fax" class="autocomplete form-control" name="additionalRecipient_fax" type="text" value="${carlos:forHtmlAttribute(correctionCopies[0].rawFax)}"
                                         id="additionalRecipient_fax" placeholder="${carlos:forHtmlAttribute(phFaxNumber)}"/>
+                                            <small class="form-text"><fmt:message key="phone.faxExtensionNotDialled"/></small>
 								</div>
 								<div class="col-sm-2 mb-3">
 									<label for="additionalRecipient_fax_btn">&nbsp;</label>
@@ -391,23 +398,37 @@
 							   </div>
 						 	</div>
 
-					  		<%-- Only show existing recipients if not displaying submission results --%>
-					  		<c:if test="${ empty faxSuccessful or not faxSuccessful }">
+                            <c:forEach items="${correctionCopies}" begin="1" var="copy" varStatus="row">
+                                <div class="row">
+                                    <div class="col-sm-7 mb-3">
+                                        <label for="copyName${row.index}"><fmt:message key="coverPage.lbl.name"/></label>
+                                        <input class="form-control" id="copyName${row.index}" name="additionalRecipient_name"
+                                               value="${carlos:forHtmlAttribute(copy.name)}"/>
+                                    </div>
+                                    <div class="col-sm-3 mb-3">
+                                        <label for="copyFax${row.index}"><fmt:message key="coverPage.lbl.fax"/></label>
+                                        <input class="form-control" id="copyFax${row.index}" name="additionalRecipient_fax"
+                                               data-carlos-phone="fax" type="text" value="${carlos:forHtmlAttribute(copy.rawFax)}"/>
+                                    </div>
+                                </div>
+                            </c:forEach>
+                            <%-- Only show existing recipients if not displaying submission results --%>
+                            <c:if test="${ empty faxCorrection and (empty faxSuccessful or not faxSuccessful) }">
 						  		<c:forEach items="${ copyToRecipients }" var="recipient" >
 							  			<div class="row">
 								  			<div class="col-sm-12 input-group recipientGroup">
 								  				<label></label>
-											      <input type="text" class="form-control" value="<carlos:encode value='${ recipient.name }' context="htmlAttribute"/> <carlos:encode value='${ recipient.fax }' context="htmlAttribute"/>" disabled/>
+											      <input type="text" class="form-control" value="<carlos:encode value='${ recipient.name }' context="htmlAttribute"/> <carlos:encode value='${ recipient.rawFax }' context="htmlAttribute"/>" disabled/>
 											      <button class="btn btn-danger" type="button">
 											        <i class="fa-solid fa-xmark"></i>
 											      </button>
 	                                    </div>
 	                                    <input type="hidden" name="copyToRecipients"
-	                                           value='"name":"<carlos:encode value='${ recipient.name }' context="htmlAttribute"/>","fax":"<carlos:encode value='${ recipient.fax }' context="htmlAttribute"/>"'/>
+	                                           value="${carlos:forHtmlAttribute(recipient.formFragment)}"/>
 
 	                                        <%-- to be removed below --%>
 	                                    <input type="hidden" name="faxRecipients"
-	                                           value='"name":"<carlos:encode value='${ recipient.name }' context="htmlAttribute"/>","fax":"<carlos:encode value='${ recipient.fax }' context="htmlAttribute"/>"'/>
+	                                           value="${carlos:forHtmlAttribute(recipient.formFragment)}"/>
 	                                </div>
 	                            </c:forEach>
                             </c:if>
@@ -463,23 +484,23 @@
                             <div class="row">
                                 <div class="col-sm-12">
                                     <div class="form-check form-check-inline">
-                                        <input class="form-check-input" type="radio" name="coverpage" id="coverpageyes" value="true"
+                                        <input class="form-check-input" type="radio" name="coverpage" id="coverpageyes" value="true" ${not empty faxCorrection and param.coverpage eq 'true' ? 'checked' : ''}
                                                onchange="document.getElementById('comments_container').style.display = 'block';"/>
                                         <label class="form-check-label" for="coverpageyes"><fmt:message key="coverPage.lbl.yes"/></label>
                                     </div>
                                     <div class="form-check form-check-inline">
-                                        <input class="form-check-input" type="radio" checked="checked" name="coverpage" id="coverpageno"
+                                        <input class="form-check-input" type="radio" ${empty faxCorrection or param.coverpage ne 'true' ? 'checked' : ''} name="coverpage" id="coverpageno"
                                                value="false"
                                                onchange="document.getElementById('comments_container').style.display = 'none';"/>
                                         <label class="form-check-label" for="coverpageno"><fmt:message key="coverPage.lbl.no"/></label>
                                     </div>
                                 </div>
                             </div>
-                            <div class="row" id="comments_container" style="display:none;">
+                            <div class="row" id="comments_container">
                                 <div class="col-sm-12">
                                     <label for="commentsTextArea"><fmt:message key="coverPage.lbl.comments"/></label>
                                     <textarea class="form-control" name="comments" id="commentsTextArea"
-                                              rows="5"><%= CarlosProperties.getInstance().getProperty("DEFAULT_FAX_COVERPAGE_COMMENT", "") %></textarea>
+                                              rows="5"><c:choose><c:when test="${not empty faxCorrection}">${carlos:forHtml(param.comments)}</c:when><c:otherwise><%= org.owasp.encoder.Encode.forHtmlContent(CarlosProperties.getInstance().getProperty("DEFAULT_FAX_COVERPAGE_COMMENT", "")) %></c:otherwise></c:choose></textarea>
                                 </div>
                             </div>
                         </div>
@@ -488,15 +509,13 @@
                 <div class="container" id="form-control-buttons">
                     <div class="row">
                         <div class="col-sm-12">
-                            <input type="hidden" id="submitMethod" name="method" value="queue"/>
-                            <button type="submit" id="btnSend" class="btn btn-primary btn-md float-end" value="Send"
+                            <button type="submit" id="btnSend" class="btn btn-primary btn-md float-end" name="method" value="queue"
                                     <c:if test="${ not empty faxCleanupFailed }">disabled="disabled"</c:if>>
                                 <span class="btn-label"><i class="fa-solid fa-paper-plane"></i></span>
                                 <fmt:message key="coverPage.btn.send"/>
                             </button>
                             <button formnovalidate="formnovalidate" id="btnCancel" type="submit"
-                                    class="btn btn-danger btn-md float-end" value="Cancel"
-                                    onclick="document.getElementById('submitMethod').value = 'cancel'">
+                                    class="btn btn-danger btn-md float-end" name="method" value="cancel">
                                 <i class="fa-solid fa-circle-xmark"></i>
                                 <fmt:message key="coverPage.btn.cancel"/>
                             </button>
@@ -685,6 +704,7 @@
     }
 
     $(document).ready(function () {
+        $("#comments_container").toggle($("#coverpageyes").prop("checked"));
         if ($("#previewImages").length) {
             getPreviewPageCount(renderPreviewImages);
         }
@@ -717,7 +737,14 @@
             var nameElement = $("#additionalRecipient_name");
             var faxElement = $("#additionalRecipient_fax");
             var name = nameElement.val();
-            var fax = faxElement.val();
+            if (!carlosPhoneInput.check(faxElement[0])) return;
+            const answer = carlosPhoneInput.read(faxElement.val(), 'fax');
+            if (answer.outcome === 'flagged') {
+                alert(carlosPhoneInput.messageText(answer));
+                faxElement.focus();
+                return;
+            }
+            var fax = answer.shown;
 
             if (!fax) {
                 faxElement.addClass('invalid').focus();
@@ -750,18 +777,9 @@
                 .append($('<input type="hidden" name="faxRecipients"/>').val(submitValue));
             $("#fax-additional-recipients").append($row);
 
-            faxElement.val("");
+            carlosPhoneInput.setValue(faxElement[0], '');
             nameElement.val("");
 
-        })
-
-        /*
-        * Clear the add recipient fields.
-        */
-        $('#coverPageForm').submit(function () {
-            if ($("#additionalRecipient_name").val().length > 0 && $("#additionalRecipient_fax").val().length > 6) {
-                $('#additionalRecipient_fax_btn').trigger('click');
-            }
         })
 
         /*
@@ -770,8 +788,7 @@
         $('#coverPageForm').validate({
             rules: {
                 recipientFaxNumber: {
-                    required: true,
-                    minlength: 7
+                    required: true
                 },
                 recipient: {
                     required: true
@@ -781,8 +798,7 @@
                         depends: function (element) {
                             return $("#additionalRecipient_name").val().length > 0;
                         }
-                    },
-                    minlength: 7
+                    }
                 }
             },
             messages: {
@@ -790,8 +806,7 @@
                     required: "Recipient fax number required"
                 },
                 recipientFaxNumber: {
-                    required: "Recipient fax number required",
-                    minlength: "Recipient fax is invalid"
+                    required: "Recipient fax number required"
                 },
                 recipient: "Recipient name required"
             },

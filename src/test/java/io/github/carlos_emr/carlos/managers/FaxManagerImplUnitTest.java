@@ -271,6 +271,33 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"555-0101,areaCodeNeeded", "604-555-010,digitCount",
+            "604-555-0101 or 778-555-0102,moreThanOneNumber", "QQQQQQQ,notANumber"})
+    void shouldPreserveOriginalJob_forInvalidTypedReplacement(String typed, String reason) {
+        FaxJob source = stubResendSource();
+        assertThatThrownBy(() -> manager.resendFax(loggedInInfo, "123", typed))
+                .hasMessage("phone.error." + reason);
+        assertThat(source.getStatus()).isEqualTo(FaxJob.STATUS.ERROR);
+        verify(manager, never()).saveFaxJob(any(), any(FaxJob.class));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"6045550101", "(604) 555-0101", "604.555.0101", "1-604-555-0101", "+1 604 555 0101", "604-555-0101 x22", "604=555-0101"})
+    void shouldQueueOnlyTheBase_forTypedReplacement(String typed) {
+        var archive = createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
+        stubResendSource();
+        org.mockito.Mockito.doAnswer(call -> {
+            FaxJob job = call.getArgument(1);
+            if (job.getId() == null) job.setId(124);
+            return job;
+        }).when(manager).saveFaxJob(eq(loggedInInfo), any(FaxJob.class));
+        assertThat(manager.resendFax(loggedInInfo, "123", typed)).isTrue();
+        verify(manager).saveFaxJob(eq(loggedInInfo), org.mockito.ArgumentMatchers.<FaxJob>argThat(
+                job -> "16045550101".equals(job.getDestination())));
+        org.mockito.Mockito.verifyNoInteractions(archive);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.NullAndEmptySource
     @org.junit.jupiter.params.provider.ValueSource(strings = {"+44 20 7946 0100", "011442079460100"})
     @DisplayName("should preserve international intent for unchanged and replacement resend destinations")
@@ -293,7 +320,7 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"short", "inactive", "inbound", "waiting", "resent"})
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"inactive", "inbound", "waiting", "resent"})
     @DisplayName("should not clone invalid, inactive, inbound, pending, or already resent fax jobs")
     void shouldRejectResend_beforeSaving(String scenario) {
         FaxJob source = stubResendSource();
@@ -301,7 +328,7 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
         if ("inbound".equals(scenario)) source.setDirection(FaxJob.Direction.IN);
         if ("waiting".equals(scenario)) source.setStatus(FaxJob.STATUS.WAITING);
         if ("resent".equals(scenario)) source.setStatus(FaxJob.STATUS.RESENT);
-        assertThat(manager.resendFax(loggedInInfo, "123", "short".equals(scenario) ? "12345678" : null)).isFalse();
+        assertThat(manager.resendFax(loggedInInfo, "123", null)).isFalse();
         verify(manager, never()).saveFaxJob(any(), any(FaxJob.class));
     }
 
