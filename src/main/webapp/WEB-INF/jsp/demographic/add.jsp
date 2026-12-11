@@ -713,10 +713,22 @@
                        boolean fromLab = labPhone != null && !labPhone.isEmpty();
                        String shownHome = fromLab ? labPhone : oscarProps.getProperty("phoneprefix", "905-");
                        String phoneBinding = fromLab ? "lab" : "clinic:" + shownHome;
+                       String submissionToken = null;
+                       if (request.getAttribute("phoneMessagesByInput") != null) {
+                           submissionToken = request.getParameter(FormSubmissionGuard.PARAMETER);
+                           if (submissionToken != null && !submissionToken.isBlank()) {
+                               // The refused claim was released. Reuse its exact original binding, including
+                               // a missing binding from an older rendering, so a retry cannot create two patients.
+                               phoneBinding = request.getParameter("homePhoneBinding");
+                           }
+                       }
+                       if (submissionToken == null || submissionToken.isBlank()) {
+                           submissionToken = FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.DEMOGRAPHIC_ADD, phoneBinding);
+                       }
                        request.setAttribute("shownHomePhone", shownHome); %>
-                    <input type="hidden" name="homePhoneBinding" value="<%= SafeEncode.forHtmlAttribute(phoneBinding) %>"/>
+                    <input type="hidden" name="homePhoneBinding" value="<%= SafeEncode.forHtmlAttribute(phoneBinding == null ? "" : phoneBinding) %>"/>
                     <input type="hidden" name="<%= FormSubmissionGuard.PARAMETER %>"
-                           value="<%= SafeEncode.forHtmlAttribute(FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.DEMOGRAPHIC_ADD, phoneBinding)) %>"/>
+                           value="<%= SafeEncode.forHtmlAttribute(submissionToken) %>"/>
 
                     <jsp:include page="add-form-personal.jsp"/>
                     <jsp:include page="add-form-clinical.jsp"/>

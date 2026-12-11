@@ -182,6 +182,6 @@ public class DemographicAdd2Action extends ActionSupport {
         request.setAttribute("fromAppt", request.getParameter("fromAppt"));
         request.setAttribute("originalPage", request.getParameter("originalPage"));
 
-        return SUCCESS;
+        return request.getAttribute("phoneMessagesByInput") == null ? SUCCESS : "phonePostback";
     }
 }

@@ -37,15 +37,16 @@ public final class PhoneFormErrors {
     public static String refuse(HttpServletRequest request, HttpServletResponse response, PhoneFormResult result,
                                 Map<String, String> labelKeys) {
         var locale = LocaleUtils.resolveBundleLocale(request);
-        var messages = new ArrayList<String>();
+        var messages = new java.util.LinkedHashMap<String, String>();
         result.errors().forEach((name, key) -> {
             String label = LocaleUtils.getMessage(locale, labelKeys.get(name));
             String message = LocaleUtils.getMessage(locale, key);
-            messages.add(label + ": " + new MessageFormat(message, locale)
+            messages.put(name, label + ": " + new MessageFormat(message, locale)
                     .format(result.errorArguments().getOrDefault(name, new Object[0])));
         });
         request.setAttribute("phoneFormErrors", result.errors());
-        request.setAttribute("phoneFormMessages", messages);
+        request.setAttribute("phoneFormMessages", new ArrayList<>(messages.values()));
+        request.setAttribute("phoneMessagesByInput", messages);
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         return "phoneError";
     }
