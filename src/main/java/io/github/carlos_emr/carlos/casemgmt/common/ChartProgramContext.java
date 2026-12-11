@@ -179,7 +179,7 @@ public final class ChartProgramContext {
                 if (!patient.equals(EncounterPatientContext.requireDemographicNo(request))) {
                     throw new SecurityException("Chart patient context mismatch");
                 }
-            } catch (IllegalArgumentException invalidPatient) {
+            } catch (IllegalArgumentException _) {
                 throw new SecurityException("Invalid chart patient context");
             }
         }

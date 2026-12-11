@@ -58,9 +58,11 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -116,7 +118,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         when(demographicDao.lockForMerge(1373)).thenReturn(true);
         when(demographicDao.lockForMerge(1374)).thenReturn(true);
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        when(securityInfoManager.isAllowedAccessToPatientRecord(eq(mockLoggedInInfo), org.mockito.ArgumentMatchers.anyInt()))
+        when(securityInfoManager.isAllowedAccessToPatientRecord(eq(mockLoggedInInfo), anyInt()))
                 .thenReturn(true);
 
         when(securityInfoManager.hasPrivilege(
@@ -359,7 +361,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         request.removeParameter("sdm");
         assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
-        verify(relationshipsDao, org.mockito.Mockito.never()).persist(any());
+        verify(relationshipsDao, never()).persist(any());
     }
 
     @Test
@@ -384,7 +386,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getErrorMessage()).contains("reciprocal");
-        verify(relationshipsDao, org.mockito.Mockito.never()).persist(any());
+        verify(relationshipsDao, never()).persist(any());
     }
 
     @Test
@@ -414,7 +416,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         when(relationshipsDao.findByDemographicNumber(1374)).thenReturn(List.of(inverse));
 
         assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
-        verify(relationshipsDao, org.mockito.Mockito.never()).persist(any());
+        verify(relationshipsDao, never()).persist(any());
     }
 
     @ParameterizedTest

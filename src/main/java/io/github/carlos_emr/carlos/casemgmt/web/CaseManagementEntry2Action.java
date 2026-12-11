@@ -4381,23 +4381,16 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         }
         var links = SpringUtils.getBean(CaseManagementNoteLinkDAO.class);
         var latest = links.getLastLinkByTableId(CaseManagementNoteLink.TICKLER, (long) tickler.id());
+        int revisionStatus = ticklerNoteLinkStatus(tickler, existingNoteId, latest, links);
         CaseManagementNote existingNote = null;
-        if (existingNoteId != null) {
+        if (existingNoteId != null && revisionStatus != HttpServletResponse.SC_FORBIDDEN) {
             existingNote = this.caseManagementNoteDao.getNote(existingNoteId);
-            boolean current = latest != null && existingNoteId.equals(latest.getNoteId());
-            boolean historical = !current && latest != null && links.getLinkByNote(existingNoteId).stream()
-                    .anyMatch(link -> Objects.equals(link.getTableName(), CaseManagementNoteLink.TICKLER)
-                            && Objects.equals(link.getTableId(), (long) tickler.id()));
-            if ((!current && !historical) || !canReadAutosaveNote(login, demographicNo, program, existingNote)) {
-                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                return NONE;
+            if (!canReadAutosaveNote(login, demographicNo, program, existingNote)) {
+                revisionStatus = HttpServletResponse.SC_FORBIDDEN;
             }
-            if (historical) {
-                response.setStatus(HttpServletResponse.SC_CONFLICT);
-                return NONE;
-            }
-        } else if (latest != null) {
-            response.setStatus(HttpServletResponse.SC_CONFLICT);
+        }
+        if (revisionStatus != HttpServletResponse.SC_OK) {
+            response.setStatus(revisionStatus);
             return NONE;
         }
 
@@ -4465,6 +4458,18 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
         caseManagementNoteDao.updateNote(cmn);
         return null;
+    }
+
+    private static int ticklerNoteLinkStatus(AuthorizedTickler tickler, Long submittedNoteId, CaseManagementNoteLink latest,
+            CaseManagementNoteLinkDAO links) {
+        if (submittedNoteId == null) return latest == null ? HttpServletResponse.SC_OK : HttpServletResponse.SC_CONFLICT;
+        if (latest == null) return HttpServletResponse.SC_FORBIDDEN;
+        if (submittedNoteId.equals(latest.getNoteId())) return HttpServletResponse.SC_OK;
+
+        boolean historical = links.getLinkByNote(submittedNoteId).stream()
+                .anyMatch(link -> Objects.equals(link.getTableName(), CaseManagementNoteLink.TICKLER)
+                        && Objects.equals(link.getTableId(), (long) tickler.id()));
+        return historical ? HttpServletResponse.SC_CONFLICT : HttpServletResponse.SC_FORBIDDEN;
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.

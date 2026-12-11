@@ -58,6 +58,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -287,7 +288,7 @@ class DemographicMergeRecord2ActionMergeUnitTest extends CarlosUnitTestBase {
         request.setParameter("mergeAction", "unmerge");
         request.setParameter("records", "11");
         alreadyMerged(11, 10);
-        when(demographicDao.lockForMerge(10)).thenReturn(false);
+        doReturn(false).when(demographicDao).lockForMerge(10);
 
         assertThat(execute()).isEqualTo("failureUnMerge");
         verify(dao, times(1)).findCurrentByDemographicNo(11);

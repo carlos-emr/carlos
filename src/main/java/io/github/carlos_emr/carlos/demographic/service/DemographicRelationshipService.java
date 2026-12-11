@@ -13,6 +13,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -250,7 +251,7 @@ public class DemographicRelationshipService {
         row.setNotes(details.notes());
         row.setFacilityId(details.facility());
         row.setCreator(actor.getLoggedInProviderNo());
-        row.setCreationDate(new Date());
+        row.setCreationDate(Date.from(Instant.now()));
         return row;
     }
 }
