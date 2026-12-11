@@ -180,7 +180,7 @@ public class BillingOnRaImportTransactionIntegrationTest extends CarlosTestBase 
 
     @ParameterizedTest
     @EnumSource(ConcurrentUploads.class)
-    void shouldIsolateConcurrentImports(ConcurrentUploads scenario) throws Exception {
+    void shouldIsolateImports_whenRequestsOverlap(ConcurrentUploads scenario) throws Exception {
         Path first = documentDir.resolve(STORED_FILE);
         Path second = scenario == ConcurrentUploads.SAME_NAME_ZERO_CLAIM ? first : documentDir.resolve(RENAMED_COPY);
         if (scenario == ConcurrentUploads.SAME_NAME_ZERO_CLAIM) {

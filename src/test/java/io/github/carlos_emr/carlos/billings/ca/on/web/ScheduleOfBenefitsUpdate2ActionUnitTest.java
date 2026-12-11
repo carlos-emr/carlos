@@ -246,7 +246,7 @@ class ScheduleOfBenefitsUpdate2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldResolveBlankSelectedDatesAgainstTheServiceDateBeforeApplying() throws Exception {
+    void shouldResolveSelectedDate_fromTheServiceClockWhenBlank() throws Exception {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
                 .thenReturn(true);
         when(mockImportService.importDate()).thenReturn(LocalDate.of(2026, 4, 1));
