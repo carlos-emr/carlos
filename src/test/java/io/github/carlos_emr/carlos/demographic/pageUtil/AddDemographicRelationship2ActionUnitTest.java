@@ -387,6 +387,36 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         verify(relationshipsDao, org.mockito.Mockito.never()).persist(any());
     }
 
+    @Test
+    void shouldAcknowledgeTheExistingPair_whenTheConfiguredInverseChangedAfterASexCorrection() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("origDemo", "1373");
+        request.setParameter("linkingDemo", "1374");
+        request.setParameter("relation", "Parent");
+        var parent = new CtlRelationships();
+        parent.setMaleInverse("Son");
+        parent.setFemaleInverse("Daughter");
+        when(ctlRelationshipsDao.findByValue("Parent")).thenReturn(parent);
+        var correctedPatient = new Demographic();
+        correctedPatient.setSex("F");
+        when(demographicDao.getDemographicById(1373)).thenReturn(correctedPatient);
+        var existing = new Relationships();
+        existing.setId(27);
+        existing.setDemographicNo(1373);
+        existing.setRelationDemographicNo(1374);
+        existing.setRelation("Parent");
+        var inverse = new Relationships();
+        inverse.setId(28);
+        inverse.setDemographicNo(1374);
+        inverse.setRelationDemographicNo(1373);
+        inverse.setRelation("Son");
+        when(relationshipsDao.findByDemographicNumber(1373)).thenReturn(List.of(existing));
+        when(relationshipsDao.findByDemographicNumber(1374)).thenReturn(List.of(inverse));
+
+        assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(relationshipsDao, org.mockito.Mockito.never()).persist(any());
+    }
+
     @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(ints = {1373, 1374})
     void shouldRefuseEmergencyAndDecisionMakerChanges_whenEitherPatientIsRestricted(int restricted) {

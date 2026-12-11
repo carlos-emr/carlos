@@ -98,7 +98,12 @@ public class DemographicRelationshipService {
         boolean distinctInverse = inverse != null && !inverse.isBlank() && (owner != related || !role.equals(normalize(inverse)));
         if (!existing.isEmpty()) {
             if (existing.size() != 1 || !sameDetails(existing.getFirst(), forward)) return Result.CONFLICT;
-            return distinctInverse && findInverse(existing.getFirst()).size() != 1 ? Result.INCOMPLETE_PAIR : Result.SAVED;
+            Relationships stored = existing.getFirst();
+            List<Relationships> inverses = findInverses(stored);
+            if ((distinctInverse || !inverses.isEmpty()) && !isMutualInverse(stored, inverses)) {
+                return Result.INCOMPLETE_PAIR;
+            }
+            return Result.SAVED;
         }
         if (distinctInverse && rowsBetween(related, owner, details.facility(), null).stream()
                 .anyMatch(row -> normalize(inverse).equals(normalize(row.getRelation())))) {
@@ -136,8 +141,8 @@ public class DemographicRelationshipService {
         if (stored == null || stored.getDemographicNo() != owner || stored.getRelationDemographicNo() != related) {
             return Result.CONFLICT;
         }
-        List<Relationships> inverses = findInverse(stored);
-        if (inverses.size() > 1) return Result.CONFLICT;
+        List<Relationships> inverses = findInverses(stored);
+        if (!inverses.isEmpty() && !isMutualInverse(stored, inverses)) return Result.CONFLICT;
 
         stored.setDeleted(true);
         relationships.merge(stored);
@@ -166,54 +171,50 @@ public class DemographicRelationshipService {
                 .toList();
     }
 
-    private List<Relationships> findInverse(Relationships row) {
+    private boolean isMutualInverse(Relationships row, List<Relationships> candidates) {
+        if (candidates.size() != 1) return false;
+        List<Relationships> reverse = findInverses(candidates.getFirst());
+        return reverse.size() == 1 && row.getId().equals(reverse.getFirst().getId());
+    }
+
+    private List<Relationships> findInverses(Relationships row) {
         List<Relationships> candidates = rowsBetween(row.getRelationDemographicNo(), row.getDemographicNo(),
                 row.getFacilityId(), row.getId()).stream()
                 .filter(candidate -> sameDetails(candidate, row) && Objects.equals(candidate.getCreator(), row.getCreator()))
-                .toList();
-        if (candidates.isEmpty()) return List.of();
-        String ownerSex = sex(patients.getDemographicById(row.getDemographicNo()));
-        String otherSex = sex(patients.getDemographicById(row.getRelationDemographicNo()));
-        List<String> expected = inverseRoles(row.getRelation(), ownerSex);
-        // Insertion order gives the source of a pair created together. Historical writes
-        // set the two timestamps separately and may cross a database second boundary.
-        List<Relationships> createdTogether = candidates.stream()
-                .filter(candidate -> row.getCreator() != null && row.getCreationDate() != null
-                        && candidate.getCreationDate() != null
-                        && closeCreationTimes(row, candidate))
+                // A generated inverse follows the source row. Both configured roles are possible
+                // because the sex recorded on a patient chart can be corrected later.
                 .filter(candidate -> candidate.getId() < row.getId()
-                        ? inverseRoles(candidate.getRelation(), otherSex).contains(normalize(row.getRelation()))
-                        : expected.contains(normalize(candidate.getRelation())))
+                        ? matchesInverseRole(candidate.getRelation(), row.getRelation())
+                        : matchesInverseRole(row.getRelation(), candidate.getRelation()))
                 .toList();
-        if (!createdTogether.isEmpty()) return createdTogether;
+        if (candidates.size() < 2 || row.getCreator() == null || row.getCreationDate() == null) return candidates;
 
-        // Older rows can lack provenance or have separate second-resolution timestamps.
-        return candidates.stream()
-                .filter(candidate -> row.getCreationDate() == null || candidate.getCreationDate() == null
-                        || closeCreationTimes(row, candidate))
-                .filter(candidate -> expected.contains(normalize(candidate.getRelation())))
+        // Use a shared timestamp to distinguish equally compatible rows. Legacy writes
+        // could be delayed, so a difference never disqualifies a sole compatible inverse.
+        List<Relationships> sameTimestamp = candidates.stream()
+                .filter(candidate -> row.getCreationDate().equals(candidate.getCreationDate()))
                 .toList();
+        return sameTimestamp.isEmpty() ? candidates : sameTimestamp;
     }
 
-    private static boolean closeCreationTimes(Relationships first, Relationships second) {
-        return Math.abs(first.getCreationDate().getTime() - second.getCreationDate().getTime()) <= 1000;
-    }
-
-    private List<String> inverseRoles(String relation, String originSex) {
+    private boolean matchesInverseRole(String relation, String counterpart) {
+        String role = normalize(counterpart);
+        if (role.isEmpty()) return false;
         var configured = relation == null ? null : relationshipTypes.findByValue(relation);
         if (configured != null) {
-            String role = normalize(configuredInverse(configured, originSex));
-            return role.isEmpty() ? List.of() : List.of(role);
+            return role.equals(normalize(configured.getMaleInverse()))
+                    || role.equals(normalize(configured.getFemaleInverse()));
         }
         // Older installations used gender-neutral labels in the absence of a configured type.
-        return switch (normalize(relation)) {
-            case "child", "son", "daughter" -> legacyRoles(originSex, "father", "mother", "parent");
-            case "spouse", "husband", "wife" -> legacyRoles(originSex, "husband", "wife", "spouse");
-            case "sibling", "brother", "sister" -> legacyRoles(originSex, "brother", "sister", "sibling");
-            case "parent", "father", "mother" -> legacyRoles(originSex, "son", "daughter", "child");
+        List<String> legacyRoles = switch (normalize(relation)) {
+            case "child", "son", "daughter" -> List.of("father", "mother", "parent");
+            case "spouse", "husband", "wife" -> List.of("husband", "wife", "spouse");
+            case "sibling", "brother", "sister" -> List.of("brother", "sister", "sibling");
+            case "parent", "father", "mother" -> List.of("son", "daughter", "child");
             case "partner" -> List.of("partner");
             default -> List.of();
         };
+        return legacyRoles.contains(role);
     }
 
     private static String configuredInverse(CtlRelationships configured, String sex) {
@@ -222,14 +223,6 @@ public class DemographicRelationshipService {
             case "M" -> configured.getMaleInverse();
             case "F" -> configured.getFemaleInverse();
             default -> null;
-        };
-    }
-
-    private static List<String> legacyRoles(String sex, String male, String female, String neutral) {
-        return switch (sex) {
-            case "M" -> List.of(male, neutral);
-            case "F" -> List.of(female, neutral);
-            default -> List.of(neutral);
         };
     }
 

@@ -23,16 +23,19 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.util.Date;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.mockStatic;
@@ -116,6 +119,37 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectTheRequest_whenTheSessionHasEnded() {
+        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
+
+        assertThatThrownBy(() -> action().execute()).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(relationships);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"origDemo, 0", "id, 0", "id, non-numeric"})
+    void shouldRejectAnInvalidIdentifier_beforeLookingUpRelationships(String parameter, String value) {
+        allowWrite();
+        request.setParameter(parameter, value);
+
+        assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(relationships);
+    }
+
+    @Test
+    void shouldReturnNotFound_whenTheRelatedPatientDisappearsBeforeLocking() {
+        allowWrite();
+        var stored = relationship(10, 1, 2);
+        when(relationships.findActive(10)).thenReturn(stored);
+        when(demographicDao.lockForMerge(2)).thenReturn(false);
+
+        assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        verify(relationships, never()).merge(any());
+    }
+
+    @Test
     void shouldDeleteRelationshipAndInverse_whenBothStoredPatientsAreAuthorized() {
         allowWrite();
         var stored = relationship(10, 1, 2);
@@ -123,6 +157,7 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         var otherFacility = relationship(21, 2, 1);
         otherFacility.setFacilityId(3);
         when(relationships.findActive(10)).thenReturn(stored);
+        when(relationships.findByDemographicNumber(1)).thenReturn(List.of(stored));
         when(relationships.findByDemographicNumber(2)).thenReturn(List.of(otherFacility, inverse));
 
         assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
@@ -133,42 +168,46 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldPreserveIndependentInverseRows_whenTheConfiguredInverseIsSexSpecific() {
+    void shouldPreserveIndependentInverseRows_whenOneRowSharesTheOriginalTimestamp() {
         allowWrite();
-        var origin = new Demographic();
-        origin.setSex("M");
-        when(demographicDao.getDemographicById(1)).thenReturn(origin);
         var parent = new CtlRelationships();
         parent.setMaleInverse("Son");
         parent.setFemaleInverse("Daughter");
         when(relationshipTypes.findByValue("Parent")).thenReturn(parent);
         var stored = relationship(10, 1, 2);
         stored.setRelation("Parent");
+        stamp(stored, 5000);
         var paired = relationship(20, 2, 1);
         paired.setRelation("Son");
-        var wrongSex = relationship(21, 2, 1);
-        wrongSex.setRelation("Daughter");
+        stamp(paired, 5000);
+        var separate = relationship(21, 2, 1);
+        separate.setRelation("Daughter");
+        stamp(separate, 8000);
         var independent = relationship(22, 2, 1);
         independent.setRelation("Son");
         independent.setSubDecisionMaker("0");
+        stamp(independent, 5000);
         when(relationships.findActive(10)).thenReturn(stored);
-        when(relationships.findByDemographicNumber(2)).thenReturn(List.of(wrongSex, independent, paired));
+        when(relationships.findByDemographicNumber(1)).thenReturn(List.of(stored));
+        when(relationships.findByDemographicNumber(2)).thenReturn(List.of(separate, independent, paired));
 
         assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
         verify(relationships).merge(stored);
         verify(relationships).merge(paired);
-        verify(relationships, never()).merge(wrongSex);
+        verify(relationships, never()).merge(separate);
         verify(relationships, never()).merge(independent);
     }
 
     @ParameterizedTest
-    @ValueSource(longs = {0, 1000})
-    void shouldRemoveAnAsymmetricPair_whenTheReciprocalRowIsSelected(long timestampDifference) {
+    @CsvSource({"true, 0", "false, 1000", "true, 5000", "false, 5000"})
+    void shouldRemoveTheStoredPair_afterSexCorrectionAndDespiteLegacyWriteDelays(boolean selectInverse, long timestampDifference) {
         allowWrite();
-        request.setParameter("origDemo", "2");
-        request.setParameter("id", "20");
+        if (selectInverse) {
+            request.setParameter("origDemo", "2");
+            request.setParameter("id", "20");
+        }
         var originalPatient = new Demographic();
-        originalPatient.setSex("M");
+        originalPatient.setSex("F");
         var relatedPatient = new Demographic();
         relatedPatient.setSex("F");
         when(demographicDao.getDemographicById(1)).thenReturn(originalPatient);
@@ -177,27 +216,48 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         father.setFemaleInverse("Daughter");
         var son = new CtlRelationships();
         son.setMaleInverse("Father");
+        son.setFemaleInverse("Mother");
         when(relationshipTypes.findByValue("Father")).thenReturn(father);
         when(relationshipTypes.findByValue("Son")).thenReturn(son);
         var reciprocal = relationship(20, 2, 1);
         reciprocal.setRelation("Father");
-        reciprocal.setCreator("999998");
-        reciprocal.setCreationDate(new java.util.Date(5000 + timestampDifference));
+        stamp(reciprocal, 5000 + timestampDifference);
         var original = relationship(10, 1, 2);
         original.setRelation("Son");
-        original.setCreator("999998");
-        original.setCreationDate(new java.util.Date(5000));
+        stamp(original, 5000);
         var independent = relationship(30, 1, 2);
         independent.setRelation("Daughter");
-        independent.setCreator("999998");
-        independent.setCreationDate(new java.util.Date(10000));
-        when(relationships.findActive(20)).thenReturn(reciprocal);
+        independent.setCreator("999997");
+        independent.setCreationDate(new Date(10000));
+        if (selectInverse) when(relationships.findActive(20)).thenReturn(reciprocal);
+        else when(relationships.findActive(10)).thenReturn(original);
         when(relationships.findByDemographicNumber(1)).thenReturn(List.of(independent, original));
+        when(relationships.findByDemographicNumber(2)).thenReturn(List.of(reciprocal));
 
         assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
         verify(relationships).merge(reciprocal);
         verify(relationships).merge(original);
         verify(relationships, never()).merge(independent);
+        verify(demographicDao, never()).getDemographicById(anyInt());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldLeaveBothChartsUntouched_whenEitherDirectionHasAmbiguousLegacyRows(boolean ambiguousSource) {
+        allowWrite();
+        var selected = relationship(10, 1, 2);
+        var reverse = relationship(20, 2, 1);
+        var competing = ambiguousSource ? relationship(30, 1, 2) : relationship(30, 2, 1);
+        stamp(selected, 5000);
+        stamp(reverse, 10000);
+        stamp(competing, 15000);
+        when(relationships.findActive(10)).thenReturn(selected);
+        when(relationships.findByDemographicNumber(2)).thenReturn(ambiguousSource ? List.of(reverse) : List.of(reverse, competing));
+        if (ambiguousSource) when(relationships.findByDemographicNumber(1)).thenReturn(List.of(selected, competing));
+
+        assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        verify(relationships, never()).merge(any());
     }
 
     @ParameterizedTest
@@ -237,5 +297,10 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         row.setSubDecisionMaker("1");
         row.setDeleted(false);
         return row;
+    }
+
+    private static void stamp(Relationships row, long timestamp) {
+        row.setCreator("999998");
+        row.setCreationDate(new Date(timestamp));
     }
 }
