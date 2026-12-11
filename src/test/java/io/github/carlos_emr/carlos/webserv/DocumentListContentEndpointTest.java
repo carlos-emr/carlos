@@ -177,7 +177,8 @@ class DocumentListContentEndpointTest extends CarlosSoapTestBase {
 
         var client = proxy();
         assertThat(client.getDocumentsByDemographicIdAfter(Calendar.getInstance(), 42)).hasSize(1);
-        assertThat(client.getDocumentsByDemographicIdAfter(Calendar.getInstance(), 43)).isEmpty();
+        // CXF unmarshals a SOAP response without repeated document elements as null.
+        assertThat(client.getDocumentsByDemographicIdAfter(Calendar.getInstance(), 43)).isNull();
         verify(consent).permitsPatientRead(mockLoggedInInfo, 43);
         verify(metadata, never()).findByDemographicUpdateAfterDate(eq(43), any());
     }
