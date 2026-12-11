@@ -507,6 +507,13 @@ public class Program extends AbstractModel<Integer> {
         this.address = address;
     }
 
+    /** Begin an entity-bound form save with the native columns from the previously displayed row. */
+    public void restorePhoneColumns(Program stored) {
+        Program nativeRow = org.hibernate.Hibernate.unproxy(stored, Program.class);
+        phone = nativeRow == null ? null : nativeRow.phone;
+        fax = nativeRow == null ? null : nativeRow.fax;
+    }
+
     /** @return the program phone in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
     @jakarta.persistence.Transient
     public String getPhone() {

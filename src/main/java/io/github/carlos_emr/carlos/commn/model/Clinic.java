@@ -227,6 +227,10 @@ public class Clinic extends AbstractModel<Integer> implements Serializable, Cont
         this.clinicDelimFax = assignList(this.clinicDelimFax, clinicDelimFax, PhoneFieldKind.FAX);
     }
 
+    /** Native slot text for comparison and the one physical-column original on a clinic form save. */
+    public String storedClinicDelimPhone() { return clinicDelimPhone; }
+    public String storedClinicDelimFax() { return clinicDelimFax; }
+
     private static String shownList(String stored) {
         if (stored == null) {
             return null;

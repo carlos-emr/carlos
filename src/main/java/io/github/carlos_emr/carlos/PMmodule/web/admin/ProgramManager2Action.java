@@ -27,6 +27,7 @@
 
 package io.github.carlos_emr.carlos.PMmodule.web.admin;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import java.text.SimpleDateFormat;
 
 import java.io.IOException;
@@ -859,6 +860,16 @@ public class ProgramManager2Action extends ActionSupport {
     public String save() {
         Program program = this.getProgram();
 
+        Program stored = program.getId() == null ? null : programManager.getProgram(program.getId());
+        program.restorePhoneColumns(stored);
+        var phones = new PhoneColumnForm(request, "program", null);
+        phones.add("phone", "program.phone", "appointment.addappointment.msgPhone", program.getPhone(),
+                program::setPhone, () -> program.phoneAsNumber().stored());
+        phones.add("fax", "program.fax", "admin.provider.formFax", program.getFax(),
+                program::setFax, () -> program.faxAsNumber().stored());
+        var checked = phones.check();
+        if (checked.refused()) return phones.refuse(checked, response);
+
         try {
             program.setFacilityId(Integer.parseInt(request.getParameter("program.facilityId")));
         } catch (NumberFormatException e) {
@@ -914,7 +925,7 @@ public class ProgramManager2Action extends ActionSupport {
             return editResult();
         }
 
-        saveProgram(request, program);
+        phones.save(checked, () -> saveProgram(request, program), program::getId);
         addActionMessage(getText("program.saved", program.getName()));
 
         ProgramAccessCache.setAccessMap(program.getId());

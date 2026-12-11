@@ -102,9 +102,11 @@
             <result name="report">/WEB-INF/jsp/report/PopulationReport.jsp</result>
         </action>
         <action name="admin/ManageClinic" class="io.github.carlos_emr.carlos.commn.web.ClinicManage2Action" method="execute">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="success">/WEB-INF/jsp/admin/clinicAdmin.jsp</result>
         </action>
         <action name="admin/ManageSites" class="io.github.carlos_emr.carlos.commn.web.SitesManage2Action" method="execute">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="list">/WEB-INF/jsp/admin/sitesAdmin.jsp</result>
             <result name="details">/WEB-INF/jsp/admin/sitesAdminDetail.jsp</result>
         </action>

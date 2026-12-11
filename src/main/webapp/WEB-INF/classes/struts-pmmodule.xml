@@ -66,6 +66,7 @@
             <result name="eject">/WEB-INF/jsp/login/index.jsp</result>
         </action>
         <action name="PMmodule/ProgramManager" class="io.github.carlos_emr.carlos.PMmodule.web.admin.ProgramManager2Action" method="execute">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="list">/WEB-INF/jsp/PMmodule/Admin/ProgramManagerList.jsp</result>
             <result name="edit">/WEB-INF/jsp/PMmodule/Admin/ProgramManagerForm.jsp</result>
             <result name="programSignatures">/WEB-INF/jsp/PMmodule/Admin/ProgramSignatures.jsp</result>
@@ -78,6 +79,7 @@
         </action>
 
         <action name="PMmodule/FacilityManager" class="io.github.carlos_emr.carlos.PMmodule.web.admin.FacilityManager2Action" method="execute">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="list">/WEB-INF/jsp/PMmodule/Admin/Facility/ListFacilities.jsp</result>
             <result name="edit">/WEB-INF/jsp/PMmodule/Admin/Facility/EditFacility.jsp</result>
             <result name="view">/WEB-INF/jsp/PMmodule/Admin/Facility/ViewFacility.jsp</result>

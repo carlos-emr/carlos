@@ -186,6 +186,13 @@ public class Site extends AbstractModel<Integer> implements java.io.Serializable
         this.shortName = shortName;
     }
 
+    /** Begin an entity-bound form save with the native columns from the previously displayed row. */
+    public void restorePhoneColumns(Site stored) {
+        Site nativeRow = org.hibernate.Hibernate.unproxy(stored, Site.class);
+        phone = nativeRow == null ? null : nativeRow.phone;
+        fax = nativeRow == null ? null : nativeRow.fax;
+    }
+
     /** @return the site phone in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
     public String getPhone() {
         return PhoneColumn.shown(phone);

@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -89,24 +90,31 @@ public class ClinicManage2Action extends ActionSupport {
         if (dto == null) {
             dto = new ClinicFormDto();
         }
-        Clinic entity = clinicDAO.getClinic();
-        if (entity == null) {
-            entity = new Clinic();
-        }
+        Clinic previous = clinicDAO.getClinic();
+        Clinic entity = previous == null ? new Clinic() : previous;
+        var phones = new PhoneColumnForm(request, "clinic", null);
+        String phone = "appointment.addappointment.msgPhone";
+        String fax = "admin.provider.formFax";
+        phones.add("clinic_phone", "clinic.clinicPhone", phone, entity.getClinicPhone(), entity::setClinicPhone,
+                () -> entity.clinicPhoneAsNumber().stored());
+        phones.add("clinic_fax", "clinic.clinicFax", fax, entity.getClinicFax(), entity::setClinicFax,
+                () -> entity.clinicFaxAsNumber().stored());
+        phones.addList("clinic_delim_phone", "clinic.clinicDelimPhone", phone, entity.storedClinicDelimPhone(),
+                entity::setClinicDelimPhone, entity::storedClinicDelimPhone);
+        phones.addList("clinic_delim_fax", "clinic.clinicDelimFax", fax, entity.storedClinicDelimFax(),
+                entity::setClinicDelimFax, entity::storedClinicDelimFax);
+        var checked = phones.check();
+        if (checked.refused()) return phones.refuse(checked, response);
         entity.setClinicName(dto.getClinicName());
         entity.setClinicAddress(dto.getClinicAddress());
         entity.setClinicCity(dto.getClinicCity());
         entity.setClinicPostal(dto.getClinicPostal());
-        entity.setClinicPhone(dto.getClinicPhone());
-        entity.setClinicFax(dto.getClinicFax());
         entity.setClinicLocationCode(dto.getClinicLocationCode());
         entity.setClinicProvince(dto.getClinicProvince());
-        entity.setClinicDelimPhone(dto.getClinicDelimPhone());
-        entity.setClinicDelimFax(dto.getClinicDelimFax());
         if ("A".equals(dto.getStatus()) || "I".equals(dto.getStatus())) {
             entity.setStatus(dto.getStatus());
         }
-        clinicDAO.save(entity);
+        phones.save(checked, () -> clinicDAO.save(entity), entity::getId);
         this.setClinic(ClinicFormDto.from(entity));
         request.setAttribute("clinicForm", entity);
 

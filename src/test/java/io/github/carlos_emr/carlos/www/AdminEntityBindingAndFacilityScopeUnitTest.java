@@ -891,13 +891,14 @@ class AdminEntityBindingAndFacilityScopeUnitTest extends CarlosUnitTestBase {
         facUpdate.setName("Refreshed");
         facUpdate.setContactName("Dr. FAKE");
         facUpdate.setContactEmail("fake@example.invalid");
-        facUpdate.setContactPhone("555-0100");
+        request.setParameter("facility.contactPhone", "604-555-0100");
+        facUpdate.setContactPhone(request.getParameter("facility.contactPhone"));
         facAction.setFacility(facUpdate);
         assertThat(facAction.execute()).isEqualTo("list");
         verify(facilityDao).merge(existingFac);
         assertThat(existingFac.getContactName()).isEqualTo("Dr. FAKE");
         assertThat(existingFac.getContactEmail()).isEqualTo("fake@example.invalid");
-        assertThat(existingFac.getContactPhone()).isEqualTo("555-0100");
+        assertThat(existingFac.getContactPhone()).isEqualTo("604-555-0100");
         assertThat(request.getSession().getAttribute("currentFacility")).isSameAs(existingFac);
     }
 }

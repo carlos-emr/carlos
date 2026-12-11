@@ -10,6 +10,9 @@ import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,8 +24,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** The posted controls for a form that writes ordinary phone and fax columns on one row. */
 public final class PhoneColumnForm {
+    private static final ObjectMapper JSON = new ObjectMapper();
     private record Column(String input, Consumer<String> setter, Supplier<String> stored) {}
     private record Joined(PhoneFormValue control, String column, String physicalShown) {}
+    private record Delimited(String column, String input, String posted, String stored, String[] entries) {
+        String name(int position) { return input + "[" + (position + 1) + "]"; }
+    }
+    private final List<Delimited> lists = new ArrayList<>();
     private final List<Joined> joined = new ArrayList<>();
     private final List<PhoneFormValue> values = new ArrayList<>();
     private final Map<String, String> labels = new LinkedHashMap<>();
@@ -74,9 +82,27 @@ public final class PhoneColumnForm {
         columns.put(column, new Column(input, setter, stored));
     }
 
+    /** Each vertical-bar-separated position is one control for validation and part of one physical original. */
+    public void addList(String column, String input, String label, String stored, Consumer<String> setter,
+                        Supplier<String> after) {
+        String posted = request.getParameter(input);
+        if (posted == null) return;
+        var list = new Delimited(column, input, posted, stored, posted.split("\\|", -1));
+        lists.add(list);
+        String[] previous = stored == null ? new String[0] : stored.split("\\|", -1);
+        var field = PhoneFields.find(table, column).orElseThrow();
+        for (int i = 0; i < list.entries().length; i++) {
+            String name = list.name(i);
+            values.add(new PhoneFormValue(field, name, true, i < previous.length ? previous[i] : null,
+                    list.entries()[i], null, null, null, null, false));
+            labels.put(name, label);
+        }
+        columns.put(column, new Column(input, setter, after));
+    }
+
     public PhoneFormResult check() {
         PhoneFormResult checked = PhoneFormValidator.check(values, PhoneRoute.FORM, notesLabel);
-        if (checked.refused() || joined.isEmpty()) return checked;
+        if (checked.refused() || (joined.isEmpty() && lists.isEmpty())) return checked;
         var changes = new LinkedHashMap<>(checked.toStore());
         var fixes = new ArrayList<>(checked.serverFixes());
         for (Joined pair : joined) {
@@ -106,7 +132,37 @@ public final class PhoneColumnForm {
                         before, resolved.toStore().get(name), fix.fix(), fix.detailJson()));
             }
         }
+        for (Delimited list : lists) combineList(list, changes, fixes);
         return new PhoneFormResult(changes, Map.of(), Map.of(), null, fixes);
+    }
+
+    private void combineList(Delimited list, Map<String, String> changes, List<PhoneOriginalRow> fixes) {
+        String[] old = list.stored() == null ? new String[0] : list.stored().split("\\|", -1);
+        String[] after = new String[list.entries().length];
+        var positions = new LinkedHashMap<String, Integer>();
+        for (int i = 0; i < after.length; i++) {
+            String key = list.name(i);
+            positions.put(key, i + 1);
+            after[i] = changes.containsKey(key) ? changes.remove(key) : i < old.length ? old[i] : "";
+        }
+        String stored = String.join("|", after);
+        if (!stored.equals(java.util.Objects.toString(list.stored(), ""))) changes.put(list.input(), stored);
+        List<PhoneOriginalRow> fragments = fixes.stream().filter(fix -> fix.field().equals(list.column())).toList();
+        if (fragments.isEmpty()) return;
+        var detail = JsonNodeFactory.instance.objectNode();
+        var entries = detail.putArray("entries");
+        for (PhoneOriginalRow fix : fragments) {
+            try {
+                String name = JSON.readTree(fix.detailJson()).required("inputName").asText();
+                entries.addObject().put("entry", positions.get(name)).put("fix", fix.fix());
+            } catch (JsonProcessingException e) {
+                throw new IllegalStateException("Invalid clinic form fix detail", e);
+            }
+        }
+        fixes.removeAll(fragments);
+        var first = fragments.getFirst();
+        fixes.add(new PhoneOriginalRow(null, first.route(), first.kind(), table, list.column(), null,
+                list.posted(), stored, first.fix(), detail.toString()));
     }
 
     private static String join(String number, String ext) {
