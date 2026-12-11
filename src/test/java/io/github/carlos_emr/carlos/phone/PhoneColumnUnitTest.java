@@ -9,6 +9,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 @Tag("unit")
 @DisplayName("PhoneColumn")
@@ -44,6 +46,32 @@ class PhoneColumnUnitTest {
     void shouldStoreEmpty_whenPlaceholderReplacesAValue() {
         assertThat(PhoneColumn.assign("+16045551234", "n/a", PHONE)).isEqualTo("");
         assertThat(PhoneColumn.assign("+16045551234", "", PHONE)).isEqualTo("");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PhoneFieldKind.class, names = {"PHONE", "EXTENSION"})
+    void shouldKeepStoredWhitespace_whenTheShownValueIsPostedBack(PhoneFieldKind kind) {
+        String current = new String(" \t\r\n ");
+        String shown = kind == PhoneFieldKind.EXTENSION ? current : PhoneColumn.shown(current);
+
+        assertThat(PhoneColumn.assign(current, shown, kind)).isSameAs(current);
+        assertThat(PhoneColumn.assign(current, "", kind)).isSameAs(current);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PhoneFieldKind.class, names = {"PHONE", "EXTENSION"})
+    void shouldEmptyTheField_whenPlaceholderReplacesStoredWhitespace(PhoneFieldKind kind) {
+        assertThat(PhoneColumn.unchanged(" \t ", "n/a", kind)).isFalse();
+        assertThat(PhoneColumn.assign(" \t ", "n/a", kind)).isEmpty();
+        assertThat(PhoneColumn.assign(" \t ", null, kind)).isNull();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PhoneFieldKind.class, names = {"PHONE", "EXTENSION"})
+    void shouldEmptyTheField_whenWhitespaceReplacesANumber(PhoneFieldKind kind) {
+        String current = kind == PhoneFieldKind.EXTENSION ? "22" : "+16045550123";
+
+        assertThat(PhoneColumn.assign(current, " \t\r\n ", kind)).isEmpty();
     }
 
     @Test

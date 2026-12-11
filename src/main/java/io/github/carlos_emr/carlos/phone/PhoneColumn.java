@@ -21,7 +21,8 @@ public final class PhoneColumn {
 
     /**
      * @param stored the column value; may be null
-     * @return the readable form ({@code 604-555-1234 ext. 22}); unreadable text as stored; null for null
+     * @return the readable form ({@code 604-555-1234 ext. 22}), unreadable text as stored,
+     *         an empty string for blank text, or null for null
      */
     public static String shown(String stored) {
         return stored == null ? null : PhoneNumber.fromStored(stored).toString();
@@ -38,13 +39,11 @@ public final class PhoneColumn {
     /**
      * The value a setter stores for a contact column.
      *
-     * <p>When nothing is stored and nothing is typed (null, blank, or a placeholder typed over
-     * nothing) it stores what today's setter stores: null for a null argument, otherwise
-     * {@code ""}. It never decides between NULL and {@code ''} any other way, because an entity
-     * cannot tell a new row from a loaded one, and a kept NULL would fail an insert into a
-     * {@code NOT NULL} column. Otherwise: {@code current} itself when {@link #unchanged}; else
-     * what was typed, read on route {@code SETTER}: a number in the stored form, a placeholder as
-     * {@code ""} (null for a null argument), and text that cannot be read exactly as typed.
+     * <p>Explicit null arguments store null. Other unchanged values keep {@code current},
+     * including the original text of a whitespace-only value. An explicit empty value over NULL
+     * still stores {@code ""} so new rows can be inserted into {@code NOT NULL} columns. Changed
+     * values are read on route {@code SETTER}. A number uses its stored form, blanks and
+     * placeholders become {@code ""}, and unreadable text is kept exactly as typed.
      *
      * @param current the value the entity holds; may be null
      * @param typed the value given to the setter; may be null
@@ -52,19 +51,27 @@ public final class PhoneColumn {
      * @return the value to hold
      */
     public static String assign(String current, String typed, PhoneFieldKind kind) {
-        if (kind == PhoneFieldKind.EXTENSION) {
-            return assignExtension(current, typed);
-        }
-        if (isBlank(current) && readsEmpty(typed, kind)) {
-            return typed == null ? null : "";
+        if (typed == null) {
+            return null;
         }
         if (unchanged(current, typed, kind)) {
-            return current;
+            return current == null ? "" : current;
+        }
+        if (typed.isBlank()) {
+            return "";
+        }
+        if (kind == PhoneFieldKind.EXTENSION) {
+            ExtensionReading reading = PhoneNumberParser.readExtension(typed, PhoneRoute.SETTER);
+            return switch (reading.outcome()) {
+                case NUMBER -> reading.digits();
+                case EMPTY -> "";
+                case REFUSED -> typed;
+            };
         }
         PhoneReading reading = read(typed, kind);
         return switch (reading.outcome()) {
             case NUMBER -> reading.number().stored();
-            case EMPTY -> typed == null ? null : "";
+            case EMPTY -> "";
             case REFUSED -> typed;
         };
     }
@@ -79,18 +86,7 @@ public final class PhoneColumn {
      * @return the value to hold
      */
     public static String assignExtension(String current, String typed) {
-        if (isBlank(current) && readsEmpty(typed, PhoneFieldKind.EXTENSION)) {
-            return typed == null ? null : "";
-        }
-        if (unchanged(current, typed, PhoneFieldKind.EXTENSION)) {
-            return current;
-        }
-        ExtensionReading reading = PhoneNumberParser.readExtension(typed, PhoneRoute.SETTER);
-        return switch (reading.outcome()) {
-            case NUMBER -> reading.digits();
-            case EMPTY -> typed == null ? null : "";
-            case REFUSED -> typed;
-        };
+        return assign(current, typed, PhoneFieldKind.EXTENSION);
     }
 
     /**
@@ -98,7 +94,8 @@ public final class PhoneColumn {
      * {@code typed} equals what the getter showed for {@code current} once both are folded as
      * rule 1 folds them (a browser may trim a value or change its spaces and line breaks, so a
      * line break is taken as a space before the fold); or when both read as the same number with
-     * the same extension; or when nothing is stored and {@code typed} is null or reads as empty.
+     * the same extension; or when the column is null or empty and {@code typed} is null or reads
+     * as empty.
      *
      * @param current the value the entity holds; may be null
      * @param typed the value given to the setter; may be null
@@ -106,11 +103,14 @@ public final class PhoneColumn {
      * @return true when {@code typed} is not a change
      */
     public static boolean unchanged(String current, String typed, PhoneFieldKind kind) {
+        if (typed == null) {
+            return isEmpty(current);
+        }
         if (comparable(typed).equals(comparable(shown(current)))) {
             return true;
         }
-        if (isBlank(current)) {
-            return typed == null || readsEmpty(typed, kind);
+        if (isEmpty(current)) {
+            return readsEmpty(typed, kind);
         }
         if (kind == PhoneFieldKind.EXTENSION) {
             ExtensionReading was = PhoneNumberParser.readExtension(current, PhoneRoute.SETTER);
@@ -129,22 +129,19 @@ public final class PhoneColumn {
     }
 
     private static boolean readsEmpty(String typed, PhoneFieldKind kind) {
-        if (typed == null || typed.isBlank()) {
-            return true;
-        }
         PhoneReading.Outcome outcome = kind == PhoneFieldKind.EXTENSION
                 ? PhoneNumberParser.readExtension(typed, PhoneRoute.SETTER).outcome()
                 : read(typed, kind).outcome();
         return outcome == PhoneReading.Outcome.EMPTY;
     }
 
-    private static boolean isBlank(String value) {
-        return value == null || value.isBlank();
+    private static boolean isEmpty(String value) {
+        return value == null || value.isEmpty();
     }
 
-    /** Rule 1's fold, after taking each CR and LF as a space; empty for null. */
+    /** Rule 1's fold after treating CR and LF as spaces, with null and blank values folded to empty. */
     private static String comparable(String value) {
-        if (value == null) {
+        if (value == null || value.isBlank()) {
             return "";
         }
         return PhoneNumberParser.fold(value.replace('\r', ' ').replace('\n', ' '));

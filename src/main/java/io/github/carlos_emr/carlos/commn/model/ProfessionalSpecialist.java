@@ -196,13 +196,13 @@ public class ProfessionalSpecialist extends AbstractModel<Integer> implements Se
     }
 
     /**
-     * Sets the phone from what was typed: a value equal to what the getter shows keeps the
-     * stored value; a number is stored in the stored form; text that cannot be read is kept, trimmed; empty is stored as null, as before.
+     * Sets the phone using its stored form for numbers and keeping unreadable text as typed.
+     * Posting back the shown value keeps the original, and clearing the phone stores null.
      *
      * @param phoneNumber the typed value
      */
     public void setPhoneNumber(String phoneNumber) {
-        this.phoneNumber = assignTrimmed(this.phoneNumber, phoneNumber, PhoneFieldKind.PHONE);
+        this.phoneNumber = assignNullOnClear(this.phoneNumber, phoneNumber, PhoneFieldKind.PHONE);
     }
 
     /**
@@ -221,13 +221,13 @@ public class ProfessionalSpecialist extends AbstractModel<Integer> implements Se
     }
 
     /**
-     * Sets the fax from what was typed: a value equal to what the getter shows keeps the
-     * stored value; a number is stored in the stored form; text that cannot be read is kept, trimmed; empty is stored as null, as before.
+     * Sets the fax using its stored form for numbers and keeping unreadable text as typed.
+     * Posting back the shown value keeps the original, and clearing the fax stores null.
      *
      * @param faxNumber the typed value
      */
     public void setFaxNumber(String faxNumber) {
-        this.faxNumber = assignTrimmed(this.faxNumber, faxNumber, PhoneFieldKind.FAX);
+        this.faxNumber = assignNullOnClear(this.faxNumber, faxNumber, PhoneFieldKind.FAX);
     }
 
     /**
@@ -241,13 +241,12 @@ public class ProfessionalSpecialist extends AbstractModel<Integer> implements Se
     }
 
     /**
-     * {@link PhoneColumn#assign} with the trimming these two setters always did: a changed value is
-     * trimmed and an empty one stored as null. An unchanged value keeps what is stored, so posting
-     * back the shown value writes nothing, an empty value included.
+     * {@link PhoneColumn#assign} with these setters' legacy policy of storing a changed empty
+     * value as null. An existing empty value survives an unchanged postback.
      */
-    private static String assignTrimmed(String current, String typed, PhoneFieldKind kind) {
+    private static String assignNullOnClear(String current, String typed, PhoneFieldKind kind) {
         String next = PhoneColumn.assign(current, typed, kind);
-        return java.util.Objects.equals(next, current) ? current : StringUtils.trimToNull(next);
+        return "".equals(next) && !"".equals(current) ? null : next;
     }
 
     public String getWebSite() {

@@ -34,6 +34,25 @@ import org.junit.jupiter.api.Test;
  */
 @Tag("unit")
 class ProfessionalSpecialistProfessionalContactUnitTest {
+    @Test
+    void shouldKeepUnreadableTextExactly_whenPhoneAndFaxAreAssigned() {
+        var specialist = new ProfessionalSpecialist();
+        String phone = " \t604-555-0123 (desk) \r\n ";
+        String fax = " 604-555-0145 (shared)  ";
+
+        specialist.setPhoneNumber(phone);
+        specialist.setFaxNumber(fax);
+
+        assertThat(specialist.getPhoneNumber()).isEqualTo(phone);
+        assertThat(specialist.getFaxNumber()).isEqualTo(fax);
+
+        specialist.setPhoneNumber("");
+        specialist.setFaxNumber("");
+
+        assertThat(specialist.getPhoneNumber()).isNull();
+        assertThat(specialist.getFaxNumber()).isNull();
+    }
+
     private static ProfessionalContact contact() {
         var contact = new ProfessionalContact();
         contact.setId(40);

@@ -47,6 +47,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.BeanUtils;
 
@@ -267,6 +268,15 @@ class PhoneEntityMappingIntegrationTest extends CarlosTestBase {
         return targets.stream();
     }
 
+    static Stream<Arguments> targetsInBothStorageStates() {
+        return targets().flatMap(target -> Stream.of(Arguments.of(target, false), Arguments.of(target, true)));
+    }
+
+    static Stream<Target> specialistPhoneAndFaxTargets() {
+        return targets().filter(target -> target.type() == ProfessionalSpecialist.class
+                && Set.of("phone", "fax").contains(target.column()));
+    }
+
     @BeforeEach
     void enableStatistics() {
         statistics = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
@@ -332,6 +342,29 @@ class PhoneEntityMappingIntegrationTest extends CarlosTestBase {
 
         assertThat(statistics.getEntityUpdateCount()).isZero();
         assertThat(nativeValue(target, id)).isEqualTo(target.stored());
+    }
+
+    @ParameterizedTest(name = "{0}, active={1}")
+    @MethodSource("targetsInBothStorageStates")
+    @DisplayName("posting back the shown value keeps the original whitespace without an update")
+    void shouldWriteNothing_whenStoredWhitespaceIsPostedBack(Target target, boolean active) throws Exception {
+        if (active) {
+            PhoneStorageStateTestSupport.activate();
+        } else {
+            PhoneStorageStateTestSupport.reset();
+        }
+        String whitespace = " \t\r\n ";
+        Object id = persistWith(target, "");
+        writePast(target, id, whitespace);
+
+        Object loaded = entityManager.find(target.type(), id);
+        String shown = get(target, loaded);
+        assertThat(shown).isEqualTo(target.extension() ? whitespace : "");
+        set(target, loaded, shown);
+        entityManager.flush();
+
+        assertThat(nativeValue(target, id)).isEqualTo(whitespace);
+        assertThat(statistics.getEntityUpdateCount()).isZero();
     }
 
     @ParameterizedTest(name = "{0}")
@@ -482,6 +515,22 @@ class PhoneEntityMappingIntegrationTest extends CarlosTestBase {
             assertThat(fieldValue(target, copy)).isEqualTo(fieldValue(target, source));
         }
         assertThat(fieldValue(target, sourceWith(target, target.typed()))).isEqualTo(target.stored());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("specialistPhoneAndFaxTargets")
+    @DisplayName("BeanUtils preserves whitespace in a specialist's unreadable phone or fax")
+    void shouldCopyUnreadableTextExactly_fromANativelySeededSpecialist(Target target) throws Exception {
+        String unreadable = " \t604-555-0123 (desk) \r\n ";
+        Object id = persistWith(target, "");
+        writePast(target, id, unreadable);
+        Object source = entityManager.find(target.type(), id);
+        Object copy = newRow(target);
+
+        BeanUtils.copyProperties(source, copy, "id");
+        Object copyId = persist(copy);
+
+        assertThat(nativeValue(target, copyId)).isEqualTo(unreadable);
     }
 
     @Test
