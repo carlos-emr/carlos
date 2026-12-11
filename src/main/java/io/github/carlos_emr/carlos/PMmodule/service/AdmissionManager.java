@@ -33,12 +33,7 @@ package io.github.carlos_emr.carlos.PMmodule.service;
 import java.util.Date;
 import java.util.List;
 
-import io.github.carlos_emr.carlos.PMmodule.exception.AdmissionException;
-import io.github.carlos_emr.carlos.PMmodule.exception.AlreadyAdmittedException;
-import io.github.carlos_emr.carlos.PMmodule.exception.ProgramFullException;
-import io.github.carlos_emr.carlos.PMmodule.exception.ServiceRestrictionException;
 import io.github.carlos_emr.carlos.PMmodule.model.AdmissionSearchBean;
-import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.JointAdmission;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;

@@ -29,31 +29,24 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Calendar;
-import java.util.Date;
 import java.util.List;
 
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.MediaType;
 
-import org.apache.commons.lang3.time.DateFormatUtils;
-import io.github.carlos_emr.carlos.utility.IsoDates;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
-import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.webserv.rest.conversion.AdmissionConverter;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.ProgramConverter;
 import io.github.carlos_emr.carlos.webserv.rest.to.AbstractSearchResponse;
-import io.github.carlos_emr.carlos.webserv.rest.to.model.AdmissionTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ProgramTo1;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -66,75 +59,23 @@ public class ProgramService extends AbstractServiceImpl {
 
     private final ProgramManager2 programManager;
 
-    private final AdmissionManager admissionManager;
-
     private final SecurityInfoManager securityInfoManager;
 
     @Autowired
-    public ProgramService(ProgramManager2 programManager, AdmissionManager admissionManager, SecurityInfoManager securityInfoManager) {
+    public ProgramService(ProgramManager2 programManager, SecurityInfoManager securityInfoManager) {
         this.programManager = programManager;
-        this.admissionManager = admissionManager;
         this.securityInfoManager = securityInfoManager;
     }
 
 
+    /** Returns an explicit removal status for integrations using the retired CAISI roster. */
     @GET
     @Path("/patientList")
-    @Produces("application/json")
-    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class,
-            propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW,
-            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
-    public AbstractSearchResponse<AdmissionTo1> getPatientList(@QueryParam("programNo") String programNo, @QueryParam("day") String day, @QueryParam("startIndex") Integer startIndex, @QueryParam("numToReturn") Integer numToReturn) throws Exception {
-
+    public void retiredPatientList() {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECURITY_OBJECT, "r", null)) {
             throw new AccessDeniedException(SECURITY_OBJECT, "r");
         }
-
-        AbstractSearchResponse<AdmissionTo1> response = new AbstractSearchResponse<AdmissionTo1>();
-
-        if (day == null) {
-            day = DateFormatUtils.format(Calendar.getInstance(), IsoDates.ISO8601_DATE_PATTERN);
-        }
-
-        Date d = new SimpleDateFormat(IsoDates.ISO8601_DATE_PATTERN).parse(day);
-
-        if (programNo == null) {
-            //get default
-            ProgramProvider current = null;
-            ProgramProvider pp = programManager.getCurrentProgramInDomain(getLoggedInInfo(), getLoggedInInfo().getLoggedInProviderNo());
-            if (pp != null) {
-                current = pp;
-            } else {
-                List<ProgramProvider> ppList = programManager.getProgramDomain(getLoggedInInfo(), getLoggedInInfo().getLoggedInProviderNo());
-                if (ppList.size() > 0) {
-                    current = ppList.get(0);
-                }
-            }
-            if (current != null) {
-                programNo = String.valueOf(current.getProgramId());
-            }
-        }
-
-        if (programNo == null) {
-            throw new Exception("Can't get a program for this provider to use as default");
-        }
-
-        int program = Integer.parseInt(programNo);
-        int offset = startIndex == null ? 0 : startIndex;
-        int limit = numToReturn == null ? 50 : numToReturn;
-        if (limit < 0) throw new jakarta.ws.rs.BadRequestException("Invalid page size");
-        var permitted = io.github.carlos_emr.carlos.webserv.rest.util.PatientApiPages.read(
-                getLoggedInInfo(), securityInfoManager, SECURITY_OBJECT, offset, limit == 0 ? 1 : limit,
-                (rawOffset, batch) -> admissionManager.findAdmissionsByProgramAndDate(
-                        getLoggedInInfo(), program, d, rawOffset, batch),
-                io.github.carlos_emr.carlos.commn.model.Admission::getClientId,
-                io.github.carlos_emr.carlos.commn.model.Admission::getId, "_demographic");
-        List<AdmissionTo1> transfers = new AdmissionConverter().includeDemographic(true).getAllAsTransferObjects(
-                getLoggedInInfo(), limit == 0 ? java.util.List.of() : permitted.rows());
-        response.setContent(transfers);
-        response.setTotal(permitted.total());
-
-        return response;
+        throw new WebApplicationException("Legacy CAISI admissions have been retired", Response.Status.GONE);
     }
 
     @GET

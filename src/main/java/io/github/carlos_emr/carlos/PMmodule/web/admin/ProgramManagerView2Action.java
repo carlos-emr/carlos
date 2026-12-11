@@ -27,10 +27,7 @@
 
 package io.github.carlos_emr.carlos.PMmodule.web.admin;
 
-import java.util.ArrayList;
 import java.util.Date;
-import java.util.Enumeration;
-import java.util.HashSet;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -38,23 +35,17 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import io.github.carlos_emr.carlos.PMmodule.model.*;
-import io.github.carlos_emr.carlos.util.DateUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ClientReferralDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.VacancyDao;
-import io.github.carlos_emr.carlos.PMmodule.exception.AdmissionException;
-import io.github.carlos_emr.carlos.PMmodule.exception.ProgramFullException;
-import io.github.carlos_emr.carlos.PMmodule.exception.ServiceRestrictionException;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientRestrictionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramQueueManager;
-import io.github.carlos_emr.carlos.PMmodule.service.VacancyTemplateManager;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
-import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
@@ -71,7 +62,6 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.LogSafe;
-import org.owasp.encoder.Encode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class ProgramManagerView2Action extends ActionSupport {
@@ -173,32 +163,6 @@ public class ProgramManagerView2Action extends ActionSupport {
         List<ProgramQueue> queue = programQueueManager.getActiveProgramQueuesByProgramId(Long.valueOf(programId));
         request.setAttribute("queue", queue);
 
-        HashSet<Long> genderConflict = new HashSet<Long>();
-        HashSet<Long> ageConflict = new HashSet<Long>();
-        for (ProgramQueue programQueue : queue) {
-            Demographic demographic = clientManager.getClientByDemographicNo(String.valueOf(programQueue.getClientId()));
-            Program program = programManager.getProgram(programQueue.getProgramId());
-
-            if (program.getManOrWoman() != null && demographic.getSex() != null) {
-                if ("Man".equals(program.getManOrWoman()) && !"M".equals(demographic.getSex())) {
-                    genderConflict.add(programQueue.getClientId());
-                }
-                if ("Woman".equals(program.getManOrWoman()) && !"F".equals(demographic.getSex())) {
-                    genderConflict.add(programQueue.getClientId());
-                }
-                if ("Transgendered".equals(program.getManOrWoman()) && !"T".equals(demographic.getSex())) {
-                    genderConflict.add(programQueue.getClientId());
-                }
-            }
-
-            if (demographic.getAge() != null) {
-                int age = Integer.parseInt(demographic.getAge());
-                if (age < program.getAgeMin() || age > program.getAgeMax()) ageConflict.add(programQueue.getClientId());
-            }
-        }
-        request.setAttribute("genderConflict", genderConflict);
-        request.setAttribute("ageConflict", ageConflict);
-
         if (this.getTab() == null || this.getTab().equals("")) {
             if (queue != null && queue.size() > 0) {
                 this.setTab("Queue");
@@ -235,51 +199,6 @@ public class ProgramManagerView2Action extends ActionSupport {
             request.setAttribute("teams", teams);
         }
 
-        if (this.getTab().equals("Clients")) {
-            request.setAttribute("client_statuses", programManager.getProgramClientStatuses(programIdInt));
-
-            // request.setAttribute("admissions", admissionManager.getCurrentAdmissionsByProgramId(programId));
-            // clients should be active
-            List<Admission> admissions = new ArrayList<Admission>();
-            List<Admission> ads = admissionManager.getCurrentAdmissionsByProgramId(programId);
-            for (Admission admission : ads) {
-                Integer clientId = admission.getClientId();
-                if (clientId > 0) {
-                    Demographic client = clientManager.getClientByDemographicNo(Integer.toString(clientId));
-                    if (client != null) {
-                        String clientStatus = client.getPatientStatus();
-                        if (clientStatus != null && clientStatus.equals("AC")) admissions.add(admission);
-                    }
-                }
-            }
-            request.setAttribute("admissions", admissions);
-
-            request.setAttribute("program_name", program.getName());
-
-            List<ProgramTeam> teams = programManager.getProgramTeams(programId);
-
-            for (ProgramTeam team : teams) {
-                team.setProviders(programManager.getAllProvidersInTeam(programIdInt, team.getId()));
-                team.setAdmissions(programManager.getAllClientsInTeam(programIdInt, team.getId()));
-            }
-
-            request.setAttribute("teams", teams);
-
-            List<Program> batchAdmissionPrograms = new ArrayList<Program>();
-
-            List<Program> batchAdmissionServicePrograms = new ArrayList<Program>();
-            List<Program> servicePrograms;
-            servicePrograms = programManager.getServicePrograms();
-            for (Program sp : servicePrograms) {
-                if (sp.isAllowBatchAdmission() && sp.isActive()) {
-                    batchAdmissionServicePrograms.add(sp);
-                }
-            }
-
-            request.setAttribute("communityPrograms", programManager.getCommunityPrograms());
-            request.setAttribute("allowBatchDischarge", program.isAllowBatchDischarge());
-            request.setAttribute("servicePrograms", batchAdmissionServicePrograms);
-        }
         if (this.getTab().equals("Vacancies")) {
             request.setAttribute("vacancies", vacancyDao.getVacanciesByWlProgramId(programIdInt));
         }

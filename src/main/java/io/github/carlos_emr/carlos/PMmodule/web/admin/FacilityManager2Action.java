@@ -27,25 +27,15 @@
 
 package io.github.carlos_emr.carlos.PMmodule.web.admin;
 
-import java.util.ArrayList;
-import java.util.Calendar;
-import java.util.Date;
-import java.util.Iterator;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
-import io.github.carlos_emr.carlos.PMmodule.web.FacilityDischargedClients;
-import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
-import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
 import io.github.carlos_emr.carlos.commn.dto.FacilityFormDto;
-import io.github.carlos_emr.carlos.commn.model.Admission;
-import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -70,8 +60,6 @@ public class FacilityManager2Action extends ActionSupport {
     HttpServletResponse response = ServletActionContext.getResponse();
 
 
-    private AdmissionDao admissionDao = SpringUtils.getBean(AdmissionDao.class);
-    private DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
     private ProgramManager programManager = SpringUtils.getBean(ProgramManager.class);
     private LookupManager lookupManager = SpringUtils.getBean(LookupManager.class);
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
@@ -89,7 +77,6 @@ public class FacilityManager2Action extends ActionSupport {
 
     private static final String BEAN_FACILITIES = "facilities";
     private static final String BEAN_ASSOCIATED_PROGRAMS = "associatedPrograms";
-    private static final String BEAN_ASSOCIATED_CLIENTS = "associatedClients";
     private static final String ADMIN_ACCESS_REQUIRED = "missing required sec object (_admin)";
     private static final String registrationIntakeName = "Registration Intake";
 
@@ -157,56 +144,6 @@ public class FacilityManager2Action extends ActionSupport {
         request.setAttribute("facility", facility);
         this.setRegistrationIntakeForms(eFormDao.getEfromInGroupByGroupName(registrationIntakeName));
         request.setAttribute("registrationIntakeForms", this.getRegistrationIntakeForms());
-
-        List<FacilityDischargedClients> facilityClients = new ArrayList<FacilityDischargedClients>();
-
-        // Get program list by facility id
-        for (Program program : programManager.getPrograms(id)) {
-            if (program != null) {
-                // Get admission list by program id and automatic_discharge=true
-
-                List<Admission> admissions = admissionDao.getAdmissionsByProgramId(program.getId(), Boolean.valueOf(true), Integer.valueOf(-7));
-                if (admissions != null) {
-                    Iterator<Admission> it = admissions.iterator();
-                    while (it.hasNext()) {
-
-                        Admission admission = it.next();
-
-                        // Get demographic list by demographic_no
-                        Demographic client = demographicDao.getClientByDemographicNo(admission.getClientId());
-
-                        String name = client.getFirstName() + " " + client.getLastName();
-                        String dob = client.getFormattedDob();
-                        String pName = program.getName();
-                        Date dischargeDate = admission.getDischargeDate();
-                        String dDate = dischargeDate.toString();
-
-                        // today's date
-                        Calendar calendar = Calendar.getInstance();
-
-                        // today's date - days
-                        calendar.add(Calendar.DAY_OF_YEAR, -1);
-
-                        Date oneDayAgo = calendar.getTime();
-
-                        FacilityDischargedClients fdc = new FacilityDischargedClients();
-                        fdc.setName(name);
-                        fdc.setDob(dob);
-                        fdc.setProgramName(pName);
-                        fdc.setDischargeDate(dDate);
-
-                        if (dischargeDate.after(oneDayAgo)) {
-                            fdc.setInOneDay(true);
-                        } else {
-                            fdc.setInOneDay(false);
-                        }
-                        facilityClients.add(fdc);
-
-                    }
-                }
-            }
-        }
-        request.setAttribute(BEAN_ASSOCIATED_CLIENTS, facilityClients);
 
         request.setAttribute(BEAN_ASSOCIATED_PROGRAMS, programManager.getPrograms(id));
 

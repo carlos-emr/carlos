@@ -69,21 +69,4 @@ public class JointAdmissionDaoImpl extends AbstractDaoImpl<JointAdmission> imple
         }
     }
 
-    public void removeJointAdmission(Integer clientId, String providerNo) {
-        JointAdmission jadm = getJointAdmission(clientId);
-        if (jadm != null) {
-            jadm.setArchivingProviderNo(providerNo);
-            removeJointAdmission(jadm);
-        }
-    }
-
-
-    public void removeJointAdmission(JointAdmission admission) {
-        JointAdmission tmp = find(admission.getId());
-        if (tmp != null) {
-            tmp.setArchived(true);
-            merge(tmp);
-        }
-    }
-
 }

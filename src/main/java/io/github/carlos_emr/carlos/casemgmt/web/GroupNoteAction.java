@@ -28,7 +28,6 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 
 import org.apache.logging.log4j.Logger;

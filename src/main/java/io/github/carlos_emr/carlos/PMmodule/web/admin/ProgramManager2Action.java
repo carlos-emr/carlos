@@ -1362,10 +1362,6 @@ public class ProgramManager2Action extends ActionSupport {
             request.setAttribute("teams", teams);
             request.setAttribute("client_statuses", programManager.getProgramClientStatuses(Integer.valueOf(programId)));
 
-            //this can be pretty big
-            if (request.getAttribute("view.tab") != null && request.getAttribute("view.tab").equals("Clients"))
-                request.setAttribute("admissions", admissionManager.getCurrentAdmissionsByProgramId(programId));
-
             request.setAttribute("accesses", programManager.getProgramAccesses(programId));
             request.setAttribute("queue", programQueueManager.getActiveProgramQueuesByProgramId(Long.valueOf(programId)));
 

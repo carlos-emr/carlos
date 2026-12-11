@@ -152,14 +152,6 @@ public class ClientManagerImpl implements ClientManager {
         return referralDAO.search(referral);
     }
 
-    public void saveJointAdmission(JointAdmission admission) {
-        if (admission == null) {
-            throw new IllegalArgumentException();
-        }
-
-        jointAdmissionDao.persist(admission);
-    }
-
     public List<JointAdmission> getDependents(Integer clientId) {
         return jointAdmissionDao.getSpouseAndDependents(clientId);
     }
@@ -197,14 +189,6 @@ public class ClientManagerImpl implements ClientManager {
             return true;
         }
         return false;
-    }
-
-    public void removeJointAdmission(Integer clientId, String providerNo) {
-        jointAdmissionDao.removeJointAdmission(clientId, providerNo);
-    }
-
-    public void removeJointAdmission(JointAdmission admission) {
-        jointAdmissionDao.removeJointAdmission(admission);
     }
 
     public void processReferral(ClientReferral referral) throws AlreadyAdmittedException, AlreadyQueuedException, ServiceRestrictionException {

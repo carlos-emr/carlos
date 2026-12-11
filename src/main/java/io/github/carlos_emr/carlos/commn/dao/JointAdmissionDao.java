@@ -40,7 +40,5 @@ public interface JointAdmissionDao extends AbstractDao<JointAdmission> {
 
     JointAdmission getJointAdmission(Integer clientId);
 
-    void removeJointAdmission(Integer clientId, String providerNo);
 
-    void removeJointAdmission(JointAdmission admission);
 }

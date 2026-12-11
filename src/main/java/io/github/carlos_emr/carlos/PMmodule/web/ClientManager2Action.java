@@ -38,10 +38,8 @@ import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 
 import io.github.carlos_emr.carlos.commn.model.*;
-import io.github.carlos_emr.carlos.util.DateUtils;
 import org.owasp.encoder.Encode;
 import org.apache.commons.lang3.time.DateFormatUtils;
 import org.apache.logging.log4j.Logger;
@@ -49,18 +47,15 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.VacancyDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.VacancyTemplateDao;
-import io.github.carlos_emr.carlos.PMmodule.exception.AdmissionException;
 import io.github.carlos_emr.carlos.PMmodule.exception.AlreadyAdmittedException;
 import io.github.carlos_emr.carlos.PMmodule.exception.AlreadyQueuedException;
 import io.github.carlos_emr.carlos.PMmodule.exception.ClientAlreadyRestrictedException;
-import io.github.carlos_emr.carlos.PMmodule.exception.ProgramFullException;
 import io.github.carlos_emr.carlos.PMmodule.exception.ServiceRestrictionException;
 import io.github.carlos_emr.carlos.PMmodule.model.ClientReferral;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramClientRestriction;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.model.Vacancy;
-import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientRestrictionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
@@ -104,7 +99,6 @@ public class ClientManager2Action extends ActionSupport {
     private ClientRestrictionManager clientRestrictionManager = SpringUtils.getBean(ClientRestrictionManager.class);
     private LookupManager lookupManager = SpringUtils.getBean(LookupManager.class);
     private CaseManagementManager caseManagementManager = SpringUtils.getBean(CaseManagementManager.class);
-    private AdmissionManager admissionManager = SpringUtils.getBean(AdmissionManager.class);
     private ClientManager clientManager = SpringUtils.getBean(ClientManager.class);
     private ProgramManager programManager = SpringUtils.getBean(ProgramManager.class);
     private ProviderManager providerManager = SpringUtils.getBean(ProviderManager.class);
@@ -132,7 +126,7 @@ public class ClientManager2Action extends ActionSupport {
         String method = request.getParameter("method");
         if (method != null && java.util.Set.of("admit", "admit_select_program", "cancel", "discharge",
                 "discharge_community", "discharge_community_select_program", "discharge_select_program",
-                "save_joint_admission", "remove_joint_admission")
+                "save_joint_admission", "remove_joint_admission", "view_admission")
                 .contains(method)) {
             response.setStatus(HttpServletResponse.SC_GONE);
             addActionError("Legacy CAISI admissions and beds have been retired.");
@@ -166,8 +160,6 @@ public class ClientManager2Action extends ActionSupport {
             return update();
         }  else if ("view_referral".equals(method)) {
             return view_referral();
-        } else if ("view_admission".equals(method)) {
-            return view_admission();
         }
         this.setView(new ClientManagerFormBean());
 
@@ -534,35 +526,6 @@ public class ClientManager2Action extends ActionSupport {
         return "view_referral";
     }
 
-    public String view_admission() {
-        String admissionId = request.getParameter("admissionId");
-        Admission admission = admissionManager.getAdmission(Long.valueOf(admissionId));
-        Demographic client = clientManager.getClientByDemographicNo("" + admission.getClientId());
-        String providerNo = admission.getProviderNo();
-        Provider provider = providerManager.getProvider(providerNo);
-
-
-        this.setAdmission(admission);
-        this.setClient(client);
-        this.setProvider(provider);
-        // The admission/discharge date-change history (audit actions update_admission_date and
-        // update_discharge_date) was removed (#6029) for the same reason as view_referral's.
-
-        return "view_admission";
-    }
-
-    private boolean isInDomain(long programId, List<?> programDomain) {
-        for (int x = 0; x < programDomain.size(); x++) {
-            ProgramProvider p = (ProgramProvider) programDomain.get(x);
-
-            if (p.getProgramId().longValue() == programId) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private void setEditAttributes(HttpServletRequest request, String demographicNo) {
@@ -591,19 +554,6 @@ public class ClientManager2Action extends ActionSupport {
 
         request.setAttribute("programDomain", programDomain);
 
-        // check role permission
-        HttpSession se = request.getSession();
-        List admissions = admissionManager.getCurrentAdmissions(Integer.valueOf(demographicNo));
-        for (Iterator it = admissions.iterator(); it.hasNext(); ) {
-            Admission admission = (Admission) it.next();
-            String inProgramId = String.valueOf(admission.getProgramId());
-            String inProgramType = admission.getProgramType();
-            if ("service".equalsIgnoreCase(inProgramType)) {
-                se.setAttribute("performAdmissionService", Boolean.valueOf(caseManagementManager.hasAccessRight("perform admissions", "access", providerNo, demographicNo, inProgramId)));
-
-            }
-        }
-
         String tabOverride = (String) request.getAttribute("tab.override");
 
         if (tabOverride != null && tabOverride.length() > 0) {
@@ -611,17 +561,6 @@ public class ClientManager2Action extends ActionSupport {
         }
 
         if (tabBean.getTab().equals("Summary")) {
-
-            // request.setAttribute("admissions", admissionManager.getCurrentAdmissions(Integer.valueOf(demographicNo)));
-            // only allow bed/service programs show up.(not external program)
-            List<Admission> currentAdmissionList = admissionManager.getCurrentAdmissionsByFacility(demographicId, facilityId);
-            ArrayList<AdmissionForDisplay> admissionList = new ArrayList<AdmissionForDisplay>();
-            for (Admission admission1 : currentAdmissionList) {
-                if (!"External".equalsIgnoreCase(programManager.getProgram(admission1.getProgramId()).getType())) {
-                    admissionList.add(new AdmissionForDisplay(admission1));
-                }
-            }
-            request.setAttribute("admissions", admissionList);
 
             // Intake functionality removed
             request.setAttribute("mostRecentQuickIntake", null);
@@ -636,25 +575,7 @@ public class ClientManager2Action extends ActionSupport {
 
         /* history */
         if (tabBean.getTab().equals("History")) {
-            ArrayList<AdmissionForDisplay> allResults = new ArrayList<AdmissionForDisplay>();
-
-            List<Admission> addLocalAdmissions = admissionManager.getAdmissionsByFacility(demographicId, facilityId);
-            for (Admission admission : addLocalAdmissions)
-                allResults.add(new AdmissionForDisplay(admission));
-
-            request.setAttribute("admissionHistory", allResults);
             request.setAttribute("referralHistory", getReferralsForHistory(loggedInInfo, demographicId, facilityId));
-        }
-
-        List<?> currentAdmissions = admissionManager.getCurrentAdmissions(Integer.valueOf(demographicNo));
-
-        for (int x = 0; x < currentAdmissions.size(); x++) {
-            Admission admission = (Admission) currentAdmissions.get(x);
-
-            if (isInDomain(admission.getProgramId().longValue(), providerManager.getProgramDomain(providerNo))) {
-                request.setAttribute("isInProgramDomain", Boolean.TRUE);
-                break;
-            }
         }
 
         /* forms */
@@ -729,70 +650,13 @@ public class ClientManager2Action extends ActionSupport {
             request.setAttribute("serviceRestrictionList", lookupManager.LoadCodeList("SRT", true, null, null));
         }
 
-        /* discharge */
-        if (tabBean.getTab().equals("Discharge")) {
-            request.setAttribute("communityPrograms", programManager.getCommunityPrograms());
-            request.setAttribute("serviceAdmissions", admissionManager.getCurrentServiceProgramAdmission(Integer.valueOf(demographicNo)));
-            request.setAttribute("temporaryAdmissions", admissionManager.getCurrentTemporaryProgramAdmission(Integer.valueOf(demographicNo)));
-            request.setAttribute("current_community_program", admissionManager.getCurrentCommunityProgramAdmission(Integer.valueOf(demographicNo)));
-            request.setAttribute("dischargeReasons", lookupManager.LoadCodeList("DRN", true, null, null));
-        }
-
         /* Relations */
         DemographicRelationship demoRelation = new DemographicRelationship();
         List<Map<String, Object>> relList = demoRelation.getDemographicRelationshipsWithNamePhone(loggedInInfo, demographicNo, facilityId);
-        List<JointAdmission> list = clientManager.getDependents(Integer.valueOf(demographicNo));
-        JointAdmission clientsJadm = clientManager.getJointAdmission(Integer.valueOf(demographicNo));
-        int familySize = list.size() + 1;
-        if (familySize > 1) {
-            request.setAttribute("groupHead", "yes");
-        }
-        if (clientsJadm != null) {
-            request.setAttribute("dependentOn", clientsJadm.getHeadClientId());
-            List<JointAdmission> depList = clientManager.getDependents(clientsJadm.getHeadClientId());
-            familySize = depList.size() + 1;
-            Demographic headClientDemo = clientManager.getClientByDemographicNo("" + clientsJadm.getHeadClientId());
-            request.setAttribute("groupName", headClientDemo.getFormattedName() + " Group");
-        }
-
-        if (relList != null && relList.size() > 0) {
-            for (Map<String, Object> h : relList) {
-                String demographic = (String) h.get("demographicNo");
-                Integer demoLong = Integer.valueOf(demographic);
-                JointAdmission demoJadm = clientManager.getJointAdmission(demoLong);
-
-                // IS PERSON JOINTLY ADMITTED WITH ME, They will either have the same HeadClient or be my headClient
-                if (clientsJadm != null && clientsJadm.getHeadClientId().longValue() == demoLong) { // they're my head client
-                    h.put("jointAdmission", "head");
-                } else if (demoJadm != null && clientsJadm != null && clientsJadm.getHeadClientId().longValue() == demoJadm.getHeadClientId().longValue()) {
-                    // They depend on the same person i do!
-                    h.put("jointAdmission", "dependent");
-                } else if (demoJadm != null && demoJadm.getHeadClientId().longValue() == Long.valueOf(demographicNo).longValue()) {
-                    // They depend on me
-                    h.put("jointAdmission", "dependent");
-                }
-                // Can this person be added to my depended List
-                if (clientsJadm == null && demoJadm == null && clientManager.getDependents(demoLong).size() == 0) {
-                    // yes if - i am not dependent on anyone
-                    // - this person is not dependent on someone
-                    // - this person is not a head of a family already
-                    h.put("dependentable", "yes");
-                }
-                if (demoJadm != null) { // DEPENDS ON SOMEONE
-                    h.put("dependentOn", demoJadm.getHeadClientId());
-                    if (demoJadm.getHeadClientId().longValue() == Long.valueOf(demographicNo).longValue()) {
-                        h.put("dependent", demoJadm.getTypeId());
-                    }
-                } else if (clientsJadm != null && clientsJadm.getHeadClientId().longValue() == demoLong) { // HEAD PERSON WON'T DEPEND ON ANYONE
-                    h.put("dependent", Long.valueOf(0));
-                }
-            }
+        if (relList != null && !relList.isEmpty()) {
             request.setAttribute("relations", relList);
-            request.setAttribute("relationSize", familySize);
-
         }
     }
-
 
     private List<ReferralSummaryDisplay> getReferralsForSummary(LoggedInInfo loggedInInfo, Integer demographicNo, Integer facilityId) {
         ArrayList<ReferralSummaryDisplay> allResults = new ArrayList<ReferralSummaryDisplay>();
@@ -865,9 +729,6 @@ public class ClientManager2Action extends ActionSupport {
         this.caseManagementManager = caseManagementManager;
     }
 
-    public void setAdmissionManager(AdmissionManager mgr) {
-        this.admissionManager = mgr;
-    }
 
 
 
@@ -934,7 +795,6 @@ public class ClientManager2Action extends ActionSupport {
     }
 
     private ClientManagerFormBean view;
-    private Admission admission;
     private Program program;
     private ClientReferral referral;
     private ProgramClientRestriction serviceRestriction;
@@ -951,16 +811,6 @@ public class ClientManager2Action extends ActionSupport {
     @StrutsParameter
     public void setView(ClientManagerFormBean view) {
         this.view = view;
-    }
-
-    @StrutsParameter(depth = 1)
-    public Admission getAdmission() {
-        return admission;
-    }
-
-    @StrutsParameter
-    public void setAdmission(Admission admission) {
-        this.admission = admission;
     }
 
     @StrutsParameter(depth = 1)

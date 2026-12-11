@@ -83,7 +83,6 @@ public interface ClientManager {
 
     List<ClientReferral> searchReferrals(ClientReferral referral);
 
-    void saveJointAdmission(JointAdmission admission);
 
     List<JointAdmission> getDependents(Integer clientId);
 
@@ -95,9 +94,7 @@ public interface ClientManager {
 
     boolean isClientFamilyHead(Integer clientId);
 
-    void removeJointAdmission(Integer clientId, String providerNo);
 
-    void removeJointAdmission(JointAdmission admission);
 
     void processReferral(ClientReferral referral) throws AlreadyAdmittedException, AlreadyQueuedException, ServiceRestrictionException;
 
