@@ -237,7 +237,8 @@ public class EctConsultationFormFax2Action extends ActionSupport {
             }
         }
         if (matchedConfig == null) {
-            logger.error("Consultation fax aborted: no active fax account configured");
+            // An administrator can deactivate the selected sender while the form is open.
+            logger.info("Consultation fax refused: selected sending account is not active");
             request.setAttribute("errorMessage",
                     "This fax could not be sent. \n\nThe sending fax account is not configured; please contact your administrator.");
             return "error";

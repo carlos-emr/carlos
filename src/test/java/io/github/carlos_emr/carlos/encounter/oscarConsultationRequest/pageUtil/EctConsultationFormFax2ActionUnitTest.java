@@ -156,7 +156,10 @@ class EctConsultationFormFax2ActionUnitTest extends CarlosUnitTestBase {
             FaxConfig config = mock(FaxConfig.class);
             when(config.getFaxNumber()).thenReturn("inactive".equals(scenario) ? "1234567890" : null);
             when(config.isActive()).thenReturn(!"inactive".equals(scenario));
-            when(faxConfigDao.findAll(null, null)).thenReturn(java.util.List.of(config));
+            FaxConfig otherActiveSender = mock(FaxConfig.class);
+            when(otherActiveSender.isActive()).thenReturn(true);
+            when(otherActiveSender.getFaxNumber()).thenReturn("16045550199");
+            when(faxConfigDao.findAll(null, null)).thenReturn(java.util.List.of(config, otherActiveSender));
         } else {
             action.setRecipientFaxNumber(scenario);
         }
