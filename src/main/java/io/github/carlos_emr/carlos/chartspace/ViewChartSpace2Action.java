@@ -195,9 +195,12 @@ public class ViewChartSpace2Action extends ActionSupport {
                     .map(ChartSpaceHeaderItem::id).distinct().toList();
             var values = headerValues.assemble(loggedIn.getLoggedInProviderNo(), patient, preferences,
                     request.getLocale(), List.of(fields));
+            // Serialized before the response is touched, so a failure still yields a clean error,
+            // not half a body. The values carry PHI, hence no-store.
+            byte[] body = HEADER_JSON.writeValueAsBytes(ChartSpaceHeaderViewModelAssembler.asJson(values));
             response.setHeader("Cache-Control", "no-store");
             response.setContentType("application/json;charset=UTF-8");
-            response.getOutputStream().write(HEADER_JSON.writeValueAsBytes(ChartSpaceHeaderViewModelAssembler.asJson(values)));
+            response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- application/json body serialized by Jackson; the request only picks allowlisted header item ids
             return NONE;
         }
         // Each widget's key, which the page sends back with the widget's reads, so a box reads the
