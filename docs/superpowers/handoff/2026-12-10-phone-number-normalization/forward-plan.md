@@ -73,9 +73,10 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   1,001 JSPs and eight fragments passed. Fix `43c33cb615a` passed 814 scoped tests.
   Final fix `b984ad73756` passed all 41 focused tests. Independent re-review
   approved classification by the saved row's key under MariaDB's collation.
-- **B11 is next.** Implement the shared form validator, five resource bundles and
-  the transaction-bound archive writer. A new patient's untouched home prefill
-  saves as empty. An existing unreadable value posted back unchanged is preserved.
+- **B11 in progress.** The shared form validator, five resource bundles and
+  transaction-bound archive writer are in development. A new patient's untouched
+  home prefill saves as empty. An identical existing chart value is preserved.
+  Validation handles a submitted number and its companion extension separately.
 - **Earlier notes:** B8 (`76b3f3842`..`3df2b7f40`) built the converters, `PhoneColumn`, the
   shape check and the loader. B7 (`b33ed2a5c`..`f28c15c5c`) took the OSCAR 19 source from
   the repository's pinned Bitbucket commit `a7900d56` (oscargalaxy.org was unreachable);
@@ -152,6 +153,9 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   writes the empty string. A disabled input is omitted. The Master Record currently
   recreates these rows and can erase a value on an unrelated edit. Keep the original
   stored fields in history and validate provider edits before persistence.
+  For provider XML and clinic lists, coalesce the validator's individual control fixes
+  into one archive row per physical column per request. Keep the whole before and
+  after strings and describe the fixed tags or entry positions in the detail.
 - **B20/B21 (REST contact selection):** both public contact methods currently return
   `""` for absent and empty-string cell extras when home and work are empty. A
   cell row containing SQL NULL can yield null. Verify a related patient's preferred
