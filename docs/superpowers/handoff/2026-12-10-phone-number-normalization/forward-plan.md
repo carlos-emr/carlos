@@ -235,8 +235,11 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   the correction. Independent review also approved `6f368f9c230` after all 40
   companion note verification cases passed. Existing key spellings and exact
   original and converted bytes are checked, including new rows. The reviewed
-  tree is at local companion `81998cd6234`. The rebuilt Debian package and
-  installed repeat are underway. Adoption and the log audit follow-up continue.
+  tree is on the companion development branch at `81998cd6234`. Two Ubuntu
+  26.04 builds reproduced its local 1.5.0 Debian package. The official pin
+  checkout and package verifier passed. The corrected synthetic adoption with
+  the earlier package passed the already-applied warning, dry-run and final
+  conversion. The new package's installed repeat and log audit continue.
   B29's administration page passed 17 native tests per province at `edccfc51a4d`.
   Scoped re-review approved the final signed-ID Clinic fix at `9fe89846126`.
   It passed 31 focused JVM tests and 313 authorization and mutation tests.
