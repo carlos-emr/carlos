@@ -221,7 +221,7 @@ test('a billing check cannot pass with missing or unacknowledged steps', async (
 test('bound fixture transaction uses one client, preserves placeholder values and commits last', () => {
   const calls = [];
   const runner = createSqlRunner({ host: 'localhost', password: 'fake' }, {
-    exec(command, args) { calls.push(args.at(-1)); return ''; },
+    exec(_command, _args, options) { calls.push(options.input); return ''; },
   });
   try {
     runner.transaction([{ query: 'INSERT INTO t VALUES (?, ?, ?, ?)', parameters: ["x'\\", '', null, 0] },
@@ -231,6 +231,6 @@ test('bound fixture transaction uses one client, preserves placeholder values an
     assert.equal(calls[0].match(/EXECUTE carlos_pw_statement USING/g).length, 2);
     assert.doesNotMatch(calls[0], /INSERT INTO t|x'/);
     assert.match(calls[0], /CONVERT\(X'78275c'/);
-    assert.match(calls[0], /; COMMIT$/);
+    assert.match(calls[0], /; COMMIT;\n$/);
   } finally { runner.dispose(); }
 });

@@ -370,17 +370,24 @@ function createSqlRunner(mysqlConfig, options = {}) {
     ].join('; ');
   }
 
-  function run(query, parameters, returnInsertId = false) {
+  function run(query, parameters, { returnInsertId = false, transaction = false } = {}) {
     let statement = parameters === undefined ? query : boundStatement(query, parameters);
     if (returnInsertId) statement += '; SELECT LAST_INSERT_ID()';
     try {
-      return exec('mysql', [
+      const args = [
         `--defaults-extra-file=${optionFile}`,
         '-h', host,
         '-u', mysqlConfig.user || 'root',
         mysqlConfig.database || 'carlos',
-        '-N', '-B', '-e', statement,
-      ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30000, maxBuffer });
+        '-N', '-B',
+      ];
+      const limits = { encoding: 'utf8', timeout: 30000, maxBuffer };
+      if (transaction) {
+        // A bulk fixture transaction can exceed the operating system's argv limit.
+        // In batch mode a failed statement closes the connection before COMMIT.
+        return exec('mysql', [...args, '--skip-force'], { ...limits, input: `${statement};\n`, stdio: ['pipe', 'pipe', 'pipe'] });
+      }
+      return exec('mysql', [...args, '-e', statement], { ...limits, stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (error) {
       // CAPTURING stderr IS NOT ENOUGH. execFileSync folds the captured stderr
       // into the thrown error's own message, and runCheck() logs that message --
@@ -419,11 +426,11 @@ function createSqlRunner(mysqlConfig, options = {}) {
     /** Bind each fixture mutation separately, then commit them together on one client connection. */
     transaction(statements) {
       const commands = statements.map(({ query, parameters }) => boundStatement(query, parameters));
-      run(['START TRANSACTION', ...commands, 'COMMIT'].join('; '));
+      run(['START TRANSACTION', ...commands, 'COMMIT'].join('; '), undefined, { transaction: true });
     },
     /** Generated key from a bound INSERT, read in the INSERT's own connection. */
     insertId(query, parameters) {
-      const rows = parseMysqlBatchOutput(run(query, parameters, true));
+      const rows = parseMysqlBatchOutput(run(query, parameters, { returnInsertId: true }));
       return rows.length ? rows.at(-1)[0] : '';
     },
     dispose() {
