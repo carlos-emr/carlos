@@ -137,13 +137,17 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   Independent review of the private integration `1fb03da5a9f` found three
   history and WCB edge cases. Scoped re-review approved all three fixes at `7b515210cad`. The final
   tests passed 78 distinct cases, including 39 native BC, and the four Jasper
-  pages and both billing byte comparisons passed. Ordered integration remains.
+  pages and both billing byte comparisons passed. The correction-action
+  follow-up `278a3165fa9` passed 30 cases and covered every changed instruction
+  in the work-phone assignment. Independent review verified the DAO merge and
+  the area and local fields without the extension. Ordered integration remains.
 - **Search, readers and intake (B18–B24).** B18 search (`64925383585`)
   passed 308 Java and 55 browser tests. Review found four exact lookup and
   combined-search issues. Independent re-review approved `5ca25eb2d89` after
   322 Java and 55 browser tests passed. Unsupported mixed-case mode already
   fails the REST allowlist. A MariaDB run passed all 26 search cases on the
-  combined candidate. The first complete combined Node run detected the old
+  combined candidate. All 26 passed again with measured coverage and exact DAO
+  class identities from the final Maven WAR. The first complete combined Node run detected the old
   two-field raw phone oracle. Independent review approved the corrected
   three-field digit search check at `2117ad9a154`. All 29 focused tests passed.
   The authenticated phone search matched three charts through home, work and
@@ -239,7 +243,10 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   26.04 builds reproduced its local 1.5.0 Debian package. The official pin
   checkout and package verifier passed. The corrected synthetic adoption with
   the earlier package passed the already-applied warning, dry-run and final
-  conversion. The new package's installed repeat and log audit continue.
+  conversion. The installed demo route loaded 3,000 charts and archived 6,302
+  changes. Apt reinstalled the exact reviewed 1.5.0 candidate and both corrected
+  Python modules matched the source receipt. Its installed interrupted-import
+  replay and the log audit continue.
   B29's administration page passed 17 native tests per province at `edccfc51a4d`.
   Scoped re-review approved the final signed-ID Clinic fix at `9fe89846126`.
   It passed 31 focused JVM tests and 313 authorization and mutation tests.
