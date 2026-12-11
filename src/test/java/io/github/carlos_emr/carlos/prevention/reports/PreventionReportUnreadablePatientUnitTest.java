@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.prevention.reports;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -389,6 +390,11 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
             assertThat(billingOnly.getUp2date()).isEqualTo(1);
             var serializedBilling = mapper.readTree(mapper.writeValueAsBytes(billingOnly));
             assertThat(serializedBilling.get("ineligiblePatients").intValue()).isZero();
+
+            when(forms.runParameterizedNativeQuery(anyString(), anyMap()))
+                    .thenThrow(new DataAccessResourceFailureException("synthetic unavailable cohort"));
+            assertThatThrownBy(() -> new ReportBuilder().runReport(user, "-1", search))
+                    .isInstanceOf(DataAccessResourceFailureException.class);
         } finally {
             ReportBuilder.demographicManager = previousManager;
         }

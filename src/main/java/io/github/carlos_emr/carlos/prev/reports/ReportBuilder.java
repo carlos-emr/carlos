@@ -292,13 +292,11 @@ public class ReportBuilder {
         }
         if (rules.isEmpty()) {
             setNoInfo(item);
-            logger.error("Preventions was empty returning no Info");
             return item;
         }
         if (noPreventionsFound) {
             //If not preventions were found return No Info
             setNoInfo(item);
-            logger.error("No preventions found for this patient returning no Info");
         } else if (requirementsMet) {
             setUptoDate(item);
             report.incrementUp2Date();
@@ -618,7 +616,6 @@ public class ReportBuilder {
         }
 
         String asofDateSql = "CURRENT_DATE"; // SQL representation (either CURRENT_DATE or :asofDate parameter)
-        logger.error("what is date " + frm.getAgeAsOf());
         if (yearStyle != null && yearStyle == 1) {
             Format formatter = new SimpleDateFormat("yyyy-MM-dd");
             String asofDateValue = formatter.format(frm.getAgeAsOf());
@@ -772,52 +769,20 @@ public class ReportBuilder {
 */
 
 
-        logger.debug("SEARCH SQL STATEMENT \n" + stringBuffer.toString());
-        java.util.ArrayList<ArrayList<String>> searchedArray = new java.util.ArrayList<ArrayList<String>>();
-        try {
-            MiscUtils.getLogger().info(stringBuffer.toString());
-
-            FormsDao dao = SpringUtils.getBean(FormsDao.class);
-            List<Object[]> demographicList = dao.runParameterizedNativeQuery(stringBuffer.toString(), params);
-            logger.debug(" number of results from query " + demographicList.size());
-            for (Object[] o : demographicList) {
-                if (o == null) {
-                    continue;
-                }
-
-                //String demoNo = null;
-                Integer demographic = (Integer) o[0];
-                Date rosteredDate = frm.getRosterAsOf();
-                if (rosteredDate == null) {
-                    rosteredDate = new Date();
-                }
-                // need to check if they were rostered at this point to this providers  (asofRosterDate is only set if this is being called from prevention reports)
-                if (demographic != null && frm.getRosterStat() != null && provider != null) {
-                    //Only checking the first doc.  Only one should be included for finding the cumulative bonus
-                    try {
-                        if (!PreventionReportUtil.wasEnrolledToThisProvider(loggedInInfo, demographic, rosteredDate, provider)) {
-                            logger.info("Demographic :" + demographic + " was not included in returned array because they were not rostered to " + provider + " on " + frm.getRosterAsOf());
-                            continue;             //change this back to info
-                        } else {
-                            logger.error("Demographic :" + demographic + " was included in returned array because they were not rostered to " + provider + " on " + frm.getRosterAsOf());
-                            list.add(demographic);              //change this back to info
-                        }
-                    } catch (NumberFormatException e) {
-                        logger.error("Error", e);
-                    } catch (Exception e) {
-                        logger.error("Error", e);
-                    }
-                } else if (demographic != null && frm.getRosterStat() == null) {
-                    list.add(demographic);
-                }
-
-
+        FormsDao dao = SpringUtils.getBean(FormsDao.class);
+        List<Object[]> candidates = dao.runParameterizedNativeQuery(stringBuffer.toString(), params);
+        Date rosteredDate = frm.getRosterAsOf() == null ? new Date() : frm.getRosterAsOf();
+        for (Object[] candidate : candidates) {
+            if (candidate == null || candidate[0] == null) {
+                continue;
             }
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
+            Integer demographic = (Integer) candidate[0];
+            if (frm.getRosterStat() == null || (provider != null && PreventionReportUtil.wasEnrolledToThisProvider(
+                    loggedInInfo, demographic, rosteredDate, provider))) {
+                list.add(demographic);
+            }
         }
-
-
+        // A query or roster-read failure reaches ReportingService as an error, never as a partial cohort.
         return list;
     }
 
