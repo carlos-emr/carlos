@@ -93,7 +93,7 @@ abstract class ThirdPartyAddressFormPhoneTestBase {
     }
 
     @Test
-    void shouldInsertEmptyStringsForANewAddressWithBlankContactFields() throws Exception {
+    void shouldInsertEmptyStrings_whenNewAddressContactFieldsAreBlank() throws Exception {
         doAnswer(write -> {
             var row = write.getArgument(0, Billing3rdPartyAddress.class);
             ReflectionTestUtils.setField(row, "id", 38);

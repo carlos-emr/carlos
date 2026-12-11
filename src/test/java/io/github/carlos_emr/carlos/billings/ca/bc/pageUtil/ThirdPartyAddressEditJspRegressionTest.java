@@ -45,7 +45,7 @@ class ThirdPartyAddressEditJspRegressionTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"BC", "ON"})
-    void shouldShowTheSubmittedFormAndTheBillingPhoneMessages(String province) throws IOException {
+    void shouldShowTheSubmittedFormAndPhoneMessages_whenBillingValidationFails(String province) throws IOException {
         assertThat(page(province)).contains("phoneMessagesByInput", "telephone", "fax")
                 .doesNotContain("dbObj.update3rdAddr(", "dbObj.addOne3rdAddrRecord(");
     }
