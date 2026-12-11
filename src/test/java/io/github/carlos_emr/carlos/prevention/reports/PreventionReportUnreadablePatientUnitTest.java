@@ -259,6 +259,24 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepKnownDosesForAnAgeExcludedFluPatientWithoutBillingForThem() throws Exception {
+        senior.setYearOfBirth("2000");
+        Prevention given = fluShot(9001, "2026-09-10");
+        Prevention ineligible = fluShot(9002, "2026-10-10");
+        when(ineligible.isIneligible()).thenReturn(true);
+        when(preventionDao.findByTypeAndDemoNo("Flu", UP_TO_DATE)).thenReturn(List.of(given, ineligible));
+
+        var report = new FluReport().runReport(user, patients(), day("2026-11-01"));
+        var excluded = row(rows(report), UP_TO_DATE);
+        assertThat(excluded.state).isEqualTo("Ineligible");
+        assertThat(excluded.numShots).isEqualTo("1");
+        assertThat(excluded.lastDate).startsWith("2026-09-10");
+        assertThat(excluded.billStatus).isEqualTo("N");
+        assertThat(excluded.bonusStatus).isEqualTo("N");
+        assertThat(report).containsEntry("inEligible", "3").containsEntry("up2date", "0");
+    }
+
+    @Test
     void shouldShowOnlyTheLastDocumentedFluDoseDateWhenThePatientLaterRefuses() throws Exception {
         Prevention external = fluShot(9001, "2026-09-10");
         when(external.isCompletedExternally()).thenReturn(true);

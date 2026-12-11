@@ -107,14 +107,19 @@ public class FluReport implements PreventionReport {
             cal.add(Calendar.MONTH, -6);
             Date dueDate = cal.getTime();
             Date cutoffDate = dueDate;
+            boolean hasIneligibleVaccination = PreventionReportUtil.hasIneligibleVaccination(noFutureItems);
             if (!isOfAge(loggedInInfo, demo.toString(), asofDate)) {
                 prd.rank = 5;
                 prd.lastDate = "------";
                 prd.state = "Ineligible";
                 prd.numMonths = "------";
                 prd.color = "grey";
+                if (hasIneligibleVaccination) {
+                    prd.numShots = Long.toString(noFutureItems.stream().filter(PreventionReportUtil::isRecordedDose).count());
+                    PreventionReportUtil.showLastRecordedDose(prd, noFutureItems.stream(), asofDate);
+                }
                 inList++;
-            } else if (PreventionReportUtil.hasIneligibleVaccination(noFutureItems)) {
+            } else if (hasIneligibleVaccination) {
                 int doses = (int) noFutureItems.stream().filter(PreventionReportUtil::isRecordedDose).count();
                 returnReport.add(PreventionReportDisplay.eligibilityReview(demo,
                         PreventionReportUtil.latestDoseDate(noFutureItems.stream()), doses));

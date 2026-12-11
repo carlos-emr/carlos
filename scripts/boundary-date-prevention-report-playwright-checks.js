@@ -143,7 +143,8 @@ async function workflow(s) {
     const id = sql.value('SELECT id FROM PreventionReport WHERE providerNo=? AND reportName=?', [provider, reportName]);
     h.assert(/^[1-9]\d*$/.test(id), 'The owned REST report definition was not created');
     const response = await s.context.request.post(h.appUrl(s.config.baseUrl, `/ws/rs/reporting/preventionReport/runReport/${id}`), {
-      data:{providerNo:provider}, headers:{'CSRF-TOKEN':await csrfToken(report, s.config.baseUrl)}, maxRedirects:0,
+      data:{providerNo:provider}, maxRedirects:0,
+      headers:{'X-Requested-With':'XMLHttpRequest', 'CSRF-TOKEN':await csrfToken(report, s.config.baseUrl)},
     });
     try {
       h.assert(response.status() === 200, `The REST prevention report returned HTTP ${response.status()}`);
