@@ -165,6 +165,24 @@ class IncomingDocumentCapacityResponseUnitTest {
     }
 
     @Test
+    void shouldRetainAnEditableDraft_whenFilingDescriptionIsTooLong() throws Exception {
+        var request = request();
+        request.addHeader(IncomingDocumentCapacityResponse.CONTRACT_HEADER,
+                IncomingDocumentCapacityResponse.CONTRACT_VERSION);
+        var response = new MockHttpServletResponse();
+
+        IncomingDocumentCapacityResponse.filingDescriptionTooLong(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(422);
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        var body = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(body.path("accepted").asBoolean(true)).isFalse();
+        assertThat(body.path("retryable").asBoolean(true)).isFalse();
+        assertThat(body.path("descriptionTooLong").asBoolean()).isTrue();
+        assertThat(body.path("error").asText()).isNotBlank();
+    }
+
+    @Test
     void unreadablePageCountPreservesPriorErrorWithoutAutomaticReplay() throws Exception {
         var request = request();
         request.setMethod("POST");
