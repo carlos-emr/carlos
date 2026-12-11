@@ -267,6 +267,35 @@ async function main() {
         await contactPhone.fill(longPhone.slice(0, -1));
         assert.equal(await check(external), true);
         assert.equal(await contactPhone.inputValue(), '604-555-0123');
+
+        for (const spelling of ['+44 0 20 7946 0123', '011 44 0 20 7946 0123']) {
+            const typed = spelling.padEnd(251, '-');
+            await contactPhone.fill(typed);
+            assert.equal(await check(external), true);
+            assert.equal(await contactPhone.inputValue(), typed);
+        }
+        const international = '+44 0 20 7946 0123';
+        const inline = international.padEnd(251, '-') + ' x22';
+        await contactExt.fill('33');
+        await contactPhone.fill(inline);
+        assert.equal(await check(external), false);
+        assert.equal(await contactPhone.inputValue(), inline);
+        assert.equal(await contactExt.inputValue(), '33');
+        const longConflict = await contactPhone.getAttribute('aria-describedby');
+        assert.equal(await page.locator('#' + longConflict).textContent(), 'Extensions do not match.');
+        await contactExt.fill('22');
+        assert.equal(await check(external), true);
+        assert.equal(await contactPhone.inputValue(), inline);
+
+        // The outer limit counts the folded value; pass-through keeps the original bytes.
+        const withinLimit = international.padEnd(256, '-') + '\u200b';
+        await contactPhone.fill(withinLimit);
+        assert.equal(await check(external), true);
+        assert.equal(await contactPhone.inputValue(), withinLimit);
+        const overLimit = international.padEnd(257, '-') + '\u200b';
+        await contactPhone.fill(overLimit);
+        assert.equal(await check(external), false);
+        assert.equal(await contactPhone.inputValue(), overLimit);
     } finally {
         await browser.close();
     }

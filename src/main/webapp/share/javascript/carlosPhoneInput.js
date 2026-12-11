@@ -42,13 +42,13 @@
         if (!numberChars.test(body) || body.indexOf('+', 1) >= 0) return null;
         const all = digits(body);
         if (/^(?:\+?1[ .-]?)?310[ .-]?[0-9]{4}$/.test(body)) return '310-' + all.slice(-4);
-        // After the 310 exception, Java passes the number part to libphonenumber's
-        // parse(), which rejects input longer than 250 characters before parsing digits.
-        if (body.length > 250) return null;
         if (/^\+/.test(body) && !all.startsWith('1') || /^011/.test(body)) {
             const length = all.length - (body.startsWith('011') ? 3 : 0);
             return length >= 7 && length <= 15 ? 'asTyped' : null;
         }
+        // libphonenumber rejects domestic input over 250 characters. International
+        // input stays as typed so Java can retry it after correcting a trunk zero.
+        if (body.length > 250) return null;
         const leading = all.length === 11 && all.startsWith('1');
         const national = leading ? all.slice(1) : all;
         if (!/^[2-9][0-9]{2}[2-9][0-9]{6}$/.test(national)) return null;
