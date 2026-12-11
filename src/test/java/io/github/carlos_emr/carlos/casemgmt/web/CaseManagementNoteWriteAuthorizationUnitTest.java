@@ -178,7 +178,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"issueNoteSave", "issueNoteSaveJson", "ajaxsave", "save", "saveAndExit", "ticklerSaveNote"})
-    void shouldUseAuthenticatedDefaultBeforeWriting_whenTheLegacyRequestHasNoCapturedProgram(String operation) throws Exception {
+    void shouldApplyClinicAuthorization_whenTheLegacyRequestHasNoCapturedProgram(String operation) throws Exception {
         request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
         request.setParameter("demographicNo", "101");
         request.setParameter("programId", "22");
@@ -192,13 +192,14 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         WebApplicationContext context = mock(WebApplicationContext.class);
         when(context.getBean("ectProgramManager")).thenReturn(programs);
         request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
-        when(action.caseManagementMgr.hasAccessRight("note-read-only", "access", "4249", "101", "11")).thenReturn(true);
+        when(action.caseManagementMgr.hasAccessRight("note-read-only", "access", "4249", "101", "0")).thenReturn(true);
 
         assertThat(invoke(operation)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(ChartProgramContext.resolve(request)).isNull();
-        verifyOnlyProgramAuthorization("11");
+        verifyOnlyProgramAuthorization("0");
+        verifyNoInteractions(programs);
         verifyNoInteractions(notes, ticklers, issues);
     }
 

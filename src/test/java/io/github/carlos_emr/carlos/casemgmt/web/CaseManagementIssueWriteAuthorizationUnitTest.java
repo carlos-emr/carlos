@@ -333,7 +333,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.NullAndEmptySource
     @org.junit.jupiter.params.provider.ValueSource(strings = {" "})
-    void shouldUseAuthenticatedDefaultProgram_whenLegacyEditorHasNoCapturedProgram(String capturedProgram) {
+    void shouldUseClinicProgram_whenLegacyEditorHasNoCapturedProgram(String capturedProgram) {
         var fixture = diagnosisFixture();
         var request = (MockHttpServletRequest) fixture.action.request;
         request.getSession().removeAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.class.getName() + ".101");
@@ -346,11 +346,12 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         when(context.getBean("ectProgramManager")).thenReturn(programs);
         request.getServletContext().setAttribute(org.springframework.web.context.WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
         var issue = fixture.form.getIssueCheckList().get(0).getIssue();
-        doReturn(true).when(issue).isWriteAccess("999998", 23);
+        doReturn(true).when(issue).isWriteAccess("999998", 0);
         fixture.action.setNewIssueCheckList(null);
         assertThat(fixture.action.submitChangeDiagnosis()).isEqualTo("view");
-        verify(issue).isWriteAccess("999998", 23);
-        verify(issue, never()).isWriteAccess("999998", 0);
+        verify(issue).isWriteAccess("999998", 0);
+        verify(issue, never()).isWriteAccess("999998", 23);
+        verifyNoInteractions(programs);
     }
 
     @org.junit.jupiter.params.ParameterizedTest
