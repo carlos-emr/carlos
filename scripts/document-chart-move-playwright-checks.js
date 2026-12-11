@@ -129,7 +129,8 @@ async function workflow(s) {
       && await viewer.locator(`#mainMaster_${doc.id}`).isEnabled(), 'Abandoning the search did not restore the filed patient and controls');
     await selectPatient(viewer, destinationMarker, destination);
     const reply = await submit(viewer);
-    h.assert(reply.ok() && String((await reply.json()).patientId) === destination, 'The document move was refused');
+    h.assert(reply.ok(), 'The document move was refused');
+    // The viewer reloads as soon as it validates the JSON acknowledgment. Its new form identifies the committed chart.
     await viewer.locator('input[name="filedPatient"][value="' + destination + '"]').waitFor({state: 'attached'});
     const replay = await context.request.post(reply.url(), {data: reply.request().postData(), headers: {
       'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest',
