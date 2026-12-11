@@ -196,7 +196,7 @@
 
                 <c:set var="gstChecked" value="${privateCodeModel.formFields['gstFlag'] == '1'}"/>
                 <input type="checkbox" name="gstCheck" id="gstCheck" onclick="setFlag()"
-                       <c:if test="${gstChecked}">checked</c:if>/> Add GST <br>
+                       <c:if test="${gstChecked}">checked</c:if>/> <label for="gstCheck">Add GST</label> <br>
 
                 <input type="hidden" value='<carlos:encode value="${gstChecked ? '1' : '0'}" context="htmlAttribute"/>' id="gstFlag" name="gstFlag"/>
 

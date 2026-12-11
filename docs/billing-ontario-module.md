@@ -649,6 +649,16 @@ them when changing the code around them.
   its fee code. A file line whose effective or termination date (or fee) cannot
   be read is named on the upload page by its file line number and reason, and
   nothing from that file is previewed or applied, "Force update" included.
+  Both Apply modes take the same write lock as manual Ontario fee maintenance
+  before reading dated fees. Concurrent imports or manual saves therefore see
+  the committed fee for that date before deciding which row to update.
+- **Manual service-code saves target the selected fee row** (#7154 D6).
+  Enter the issued date as `YYYY-MM-DD`. An invalid date retains the entered
+  values and selected row so it can be corrected without writing fee or limit
+  changes. An existing undated fee can be edited with its date blank if no
+  percentage limits are submitted. Adding a fee or moving one to an occupied
+  date shows the applicable refusal before saving. If Add finds an existing
+  fee for the requested date, its next Save updates that exact row.
 - **Schedule of Benefits §4.11 exception codes take their B and C fees from the
   file** (#7154 D2). A B or C claim normally counts time units, so the import
   proposes the operator's flat "Update assistant/anaesthetist fees" values for

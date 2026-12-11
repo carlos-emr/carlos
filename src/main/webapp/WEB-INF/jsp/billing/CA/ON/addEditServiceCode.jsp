@@ -248,7 +248,7 @@
             </div>
 
             <div class="col-md-2">
-                <label>Issued Date</label>
+                <label for="billingservice_date">Issued Date</label>
                 <div class="input-group">
                     <input type="text" name="billingservice_date" id="billingservice_date"
                            class="form-control" value="<carlos:encode value="${addEditModel.prop['billingservice_date']}" context="htmlAttribute"/>"

@@ -38,7 +38,6 @@ import java.util.Set;
 import javax.sql.DataSource;
 import org.hibernate.ConnectionReleaseMode;
 import org.hibernate.engine.spi.SessionImplementor;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import jakarta.persistence.Query;
@@ -51,12 +50,11 @@ import org.springframework.stereotype.Repository;
 @SuppressWarnings("unchecked")
 public class RaHeaderDaoImpl extends AbstractDaoImpl<RaHeader> implements RaHeaderDao {
 
-    @Autowired
-    @Qualifier("dataSource")
-    private DataSource dataSource;
+    private final DataSource dataSource;
 
-    public RaHeaderDaoImpl() {
+    public RaHeaderDaoImpl(@Qualifier("dataSource") DataSource dataSource) {
         super(RaHeader.class);
+        this.dataSource = dataSource;
     }
 
     @Override
