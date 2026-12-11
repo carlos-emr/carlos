@@ -22,14 +22,13 @@
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import java.math.BigDecimal;
-import java.util.List;
 
 import org.springframework.stereotype.Service;
 
+import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
-import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
@@ -60,8 +59,12 @@ public class BillingOnInvoiceTotalsService {
     }
 
     /**
-     * @return {@code total - paidTotal + refundTotal} for the invoice, or
-     *         {@code null} if the invoice doesn't resolve.
+     * The invoice's balance by the one balance rule, {@link BillingPaymentLedger#balance}:
+     * {@code total - netPaid - discounts + credits}, net of refunds, counting payments OSCAR 19's
+     * correction page recorded with zero totals, and rounded to cents. A {@code null} total
+     * counts as zero.
+     *
+     * @return the balance, or {@code null} if the invoice doesn't resolve
      */
     public BigDecimal calculateBalanceOwing(Integer invoiceNo) {
         BillingONCHeader1 header = headerDao.find(invoiceNo);
@@ -69,10 +72,8 @@ public class BillingOnInvoiceTotalsService {
             MiscUtils.getLogger().error("Cannot find BillingONCHeader1 JPA Entity for Invoice No." + invoiceNo);
             return null;
         }
-        List<BillingONPayment> paymentRecords = paymentDao.find3rdPartyPayRecordsByBill(header);
-        BigDecimal paidTotal = BillingONPaymentDao.calculatePaymentTotal(paymentRecords);
-        BigDecimal refundTotal = BillingONPaymentDao.calculateRefundTotal(paymentRecords);
-        return header.getTotal().subtract(paidTotal).add(refundTotal);
+        return BillingPaymentLedger.of(header, paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(invoiceNo))
+                .balance(header.getTotal());
     }
 
 }

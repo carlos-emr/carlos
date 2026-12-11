@@ -34,6 +34,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 
@@ -127,6 +129,52 @@ class BillingObecOutputApplyServiceUnitTest {
         verify(demographicManager, times(1))
                 .updateDemographic(eq(loggedInInfo), any(Demographic.class));
         verify(demographicCustDao, times(1)).merge(cust);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"90", "95", "99"})
+    void shouldLeaveTheChartUnchangedAndSaySo_whenResponseCodeIsSystemInformation(String code) {
+        BillingObecOutputApplyService.ApplyResult result = service.applyOutputSpec(
+                loggedInInfo, List.of(record("1234567890", "AB", code)));
+
+        assertThat(result.appliedCount()).isZero();
+        assertThat(result.skippedCount()).isEqualTo(1);
+        assertThat(result.reasons()).containsExactly("Skipped row 1: response code " + code
+                + " is health card validation system information, not a verdict on the card; "
+                + "the chart was not changed");
+        verifyChartUntouched();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"9A", "9M"})
+    void shouldLeaveTheChartUnchangedAndSaySo_whenResponseCodeIsUnauthorizedUser(String code) {
+        BillingObecOutputApplyService.ApplyResult result = service.applyOutputSpec(
+                loggedInInfo, List.of(record("1234567890", "AB", code)));
+
+        assertThat(result.appliedCount()).isZero();
+        assertThat(result.skippedCount()).isEqualTo(1);
+        assertThat(result.reasons()).containsExactly("Skipped row 1: response code " + code
+                + " means this account is not authorized for health card validation; "
+                + "the chart was not changed");
+        verifyChartUntouched();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"9N", "9a"})
+    void shouldKeepTheUnparseableReason_whenResponseCodeIsOutsideTheUnauthorizedRange(String code) {
+        BillingObecOutputApplyService.ApplyResult result = service.applyOutputSpec(
+                loggedInInfo, List.of(record("1234567890", "AB", code)));
+
+        assertThat(result.skippedCount()).isEqualTo(1);
+        assertThat(result.reasons()).containsExactly(
+                "Skipped row 1: unparseable response code " + code);
+        verifyChartUntouched();
+    }
+
+    private void verifyChartUntouched() {
+        verify(demographicManager, never()).searchByHealthCard(any(), anyString());
+        verify(demographicManager, never()).updateDemographic(any(), any(Demographic.class));
+        verify(batchEligibilityDao, never()).find(anyInt());
     }
 
     @Test

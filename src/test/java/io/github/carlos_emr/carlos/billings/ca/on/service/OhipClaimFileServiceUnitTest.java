@@ -48,22 +48,31 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingDates;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingProviderDto;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONDiskNameDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONFilenameDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONHeaderDao;
+import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONDiskName;
+import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONFilename;
+import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONHeader;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao.ClaimDiskLink;
 import io.github.carlos_emr.carlos.commn.dao.BillingONItemDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.DateRange;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -470,6 +479,332 @@ class OhipClaimFileServiceUnitTest {
         verify(persist).run();
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldLeaveOutClaimFiledInLaterBatch_whenRegeneratingEarlierFile(boolean simulation) throws Exception {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 a = billedClaim(12345678, 42);
+        BillingONCHeader1 b = billedClaim(12345679, 99);
+        BillingONItem itemB = hcpItem();
+        itemB.setCh1Id(12345679);
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        writeFiledRecords("HJ999998.003", "1234567890AB19800101", "12345678", "12345679");
+        stubRegeneratedClaims(List.of(a, b), List.of(hcpItem(), itemB));
+
+        regenerateBatch42(loggedInInfo, simulation);
+
+        assertThat(claimRecord(service.getValue(), "12345678")).isNotEmpty();
+        assertThat(service.getValue()).doesNotContain("12345679");
+        assertThat(service.getErrorMsg())
+                .contains("The billing no:12345679 was sent again in a later claim file");
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+        assertThat(service.getRecordCount()).isEqualTo(1);
+        if (!simulation) {
+            assertThat(service.getHtmlCode()).contains(
+                    "<td colspan='11'><font color='red'>The billing no:12345679 was sent again in a later claim file");
+        }
+
+        when(cheaderDao.find(12345678)).thenReturn(a);
+        when(headerDao.find(42)).thenReturn(new io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONHeader());
+        service.finalizeGeneratedDisk();
+        verify(cheaderDao, never()).find(12345679);
+        assertThat(b.getHeaderId()).isEqualTo(99);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "999997, 42, B, 2026-04-15, true, false, false, false",
+        "999996, 99, S, 2026-04-15, true, false, true, false",
+        "999998, 99, B, 2026-05-01, true, false, true, false",
+        "999998, 99, B, 2026-04-15, false, false, true, false",
+        "999996, 99, S, 2026-04-15, true, true, true, false",
+        "999996, 99, S, 2026-04-15, true, false, false, false",
+        "999996, 99, S, 2026-04-15, true, true, false, false",
+        "999998, 42, B, 2026-04-15, true, false, false, true"
+    })
+    void shouldPublishOnlyEligibleOriginalGroupClaims_whenTheFiledClaimsChange(
+            String currentProvider, int currentBatch, String status, String serviceDate,
+            boolean hasActiveItems, boolean hasSurvivingClaim, boolean destinationExists, boolean wcbCardChanged) throws Exception {
+        String fileName = "HJ1234.003";
+        String firstPreview = "HJ1234_123456_003.html";
+        String secondPreview = "HJ1234_654321_003.html";
+        BillingONCHeader1 moved = billedClaim(12345678, currentBatch);
+        moved.setStatus(status);
+        moved.setProviderNo(currentProvider);
+        moved.setBillingDate(BillingDates.parseIsoDate(serviceDate));
+        if (wcbCardChanged) moved.setPayProgram("WCB");
+        BillingONCHeader1 surviving = billedClaim(12345679, 42);
+        List<BillingONCHeader1> claims = hasSurvivingClaim ? List.of(moved, surviving) : List.of(moved);
+        String[] originalIds = hasSurvivingClaim ? new String[] {"12345678", "12345679"} : new String[] {"12345678"};
+        writeFiledRecords(fileName, "1234567890AB19800101", originalIds);
+        if (wcbCardChanged) {
+            Path claimFile = tempDir.resolve(fileName);
+            Files.writeString(claimFile, Files.readString(claimFile).replace("12345678HCPP", "12345678WCBP"));
+        }
+        byte[] original = Files.readAllBytes(tempDir.resolve(fileName));
+        Files.writeString(tempDir.resolve(firstPreview), "original first provider preview for 12345678");
+        Files.writeString(tempDir.resolve(secondPreview), "original second provider preview");
+
+        var login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn("999998");
+        var request = new MockHttpServletRequest("POST", "/onregenreport");
+        request.setParameter("diskId", "20");
+        request.setParameter("billcenter", "P");
+        request.getSession().setAttribute("user", "999998");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+
+        BillingDiskCreationService creation = mock(BillingDiskCreationService.class);
+        BillingOnDiskLoader disk = mock(BillingOnDiskLoader.class);
+        when(disk.getDiskCreateDate("20")).thenReturn("2026-04-30");
+        var first = new BillingProviderDto();
+        first.setProviderNo("999998");
+        first.setBillingGroupNo("1234");
+        var second = new BillingProviderDto();
+        second.setProviderNo("999997");
+        second.setBillingGroupNo("1234");
+        when(creation.getProvider("20")).thenReturn(List.of(first, second));
+        when(creation.getOhipfilename(20)).thenReturn(fileName);
+        when(creation.getHtmlfilename(20, "999998")).thenReturn(firstPreview);
+        when(creation.getHtmlfilename(20, "999997")).thenReturn(secondPreview);
+        var firstBatch = completeBatchHeader();
+        firstBatch.setDiskId("20");
+        firstBatch.setGroupNum("1234");
+        var secondBatch = completeBatchHeader();
+        secondBatch.setId("43");
+        secondBatch.setDiskId("20");
+        secondBatch.setGroupNum("1234");
+        secondBatch.setProviderRegNum("654321");
+        when(creation.prepareBatchHeader(eq(first), eq("20"), eq("P"), eq("1"), eq("999998")))
+                .thenReturn(new BillingDiskCreationService.PreparedBatchHeader(firstBatch, firstBatch));
+        when(creation.prepareBatchHeader(eq(second), eq("20"), eq("P"), eq("2"), eq("999998")))
+                .thenReturn(new BillingDiskCreationService.PreparedBatchHeader(secondBatch, secondBatch));
+
+        when(cheaderDao.findByProviderStatusAndDateRange(any(), eq(List.of("B")), any(DateRange.class)))
+                .thenAnswer(invocation -> claims.stream()
+                        .filter(claim -> invocation.<String>getArgument(0).equals(claim.getProviderNo()))
+                        .filter(claim -> "B".equals(claim.getStatus()))
+                        .filter(claim -> !claim.getBillingDate().after(invocation.<DateRange>getArgument(2).getTo()))
+                        .toList());
+        if (hasActiveItems) {
+            when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678))).thenReturn(List.of(hcpItem()));
+        }
+        if (hasSurvivingClaim) {
+            BillingONItem item = hcpItem();
+            item.setCh1Id(12345679);
+            when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345679))).thenReturn(List.of(item));
+            when(cheaderDao.find(12345679)).thenReturn(surviving);
+            stubPatient123(login, chartWithProvince("ON"));
+        }
+        if (wcbCardChanged) stubPatient123(login, chartWithProvince("BC"));
+        boolean hasDifferentDisk = currentBatch == 99;
+        boolean refiled = hasDifferentDisk && destinationExists;
+        List<Integer> parsedIds = hasSurvivingClaim ? List.of(12345678, 12345679) : List.of(12345678);
+        when(cheaderDao.findClaimLinksOutsideDisk(parsedIds, 20))
+                .thenReturn(hasDifferentDisk ? List.of(new ClaimDiskLink(12345678, destinationExists)) : List.of());
+        when(headerDao.find(42)).thenReturn(new BillingONHeader());
+        when(headerDao.find(43)).thenReturn(new BillingONHeader());
+        var diskRow = new BillingONDiskName();
+        diskRow.setOhipFilename(fileName);
+        when(diskNameDao.find(Integer.valueOf(20))).thenReturn(diskRow);
+        when(filenameDao.findByDiskIdAndProvider(eq(20), any())).thenAnswer(invocation -> List.of(new BillingONFilename()));
+
+        var other = newWriter();
+        var writers = List.of(service, other).iterator();
+        var diskService = new BillingOnDiskService(mock(ProviderDao.class), creation, disk, writers::next,
+                new BillingOnDiskTransactionService(), mock(SecurityInfoManager.class), mock(BillingReviewLoader.class),
+                mock(ProviderDataDao.class), mock(BillingOnFileAccessService.class));
+        diskService.regenerateDisk(request);
+
+        Path claimFile = tempDir.resolve(fileName);
+        String warnings = String.valueOf(request.getAttribute(BillingOnDiskService.GENERATION_WARNINGS_ATTRIBUTE));
+        if (refiled || hasSurvivingClaim || wcbCardChanged) {
+            String replacement = Files.readString(claimFile);
+            assertThat(replacement.lines().filter(line -> line.startsWith("HEH"))
+                    .map(line -> line.substring(23, 31)).toList())
+                    .containsExactlyElementsOf(hasSurvivingClaim ? List.of("12345679") : List.of());
+            if (hasSurvivingClaim) {
+                verify(cheaderDao).merge(surviving);
+            } else {
+                assertThat(replacement).isBlank();
+            }
+            assertThat(Files.readString(tempDir.resolve(firstPreview))).doesNotContain("original first provider preview");
+            if (refiled || wcbCardChanged) {
+                assertThat(Files.readString(tempDir.resolve(secondPreview))).doesNotContain("original second provider preview");
+            } else {
+                assertThat(Files.readString(tempDir.resolve(secondPreview))).isEqualTo("original second provider preview");
+            }
+            if (refiled) {
+                assertThat(warnings).contains("claims 12345678 were sent again on another disk");
+            }
+            if (wcbCardChanged) {
+                String reason = "The billing no:12345678 is a WCB claim for a patient whose health card is not from Ontario";
+                assertThat(Files.readString(tempDir.resolve(firstPreview))).contains(reason);
+                assertThat(warnings).contains(reason, "The file was written. It contains no claim records.")
+                        .doesNotContain("Proposed replacement", "The original file was kept", "ministry is likely to reject");
+            }
+        } else {
+            assertThat(Files.readAllBytes(claimFile)).containsExactly(original);
+            assertThat(Files.readString(tempDir.resolve(firstPreview))).isEqualTo("original first provider preview for 12345678");
+            assertThat(Files.readString(tempDir.resolve(secondPreview))).isEqualTo("original second provider preview");
+            assertThat(warnings).contains("No claim records were written during regeneration. The original file was kept.")
+                    .doesNotContain("sent again", "The file was written.");
+        }
+        if (hasDifferentDisk && !destinationExists) {
+            assertThat(warnings).contains("claims 12345678 link to a different batch whose disk record is missing",
+                            hasSurvivingClaim ? "The replacement excluded these claims." : "The original file was kept.")
+                    .doesNotContain("sent again");
+        }
+        assertThat(warnings).doesNotContain("999996");
+        verify(cheaderDao).findClaimLinksOutsideDisk(parsedIds, 20);
+        verify(cheaderDao, never()).find(12345678);
+        verify(cheaderDao, never()).merge(moved);
+        assertThat(moved.getHeaderId()).isEqualTo(currentBatch);
+        assertThat(moved.getStatus()).isEqualTo(status);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldSkipLinkLookup_whenNoOriginalClaimNumbersWereRead(boolean missingFileWasRead) {
+        if (missingFileWasRead) {
+            service.setOhipFilename("HJ999998.003");
+            service.readInBillingNo();
+        }
+
+        assertThat(service.findGroupClaimLinksOutsideDisk(20)).isEmpty();
+        assertThat(service.originalFileHasOnlyOmittedClaims(java.util.Set.of(12345678))).isFalse();
+        org.mockito.Mockito.verifyNoInteractions(cheaderDao);
+    }
+
+    @Test
+    void shouldRequireEveryOriginalClaim_whenCheckingWhetherAnEmptyReplacementIsSafe() throws Exception {
+        writeFiledRecords("HJ999998.003", "1234567890AB19800101", "12345678", "12345679");
+        service.setOhipFilename("HJ999998.003");
+        service.readInBillingNo();
+
+        assertThat(service.originalFileHasOnlyOmittedClaims(java.util.Set.of(12345678))).isFalse();
+        assertThat(service.originalFileHasOnlyOmittedClaims(java.util.Set.of(12345678, 12345679))).isTrue();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {" "})
+    void shouldIncludeTheFiledClaimInSimulation_whenThePreviewBatchIdIsMissing(String batchId) throws Exception {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        var claim = billedClaim(12345678, 99);
+        stubPatient123(loggedInInfo, chartWithProvince("ON"));
+        writeFiledRecords("HJ999998.003", "1234567890AB19800101", "12345678");
+        stubRegeneratedClaims(List.of(claim), List.of(hcpItem()));
+        var preview = completeBatchHeader();
+        preview.setId(batchId);
+        service.setCurrentBatchHeader(preview);
+        prepare(service);
+        service.setOhipFilename("HJ999998.003");
+        service.readInBillingNo();
+
+        service.createBillingFileStr(loggedInInfo, "0", new String[]{"B"}, true, "P", false);
+
+        assertThat(claimRecord(service.getValue(), "12345678")).isNotEmpty();
+        assertThat(service.getRecordCount()).isEqualTo(1);
+        assertThat(service.getErrorMsg()).doesNotContain("sent again in a later claim file");
+        assertThat(claim.getHeaderId()).isEqualTo(99);
+        verify(cheaderDao, never()).merge(any());
+    }
+
+    @Test
+    void shouldRegenerateLegacyClaim_whenHeaderIdIsZero() throws Exception {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 a = billedClaim(12345678, 42);
+        BillingONCHeader1 b = billedClaim(12345679, 0);
+        BillingONItem itemB = hcpItem();
+        itemB.setCh1Id(12345679);
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        writeFiledRecords("HJ999998.003", "1234567890AB19800101", "12345678", "12345679");
+        stubRegeneratedClaims(List.of(a, b), List.of(hcpItem(), itemB));
+
+        regenerateBatch42(loggedInInfo);
+
+        assertThat(claimRecord(service.getValue(), "12345678")).isNotEmpty();
+        assertThat(claimRecord(service.getValue(), "12345679")).isNotEmpty();
+        assertThat(service.getErrorMsg()).doesNotContain("sent again");
+    }
+
+    @Test
+    void shouldRegenerateClaim_whenHeaderIdIsNull() throws Exception {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 a = billedClaim(12345678, 42);
+        a.setHeaderId(null);
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "1234567890", "AB", "ON", "F"));
+        writeFiledRecords("HJ999998.003", "1234567890AB19800101", "12345678");
+        stubRegeneratedClaims(List.of(a), List.of(hcpItem()));
+
+        regenerateBatch42(loggedInInfo);
+
+        assertThat(claimRecord(service.getValue(), "12345678")).isNotEmpty();
+        assertThat(service.getErrorMsg()).doesNotContain("sent again");
+    }
+
+    @Test
+    void shouldRefuseFinalization_whenBilledClaimBelongsToAnotherBatch() throws Exception {
+        BillingONCHeader1 claim = billedClaim(42, 7);
+        when(cheaderDao.find(42)).thenReturn(claim);
+
+        assertThatThrownBy(() -> service.updateHeader1BilledBatchId("42", "12"))
+                .isInstanceOf(BillingFileWriteException.class).hasMessageContaining("filed in another batch");
+        verify(cheaderDao, never()).merge(any());
+        assertThat(claim.getHeaderId()).isEqualTo(7);
+    }
+
+    @Test
+    void shouldMoveCorrectedClaimToNewBatch_whenClaimIsNotBilled() throws Exception {
+        BillingONCHeader1 claim = billedClaim(42, 7);
+        claim.setStatus("O");
+        when(cheaderDao.find(42)).thenReturn(claim);
+
+        service.updateHeader1BilledBatchId("42", "12");
+
+        assertThat(claim.getHeaderId()).isEqualTo(12);
+        assertThat(claim.getStatus()).isEqualTo("B");
+        verify(cheaderDao).merge(claim);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(ints = {0, 12})
+    void shouldFinalizeBilledClaim_whenThePriorBatchIsMissingOrUnchanged(Integer priorBatch) throws Exception {
+        BillingONCHeader1 claim = billedClaim(42, priorBatch);
+        when(cheaderDao.find(42)).thenReturn(claim);
+
+        service.updateHeader1BilledBatchId("42", "12");
+
+        assertThat(claim.getHeaderId()).isEqualTo(12);
+        assertThat(claim.getStatus()).isEqualTo("B");
+        verify(cheaderDao).merge(claim);
+    }
+
+    private BillingONCHeader1 billedClaim(int id, Integer headerId) throws Exception {
+        BillingONCHeader1 claim = hcpHeader();
+        setEntityId(claim, id);
+        claim.setStatus("B");
+        claim.setHeaderId(headerId);
+        return claim;
+    }
+
+    /** Regenerates the file of batch 42 the way the regeneration path stages it. */
+    private void regenerateBatch42(LoggedInInfo loggedInInfo) {
+        regenerateBatch42(loggedInInfo, true);
+    }
+
+    private void regenerateBatch42(LoggedInInfo loggedInInfo, boolean simulation) {
+        var header = completeBatchHeader();
+        header.setId("42");
+        service.stageRegeneratedBatchHeader(header, () -> { });
+        prepare(service);
+        service.setOhipFilename("HJ999998.003");
+        service.readInBillingNo();
+        service.setEFlag("1");
+        service.createBillingFileStr(loggedInInfo, "42", new String[] {"B"}, simulation, "P", false);
+    }
+
     @Test
     void shouldExportZeroValueClaim_whenOptionalLegacyFieldsAreNull() throws Exception {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
@@ -514,6 +849,30 @@ class OhipClaimFileServiceUnitTest {
         assertThat(service.getHtmlValue()).contains("Pass").contains("A001A");
         verify(itemDao).findByCh1IdsExcludingDeletedAndSettled(List.of(12345678));
         verify(itemDao, never()).findByCh1Id(12345678);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"NULL, 00", "1A, 1A"}, nullValues = "NULL")
+    void shouldReportInvalidServiceQuantity_whenTheStoredCountIsMissingOrNonnumeric(String count,
+                                                                                      String exportedCount) throws Exception {
+        LoggedInInfo login = mock(LoggedInInfo.class);
+        BillingONItem item = hcpItem();
+        item.setServiceCount(count);
+        stubPatient123(login, chartWithProvince("ON"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(hcpHeader()));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678))).thenReturn(List.of(item));
+        service.stageRegeneratedBatchHeader(completeBatchHeader(), () -> { });
+        prepare(service);
+
+        service.createBillingFileStr(login, "42", new String[] {"O"}, false, "P", false);
+
+        String warning = "Item: Number of Services must be 01-99! - 12345678";
+        assertThat(service.getErrorMsg()).contains(warning);
+        assertThat(service.getHtmlCode()).contains(warning);
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+        assertThat(service.getValue().lines().filter(line -> line.startsWith("HET")).toList())
+                .singleElement().asString().hasSize(79).startsWith("HETA001A  001234" + exportedCount + "20260402");
     }
 
     @Test
@@ -633,6 +992,29 @@ class OhipClaimFileServiceUnitTest {
                 .contains("<td bgcolor='#C0FFEE'>");
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {" ", "null"})
+    void shouldRenderAnUnassignedClinicInTheSiteFile_whenTheStoredClinicIsMissing(String clinic) throws Exception {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 claim = hcpHeader();
+        claim.setClinic(clinic);
+        stubPatient123(loggedInInfo, chartWithProvince("ON"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(claim));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678))).thenReturn(List.of(hcpItem()));
+        service.stageRegeneratedBatchHeader(completeBatchHeader(), () -> { });
+        prepare(service);
+
+        service.createSiteBillingFileStr(loggedInInfo, "42", new String[]{"O"});
+
+        assertThat(claimRecord(service.getValue(), "12345678")).contains("12345678HCPP");
+        assertThat(service.getOhipClaim()).isEqualTo("1");
+        assertThat(service.getCurrentClaimHeader().getClinic()).isEmpty();
+        assertThat(service.getHtmlCode()).contains("<td bgcolor='FFFFFF'>");
+        verify(siteDao, never()).getByLocation(any());
+    }
+
     /** Claim 12345679, every item of it deleted or settled, listed before claim 12345678 and its one item. */
     private void stubClaimWithoutItemsBesideClaim12345678(LoggedInInfo loggedInInfo) throws Exception {
         BillingONCHeader1 withoutItems = hcpHeader();
@@ -698,6 +1080,30 @@ class OhipClaimFileServiceUnitTest {
                 .contains("\nHEH1234567890AB1980010112345678HCPP");
         assertThat(service.getRecordCount()).isEqualTo(2);
         assertThat(service.getOhipClaim()).isEqualTo("2");
+    }
+
+    @Test
+    void shouldAbortAsClaimFileFailure_whenAdmissionDateIsUnparseable() throws Exception {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 header = org.mockito.Mockito.spy(hcpHeader());
+        org.mockito.Mockito.doThrow(new java.text.ParseException("bad", 0)).when(header).getAdmissionDate();
+        BillingONItem item = hcpItem();
+        stubPatient123(loggedInInfo, List.of("DOE", "JANE", "19800101", "123456789", "AB", "ON", "F"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(header));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678)))
+                .thenReturn(List.of(item));
+
+        service.setProviderNo("999998");
+        service.setDateRange(new DateRange(
+                BillingDates.parseIsoDate("2026-04-01"),
+                BillingDates.parseIsoDate("2026-04-30")));
+        service.setEFlag("0");
+        service.setContextPath("");
+
+        assertThatThrownBy(() -> service.createBillingFileStr(loggedInInfo, "0", new String[] {"O"}, true, "P", false))
+                .isInstanceOfSatisfying(BillingDataLoadException.class,
+                        e -> assertThat(e.duringClaimFileGeneration()).isTrue());
     }
 
     @Test
@@ -1018,6 +1424,169 @@ class OhipClaimFileServiceUnitTest {
     @Test
     void shouldKeepPrototypeWriterOutsideClassLevelTransactions_forFileSystemConsistency() {
         assertThat(OhipClaimFileService.class.getAnnotation(Transactional.class)).isNull();
+    }
+
+    /** Runs the simulated per-provider file for one HCP-header claim whose chart ends with the given province. */
+    private LoggedInInfo runClaimWithChart(BillingONCHeader1 header, List<String> chart) {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        stubPatient123(loggedInInfo, chart);
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(header));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678))).thenReturn(List.of(hcpItem()));
+        service.stageRegeneratedBatchHeader(completeBatchHeader(), () -> { });
+        prepare(service);
+        service.setEFlag("1");
+        service.createBillingFileStr(loggedInInfo, "42", new String[] {"O"}, true, "P", false);
+        return loggedInInfo;
+    }
+
+    private static List<String> chartWithProvince(String province) {
+        return java.util.Arrays.asList("DOE", "JANE", "19800101", "1234567890", "AB", province, "F");
+    }
+
+    @Test
+    void shouldLeaveWcbClaimOutAndUnbilled_whenPatientHealthCardIsNotOntario() throws Exception {
+        BillingONCHeader1 header = hcpHeader();
+        header.setPayProgram("WCB");
+        runClaimWithChart(header, chartWithProvince("BC"));
+
+        assertThat(service.getValue()).doesNotContain("12345678");
+        assertThat(service.getErrorMsg()).contains("12345678 is a WCB claim");
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+
+        when(headerDao.find(42)).thenReturn(new io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONHeader());
+        service.finalizeGeneratedDisk();
+        verify(cheaderDao, never()).find(12345678);
+        assertThat(header.getStatus()).isEqualTo("O");
+    }
+
+    @Test
+    void shouldKeepWcbPayProgram_whenPatientHealthCardIsOntario() throws Exception {
+        BillingONCHeader1 header = hcpHeader();
+        header.setPayProgram("WCB");
+        runClaimWithChart(header, chartWithProvince("ON"));
+
+        assertThat(claimRecord(service.getValue(), "12345678")).contains("12345678WCBP");
+        assertThat(service.getErrorMsg()).isEmpty();
+    }
+
+    @Test
+    void shouldSendHcpClaimAsRmb_whenPatientHealthCardIsAnotherProvince() throws Exception {
+        runClaimWithChart(hcpHeader(), chartWithProvince("BC"));
+
+        assertThat(claimRecord(service.getValue(), "12345678")).contains("12345678RMBP");
+        // Header 2 is "\nHER...\r": 81 characters with its line markers.
+        String value = service.getValue();
+        int start = value.indexOf("\nHER");
+        String her = value.substring(start, value.indexOf('\r', start) + 1);
+        assertThat(her).hasSize(81).endsWith("BC" + " ".repeat(47) + "\r");
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {" "})
+    void shouldKeepOntarioFields_whenTheStoredHealthCardProvinceIsMissing(String province) throws Exception {
+        runClaimWithChart(hcpHeader(), chartWithProvince(province));
+
+        assertThat(claimRecord(service.getValue(), "12345678"))
+                .contains("1234567890AB1980010112345678HCPP");
+        assertThat(service.getValue()).doesNotContain("\nHER");
+        assertThat(service.getErrorMsg()).isEmpty();
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveRmbClaimOut_whenHealthCardTypeIsLongerThanTwoLetters() throws Exception {
+        runClaimWithChart(hcpHeader(), chartWithProvince("US-AK"));
+
+        assertThat(service.getValue()).doesNotContain("12345678");
+        assertThat(service.getErrorMsg()).contains("not a two-letter province code");
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    void shouldLeaveRmbClaimOutWithoutError_whenProvinceIsMissing(String hcType) throws Exception {
+        BillingONCHeader1 header = hcpHeader();
+        header.setPayProgram("RMB");
+        header.setProvince(null);
+
+        org.assertj.core.api.Assertions.assertThatCode(() -> runClaimWithChart(header, chartWithProvince(hcType)))
+                .doesNotThrowAnyException();
+
+        assertThat(service.getValue()).doesNotContain("12345678");
+        assertThat(service.getErrorMsg()).contains("not a two-letter province code");
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveWcbClaimOutOfTheSiteFile_whenPatientHealthCardIsNotOntario() throws Exception {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 header = hcpHeader();
+        header.setPayProgram("WCB");
+        stubPatient123(loggedInInfo, chartWithProvince("BC"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(header));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678))).thenReturn(List.of(hcpItem()));
+        service.stageRegeneratedBatchHeader(completeBatchHeader(), () -> { });
+        prepare(service);
+
+        service.createSiteBillingFileStr(loggedInInfo, "42", new String[] {"O"});
+
+        assertThat(service.getValue()).doesNotContain("12345678");
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+        assertThat(service.getHtmlCode())
+                .contains("<td colspan='9'><font color='red'>The billing no:12345678 is a WCB claim");
+    }
+
+    @Test
+    void shouldShowWcbClaimLeftOutInThePreview_whenARealFileHoldsAnOutOfProvinceCard() throws Exception {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 header = hcpHeader();
+        header.setPayProgram("WCB");
+        stubPatient123(loggedInInfo, chartWithProvince("BC"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(header));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678))).thenReturn(List.of(hcpItem()));
+        service.stageRegeneratedBatchHeader(completeBatchHeader(), () -> { });
+        prepare(service);
+
+        service.createBillingFileStr(loggedInInfo, "42", new String[] {"O"}, false, "P", false);
+
+        assertThat(service.getValue()).doesNotContain("12345678");
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+        assertThat(service.getHtmlCode())
+                .contains("<td colspan='11'><font color='red'>The billing no:12345678 is a WCB claim");
+    }
+
+    @Test
+    void shouldLeaveRmbClaimOutOfTheSiteFile_whenHealthCardTypeIsNotTwoLetters() throws Exception {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        stubPatient123(loggedInInfo, chartWithProvince("US-AK"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(hcpHeader()));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678))).thenReturn(List.of(hcpItem()));
+        service.stageRegeneratedBatchHeader(completeBatchHeader(), () -> { });
+        prepare(service);
+
+        service.createSiteBillingFileStr(loggedInInfo, "42", new String[] {"O"});
+
+        assertThat(service.getValue()).doesNotContain("12345678");
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+        assertThat(service.getHtmlCode())
+                .contains("<td colspan='9'><font color='red'>The billing no:12345678 has a health card type that is not a two-letter province code");
+    }
+
+    @Test
+    void shouldKeepPatPayProgram_whenPatientHealthCardIsAnotherProvince() throws Exception {
+        BillingONCHeader1 header = hcpHeader();
+        header.setPayProgram("PAT");
+        runClaimWithChart(header, chartWithProvince("BC"));
+
+        assertThat(claimRecord(service.getValue(), "12345678")).contains("12345678PATP");
+        assertThat(service.getValue()).doesNotContain("RMB");
+        assertThat(service.getErrorMsg()).isEmpty();
     }
 
     private static BillingONCHeader1 hcpHeader() throws Exception {

@@ -35,6 +35,13 @@ public final class OhipScheduleDates {
     private OhipScheduleDates() {
     }
 
+    /** Both arguments have already been normalized to ISO dates. */
+    public static void validatePeriod(String effective, String termination) {
+        if (termination.compareTo(effective) < 0) {
+            throw new IllegalArgumentException("The termination date precedes the effective date");
+        }
+    }
+
     public static String terminationDate(String raw) {
         // Ministry schedule extracts use 99999999 as the open-ended sentinel
         // for "no termination date yet", not as a literal calendar date.

@@ -187,7 +187,13 @@ public class BillingOnThirdPartyInvoiceViewModelAssembler {
         // Payment method label
         List<BillingONExt> payMethodList = bExtDao.findByBillingNoAndKey(bCh1.getId(), "payMethod");
         if (!payMethodList.isEmpty() && !"".equals(payMethodList.get(0).getValue())) {
-            b.paymentMethodLabel(nullToEmpty(bExtDao.getPayMethodDesc(payMethodList.get(0))));
+            String payMethodDesc = bExtDao.getPayMethodDesc(payMethodList.get(0));
+            if (payMethodDesc == null) {
+                // The type was removed after the invoice recorded it: say so rather than fail.
+                b.paymentMethodRemoved(true).paymentMethodLabel("");
+            } else {
+                b.paymentMethodLabel(payMethodDesc);
+            }
         } else {
             // Fall back to the human-readable label keyed off the prop3rdPart
             // payMethod field — same lookup the legacy JSP performed.

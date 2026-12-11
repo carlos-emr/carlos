@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
 
@@ -42,6 +43,7 @@ import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.model.BillingONExt;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -157,6 +159,62 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
         assertThat(model.getInvoiceItems()).hasSize(1);
         verify(paymentDao, never()).find3rdPartyPayRecordsByBill(any(BillingONCHeader1.class));
         verify(totalsService, never()).calculateBalanceOwing(anyInt());
+    }
+
+    private BillingOnThirdPartyInvoiceViewModel assembleWithPayMethodDescription(String description) {
+        BillingONCHeader1Dao headerDao = mock(BillingONCHeader1Dao.class);
+        BillingONExtDao extDao = mock(BillingONExtDao.class);
+        BillingONPaymentDao paymentDao = mock(BillingONPaymentDao.class);
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        ClinicDAO clinicDao = mock(ClinicDAO.class);
+        DemographicDao demographicDao = mock(DemographicDao.class);
+        ProviderDao providerDao = mock(ProviderDao.class);
+        SiteDao siteDao = mock(SiteDao.class);
+        BillingOnInvoiceTotalsService totalsService = mock(BillingOnInvoiceTotalsService.class);
+        BillingThirdPartyRecordService thirdPartyRecordService = mock(BillingThirdPartyRecordService.class);
+
+        BillingONCHeader1 header = mock(BillingONCHeader1.class);
+        Date billingDate = new Date(0);
+        when(header.getId()).thenReturn(42);
+        when(header.getBillingDate()).thenReturn(billingDate);
+        when(header.getTotal()).thenReturn(new BigDecimal("100.00"));
+        when(header.getProviderNo()).thenReturn("999");
+        when(header.getDemographicNo()).thenReturn(null);
+        when(header.getDemographicName()).thenReturn("Patient One");
+        when(header.getSex()).thenReturn("1");
+        when(headerDao.find((Object) 42)).thenReturn(header);
+        when(headerDao.findActiveItems(42)).thenReturn(Collections.emptyList());
+        Properties clinicProperties = new Properties();
+        clinicProperties.setProperty("clinic_name", "Clinic");
+        when(thirdPartyRecordService.getLocalClinicAddr()).thenReturn(clinicProperties);
+        when(thirdPartyRecordService.get3rdPartBillProp("42")).thenReturn(new Properties());
+        when(thirdPartyRecordService.get3rdPayMethod()).thenReturn(new Properties());
+        BillingONExt payMethodRow = mock(BillingONExt.class);
+        when(payMethodRow.getValue()).thenReturn("9");
+        when(extDao.findByBillingNoAndKey(42, "payMethod")).thenReturn(List.of(payMethodRow));
+        when(extDao.getPayMethodDesc(payMethodRow)).thenReturn(description);
+
+        return new BillingOnThirdPartyInvoiceViewModelAssembler(
+                headerDao, extDao, paymentDao, billingServiceDao, clinicDao, demographicDao,
+                providerDao, siteDao, totalsService, thirdPartyRecordService)
+                .assemble(invoiceRequest(), null);
+    }
+
+    @Test
+    void shouldFlagRemovedPaymentType_whenPayMethodNamesMissingType() {
+        BillingOnThirdPartyInvoiceViewModel model = assembleWithPayMethodDescription(null);
+
+        assertThat(model.isInvoiceLoaded()).isTrue();
+        assertThat(model.isPaymentMethodRemoved()).isTrue();
+        assertThat(model.getPaymentMethodLabel()).isEmpty();
+    }
+
+    @Test
+    void shouldShowPaymentTypeName_whenPayMethodNamesExistingType() {
+        BillingOnThirdPartyInvoiceViewModel model = assembleWithPayMethodDescription("FAKE Cheque");
+
+        assertThat(model.isPaymentMethodRemoved()).isFalse();
+        assertThat(model.getPaymentMethodLabel()).isEqualTo("FAKE Cheque");
     }
 
     @Test

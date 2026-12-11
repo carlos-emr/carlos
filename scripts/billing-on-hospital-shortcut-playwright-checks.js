@@ -295,4 +295,4 @@ async function workflow(s) {
 
 if (require.main === module) runWorkflow('billing-on-hospital-shortcut', workflow, { openPatient: true });
 
-module.exports = { workflow };
+module.exports = { workflow, pickServiceDate, fillBill };
