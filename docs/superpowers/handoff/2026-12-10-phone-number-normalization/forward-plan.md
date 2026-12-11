@@ -88,12 +88,13 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   accepted a refused phone and rewrote native phone, fax and SQL NULL on an
   address-only edit. The independent B12 review follows the remaining writers.
 - **Parallel work in progress.** B13's browser script is implemented locally in
-  `fa51b23d1b3`, based on `2c8cd7b360d`. It passed 8,826 Node cases, 67 Java
-  regressions, 35 Chromium assertions and fresh JSP compilation. B14 is removing
-  old page validators in a separate worktree based on that B13 commit. B17 (BC
-  billing and history), B18 (search) and B25 (conversion core) started from
-  `2c8cd7b360d`. B20 (preference) started from `35ee98ac159`. Each task keeps
-  its own implementer. Integration and independent review proceed in plan order.
+  `fa51b23d1b3`. It passed 8,826 Node cases, 67 Java regressions and 35 Chromium
+  assertions. B14 (page validators) and B15 (send-time fax entry) have their own
+  worktrees based on that commit. B17's BC billing and history change in
+  `0b82b20cba8` passed all 978 scoped and 39 native BC tests. Both 426-byte
+  billing outputs matched the baseline. B18 (search), B20 (preference) and
+  B25 (conversion core) are in progress. Integration and independent review
+  proceed in plan order.
 - **Earlier notes:** B8 (`76b3f3842`..`3df2b7f40`) built the converters, `PhoneColumn`, the
   shape check and the loader. B7 (`b33ed2a5c`..`f28c15c5c`) took the OSCAR 19 source from
   the repository's pinned Bitbucket commit `a7900d56` (oscargalaxy.org was unreachable);
