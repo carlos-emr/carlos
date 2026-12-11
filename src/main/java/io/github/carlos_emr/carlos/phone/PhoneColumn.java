@@ -41,6 +41,15 @@ public final class PhoneColumn {
         return PhoneNumber.fromStored(stored);
     }
 
+    /** Combine a stored patient number and its separate extension for a reader. */
+    public static PhoneNumber withPatientExtension(PhoneNumber number, String extension) {
+        if (!number.isNumber() && extension != null && !extension.isBlank()) {
+            PhoneReading reading = read(number.stored(), PhoneFieldKind.PATIENT_PHONE);
+            if (reading.outcome() == PhoneReading.Outcome.NUMBER) number = reading.number();
+        }
+        return number.withFieldExtension(extension);
+    }
+
     /**
      * The value a setter stores for a contact column.
      *

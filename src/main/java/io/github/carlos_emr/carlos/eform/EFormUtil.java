@@ -652,11 +652,20 @@ public class EFormUtil {
     /** Bundled phone projections carry raw values until display formatting. */
     private static String readApValue(ClinicalDataRow row, String name) {
         String text = row.text(name);
-        if ("carlos_patient_phone".equals(name)) {
+        if ("carlos_patient_phone".equals(name) || "carlos_label_home_phone".equals(name)
+                || "carlos_label_work_phone".equals(name)) {
             return io.github.carlos_emr.carlos.phone.PhoneColumn.shown(text);
         }
         if ("carlos_contact_phone".equals(name)) {
             return io.github.carlos_emr.carlos.phone.PhoneColumn.shown(text);
+        }
+        if ("carlos_delimited_phone".equals(name) || "carlos_delimited_fax".equals(name)) {
+            if (text == null) return null;
+            var values = new java.util.StringJoiner("|");
+            for (String value : text.split("\\|", -1)) {
+                values.add(io.github.carlos_emr.carlos.phone.PhoneColumn.shown(value));
+            }
+            return values.toString();
         }
         if (!"carlos_phone_list_json".equals(name) && !"carlos_fax_list_json".equals(name)) return text;
         if (text == null || text.isBlank()) return "";

@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.adapter.CdsPhoneComposer;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsDemographicCarrierContract;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsHealthCardAuthority;
@@ -245,6 +247,10 @@ final class CdsDemographicCarriedValuesResolver {
             notice.accept(new CdsClinicalDiagnosticDto(NOT_RESTORED, "NewCategory"));
         else {
             var keys = new HashSet<>(phoneKeys);
+            // An inline extension restored with its exact native number already covers the wire
+            // extension. A separately carried chart field is then independent.
+            if (!PhoneColumn.number(columns.get("phone")).extension().isEmpty()) keys.remove("hPhoneExt");
+            if (!PhoneColumn.number(columns.get("phone2")).extension().isEmpty()) keys.remove("wPhoneExt");
             for (var property : carried.properties()) {
                 String key = property.key();
                 boolean hidden = "1".equals(property.hidden());
@@ -310,6 +316,8 @@ final class CdsDemographicCarriedValuesResolver {
         return true;
     }
 
+    private record ElementPhone(String number, String extension) {}
+
     /** The element values the proofs compare, read from the Demographics record. */
     private record Elements(
             String first,
@@ -324,7 +332,7 @@ final class CdsDemographicCarriedValuesResolver {
             String issuer,
             boolean expiry,
             boolean statusDate,
-            Map<String, String> phones,
+            Map<String, ElementPhone> phones,
             String chart,
             String email,
             String sin,
@@ -335,6 +343,7 @@ final class CdsDemographicCarriedValuesResolver {
     private Elements elements(CdsRecordDto record) throws IOException {
         var phoneTypes = new LinkedHashMap<String, String>();
         var phoneNumbers = new HashMap<String, String>();
+        var phoneExtensions = new HashMap<String, String>();
         var addressTypes = new LinkedHashMap<String, String>();
         var addressParts = new LinkedHashMap<String, Map<String, String>>();
         try {
@@ -353,7 +362,9 @@ final class CdsDemographicCarriedValuesResolver {
                             else if (phone
                                     && relative.equals("/phoneNumber")
                                     && field.kind().equals("TEXT"))
-                                phoneNumbers.put(group, token(record, field, 25));
+                                phoneNumbers.put(group, token(record, field, CdsPhoneComposer.MAX_TEXT));
+                            else if (phone && relative.equals("/extension") && field.kind().equals("TEXT"))
+                                phoneExtensions.put(group, token(record, field, CdsPhoneComposer.MAX_EXTENSION));
                             else if (!phone && relative.equals("/@addressType"))
                                 addressTypes.put(group, fields.readToken(record, field, 1));
                             else if (!phone && field.kind().equals("TEXT")) {
@@ -386,14 +397,15 @@ final class CdsDemographicCarriedValuesResolver {
         }
         // By type, the phone's phoneNumber. The exporter writes one phone of a type with a
         // phoneNumber; anything else (a second phone of the type, a number in parts) is UNREAD.
-        var phones = new LinkedHashMap<String, String>();
+        var phones = new LinkedHashMap<String, ElementPhone>();
         phoneTypes.forEach(
                 (group, type) ->
                         phones.put(
                                 type,
                                 phones.containsKey(type)
-                                        ? UNREAD
-                                        : phoneNumbers.getOrDefault(group, UNREAD)));
+                                        ? new ElementPhone(UNREAD, null)
+                                        : new ElementPhone(phoneNumbers.getOrDefault(group, UNREAD),
+                                                phoneExtensions.get(group))));
         // By "M/Line1" and the like, the address part. The exporter writes one structured
         // address of a type; anything else (a second address of the type, a street the importer
         // composes from other lines) is UNREAD.
@@ -510,8 +522,8 @@ final class CdsDemographicCarriedValuesResolver {
                         case "ver" -> elements.card == null || written(elements.version, value);
                         case "hc_renew_date" -> elements.card == null || !elements.expiry;
                         case "patient_status_date" -> !elements.statusDate;
-                        case "phone" -> written(elements.phones.get("R"), value);
-                        case "phone2" -> written(elements.phones.get("W"), value);
+                        case "phone" -> writtenPhone(elements.phones.get("R"), value);
+                        case "phone2" -> writtenPhone(elements.phones.get("W"), value);
                         // Left out, or written as its xs:token form.
                         case "chart_no" -> written(elements.chart, value);
                         case "email" -> written(elements.email, value);
@@ -592,6 +604,16 @@ final class CdsDemographicCarriedValuesResolver {
     private static boolean written(String element, String value) {
         return element == null
                 || value != null && element.equals(CdsDemographicCarrierContract.token(value));
+    }
+
+    private static boolean writtenPhone(ElementPhone element, String value) {
+        if (element == null || written(element.number(), value)) return true;
+        var stored = PhoneColumn.number(value);
+        if (!stored.isNumber() || !CdsPhoneComposer.phoneNumberText(stored).equals(element.number())) return false;
+        String extension = CdsPhoneComposer.extension(stored);
+        if (extension.isEmpty()) return true; // The wire extension can come from a separate field.
+        if (extension.length() > CdsPhoneComposer.MAX_EXTENSION) return element.extension() == null;
+        return extension.equals(element.extension());
     }
 
     /** A postal code as PostalCode holds it: a Canadian code without its display space. */

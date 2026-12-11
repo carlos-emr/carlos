@@ -37,6 +37,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.phone.adapter.XtnPhoneParser;
 import io.github.carlos_emr.carlos.integration.hl7.model.PatientId;
 import io.github.carlos_emr.carlos.integration.hl7.model.StaffId;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -60,6 +61,14 @@ public class BasePhsStarHandler {
         if (value == null)
             value = "";
         return value;
+    }
+
+    protected String extractXtnPhone(int field) throws HL7Exception {
+        String path = "PID-" + field + "-";
+        String formatted = extractOrEmpty(path + "1");
+        if (!formatted.isBlank()) return formatted;
+        return XtnPhoneParser.typedValue(formatted, extractOrEmpty(path + "5"), extractOrEmpty(path + "6"),
+                extractOrEmpty(path + "7"), extractOrEmpty(path + "8"), extractOrEmpty(path + "12"));
     }
 
     protected Date convertToDate(String hl7Data) {
@@ -213,8 +222,8 @@ public class BasePhsStarHandler {
         String country = extractOrEmpty("PID-11-6");
         String typeCode = extractOrEmpty("PID-11-7"); //H=home, M=mailing
 
-        String phone = extractOrEmpty("PID-13-1");
-        String bPhone = extractOrEmpty("PID-14-1");
+        String phone = extractXtnPhone(13);
+        String bPhone = extractXtnPhone(14);
         String patientDeathIndicator = extractOrEmpty("PID-30-1");
         String pseudoPerson = extractOrEmpty("PID-50-1");
 

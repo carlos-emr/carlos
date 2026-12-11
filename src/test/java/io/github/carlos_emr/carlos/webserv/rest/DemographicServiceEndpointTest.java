@@ -404,6 +404,31 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
         }
     }
 
+    @Test
+    void shouldStoreAMarkedRestNumberAndItsPreference_togetherThroughTheUpdateCommand() {
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class);
+        var archive = createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("u"), eq(42)))
+                .thenReturn(true);
+        var data = new DemographicTo1();
+        data.setDemographicNo(42);
+        data.setDobYear("1980"); data.setDobMonth("06"); data.setDobDay("15");
+        data.setPhone("416-555-0100*");
+
+        try (Response response = request().path("/demographics").invoke("PUT", data)) {
+            assertThat(response.getStatus()).isEqualTo(200);
+        }
+        var saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(mockDemographicManager).updateDemographic(eq(mockLoggedInInfo), saved.capture());
+        assertThat(saved.getValue().phoneAsNumber().stored()).isEqualTo("+14165550100");
+        assertThat(saved.getValue().getExtras()).singleElement().satisfies(ext -> {
+            assertThat(ext.getKey()).isEqualTo("phone_preference");
+            assertThat(ext.getValue()).isEqualTo("home");
+        });
+        verify(archive).save(org.mockito.ArgumentMatchers.argThat(rows -> rows.size() == 1
+                && "416-555-0100*".equals(rows.getFirst().before())), eq("42"));
+    }
+
     @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"default", "preserve-hidden-identifiers", "legacy-null-identifiers"})
     void shouldPreserveHiddenIdentifiersByDefault_andSupportExplicitLegacyNullClears(String profile) {

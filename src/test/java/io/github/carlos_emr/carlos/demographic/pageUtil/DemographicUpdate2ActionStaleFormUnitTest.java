@@ -246,6 +246,32 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldCompareThePostedPhonePreference_beforeOfferingToReplayAStaleSave() throws Exception {
+        databaseAfterAnotherSave();
+        request.setParameter(DemographicEditVersion.PARAMETER, DemographicEditVersion.of(stored(""),
+                Map.of("phone_preference", "home"), storedCust()));
+        when(extensions.getAllValuesForDemo(PATIENT)).thenReturn(Map.of("phone_preference", "work"));
+        request.setParameter("phone", "416-555-0100");
+        request.setParameter("phone2", "416-555-0101");
+        request.setParameter("phonePreferenceControls", "true");
+        request.setParameter("homePreferred", "on");
+
+        assertThat(new DemographicUpdate2Action().execute()).isEqualTo("conflict");
+        @SuppressWarnings("unchecked")
+        List<Difference> differences = (List<Difference>) request.getAttribute("conflictDifferences");
+        assertThat(differences).extracting(Difference::name, Difference::yours, Difference::current)
+                .contains(Tuple.tuple("phone_preference", "home", "work"));
+
+        request.removeParameter("homePreferred");
+        assertThat(new DemographicUpdate2Action().execute()).isEqualTo("conflict");
+        @SuppressWarnings("unchecked")
+        List<Difference> clearing = (List<Difference>) request.getAttribute("conflictDifferences");
+        assertThat(clearing).extracting(Difference::name, Difference::yours, Difference::current)
+                .contains(Tuple.tuple("phone_preference", "", "work"));
+        verify(demographics, never()).save(any(Demographic.class));
+    }
+
+    @Test
     void shouldKeepTheRefusedEntriesAndTheCurrentValues_forTheConflictPage() throws Exception {
         String renderedVersion = DemographicEditVersion.of(stored(""), storedExtensions(), storedCust());
         databaseAfterAnotherSave();
@@ -363,6 +389,53 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         assertThat(legacy.getKey()).isEqualTo("PHONE_PREFERENCE");
         assertThat(legacy.getValue()).isEqualTo("legacy data");
         verify(demographics, never()).save(any(Demographic.class));
+        verify(extensions, never()).saveEntity(any());
+    }
+
+    @Test
+    void shouldClearAnEditableWorkPreference_whenTheCellFieldIsDisabled() throws Exception {
+        databaseAfterAnotherSave();
+        var selected = new DemographicExt(79, "999998", PATIENT, "phone_preference", "work");
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(List.of(selected));
+        request.setParameter("phonePreferenceControls", "true");
+        request.setParameter("phone", "555-0187");
+        request.setParameter("phone2", "");
+        request.removeParameter("demo_cell");
+
+        new DemographicUpdate2Action().execute();
+
+        assertThat(selected.getValue()).isEmpty();
+        verify(extensions).saveEntity(selected);
+    }
+
+    @Test
+    void shouldKeepAPreferredCell_whenItsNumberAndCheckboxWereDisabled() throws Exception {
+        databaseAfterAnotherSave();
+        var selected = new DemographicExt(79, "999998", PATIENT, "phone_preference", "cell");
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(List.of(selected));
+        request.setParameter("phonePreferenceControls", "true");
+        request.setParameter("phone", "555-0187");
+        request.setParameter("phone2", "");
+        request.removeParameter("demo_cell");
+
+        new DemographicUpdate2Action().execute();
+
+        assertThat(selected.getValue()).isEqualTo("cell");
+        verify(extensions, never()).saveEntity(selected);
+    }
+
+    @Test
+    void shouldReportAnExactCellKeyConflict_beforeAttemptingAnyWrite() throws Exception {
+        databaseAfterAnotherSave();
+        var legacy = new DemographicExt(79, "999998", PATIENT, "DEMO_CELL", "legacy data");
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(List.of(legacy));
+        when(extensions.getLatestDemographicExt(PATIENT, "demo_cell")).thenReturn(legacy);
+        request.setParameter("phone", "555-0187");
+        request.setParameter("demo_cell", "416-555-0100");
+
+        assertThat(new DemographicUpdate2Action().execute()).isEqualTo("phoneError");
+        assertThat(request.getAttribute("phoneFormErrors"))
+                .isEqualTo(Map.of("demo_cell", "phone.error.contactKeyConflict"));
         verify(extensions, never()).saveEntity(any());
     }
 

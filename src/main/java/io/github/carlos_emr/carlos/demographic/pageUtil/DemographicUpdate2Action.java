@@ -274,6 +274,17 @@ public class DemographicUpdate2Action extends ActionSupport {
                         status.setRollbackOnly();
                         return UpdateOutcome.whenMissing();
                     }
+                    List<DemographicExt> storedRows = demographicExtDao.getDemographicExtByDemographicNo(patientNo);
+                    Map<String, DemographicExt> contactRows = new LinkedHashMap<>();
+                    for (DemographicExt row : storedRows) {
+                        if (DemographicPhoneForm.EXTRA_KEYS.contains(row.getKey())) {
+                            // The page's getAllValuesForDemo chooses the last row in creation order.
+                            contactRows.put(row.getKey(), row);
+                        }
+                    }
+                    PhoneFormResult phones = PhoneFormValidator.check(DemographicPhoneForm.values(request,
+                            current.phoneAsNumber().stored(), current.phone2AsNumber().stored(), contactRows), PhoneRoute.FORM,
+                            DemographicPhoneForm.notesLabel(request));
                     if (DemographicEditVersion.isPresent(postedVersion)) {
                         Map<String, String> currentExtensions = demographicExtDao.getAllValuesForDemo(patientNo);
                         DemographicCust currentCust = demographicCustDao.find(patientNo);
@@ -289,10 +300,13 @@ public class DemographicUpdate2Action extends ActionSupport {
                             }
                             Map<String, String> posted = postedExtensionValues(extensions);
                             for (String key : DemographicPhoneForm.EXTRA_KEYS) {
-                                if (request.getParameter(key) != null) {
+                                if (!DemographicPhoneForm.PREFERENCE.equals(key) && request.getParameter(key) != null) {
                                     posted.put(key, request.getParameter(key));
                                 }
                             }
+                            String preferred = DemographicPhoneForm.submittedPreference(request, phones,
+                                    currentExtensions.get(DemographicPhoneForm.PREFERENCE));
+                            if (preferred != null) posted.put(DemographicPhoneForm.PREFERENCE, preferred);
                             return UpdateOutcome.whenStale(currentVersion, DemographicEditVersion.differences(
                                     demographic, posted, postedCust(patientNo),
                                     current, currentExtensions, currentCust));
@@ -301,18 +315,7 @@ public class DemographicUpdate2Action extends ActionSupport {
 
                     // The form is applied to the locked row, not to the copy read before the lock, so a
                     // column the form does not write keeps the value the row holds now.
-                    List<DemographicExt> storedRows = demographicExtDao.getDemographicExtByDemographicNo(patientNo);
-                    Map<String, DemographicExt> contactRows = new LinkedHashMap<>();
-                    for (DemographicExt row : storedRows) {
-                        if (DemographicPhoneForm.EXTRA_KEYS.contains(row.getKey())) {
-                            // The page's getAllValuesForDemo chooses the last row in creation order.
-                            contactRows.put(row.getKey(), row);
-                        }
-                    }
-                    PhoneFormResult phones = PhoneFormValidator.check(DemographicPhoneForm.values(request,
-                            current.phoneAsNumber().stored(), current.phone2AsNumber().stored(), contactRows), PhoneRoute.FORM,
-                            DemographicPhoneForm.notesLabel(request));
-                    phones = DemographicPhoneForm.checkPreferenceKey(patientNo, contactRows, phones, demographicExtDao);
+                    phones = DemographicPhoneForm.checkExtensionKeys(patientNo, contactRows, phones, demographicExtDao);
                     if (phones.refused()) {
                         status.setRollbackOnly();
                         return UpdateOutcome.whenRefused(phones);

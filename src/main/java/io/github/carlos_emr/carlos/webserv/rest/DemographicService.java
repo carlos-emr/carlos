@@ -55,6 +55,15 @@ import jakarta.ws.rs.core.Response;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
+import io.github.carlos_emr.carlos.phone.PhoneNumberParser;
+import io.github.carlos_emr.carlos.phone.PhoneReadContext;
+import io.github.carlos_emr.carlos.phone.PhoneReading;
+import io.github.carlos_emr.carlos.phone.PhoneRoute;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
@@ -698,7 +707,7 @@ public class DemographicService extends AbstractServiceImpl {
         Demographic demographic = demoConverter.getAsDomainObject(loggedInInfo, data);
         // Reject the whole request before custom fields or waiting-list entries can be changed.
         validateFieldLengths(demographic, data);
-        applyIdentifierWritePolicy(data, demographic);
+        List<PhoneOriginalRow> phoneOriginals = applyIdentifierWritePolicy(loggedInInfo, data, demographic);
         //update demographiccust
         if (data.getNurse() != null || data.getResident() != null || data.getAlert() != null || data.getMidwife() != null || data.getNotes() != null) {
             // The stored row used to be read here and changed in place. Inside this transaction that
@@ -730,6 +739,10 @@ public class DemographicService extends AbstractServiceImpl {
 
         try {
             demographicManager.updateDemographic(loggedInInfo, demographic);
+            if (!phoneOriginals.isEmpty()) {
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(PhoneOriginalDao.class)
+                        .save(phoneOriginals, demographic.getDemographicNo().toString());
+            }
         } catch (RuntimeException failure) {
             throw extensionWriteFailure(failure);
         }
@@ -776,7 +789,7 @@ public class DemographicService extends AbstractServiceImpl {
     }
 
     /** Resolve omitted identifiers under the row lock before related records are changed. */
-    private void applyIdentifierWritePolicy(DemographicTo1 data, Demographic demographic) {
+    private List<PhoneOriginalRow> applyIdentifierWritePolicy(LoggedInInfo info, DemographicTo1 data, Demographic demographic) {
         var profile = io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteProfile.current();
         DemographicDao records = updateRecords != null ? updateRecords
                 : io.github.carlos_emr.carlos.utility.SpringUtils.getBean(DemographicDao.class);
@@ -793,11 +806,73 @@ public class DemographicService extends AbstractServiceImpl {
             throw failure;
         }
         if (previous == null) throw new WebApplicationException(Response.Status.NOT_FOUND);
-        demographic.applyPhoneUpdate(previous, data.getPhone(), data.getAlternativePhone());
+        List<PhoneOriginalRow> phoneOriginals = applyPhoneUpdate(info, demographic, previous, data);
         if (profile == io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteProfile.PRESERVE_HIDDEN_IDENTIFIERS) {
             if (data.getSin() == null) demographic.setSin(previous.getSin());
             if (data.getHin() == null) demographic.setHin(previous.getHin());
         }
+        return phoneOriginals;
+    }
+
+    private record PostedPatientPhone(String value, PhoneReading marked) {}
+
+    private static PostedPatientPhone readPostedPhone(String stored, String posted) {
+        // Complete REST responses can echo the display or the physical number in a later PUT.
+        if (PhoneColumn.unchanged(stored, posted, PhoneFieldKind.PATIENT_PHONE)) {
+            return new PostedPatientPhone(posted, null);
+        }
+        var reading = PhoneNumberParser.read(posted,
+                PhoneReadContext.of(PhoneFieldKind.PATIENT_PHONE, PhoneRoute.MACHINE));
+        return reading.markedPreferred() ? new PostedPatientPhone(reading.number().stored(), reading)
+                : new PostedPatientPhone(posted, null);
+    }
+
+    private static List<PhoneOriginalRow> applyPhoneUpdate(LoggedInInfo info, Demographic demographic,
+                                                           Demographic previous, DemographicTo1 data) {
+        var home = readPostedPhone(previous.phoneAsNumber().stored(), data.getPhone());
+        var work = readPostedPhone(previous.phone2AsNumber().stored(), data.getAlternativePhone());
+        demographic.applyPhoneUpdate(previous, home.value(), work.value());
+        List<PhoneOriginalRow> originals = new ArrayList<>();
+        boolean multiple = home.marked() != null && work.marked() != null;
+        if (home.marked() != null) originals.add(markedOriginal("phone", data.getPhone(), home.marked(), multiple));
+        if (work.marked() != null) originals.add(markedOriginal("phone2", data.getAlternativePhone(), work.marked(), multiple));
+        if (!originals.isEmpty()) saveMachinePreference(info, demographic, multiple ? "" : home.marked() != null ? "home" : "work");
+        return originals;
+    }
+
+    private static PhoneOriginalRow markedOriginal(String field, String submitted, PhoneReading reading, boolean multiple) {
+        var detail = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        detail.put("markedPreferred", true);
+        if (multiple) detail.put("multiplePreferred", true);
+        if (reading.movedText() != null) detail.put("movedText", reading.movedText());
+        String fix = reading.fix() == null ? null : reading.fix().name();
+        return new PhoneOriginalRow(null, "machine", fix == null ? "formatted" : "typo-fixed", "demographic",
+                field, null, submitted, reading.number().stored(), fix, detail.toString());
+    }
+
+    private static void saveMachinePreference(LoggedInInfo info, Demographic demographic, String preferred) {
+        // Apply the extra with the patient under the existing manager's transaction and history.
+        var dao = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(DemographicExtDao.class);
+        String key = "phone_preference";
+        var old = dao.getLatestDemographicExt(demographic.getDemographicNo(), key);
+        if (old != null && !key.equals(old.getKey())) return;
+        DemographicExt[] submitted = demographic.getExtras();
+        if (submitted != null) {
+            for (DemographicExt ext : submitted) {
+                if (key.equals(ext.getKey())) {
+                    if (old != null && ext.getId() == null) ext.setId(old.getId());
+                    ext.setValue(preferred);
+                    return;
+                }
+            }
+        }
+        var updated = new DemographicExt(old == null ? null : old.getId(), info.getLoggedInProviderNo(),
+                demographic.getDemographicNo(), key, preferred);
+        if (old != null) updated.setHidden(old.isHidden());
+        var extras = new ArrayList<DemographicExt>();
+        if (submitted != null) extras.addAll(java.util.Arrays.asList(submitted));
+        extras.add(updated);
+        demographic.setExtras(extras.toArray(DemographicExt[]::new));
     }
 
     private static void validateFieldLengths(Demographic demographic) {

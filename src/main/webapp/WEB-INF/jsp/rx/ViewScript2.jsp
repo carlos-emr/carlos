@@ -154,11 +154,7 @@
             String viewScriptChartContext = java.util.Objects.toString(
                     io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request), "");
             Provider provider = providerManager.getProvider(bean.getProviderNo());
-            String providerFax = provider.getWorkPhone();
-            if (providerFax == null) {
-                providerFax = "";
-            }
-            providerFax = providerFax.replaceAll("[^0-9]", "");
+            String preferredSenderPhone = provider.getWorkPhone();
 
             Vector vecPageSizes = new Vector();
             vecPageSizes.add("A4 page");
@@ -1082,7 +1078,7 @@
             }
             boolean hasPharmacyFax = !usableFaxSenderNumbers.isEmpty();
             String selectedFaxSenderNumber = io.github.carlos_emr.carlos.fax.provider.FaxDestination.selectSenderNumber(
-                    faxConfigs, usableFaxSenderNumbers, providerFax);
+                    faxConfigs, usableFaxSenderNumbers, preferredSenderPhone);
             // The fourth condition, and the reason it is a variable both halves of the gate read:
             // sendFax() reads frames['preview'].document, and the #preview iframe is only emitted
             // inside `if (bean.getStashSize() > 0)` further down. With an empty stash the buttons

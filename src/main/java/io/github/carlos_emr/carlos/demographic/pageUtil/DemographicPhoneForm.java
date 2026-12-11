@@ -76,16 +76,21 @@ final class DemographicPhoneForm {
     }
 
     /** The database's single-value index may equate keys that the editor must keep distinct. */
-    static PhoneFormResult checkPreferenceKey(int patientNo, Map<String, DemographicExt> extras,
-                                              PhoneFormResult result, DemographicExtDao dao) {
-        if (result.preferred() != null && !result.preferred().isEmpty() && !extras.containsKey(PREFERENCE)) {
-            DemographicExt existing = dao.getLatestDemographicExt(patientNo, PREFERENCE);
-            if (existing != null && !PREFERENCE.equals(existing.getKey())) {
-                return new PhoneFormResult(Map.of(), Map.of(PREFERENCE, "phone.error.preferenceKeyConflict"),
-                        Map.of(), null, List.of());
+    static PhoneFormResult checkExtensionKeys(int patientNo, Map<String, DemographicExt> extras,
+                                               PhoneFormResult result, DemographicExtDao dao) {
+        if (result.refused()) return result;
+        Map<String, String> conflicts = new LinkedHashMap<>();
+        for (String key : List.of("hPhoneExt", "wPhoneExt", "demo_cell", PREFERENCE)) {
+            boolean writes = PREFERENCE.equals(key) ? result.preferred() != null && !result.preferred().isEmpty()
+                    : result.toStore().containsKey(key);
+            if (!writes || extras.containsKey(key)) continue;
+            DemographicExt existing = dao.getLatestDemographicExt(patientNo, key);
+            if (existing != null && !key.equals(existing.getKey())) {
+                conflicts.put(key, PREFERENCE.equals(key)
+                        ? "phone.error.preferenceKeyConflict" : "phone.error.contactKeyConflict");
             }
         }
-        return result;
+        return conflicts.isEmpty() ? result : new PhoneFormResult(Map.of(), conflicts, Map.of(), null, List.of());
     }
 
     static void applyNumbers(Demographic patient, Map<String, String> changes) {
@@ -95,6 +100,25 @@ final class DemographicPhoneForm {
         if (changes.containsKey("phone2")) {
             patient.setPhone2(changes.get("phone2"));
         }
+    }
+
+    static String submittedPreference(HttpServletRequest request, PhoneFormResult result, String previous) {
+        String preferred = result.preferred();
+        String chosenNumber = switch (previous == null ? "" : previous) {
+            case "home" -> "phone";
+            case "work" -> "phone2";
+            case "cell" -> "demo_cell";
+            default -> "";
+        };
+        if (preferred == null || preferred.isEmpty()) {
+            boolean clearedNumber = "".equals(result.toStore().get(chosenNumber));
+            boolean submittedPreference = request.getParameter("phonePreferenceControls") != null
+                    && !chosenNumber.isEmpty() && request.getParameter(chosenNumber) != null;
+            // Disabled controls are omitted. Unchecking the previous editable number clears it
+            // even when another phone is disabled.
+            preferred = clearedNumber || submittedPreference ? "" : null;
+        }
+        return preferred;
     }
 
     /** Caller holds the chart transaction. Existing rows supply both their native values and physical keys. */
@@ -108,21 +132,7 @@ final class DemographicPhoneForm {
             }
         }
         String previous = shown(extras, PREFERENCE);
-        String preferred = result.preferred();
-        String chosenNumber = switch (previous == null ? "" : previous) {
-            case "home" -> "phone";
-            case "work" -> "phone2";
-            case "cell" -> "demo_cell";
-            default -> "";
-        };
-        if (preferred == null || preferred.isEmpty()) {
-            if ("".equals(result.toStore().get(chosenNumber))) {
-                preferred = "";
-            } else if (request.getParameter("phonePreferenceControls") == null) {
-                // Older forms display no checkboxes. Their lack of ticks expresses no preference change.
-                preferred = null;
-            }
-        }
+        String preferred = submittedPreference(request, result, previous);
         if (preferred != null && !preferred.equals(previous == null ? "" : previous)) {
             changes.put(PREFERENCE, preferred);
         }

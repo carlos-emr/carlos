@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException;
 
 import io.github.carlos_emr.carlos.commn.model.Admission;
@@ -491,9 +492,9 @@ public class CdsDemographicPersister {
             result.putAll(
                     relations.write(
                             patient.getDemographicNo(), command.providerNo(), dto.relations()));
-        if (dto.home() != null)
+        if (dto.home() != null && PhoneColumn.number(dto.carried().get("phone")).extension().isEmpty())
             extension(patient, command, "hPhoneExt", dto.home().extension(), result);
-        if (dto.work() != null)
+        if (dto.work() != null && PhoneColumn.number(dto.carried().get("phone2")).extension().isEmpty())
             extension(patient, command, "wPhoneExt", dto.work().extension(), result);
         if (dto.cell() != null) {
             extension(patient, command, "demo_cell", dto.cell().number(), result);
@@ -805,6 +806,13 @@ public class CdsDemographicPersister {
                                 p.values.get("areaCode"),
                                 p.values.get("exchange"),
                                 p.values.get("number"));
+                if (number == null && p.values.get("exchange") == null && p.values.get("areaCode") != null) {
+                    var typed = io.github.carlos_emr.carlos.phone.adapter.CdsPhoneParser.typedValue(
+                            null, p.values.get("areaCode"), p.values.get("number"), null);
+                    // Keep the existing component rules except for a whole number that repeats its area.
+                    if (!typed.partsDisagree() && typed.value().equals(p.values.get("number"))
+                            && !typed.value().isEmpty()) number = typed.value();
+                }
                 notice.accept(
                         new CdsClinicalDiagnosticDto(
                                 number == null

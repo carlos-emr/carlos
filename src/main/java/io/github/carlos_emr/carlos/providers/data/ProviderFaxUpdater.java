@@ -31,6 +31,9 @@
 package io.github.carlos_emr.carlos.providers.data;
 
 import java.util.Comparator;
+import java.util.ArrayList;
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
@@ -113,14 +116,27 @@ public class ProviderFaxUpdater {
         new TransactionTemplate(
                 SpringUtils.getBean(PlatformTransactionManager.class))
                 .executeWithoutResult(status -> {
-                    Property row = saveRow(previous, checked.toStore().get("faxNumber"));
-                    for (var fix : checked.serverFixes()) {
-                        String key = row.getId().toString();
-                        var original = new PhoneOriginalRow(null, fix.route(),
-                                fix.kind(), fix.table(), fix.field(), key, fix.before(), row.valueAsNumber().stored(),
-                                fix.fix(), fix.detailJson());
-                        SpringUtils.getBean(PhoneOriginalDao.class)
-                                .save(List.of(original), key);
+                    String fax = checked.toStore().get("faxNumber");
+                    List<Property> changed = new ArrayList<>();
+                    if (previous == null) {
+                        changed.add(saveRow(null, fax));
+                    } else {
+                        String prior = previous.valueAsNumber().stored();
+                        for (Property row : dao.findByNameAndProvider(FAX_KEY, provider)) {
+                            if (previous.getName().equals(row.getName())
+                                    && PhoneColumn.unchanged(prior, row.valueAsNumber().stored(), PhoneFieldKind.FAX)) {
+                                changed.add(saveRow(row, fax));
+                            }
+                        }
+                    }
+                    for (Property row : changed) {
+                        for (var fix : checked.serverFixes()) {
+                            String key = row.getId().toString();
+                            var original = new PhoneOriginalRow(null, fix.route(),
+                                    fix.kind(), fix.table(), fix.field(), key, fix.before(), row.valueAsNumber().stored(),
+                                    fix.fix(), fix.detailJson());
+                            SpringUtils.getBean(PhoneOriginalDao.class).save(List.of(original), key);
+                        }
                     }
                 });
     }

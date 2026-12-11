@@ -225,4 +225,22 @@ class ProEditFaxNum2ActionUnitTest {
         assertThat(second.getValue()).isEqualTo("604-555-0123");
     }
 
+    @Test
+    void shouldUpdateEveryEquivalentDuplicate_whenTheProviderChangesFax() throws Exception {
+        Property first = new Property();
+        first.setName("faxnumber");
+        first.setValue("416-555-0100");
+        ReflectionTestUtils.setField(first, "id", 1);
+        Property second = new Property();
+        second.setName("faxnumber");
+        second.setValue("+14165550100");
+        ReflectionTestUtils.setField(second, "id", 2);
+
+        Run result = run("POST", "416-555-0101", true, true, List.of(second, first));
+        assertThat(result.result()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(first.valueAsNumber().stored()).isEqualTo("+14165550101");
+        assertThat(second.valueAsNumber().stored()).isEqualTo("+14165550101");
+        verify(result.properties()).merge(first);
+        verify(result.properties()).merge(second);
+    }
 }

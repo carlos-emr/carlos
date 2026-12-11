@@ -155,4 +155,20 @@ class PhsStarHandlerXmlBoundaryUnitTest extends CarlosUnitTestBase {
         assertThat(handler.msg).isNotNull();
         assertThat(new Terser(handler.msg).get("/PID-5-1")).isEqualTo(HostileHl7Xml.FAMILY_NAME);
     }
+    @Test
+    void shouldReadStructuredAndUnformattedXtn_onThePatientHandler() throws Exception {
+        handler.init(hostile.validPipe());
+        var terser = new Terser(handler.msg);
+        terser.set("/PID-13-1", "");
+        terser.set("/PID-13-5", "1");
+        terser.set("/PID-13-6", "416");
+        terser.set("/PID-13-7", "5550100");
+        terser.set("/PID-13-8", "22");
+        terser.set("/PID-14-1", "");
+        terser.set("/PID-14-12", "416-555-0101");
+        assertThat(handler.getPhone()).isEqualTo("+1 416 5550100 x22");
+        assertThat(handler.getBusinessPhone()).isEqualTo("416-555-0101");
+        terser.set("/PID-14-12", "");
+        assertThat(handler.getBusinessPhone()).isEmpty();
+    }
 }

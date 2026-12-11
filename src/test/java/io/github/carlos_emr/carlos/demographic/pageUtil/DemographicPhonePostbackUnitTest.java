@@ -144,4 +144,14 @@ class DemographicPhonePostbackUnitTest {
         assertThat(page.select("script")).hasSize(1);
         assertThat(restored).contains("<script>const unchanged = '</html>';</script>");
     }
+    @Test
+    void shouldShowPreferenceConflict_nextToTheSubmittedChoice() {
+        String html = "<form id='updatedelete'><input type='checkbox' name='workPreferred'></form>";
+        var request = new MockHttpServletRequest();
+        request.setParameter("workPreferred", "on");
+        var restored = Jsoup.parse(DemographicPhonePostback.restore(html, request, "updatedelete",
+                "CSRF-TOKEN", Map.of("phone_preference", "Conflicting chart field")));
+        assertThat(restored.selectFirst("input[name=workPreferred]").attr("aria-invalid")).isEqualTo("true");
+        assertThat(restored.selectFirst("[role=alert]").text()).isEqualTo("Conflicting chart field");
+    }
 }

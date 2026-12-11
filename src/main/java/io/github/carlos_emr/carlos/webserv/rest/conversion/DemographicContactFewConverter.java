@@ -66,12 +66,13 @@ public class DemographicContactFewConverter {
                 default -> null;
             };
             if (!hasPhone(selected)) {
-                if (preferred == null && isPreferredPhone(home)) selected = home;
-                else if (preferred == null && isPreferredPhone(work)) selected = work;
-                else if (preferred == null && isPreferredPhone(cell)) selected = cell;
+                if (preferred == null && markedNumber(home) != null) selected = home;
+                else if (preferred == null && markedNumber(work) != null) selected = work;
+                else if (preferred == null && markedNumber(cell) != null) selected = cell;
                 else selected = hasPhone(home) ? home : hasPhone(work) ? work : cell;
             }
-            t.setPhone(selected == null ? "" : selected);
+            String unmarked = markedNumber(selected);
+            t.setPhone(unmarked != null ? unmarked : selected == null ? "" : selected);
         } else if (d.getType() == DemographicContact.TYPE_PROVIDER) {
             Provider provider = (Provider) obj;
             t.setFirstName(provider.getFirstName());
@@ -97,7 +98,12 @@ public class DemographicContactFewConverter {
         return phone != null && !phone.isBlank();
     }
 
-    private static boolean isPreferredPhone(String phone) {
-        return hasPhone(phone) && phone.strip().endsWith("*");
+    private static String markedNumber(String phone) {
+        if (!hasPhone(phone) || phone.indexOf('*') < 0) return null;
+        var reading = io.github.carlos_emr.carlos.phone.PhoneNumberParser.read(phone,
+                io.github.carlos_emr.carlos.phone.PhoneReadContext.of(
+                        io.github.carlos_emr.carlos.phone.PhoneFieldKind.PATIENT_PHONE,
+                        io.github.carlos_emr.carlos.phone.PhoneRoute.FORM));
+        return reading.markedPreferred() ? reading.number().toString() : null;
     }
 }

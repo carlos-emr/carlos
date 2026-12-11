@@ -31,7 +31,10 @@ package io.github.carlos_emr.carlos.integration.fhir.model;
 import java.sql.Date;
 import java.util.Calendar;
 import java.util.List;
+import java.util.Map;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.adapter.ContactPointPhoneComposer;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import org.hl7.fhir.dstu3.model.Address;
@@ -219,6 +222,31 @@ public class Patient extends AbstractOscarFhirResource<org.hl7.fhir.dstu3.model.
         demographic.setCity(address.getCity());
         demographic.setProvince(address.getState());
         demographic.setPostal(address.getPostalCode());
+    }
+
+    /** Apply the chart's companion fields to the phone entries selected by the FHIR profile. */
+    public Patient applyPhoneExtras(Map<String, String> extras) {
+        var demographic = getOscarResource();
+        String preferred = extras.get("phone_preference");
+        for (ContactPoint contact : getFhirResource().getTelecom()) {
+            if (contact.getSystem() != ContactPointSystem.PHONE) continue;
+            String slot;
+            if (contact.getUse() == ContactPointUse.HOME) {
+                contact.setValue(ContactPointPhoneComposer.value(
+                        PhoneColumn.withPatientExtension(demographic.phoneAsNumber(), extras.get("hPhoneExt"))));
+                slot = "home";
+            } else if (contact.getUse() == ContactPointUse.WORK) {
+                contact.setValue(ContactPointPhoneComposer.value(
+                        PhoneColumn.withPatientExtension(demographic.phone2AsNumber(), extras.get("wPhoneExt"))));
+                slot = "work";
+            } else {
+                continue;
+            }
+            Integer rank = ContactPointPhoneComposer.rank(slot.equals(preferred) && contact.hasValue());
+            if (rank == null) contact.setRankElement(null);
+            else contact.setRank(rank);
+        }
+        return this;
     }
 
     private void setTelecom(org.hl7.fhir.dstu3.model.Patient patient) {

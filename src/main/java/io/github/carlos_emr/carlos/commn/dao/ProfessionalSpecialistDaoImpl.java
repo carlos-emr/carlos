@@ -296,11 +296,12 @@ public class ProfessionalSpecialistDaoImpl extends AbstractDaoImpl<ProfessionalS
      * @return List&lt;ProfessionalSpecialist&gt; list of matching healthcare specialists, empty if none found
      */
     public List<ProfessionalSpecialist> findByPhoneContains(String phone, int maxResults) {
-        if (phone == null || phone.trim().isEmpty()) {
-            return java.util.Collections.emptyList();
-        }
-        Query query = entityManager.createQuery("SELECT x FROM ProfessionalSpecialist x WHERE x.deleted = false AND x.phoneNumber LIKE :phone ORDER BY x.lastName, x.firstName");
-        query.setParameter("phone", "%" + phone + "%");
+        String digits = phone == null ? "" : phone.replaceAll("\\D", "");
+        if (digits.isEmpty()) return List.of();
+        Query query = entityManager.createQuery("SELECT x FROM ProfessionalSpecialist x WHERE x.deleted = false"
+                + " AND cast(function('regexp_replace', x.phoneNumber, '[^0-9]', '') as String) LIKE :phone"
+                + " ORDER BY x.lastName, x.firstName");
+        query.setParameter("phone", "%" + digits + "%");
         query.setMaxResults(maxResults);
 
         @SuppressWarnings("unchecked")

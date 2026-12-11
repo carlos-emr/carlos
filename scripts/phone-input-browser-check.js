@@ -145,6 +145,23 @@ async function main() {
         assert.equal(await page.locator('[name=workPreferred]').isChecked(), true);
         await page.locator('[name=workPreferred]').uncheck();
         assert.equal(await page.locator('input[type=checkbox]:checked').count(), 0);
+        await home.fill('+44 20 7946 0100*');
+        await home.press('Tab');
+        assert.equal(await home.inputValue(), '+44 20 7946 0100');
+        assert.equal(await page.locator('[name=homePreferred]').isChecked(), true);
+        const cell = page.locator('[name=cell]');
+        await cell.fill('416-555-0101*');
+        await cell.press('Tab');
+        await page.evaluate(() => document.forms[0].addEventListener('submit', event => {
+            event.preventDefault();
+            window.postedPreference = Object.fromEntries(new FormData(event.target));
+        }, {once: true}));
+        await page.locator('#save').click();
+        const preferred = await page.evaluate(() => window.postedPreference);
+        assert.equal(preferred.home, '+44 20 7946 0100');
+        assert.equal(preferred.homePreferred, undefined);
+        assert.equal(preferred.cell, '416-555-0101');
+        assert.equal(preferred.cellPreferred, 'on');
         await page.evaluate(() => {
             const input = document.createElement('input');
             input.dataset.carlosPhone = 'phone';

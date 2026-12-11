@@ -896,7 +896,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getPhone() {
         try {
-            String var = this.extractOrEmpty("PID-13-1");
+            String var = extractXtnPhone(13);
             return var;
         } catch (Exception e) {
             return "";
@@ -905,7 +905,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getBusinessPhone() {
         try {
-            String var = this.extractOrEmpty("PID-14-1");
+            String var = extractXtnPhone(14);
             return var;
         } catch (Exception e) {
             return "";

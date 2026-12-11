@@ -291,7 +291,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         }).toList();
     }
 
-    private static String phoneSearchDigits(String keyword) {
+    static String phoneSearchDigits(String keyword) {
         if (keyword == null) return "";
         String term = keyword.strip();
         // Parse full explicit international numbers with the same country rules as writes.
@@ -1481,8 +1481,12 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             sqlParameters.append(" and d.city like :city");
         if (province != null)
             sqlParameters.append(" and d.province = :province");
-        if (phone != null)
-            sqlParameters.append(" and (d.phone like :phone or d.phone2 like :phone)");
+        String phoneDigits = phoneSearchDigits(phone);
+        if (phone != null) {
+            if (phoneDigits.isEmpty()) sqlParameters.append(" and (d.phone like :phone or d.phone2 like :phone)");
+            else sqlParameters.append(" and (").append(PhoneSearchPredicate.digits("d.phone"))
+                    .append(" like :phone or ").append(PhoneSearchPredicate.digits("d.phone2")).append(" like :phone)");
+        }
         if (email != null)
             sqlParameters.append(" and d.email like :email");
         if (alias != null)
@@ -1522,7 +1526,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             if (province != null)
                 query.setParameter("province", province);
             if (phone != null)
-                query.setParameter("phone", "%" + phone + "%");
+                query.setParameter("phone", "%" + (phoneDigits.isEmpty() ? phone : phoneDigits) + "%");
             if (email != null)
                 query.setParameter("email", "%" + email + "%");
             if (alias != null)
@@ -1713,10 +1717,13 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
                                                                             String value, List<String> statuses, int limit, int offset, String orderBy, String providerNo,
                                                                             boolean outOfDomain, boolean ignoreStatuses, boolean ignoreMerged) {
         List<Demographic> list = new ArrayList<Demographic>();
+        boolean cellSearch = key == DemographicExt.DemographicProperty.demo_cell;
+        String term = cellSearch ? phoneSearchDigits(value) : value;
+        if (cellSearch && term.isEmpty()) return list;
         String queryString = "SELECT {de.*} FROM demographic de "
             + "INNER JOIN demographicExt dext ON (dext.demographic_no=de.demographic_no) "
             + "WHERE dext.key_val=:key "
-            + "AND dext.value LIKE :value";
+            + (cellSearch ? "AND regexp_replace(dext.value, '[^0-9]', '') LIKE :value" : "AND dext.value LIKE :value");
 
         if (statuses != null) {
             queryString += " AND de.patient_status " + ((ignoreStatuses) ? "NOT" : "") + "  IN (:statuses)";
@@ -1740,7 +1747,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             query.setFirstResult(offset);
             query.setMaxResults(limit);
             query.setParameter("key", key.name());
-            query.setParameter("value", "%" + value + "%");
+            query.setParameter("value", "%" + term + "%");
 
             if (statuses != null) {
                 query.setParameter("statuses", statuses);
@@ -2849,15 +2856,19 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             if (params.size() > 0) {
                 whereClause.append(" AND ");
             }
-            whereClause.append("phone=?" + paramIndex++);
-            params.add(hPhone.trim());
+            String digits = phoneSearchDigits(hPhone);
+            whereClause.append(digits.isEmpty() ? "phone" : PhoneSearchPredicate.withoutNanpPrefix("phone"))
+                    .append("=?").append(paramIndex++);
+            params.add(digits.isEmpty() ? hPhone.trim() : digits);
         }
         if (wPhone.trim().length() > 0) {
             if (params.size() > 0) {
                 whereClause.append(" AND ");
             }
-            whereClause.append("phone2=?" + paramIndex++);
-            params.add(wPhone.trim());
+            String digits = phoneSearchDigits(wPhone);
+            whereClause.append(digits.isEmpty() ? "phone2" : PhoneSearchPredicate.withoutNanpPrefix("phone2"))
+                    .append("=?").append(paramIndex++);
+            params.add(digits.isEmpty() ? wPhone.trim() : digits);
         }
         if (email.trim().length() > 0) {
             if (params.size() > 0) {
@@ -3361,7 +3372,10 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             fieldname = "d.address";
         }
         if (searchRequest.getMode() == SEARCHMODE.Phone) {
-            fieldname = "d.phone";
+            fieldname = "regexp_replace(d.phone, '[^0-9]', '')";
+            regularexp = "like";
+            String digits = phoneSearchDigits(searchRequest.getKeyword());
+            params.put(PARAM_KEYWORD, digits.isEmpty() ? null : "%" + digits + "%");
         }
         if (searchRequest.getMode() == SEARCHMODE.DemographicNo) {
             fieldname = "d.demographic_no";

@@ -56,6 +56,12 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
         context.when(ServletActionContext::getRequest).thenReturn(request);
         context.when(ServletActionContext::getResponse).thenReturn(response);
         dao = createAndRegisterMock(DemographicExtDao.class);
+        var transactions = createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
+        org.mockito.Mockito.lenient().when(transactions.getTransaction(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(call -> new org.springframework.transaction.support.SimpleTransactionStatus());
+        var demographics = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
+        org.mockito.Mockito.lenient().when(demographics.findForUpdate(42))
+                .thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
         when(security.hasPrivilege(info, "_demographic", "w", null)).thenReturn(true);
         request.addParameter("demographicNo", "42");
         request.addParameter("key", "test-key");
@@ -212,6 +218,45 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
         verify(dao).merge(existing);
         logActionMock.verify(() -> LogAction.addLog(PROVIDER, "write", "7", expectedDetail));
         logActionMock.verifyNoMoreInteractions();
+    }
+
+    @Test
+    void shouldConsumeAMarkedCell_andClearItsPreferenceBeforeAnUnmarkedReplacement() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("key", "demo_cell");
+        request.setParameter("value", "416-555-0101*");
+        var archive = createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
+        var cell = new java.util.concurrent.atomic.AtomicReference<DemographicExt>();
+        doAnswer(call -> {
+            DemographicExt submitted = call.getArgument(0);
+            submitted.setId(7);
+            cell.set(submitted);
+            return null;
+        }).when(dao).persist(any(DemographicExt.class));
+
+        new DemographicExtService2Action().execute();
+        assertThat(cell.get().storedValue()).isEqualTo("+14165550101");
+        var captured = org.mockito.ArgumentCaptor.forClass(DemographicExt.class);
+        verify(dao).saveEntity(captured.capture());
+        var preference = captured.getValue();
+        assertThat(preference.getKey()).isEqualTo("phone_preference");
+        assertThat(preference.getValue()).isEqualTo("cell");
+        verify(archive).save(org.mockito.ArgumentMatchers.argThat(originals ->
+                originals.size() == 1 && "416-555-0101*".equals(originals.getFirst().before())),
+                org.mockito.ArgumentMatchers.eq("7"));
+
+        when(dao.getDemographicExt(42, "demo_cell")).thenReturn(cell.get());
+        when(dao.getLatestDemographicExt(42, "phone_preference")).thenReturn(preference);
+        request.setParameter("value", "");
+        new DemographicExtService2Action().execute();
+        assertThat(cell.get().storedValue()).isEmpty();
+        assertThat(preference.getValue()).isEmpty();
+
+        request.setParameter("value", "416-555-0102");
+        new DemographicExtService2Action().execute();
+        assertThat(cell.get().storedValue()).isEqualTo("+14165550102");
+        assertThat(preference.getValue()).isEmpty();
+        verify(dao, org.mockito.Mockito.times(2)).saveEntity(any(DemographicExt.class));
     }
 
     @Test

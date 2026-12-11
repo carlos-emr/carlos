@@ -38521,9 +38521,12 @@
         "implementation": [
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicPersister.java",
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarriedValuesResolver.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsDemographicCarrierContract.java"
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsDemographicCarrierContract.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicMapper.java",
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicPhonesMapper.java",
+          "src/main/java/io/github/carlos_emr/carlos/phone/adapter/CdsPhoneParser.java"
         ],
-        "normalization": "Source R/W/C selects the native slot; complete areaCode/exchange/number or phoneNumber alternative is combined only when valid; ambiguous repeated/overflowing slots remain source-only with warnings. Attribute and extension remain independent source fields. A CARLOS sender's stored value that the element could not hold exactly, or that this importer would store in another form, travels in CARLOS.NativeDemographic.v1 and is restored over the element only when the element is exactly what the sender's documented rule writes from it (CdsDemographicCarrierContract) and the native column can store it; otherwise the element's value stands with CDS_DEMOGRAPHIC_CARRIED_VALUE_NOT_RESTORED.",
+        "normalization": "Source R/W/C selects the native slot; complete areaCode/exchange/number or phoneNumber alternative is combined only when valid; ambiguous repeated/overflowing slots remain source-only with warnings. Attribute and extension remain independent source fields. A CARLOS sender's stored value that the element could not hold exactly, or that this importer would store in another form, travels in CARLOS.NativeDemographic.v1 and is restored over the element only when the element is exactly what the sender's documented rule writes from it (CdsDemographicCarrierContract) and the native column can store it; otherwise the element's value stands with CDS_DEMOGRAPHIC_CARRIED_VALUE_NOT_RESTORED. For canonical home and work values, the export writes the base and any schema-sized inline extension separately, carries the original including overflow, and preserves a separate demographic extension row when both are present. A whole structured number may repeat its area code when the two agree.",
         "normativeBasis": [
           "EMR Data Migration Implementation Guide v1.1 section 3 (Demographics)",
           "EMR Data Migration Requirements v1.1 DP02.01",
@@ -38546,7 +38549,10 @@
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java#shouldRestoreCodesAndTextNoElementHoldsExactly_fromTheDocumentTheExporterWrites",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java#shouldRestoreHiddenKeylessAndCarriedPropertyRows_asTheSenderStoredThem",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java#shouldKeepTheRowTheChartShows_andReportAnotherRowOfARepeatedPhoneKey",
-          "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java#shouldRestoreValuesAnImportWouldStoreInAnotherForm_fromTheDocumentTheExporterWrites"
+          "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java#shouldRestoreValuesAnImportWouldStoreInAnotherForm_fromTheDocumentTheExporterWrites",
+          "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicMapperUnitTest.java#shouldExportCanonicalPhones_withTheirExtensionSeparateFromTheBase",
+          "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java#shouldRestoreInlinePhoneExtensions_andASeparateCompanion_fromTheExportedDocument",
+          "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java#shouldPersistAWholeStructuredNumber_whenItsSeparateAreaCodeAgrees"
         ],
         "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
       },
@@ -40164,7 +40170,7 @@
       }
     },
     "scope": "Reachable leaf/attribute/choice contract of the two pinned wire XSDs, shared by explicitly selected PCON-2024-02 and OntarioMD-5.2 logical profiles; documentary review is not certification of all CDS-S logical requirements. Reviewed path groups distinguish native projections from protected generic source preservation. Native projection eligibility can be conditional, as described. On 2026-11-05, Codex independently reviewed the FrmSetupForm2Action reader update for PR #5602: the ongoing-concerns prefill changed, while the reviewed medication dose, pharmacy-instruction and timing mappings and their getDrugList/medicationLine reader behavior remain unchanged. On 2026-11-10, the shared CPP archive and authored PersonalHistory residual contract, sealed-payload defaults and receiving importer were reviewed together with native export round-trip evidence. This documents conditional CARLOS extensions, not standard receiver support for those extensions.",
-    "sha256": "13f7520fb6ca6e7b7089c67afd96f4fc48e913ab59fb6202f74a9484ee58702b"
+    "sha256": "2ccfd8406b42e8f2a032d2bbc2030cdcb332fce8b8e265e76d7d5c99747c83e8"
   },
   "root": "cds:OmdCds",
   "schemas": [

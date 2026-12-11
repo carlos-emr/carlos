@@ -85,4 +85,17 @@ class FaxDestinationUnitTest {
     void shouldKeepLegacyLocalNumbers_whenMiddlewareSelected(String raw) throws Exception {
         assertThat(FaxDestination.forQueue(raw, FaxConfig.ProviderType.MIDDLEWARE)).isEqualTo("5550100");
     }
+    @org.junit.jupiter.api.Test
+    void shouldMatchProviderWorkPhone_byBaseAndKeepExactAccountIdentifiers() {
+        var accounts = java.util.stream.Stream.of("4165550101", "4165550100", "14165550100")
+                .map(number -> { var account = new FaxConfig(); account.setFaxNumber(number); return account; })
+                .toList();
+        var usable = java.util.Set.of("4165550101", "4165550100", "14165550100");
+        assertThat(FaxDestination.selectSenderNumber(accounts, usable, "416-555-0100 ext. 22"))
+                .isEqualTo("4165550100");
+        assertThat(FaxDestination.selectSenderNumber(accounts, usable, "14165550100")).isEqualTo("14165550100");
+        assertThat(FaxDestination.baseComparisonKey("416-555-0100 ext. 22"))
+                .isEqualTo(FaxDestination.baseComparisonKey("14165550100"))
+                .isEqualTo(FaxDestination.baseComparisonKey("4165550100"));
+    }
 }

@@ -354,6 +354,41 @@ class CdsDemographicCarrierRoundTripUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRestoreInlinePhoneExtensions_andASeparateCompanion_fromTheExportedDocument() throws Exception {
+        var row = CdsExportDemographicDocumentFixture.row();
+        row.put("phone", "+14165550100;ext=22");
+        row.put("phone2", "+14165550101;ext=1234567890");
+        var companion = CdsExportDemographicDocumentFixture.property(1, "hPhoneExt", "33");
+        var imported = transfer(row, List.of(companion));
+
+        assertThat(imported.patient().phoneAsNumber().stored()).isEqualTo("+14165550100;ext=22");
+        assertThat(imported.patient().phone2AsNumber().stored()).isEqualTo("+14165550101;ext=1234567890");
+        assertThat(imported.properties())
+                .extracting(DemographicExt::getKey, DemographicExt::getValue)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("hPhoneExt", "33"));
+        assertThat(imported.notices()).extracting(CdsClinicalDiagnosticDto::code)
+                .doesNotContain(CdsDemographicCarriedValuesResolver.NOT_RESTORED);
+    }
+
+    @Test
+    void shouldPersistAWholeStructuredNumber_whenItsSeparateAreaCodeAgrees() throws Exception {
+        var row = CdsExportDemographicDocumentFixture.row();
+        row.put("phone", "4165550100");
+        String document = new String(CdsExportDemographicDocumentFixture.document(row, List.of()),
+                java.nio.charset.StandardCharsets.UTF_8);
+        String simple = "<cdsd:phoneNumber>4165550100</cdsd:phoneNumber>";
+        assertThat(document).containsOnlyOnce(simple);
+        String structured = document.replace(simple, "<cdsd:areaCode>416</cdsd:areaCode><cdsd:number>4165550100</cdsd:number>");
+        var matching = transfer(structured.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertThat(matching.patient().phoneAsNumber().stored()).isEqualTo("+14165550100");
+        assertThat(matching.notices()).extracting(CdsClinicalDiagnosticDto::code).contains("CDS_PHONE_COMPONENTS_COMBINED");
+
+        var conflicting = transfer(structured.replace(">416<", ">905<").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertThat(conflicting.patient().getPhone()).isEmpty();
+        assertThat(conflicting.notices()).extracting(CdsClinicalDiagnosticDto::code).contains("CDS_PHONE_COMPONENTS_SOURCE_ONLY");
+    }
+
+    @Test
     void shouldKeepAnElementChangedAfterTheExport_andReportTheCarriedValueNotRestored()
             throws Exception {
         // A carried value is restored only over the element the exporter wrote from it. When the

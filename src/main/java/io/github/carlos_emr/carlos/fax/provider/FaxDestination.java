@@ -23,6 +23,15 @@ public final class FaxDestination {
         return reading.number();
     }
 
+    /** The canonical base for comparing typed or queued numbers without a fax extension. */
+    public static String baseComparisonKey(String text) {
+        String canonical = PhoneNumberParser.read(text, PhoneReadContext.of(PhoneFieldKind.FAX, PhoneRoute.FORM))
+                .number().e164();
+        if (!canonical.isEmpty() || text == null) return canonical;
+        // Historical middleware jobs accepted shorter digits and punctuation-only spellings.
+        return text.strip().matches("[+0-9() .-]+") ? text.replaceAll("[^0-9]", "") : "";
+    }
+
     /** Apply the selected provider's queue rules to dial digits, excluding the extension. */
     public static String forQueue(PhoneNumber number, FaxConfig.ProviderType providerType) throws FaxProviderException {
         String dial = number.dialDigits();
@@ -45,6 +54,14 @@ public final class FaxDestination {
     public static String selectSenderNumber(java.util.List<FaxConfig> accounts,
                                             java.util.Set<String> usableNumbers, String preferredNumber) {
         if (preferredNumber != null && usableNumbers.contains(preferredNumber)) return preferredNumber;
+        String preferredBase = baseComparisonKey(preferredNumber);
+        if (!preferredBase.isEmpty()) {
+            for (FaxConfig account : accounts) {
+                String number = account.getFaxNumber();
+                if (number != null && usableNumbers.contains(number)
+                        && preferredBase.equals(baseComparisonKey(number))) return number;
+            }
+        }
         for (FaxConfig account : accounts) {
             String number = account.getFaxNumber();
             if (number != null && usableNumbers.contains(number)) return number;

@@ -103,6 +103,10 @@ public final class DemographicPhonePostback extends SimpleTagSupport {
                 continue;
             }
             String message = errors.get(name);
+            if (message == null && values != null
+                    && Set.of("homePreferred", "workPreferred", "cellPreferred").contains(name)) {
+                message = errors.get(DemographicPhoneForm.PREFERENCE);
+            }
             if (control.normalName().equals("textarea") && values != null) {
                 // In jsoup the textarea end range spans the whole RCDATA element.
                 edits.add(new Edit(control.sourceRange().endPos(), control.endSourceRange().endPos(),

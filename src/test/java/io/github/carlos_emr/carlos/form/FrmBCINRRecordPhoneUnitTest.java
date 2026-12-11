@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.login.DBHelp;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.sql.ResultSet;
 import java.util.Properties;
 import org.junit.jupiter.api.Tag;
@@ -18,7 +19,10 @@ import org.junit.jupiter.api.Test;
 class FrmBCINRRecordPhoneUnitTest {
     @Test
     void shouldShowPhysicalChartPhones_withoutModifyingSavedFormText() throws Exception {
-        var record = new FrmBCINRRecord();
+        FrmBCINRRecord record;
+        try (var ignored = mockStatic(SpringUtils.class)) {
+            record = new FrmBCINRRecord();
+        }
         ResultSet current = mock(ResultSet.class);
         when(current.next()).thenReturn(true);
         when(current.getString("phone")).thenReturn("+14165550100;ext=22");

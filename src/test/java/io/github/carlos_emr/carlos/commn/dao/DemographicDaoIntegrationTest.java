@@ -1479,6 +1479,52 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        void shouldFindCellOnlyMatch_throughThePublicAutocompleteLookup() {
+            var extra = new DemographicExt("999998", second.getDemographicNo(), "demo_cell", "+14165550101");
+            patientEntityManager.persist(extra);
+            patientEntityManager.flush();
+            assertThat(demographicDao.searchDemographicByPhone("416-555-0101", 10, 0, null, true))
+                    .extracting(Demographic::getDemographicNo).contains(second.getDemographicNo());
+        }
+
+        @Test
+        void shouldFindMatchingLegacyAndCanonicalNumbers_inCombinedAndExactLookups() {
+            first.setPhone("416-555-0176");
+            demographicDao.save(first);
+            patientEntityManager.flush();
+            patientEntityManager.createNativeQuery("UPDATE demographic SET phone=:phone WHERE demographic_no=:id")
+                    .setParameter("phone", "(416) 555-0177")
+                    .setParameter("id", second.getDemographicNo()).executeUpdate();
+            patientEntityManager.clear();
+
+            assertThat(demographicDao.findByPhone("416-555-017", "0", 20))
+                    .extracting(Demographic::getDemographicNo)
+                    .containsExactlyInAnyOrder(first.getDemographicNo(), second.getDemographicNo());
+            assertThat(demographicDao.getDemographicByNamePhoneEmail("", "", "416-555-0176", "", "")
+                    .getDemographicNo()).isEqualTo(first.getDemographicNo());
+            assertThat(demographicDao.getDemographicByNamePhoneEmail("", "", "+14165550177", "", "")
+                    .getDemographicNo()).isEqualTo(second.getDemographicNo());
+            assertThat(demographicDao.getDemographicByNamePhoneEmail("", "", "416-555-017", "", "")).isNull();
+        }
+
+        @Test
+        void shouldMatchRestPhoneCountsAndPages_forDisplayedAndCanonicalTerms() {
+            first.setPhone("416-555-0176");
+            demographicDao.save(first);
+            patientEntityManager.flush();
+            var request = new io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest();
+            request.setMode(io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchRequest.SEARCHMODE.Phone);
+            request.setOutOfDomain(true);
+            request.setActive(true);
+            for (String input : List.of("416-555-0176", "+14165550176")) {
+                request.setKeyword(input);
+                int found = demographicDao.searchPatientCount(null, request);
+                assertThat(found).isEqualTo(1);
+                assertThat(demographicDao.searchPatients(null, request, 0, 100)).hasSize(found);
+            }
+        }
+
+        @Test
         void shouldFindStoredInternationalNumbers_whenTheSearchSpellingHasATrunkMarker() {
             first.setPhone("+442079460100");
             demographicDao.save(first);

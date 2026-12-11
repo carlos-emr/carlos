@@ -163,7 +163,7 @@
             const existing = read(options.extValue, 'ext');
             if (existing.outcome !== 'empty' && existing.shown !== number.ext) return flag(raw, 'extensionConflict');
         }
-        if (number.shown === 'asTyped') return result('asTyped', raw, number.ext);
+        if (number.shown === 'asTyped') return result('asTyped', raw, number.ext, marked);
         const shown = number.shown + (number.ext && options.extValue == null ? ' ext. ' + number.ext : '');
         return result('number', shown, number.ext, marked, number.fix || null,
             number.fix ? 'phone.changedFrom' : null, number.fix ? [raw] : []);
@@ -279,10 +279,15 @@
     }
 
     function apply(input, answer, edited = false) {
-        if (!['number', 'empty'].includes(answer.outcome)) return;
+        if (!['number', 'empty'].includes(answer.outcome) && !(answer.outcome === 'asTyped' && answer.preferred)) return;
         // Until a preference control is present, preserve the star for the server.
         const pref = companion(input, 'data-carlos-phone-preferred');
         if (answer.preferred && (!pref || pref.disabled)) return;
+        if (answer.outcome === 'asTyped') {
+            input.value = input.value.replace(/^[\s]*[*＊]|[*＊][\s]*$/u, '');
+            choosePreferred(pref);
+            return;
+        }
         input.value = answer.shown;
         const ext = companion(input, 'data-carlos-phone-ext');
         if (answer.ext && editable(ext) && read(ext.value, 'ext').outcome === 'empty') {

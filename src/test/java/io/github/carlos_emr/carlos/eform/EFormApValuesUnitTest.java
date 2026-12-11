@@ -79,4 +79,16 @@ class EFormApValuesUnitTest extends CarlosUnitTestBase {
                 .containsExactly("416-555-0100 ext. 22", "416-555-0100 ext. 22", raw);
     }
 
+    @Test
+    void shouldFormatBundledLabelAndPipeLists_preservingCustomAndEmptyPositions() {
+        String raw = "+14165550100;ext=22";
+        var columns = new ClinicalDataRow(java.util.Map.of(
+                "carlos_label_home_phone", raw, "carlos_label_work_phone", "+14165550101",
+                "carlos_delimited_phone", "|" + raw + "||+14165550101|", "phone", raw));
+        when(dao.findDatabaseApValues(eq(query), anyList())).thenReturn(List.of(columns));
+        assertThat(EFormUtil.getValuesOrNull(List.of("carlos_label_home_phone", "carlos_label_work_phone",
+                "carlos_delimited_phone", "phone"), query))
+                .containsExactly("416-555-0100 ext. 22", "416-555-0101",
+                        "|416-555-0100 ext. 22||416-555-0101|", raw);
+    }
 }

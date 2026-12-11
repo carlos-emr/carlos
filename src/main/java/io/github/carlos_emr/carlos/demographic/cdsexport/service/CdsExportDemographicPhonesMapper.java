@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.commn.dto.CdsExportDemographicRowDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.*;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportFieldAssessmentDto.Outcome;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportFieldAssessmentDto.Presence;
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import java.io.IOException;
 import java.util.*;
 
@@ -177,7 +178,9 @@ public final class CdsExportDemographicPhonesMapper {
         for (var phone : base.phones()) {
             String key = phone.type().equals("R") ? "hPhoneExt" : "wPhoneExt";
             var row = known.get(key);
-            String extension = null;
+            String extension = phone.extension();
+            String raw = current.fields().get(phone.type().equals("R") ? "phone" : "phone2");
+            String inline = PhoneColumn.number(raw).extension();
             if (row != null) {
                 String value = row.fields().get("value");
                 if (value == null || value.isEmpty()) {
@@ -195,6 +198,8 @@ public final class CdsExportDemographicPhonesMapper {
                             Outcome.OPERATIONAL,
                             "",
                             "PROPERTY_KEY_OF_AN_ABSENT_EXTENSION");
+                } else if (!inline.isEmpty()) {
+                    carry(row, fields);
                 } else
                     try {
                         new CdsExportDemographicMappingDto.Phone(
