@@ -45,6 +45,28 @@ async function workflow(s) {
   const rx = await s.popup(chart, chart.locator('#menuTitleRx a').first(), 'rx-strength-quantity');
   // The first case edits the card at once; a late staging response would otherwise replace it.
   const key = await stageCustomDrugSettled(rx, `${s.marker}-strength`);
+  const datedDirections = 'Take 1 tab po daily until 11/12';
+
+  await s.step('a calendar date supplies no course length when the dispense quantity is blank', async () => {
+    const quantity = rx.locator(`#quantity_${key}`);
+    await quantity.fill('');
+    const [response] = await Promise.all([
+      rx.waitForResponse(r => isRxActionPost(r, '/rx/WriteScript', 'updateQty')),
+      quantity.blur(),
+    ]);
+    h.assert(response.status() === 200, `Clearing quantity answered HTTP ${response.status()}`);
+    const cleared = await response.json();
+    h.assert(cleared.calQuantity === '0', `The cleared dispense count was ${cleared.calQuantity}`);
+    await rx.waitForFunction(({ key, sequence }) =>
+      document.getElementById(`calculationAck_${key}`).value === String(sequence),
+    { key, sequence: cleared.calculationSequence });
+    const parsed = await enterInstructions(rx, key, datedDirections);
+    h.assert(sameDose(parsed.takeMin, 1) && sameDose(parsed.takeMax, 1) && parsed.frequency === 'OD'
+      && parsed.duration === '0' && parsed.durationUnit === 'D' && parsed.calQuantity === '0',
+    `Incorrect blank-card result for ${datedDirections}: ${JSON.stringify(parsed)}`);
+    h.assert(await quantity.inputValue() === '' && await rx.locator(`#duration_${key}`).inputValue() === '0',
+      'The blank card acquired a quantity or course length from the calendar date');
+  });
 
   // The dose text used to render 1000 as "1,000", which made the quantity update throw; the
   // AJAX path swallowed it and the card never derived a duration from the typed quantity.
@@ -133,7 +155,8 @@ async function workflow(s) {
     ['1000 mg = 2 tabs po bid x 7 days', 2, 2, '28', 'BID'],
     ['Take 1 tab po if SBP >= 140 BID x 30 days', 1, 1, '60', 'BID', '30'],
     ['Take 1 tab po if SBP greater than 140 bid x 30 days', 1, 1, '60', 'BID', '30'],
-    ['Take 1 tab po daily until 11/12', 1, 1, '0', 'OD', '0'],
+    // The date contributes no duration. The retained 60 tablets cover 60 once-daily doses (#6400).
+    [datedDirections, 1, 1, '0', 'OD', '60'],
     ['Take 1 1/2 hr before meals 1 tab po bid x 7 days', 1, 1, '14', 'BID'],
     ['Take 30 min before meals 1 tab po bid x 7 days', 1, 1, '14', 'BID'],
     ['Apply 2 g bid x 2 weeks then 2 g daily x 2 weeks', 2, 2, '84', 'BID', '28'],
@@ -156,12 +179,13 @@ async function workflow(s) {
       h.assert(sameDose(parsed.takeMin, minimum) && sameDose(parsed.takeMax, maximum)
         && String(parsed.frequency).toUpperCase() === frequency && String(parsed.duration) === duration
         && parsed.durationUnit === 'D' && String(parsed.calQuantity) === quantity,
-      `Incorrect parsed dose/quantity: ${JSON.stringify(parsed)}`);
+      `Incorrect parsed dose/quantity for ${instruction}: ${JSON.stringify(parsed)}`);
       h.assert(expected !== null, 'The first case must calculate a quantity so later cases can check preservation');
       // The page's handler always rewrites the card's minimum dose; once it has, the quantity
       // field holds the calculated value for a nonzero result and is untouched for zero.
-      await rx.waitForFunction(({ key, text }) => document.getElementById(`minimum_${key}`).value === text,
-        { key, text: String(parsed.takeMin) });
+      await rx.waitForFunction(({ key, minimum, duration }) => document.getElementById(`minimum_${key}`).value === minimum
+        && document.getElementById(`duration_${key}`).value === duration,
+      { key, minimum: String(parsed.takeMin), duration });
       h.assert(await rx.locator(`#quantity_${key}`).inputValue() === expected,
         `Displayed quantity is not ${expected}`);
       h.assert(s.sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${s.patient}`) === '0',
