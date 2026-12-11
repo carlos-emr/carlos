@@ -2,9 +2,11 @@
 package io.github.carlos_emr.carlos.integration.patientportal.booking;
 
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.PortalBookingOffer;
+import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalBookingChoiceDto;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.test.support.IntegrationTestSeedService;
 import jakarta.persistence.EntityManager;
@@ -164,6 +166,12 @@ class PortalBookingCancellationMariaDbIntegrationTest extends CarlosTestBase {
             assertThat(offers.find(SLOT).getStatus()).isEqualTo(PortalBookingOffer.CLOSED);
             assertThat(audit.findByActionAndData(PortalBookingCancellationService.AUDIT_ACTION, AUDIT_KEY)).hasSize(1);
         });
+        var choice = new PatientPortalBookingChoiceDto(7, 11, PATIENT, SLOT, CLOCK.instant());
+        var booking = new PortalBookingChoiceService(offers, mock(PortalOfferedSlotLoader.class), appointments,
+                mock(DemographicDao.class), tx(), CLOCK);
+        var settings = new PortalBookingSettings(java.util.Set.of('B'), 24, "in_person", null, true, 60);
+        assertThat(booking.book(choice, "FAKE-key", settings).outcome())
+                .isEqualTo(PortalBookingChoiceService.Outcome.CLOSED);
     }
 
     @Test

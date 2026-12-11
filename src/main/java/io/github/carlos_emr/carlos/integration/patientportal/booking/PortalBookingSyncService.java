@@ -217,7 +217,7 @@ public class PortalBookingSyncService {
         var result = bookings.book(choice, job.keyId(), settings);
         if (result.outcome() == PortalBookingChoiceService.Outcome.CLOSED) {
             // A stale poll must not re-report a booking which was subsequently closed.
-            return true;
+            return false;
         }
         boolean booked = result.outcome() == PortalBookingChoiceService.Outcome.BOOKED
                 || result.outcome() == PortalBookingChoiceService.Outcome.ALREADY_BOOKED;
