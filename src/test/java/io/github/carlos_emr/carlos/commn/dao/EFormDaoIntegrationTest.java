@@ -95,6 +95,16 @@ public class EFormDaoIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        void shouldHonorTheStatusFilter_whenListingTemplatesWithoutASortOrder() {
+            assertThat(dao.findAll(true)).extracting(EForm::getId)
+                    .contains(activeFormId).doesNotContain(inactiveFormId);
+            assertThat(dao.findAll(false)).extracting(EForm::getId)
+                    .contains(inactiveFormId).doesNotContain(activeFormId);
+            assertThat(dao.findAll(null)).extracting(EForm::getId)
+                    .contains(activeFormId, inactiveFormId);
+        }
+
+        @Test
         void shouldPreserveEachSortOrder_whenListingCurrentAndRetiredTemplates() {
             EForm active = dao.find(activeFormId);
             EForm inactive = dao.find(inactiveFormId);
