@@ -177,11 +177,15 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
 
 .cs-layout {
   display: grid;
-  grid-template-columns: minmax(0, var(--cs-left-w)) minmax(0, 1fr) minmax(0, var(--cs-right-w));
+  grid-template-columns: minmax(0, var(--cs-left-track)) minmax(0, 1fr) minmax(0, var(--cs-right-track));
   grid-template-areas: "left main right"; gap: var(--cs-gap); align-items: start;
   padding: 0 var(--cs-page-pad-x) var(--cs-gap);
 }
 .cs-layout > * { min-width: 0; }
+/* A side column is never narrower than 8rem, whatever percentage the layout sets: at 10% of a small
+   window it would be about 70px, too narrow for its boxes' rows, and their contents pushed the page
+   wider than the screen. Below 640px the columns stack (below). */
+.cs-layout { --cs-left-track: max(8rem, var(--cs-left-w)); --cs-right-track: max(8rem, var(--cs-right-w)); }
 /* Cardiology's right column holds the cardiac test results, whose lines are long: wider side
    columns, so a narrower centre (the page's data-preset, chartSpace.jsp). */
 .cs-page[data-preset="cardiology"] { --cs-left-w: 22%; --cs-right-w: 26%; }
@@ -189,9 +193,9 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
 .cs-main { grid-area: main; }
 .cs-side-right { grid-area: right; }
 /* A layout with nothing shown in a side column (Eye care has one sidebar) gives its width to main. */
-.cs-layout[data-empty-left="true"] { grid-template-columns: minmax(0, 1fr) minmax(0, var(--cs-right-w)); grid-template-areas: "main right"; }
+.cs-layout[data-empty-left="true"] { grid-template-columns: minmax(0, 1fr) minmax(0, var(--cs-right-track)); grid-template-areas: "main right"; }
 .cs-layout[data-empty-left="true"] .cs-side-left { display: none; }
-.cs-layout[data-empty-right="true"] { grid-template-columns: minmax(0, var(--cs-left-w)) minmax(0, 1fr); grid-template-areas: "left main"; }
+.cs-layout[data-empty-right="true"] { grid-template-columns: minmax(0, var(--cs-left-track)) minmax(0, 1fr); grid-template-areas: "left main"; }
 .cs-layout[data-empty-right="true"] .cs-side-right { display: none; }
 .cs-layout[data-empty-left="true"][data-empty-right="true"] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main"; }
 /* Three columns at every width, as on the legacy encounter page. Only a phone stacks them, with the
@@ -363,6 +367,8 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
 .cs-chip {
   border: 1px solid var(--cs-border); border-left: .25rem solid var(--cs-chip-side, var(--cs-border)); border-radius: 3px;
   padding: 0 .375rem; line-height: 1.35; color: var(--cs-muted); background: var(--cs-bg); white-space: nowrap;
+  /* A long name ("Decision Support Alerts") in a narrow column is cut short, not wider than the column. */
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
 }
 .cs-chip:not(.has-data) { border-style: dashed; border-left-style: solid; font-style: italic; opacity: .7; }
 .cs-chip.has-data { --cs-chip-side: var(--cs-warn); color: var(--cs-fg); }
