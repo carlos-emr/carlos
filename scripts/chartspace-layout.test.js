@@ -375,3 +375,12 @@ test('chartSpace.jsp passes every label the layout editor uses', () => {
   assert.ok(used.includes('asText') && used.includes('textRefused'));
   assert.deepEqual(used.filter((key) => !passed.has(key)), [], 'a label the page never passes shows as nothing');
 });
+
+test('an off allergy box stays discoverable through a failed refresh or first read', () => {
+  const layout = normalizeLayout({ right: ['allergies'], boxes: { allergies: { mode: 'off' } } }, ['allergies']);
+  for (const allergies of ['ERROR', 'OK', 'ERROR', 'OK', 'NO_ACCESS', 'EMPTY']) {
+    const parts = partition(layout, { allergies });
+    assert.deepEqual(parts.hidden, allergies === 'EMPTY' ? [] : ['allergies']);
+    assert.equal(parts.hiddenHasData, allergies === 'OK');
+  }
+});

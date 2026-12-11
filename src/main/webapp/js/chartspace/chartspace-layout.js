@@ -134,7 +134,7 @@
    * Applies load statuses to a normalized layout. Only EMPTY blocks are
    * auto-hidden, and not an "always" one: NO_ACCESS, ERROR and LOADING stay
    * visible so "no access" is never mistaken for "no data". An off block is in
-   * hidden once it has loaded with data (OK), otherwise in no region.
+   * hidden when it has data or a read failed. Only a confirmed EMPTY stays absent after loading.
    * hiddenHasData is true when a hidden block holds data (OK), so the UI can
    * flag it.
    *
@@ -158,7 +158,7 @@
       });
     });
     asArray(src.off).forEach(function (id) {
-      if (state[id] === 'OK') {
+      if (['OK', 'ERROR', 'NO_ACCESS'].indexOf(state[id]) !== -1) {
         out.hidden.push(id);
       }
     });

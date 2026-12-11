@@ -55,3 +55,14 @@ test('every block request carries the window\'s chart context once the page has 
     '/carlos/encounter/chartspace/block?id=allergies&demographicNo=2'
   ], 'and none once it is cleared (the template editor\'s sample page)');
 });
+
+test('a header update requests only the added fields and carries the chart context', async () => {
+  const { fetchHeader } = require('../src/main/webapp/js/chartspace/chartspace-block-fetch.js');
+  setChartContext('FAKE');
+  try {
+    const values = await fetchHeader('/carlos', ['cellPhone'], 2, url => answer({ url }));
+    assert.equal(values.url, '/carlos/encounter/chartspace?demographicNo=2&headerItems=cellPhone&chartContext=FAKE');
+  } finally {
+    setChartContext(null);
+  }
+});

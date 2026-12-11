@@ -44,6 +44,7 @@
 
   var ACCEPT = 'image/jpeg,image/png,image/webp';
   var JPEG_QUALITY = 0.9;
+  var UPLOAD_TIMEOUT_MS = 60000;
   // The photo's height before it has loaded (its proportions unknown), and the least it is drawn at
   // however little room the box gets.
   var DEFAULT_PHOTO_PX = 216;
@@ -110,6 +111,7 @@
     var options = opts || {};
     // Kept across renders: a reload after a save draws the box again, and "Photo saved" stays.
     var lastMessage = '';
+    var status = null;
     // The large photo now drawn, if any: what wantRows measures and fitTo scales.
     var shownImage = null;
     // A photo being sent: a second one waits until it has settled, or a slow save chosen twice
@@ -223,7 +225,7 @@
         return;
       }
       var bar = element(doc, 'div', 'cs-photo-bar');
-      var status = element(doc, 'span', 'cs-photo-status', lastMessage);
+      status = element(doc, 'span', 'cs-photo-status', lastMessage);
       status.setAttribute('role', 'status');
       status.setAttribute('aria-live', 'polite');
 
@@ -239,7 +241,19 @@
         uploading = true;
         enable(false);
         say(t.saving);
-        return upload(blob, name).then(function () {
+        var timer;
+        var deadline = new Promise(function (_, reject) {
+          timer = (root.setTimeout || setTimeout)(function () {
+            // A timed-out POST may already have committed. Keep writes locked until
+            // a definitive reply arrives and show where to check before trying again.
+            say(t.unknown);
+            reject(new Error('unknown'));
+            if (typeof options.onUncertain === 'function') {
+              options.onUncertain();
+            }
+          }, UPLOAD_TIMEOUT_MS);
+        });
+        var request = upload(blob, name).then(function () {
           uploading = false;
           enable(true);
           say(t.saved);
@@ -251,6 +265,9 @@
           enable(true);
           say(error && error.message === 'type' ? t.wrongType : t.failed);
           throw error;
+        });
+        return Promise.race([request, deadline]).finally(function () {
+          (root.clearTimeout || clearTimeout)(timer);
         });
       }
 
@@ -426,12 +443,16 @@
     });
     keep.addEventListener('click', function () {
       keep.disabled = true;
+      retake.disabled = true;
+      snap.disabled = true;
       still.toBlob(function (blob) {
         if (!dialog.open) {
           return; // Cancel was pressed while the still was being encoded: nothing is filed
         }
         if (!blob) {
           keep.disabled = false;
+          retake.disabled = false;
+          snap.disabled = false;
           message.textContent = t.failed || '';
           return;
         }
@@ -441,8 +462,14 @@
         cancel.textContent = t.close || t.cancel || '';
         file(blob, 'photo.jpg').then(function () {
           dialog.close();
-        }).catch(function () {
+        }).catch(function (error) {
+          if (error.message === 'unknown') {
+            dialog.close();
+            return;
+          }
           keep.disabled = false;
+          retake.disabled = false;
+          snap.disabled = false;
           cancel.textContent = t.cancel || '';
           message.textContent = t.failed || '';
         });

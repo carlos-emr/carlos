@@ -112,3 +112,22 @@ test('an Ocean box on a page that has jQuery adds only the loader', () => {
     assert.equal(added[0].id, ocean.LOADER_ID);
   });
 });
+
+test('the shared loader reveals its fallback if the second request fails', () => {
+  const source = require('node:fs').readFileSync(path.join(path.dirname(SOURCE_PATH), '../custom/ocean/cme.js'), 'utf8');
+  const requests = [];
+  const shown = [];
+  const jQuery = selector => ({
+    length: 1, ready(fn) { fn(); }, append() {}, show() { shown.push(selector); return this; }, css() { return this; }
+  });
+  jQuery.ajax = opts => requests.push(opts);
+  let poll;
+  require('node:vm').runInNewContext(source, {
+    window: {}, document: { currentScript: { attributes: {} } }, jQuery,
+    setInterval(fn) { poll = fn; }, clearInterval() {}
+  });
+  poll();
+  requests[0].success();
+  requests[1].error();
+  assert.equal(shown.at(-1), '#ocean_div');
+});

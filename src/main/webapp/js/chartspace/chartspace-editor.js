@@ -102,6 +102,9 @@
     // flush() needs before the page is left.
     var dirty = false;
     var saveFailed = false;
+    // An automatic chart-only check cannot retry an explicit persistent write.
+    var writeFailed = { provider: false, clinic: false };
+    var keeping = 0;
     // Moved on by every change and by every action that replaces the layout (Save, Discard, Reset,
     // the layout text). A save's answer is shown, and passed to the chart, only while its revision
     // is still the latest: an older answer would bring back a layout the provider has moved past.
@@ -119,13 +122,16 @@
      * @param {function(): Promise} send starts the request
      * @return {Promise} the request's own outcome
      */
-    function queue(send) {
+    function queue(send, scope) {
       queued++;
       var result = inflight.then(send);
-      var done = function () {
+      function done(failed) {
+        if (scope) {
+          writeFailed[scope] = failed;
+        }
         queued--;
-      };
-      inflight = result.then(done, done);
+      }
+      inflight = result.then(function () { done(false); }, function () { done(true); });
       return result;
     }
 
@@ -314,7 +320,7 @@
         save();
       }
       return idle().then(function () {
-        if (dirty || saveFailed) {
+        if (dirty || saveFailed || writeFailed.provider || writeFailed.clinic) {
           throw new Error('layout not saved');
         }
       });
@@ -357,10 +363,11 @@
         supersede();
         var mine = revision;
         say(t.saving);
-        var kept = page.layout();
+        var kept = JSON.stringify(page.layout());
+        keeping++;
         queue(function () {
-          return post({ method: 'save', scope: 'provider', layout: JSON.stringify(kept) });
-        }).then(function (answer) {
+          return post({ method: 'save', scope: 'provider', layout: kept });
+        }, 'provider').then(function (answer) {
           savedLayout = answer.layout;
           showSource(answer.source, answer.customised);
           if (mine !== revision) {
@@ -373,15 +380,29 @@
           if (mine === revision) {
             say(t.saveFailed);
           }
+        }).finally(function () {
+          keeping--;
         });
       });
     }
     if (forChart && discardButton) {
       discardButton.addEventListener('click', function () {
         supersede();
-        tellChart(savedLayout, true);
-        say(t.discarded);
-        showHere(savedLayout);
+        var mine = revision;
+        function restore() {
+          if (mine === revision) {
+            writeFailed.provider = false;
+            tellChart(savedLayout, true);
+            say(t.discarded);
+            showHere(savedLayout);
+          }
+        }
+        // Discard cancels the preview, but cannot undo a provider write already sent.
+        if (keeping) {
+          inflight.then(restore);
+        } else {
+          restore();
+        }
       });
     }
 
@@ -421,7 +442,7 @@
         say(t.saving);
         queue(function () {
           return post({ method: 'reset', scope: 'clinic' });
-        }).then(function (answer) {
+        }, 'clinic').then(function (answer) {
           if (mine !== revision) {
             return;
           }
@@ -501,7 +522,10 @@
           return;
         }
         say(t.saving);
-        post({ method: 'save', scope: 'clinic', layout: JSON.stringify(page.layout()) }).then(function () {
+        var snapshot = JSON.stringify(page.layout());
+        queue(function () {
+          return post({ method: 'save', scope: 'clinic', layout: snapshot });
+        }, 'clinic').then(function () {
           say(t.clinicSaved);
         }).catch(function () {
           say(t.saveFailed);

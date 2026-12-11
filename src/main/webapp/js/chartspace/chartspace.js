@@ -379,6 +379,10 @@
           onResize: function () {
             refit();
           },
+          onUncertain: function () {
+            refresh(id);
+            refresh('documents');
+          },
           onSaved: function () {
             // The new photo shows first in the widget, and in Documents.
             refresh(id);
@@ -798,17 +802,47 @@
       });
     }
 
+    var headerRequest = 0;
+    var loadedFields = cs.header ? cs.header.normalize((options.layout || {}).header).flat() : [];
+
     /** Places the patient bar's items in their rows (chartspace-header.js), from the layout's header. */
     function applyHeader() {
       if (!cs.header) {
         return;
       }
-      cs.header.apply({
-        doc: doc,
-        rows: cs.header.normalize(serverLayout.header),
-        values: options.headerValues,
-        i18n: i18n.header || {}
+      var rows = cs.header.normalize(serverLayout.header);
+      var mine = ++headerRequest;
+      var error = doc.getElementById('cs-header-error');
+      if (error) {
+        error.hidden = true;
+      }
+      function draw() {
+        cs.header.apply({ doc: doc, rows: rows, values: options.headerValues, i18n: i18n.header || {} });
+      }
+      draw();
+      if (template || !options.canEdit || !cs.fetchHeader) {
+        return;
+      }
+      var needed = rows.flat().filter(function (id) {
+        return cs.header.ITEMS[id] === 'patient' && loadedFields.indexOf(id) === -1;
       });
+      if (needed.length) {
+        cs.fetchHeader(options.contextPath, needed, options.demographicNo).then(function (values) {
+          if (mine !== headerRequest) {
+            return;
+          }
+          if (!values || values.status === 'ERROR') {
+            if (error) {
+              error.hidden = false;
+            }
+            return;
+          }
+          loadedFields = loadedFields.concat(needed);
+          options.headerValues = Object.assign({}, options.headerValues, values);
+          draw();
+          fit();
+        });
+      }
     }
 
     /**
@@ -1015,6 +1049,9 @@
     function updateToggle(parts) {
       var count = parts.hidden.length;
       var hasData = parts.hiddenHasData;
+      var unavailable = parts.hidden.some(function (id) {
+        return statuses[id] === 'ERROR' || statuses[id] === 'NO_ACCESS';
+      });
       toggle.setAttribute('data-has-data', hasData ? 'true' : 'false');
       toggle.textContent = (i18n.btnHidden || '') + ' (' + count + ')';
       if (hasData) {
@@ -1026,6 +1063,9 @@
         flag.appendChild(el('span', 'cs-warn-mark', '\u25B2'));
         flag.appendChild(el('span', '', ' ' + fmt(i18n.msgHiddenHasData, [withData])));
         toggle.appendChild(flag);
+      }
+      if (unavailable) {
+        toggle.appendChild(el('span', 'cs-hidden-flag', ' ⚠ ' + (i18n.msgError || '')));
       }
       if (count === 0) {
         toggle.disabled = true;
@@ -1186,10 +1226,13 @@
      */
     function searchBox(id) {
       delete matched[id];
-      if (!cs.search || statuses[id] !== 'OK') {
+      if (statuses[id] !== 'OK') {
         return;
       }
-      var result = cs.search.filter(bodies[id], query);
+      var result = cs.search && cs.search.filter(bodies[id], query);
+      if (cs.tip && cs.tip.prepare) {
+        cs.tip.prepare(bodies[id], doc.activeElement);
+      }
       if (result && query) {
         matched[id] = result.matched;
       }
@@ -1209,6 +1252,10 @@
       Object.keys(matched).forEach(function (id) {
         rows += matched[id];
       });
+      if (notesFound === 'failed') {
+        searchSum.textContent = (rows ? fmt(i18n.searchFound, [rows]) + ' ' : '') + (i18n.notesFailed || '');
+        return;
+      }
       if (notesFound === null) {
         // The notes' answer is still on its way: say what the boxes found, or that it is searching.
         searchSum.textContent = rows ? fmt(i18n.searchFound, [rows])
@@ -1417,6 +1464,14 @@
         return;
       }
       try {
+        // A chart-only edit or another window can reuse w1 for a different result.
+        // Both the initial batch and single refreshes must match the actual card.
+        if (!template && own(builtWidgets, id) && widgetTypes[id] !== 'ocean'
+            && (json.status === 'OK' || json.status === 'EMPTY')
+            && (!json.widget || widgetKey(json.widget) !== builtWidgets[id])) {
+          failed(id, seq);
+          return;
+        }
         var vm = blocks[id].toViewModel(json);
         blocks[id].render(bodies[id], vm, i18n, { contextPath: options.contextPath });
         settle(id, vm.state, vm.items.length);
@@ -1532,14 +1587,20 @@
       if (!own(legacyBoxes, command)) {
         return;
       }
-      var id = legacyBoxes[command];
-      refresh(id);
-      if (id === 'measurements') {
+      refreshRelated(legacyBoxes[command]);
+    }
+
+    // All measurement links open the same editable history, whichever box sent us.
+    function refreshRelated(id) {
+      if (id === 'measurements' || MEASUREMENT_WIDGETS.indexOf(widgetTypes[id]) !== -1) {
+        refresh('measurements');
         Object.keys(widgetTypes).forEach(function (widget) {
           if (MEASUREMENT_WIDGETS.indexOf(widgetTypes[widget]) !== -1) {
             refresh(widget);
           }
         });
+      } else {
+        refresh(id);
       }
     }
 
@@ -1585,7 +1646,7 @@
       root.addEventListener('focus', function () {
         var followed = Object.keys(followedFrom);
         followedFrom = {};
-        followed.forEach(refresh);
+        followed.forEach(refreshRelated);
       });
     }
 
@@ -1596,7 +1657,7 @@
           return;
         }
         if (typeof data.block === 'string') {
-          refresh(data.block);
+          refreshRelated(data.block);
         }
         if (typeof data.nav === 'string') {
           refreshLegacy(data.nav);

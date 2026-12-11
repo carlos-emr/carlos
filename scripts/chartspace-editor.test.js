@@ -97,7 +97,7 @@ function attach({ template, buttons = [], opener, extra } = {}) {
   const shown = [];
   win.ChartSpace.editor.attach({
     doc,
-    options: { contextPath: '/carlos', i18n: { edit: { saving: 'Saving', saved: 'Saved', saveFailed: 'Not saved' } }, layout: START, template },
+    options: { canSaveClinic: true, contextPath: '/carlos', i18n: { edit: { saving: 'Saving', saved: 'Saved', saveFailed: 'Not saved' } }, layout: START, template },
     cards: {},
     regions: { top },
     drawer: null,
@@ -339,4 +339,66 @@ test('a header item saved after the dialog is closed and the layout changed does
   await page.tick();
   assert.equal(page.requests.length, 2, 'and is saved');
   assert.equal(JSON.parse(page.sent(1).layout).sizes.topRows, 11);
+});
+
+function chartEditor() {
+  return attach({ template: { sample: 'some', from: 'echart' }, opener: { closed: false, ChartSpace: {} },
+    buttons: ['cs-layout-keep', 'cs-layout-done', 'cs-layout-discard', 'cs-layout-save-clinic', 'cs-layout-reset-clinic'] });
+}
+
+test('a refused provider save blocks Done until Discard or a successful explicit retry', async () => {
+  const page = chartEditor();
+  page.change();
+  page.$('cs-layout-keep').dispatch('click');
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  page.requests[0].resolve(REFUSED);
+  await settle();
+  assert.deepEqual(page.closed, []);
+  assert.equal(page.requests.length, 1);
+  page.$('cs-layout-discard').dispatch('click');
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  assert.equal(page.closed.length, 1);
+});
+
+test('Discard waits for a pending provider save and restores the committed snapshot', async () => {
+  const page = chartEditor();
+  page.change();
+  page.$('cs-layout-keep').dispatch('click');
+  await settle();
+  const saved = JSON.parse(page.sent(0).layout);
+  page.$('cs-layout-discard').dispatch('click');
+  assert.deepEqual(page.told, []);
+  page.requests[0].resolve(OK(saved));
+  await settle();
+  assert.deepEqual(page.told, [{ layout: saved, saved: true }]);
+});
+
+test('clinic save precedes reset and Done waits for both outcomes', async () => {
+  const page = chartEditor();
+  page.$('cs-layout-save-clinic').dispatch('click');
+  page.$('cs-layout-reset-clinic').dispatch('click');
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  assert.equal(page.requests.length, 1);
+  assert.equal(page.sent(0).method, 'save');
+  assert.deepEqual(page.closed, []);
+  page.requests[0].resolve(OK(START));
+  await settle();
+  assert.equal(page.sent(1).method, 'reset');
+  assert.deepEqual(page.closed, []);
+  page.requests[1].resolve(OK(START));
+  await settle();
+  assert.equal(page.closed.length, 1);
+});
+
+test('a failed clinic save prevents immediate navigation', async () => {
+  const page = chartEditor();
+  page.$('cs-layout-save-clinic').dispatch('click');
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  page.requests[0].resolve(REFUSED);
+  await settle();
+  assert.deepEqual(page.closed, []);
 });
