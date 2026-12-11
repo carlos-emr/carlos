@@ -57,7 +57,10 @@
 	<item measurement_type="BP" display_name="BP" guideline="Target &lt; 140/90 mmHg" graphable="yes" value_name="BP" >
 		<ruleset>
 			<rule indicationColor="HIGH">
-				<condition type="getNumberFromSplit" param="BP" value="&gt;140/&gt;90" />
+				<condition type="getNumberFromSplit" param="BP" value="&gt;140/" />
+			</rule>
+			<rule indicationColor="HIGH">
+				<condition type="getNumberFromSplit" param="BP" value="/&gt;90" />
 			</rule>
 		</ruleset>
 	</item>
