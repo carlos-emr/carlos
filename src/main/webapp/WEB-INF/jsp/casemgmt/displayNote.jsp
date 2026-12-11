@@ -35,9 +35,12 @@
     String rawNote = (String) request.getAttribute("noteStr");
     String noteStr = SafeEncode.forHtmlContent(rawNote);
     Boolean raw = (Boolean) request.getAttribute("raw");
+    boolean formatted = Boolean.TRUE.equals(request.getAttribute("noteFormatted"));
     if (raw) {
 %>
 <%=noteStr%>
+<% } else if (!formatted) { %>
+<%=noteStr.replaceAll("\n", "<br>")%>
 <% } else {
     // Formatted (NoteMarkdown, #4349), with the stored text kept for the editor; both escaped.
 %>

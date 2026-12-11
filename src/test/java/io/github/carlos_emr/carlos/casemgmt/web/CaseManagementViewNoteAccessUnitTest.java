@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
@@ -86,6 +87,9 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void prepare() {
         action = mock(CaseManagementView2Action.class, CALLS_REAL_METHODS);
+        // The note view asks a note's type (CaseManagementNote.isDocumentNote) to show a document,
+        // eForm or email note as stored rather than formatted (#4349): none of these notes is linked.
+        registerMock(CaseManagementNoteLinkDAO.class, mock(CaseManagementNoteLinkDAO.class));
         manager = mock(CaseManagementManager.class);
         security = mock(SecurityInfoManager.class);
         user = mock(LoggedInInfo.class);

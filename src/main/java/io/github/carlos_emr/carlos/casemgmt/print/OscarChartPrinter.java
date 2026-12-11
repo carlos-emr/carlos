@@ -656,9 +656,9 @@ public class OscarChartPrinter implements java.io.Closeable {
                 PdfFonts.addText(phrase, "Impression/Plan: (" + formatter.format(note.getObservation_date()) + ")\n", obsfont);
             }
             if (compact) {
-                PdfFonts.addText(phrase, NoteMarkdown.toPlainText(note.getNote()) /* printed without formatting marks (#4349) */ + "\n", phrase.getFont());
+                PdfFonts.addText(phrase, NoteMarkdown.printText(note) /* without formatting marks; other text as typed (#4349) */ + "\n", phrase.getFont());
             } else {
-                PdfFonts.addText(phrase, NoteMarkdown.toPlainText(note.getNote()) + "\n\n", phrase.getFont());
+                PdfFonts.addText(phrase, NoteMarkdown.printText(note) + "\n\n", phrase.getFont());
             }
             p.add(phrase);
             document.add(p);

@@ -557,12 +557,22 @@ class CdsExportNativeHistoryMapperUnitTest {
     }
 
     @Test
+    void shouldExportALegacyNoteUnchanged_whenItHasNoMarks() throws Exception {
+        // #4349: numbered plans, separator lines, backslashes and typed entities are the note's own
+        // text, never formatting; a note without marks leaves exactly as stored.
+        String typed = "Plan:\n1. bloodwork\n2. follow up in 2/52\n----------\nC:\\x &lt;5mg";
+        var note = map(CdsCategory.CLINICAL_NOTES, List.of(note(92, typed, null, List.of())));
+        String content = note.value().text().get("MyClinicalNotesContent");
+        assertThat(content).startsWith(typed).doesNotContain("exactNarrative");
+    }
+
+    @Test
     void shouldExportAFormattedNoteWithoutItsMarks_andKeepItsExactText() throws Exception {
         // #4349: other EMRs read the text as it reads; the stored body travels in the details.
         String typed = "FAKE called re **pain**\n## Plan\n- rest\n- fluids";
         var note = map(CdsCategory.CLINICAL_NOTES, List.of(note(91, typed, null, List.of())));
         String content = note.value().text().get("MyClinicalNotesContent");
-        assertThat(content).startsWith("FAKE called re pain\n\nPlan\n\n- rest\n- fluids");
+        assertThat(content).startsWith("FAKE called re pain\nPlan\n- rest\n- fluids");
         assertThat(content.substring(0, content.indexOf("[CARLOS source note details]")))
                 .as("the text other EMRs show").doesNotContain("**", "## ");
         var details =
@@ -570,7 +580,7 @@ class CdsExportNativeHistoryMapperUnitTest {
                         .readTree(content.substring(content.indexOf("\n{") + 1));
         assertThat(details.get("revisions").get(0).get("exactNarrative").asText()).isEqualTo(typed);
         assertThat(details.get("revisions").get(0).get("bodyLength").asInt())
-                .isEqualTo("FAKE called re pain\n\nPlan\n\n- rest\n- fluids".length());
+                .isEqualTo("FAKE called re pain\nPlan\n- rest\n- fluids".length());
         assertThat(note.fields().values())
                 .extracting(CdsExportFieldAssessmentDto::rule)
                 .contains("NOTE_TEXT_WITHOUT_FORMATTING_EXACT_IN_REVISION_CONTEXT");

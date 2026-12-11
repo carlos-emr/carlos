@@ -28,6 +28,8 @@
 
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown;
+
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
 
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
@@ -1110,6 +1112,8 @@ public class CaseManagementView2Action extends ActionSupport {
             throw new SecurityException("Note access denied");
         }
         request.setAttribute("noteStr", note.getNote());
+        // Documents, eForms and emails are shown as stored, as the notes list shows them (#4349).
+        request.setAttribute("noteFormatted", NoteMarkdown.appliesTo(note));
         boolean raw = Boolean.parseBoolean(request.getParameter("raw"));
         request.setAttribute("raw", raw);
         return "displayNote";

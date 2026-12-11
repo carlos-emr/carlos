@@ -768,9 +768,9 @@ public class PdfRecordPrinter {
                 phrase.add(chunk);
             }
             if (compact) {
-                phrase.add(NoteMarkdown.toPlainText(note.getNote()) /* printed without formatting marks (#4349) */ + "\n");
+                phrase.add(NoteMarkdown.printText(note) /* without formatting marks; other text as typed (#4349) */ + "\n");
             } else {
-                phrase.add(NoteMarkdown.toPlainText(note.getNote()) + "\n\n");
+                phrase.add(NoteMarkdown.printText(note) + "\n\n");
             }
             p.add(phrase);
             document.add(p);

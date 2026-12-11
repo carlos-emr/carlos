@@ -21,191 +21,116 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.common;
 
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import org.commonmark.node.AbstractVisitor;
-import org.commonmark.node.BulletList;
 import org.commonmark.node.Code;
 import org.commonmark.node.Emphasis;
-import org.commonmark.node.OrderedList;
-import org.commonmark.node.StrongEmphasis;
 import org.commonmark.node.Heading;
-import org.commonmark.node.HtmlInline;
-import org.commonmark.node.Image;
 import org.commonmark.node.Link;
-import org.commonmark.node.ListBlock;
 import org.commonmark.node.Node;
-import org.commonmark.node.Text;
+import org.commonmark.node.SourceSpan;
+import org.commonmark.node.StrongEmphasis;
+import org.commonmark.parser.IncludeSourceSpans;
 import org.commonmark.parser.Parser;
-import org.commonmark.renderer.NodeRenderer;
-import org.commonmark.renderer.html.HtmlRenderer;
-import org.commonmark.renderer.html.HtmlWriter;
-import org.commonmark.renderer.html.UrlSanitizer;
-import org.commonmark.renderer.text.LineBreakRendering;
-import org.commonmark.renderer.text.TextContentRenderer;
-import org.commonmark.renderer.text.TextContentWriter;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /**
- * Formatting in encounter notes (#4349): a note's text may carry a small set of Markdown marks,
- * as OSCAR 19.5's "Markdown eChart" does, and stays plain text in the database. The editor's
- * toolbar inserts them; this class shows them formatted, or takes them out again.
+ * Formatting in encounter notes (#4349): a note's text may carry a few Markdown marks, as OSCAR
+ * 19.5's "Markdown eChart" does, and stays plain text in the database. The editor's toolbar inserts
+ * them; this class shows them formatted, or takes them out again.
  *
- * <p>Allowed: bold ({@code **b**}), italic ({@code *i*}), headings ({@code ## Plan}), bullet and
- * numbered lists, inline code and links. Everything else in the text stays text: raw HTML is
- * escaped, block quotes, code blocks and rules are not recognised, an image shows as its
- * description, and a link goes only to an http, https or mailto address (any other is dropped)
- * and opens in a new window. A line break in the note is always a line break, as clinicians
- * type them.</p>
+ * <p>Only the marks change; every other character of the note is shown, printed and exported
+ * exactly as it was typed. Notes were plain text for twenty years, and their text is the clinical
+ * record: a separator line of dashes, a backslash, an {@code &lt;} typed as such, a numbered plan,
+ * blank lines and indentation all stay as they are. A note without marks is therefore shown as
+ * before (escaped, each line break a {@code <br>}) and printed and exported unchanged.</p>
  *
- * <p>{@link #toHtml} is safe to write into a page as it is. {@link #toPlainText} is the note
- * without its marks, for text-only uses such as search snippets.</p>
+ * <p>The marks: bold ({@code **b**} or {@code __b__}), italic ({@code *i*} or {@code _i_}), inline
+ * code ({@code `c`}), a link ({@code [words](https://...)}) and a heading line starting with
+ * {@code ##} to {@code ######} (a single {@code #} is not one: "# 1 Diabetes" is a problem list).
+ * Bold and italic count only at word edges, so a dose such as {@code 2*3*4} stays as typed.
+ * Bullet and numbered lines are kept as typed, never turned into lists. Raw HTML is escaped; a
+ * link goes only to an http, https or mailto address and opens in a new window; an image mark
+ * stays text.</p>
+ *
+ * <p>Marks are found with the CommonMark parser, then removed from the original text by their
+ * source positions, so the parser's own rewriting of the text (entities, escapes, whitespace)
+ * never reaches the result.</p>
  *
  * @since 2026-12-07
  */
 public final class NoteMarkdown {
 
     private static final Parser PARSER = Parser.builder()
-            // Only headings and lists as blocks: quotes, code blocks, HTML blocks and rules stay text.
-            .enabledBlockTypes(Set.of(Heading.class, ListBlock.class))
+            // Headings only as blocks: lists, quotes, code blocks, HTML blocks and rules stay text.
+            .enabledBlockTypes(Set.of(Heading.class))
+            .includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES)
             .build();
 
-    private static final HtmlRenderer HTML = HtmlRenderer.builder()
-            .escapeHtml(true)
-            .sanitizeUrls(true)
-            .urlSanitizer(new UrlSanitizer() {
-                @Override
-                public String sanitizeLinkUrl(String url) {
-                    return safeUrl(url);
-                }
-
-                @Override
-                public String sanitizeImageUrl(String url) {
-                    return ""; // images are shown as their description (ImageAsText)
-                }
-            })
-            .softbreak("<br>\n")
-            .attributeProviderFactory(context -> (node, tag, attributes) -> {
-                if (node instanceof Link) {
-                    attributes.put("target", "_blank");
-                    attributes.put("rel", "noopener noreferrer nofollow");
-                }
-            })
-            .nodeRendererFactory(context -> new ImageAsText(context.getWriter()))
-            .build();
-
-    private static final TextContentRenderer TEXT = TextContentRenderer.builder()
-            .lineBreakRendering(LineBreakRendering.SEPARATE_BLOCKS)
-            .nodeRendererFactory(context -> new LinkAsText(context.getWriter()))
-            .build();
-
-    // A bullet (-, *, +) or numbered (1. or 1)) list item, as Markdown starts one.
-    private static final Pattern LIST_ITEM = Pattern.compile("\\s{0,3}(?:[-*+]|\\d{1,9}[.)])(?:\\s|$)");
-    // A line indented under an item, which Markdown keeps in that item on purpose.
-    private static final Pattern CONTINUATION = Pattern.compile("\\s{2,}\\S");
+    /** The fewest #s that make a heading: one # is how problem lists are numbered. */
+    private static final int MIN_HEADING_LEVEL = 2;
 
     private NoteMarkdown() {
     }
 
     /**
      * @param note a note's stored text; {@code null} is empty
-     * @return the note as HTML, every text escaped
+     * @return the note as HTML, safe to write into a page as it is: its marks formatted, every other
+     *         character escaped, each line break a {@code <br>}
      */
     public static String toHtml(String note) {
-        return note == null || note.isEmpty() ? "" : HTML.render(PARSER.parse(endListsAtPlainLines(note)));
+        return note == null || note.isEmpty() ? "" : render(note, marks(note), true);
     }
 
     /**
      * @param note a note's stored text; {@code null} is empty
-     * @return the note without its marks: plain text, line breaks kept, a link as "text (address)"
+     * @return the note without its marks, every other character as typed; a link as
+     *         "words (address)". A note without marks is returned unchanged.
      */
     public static String toPlainText(String note) {
-        return note == null || note.isEmpty() ? "" : TEXT.render(PARSER.parse(endListsAtPlainLines(note))).strip();
-    }
-
-    /**
-     * Ends a list at the first line that is not a list item. Markdown would carry such a line on as
-     * part of the last item ("lazy continuation"), so the "[Signed on ...]" line the editor adds
-     * below a note ending in a list, or a line typed straight after one, would join the list. A
-     * blank line is put before it for parsing only; the stored note is not changed.
-     */
-    static String endListsAtPlainLines(String note) {
-        String[] lines = note.split("\n", -1);
-        StringBuilder out = new StringBuilder(note.length() + 16);
-        boolean inList = false;
-        for (int i = 0; i < lines.length; i++) {
-            String line = lines[i];
-            boolean item = LIST_ITEM.matcher(line).lookingAt();
-            if (inList && !item && !line.isBlank() && !CONTINUATION.matcher(line).lookingAt()) {
-                out.append('\n');
-                inList = false;
-            }
-            if (item) {
-                inList = true;
-            } else if (line.isBlank()) {
-                inList = false;
-            }
-            out.append(line);
-            if (i < lines.length - 1) {
-                out.append('\n');
-            }
+        if (note == null || note.isEmpty()) {
+            return "";
         }
-        return out.toString();
+        List<Mark> marks = marks(note);
+        return marks.isEmpty() ? note : render(note, marks, false);
     }
 
     /**
      * @param note a note's stored text; {@code null} is empty
-     * @return whether the note uses any formatting (bold, italic, a heading, a list, inline code, a
-     *         link or an image), so that its plain text differs in more than spacing
+     * @return whether the note carries any mark, so that its plain text differs from it
      */
     public static boolean hasFormatting(String note) {
-        if (note == null || note.isEmpty()) {
-            return false;
-        }
-        boolean[] found = {false};
-        PARSER.parse(endListsAtPlainLines(note)).accept(new AbstractVisitor() {
-            @Override
-            public void visit(Emphasis node) {
-                found[0] = true;
-            }
+        return note != null && !note.isEmpty() && !marks(note).isEmpty();
+    }
 
-            @Override
-            public void visit(StrongEmphasis node) {
-                found[0] = true;
-            }
+    /**
+     * Whether a note's text is the provider's own writing, which may carry marks. Documents, eForms
+     * and emails are text CARLOS wrote, shown as they are. Each call asks the database for the
+     * note's links, so it is for showing one note, not for lists.
+     *
+     * @param note an encounter note
+     * @return whether its marks are formatted
+     */
+    public static boolean appliesTo(CaseManagementNote note) {
+        return note != null && !note.isDocumentNote() && !note.isEformData() && !note.isEmailNote();
+    }
 
-            @Override
-            public void visit(Heading node) {
-                found[0] = true;
-            }
-
-            @Override
-            public void visit(BulletList node) {
-                found[0] = true;
-            }
-
-            @Override
-            public void visit(OrderedList node) {
-                found[0] = true;
-            }
-
-            @Override
-            public void visit(Code node) {
-                found[0] = true;
-            }
-
-            @Override
-            public void visit(Link node) {
-                found[0] = true;
-            }
-
-            @Override
-            public void visit(Image node) {
-                found[0] = true;
-            }
-        });
-        return found[0];
+    /**
+     * The note's text for a printed chart: without its marks, every other character as stored, so a
+     * note without marks prints exactly as before. The note's type is not asked: that is a database
+     * query per note ({@link CaseManagementNote#isDocumentNote}), and text CARLOS generates carries
+     * no marks at word edges.
+     *
+     * @param note an encounter note, as printed
+     * @return its printed text; empty for none
+     */
+    public static String printText(CaseManagementNote note) {
+        return note == null ? "" : toPlainText(note.getNote());
     }
 
     /** Keeps an http, https or mailto address; any other becomes empty, so the link goes nowhere. */
@@ -215,52 +140,208 @@ public final class NoteMarkdown {
                 ? url.strip() : "";
     }
 
-    /** The text inside a node, without marks. */
-    private static String textOf(Node node) {
-        StringBuilder out = new StringBuilder();
-        node.accept(new AbstractVisitor() {
+    /**
+     * One piece of the note's text to take out, replaced by an HTML tag (or, as plain text, by
+     * {@code text}).
+     *
+     * @param at    where it starts in the note
+     * @param end   where it ends in the note (exclusive); equal to {@code at} for nothing taken out
+     * @param html  what the HTML has in its place
+     * @param text  what the plain text has in its place
+     */
+    private record Mark(int at, int end, String html, String text) {
+    }
+
+    /** The marks in a note, in the order they appear; none overlap. */
+    private static List<Mark> marks(String note) {
+        List<Mark> marks = new ArrayList<>();
+        Node document;
+        try {
+            document = PARSER.parse(note);
+        } catch (RuntimeException e) {
+            return marks; // never expected; the note is then simply shown as typed
+        }
+        document.accept(new AbstractVisitor() {
             @Override
-            public void visit(Text text) {
-                out.append(text.getLiteral());
+            public void visit(Heading heading) {
+                int[] span = span(heading);
+                // An underlined ("setext") heading is a line of text above a line of dashes or
+                // equals signs, as clinicians separate sections: it stays text.
+                if (span != null && heading.getLevel() >= MIN_HEADING_LEVEL && isAtxHeading(note, span[0])) {
+                    int start = span[0];
+                    int afterHashes = start;
+                    while (afterHashes < span[1] && note.charAt(afterHashes) == ' ') {
+                        afterHashes++;
+                    }
+                    while (afterHashes < span[1] && note.charAt(afterHashes) == '#') {
+                        afterHashes++;
+                    }
+                    int textStart = afterHashes;
+                    while (textStart < span[1] && (note.charAt(textStart) == ' ' || note.charAt(textStart) == '\t')) {
+                        textStart++;
+                    }
+                    int level = Math.min(heading.getLevel(), 6);
+                    marks.add(new Mark(start, textStart, "<h" + level + ">", ""));
+                    // The heading ends its line: its line break is the heading's own.
+                    int lineEnd = span[1];
+                    int after = lineEnd < note.length() && note.charAt(lineEnd) == '\r' ? lineEnd + 1 : lineEnd;
+                    after = after < note.length() && note.charAt(after) == '\n' ? after + 1 : lineEnd;
+                    marks.add(new Mark(lineEnd, after, "</h" + level + ">", after > lineEnd ? note.substring(lineEnd, after) : ""));
+                }
+                visitChildren(heading);
             }
 
             @Override
-            public void visit(HtmlInline html) {
-                // Kept as text: the caller escapes it.
-                out.append(html.getLiteral());
+            public void visit(StrongEmphasis node) {
+                delimited(node, node.getOpeningDelimiter().length(), "strong");
+                visitChildren(node);
+            }
+
+            @Override
+            public void visit(Emphasis node) {
+                delimited(node, node.getOpeningDelimiter().length(), "em");
+                visitChildren(node);
+            }
+
+            @Override
+            public void visit(Code node) {
+                int[] span = span(node);
+                if (span == null) {
+                    return;
+                }
+                int ticks = 0;
+                while (span[0] + ticks < span[1] && note.charAt(span[0] + ticks) == '`') {
+                    ticks++;
+                }
+                if (ticks == 0 || span[1] - span[0] < 2 * ticks) {
+                    return;
+                }
+                marks.add(new Mark(span[0], span[0] + ticks, "<code>", ""));
+                marks.add(new Mark(span[1] - ticks, span[1], "</code>", ""));
+            }
+
+            @Override
+            public void visit(Link link) {
+                int[] span = span(link);
+                // An autolink (<https://...>) has no marks to take out; it stays text.
+                if (span == null || note.charAt(span[0]) != '[') {
+                    return;
+                }
+                int wordsEnd = wordsEnd(link, span[0] + 1);
+                if (wordsEnd < 0 || wordsEnd >= span[1] || note.charAt(wordsEnd) != ']') {
+                    return;
+                }
+                String address = safeUrl(link.getDestination());
+                String words = note.substring(span[0] + 1, wordsEnd);
+                String destination = link.getDestination() == null ? "" : link.getDestination();
+                marks.add(new Mark(span[0], span[0] + 1, "<a href=\"" + escape(address)
+                        + "\" target=\"_blank\" rel=\"noopener noreferrer nofollow\">", ""));
+                marks.add(new Mark(wordsEnd, span[1], "</a>",
+                        destination.isEmpty() || destination.equals(words) ? "" : " (" + destination + ")"));
+                visitChildren(link);
+            }
+
+            /** Bold or italic: only at word edges, so 2*3*4 or snake_case stay as typed. */
+            private void delimited(Node node, int length, String tag) {
+                int[] span = span(node);
+                if (span == null || span[1] - span[0] < 2 * length) {
+                    return;
+                }
+                boolean wordBefore = span[0] > 0 && Character.isLetterOrDigit(note.charAt(span[0] - 1));
+                boolean wordAfter = span[1] < note.length() && Character.isLetterOrDigit(note.charAt(span[1]));
+                if (wordBefore || wordAfter) {
+                    return;
+                }
+                marks.add(new Mark(span[0], span[0] + length, "<" + tag + ">", ""));
+                marks.add(new Mark(span[1] - length, span[1], "</" + tag + ">", ""));
             }
         });
+        // A mark inside one that was not kept (bold in an intraword italic) is still balanced on
+        // its own, so the list needs only ordering. Two marks never start at the same place.
+        marks.sort(Comparator.comparingInt(Mark::at));
+        return marks;
+    }
+
+    /** Whether the line starting at a heading's first character is a "## heading" line. */
+    private static boolean isAtxHeading(String note, int start) {
+        int i = start;
+        while (i < note.length() && note.charAt(i) == ' ') {
+            i++;
+        }
+        return i < note.length() && note.charAt(i) == '#';
+    }
+
+    /** Where a link's words end: after its last child, or straight after the [ for no words. */
+    private static int wordsEnd(Link link, int afterBracket) {
+        int end = afterBracket;
+        for (Node child = link.getFirstChild(); child != null; child = child.getNext()) {
+            int[] span = span(child);
+            if (span == null) {
+                return -1;
+            }
+            end = Math.max(end, span[1]);
+        }
+        return end;
+    }
+
+    /** A node's start and end in the note, from its source spans; null when it has none. */
+    private static int[] span(Node node) {
+        List<SourceSpan> spans = node.getSourceSpans();
+        if (spans == null || spans.isEmpty()) {
+            return null;
+        }
+        SourceSpan first = spans.get(0);
+        SourceSpan last = spans.get(spans.size() - 1);
+        return new int[]{first.getInputIndex(), last.getInputIndex() + last.getLength()};
+    }
+
+    /** The note with its marks replaced: as HTML (every other character escaped) or as text. */
+    private static String render(String note, List<Mark> marks, boolean html) {
+        StringBuilder out = new StringBuilder(note.length() + 32);
+        int at = 0;
+        for (Mark mark : marks) {
+            if (mark.at() < at) {
+                continue; // overlapping marks are never produced; skip rather than repeat text
+            }
+            text(out, note, at, mark.at(), html);
+            out.append(html ? mark.html() : mark.text());
+            at = mark.end();
+        }
+        text(out, note, at, note.length(), html);
         return out.toString();
     }
 
-    /** An image in a note shows as its description: notes never load pictures. */
-    private record ImageAsText(HtmlWriter writer) implements NodeRenderer {
-        @Override
-        public Set<Class<? extends Node>> getNodeTypes() {
-            return Set.of(Image.class);
+    private static void text(StringBuilder out, String note, int from, int to, boolean html) {
+        if (!html) {
+            out.append(note, from, to);
+            return;
         }
-
-        @Override
-        public void render(Node node) {
-            writer.text(textOf(node));
+        for (int i = from; i < to; i++) {
+            char c = note.charAt(i);
+            switch (c) {
+                case '\n' -> out.append("<br>");
+                case '\r' -> {
+                    // A CRLF line break is one <br>, from its \n.
+                }
+                default -> out.append(escape(String.valueOf(c)));
+            }
         }
     }
 
-    /** A link as plain text: its words, then its address in brackets when that adds anything. */
-    private record LinkAsText(TextContentWriter writer) implements NodeRenderer {
-        @Override
-        public Set<Class<? extends Node>> getNodeTypes() {
-            return Set.of(Link.class, Image.class);
-        }
-
-        @Override
-        public void render(Node node) {
-            String words = textOf(node);
-            String address = node instanceof Link link ? link.getDestination() : "";
-            writer.write(words);
-            if (address != null && !address.isEmpty() && !address.equals(words)) {
-                writer.write(" (" + address + ")");
+    /** Escapes text for HTML content and attribute values. */
+    private static String escape(String text) {
+        StringBuilder out = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            switch (c) {
+                case '&' -> out.append("&amp;");
+                case '<' -> out.append("&lt;");
+                case '>' -> out.append("&gt;");
+                case '"' -> out.append("&#34;");
+                case '\'' -> out.append("&#39;");
+                default -> out.append(c);
             }
         }
+        return out.toString();
     }
 }

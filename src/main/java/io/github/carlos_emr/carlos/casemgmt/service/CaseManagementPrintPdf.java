@@ -601,7 +601,7 @@ public class CaseManagementPrintPdf {
             //p.setSpacingBefore(font.leading(LINESPACING)*2f);
             phrase = PdfFonts.phrase(LEADING, "", font);
             PdfFonts.addText(phrase, "Documentation Date: " + formatter.format(note.getObservation_date()) + "\n", obsfont);
-            PdfFonts.addText(phrase, NoteMarkdown.toPlainText(note.getNote()) /* printed without formatting marks (#4349) */ + "\n\n", phrase.getFont());
+            PdfFonts.addText(phrase, NoteMarkdown.printText(note) /* without formatting marks; other text as typed (#4349) */ + "\n\n", phrase.getFont());
             p.add(phrase);
             document.add(p);
         }

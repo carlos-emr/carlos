@@ -23,44 +23,89 @@ package io.github.carlos_emr.carlos.casemgmt.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mockito;
 
 /**
- * Unit tests for {@link NoteMarkdown}: which marks are formatted, that everything else stays
- * escaped text, and the plain-text form.
+ * Unit tests for {@link NoteMarkdown}: which marks are formatted, that every other character of a
+ * note is kept exactly as typed (escaped for a page), and the plain-text form used for printing,
+ * export and search.
  */
 @Tag("unit")
 @Tag("security")
 @DisplayName("NoteMarkdown")
 class NoteMarkdownUnitTest {
 
-    @Test
-    @DisplayName("should format bold, italic, headings and lists, keeping every line break")
-    void shouldFormatAllowedMarks_keepingLineBreaks() {
-        String html = NoteMarkdown.toHtml("[10-Jun-2024 .: Tel-Progress Note]\nFAKE **called** re *meds*\n\n## Plan\n- one\n1. first");
+    /** What the notes list showed before #4349: the escaped text, each line break a <br>. */
+    private static String legacyHtml(String note) {
+        return io.github.carlos_emr.carlos.utility.SafeEncode.forHtml(note).replace("\n", "<br>");
+    }
 
-        assertThat(html).contains("[10-Jun-2024 .: Tel-Progress Note]<br>")
-                .contains("<strong>called</strong>").contains("<em>meds</em>")
-                .contains("<h2>Plan</h2>").contains("<ul>\n<li>one</li>").contains("<ol>\n<li>first</li>");
+    @Nested
+    @DisplayName("notes written before formatting")
+    class LegacyNotes {
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+            "S: cough\nO: afebrile\n----------\nA: URTI",
+            "Vitals\n=====\nBP 120/80",
+            "C:\\x\\*file* saved",
+            "dose &lt;5mg&gt; &amp; review",
+            "Plan:\n1. bloodwork\n2. follow up in 2/52\n\n\n   indented line",
+            "2026. year in review",
+            "# 1 Diabetes\n# 2 HTN",
+            "- walk daily\n* low salt\n+ fluids",
+            "> quoted\n    code-like\n<b onclick=x>FAKE</b>",
+            "dose 2*3*4 and snake_case_name",
+            "*** allergy *** penicillin",
+            "Line one\r\nLine two",
+            "[10-Jun-2024 .: Tel-Progress Note]\nBP 120/80 - stable"})
+        @DisplayName("should show, print and export a note without marks exactly as before")
+        void shouldKeepNote_whenItHasNoMarks(String note) {
+            assertThat(NoteMarkdown.hasFormatting(note)).as("no marks").isFalse();
+            assertThat(NoteMarkdown.toPlainText(note)).as("printed and exported unchanged").isEqualTo(note);
+            assertThat(NoteMarkdown.toHtml(note).replace("\r", "")).as("shown as before")
+                    .isEqualTo(legacyHtml(note).replace("\r", ""));
+        }
+
+        @Test
+        @DisplayName("should keep separators, backslashes, entities and spacing around a mark")
+        void shouldKeepOtherText_whenNoteAlsoHasMarks() {
+            String note = "S: **cough**\n----------\nC:\\x &lt;5mg&gt;\n\n\n  1. plan";
+
+            assertThat(NoteMarkdown.toPlainText(note)).isEqualTo("S: cough\n----------\nC:\\x &lt;5mg&gt;\n\n\n  1. plan");
+            assertThat(NoteMarkdown.toHtml(note)).isEqualTo(
+                    "S: <strong>cough</strong><br>----------<br>C:\\x &amp;lt;5mg&amp;gt;<br><br><br>  1. plan");
+        }
     }
 
     @Test
-    @DisplayName("should escape raw HTML and never treat quotes, code blocks or rules as formatting")
-    void shouldEscapeHtml_andIgnoreOtherBlocks() {
-        String html = NoteMarkdown.toHtml("<script>alert(1)</script>\n<b onclick=x>FAKE</b>\n> quoted\n    indented\n---");
+    @DisplayName("should format bold, italic, code and ## headings, keeping every line break")
+    void shouldFormatAllowedMarks_keepingLineBreaks() {
+        String html = NoteMarkdown.toHtml("[10-Jun-2024 .: Tel-Progress Note]\nFAKE **called** re *meds* and `code`\n\n## Plan\n- one\n1. first");
 
-        assertThat(html).doesNotContain("<script").doesNotContain("<b ").doesNotContain("<blockquote")
-                .doesNotContain("<pre").doesNotContain("<hr")
-                .contains("&lt;script&gt;alert(1)&lt;/script&gt;").contains("&gt; quoted");
+        assertThat(html).isEqualTo("[10-Jun-2024 .: Tel-Progress Note]<br>FAKE <strong>called</strong> re <em>meds</em>"
+                + " and <code>code</code><br><br><h2>Plan</h2>- one<br>1. first");
+    }
+
+    @Test
+    @DisplayName("should escape raw HTML around and inside marks")
+    void shouldEscapeHtml_aroundAndInsideMarks() {
+        String html = NoteMarkdown.toHtml("<script>alert(1)</script> **<b onclick=x>FAKE</b>**");
+
+        assertThat(html).doesNotContain("<script").doesNotContain("<b ")
+                .isEqualTo("&lt;script&gt;alert(1)&lt;/script&gt; <strong>&lt;b onclick=x&gt;FAKE&lt;/b&gt;</strong>");
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"javascript:alert(1)", "JAVASCRIPT:alert(1)", " javascript:alert(1)", "data:text/html,x", "vbscript:x", "/relative"})
+    @ValueSource(strings = {"javascript:alert(1)", "JAVASCRIPT:alert(1)", "data:text/html,x", "vbscript:x", "/relative"})
     @DisplayName("should drop a link address that is not http, https or mailto")
     void shouldDropUnsafeLinkAddress_forOtherSchemes(String address) {
         String html = NoteMarkdown.toHtml("[FAKE](" + address + ")");
@@ -73,24 +118,22 @@ class NoteMarkdownUnitTest {
     @DisplayName("should open a safe link in a new window, without the opener")
     void shouldOpenSafeLink_inNewWindow() {
         assertThat(NoteMarkdown.toHtml("[guide](https://example.org/a?b=1&c=2)"))
-                .contains("href=\"https://example.org/a?b=1&amp;c=2\"").contains("target=\"_blank\"")
-                .contains("rel=\"noopener noreferrer nofollow\"");
+                .isEqualTo("<a href=\"https://example.org/a?b=1&amp;c=2\" target=\"_blank\" rel=\"noopener noreferrer nofollow\">guide</a>");
     }
 
     @Test
-    @DisplayName("should show an image as its description, never loading it")
-    void shouldShowImage_asItsDescription() {
-        String html = NoteMarkdown.toHtml("![FAKE <x> rash](https://example.org/x.png)");
-
-        assertThat(html).doesNotContain("<img").contains("FAKE &lt;x&gt; rash");
+    @DisplayName("should keep an image mark as text, never loading it")
+    void shouldKeepImage_asText() {
+        assertThat(NoteMarkdown.toHtml("![FAKE <x> rash](https://example.org/x.png)"))
+                .doesNotContain("<img").isEqualTo("![FAKE &lt;x&gt; rash](https://example.org/x.png)");
     }
 
     @Test
     @DisplayName("should give plain text without the marks, with a link's address after its words")
     void shouldGivePlainText_withoutMarks() {
-        String text = NoteMarkdown.toPlainText("FAKE **called** re *meds*\n## Plan\n- one\n- two\nSee [guide](https://example.org) ![pic](javascript:x)");
+        String text = NoteMarkdown.toPlainText("FAKE **called** re *meds*\n## Plan\n- one\n- two\nSee [guide](https://example.org)");
 
-        assertThat(text).isEqualTo("FAKE called re meds\n\nPlan\n\n- one\n- two\n\nSee guide (https://example.org) pic");
+        assertThat(text).isEqualTo("FAKE called re meds\nPlan\n- one\n- two\nSee guide (https://example.org)");
     }
 
     @Test
@@ -101,24 +144,25 @@ class NoteMarkdownUnitTest {
     }
 
     @Test
-    @DisplayName("should end a list at the next unindented line, such as the signature line")
-    void shouldEndList_atNextPlainLine() {
-        String html = NoteMarkdown.toHtml("## Plan\n- rest\n- fluids\n[Signed on 07-Dec-2026 12:32 by FAKE]");
-
-        assertThat(html).contains("<li>fluids</li>\n</ul>").contains("<p>[Signed on 07-Dec-2026 12:32 by FAKE]</p>");
-        assertThat(NoteMarkdown.toHtml("- one\n  more of one\n- two")).as("an indented line stays in its item")
-                .contains("<li>one<br>\nmore of one</li>");
-    }
-
-    @Test
-    @DisplayName("should say whether a note uses any formatting")
+    @DisplayName("should say whether a note carries a mark")
     void shouldDetectFormatting_forEachMark() {
-        for (String formatted : List.of("**b**", "*i*", "## H", "- a", "1. a", "`c`", "[a](https://x.org)", "![p](x)")) {
+        for (String formatted : List.of("**b**", "*i*", "_i_", "## H", "`c`", "[a](https://x.org)")) {
             assertThat(NoteMarkdown.hasFormatting("FAKE\n" + formatted)).as(formatted).isTrue();
         }
-        for (String plain : List.of("FAKE plain note", "[10-Jun-2024 .: Tel-Progress Note]\nBP 120/80 - stable", "a_b_c", "")) {
+        for (String plain : List.of("FAKE plain note", "- a", "1. a", "# 1 Diabetes", "![p](x)", "a_b_c", "")) {
             assertThat(NoteMarkdown.hasFormatting(plain)).as(plain).isFalse();
         }
         assertThat(NoteMarkdown.hasFormatting(null)).isFalse();
+    }
+
+    @Test
+    @DisplayName("should print a note without its marks and every other character as stored")
+    void shouldPrintNote_withoutMarks() {
+        CaseManagementNote typed = Mockito.mock(CaseManagementNote.class);
+        Mockito.when(typed.getNote()).thenReturn("FAKE **seen**\n----\nC:\\x");
+
+        assertThat(NoteMarkdown.printText(typed)).isEqualTo("FAKE seen\n----\nC:\\x");
+        assertThat(NoteMarkdown.printText(null)).isEmpty();
+        Mockito.verify(typed, Mockito.never()).isDocumentNote();
     }
 }
