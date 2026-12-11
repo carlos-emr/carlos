@@ -18,6 +18,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.UUID;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,6 +55,11 @@ public class DemographicRelationshipService {
      * @param facility the current facility identifier, or null for an unassigned facility
      */
     public record Details(String relation, boolean sdm, boolean emergency, String notes, Integer facility) {}
+
+    private record InverseMatch(Relationships inverse, boolean uncertain) {}
+
+    private static final InverseMatch NO_INVERSE = new InverseMatch(null, false);
+    private static final InverseMatch UNCERTAIN_INVERSE = new InverseMatch(null, true);
 
     private final SecurityInfoManager security;
     private final DemographicDao patients;
@@ -100,8 +107,8 @@ public class DemographicRelationshipService {
         if (!existing.isEmpty()) {
             if (existing.size() != 1 || !sameDetails(existing.getFirst(), forward)) return Result.CONFLICT;
             Relationships stored = existing.getFirst();
-            List<Relationships> inverses = findInverses(stored);
-            if ((distinctInverse || !inverses.isEmpty()) && !isMutualInverse(stored, inverses)) {
+            InverseMatch match = resolveInverse(stored);
+            if (match.uncertain() || (stored.getReciprocalToken() == null && distinctInverse && match.inverse() == null)) {
                 return Result.INCOMPLETE_PAIR;
             }
             return Result.SAVED;
@@ -110,10 +117,13 @@ public class DemographicRelationshipService {
                 .anyMatch(row -> normalize(inverse).equals(normalize(row.getRelation())))) {
             return Result.CONFLICT;
         }
+        String token = distinctInverse ? UUID.randomUUID().toString() : Relationships.UNPAIRED_TOKEN;
+        forward.setReciprocalToken(token);
         relationships.persist(forward);
         if (distinctInverse) {
             Relationships reciprocal = newRelationship(actor, related, owner, inverse, details);
             reciprocal.setCreationDate(forward.getCreationDate());
+            reciprocal.setReciprocalToken(token);
             relationships.persist(reciprocal);
         }
         return Result.SAVED;
@@ -142,12 +152,13 @@ public class DemographicRelationshipService {
         if (stored == null || stored.getDemographicNo() != owner || stored.getRelationDemographicNo() != related) {
             return Result.CONFLICT;
         }
-        List<Relationships> inverses = findInverses(stored);
-        if (!inverses.isEmpty() && !isMutualInverse(stored, inverses)) return Result.CONFLICT;
+        InverseMatch match = resolveInverse(stored);
+        if (match.uncertain()) return Result.CONFLICT;
 
         stored.setDeleted(true);
         relationships.merge(stored);
-        for (Relationships inverse : inverses) {
+        Relationships inverse = match.inverse();
+        if (inverse != null) {
             inverse.setDeleted(true);
             relationships.merge(inverse);
         }
@@ -172,15 +183,32 @@ public class DemographicRelationshipService {
                 .toList();
     }
 
-    private boolean isMutualInverse(Relationships row, List<Relationships> candidates) {
-        if (candidates.size() != 1) return false;
-        List<Relationships> reverse = findInverses(candidates.getFirst());
-        return reverse.size() == 1 && row.getId().equals(reverse.getFirst().getId());
+    private InverseMatch resolveInverse(Relationships row) {
+        String token = row.getReciprocalToken();
+        if (Relationships.UNPAIRED_TOKEN.equals(token)) return NO_INVERSE;
+        List<Relationships> reverse = reverseRows(row);
+        if (token != null) {
+            List<Relationships> paired = reverse.stream().filter(candidate -> token.equals(candidate.getReciprocalToken())).toList();
+            return paired.size() == 1 ? new InverseMatch(paired.getFirst(), false) : UNCERTAIN_INVERSE;
+        }
+
+        List<Relationships> compatible = compatibleLegacyRows(row, reverse);
+        if (compatible.isEmpty()) return NO_INVERSE;
+        List<Relationships> recordedTogether = sharedLegacyTimestamp(row, compatible);
+        if (recordedTogether.size() != 1) return UNCERTAIN_INVERSE;
+        Relationships inverse = recordedTogether.getFirst();
+        List<Relationships> back = sharedLegacyTimestamp(inverse, compatibleLegacyRows(inverse, reverseRows(inverse)));
+        return back.size() == 1 && row.getId().equals(back.getFirst().getId())
+                ? new InverseMatch(inverse, false) : UNCERTAIN_INVERSE;
     }
 
-    private List<Relationships> findInverses(Relationships row) {
-        List<Relationships> candidates = rowsBetween(row.getRelationDemographicNo(), row.getDemographicNo(),
-                row.getFacilityId(), row.getId()).stream()
+    private List<Relationships> reverseRows(Relationships row) {
+        return rowsBetween(row.getRelationDemographicNo(), row.getDemographicNo(), row.getFacilityId(), row.getId());
+    }
+
+    private List<Relationships> compatibleLegacyRows(Relationships row, List<Relationships> reverse) {
+        return reverse.stream()
+                .filter(candidate -> candidate.getReciprocalToken() == null)
                 .filter(candidate -> sameDetails(candidate, row) && Objects.equals(candidate.getCreator(), row.getCreator()))
                 // A generated inverse follows the source row. Both configured roles are possible
                 // because the sex recorded on a patient chart can be corrected later.
@@ -188,14 +216,15 @@ public class DemographicRelationshipService {
                         ? matchesInverseRole(candidate.getRelation(), row.getRelation())
                         : matchesInverseRole(row.getRelation(), candidate.getRelation()))
                 .toList();
-        if (candidates.size() < 2 || row.getCreator() == null || row.getCreationDate() == null) return candidates;
+    }
 
-        // Use a shared timestamp to distinguish equally compatible rows. Legacy writes
-        // could be delayed, so a difference never disqualifies a sole compatible inverse.
-        List<Relationships> sameTimestamp = candidates.stream()
+    private static List<Relationships> sharedLegacyTimestamp(Relationships row, List<Relationships> candidates) {
+        // A compatible role can also come from an independently entered relationship.
+        // Keep both rows for reconciliation when the available creation details differ.
+        if (StringUtils.isBlank(row.getCreator()) || row.getCreationDate() == null) return List.of();
+        return candidates.stream()
                 .filter(candidate -> row.getCreationDate().equals(candidate.getCreationDate()))
                 .toList();
-        return sameTimestamp.isEmpty() ? candidates : sameTimestamp;
     }
 
     private boolean matchesInverseRole(String relation, String counterpart) {

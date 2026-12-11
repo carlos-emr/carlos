@@ -53,6 +53,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.util.List;
+import java.util.UUID;
 
 import java.util.stream.Stream;
 
@@ -340,6 +341,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         verify(relationshipsDao).persist(saved.capture());
         assertThat(saved.getValue().getSubDecisionMaker()).isEqualTo("1");
         assertThat(saved.getValue().getEmergencyContact()).isEqualTo("1");
+        assertThat(saved.getValue().getReciprocalToken()).isEqualTo(Relationships.UNPAIRED_TOKEN);
     }
 
     @Test
@@ -407,11 +409,13 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         existing.setDemographicNo(1373);
         existing.setRelationDemographicNo(1374);
         existing.setRelation("Parent");
+        existing.setReciprocalToken(UUID.randomUUID().toString());
         var inverse = new Relationships();
         inverse.setId(28);
         inverse.setDemographicNo(1374);
         inverse.setRelationDemographicNo(1373);
         inverse.setRelation("Son");
+        inverse.setReciprocalToken(existing.getReciprocalToken());
         when(relationshipsDao.findByDemographicNumber(1373)).thenReturn(List.of(existing));
         when(relationshipsDao.findByDemographicNumber(1374)).thenReturn(List.of(inverse));
 
@@ -472,5 +476,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(persisted.get(1).getDemographicNo()).isEqualTo(1374);
         assertThat(persisted.get(1).getRelationDemographicNo()).isEqualTo(1373);
         assertThat(persisted.get(1).getRelation()).isEqualTo("Son");
+        assertThat(persisted.get(0).getReciprocalToken()).matches("[0-9a-f-]{36}")
+                .isEqualTo(persisted.get(1).getReciprocalToken());
     }
 }

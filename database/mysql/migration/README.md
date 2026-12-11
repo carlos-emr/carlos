@@ -103,6 +103,7 @@ migration/
            V1.0.59.63__widen_oscar_lab_fields.sql
            V1.0.59.65__finish_oscar_text_widening.sql
            V1.0.59.69__record_teleplan_practitioners.sql
+           V1.0.59.71__record_reciprocal_relationships.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql

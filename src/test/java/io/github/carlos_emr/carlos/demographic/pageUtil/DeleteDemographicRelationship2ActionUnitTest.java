@@ -29,13 +29,18 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.Date;
 import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.mockStatic;
@@ -154,6 +159,8 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         allowWrite();
         var stored = relationship(10, 1, 2);
         var inverse = relationship(20, 2, 1);
+        stamp(stored, 5000);
+        stamp(inverse, 5000);
         var otherFacility = relationship(21, 2, 1);
         otherFacility.setFacilityId(3);
         when(relationships.findActive(10)).thenReturn(stored);
@@ -200,7 +207,7 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({"true, 0", "false, 1000", "true, 5000", "false, 5000"})
-    void shouldRemoveTheStoredPair_afterSexCorrectionAndDespiteLegacyWriteDelays(boolean selectInverse, long timestampDifference) {
+    void shouldRemoveTheRecordedPair_afterSexCorrectionAndDespiteDifferentTimestamps(boolean selectInverse, long timestampDifference) {
         allowWrite();
         if (selectInverse) {
             request.setParameter("origDemo", "2");
@@ -221,9 +228,11 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         when(relationshipTypes.findByValue("Son")).thenReturn(son);
         var reciprocal = relationship(20, 2, 1);
         reciprocal.setRelation("Father");
+        reciprocal.setReciprocalToken(UUID.randomUUID().toString());
         stamp(reciprocal, 5000 + timestampDifference);
         var original = relationship(10, 1, 2);
         original.setRelation("Son");
+        original.setReciprocalToken(reciprocal.getReciprocalToken());
         stamp(original, 5000);
         var independent = relationship(30, 1, 2);
         independent.setRelation("Daughter");
@@ -241,6 +250,72 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         verify(demographicDao, never()).getDemographicById(anyInt());
     }
 
+    @Test
+    void shouldArchiveOnlyTheIndependentRow_whenACompatibleRelationshipExistsOnTheOtherChart() {
+        allowWrite();
+        var selected = relationship(10, 1, 2);
+        selected.setRelation("Uncle");
+        selected.setReciprocalToken(Relationships.UNPAIRED_TOKEN);
+        var independent = relationship(20, 2, 1);
+        independent.setRelation("Niece");
+        independent.setReciprocalToken(Relationships.UNPAIRED_TOKEN);
+        stamp(selected, 5000);
+        stamp(independent, 5000);
+        var uncle = new CtlRelationships();
+        uncle.setFemaleInverse("Niece");
+        when(relationshipTypes.findByValue("Uncle")).thenReturn(uncle);
+        when(relationships.findActive(10)).thenReturn(selected);
+        when(relationships.findByDemographicNumber(2)).thenReturn(List.of(independent));
+
+        assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(selected.getDeleted()).isTrue();
+        assertThat(independent.getDeleted()).isFalse();
+        verify(relationships).merge(selected);
+        verify(relationships, never()).merge(independent);
+    }
+
+    @Test
+    void shouldRequireReconciliation_whenLegacyRolesMatchButThereIsNoSharedCreationEvidence() {
+        allowWrite();
+        var selected = relationship(10, 1, 2);
+        var reverse = relationship(20, 2, 1);
+        stamp(selected, 5000);
+        stamp(reverse, 10000);
+        when(relationships.findActive(10)).thenReturn(selected);
+        when(relationships.findByDemographicNumber(2)).thenReturn(List.of(reverse));
+
+        assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(response.getErrorMessage()).contains("Reconcile");
+        verify(relationships, never()).merge(any());
+    }
+
+    @Test
+    void shouldRequireReconciliation_whenTheRecordedPairIsMissingItsInverse() {
+        allowWrite();
+        var selected = relationship(10, 1, 2);
+        selected.setReciprocalToken(UUID.randomUUID().toString());
+        when(relationships.findActive(10)).thenReturn(selected);
+
+        assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        verify(relationships, never()).merge(any());
+    }
+
+    @Test
+    void shouldPropagateAResponseFailure_whenReportingAnUncertainPair() throws IOException {
+        allowWrite();
+        var selected = relationship(10, 1, 2);
+        selected.setReciprocalToken(UUID.randomUUID().toString());
+        when(relationships.findActive(10)).thenReturn(selected);
+        var failedResponse = mock(HttpServletResponse.class);
+        servletContextMock.when(ServletActionContext::getResponse).thenReturn(failedResponse);
+        doThrow(new IOException("Synthetic response failure")).when(failedResponse).sendError(anyInt(), anyString());
+
+        assertThatThrownBy(action()::execute).isInstanceOf(UncheckedIOException.class).hasCauseInstanceOf(IOException.class);
+        verify(relationships, never()).merge(any());
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldLeaveBothChartsUntouched_whenEitherDirectionHasAmbiguousLegacyRows(boolean ambiguousSource) {
@@ -249,8 +324,8 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         var reverse = relationship(20, 2, 1);
         var competing = ambiguousSource ? relationship(30, 1, 2) : relationship(30, 2, 1);
         stamp(selected, 5000);
-        stamp(reverse, 10000);
-        stamp(competing, 15000);
+        stamp(reverse, 5000);
+        stamp(competing, 5000);
         when(relationships.findActive(10)).thenReturn(selected);
         when(relationships.findByDemographicNumber(2)).thenReturn(ambiguousSource ? List.of(reverse) : List.of(reverse, competing));
         if (ambiguousSource) when(relationships.findByDemographicNumber(1)).thenReturn(List.of(selected, competing));

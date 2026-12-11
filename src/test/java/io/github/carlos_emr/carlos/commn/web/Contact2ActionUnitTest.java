@@ -849,18 +849,28 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         });
     }
 
-    @Test
-    void shouldRefuseRemoval_whenTheStoredRelatedChartIsLocked() {
-        registerContactActionBeans();
-        addRequestParameter("demographic_no", DEMOGRAPHIC_NO);
-        addRequestParameter("contactId", "41");
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldArchiveOnlyTheOwnedAssociation_whenTheLinkedChartCannotBeRead(boolean managed) {
+        if (managed) {
+            prepareSave("0", "0");
+            addRequestParameter("contact.delete", "41");
+        } else {
+            registerContactActionBeans();
+            addRequestParameter("demographic_no", DEMOGRAPHIC_NO);
+            addRequestParameter("contactId", "41");
+        }
         DemographicContact association = existingAssociation(DemographicContact.TYPE_DEMOGRAPHIC);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(67890)))
                 .thenReturn(false);
         withContactDao(() -> {
-            assertThatThrownBy(() -> new Contact2Action().removeContact()).isInstanceOf(SecurityException.class);
-            verify(mockDemographicContactDao, never()).merge(association);
-            assertThat(association.isDeleted()).isFalse();
+            Contact2Action action = new Contact2Action();
+            if (managed) action.saveManage();
+            else action.removeContact();
+            assertThat(association.isDeleted()).isTrue();
+            verify(mockDemographicContactDao).merge(association);
+            verify(mockDemographicContactDao, never()).persist(any(DemographicContact.class));
+            verify(mockSecurityInfoManager, never()).isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(67890));
         });
     }
 

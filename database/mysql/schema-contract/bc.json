@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "22bc2c2459e47298b31762f0c6c5b8da2cdd3bddfb5fcd0d0cd181fdc03fd4f8",
+ "migration_sha256": "339f6d8bde948310cf7ea17f6440deb4096ecb5d76fdcdf10500bf09a4764dac",
  "province": "bc",
  "schema": {
   "checks": [
@@ -173483,6 +173483,18 @@
     "utf8mb4_general_ci",
     null,
     10
+   ],
+   [
+    "relationships",
+    "reciprocal_token",
+    "varchar(36)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    12
    ],
    [
     "relationships",

@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -92,9 +94,16 @@ public class DeleteDemographicRelationship2Action extends ActionSupport {
             return NONE;
         }
         var result = relationships.delete(login, owner, id);
+        if (result == DemographicRelationshipService.Result.MISSING_PATIENT) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
         if (result != DemographicRelationshipService.Result.SAVED) {
-            response.setStatus(result == DemographicRelationshipService.Result.MISSING_PATIENT
-                    ? HttpServletResponse.SC_NOT_FOUND : HttpServletResponse.SC_CONFLICT);
+            try {
+                response.sendError(HttpServletResponse.SC_CONFLICT, "Reconcile the relationship entries before retrying.");
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
             return NONE;
         }
         request.setAttribute("demo", owner.toString());

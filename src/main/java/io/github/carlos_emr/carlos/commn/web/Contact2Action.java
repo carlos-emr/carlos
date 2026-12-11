@@ -255,7 +255,7 @@ public class Contact2Action extends ActionSupport {
         // Validate both categories and reciprocal writes before changing any row.
         Map<Integer, String> reciprocalRoles = validateContactSaves(PERSONAL_CONTACT_PREFIX, maxContact, demographicNo, loggedInInfo);
         validateContactSaves(PROFESSIONAL_CONTACT_PREFIX, maxProContact, demographicNo, loggedInInfo);
-        List<DemographicContact> removals = findContactRemovals(demographicNo, loggedInInfo);
+        List<DemographicContact> removals = findContactRemovals(demographicNo);
 
         if ("ajax".equalsIgnoreCase(postMethod)) {
             forward = postMethod;
@@ -413,7 +413,7 @@ public class Contact2Action extends ActionSupport {
         try {
             LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
             int demographicNo = authorizedContactPatientId(login, submittedPatient);
-            contactTransaction().executeWithoutResult(status -> deleteContactAssociations(findContactRemovals(demographicNo, login)));
+            contactTransaction().executeWithoutResult(status -> deleteContactAssociations(findContactRemovals(demographicNo)));
         } catch (NumberFormatException ex) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
@@ -429,7 +429,7 @@ public class Contact2Action extends ActionSupport {
         }
     }
 
-    private List<DemographicContact> findContactRemovals(int demographicNo, LoggedInInfo login) {
+    private List<DemographicContact> findContactRemovals(int demographicNo) {
         List<String> ids = new ArrayList<>();
         for (String parameter : Arrays.asList("procontact.delete", "contact.delete")) {
             String[] values = request.getParameterValues(parameter);
@@ -447,9 +447,9 @@ public class Contact2Action extends ActionSupport {
             int associationId = Integer.parseInt(id);
             // An unsaved editor row has no persisted association to remove.
             if (associationId != 0) {
-                DemographicContact association = requireOwnedContact(associationId, demographicNo);
-                authorizeRelatedPatient(login, association);
-                removals.add(association);
+                // This operation only archives the owned association. Displaying or editing
+                // a patient contact still requires access to the linked patient's chart.
+                removals.add(requireOwnedContact(associationId, demographicNo));
             }
         }
         return removals;
