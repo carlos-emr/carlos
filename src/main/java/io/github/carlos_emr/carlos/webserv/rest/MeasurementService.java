@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.MeasurementResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -102,9 +103,23 @@ public class MeasurementService extends AbstractServiceImpl {
     @Autowired
     private MeasurementManager measurementManager;
 
-    @Autowired
-    private PatientConsentManager patientConsentManager;
     private io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService projections;
+
+    private final PatientConsentManager patientConsentManager;
+
+    public MeasurementService() {
+        this(null);
+    }
+
+    @Autowired
+    public MeasurementService(PatientConsentManager patientConsentManager) {
+        this.patientConsentManager = patientConsentManager;
+    }
+
+    // CXF can register a Java-created endpoint. Resolve its policy only when a protected read needs it.
+    private PatientConsentManager consentManager() {
+        return patientConsentManager != null ? patientConsentManager : SpringUtils.getBean(PatientConsentManager.class);
+    }
 
     /** Keeps the framework's public no-argument endpoint lifecycle and requires its projection guard. */
     @Autowired
@@ -156,7 +171,7 @@ public class MeasurementService extends AbstractServiceImpl {
         // and demographic/eChart record restrictions before accessing any data.
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", demoId.toString())
                 || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demoId)
-                || !patientConsentManager.permitsPatientRead(loggedInInfo, demoId)) {
+                || !consentManager().permitsPatientRead(loggedInInfo, demoId)) {
             throw new ForbiddenException("Access Denied: measurement or patient-record access is restricted");
         }
         projections.requireRestSupported(demoId, java.util.Set.of("CareElements"));

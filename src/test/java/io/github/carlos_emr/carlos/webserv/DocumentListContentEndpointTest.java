@@ -45,9 +45,8 @@ class DocumentListContentEndpointTest extends CarlosSoapTestBase {
     @Mock private PatientConsentManager consent;
     private io.github.carlos_emr.carlos.commn.dao.DocumentDao metadata;
     @Override protected Object getServiceBean() {
-        var service = new DocumentWs();
+        var service = new DocumentWs(consent);
         injectDependency(service, "documentManager", documents);
-        injectDependency(service, "patientConsentManager", consent);
         return service;
     }
     @Override protected Class<?> getServiceInterface() { return DocumentWs.class; }

@@ -133,7 +133,7 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
                 return loggedInInfo;
             }
         };
-        injectDependency(result, "patientConsentManager", patientConsentManager);
+        registerMock(PatientConsentManager.class, patientConsentManager);
         injectDependency(result, "securityInfoManager", securityInfoManager);
         return result;
     }

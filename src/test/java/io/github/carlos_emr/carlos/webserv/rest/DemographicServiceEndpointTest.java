@@ -149,11 +149,10 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
 
     @Override
     protected Object getServiceBean() {
-        DemographicService service = new DemographicService(new CdsLegacyProjectionService(mockProjectionRecords), updateRecords);
+        DemographicService service = new DemographicService(new CdsLegacyProjectionService(mockProjectionRecords), updateRecords, patientConsentManager);
         injectDependency(service, "demographicManager", mockDemographicManager);
         injectDependency(service, "contactDao", mockContactDao);
         injectDependency(service, "allergyManager", mockAllergyManager);
-        injectDependency(service, "patientConsentManager", patientConsentManager);
         injectDependency(service, "measurementManager", mockMeasurementManager);
         injectDependency(service, "waitingListDao", mockWaitingListDao);
         injectDependency(service, "waitingListNameDao", mockWaitingListNameDao);

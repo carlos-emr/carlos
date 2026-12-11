@@ -87,6 +87,7 @@ import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.webserv.rest.conversion.AllergyConverter;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicContactFewConverter;
@@ -180,9 +181,6 @@ public class DemographicService extends AbstractServiceImpl {
     private MeasurementManager measurementManager;
 
     @Autowired
-    private PatientConsentManager patientConsentManager;
-
-    @Autowired
     private WaitingListDao waitingListDao;
 
     @Autowired
@@ -208,16 +206,27 @@ public class DemographicService extends AbstractServiceImpl {
 
     private final CdsLegacyProjectionService projections;
     private final DemographicDao updateRecords;
+    private final PatientConsentManager patientConsentManager;
 
     /** Retained for Java callers constructing the existing projection-aware resource. */
     public DemographicService(CdsLegacyProjectionService projections) {
         this(projections, null);
     }
 
-    @Autowired
     public DemographicService(CdsLegacyProjectionService projections, DemographicDao updateRecords) {
+        this(projections, updateRecords, null);
+    }
+
+    @Autowired
+    public DemographicService(CdsLegacyProjectionService projections, DemographicDao updateRecords, PatientConsentManager patientConsentManager) {
         this.projections = java.util.Objects.requireNonNull(projections);
         this.updateRecords = updateRecords;
+        this.patientConsentManager = patientConsentManager;
+    }
+
+    // CXF can register a Java-created endpoint. Resolve its policy only when a protected read needs it.
+    private PatientConsentManager consentManager() {
+        return patientConsentManager != null ? patientConsentManager : SpringUtils.getBean(PatientConsentManager.class);
     }
 
     private DemographicConverter demoConverter = new DemographicConverter();
@@ -327,7 +336,7 @@ public class DemographicService extends AbstractServiceImpl {
         }
         if (!categories.isEmpty() && !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo))
             throw new SecurityException("Access Denied");
-        if (includes.contains(IncludeType.MEASUREMENTS.value) && !patientConsentManager.permitsPatientRead(loggedInInfo, demographicNo)) {
+        if (includes.contains(IncludeType.MEASUREMENTS.value) && !consentManager().permitsPatientRead(loggedInInfo, demographicNo)) {
             throw new ForbiddenException("Access Denied");
         }
         return Set.copyOf(categories);
@@ -788,7 +797,7 @@ public class DemographicService extends AbstractServiceImpl {
     private void applyIdentifierWritePolicy(DemographicTo1 data, Demographic demographic) {
         var profile = io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteProfile.current();
         DemographicDao records = updateRecords != null ? updateRecords
-                : io.github.carlos_emr.carlos.utility.SpringUtils.getBean(DemographicDao.class);
+                : SpringUtils.getBean(DemographicDao.class);
         // Hold the existing row while preserving identifiers absent from a minimized response.
         Demographic previous;
         try {

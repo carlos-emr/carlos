@@ -45,8 +45,10 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -65,7 +67,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @DisplayName("MeasurementService REST endpoint tests")
 class MeasurementServiceEndpointTest extends CarlosRestTestBase {
     @Mock
-    private io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService projections;
+    private CdsLegacyProjectionService projections;
 
     @Mock
     private PatientConsentManager patientConsentManager;
@@ -78,7 +80,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
 
     @org.junit.jupiter.api.BeforeEach
     void allowPatientRead() {
-        when(patientConsentManager.permitsPatientRead(any(LoggedInInfo.class), any(Integer.class))).thenReturn(true);
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        when(patientConsentManager.permitsPatientRead(any(LoggedInInfo.class), any(Integer.class))).thenCallRealMethod();
     }
 
     @Test
@@ -106,12 +109,15 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
 
     @Override
     protected Object getServiceBean() {
-        MeasurementService service = new MeasurementService();
-        injectDependency(service,"projections",projections);
-        injectDependency(service, "securityInfoManager", mockSecurityInfoManager);
-        injectDependency(service, "patientConsentManager", patientConsentManager);
-        injectDependency(service, "measurementManager", mockMeasurementManager);
-        return service;
+        try (var beans = new AnnotationConfigApplicationContext()) {
+            beans.registerBean(PatientConsentManager.class, () -> patientConsentManager);
+            beans.registerBean(SecurityInfoManager.class, () -> mockSecurityInfoManager);
+            beans.registerBean(MeasurementManager.class, () -> mockMeasurementManager);
+            beans.registerBean(CdsLegacyProjectionService.class, () -> projections);
+            beans.registerBean(MeasurementService.class);
+            beans.refresh();
+            return beans.getBean(MeasurementService.class);
+        }
     }
 
     @Nested
@@ -145,6 +151,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             assertThat(wireJson.at("/measurements/BP")).hasSize(1);
             assertThat(wireJson.at("/measurements/BP/0/dataField").textValue()).isEqualTo("120/80");
             assertThat(wireJson.at("/measurements/BP/0/type").textValue()).isEqualTo("BP");
+            verify(patientConsentManager).getProviderSpecificConsent(mockLoggedInInfo);
             verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq("r"), eq("123"));
             verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123));
         }
