@@ -9,3 +9,7 @@ The private integrated revision `d5c4557e8bc` preserves the B15 native buttons, 
 - Minor (deferred). The provider lookup may buffer an unbounded matching result before applying the UI limit. Evaluate complete-group batching at final review.
 
 The private source is in fix round 1. The code identity fix and production-path evidence can proceed before the wire ruling.
+
+## Fix round 1 re-review
+
+Provider grouping and the production Send cover were approved. The selected recipient kept its own displayed extension, both captured queue destinations used base digits, and the common consultation letter kept its existing recipient visibility. A stored ten-digit protocol value beginning with an international access prefix still enters the generic number reader and can be mistaken for a foreign line. Round 2 must preserve the protocol context for sender selection, inbound deduplication and specialist queue matching. The separate wire parity question remains open.

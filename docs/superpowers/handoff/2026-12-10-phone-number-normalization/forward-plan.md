@@ -108,21 +108,27 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   1,162 Maven tests with zero skips. Both PDF paths retain a displayed
   extension and send only the base. B16's independent review reproduced a directory
   ambiguity and related sender and imported-line matching errors. Its first fix
-  round also adds actual consultation Send PDF evidence. The wire policy question
-  below awaits the owner. B17 BC billing (`0b82b20cba8`) passed
+  round proved safe provider grouping and the actual consultation Send covers.
+  Round 2 covers a retained ten-digit protocol line that begins with an
+  international access prefix. The separate wire policy awaits the owner. B17 BC billing (`0b82b20cba8`) passed
   978 scoped checks and 39 native checks. Both billing files were byte-identical.
   Independent review of the private integration `1fb03da5a9f` found three
   history and WCB edge cases. Scoped re-review approved all three fixes at `7b515210cad`. The final
   tests passed 78 distinct cases, including 39 native BC, and the four Jasper
   pages and both billing byte comparisons passed. Ordered integration remains.
 - **Search, readers and intake (B18–B24).** B18 search (`64925383585`)
-  passed 308 Java and 55 browser tests. B19 readers (`2e8799f9894`) classified
+  passed 308 Java and 55 browser tests. Review found four exact lookup and
+  combined-search issues. B18 is verifying its first fix round. B19 readers (`2e8799f9894`) classified
   all 39 paths. Its 264 native dashboard checks, seven PDF labels and 58 eForm
   cases passed. The six font configurations and Jasper passed. The one
   DAO test skipped by the H2 suite passed separately on native MariaDB.
+  Scoped re-review approved fix `54d3eb72230` for dashboard predicates. All
+  336 real MariaDB cases passed after the physical empty check changed.
   B20 preference (`48c7f507588`) passed 319 tests and fresh Jasper. Its
   encoding fix `67268cbedc7` passed all six policy tests, Jasper and 64 actual
-  DOM checks. Independent re-review approved the scoped fix.
+  DOM checks. Independent re-review approved the scoped fix. Full B20 review
+  found two remaining issues in clearing a legacy preference and showing a
+  stale form difference. The original implementer is fixing them.
   B21 machine intake (`b692e1ba995`) passed all 271 Maven tests across 20
   suites. B22 HL7/FHIR (`425766dc9b5`) passed all 300 Maven tests and the
   combined database-backed ADT/MFN cases. B23 import (`44d456f6540`) and
