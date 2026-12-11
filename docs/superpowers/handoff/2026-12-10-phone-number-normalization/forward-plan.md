@@ -197,8 +197,10 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   including two actual import preparations across the export round trip.
   The three combined native checks passed again on both ON and BC using the
   final CDS source at `bba630a94a0`. The isolated UID-0 policy test
-  passed, and UID 1000 correctly refused the same fixture. A complete
-  441-class package run is still due.
+  passed, and UID 1000 correctly refused the same fixture. The packaged
+  standalone Rourke suite passed all 12 cases with the pinned fonts, including
+  both versions and their required overflow refusals. The shared policy smoke
+  and complete 441-class package run continue.
 - **Conversion and release routes (B25–B30 and C1).** B25 passed all 32
   Ontario checks. After the BC referral fixture correction `7873330a249`,
   both provinces passed all 32. Review found two conversion issues involving
@@ -245,8 +247,11 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   the earlier package passed the already-applied warning, dry-run and final
   conversion. The installed demo route loaded 3,000 charts and archived 6,302
   changes. Apt reinstalled the exact reviewed 1.5.0 candidate and both corrected
-  Python modules matched the source receipt. Its installed interrupted-import
-  replay and the log audit continue.
+  Python modules matched the source receipt. The normal installed `--resume`
+  passed on the preserved interrupted-import checkpoint. All 13 archive rows
+  retained the original run and exact bytes with zero duplicates. Both patient
+  tables and property passed comparison. A fresh import with the same reviewed
+  package and the clean upgrade log audit continue.
   B29's administration page passed 17 native tests per province at `edccfc51a4d`.
   Scoped re-review approved the final signed-ID Clinic fix at `9fe89846126`.
   It passed 31 focused JVM tests and 313 authorization and mutation tests.
