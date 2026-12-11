@@ -35,6 +35,7 @@ import java.math.MathContext;
 import java.math.RoundingMode;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -173,6 +174,10 @@ public class RxUtil {
             "(?:^|\\s)(?i)(?:twice\\s*(?:/|per|a)\\s*(?:daily|day)(?![a-z])|(?:2|two)" + TIMES_A_DAY + ")",
             "(?:^|\\s)(?i)(?:thrice\\s*(?:/|per|a)\\s*(?:daily|day)(?![a-z])|(?:3|three)" + TIMES_A_DAY + ")",
             "(?:^|\\s)(?i)(?:4|four)" + TIMES_A_DAY};
+    /** The unambiguous schedules. OD is resolved separately because it can also name the eye. */
+    private static final Pattern EXPLICIT_FREQUENCY = Pattern.compile("(?i)" + String.join("|", TIMES_A_DAY_PHRASES)
+            + "|(?:^|\\s)(?:BID|TID|QID|Q(?:1|2|1-2|3-4|4|4-6|6|8|12)H|QAM|QPM|QHS|Q[12]Week|Q[13]Month"
+            + "|weekly|monthly|(?:once |twice |[34]x )?daily|[34]x day)(?=$|[\\s,.;:])");
     /** The count word or figure that opens a written daily count, with the day word it ends with. */
     private static final Pattern DAILY_COUNT_PHRASE = Pattern.compile(
             "^(once|one|twice|two|thrice|three|four|[1-4])(?:(?=x(?![a-z]))|(?![a-z0-9])).*(?:daily|day)$",
@@ -196,6 +201,10 @@ public class RxUtil {
             "\\d|\\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten)\\b", Pattern.CASE_INSENSITIVE);
     /** The route tokens the parser recognises, each as a whole token ending the text or followed by a space. */
     private static final String[] ROUTE_PATTERNS = {"\\s(?i)PO$", "\\s(?i)SL$", "\\s(?i)IM$", "\\s(?i)SC$", "\\s(?i)PATCH$", "\\s(?i)TOP\\.$", "\\s(?i)INH$", "\\s(?i)SUPP$", "\\s(?i)O\\.D\\.$", "\\s(?i)O\\.S\\.$", "\\s(?i)O\\.U\\.$", "\\s(?i)OD$", "\\s(?i)OS$", "\\s(?i)OU$", "\\s(?i)PO\\s", "\\s(?i)SL\\s", "\\s(?i)IM\\s", "\\s(?i)SC\\s", "\\s(?i)PATCH\\s", "\\s(?i)TOP\\.\\s", "\\s(?i)INH\\s", "\\s(?i)SUPP\\s", "\\s(?i)O\\.D\\.\\s", "\\s(?i)O\\.S\\.\\s", "\\s(?i)O\\.U\\.\\s", "\\s(?i)OD\\s", "\\s(?i)OS\\s", "\\s(?i)OU\\s"};
+    private static final Pattern OD_ABBREVIATION = Pattern.compile("(?i)(?<![\\w.])O\\.?D\\.?(?![\\w.])");
+    private static final Pattern EYE_DIRECTION = Pattern.compile("(?i)\\b(?:eyes?|ophthalmic|ocular|drops?|gtts?|instill)\\b");
+    private static final Pattern WRITTEN_EYE = Pattern.compile("(?i)\\b(right|left|both|each)\\s+eyes?\\b");
+    private static final String CLARIFY_OD = "OD can mean right eye or once daily. Write the intended site and frequency before calculating the quantity.";
     /** The method words, as whole words ("intake" and "mistake" are not "take"; "Take1" still is). */
     private static final String[] METHOD_PATTERNS = {"(?i)\\btake(?![a-z])", "(?i)\\b" + METHOD_APPLY + "(?![a-z])",
             "(?i)\\b" + METHOD_RUB_WELL_IN + "\\b"};
@@ -1125,6 +1134,63 @@ public class RxUtil {
         return changeToStandardFrequencyCode(phrase);
     }
 
+    private record DirectionSchedule(String route, MatchResult frequency, boolean clarifyOd) {}
+
+    /** Resolve OD only after looking for an independently stated route and frequency. */
+    private static DirectionSchedule readSchedule(String instructions, boolean eyeContext) {
+        String route = "";
+        for (String pattern : ROUTE_PATTERNS) {
+            Matcher candidate = Pattern.compile(pattern).matcher(instructions);
+            if (candidate.find() && !OD_ABBREVIATION.matcher(candidate.group().trim()).matches()) {
+                route = candidate.group().trim();
+                break;
+            }
+        }
+        Matcher writtenEye = WRITTEN_EYE.matcher(instructions);
+        if (route.isEmpty() && writtenEye.find()) {
+            route = switch (lowerCase(writtenEye.group(1))) {
+                case "right" -> "OD";
+                case "left" -> "OS";
+                default -> "OU";
+            };
+        }
+        Matcher schedule = EXPLICIT_FREQUENCY.matcher(instructions);
+        MatchResult frequency = schedule.find() ? schedule.toMatchResult() : null;
+        Matcher od = OD_ABBREVIATION.matcher(instructions);
+        if (!od.find()) return new DirectionSchedule(route, frequency, false);
+
+        MatchResult odToken = od.toMatchResult();
+        if (!od.find()) {
+            if (frequency == null && (!route.isEmpty() || !eyeContext)) {
+                return new DirectionSchedule(route, odToken, false);
+            }
+            if (frequency != null && (route.isEmpty() || "OD".equals(route)) && eyeContext) {
+                return new DirectionSchedule("OD", frequency, false);
+            }
+        }
+        return new DirectionSchedule(route, null, true);
+    }
+
+    private static boolean isEyeDirection(String instructions, String drugForm) {
+        return EYE_DIRECTION.matcher(instructions).find() || EYE_DIRECTION.matcher(StringUtils.defaultString(drugForm)).find();
+    }
+
+    /**
+     * Checks the proposed written instructions, including each step of a taper.
+     * @param instructions the proposed directions
+     * @param drugForm the selected product form, if known
+     * @return a clarification request when OD cannot be resolved, otherwise null
+     */
+    public static String eyeDirectionClarification(String instructions, String drugForm) {
+        if (instructions != null && OD_ABBREVIATION.matcher(instructions).find()) {
+            boolean eyeContext = isEyeDirection(instructions, drugForm);
+            for (String step : TAPER_SEPARATOR.split(instructions)) {
+                if (readSchedule(step, eyeContext).clarifyOd()) return CLARIFY_OD;
+            }
+        }
+        return null;
+    }
+
     /**
      * Parses the prescription's free-text instructions into dose, route, frequency,
      * duration and quantity fields, preserving the original instructions.
@@ -1181,15 +1247,23 @@ public class RxUtil {
 
         // A tapering course joins segments with "then"; each states its own dose, frequency and
         // duration, and the course dispenses their sum over their total days.
-        if (TAPER_SEPARATOR.matcher(instructions).find() && sumTaperSegments(rx, instructions)) {
-            return DirectionAmounts.UNAVAILABLE;
+        if (TAPER_SEPARATOR.matcher(instructions).find()) {
+            if (eyeDirectionClarification(instructions, rx.getDrugForm()) != null) {
+                setEmptyValues(rx);
+                rx.setDurationSpecifiedByUser(false);
+                rx.setSpecial(instructions);
+                List<String> problems = RxInstructionPolicy.checkInstructions(instructions.trim());
+                problems.add(CLARIFY_OD);
+                rx.setPolicyViolations(problems);
+                return DirectionAmounts.UNAVAILABLE;
+            }
+            if (sumTaperSegments(rx, instructions)) return DirectionAmounts.UNAVAILABLE;
         }
 
         // All values should be reset before each iteration as it is unknown if any previously entered
         // quantity values have been removed.
         setEmptyValues(rx);
 
-        String route = "";
         String frequency = "";
         String duration = "0";
         String method = "";
@@ -1224,13 +1298,6 @@ public class RxUtil {
             }
         }
 
-        String[] routes = ROUTE_PATTERNS;
-        String[] frequences = {"\\s(?i)OD\\s", "\\s(?i)BID\\s", "\\s(?i)TID\\s", "\\s(?i)QID\\s", "\\s(?i)Q1H\\s", "\\s(?i)Q2H\\s", "\\s(?i)Q1-2H\\s", "\\s(?i)Q3-4H\\s", "\\s(?i)Q4H\\s", "\\s(?i)Q4-6H\\s", "\\s(?i)Q6H\\s", "\\s(?i)Q8H\\s", "\\s(?i)Q12H\\s", "\\s(?i)QAM\\s", "\\s(?i)QPM\\s", "\\s(?i)QHS\\s", "\\s(?i)Q1Week\\s", "\\s(?i)weekly\\s", "\\s(?i)Q2Week\\s", "\\s(?i)Q1Month\\s", "\\s(?i)Q3Month\\s", "\\s(?i)monthly\\s", "\\s(?i)once daily\\s", "\\s(?i)twice daily\\s", "\\s(?i)3x day\\s",
-                "\\s(?i)4x day\\s", "\\s(?i)3x daily\\s", "\\s(?i)4x daily\\s", "\\s(?i)OD$", "\\s(?i)BID$", "\\s(?i)TID$", "\\s(?i)QID$", "\\s(?i)Q1H$", "\\s(?i)Q2H$", "\\s(?i)Q1-2H$", "\\s(?i)Q3-4H$", "\\s(?i)Q4H$", "\\s(?i)Q4-6H$", "\\s(?i)Q6H$", "\\s(?i)Q8H$", "\\s(?i)Q12H$", "\\s(?i)QAM$", "\\s(?i)QPM$", "\\s(?i)QHS$", "\\s(?i)Q1Week$", "\\s(?i)weekly$", "\\s(?i)Q2Week$", "\\s(?i)Q1Month$", "\\s(?i)Q3Month$", "\\s(?i)monthly$", "\\s(?i)once daily$", "\\s(?i)twice daily$", "\\s(?i)3x day$",
-                "\\s(?i)4x day$", "\\s(?i)3x daily$", "\\s(?i)4x daily$",
-                TIMES_A_DAY_PHRASES[0], TIMES_A_DAY_PHRASES[1], TIMES_A_DAY_PHRASES[2], TIMES_A_DAY_PHRASES[3],
-                "\\s(?i)daily\\s", "\\s(?i)daily$", // put at last because if frequency is 'twice daily', it will first be detected as 'daily'
-        };
         // A method word is a whole word ("intake" and "mistake" are not "take"; "Take1" still is).
         // Which occurrence opens the dose is decided in scanInstruction: a trailing ", take with
         // food" after the dose and frequency is advice, while "Amoxicillin 250 mg/5 mL: take 7.5 mL"
@@ -1245,110 +1312,67 @@ public class RxUtil {
         String[] durationUnits = {"(?<!\\s)\\s++(?i)days(?![a-z/])", "(?<!\\s)\\s++(?i)weeks(?![a-z/])", "(?<!\\s)\\s++(?i)months(?![a-z/])", "(?<!\\s)\\s++(?i)day(?![a-z/])", "(?<!\\s)\\s++(?i)week(?![a-z/])", "(?<!\\s)\\s++(?i)month(?![a-z/])", "(?<!\\s)\\s++(?i)d(?![a-z/])", "(?<!\\s)\\s++(?i)w(?![a-z/])", "(?<!\\s)\\s++(?i)m(?![a-z/])", "(?<!\\s)\\s++(?i)mo(?![a-z/])"};
         String[] durUnits2 = {"\\s[0-9]+(?i)days(?![a-z/])", "\\s[0-9]+(?i)weeks(?![a-z/])", "\\s[0-9]+(?i)months(?![a-z/])", "\\s[0-9]+(?i)day(?![a-z/])", "\\s[0-9]+(?i)week(?![a-z/])", "\\s[0-9]+(?i)month(?![a-z/])", "\\s[0-9]+(?i)d(?![a-z/])", "\\s[0-9]+(?i)w(?![a-z/])", "\\s[0-9]+(?i)m(?![a-z/])", "\\s[0-9]+(?i)mo(?![a-z/])"};
 
-        for (String s : routes) {
-            Pattern p = Pattern.compile(s);
-            Matcher matcher = p.matcher(instructions);
-            if (matcher.find()) {
-                route = (instructions.substring(matcher.start(), matcher.end())).trim();
-                if (route.equalsIgnoreCase("OD")) {
-                    p("route is OD");
-
-                    //remove OD from instructions
-                    String part = instructions.substring(0, matcher.start()) + " " + instructions.substring(matcher.end());
-                    //if route =od, check if there is a valid frequency, there is one, then route is od.
-                    //if not, set the route="", keep looping. then set frequency to be od;
-                    p("part is " + part);
-                    Pattern fPattern = Pattern.compile("\\s(?i)OD\\s*");
-                    Matcher fMatcher = fPattern.matcher(part);
-                    String frequencyStr = "";
-                    if (fMatcher.find()) {
-                        frequencyStr = part.substring(fMatcher.start(), fMatcher.end());
-                        break;
-                    }
-                    if (frequencyStr.equals("")) {
-                        frequency = "OD";
-                        route = "";
-                        continue;
-                    } else {
-                        frequency = frequencyStr;
-                        break;
-                    }
-                } else {
-                    break;
-                }
-
-            }
-        }
-
-        p("route", route);
-
-        //find frequency
+        DirectionSchedule schedule = readSchedule(instructions, isEyeDirection(instructions, rx.getDrugForm()));
+        String route = schedule.route();
+        if (schedule.clarifyOd()) policyViolations.add(CLARIFY_OD);
         String matchedFrequencyPhrase = "";
-        for (String s : frequences) {
-            Pattern p = Pattern.compile(s);
-            Matcher matcher = p.matcher(instructions);
-            if (matcher.find()) {
-                String matchedFrequency = (instructions.substring(matcher.start(), matcher.end())).trim();
-                matchedFrequencyPhrase = matchedFrequency;
-                frequency = frequencyCodeForPhrase(matchedFrequency);
-                frequencyStart = matcher.start();
-                frequencyEnd = matcher.end();
-                //     p("here11", instructions);
-                //since "\\s+[0-9]+-[0-9]+\\s+" is a case in "\\s+[0-9]+\\s+", check the latter regex first.
-                NumberRange frequencyRange = findRangeBeforeFrequency(instructions, matcher.start());
-                // A date or a threshold written just before the frequency ("starting 3-15 bid",
-                // "if SBP > 140 bid") is not the dose, whether it reads as a range or as a number.
-                if (frequencyRange != null) {
-                    if (!isDatedOrCompared(instructions, frequencyRange.start)) {
-                        takeMinFrequency = frequencyRange.min;
-                        takeMaxFrequency = frequencyRange.max;
-                    }
-                } else {
-                    NumberToken frequencyAmount = findDecimalBeforeFrequency(instructions, matcher.start());
-                    if (frequencyAmount != null && isDatedOrCompared(instructions, frequencyAmount.start)) {
-                        frequencyAmount = null;
-                    }
-                    if (frequencyAmount == null) {
-                        // Whether a fraction here is the dose depends on the leading amount, which is
-                        // read below; keep it aside until then.
-                        fractionBeforeFrequency = findFractionBefore(instructions, matcher.start());
-                    }
-                    if (frequencyAmount != null) {
-                        amountFrequency = frequencyAmount.value;
-                    } else if (fractionBeforeFrequency == null) {
-                        p("word amount");
-                        for (String word : zeroToTen) {
-                            String r1 = "\\s" + word + "\\s*" + Pattern.quote(frequency);
-                            String r2 = "^" + word + "\\s*" + Pattern.quote(frequency); //start at the begin of instructions
-                            Pattern p5 = Pattern.compile(r1);
-                            Matcher m5 = p5.matcher(instructions);
-                            p("pattern word =" + r1);
-                            if (m5.find()) {
-                                amountFrequency = instructions.substring(m5.start(), m5.end());
-                                amountFrequency = amountFrequency.replace(frequency, "").trim();
-                                p("amountFreq=" + amountFrequency);
-                                amountFrequency = convertWordToNumerical(amountFrequency);
-                                p("num amountFreq=" + amountFrequency);
-                                break;
-                            }
-                            p5 = Pattern.compile(r2);
-                            m5 = p5.matcher(instructions);
-                            if (m5.find()) {
-                                amountFrequency = instructions.substring(m5.start(), m5.end());
-                                amountFrequency = amountFrequency.replace(frequency, "").trim();
-                                p("amountFreq=" + amountFrequency);
-                                amountFrequency = convertWordToNumerical(amountFrequency);
-                                p("num amountFreq=" + amountFrequency);
-                                break;
-                            }
+        MatchResult matcher = schedule.frequency();
+        if (matcher != null) {
+            String matchedFrequency = matcher.group().trim();
+            matchedFrequencyPhrase = matchedFrequency;
+            frequency = OD_ABBREVIATION.matcher(matchedFrequency).matches() ? "OD" : frequencyCodeForPhrase(matchedFrequency);
+            frequencyStart = matcher.start();
+            frequencyEnd = matcher.end();
+            //     p("here11", instructions);
+            //since "\\s+[0-9]+-[0-9]+\\s+" is a case in "\\s+[0-9]+\\s+", check the latter regex first.
+            NumberRange frequencyRange = findRangeBeforeFrequency(instructions, matcher.start());
+            // A date or a threshold written just before the frequency ("starting 3-15 bid",
+            // "if SBP > 140 bid") is not the dose, whether it reads as a range or as a number.
+            if (frequencyRange != null) {
+                if (!isDatedOrCompared(instructions, frequencyRange.start)) {
+                    takeMinFrequency = frequencyRange.min;
+                    takeMaxFrequency = frequencyRange.max;
+                }
+            } else {
+                NumberToken frequencyAmount = findDecimalBeforeFrequency(instructions, matcher.start());
+                if (frequencyAmount != null && isDatedOrCompared(instructions, frequencyAmount.start)) {
+                    frequencyAmount = null;
+                }
+                if (frequencyAmount == null) {
+                    // Whether a fraction here is the dose depends on the leading amount, which is
+                    // read below; keep it aside until then.
+                    fractionBeforeFrequency = findFractionBefore(instructions, matcher.start());
+                }
+                if (frequencyAmount != null) {
+                    amountFrequency = frequencyAmount.value;
+                } else if (fractionBeforeFrequency == null) {
+                    p("word amount");
+                    for (String word : zeroToTen) {
+                        String r1 = "\\s" + word + "\\s*" + Pattern.quote(frequency);
+                        String r2 = "^" + word + "\\s*" + Pattern.quote(frequency); //start at the begin of instructions
+                        Pattern p5 = Pattern.compile(r1);
+                        Matcher m5 = p5.matcher(instructions);
+                        p("pattern word =" + r1);
+                        if (m5.find()) {
+                            amountFrequency = instructions.substring(m5.start(), m5.end());
+                            amountFrequency = amountFrequency.replace(frequency, "").trim();
+                            p("amountFreq=" + amountFrequency);
+                            amountFrequency = convertWordToNumerical(amountFrequency);
+                            p("num amountFreq=" + amountFrequency);
+                            break;
+                        }
+                        p5 = Pattern.compile(r2);
+                        m5 = p5.matcher(instructions);
+                        if (m5.find()) {
+                            amountFrequency = instructions.substring(m5.start(), m5.end());
+                            amountFrequency = amountFrequency.replace(frequency, "").trim();
+                            p("amountFreq=" + amountFrequency);
+                            amountFrequency = convertWordToNumerical(amountFrequency);
+                            p("num amountFreq=" + amountFrequency);
+                            break;
                         }
                     }
                 }
-                //the string before frequency maybe the amount of drug
-                //check if the string is a number, if it is, get the number
-                //if not a number, check if it has "min-max" pattern, if yes, get min and max, if not, ignore
-
-                break;
             }
         }
         //check if method is specified, if yes, check the number after method, which maybe the number to take for a frequency.

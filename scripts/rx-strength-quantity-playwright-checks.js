@@ -23,6 +23,7 @@
  */
 const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
+const { enterInstructions, previewText } = require('./rx-prescription-lifecycle-playwright-checks');
 const { stageCustomDrugSettled, saveOnly, clearOwnedPrescriptionRows } = require('./rx-stash-patient-isolation-playwright-checks');
 
 /** Compares a parsed dose with the expected value, allowing for the float the server sends for a fraction. */
@@ -179,6 +180,31 @@ async function workflow(s) {
     h.assert(Number(minimum) === 1 && Number(maximum) === 1 && frequency.toUpperCase() === 'TID'
       && duration === '7' && unit === 'D' && quantity === '21'
       && special.includes('1000 mg po tid x 7 days'), 'Saved dose, instructions, or quantity is incorrect');
+  });
+  await s.step('clarify an ambiguous eye direction and verify the issued drop order in print', async () => {
+    const name = `${s.marker}-drops`;
+    const card = await stageCustomDrugSettled(rx, name);
+    const directions = '1 drop OD QID x 7 days';
+    await enterInstructions(rx, card, '1 drop OS BID x 7 days');
+    h.assert(await rx.locator(`#quantity_${card}`).inputValue() === '14', 'The left-eye course did not calculate 14 drops');
+    const ambiguous = '1 drop OD x 7 days';
+    await enterInstructions(rx, card, ambiguous);
+    h.assert(await rx.locator(`#instructions_${card}`).inputValue() === ambiguous, 'The entered directions changed');
+    h.assert(await rx.locator(`#quantity_${card}`).inputValue() === '', 'The earlier calculated quantity is still displayed');
+    h.assert((await rx.locator(`#rxCalculationStatus_${card}`).innerText()).includes('site and frequency'),
+      'The card did not request clarification');
+    await enterInstructions(rx, card, directions);
+    for (const [field, expected] of Object.entries({route: 'OD', frequency: 'QID', duration: '7', quantity: '28'})) {
+      h.assert(await rx.locator(`#${field}_${card}`).inputValue() === expected, `Incorrect ${field} on the prescription card`);
+    }
+    await rx.locator('#saveButton').click();
+    const preview = await previewText(rx, [name, directions]);
+    h.assert(preview.includes(name) && preview.includes(directions) && /(?:Qty|Quantity)\s*:\s*28\b/i.test(preview),
+      'The saved print preview must show the original directions and a quantity of 28');
+    const rows = s.sql.rows(`SELECT route,freqcode,duration,durunit,quantity FROM drugs
+      WHERE demographic_no=${s.patient} AND customName=${h.sqlString(name)}`);
+    h.assert(rows.length === 1 && rows[0].join('|') === 'OD|QID|7|D|28',
+      'The stored order does not match the right eye, QID seven-day course');
   });
 }
 

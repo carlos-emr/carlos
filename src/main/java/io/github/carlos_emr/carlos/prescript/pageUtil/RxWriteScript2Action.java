@@ -401,6 +401,8 @@ public final class RxWriteScript2Action extends ActionSupport {
 
             try {
                 if (!rx.isCustomNote()) {
+                    String clarification = RxUtil.eyeDirectionClarification(rx.getSpecial(), rx.getDrugForm());
+                    if (clarification != null) return reportEyeDirectionClarification(clarification);
                     PrescriptionDispensingFooter.requireConsistentDispensing(rx.getSpecial(), rx.getRecordedQuantity(),
                             rx.getRecordedUnitName(), rx.getRecordedRepeat());
                 }
@@ -413,6 +415,8 @@ public final class RxWriteScript2Action extends ActionSupport {
                             if (other.isFavoriteEndDateRequired() && !other.hasValidFavoriteEndDate()) {
                                 return reportLegacyFavoriteEndDate();
                             }
+                            String clarification = RxUtil.eyeDirectionClarification(other.getSpecial(), other.getDrugForm());
+                            if (clarification != null) return reportEyeDirectionClarification(clarification);
                             other.requireOrderedDose();
                             PrescriptionDispensingFooter.requireConsistentDispensing(other.getSpecial(), other.getRecordedQuantity(),
                                     other.getRecordedUnitName(), other.getRecordedRepeat());
@@ -1344,12 +1348,17 @@ public final class RxWriteScript2Action extends ActionSupport {
         try {
             var calculated = current.copyForCalculation();
             String reportedQuantity;
+            boolean clearCalculatedQuantity = false;
             if (parseInstructions) {
                 String previousQuantity = calculated.getQuantity();
                 String previousUnit = calculated.getUnitName();
                 calculateStagedInstructions(calculated, input);
                 reportedQuantity = calculated.getQuantity();
-                if (!calculated.isCustomNote() && "0".equals(reportedQuantity) && !previousQuantity.isEmpty()) {
+                clearCalculatedQuantity = !calculated.isCustomNote() && !hasDispensingUnit(previousUnit)
+                        && RxUtil.eyeDirectionClarification(input, calculated.getDrugForm()) != null;
+                if (clearCalculatedQuantity) {
+                    reportedQuantity = "";
+                } else if (!calculated.isCustomNote() && "0".equals(reportedQuantity) && !previousQuantity.isEmpty()) {
                     calculated.copyDispenseFieldsFrom(current);
                     if (!calculated.isDurationSpecifiedByUser()) {
                         deriveDurationFromQuantity(calculated, previousQuantity, previousUnit);
@@ -1363,7 +1372,9 @@ public final class RxWriteScript2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
-            byte[] result = objectMapper.writeValueAsBytes(calculationResult(calculated, reportedQuantity, sequence));
+            Map<String, Object> fields = calculationResult(calculated, reportedQuantity, sequence);
+            if (clearCalculatedQuantity) fields.put("clearCalculatedQuantity", true);
+            byte[] result = objectMapper.writeValueAsBytes(fields);
             response.setContentType("application/json");
             response.getOutputStream().write(result);
             current.applyWindowCalculation(calculated, sequence, acknowledged, calculationWindow);
@@ -2099,6 +2110,8 @@ public final class RxWriteScript2Action extends ActionSupport {
                         if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null") && !rx.getSpecialInstruction().isBlank())
                             special += newline + rx.getSpecialInstruction();
                     } else {
+                        String clarification = RxUtil.eyeDirectionClarification(rx.getSpecial(), rx.getDrugForm());
+                        if (clarification != null) return reportEyeDirectionClarification(clarification);
                         String name = rx.getPrescribingName();
                         String dispenseAmount = org.apache.commons.lang3.StringUtils.isBlank(rx.getRecordedQuantity()) ? null : rx.getQuantity();
                         String directions = PrescriptionDispensingFooter.directionsForIssue(rx.getSpecial(), dispenseAmount, rx.getUnitName(), rx.getRecordedRepeat());
@@ -2476,6 +2489,13 @@ public final class RxWriteScript2Action extends ActionSupport {
     private String reportDispensingConflict(PrescriptionDispensingFooter.ConflictingInstructionsException conflict) throws IOException {
         response.setHeader("X-Carlos-Rx-Review", "dispensing");
         response.sendError(HttpServletResponse.SC_CONFLICT, conflict.getMessage());
+        return NONE;
+    }
+
+    private String reportEyeDirectionClarification(String message) throws IOException {
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        response.setContentType("application/json");
+        objectMapper.writeValue(response.getWriter(), Map.of("error", "AMBIGUOUS_RX_DIRECTIONS", "message", message));
         return NONE;
     }
 

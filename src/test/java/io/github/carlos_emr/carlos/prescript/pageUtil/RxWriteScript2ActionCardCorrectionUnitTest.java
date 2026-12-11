@@ -307,6 +307,37 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getRecordedUnitName()).isEqualTo("mL");
     }
 
+    @Test
+    void shouldWithholdAnEarlierQuantity_whenODInEyeDirectionsNeedsClarification() throws Exception {
+        card.setQuantity("28");
+        request.setParameter("action", "parseInstructions");
+        request.setParameter("randomId", "1");
+        request.setParameter("instruction", "1 drop OD x 7 days");
+
+        action.updateDrug();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        var json = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(json.path("calQuantity").asText()).isEmpty();
+        assertThat(json.path("clearCalculatedQuantity").asBoolean()).isTrue();
+        assertThat(card.getFrequencyCode()).isEmpty();
+        assertThat(card.getQuantity()).isEqualTo("0");
+        assertThat(card.getSpecial()).isEqualTo("1 drop OD x 7 days");
+    }
+
+    @Test
+    void shouldRefuseUnclearEyeDirections_beforeSavingAnyPrescription() throws Exception {
+        request.setParameter("draftRevision_1", card.getDraftRevision());
+        request.setParameter("drugName_1", "SYNTHETIC DRUG");
+        request.setParameter("instructions_1", "1 drop OD x 7 days");
+        action = spy(action);
+
+        assertThat(action.updateSaveAllDrugs()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("AMBIGUOUS_RX_DIRECTIONS", "site and frequency");
+        verify(action, never()).persistStash(any(), any());
+    }
+
     @Nested
     @DisplayName("discarded-card calculation callbacks (#5036)")
     class DiscardedCalculation {

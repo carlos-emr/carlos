@@ -828,6 +828,43 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
     @DisplayName("normal frequency parsing")
     class NormalFrequency {
 
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+                "1 drop OD QID x 7 days | OD | QID | 28",
+                "1 drop QID OD x 7 days | OD | QID | 28",
+                "1 drop O.D. twice daily x 7 days | OD | BID | 14",
+                "1 drop OD 3 times a day x 7 days | OD | TID | 21",
+                "1 drop OS BID x 7 days | OS | BID | 14",
+                "2 drops total OU daily x 7 days | OU | OD | 14",
+                "1 drop right eye once daily x 7 days | OD | OD | 7",
+                "1 drop in the left eye OD x 7 days | OS | OD | 7",
+                "1 tablet PO OD x 7 days | PO | OD | 7"
+        })
+        void shouldKeepSiteAndFrequency_whenDirectionsStateBoth(String text, String route, String frequency, String quantity) {
+            var rx = prescriptionWithSpecial(text);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(text);
+            assertThat(rx.getFullOutLine()).contains(text);
+            assertThat(rx.getRoute()).isEqualTo(route);
+            assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
+            assertThat(rx.getDuration()).isEqualTo("7");
+            assertThat(rx.getDurationUnit()).isEqualTo("D");
+            assertThat(rx.getQuantity()).isEqualTo(quantity);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1 drop OD x 7 days", "1 gtt O.D. x 7 days", "1 OD x 7 days",
+                "1 drop OD BID x 7 days then 1 drop OD x 3 days", "1 drop OD BID x 7 days then 1 OD x 3 days"})
+        void shouldRequestClarification_whenEyeDirectionsUseAmbiguousOd(String text) {
+            var rx = prescriptionWithSpecial(text);
+            rx.setDrugForm("OPHTHALMIC SOLUTION");
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(text);
+            assertThat(rx.getFrequencyCode()).isEmpty();
+            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(rx.getPolicyViolations()).anyMatch(message -> message.contains("site and frequency"));
+        }
+
         @Test
         @DisplayName("should parse OD frequency from instructions ending with OD")
         void shouldParseOdFrequency_whenInstructionsEndWithOd() {
