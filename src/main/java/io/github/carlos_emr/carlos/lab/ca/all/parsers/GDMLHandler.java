@@ -48,6 +48,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -71,6 +72,7 @@ import ca.uhn.hl7v2.model.v23.group.ORU_R01_ORDER_OBSERVATION;
 import ca.uhn.hl7v2.model.v23.message.ORU_R01;
 import ca.uhn.hl7v2.model.v23.segment.OBR;
 import ca.uhn.hl7v2.model.v23.segment.OBX;
+import ca.uhn.hl7v2.model.v23.segment.PID;
 import ca.uhn.hl7v2.parser.Parser;
 import ca.uhn.hl7v2.parser.PipeParser;
 import ca.uhn.hl7v2.util.Terser;
@@ -124,15 +126,8 @@ public class GDMLHandler implements MessageHandler {
 
         for (int i = 0; i < labs.size(); i++) {
             msg = (ORU_R01) p.parse((labs.get(i)).replaceAll("\n", "\r\n"));
-            if (selectedLab == null && !hl7Body.equals(labs.get(i))) {
-                // The incoming delivery has no routed chart yet. A reused health number alone
-                // cannot establish that another report was sent for this patient.
-                var priorPid = msg.getRESPONSE().getPATIENT().getPID();
-                String birth = ownPid.getDateOfBirth().getTimeOfAnEvent().getValue();
-                if (birth == null || birth.isBlank() || !birth.equals(priorPid.getDateOfBirth().getTimeOfAnEvent().getValue())
-                        || !ownPid.getPatientName(0).encode().equalsIgnoreCase(priorPid.getPatientName(0).encode())
-                        || !java.util.Objects.equals(ownPid.getSex().getValue(), priorPid.getSex().getValue())) continue;
-            }
+            if (selectedLab == null && !hl7Body.equals(labs.get(i))
+                    && !sameUnroutedPatient(ownPid, msg.getRESPONSE().getPATIENT().getPID())) continue;
             int obrCount = msg.getRESPONSE().getORDER_OBSERVATIONReps();
             Map<ObservationKey, List<OBX>> deliveryResults = new HashMap<>();
 
@@ -171,6 +166,21 @@ public class GDMLHandler implements MessageHandler {
             });
         }
         msg = own;
+    }
+
+    /** Before the chart is confirmed, require the source's date of birth and exact primary XPN (PID-5). */
+    private static boolean sameUnroutedPatient(PID incoming, PID previous) throws HL7Exception {
+        String birth = incoming.getDateOfBirth().getTimeOfAnEvent().getValue();
+        var name = incoming.getPatientName(0);
+        return hasIdentityValue(birth) && birth.equals(previous.getDateOfBirth().getTimeOfAnEvent().getValue())
+                && (hasIdentityValue(name.getFamilyName().getValue()) || hasIdentityValue(name.getGivenName().getValue()))
+                && name.encode().equals(previous.getPatientName(0).encode())
+                && Objects.equals(incoming.getSex().getValue(), previous.getSex().getValue());
+    }
+
+    private static boolean hasIdentityValue(String value) {
+        // HL7 v2 uses two quotes to explicitly clear a value.
+        return value != null && !value.isBlank() && !"\"\"".equals(value);
     }
 
     private final Set<OBX> supersededResults = new HashSet<>();

@@ -15,6 +15,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.GdmlDelivery;
@@ -163,6 +165,48 @@ class GDMLHandlerMergedMessagesUnitTest extends CarlosUnitTestBase {
         handler.init(FIRST.replace("|N|||F", "|N|||C"));
         assertThat(handler.isOBXAbnormal(0, 0)).isTrue(); // Original still appears in report history.
         assertThat(MessageHandler.hasCurrentAbnormalResult(handler)).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "FAKE^İpek, FAKE^ipek",
+            "FaKe^Patient, FAKE^Patient",
+            "'', ''",
+            "^^^^^^L, ^^^^^^L",
+            "'\"\"', '\"\"'"
+    })
+    void shouldKeepOnlyTheIncomingCorrection_whenTheUnroutedPatientNameIsDifferentOrMissing(
+            String earlierName, String incomingName) throws Exception {
+        String earlier = FIRST.replace("FAKE^PATIENT", earlierName);
+        String correction = FIRST.replace("FAKE^PATIENT", incomingName).replace("MSG1", "CORRECTION")
+                .replace("|140|g/L|120-160|N|||F", "|80|g/L|120-160|LL|||C");
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", null))
+                .thenReturn(List.of(stored(earlier)));
+
+        handler.init(correction);
+
+        assertThat(handler.getOBRCount()).isOne();
+        assertThat(handler.getOBXResult(0, 0)).isEqualTo("80");
+        assertThat(handler.isCurrentMeasurement(0, 0)).isTrue();
+    }
+
+    @Test
+    void shouldUseMatchingUnicodeNamesBeforeRouting_andAcceptACorrectedNameAfterChartConfirmation() throws Exception {
+        String earlier = FIRST.replace("FAKE^PATIENT", "FAKE^İpek");
+        String matching = SECOND.replace("FAKE^PATIENT", "FAKE^İpek");
+        String renamed = matching.replace("FAKE^İpek", "NEWNAME^İpek");
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", null))
+                .thenReturn(List.of(stored(earlier)));
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", 2))
+                .thenReturn(List.of(stored(earlier), stored(renamed)));
+
+        handler.init(matching);
+        assertThat(handler.getOBRCount()).isEqualTo(2);
+        assertThat(handler.getOBXName(0, 0)).isEqualTo("Hemoglobin");
+        handler.init(renamed, 2);
+        assertThat(handler.getOBRCount()).isEqualTo(2);
+        assertThat(handler.getOBXName(0, 0)).isEqualTo("Hemoglobin");
+        assertThat(handler.getOBXName(1, 0)).isEqualTo("Glucose");
     }
 
     /** A handler on an accession whose only stored message is the one given. */
