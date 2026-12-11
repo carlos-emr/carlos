@@ -411,13 +411,14 @@ class BillingOnPaymentViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.setParameter("providerList", "");
         BillingONCHeader1 invoice = thirdPartyInvoice(123, "0.00");
+        when(invoice.getTotal()).thenReturn(new BigDecimal("100.00"));
         when(bCh1Dao.get3rdPartyInvoiceByDate(any(), any(), any())).thenReturn(List.of(invoice));
         when(bPaymentDao.find3rdPartyPayRecordsByBills(any(), any(), any())).thenReturn(List.of(windowPayment));
         when(bPaymentDao.find3rdPartyPaymentsByBillingNosWithExtItems(any())).thenReturn(fullLedger);
         BillingONItem item = mock(BillingONItem.class);
         when(item.getId()).thenReturn(987);
         when(item.getCh1Id()).thenReturn(123);
-        when(item.getFee()).thenReturn("100.00");
+        when(item.getFee()).thenReturn("80.00");
         when(item.getDx()).thenReturn("401");
         when(item.getServiceCode()).thenReturn("A001A");
         when(item.getServiceCount()).thenReturn("1");

@@ -85,8 +85,8 @@ class GstReportServiceUnitTest {
         header.setStatus(status);
         header.setPayProgram(payProgram);
         when(headerDao.find(Integer.valueOf(billingNo))).thenReturn(header);
-        when(dao.find(eq(billingNo), eq("gst"), any(), any())).thenReturn(List.of(ext(billingNo, "gst", "1.30")));
-        when(dao.find(eq(billingNo), eq("total"), any(), any())).thenReturn(List.of(ext(billingNo, "total", "11.30")));
+        when(dao.getBillingExtItems(String.valueOf(billingNo))).thenReturn(
+                List.of(ext(billingNo, "gst", "0.50"), ext(billingNo, "gst", "1.30"), ext(billingNo, "total", "11.30")));
     }
 
     private void providerHas(int... billingNos) {
@@ -107,7 +107,7 @@ class GstReportServiceUnitTest {
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getProperty("gst")).isEqualTo("1.30");
         assertThat(result.get(0).getProperty("total")).isEqualTo("11.30");
-        verify(dao, times(1)).find(eq(5), eq("gst"), any(), any());
+        verify(dao, times(1)).getBillingExtItems("5");
     }
 
     @Test
@@ -117,7 +117,7 @@ class GstReportServiceUnitTest {
         providerHas(5);
 
         assertThat(service.getGST(null, "100", "2026-02-01", "2026-02-28")).isEmpty();
-        verify(dao, never()).find(any(), eq("gst"), any(), any());
+        verify(dao, never()).getBillingExtItems(any());
     }
 
     @Test
@@ -128,7 +128,7 @@ class GstReportServiceUnitTest {
         providerHas(5, 6);
 
         assertThat(service.getGST(null, "100", "2026-02-01", "2026-02-28")).isEmpty();
-        verify(dao, never()).find(any(), eq("gst"), any(), any());
+        verify(dao, never()).getBillingExtItems(any());
     }
 
     @Test
@@ -138,7 +138,7 @@ class GstReportServiceUnitTest {
         providerHas(5);
 
         assertThat(service.getGST(null, "100", "2026-02-01", "2026-02-28")).isEmpty();
-        verify(dao, never()).find(any(), eq("gst"), any(), any());
+        verify(dao, never()).getBillingExtItems(any());
     }
 
     @Test
@@ -151,29 +151,14 @@ class GstReportServiceUnitTest {
     }
 
     @Test
-    @DisplayName("should query up to the day after the end date when an end date is given")
-    void shouldQueryUpToDayAfterEndDate_whenEndDateGiven() {
+    void shouldExcludeAnInvoiceWhenItsEffectiveGstFallsAfterTheEndDate() {
         providerHas(5);
-
-        service.getGST(null, "100", "2026-02-01", "2026-02-28");
-
-        ArgumentCaptor<Date> starts = ArgumentCaptor.forClass(Date.class);
-        ArgumentCaptor<Date> ends = ArgumentCaptor.forClass(Date.class);
-        verify(dao).find(eq(5), eq("gst"), starts.capture(), ends.capture());
-        verify(dao).find(eq(5), eq("total"), starts.capture(), ends.capture());
-        assertThat(starts.getAllValues()).containsOnly(ConversionUtils.fromDateString("2026-02-01"));
-        assertThat(ends.getAllValues()).containsOnly(ConversionUtils.fromDateString("2026-03-01"));
+        assertThat(service.getGST(null, "100", "2026-02-01", "2026-02-27")).isEmpty();
     }
 
     @Test
-    @DisplayName("should pass a null end when the end date is blank")
-    void shouldPassNullEnd_whenEndDateIsBlank() {
+    void shouldIncludeAnInvoiceWhenTheEndDateIsBlank() {
         providerHas(5);
-
-        service.getGST(null, "100", "2026-02-01", "");
-
-        ArgumentCaptor<Date> ends = ArgumentCaptor.forClass(Date.class);
-        verify(dao).find(eq(5), eq("gst"), any(), ends.capture());
-        assertThat(ends.getValue()).isNull();
+        assertThat(service.getGST(null, "100", "2026-02-01", "")).hasSize(1);
     }
 }

@@ -105,22 +105,25 @@ public class GstReportService {
                     || !header.getPayProgram().matches(BillingOnConstants.BILLINGMATCHSTRING_3RDPARTY)) {
                 continue;
             }
-            for (BillingONExt e : dao.find(billingNo, "gst", start, endExclusive)) {
-                props = new Properties();
-                props.setProperty("gst", e.getValue());
-                props.setProperty("date", ConversionUtils.toDateString(e.getDateTime()));
-                props.setProperty("demographic_no", "" + e.getDemographicNo());
-
-                Demographic demo = demographicManager.getDemographic(loggedInInfo, e.getDemographicNo());
-                if (demo != null) {
-                    props.setProperty("name", demo.getFirstName() + " " + demo.getLastName());
-                }
-
-                for (BillingONExt ee : dao.find(billingNo, "total", start, endExclusive)) {
-                    props.setProperty("total", ee.getValue());
-                }
-                list.add(props);
+            BillingONExt gst = null;
+            BillingONExt total = null;
+            // Active rows are ordered by invoice precedence and then ID (newest last).
+            for (BillingONExt row : dao.getBillingExtItems(billingNo.toString())) {
+                if ("gst".equals(row.getKeyVal())) gst = row;
+                if ("total".equals(row.getKeyVal())) total = row;
             }
+            if (gst == null || gst.getDateTime() == null
+                    || (start != null && gst.getDateTime().before(start))
+                    || (endExclusive != null && !gst.getDateTime().before(endExclusive))) continue;
+
+            props = new Properties();
+            props.setProperty("gst", gst.getValue());
+            props.setProperty("date", ConversionUtils.toDateString(gst.getDateTime()));
+            props.setProperty("demographic_no", String.valueOf(gst.getDemographicNo()));
+            Demographic demo = demographicManager.getDemographic(loggedInInfo, gst.getDemographicNo());
+            if (demo != null) props.setProperty("name", demo.getFirstName() + " " + demo.getLastName());
+            if (total != null) props.setProperty("total", total.getValue());
+            list.add(props);
         }
         return list;
     }

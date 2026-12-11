@@ -588,7 +588,7 @@ public class BillingCorrectionService {
         // Legacy rows can hold NULL here: the subtraction below and createPayment's running paid
         // total would otherwise fail with a NullPointerException, shown to the user as a 500.
         requireInvoiceBalance(bCh1);
-        BigDecimal outstanding = bCh1.getTotal().subtract(paymentLedger(bCh1).netPaid());
+        BigDecimal outstanding = paymentLedger(bCh1).balance(bCh1.getTotal());
         if (outstanding.signum() < 0) {
             throw paidExceedsTotal(bCh1);
         }
@@ -777,7 +777,10 @@ public class BillingCorrectionService {
                 if (bService == null) {
                     bService = billingServiceDao.searchPrivateBillingCode(serviceCodeId, serviceDate);
                 }
-                if (bService == null || bService.getTerminationDate().before(serviceDate)) {
+                if (bService == null || (bService.getTerminationDate() != null
+                        && bService.getTerminationDate().before(serviceDate))
+                        || (bService.getPercentage() != null && !bService.getPercentage().isBlank()
+                        && FeeScheduleImportService.isPercentageCode(bService))) {
                     throw new BillingCorrectionRefusedException(Reason.ITEM_FEE_UNAVAILABLE,
                             refusableCode(serviceCodeId));
                 }
@@ -860,6 +863,12 @@ public class BillingCorrectionService {
                 throw incompleteRow(slot);
             }
             return null;
+        }
+        if ("".equals(renderedCode) && nullToEmpty(active.get(slot).getServiceCode()).isEmpty()
+                && request.getParameter("correctionVersion") != null && !request.getParameter("correctionVersion").isBlank()
+                && Objects.equals(renderedUnits, nullToEmpty(active.get(slot).getServiceCount()))
+                && Objects.equals(renderedFee, nullToEmpty(active.get(slot).getFee())) && paired.add(active.get(slot))) {
+            return active.get(slot);
         }
         if (renderedCode == null || renderedCode.isEmpty()) {
             throw incompleteRow(slot);

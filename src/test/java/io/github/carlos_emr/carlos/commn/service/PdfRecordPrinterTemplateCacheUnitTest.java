@@ -40,6 +40,14 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnInvoiceTotalsService;
+import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.model.BillingONExt;
+import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
+import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
+import java.math.BigDecimal;
+import java.util.List;
+import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -83,6 +91,46 @@ class PdfRecordPrinterTemplateCacheUnitTest extends CarlosUnitTestBase {
             CarlosProperties.getInstance().remove(TEMPLATE_PROPERTY);
         } else {
             CarlosProperties.getInstance().setProperty(TEMPLATE_PROPERTY, previousTemplateFile);
+        }
+    }
+
+    @Test
+    void shouldPrintTheLedgerBalance_whenALegacyPaymentIsFollowedByARefund() throws Exception {
+        Path template = tempDir.resolve("balance.jrxml");
+        Files.writeString(template, """
+                <jasperReport name="balance" pageWidth="300" pageHeight="100" columnWidth="260">
+                    <parameter name="balance_owing" class="java.lang.String"/>
+                    <detail><band height="20"><element kind="textField" x="0" y="0" width="220" height="20">
+                        <expression><![CDATA["Balance Due: " + $P{balance_owing}]]></expression>
+                    </element></band></detail>
+                </jasperReport>
+                """);
+        CarlosProperties.getInstance().setProperty(TEMPLATE_PROPERTY, template.toString());
+        var header = new BillingONCHeader1();
+        header.setTotal(new BigDecimal("100.00"));
+        header.setPaid(new BigDecimal("40.00"));
+        when(billingONCHeader1Dao.find(Integer.valueOf(42))).thenReturn(header);
+        var paymentDao = mock(BillingONPaymentDao.class);
+        var payment = new BillingONPayment();
+        payment.setId(1);
+        payment.setBillingNo(42);
+        var linked = new BillingONExt();
+        linked.setId(1);
+        linked.setPaymentId(1);
+        linked.setBillingNo(42);
+        linked.setKeyVal("payment");
+        linked.setValue("60.00");
+        payment.getBillingONExtItems().add(linked);
+        var refund = new BillingONPayment();
+        refund.setId(2);
+        refund.setBillingNo(42);
+        refund.setTotal_refund(new BigDecimal("20.00"));
+        when(paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(payment, refund));
+        registerMock(BillingOnInvoiceTotalsService.class, new BillingOnInvoiceTotalsService(billingONCHeader1Dao, paymentDao));
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        new PdfRecordPrinter(out).printBillingInvoice(42, Locale.CANADA);
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(out.toByteArray())) {
+            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf)).contains("Balance Due: 60.00");
         }
     }
 

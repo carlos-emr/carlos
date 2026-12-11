@@ -598,7 +598,7 @@ public class BillingOnPaymentViewModelAssembler {
             boolean outstandingBold = false;
             if (hasOutstanding) {
                 // Bill-wide, not limited to the window: every payment, refund, discount and credit.
-                BigDecimal outstanding = fullLedger.balance(totalBilled);
+                BigDecimal outstanding = fullLedger.balance(bCh1.getTotal());
                 outstandingAmt = outstanding.toPlainString();
                 outstandingBold = outstanding.compareTo(ZERO) != 0;
             }

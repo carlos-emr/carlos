@@ -64,6 +64,7 @@ import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnInvoiceTotalsService;
 
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.eform.util.GraphicalCanvasToImage;
@@ -425,6 +426,9 @@ public class PdfRecordPrinter {
 
                             if (paramName.equals("invoice_no")) {
                                 parameters.put(paramName, invoiceNo);
+                            } else if (paramName.equals("balance_owing")) {
+                                var balance = SpringUtils.getBean(BillingOnInvoiceTotalsService.class).calculateBalanceOwing(invoiceNo);
+                                parameters.put(paramName, balance == null ? "" : balance.toPlainString());
                             } else if (paramName.equals("clinic_logo")) {
                                 String imagePath = props.getProperty("clinic_logo", "");
                                 if (imagePath.isEmpty()) {

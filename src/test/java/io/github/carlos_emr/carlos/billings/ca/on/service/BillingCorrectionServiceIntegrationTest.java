@@ -1144,12 +1144,44 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldReplaceBlankServiceCode_whenTheRenderedVersionAndOriginalAmountsMatch() {
+        persistItem(null, "1", "30.00");
+        prepareCorrection("HCP");
+        request.setParameter("correctionVersion", currentVersion());
+        request.setParameter("status", "O");
+        request.setParameter("xml_diagnostic_detail", "250");
+        renderRow(0, "", "1", "30.00");
+        postRow(0, "K005A", "1", "45.00");
+        service.updateInvoice(loggedInInfo, request);
+        assertThat(reloadWithItems().getBillingItems()).filteredOn(BillingONItem::isActive)
+                .extracting(BillingONItem::getServiceCode).containsExactly("K005A");
+    }
+
+    @Test
+    void shouldRefuseBlankAmountForPercentagePremium() {
+        persistItem("A007A", "1", "50.00");
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        request.setParameter("xml_diagnostic_detail", "250");
+        renderRow(0, "A007A", "1", "50.00");
+        postRow(1, "E409A", "1", "");
+        BillingService premium = new BillingService();
+        premium.setValue(".00");
+        premium.setPercentage("0.10");
+        when(billingServiceDao.searchBillingCode(Mockito.eq("E409A"), Mockito.eq("ON"), Mockito.any(Date.class)))
+                .thenReturn(premium);
+        assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, request))
+                .isInstanceOfSatisfying(BillingCorrectionRefusedException.class,
+                        refused -> assertThat(refused.reason()).isEqualTo(BillingCorrectionRefusedException.Reason.ITEM_FEE_UNAVAILABLE));
+    }
+
+    @Test
     void shouldPriceTheNewCodeFromTheSchedule_whenARowsCodeIsChangedWithABlankAmount() {
         BillingONItem original = persistItem("A007A", "1", "30.00", "O");
         BillingService schedule = new BillingService();
         schedule.setServiceCode("K005A");
         schedule.setValue("50.00");
-        schedule.setTerminationDate(java.sql.Date.valueOf("9999-12-31"));
+        schedule.setTerminationDate(null);
         when(billingServiceDao.searchBillingCode(Mockito.eq("K005A"), Mockito.eq("ON"), Mockito.any(Date.class)))
                 .thenReturn(schedule);
         prepareCorrection("HCP");
