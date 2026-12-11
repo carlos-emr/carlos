@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "375a4964decd6bfd7f7fc64fd6600f64b26ecc10",
+  "comparisonSha256": "c6afe8c4c00449018b9ca81e18c40c106b463a80ca1824e3a4aedb2bacbdced0",
+  "baselineCommit": "7299f7b13814a1d49ba2409813d56d9babe807ed",
+  "baselineSourceTree": "375a4964decd6bfd7f7fc64fd6600f64b26ecc10",
+  "baselineReportSha256": "08018705815a42cdb6fc1b815e12d13e6624f6ca03c10dc173b2892dc39a4886",
+  "baselineLane": "Local JDK 25, Maven 3.9.11 and JaCoCo 0.8.16 measurement of the two upload lifecycle source files inherited from release/2026.08 PR #7165 on 7299f7b1381. Maven compiled the production and test sources, ran the existing suites that reference CarlosCsrfGuardFilter or MultiReadHttpServletRequest, and generated a fresh JaCoCo report. The selection lists 9 test classes. The per-source measurements cover the comparison to the release plan's currentMain commit. Existing higher thresholds are retained. Full release acceptance uses the repository's native-lane union.",
+  "baselineTestCounts": {
+    "tests": 686,
+    "skipped": 0,
+    "errors": 0,
+    "failures": 0
+  },
+  "baselineTestReportsSha256": "489f3e388a1ac70dec782a2f2b8bcfe809c62057efb91259e16bd191171e0f0b",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "7299f7b13814a1d49ba2409813d56d9babe807ed",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/CarlosCsrfGuardFilter.java": {
+      "lines": 94.33962264150944,
+      "instructions": 96.3157894736842,
+      "branches": 92.85714285714286,
+      "sourceBlob": "caac860384cbe2aca57d248e5a8bb9555133fbc7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/MultiReadHttpServletRequest.java": {
+      "lines": 94.33962264150944,
+      "instructions": 97.14285714285714,
+      "branches": 97.5,
+      "sourceBlob": "d4e5dff689001c5d232b03efba9e66b0917a20bf"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

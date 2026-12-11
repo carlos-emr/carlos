@@ -29,11 +29,12 @@ width of `eform_values.var_name`) and the subject at most 255; longer ones are r
 cut, since a cut name could not be read back or sent back.
 
 Each name must be a text, hidden or date input, a checkbox, a radio group, a textarea or a select
-on the template, and a radio or select value must be one of its choices. A single `<select>` accepts
-`""` only when it has an empty-valued `<option>`, because the REST writer needs a matching option. An unselected single-select listbox contributes no chart value; a `<select multiple>` accepts `""` to clear all selections. A checkbox takes the
-value a browser submits for it when checked: its `value` attribute, or `"on"` when it has none.
-`""` unchecks it. A name shared by several checkboxes is refused, because the form can only check
-the first of them. Any other value (a name not on the template, `type="number"`, a control the form
+on the template, and a radio or select value must match one of its choices. A single `<select>`
+accepts `""` when one of its options has an empty value. An unselected single-select listbox
+contributes no chart value. For a `<select multiple>`, `""` clears all selections. A checked
+checkbox submits its `value` attribute, or `"on"` when the attribute is absent.
+An empty value unchecks every box of that name. A new nonempty value needs a unique checkbox
+name. A revision can also echo a stored group selection as described below. Any other value (a name not on the template, `type="number"`, a control the form
 fills by inserting text into its markup, a checkbox value other than the box's own) is refused with
 `"EForm field is not on the template or cannot be set through the API"`, rather than stored as a
 value the form never shows.
