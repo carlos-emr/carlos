@@ -32,6 +32,10 @@ Commit 3cb4c2d6235, fix: check phone and fax values on the provider preference f
 - The first Jasper pass rejected local variable type inference in a scriptlet. Replaced the declarations with explicit types and ran both JSP compilations from fresh output: 1,002 JSPs and eight fragments, zero errors, /workspace/work/b12-properties-jspc-final.log. Crosswalk verified 407 fields, staged whitespace check passed.
 - The controller's authenticated browser verified the submitted provider record fields on browser Back. The patient forms need a direct correction: Chromium refetched the original patient form with its fields reset when using Back. The refusal made no database writes. A patient refusal redisplay fix is in progress.
 
+### Preference imports
+
+Controller lifecycle verification found two unused imports omitted by direct Maven compiler goals. Commit 3d74723d848 removed both. `mvn -o -B -ntp -Dmaven.compiler.useIncrementalCompilation=false process-sources` passed including Checkstyle (/workspace/work/b12-properties-lifecycle.log). Subsequent areas include the Maven lifecycle in final validation. Provider-preference initial RED ran 45 tests, seven failures, zero errors or skips.
+
 ## Remaining areas
 
 Patient refusal redisplay fix, contacts and specialists, pharmacy, clinic/site/facility/program/institution, referral doctor/third-party addresses; machine no-op tests, final writer inventory and regression checks.
