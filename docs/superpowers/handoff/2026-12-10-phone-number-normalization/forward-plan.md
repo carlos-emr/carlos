@@ -81,7 +81,8 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
 - **B12 in progress.** Patient add and edit passed 913 scoped tests in `fc01be12193`.
   Provider records passed 342 in `cc7c003c200`. Provider preferences and
   appointment-card overrides passed 478 in `3cb4c2d6235`, with a fresh compile
-  of 1,002 JSPs and eight fragments. On the real app, a provider refusal kept
+  of 1,002 JSPs and eight fragments. Build follow-up `3d74723d848` also
+  passed the full process-sources Checkstyle phase. On the real app, a provider refusal kept
   both typed fields on Back. The add-patient and Master Record refusals showed
   the correct message and saved nothing, but Back lost both edited fields on
   each page. B12 is fixing patient form redisplay before moving to contacts.
