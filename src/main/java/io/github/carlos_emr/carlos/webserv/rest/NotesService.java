@@ -74,6 +74,7 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionCriteria;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionResult;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
+import io.github.carlos_emr.carlos.casemgmt.service.StaleNoteRevisionException;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplayLocal;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
@@ -399,6 +400,21 @@ public class NotesService extends AbstractServiceImpl {
 
     /** Resolve both supported revision identifiers before any issues, notes, or summary data are changed. */
     private CaseManagementNote authorizeNoteRevision(LoggedInInfo login, Integer patient, String program, NoteTo1 submitted) {
+        try {
+            return lockVisibleNoteRevision(login, patient, program, submitted);
+        } catch (RuntimeException failure) {
+            throw translateNoteContention(failure);
+        }
+    }
+
+    private static RuntimeException translateNoteContention(RuntimeException failure) {
+        if (StaleNoteRevisionException.isConflict(failure)) {
+            return new WebApplicationException("Note revision changed", failure, Response.Status.CONFLICT);
+        }
+        return failure;
+    }
+
+    private CaseManagementNote lockVisibleNoteRevision(LoggedInInfo login, Integer patient, String program, NoteTo1 submitted) {
         Integer id = submitted.getNoteId();
         String uuid = StringUtils.trimToNull(submitted.getUuid());
         if (id == null || id == 0) {
@@ -679,12 +695,16 @@ public class NotesService extends AbstractServiceImpl {
         String lastSavedNoteString = null;
         String user = loggedInInfo.getLoggedInProvider().getProviderNo();
         String remoteAddr = ""; // Not sure how to get this
-        if (noteProgram.equals(programIdString)) {
-            caseMangementNote = caseManagementMgr.saveCaseManagementNote(loggedInInfo, caseMangementNote, issuelist,
-                    cpp, ongoing, verify, getLocale(), now, userName, user, remoteAddr, lastSavedNoteString);
-        } else {
-            caseMangementNote = caseManagementMgr.saveCaseManagementNote(loggedInInfo, caseMangementNote, issuelist,
-                    cpp, ongoing, verify, getLocale(), now, userName, user, remoteAddr, lastSavedNoteString, programIdString);
+        try {
+            if (noteProgram.equals(programIdString)) {
+                caseMangementNote = caseManagementMgr.saveCaseManagementNote(loggedInInfo, caseMangementNote, issuelist,
+                        cpp, ongoing, verify, getLocale(), now, userName, user, remoteAddr, lastSavedNoteString);
+            } else {
+                caseMangementNote = caseManagementMgr.saveCaseManagementNote(loggedInInfo, caseMangementNote, issuelist,
+                        cpp, ongoing, verify, getLocale(), now, userName, user, remoteAddr, lastSavedNoteString, programIdString);
+            }
+        } catch (RuntimeException failure) {
+            throw translateNoteContention(failure);
         }
 
         caseManagementMgr.getEditors(caseMangementNote);

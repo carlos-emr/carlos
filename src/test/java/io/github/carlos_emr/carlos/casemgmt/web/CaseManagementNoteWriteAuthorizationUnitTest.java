@@ -25,8 +25,10 @@ import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
+import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -236,6 +238,47 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(403);
         verifyOnlyProgramAuthorization("11");
         verifyNoInteractions(issues);
+    }
+
+    @Test
+    void shouldSaveAndLinkTheNextRevision_whenTheStoredTicklerNoteIsVisible() {
+        tickler(101);
+        request.setParameter("noteId", "77");
+        var links = createAndRegisterMock(CaseManagementNoteLinkDAO.class);
+        var active = new CaseManagementNoteLink();
+        active.setNoteId(77L);
+        when(links.getLastLinkByTableId(CaseManagementNoteLink.TICKLER, 17L)).thenReturn(active);
+        var previous = new CaseManagementNote();
+        previous.setId(77L);
+        previous.setDemographic_no("101");
+        previous.setProgram_no("22");
+        previous.setReporter_caisi_role("9");
+        previous.setUuid("linked-note");
+        previous.setRevision("3");
+        previous.setHistory("Previous tickler note");
+        when(notes.getNote(77L)).thenReturn(previous);
+        when(action.caseManagementMgr.filterNotes(login, "4249", List.of(previous), "11")).thenReturn(List.of(previous));
+        var issue = new Issue();
+        issue.setId(8L);
+        when(issues.findIssueByTypeAndCode("system", "TicklerNote")).thenReturn(issue);
+        var assignment = new CaseManagementIssue();
+        assignment.setId(9L);
+        when(action.caseManagementMgr.getIssueById("101", "8")).thenReturn(assignment);
+        doAnswer(call -> {
+            call.<CaseManagementNote>getArgument(0).setId(78L);
+            return null;
+        }).when(action.caseManagementMgr).saveNoteSimple(any());
+
+        assertThat(action.ticklerSaveNote()).isNull();
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(links).save(argThat(link -> link.getTableId() == 17L && link.getNoteId() == 78L));
+        var saved = org.mockito.ArgumentCaptor.forClass(CaseManagementNote.class);
+        verify(notes).updateNote(saved.capture());
+        assertThat(saved.getValue().getRevision()).isEqualTo("4");
+        assertThat(saved.getValue().getProgram_no()).isEqualTo("22");
+        assertThat(saved.getValue().getReporter_caisi_role()).isEqualTo("9");
+        assertThat(saved.getValue().getUuid()).isEqualTo("linked-note");
+        assertThat(saved.getValue().getHistory()).isEqualTo("Owned tickler note\nPrevious tickler note");
     }
 
     @Test

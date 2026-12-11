@@ -2134,7 +2134,13 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     }
 
     private CaseManagementNote getLegacyNoteForUpdate(CaseManagementNote submitted) {
-        CaseManagementNote original = caseManagementNoteDAO.getNoteForUpdate(submitted.getId());
+        CaseManagementNote original;
+        try {
+            original = caseManagementNoteDAO.getNoteForUpdate(submitted.getId());
+        } catch (RuntimeException failure) {
+            if (StaleNoteRevisionException.isConflict(failure)) throw new StaleNoteRevisionException(failure);
+            throw failure;
+        }
         if (original == null) throw new StaleNoteRevisionException();
         if (!Objects.equals(original.getDemographic_no(), submitted.getDemographic_no())) {
             throw new SecurityException("Note belongs to a different demographic");

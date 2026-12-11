@@ -245,6 +245,18 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReturnConflictBeforeWriting_whenMariaDbReportsAStaleSnapshot() {
+        var concurrentUpdate = new java.sql.SQLException("Record changed since last read", "HY000", 1020);
+        when(noteRows.getMostRecentNoteForUpdate("revision-501"))
+                .thenThrow(new org.hibernate.exception.GenericJDBCException("Locking read failed", concurrentUpdate));
+        var request = JSON.createObjectNode().put("noteId", 501).put("note", "Stale update");
+
+        assertThatThrownBy(() -> service.saveNote(101, request)).isInstanceOfSatisfying(WebApplicationException.class,
+                error -> assertThat(error.getResponse().getStatus()).isEqualTo(409));
+        verify(manager, never()).getCPP(anyString());
+    }
+
+    @Test
     void shouldRefuseAllNoteSaves_whenTheChartProgramGrantsReadOnlyAccess() {
         when(manager.hasAccessRight("note-read-only", "access", "999998", "101", "11")).thenReturn(true);
         refused(() -> service.tmpSaveNote(101, draft(501, "Unsaved note text")), 403);
