@@ -131,8 +131,9 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   passed 308 Java and 55 browser tests. Review found four exact lookup and
   combined-search issues. Independent re-review approved `5ca25eb2d89` after
   322 Java and 55 browser tests passed. Unsupported mixed-case mode already
-  fails the REST allowlist. The native lookup and Node inventory need the final
-  integrated source. B19 readers (`2e8799f9894`) classified
+  fails the REST allowlist. A MariaDB run passed all 26 search cases on the
+  combined candidate. B18's Node inventory needs the integrated topic.
+  B19 readers (`2e8799f9894`) classified
   all 39 paths. Its 264 native dashboard checks, seven PDF labels and 58 eForm
   cases passed. The six font configurations and Jasper passed. The one
   DAO test skipped by the H2 suite passed separately on native MariaDB.
@@ -149,24 +150,30 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   surviving preference marks, REST extra history and metadata, and concurrent
   writes of moved notes. The first fix round passed 282 scoped cases and ten
   real MariaDB cases, including overlapping transactions. Two additional native
-  tests verified rollback with the published unique index. Re-review found
-  remaining exact-key cases in the generic writers and implicit preference save.
+  tests verified rollback with the published unique index. Independent re-review
+  approved the remaining exact-key corrections at `f2d5b4ba775`. The second
+  round passed six adopted-schema and five published-index MariaDB checks.
   B22 HL7/FHIR (`425766dc9b5`)
   passed 300 Maven tests and seven combined ADT/MFN cases. Independent review
   reproduced a dropped separate extension in the prescription QR and an
-  exposed legacy preference mark in REST and SOAP. The first fix passed 326 cases.
-  Round 2 covers legacy spelling in QR output and explicit and unchanged
-  marks in whole-chart REST submissions.
+  exposed legacy preference mark in REST and SOAP. Independent re-review
+  approved round 2 at `3400c87b5c6`. Its paired tests verified the QR legacy
+  spelling and the whole-chart REST echoes and explicit preference marks.
+  All 339 runnable cases passed.
   B23 import (`44d456f6540`) and
   B24 export (`906062d943e`) passed their combined native import-to-export
   chart fixture on ON and BC at the preceding import checkpoint. Final B23 and B24 suites each passed on fresh Ontario and BC databases. The
   coordinated native runner passed 106 tests across 15 suites. B23 review
   found duplicate source representations, extension conflicts, multiple marks
-  and multipart original spelling issues. Fix `439a9c974d1` passed 121 scoped
-  cases. The native review-page rerun remains. B24's qualified-selector
+  and multipart original spelling issues. The first repair passed the three
+  native import-to-review cases in both provinces. Scoped re-review approved
+  round 2 `f7c4ce2aa75` and its 123 cases, including the indexed diagnostic leaves.
+  B24's qualified-selector
   collector passed independent review. Full B24 review found a patient-scoping
-  risk in legacy export and three round-trip or wire-format defects. Those
-  fixes are underway. The isolated UID-0 policy test
+  risk in legacy export and three round-trip or wire-format defects. Fix
+  `ad09d66869b` passed all 256 scoped tests. Independent re-review approved
+  three findings. Round 2 exercises the real carrier-only import and re-export.
+  The isolated UID-0 policy test
   passed, and UID 1000 correctly refused the same fixture. A complete
   441-class package run is still due.
 - **Conversion and release routes (B25–B30 and C1).** B25 passed all 32
@@ -176,10 +183,13 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   fix `8d97f4ab96b` passed 34 native checks in each province and scoped
   re-review approved both findings. The private B26 comparison keeps the moved
   note argument with the corrected local count. Ordered integration remains. B26 `e5069c7d20d` passed all 42 tests on each province, including the
-  50,000-input check, with measured JaCoCo. It covers notes, public directory
-  corrections and preference. B27 CLI `7780251df62` passed all 30 unchanged
-  Part A tests and all 30 against the real launcher with B26. The final provincial
-  Maven run passed seven checks each on ON and BC with no failures or skips.
+  50,000-input check, with measured JaCoCo. Independent review identified five
+  issues involving patient history, large clinic SQL inventories, staged note
+  destinations and native character encoding. The first fix round is underway.
+  B27 CLI `7780251df62` passed all 30 unchanged
+  Part A tests and all 30 against the real launcher with B26. Independent review
+  approved B27. The provincial Maven run passed seven checks each on ON and BC
+  with no failures or skips.
   JaCoCo measured the actual CLI and the real Part A launcher passed 30 tests. B28 completed its first real Java
   migration. It found a release-candidate incompatibility with the Java
   migration hash and an existing SQL-NULL note. The staged Part A candidate `99ab60e8bf0` passed all 2,414 pinned cases
@@ -188,11 +198,17 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   installed 101 migrations in the isolated Ubuntu systemd guest. Its OpenJDK
   crashed compiling a string method under CPU emulation. With a guest-only JVM
   profile, the original Tomcat deployment returned HTTP 200 and passed the
-  pre-upgrade snapshot. The candidate maintainer script ran seven migrations
-  through .72. The 25-table OSCAR fixture passed its standalone assessment.
-  Post-upgrade and import-route verification continue.
-  B29's administration
-  page passed 17 native tests per province at `edccfc51a4d`. For B30, the owner
+  pre-upgrade snapshot. The candidate apt transaction succeeded. Its maintainer
+  script ran seven migrations through .72. All 102 bound entries matched the
+  installed files. The candidate returned HTTP 200 with 108 successful migrations
+  and passed the scripted upgrade and manifest checks. The independent package
+  log audit found cold-start renderer and DrugRef timeouts. The 25-table OSCAR
+  fixture passed its standalone assessment. Import-route verification and the
+  log audit follow-up continue.
+  B29's administration page passed 17 native tests per province at `edccfc51a4d`.
+  Its first fix round covers chart authorization, archive rendering and correct
+  links. B30's isolated 3,000-chart clone is serving the authenticated browser
+  tests. For B30, the owner
   approved 5,000–15,000 synthetic patients. The ON database has 10,000 synthetic
   charts. Conversion took 62.103 s, authenticated review
   page load took 1.322 s, and the startup state check
@@ -408,6 +424,11 @@ ten-digit message. Both are refused. The spec, plan and existing
 
 ## Owner decisions pending
 
+- **B28 package-smoke checkout.** Its literal companion source still points to
+  1.3.9. The existing contract test requires an exact match with the 1.5.0 pin.
+  The owner will decide whether to authorize that single workflow line. The
+  independent review also requires regenerating the Node inventory from the full
+  integrated tree. The release maintainer handles publication.
 - **B16 fax wire acceptance.** The binding parity requirement conflicts with
   the canonical representation and the conversion's specified repairs and
   refusals. Published evidence includes the optional domestic prefix change in
@@ -420,8 +441,8 @@ ten-digit message. Both are refused. The spec, plan and existing
   3,742 unowned production paths on the pre-feature `998bbf0d5` tree. On the
   early combined candidate, 3,665 of those paths were byte-for-byte untouched.
   Later tasks affected 83 of those paths and their verified bindings removed
-  them from that set. A newer composed audit found 352 changed production paths
-  and zero unbound feature paths. The remaining 3,582 paths are all inherited.
+  them from that set. The newer composed audit `44ce9f7e79f` has bindings for
+  all 357 changed production paths. The remaining 3,577 paths are all inherited.
   The owner will decide whether to record that inherited audit result or
   expand the release audit. Final feature binding and the final audit still run.
 
