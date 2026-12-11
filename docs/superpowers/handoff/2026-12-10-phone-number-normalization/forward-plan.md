@@ -212,16 +212,21 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   installed files. The candidate returned HTTP 200 with 108 successful migrations
   and passed the scripted upgrade and manifest checks. The independent package
   log audit found cold-start renderer and DrugRef timeouts. The 25-table OSCAR
-  fixture passed its standalone assessment. Import-route verification and the
-  log audit follow-up continue.
+  fixture passed its standalone assessment. The installed CLI also completed
+  the fresh OSCAR import. P7 verified all 14 joins across both synthetic charts,
+  64 import report entries and the original and converted values. The
+  interrupted import, adoption and the log audit follow-up continue.
   B29's administration page passed 17 native tests per province at `edccfc51a4d`.
   Scoped re-review approved the final signed-ID Clinic fix at `9fe89846126`.
   It passed 31 focused JVM tests and 313 authorization and mutation tests.
   MariaDB verified exact links for adopted Clinic rows with IDs −1, 0, 9 and 10.
   The normal Clinic editor opens for the server-managed positive row. The
   exact read-only view opens for the other physical rows. B30's isolated 3,000-chart
-  clone is serving the authenticated browser tests. The actual consultation
-  blocked-reader flow passed. For B30, the owner
+  clone passed the authenticated checks before conversion, after a native
+  bypassed write, and after the stray number was corrected and Tomcat restarted.
+  The never-converted run verified both fax providers, unchanged BC billing bytes,
+  both REST routes, eForm preference and the stored value in encrypted CDS 5.2.
+  The actual consultation blocked-reader flow passed. For B30, the owner
   approved 5,000–15,000 synthetic patients. The ON database has 10,000 synthetic
   charts. Conversion took 62.103 s, authenticated review
   page load took 1.322 s, and the startup state check
@@ -449,7 +454,7 @@ ten-digit message. Both are refused. The spec, plan and existing
   plus the smaller reviewed repair, note and empty-input groups. The owner
   will decide whether to accept canonical wire behavior with documented
   exceptions or retain exact legacy wire strings with additional provenance.
-  The separate recipient identity fix is underway.
+  Independent re-review approved the separate recipient identity fixes.
 - **B30 release scope.** The official fixed-baseline audit already reported
   3,742 unowned production paths on the pre-feature `998bbf0d5` tree. On the
   early combined candidate, 3,665 of those paths were byte-for-byte untouched.
