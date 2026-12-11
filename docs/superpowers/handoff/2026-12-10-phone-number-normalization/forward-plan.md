@@ -78,9 +78,12 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   all five findings and the clinic-default versus lab-supplied creation case in
   `58fe5032b4e`. All 861 regression tests passed. A separate MariaDB 11.8.8
   check confirmed rollback and that a finalized run report cannot be overwritten.
-- **B12 in progress.** Apply the validator and archive writer to the interactive
-  patient, provider, contact, pharmacy, clinic, facility and billing forms in plan
-  order. Preserve submitted values on refusal and validate before the first write.
+- **B12 in progress.** Patient add and edit landed in `fc01be12193`. The add
+  form keeps its clinic/lab prefill source with the submission token. Edit compares
+  against the locked chart and skips missing or unchanged phone inputs. All 913
+  patient-area regression tests passed. Jasper compiled 1,002 pages and eight
+  fragments. Provider records are next. The independent task review follows the
+  remaining provider, contact, pharmacy, clinic, facility and billing writers.
 - **Earlier notes:** B8 (`76b3f3842`..`3df2b7f40`) built the converters, `PhoneColumn`, the
   shape check and the loader. B7 (`b33ed2a5c`..`f28c15c5c`) took the OSCAR 19 source from
   the repository's pinned Bitbucket commit `a7900d56` (oscargalaxy.org was unreachable);
