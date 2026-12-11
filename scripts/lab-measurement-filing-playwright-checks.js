@@ -32,7 +32,7 @@
  *   4. Upload an unmatched multi-OBX CML ORU^R01 report (unknown patient last name).
  *      Assert 0 active measurements exist initially. Then issue 3 concurrent POSTs to
  *      /oscarMDS/PatientMatch linking the lab to the owned patient, followed by a repeat
- *      match POST. Assert every request succeeds with HTTP 200 {"success":true} and that
+ *      match POST. Assert a single initial success, stale conflicts and a successful fresh submission and that
  *      exactly 2 active measurements (zero duplicates) with complete measurementsExt sets
  *      exist for the matched lab.
  *
@@ -56,6 +56,7 @@ const path = require('node:path');
 const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
+const { failureMark, consumeExpectedFailure } = require('./lib/concurrency-support');
 const { uploadThroughPopup } = require('./lab-upload-playwright-checks');
 const { removeOwnedHl7Labs } = require('./lab-forwarding-rules-playwright-checks');
 const { openInbox, openSidebar, setMode, search } = require('./inbox-file-forward-playwright-checks');
@@ -351,13 +352,16 @@ async function workflow(s) {
       await settled(matchPage);
       await h.assertNotErrorPage(matchPage, 'patient search popup');
       const contextPath = contextPathOf(s.config.baseUrl);
+      const failure = failureMark(recorder);
       const concurrent = await matchPage.evaluate(async ({ ctx, labId, demoId }) => {
         const tokenInput = document.querySelector('input[name="CSRF-TOKEN"]');
         const token = tokenInput ? tokenInput.value : '';
         if (!token) throw new Error('PatientSearch page carried no CSRF-TOKEN input');
-        const postOnce = async () => {
+        const revision = document.querySelector('#addform input[name="assignmentRevision"]').value;
+        if (!revision) throw new Error('PatientSearch did not capture the report assignment');
+        const postOnce = async (expectedRevision) => {
           const body = 'labNo=' + encodeURIComponent(labId)
-            + '&labType=HL7'
+            + '&labType=HL7&assignmentRevision=' + encodeURIComponent(expectedRevision)
             + '&demographicNo=' + encodeURIComponent(demoId)
             + '&CSRF-TOKEN=' + encodeURIComponent(token);
           const response = await fetch(`${ctx}/oscarMDS/PatientMatch`, {
@@ -372,12 +376,20 @@ async function workflow(s) {
           const text = await response.text();
           return { status: response.status, text };
         };
-        const burst = await Promise.all([postOnce(), postOnce(), postOnce()]);
-        const repeat = await postOnce();
+        const burst = await Promise.all([postOnce(revision), postOnce(revision), postOnce(revision)]);
+        const review = await fetch(ctx + '/oscarMDS/ViewPatientSearch?labType=HL7&labNo=' + encodeURIComponent(labId));
+        if (!review.ok) throw new Error('Could not reopen the current assignment');
+        const reopened = new DOMParser().parseFromString(await review.text(), 'text/html');
+        const currentRevision = reopened.querySelector('#addform input[name="assignmentRevision"]').value;
+        if (!currentRevision || currentRevision === revision) throw new Error('Reopened form did not show the new assignment');
+        const repeat = await postOnce(currentRevision);
         return { burst, repeat };
       }, { ctx: contextPath, labId: unmatchedLabNo, demoId: patient });
 
-      for (const [idx, outcome] of [...concurrent.burst, concurrent.repeat].entries()) {
+      h.assert(concurrent.burst.filter(outcome => outcome.status === 409).length === 2,
+        'Two stale matching submissions must receive conflicts');
+      consumeExpectedFailure(recorder, failure, { status: 409, path: /\/oscarMDS\/PatientMatch$/, max: 2 });
+      for (const [idx, outcome] of [...concurrent.burst.filter(o => o.status !== 409), concurrent.repeat].entries()) {
         h.assert(outcome.status === 200,
           `PatientMatch call #${idx + 1} answered HTTP ${outcome.status}`);
         let parsed;

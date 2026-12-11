@@ -56,6 +56,7 @@ import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
@@ -166,14 +167,62 @@ public class MrpRoutingService {
         return created;
     }
 
-    /** Saves the match and provider access atomically, then files any newly matched HL7 measurements. */
+    /** Reconciles a source-validated version chain for trusted callers. Forms use {@link #matchSelectedPatientLab}. */
     public void matchPatientLab(String labNo, String labType, Integer demographicNo, String actorProviderNo) {
-        var transaction = new TransactionTemplate(transactions);
-        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        TransactionCallback<Void> match = status -> {
+        executeMatch(labType, status -> {
             matchWithinTransaction(labNo, labType, demographicNo, actorProviderNo);
             return null;
-        };
+        });
+    }
+
+    /** A clinician changes only the explicitly selected report, after reviewing its current assignment. */
+    public void matchSelectedPatientLab(String labNo, String labType, int destination, String expectedRevision,
+                                        LoggedInInfo actor) {
+        int report = Integer.parseInt(labNo);
+        executeMatch(labType, status -> {
+            requireReport(report, labType);
+            if (destination <= 0 || demographicDao.getDemographicById(destination) == null) {
+                throw new IllegalArgumentException("Patient does not exist");
+            }
+            var review = SpringUtils.getBean(LabAssignmentReviewService.class);
+            var locks = SpringUtils.getBean(ProviderLabRoutingDao.class);
+            List<LabAssignmentReviewService.Report> sources;
+            if (expectedRevision != null && expectedRevision.startsWith("versions-")) {
+                // Older/newer unassigned versions were shown together for an initial match.
+                // Keep the source's clinical order for filing, and use numeric order for row locks.
+                var versions = matchingLabIds(labNo, labType);
+                versions.stream().sorted().forEach(locks::lockRoutingReport);
+                sources = review.requireUnassignedVersions(versions, report, labType, expectedRevision, destination, actor);
+            } else {
+                locks.lockRoutingReport(report);
+                sources = List.of(review.requireCurrent(report, labType, expectedRevision, destination, actor));
+            }
+            saveLockedMatch(sources.stream().map(LabAssignmentReviewService.Report::number).toList(), labType,
+                    destination, actor.getLoggedInProviderNo());
+            for (var source : sources) auditCorrection(source, labType, destination, actor);
+            return null;
+        });
+    }
+
+    private static void auditCorrection(LabAssignmentReviewService.Report source, String type, int destination, LoggedInInfo actor) {
+        String identity = type + ":" + source.number();
+        for (int chart : source.charts()) {
+            if (chart != destination) LogAction.addLogStrict(actor, "reassign patient", "labPatientRouting",
+                    identity, Integer.toString(chart), "report moved to chart " + destination);
+        }
+        for (var reading : source.readings()) {
+            if (!Integer.valueOf(destination).equals(reading.chart())) {
+                LogAction.addLogStrict(actor, "reassign patient", "measurement", Integer.toString(reading.id()),
+                        Integer.toString(destination), "report " + identity + " moved from chart " + reading.chart());
+            }
+        }
+        LogAction.addLogStrict(actor, "match patient", "labPatientRouting", identity,
+                Integer.toString(destination), "previous chart assignments " + source.charts());
+    }
+
+    private void executeMatch(String labType, TransactionCallback<Void> match) {
+        var transaction = new TransactionTemplate(transactions);
+        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         if ("HL7".equals(labType)) {
             LabMeasurementFilingService.executeWithFiling(transaction, match);
         } else {
@@ -189,12 +238,16 @@ public class MrpRoutingService {
         List<Integer> versions = matchingLabIds(labNo, labType);
         ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
         versions.stream().sorted().forEach(dao::lockRoutingReport);
+        saveLockedMatch(versions, labType, demographicNo, actorProviderNo);
+        CommittedAudit.write(() -> LogAction.addLog(actorProviderNo, "match patient", "labPatientRouting",
+                labType + ":" + labNo, null, demographicNo.toString(), "patient and provider routing updated"));
+    }
+
+    private void saveLockedMatch(List<Integer> versions, String labType, Integer demographicNo, String actorProviderNo) {
         if (!CommonLabResultData.updatePatientLabRouting(versions, demographicNo.toString(), labType)) {
             throw new IllegalStateException("Patient match could not be saved");
         }
         reconcileLabVersions(versions, labType, demographicNo, actorProviderNo);
-        CommittedAudit.write(() -> LogAction.addLog(actorProviderNo, "match patient", "labPatientRouting",
-                labType + ":" + labNo, null, demographicNo.toString(), "patient and provider routing updated"));
     }
 
     private List<Integer> matchingLabIds(String labNo, String labType) {
@@ -212,8 +265,8 @@ public class MrpRoutingService {
         return versions;
     }
 
-    private void requireReport(int reportId, String labType) {
-        if (reportId <= 0) throw new IllegalArgumentException("Invalid lab identifier");
+    static void requireReport(int reportId, String labType) {
+        if (reportId <= 0 || StringUtils.isBlank(labType)) throw new IllegalArgumentException("Invalid lab identifier or type");
         boolean exists = switch (labType) {
             case "HL7" -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class).find(reportId) != null;
             case "MDS" -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class).find(reportId) != null;

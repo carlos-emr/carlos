@@ -642,6 +642,7 @@
     <bean id="mrpRoutingService" class="io.github.carlos_emr.carlos.lab.service.MrpRoutingService" autowire="constructor" />
     <!-- Lab unlink (issue #6214): a real tx proxy so LabPatientUnlinkServiceIntegrationTest proves the
          routing change, the archive of the report's readings and their audit rows commit together. -->
+    <bean id="labAssignmentReviewService" class="io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService" autowire="constructor" />
     <bean id="labPatientUnlinkService" class="io.github.carlos_emr.carlos.lab.service.LabPatientUnlinkService" autowire="constructor" />
     <!-- Specialist contact edit persister (issue #6134): transactional row-lock and optimistic version check. -->
     <bean id="specialistContactEditPersister" class="io.github.carlos_emr.carlos.utility.SpecialistContactEditPersister" autowire="constructor" />

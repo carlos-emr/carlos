@@ -25,6 +25,8 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Link;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Pid;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
@@ -41,51 +43,43 @@ public class PathnetPatientLinkService {
     private final Hl7LinkDao links;
     private final MrpRoutingService routing;
 
-    public PathnetPatientLinkService(Hl7PidDao pids, Hl7LinkDao links, MrpRoutingService routing) {
+    private final ProviderLabRoutingDao reportLocks;
+
+    public PathnetPatientLinkService(Hl7PidDao pids, Hl7LinkDao links, MrpRoutingService routing,
+                                     ProviderLabRoutingDao reportLocks) {
         this.pids = pids;
         this.links = links;
         this.routing = routing;
+        this.reportLocks = reportLocks;
     }
 
     /** A PID selection; a null patient confirms its existing positive legacy link. */
-    public record Selection(int pidId, Integer demographicNo) { }
+    public record Selection(int pidId, Integer demographicNo, String revision) { }
 
-    /**
-     * Applies every selection from one form submission atomically.
-     *
-     * @param selections List&lt;Selection&gt; parsed lab identifiers and optional patients
-     * @param actor String the provider number performing the match
-     * @throws IllegalArgumentException if any lab or patient selection is invalid; all selections roll back
-     */
+    /** Applies the submitted selections atomically. Shared report locks are taken in a stable order. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void linkAll(List<Selection> selections, String actor) {
-        for (Selection selection : selections) linkWithinTransaction(selection.pidId(), selection.demographicNo(), actor);
-    }
-
-    /**
-     * Links a PathNet lab to a patient through the shared, locked matching path.
-     *
-     * @param pidId int the {@code hl7_pid} identifier, distinct from its message identifier
-     * @param demographicNo Integer the selected patient, or null to confirm the existing positive link
-     * @param actor String the provider number performing the match
-     * @throws IllegalArgumentException if the lab is absent or disconnected, or the patient selection is invalid
-     */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void link(int pidId, Integer demographicNo, String actor) {
-        linkWithinTransaction(pidId, demographicNo, actor);
-    }
-
-    private void linkWithinTransaction(int pidId, Integer demographicNo, String actor) {
-        Hl7Pid pid = pids.find(pidId);
-        if (pid == null || pid.getMessageId() <= 0) throw new IllegalArgumentException("Lab does not exist");
-        // Explicit matches let the shared routing service read/update links after acquiring its locks.
-        if (demographicNo == null) {
-            Hl7Link link = links.find(pidId);
-            if (link == null || link.getDemographicNo() <= 0) {
-                throw new IllegalArgumentException("Select a patient before confirming the lab");
+    public void linkAll(List<Selection> selections, LoggedInInfo actor) {
+        var messages = new java.util.TreeMap<Integer, Selection>();
+        for (Selection selection : selections) {
+            Hl7Pid pid = pids.find(selection.pidId());
+            if (pid == null || pid.getMessageId() <= 0) throw new IllegalArgumentException("Lab does not exist");
+            Selection previous = messages.putIfAbsent(pid.getMessageId(), selection);
+            if (previous != null && !previous.equals(selection)) {
+                throw new IllegalArgumentException("Select a report only once per patient correction");
             }
-            demographicNo = link.getDemographicNo();
         }
-        routing.matchPatientLab(Integer.toString(pid.getMessageId()), "BCP", demographicNo, actor);
+        messages.keySet().forEach(reportLocks::lockRoutingReport);
+        for (var item : messages.entrySet()) {
+            Selection selection = item.getValue();
+            Integer target = selection.demographicNo();
+            if (target == null) {
+                Hl7Link link = links.find(selection.pidId());
+                if (link == null || link.getDemographicNo() <= 0) {
+                    throw new IllegalArgumentException("Select a patient before confirming the lab");
+                }
+                target = link.getDemographicNo();
+            }
+            routing.matchSelectedPatientLab(item.getKey().toString(), "BCP", target, selection.revision(), actor);
+        }
     }
 }

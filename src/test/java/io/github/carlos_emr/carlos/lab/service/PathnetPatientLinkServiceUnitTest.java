@@ -42,6 +42,7 @@ class PathnetPatientLinkServiceUnitTest extends CarlosUnitTestBase {
     private MrpRoutingService routing;
     private Hl7Pid pid;
     private PathnetPatientLinkService service;
+    private final io.github.carlos_emr.carlos.utility.LoggedInInfo actor = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
 
     @BeforeEach
     void prepareService() {
@@ -52,7 +53,11 @@ class PathnetPatientLinkServiceUnitTest extends CarlosUnitTestBase {
         pid.setId(3);
         pid.setMessageId(7);
         when(pids.find(3)).thenReturn(pid);
-        service = new PathnetPatientLinkService(pids, links, routing);
+        service = new PathnetPatientLinkService(pids, links, routing, mock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class));
+    }
+
+    private void select(Integer destination) {
+        service.linkAll(List.of(new PathnetPatientLinkService.Selection(3, destination, "visible-revision")), actor);
     }
 
     @Test
@@ -60,15 +65,21 @@ class PathnetPatientLinkServiceUnitTest extends CarlosUnitTestBase {
         Hl7Link link = new Hl7Link();
         link.setDemographicNo(42);
         when(links.find(3)).thenReturn(link);
-        service.linkAll(List.of(new PathnetPatientLinkService.Selection(3, 42),
-                new PathnetPatientLinkService.Selection(3, null)), "actor");
-        verify(routing, times(2)).matchPatientLab("7", "BCP", 42, "actor");
+        Hl7Pid second = new Hl7Pid();
+        second.setId(4);
+        second.setMessageId(8);
+        when(pids.find(4)).thenReturn(second);
+        service.linkAll(List.of(new PathnetPatientLinkService.Selection(4, 42, "second"),
+                new PathnetPatientLinkService.Selection(3, null, "first")), actor);
+        var order = inOrder(routing);
+        order.verify(routing).matchSelectedPatientLab("7", "BCP", 42, "first", actor);
+        order.verify(routing).matchSelectedPatientLab("8", "BCP", 42, "second", actor);
     }
 
     @Test
     void shouldMatchMessageRatherThanPid_whenPatientExplicitlySelected() {
-        service.link(3, 42, "actor");
-        verify(routing).matchPatientLab("7", "BCP", 42, "actor");
+        select(42);
+        verify(routing).matchSelectedPatientLab("7", "BCP", 42, "visible-revision", actor);
         verifyNoInteractions(links);
     }
 
@@ -77,41 +88,41 @@ class PathnetPatientLinkServiceUnitTest extends CarlosUnitTestBase {
         Hl7Link link = new Hl7Link();
         link.setDemographicNo(42);
         when(links.find(3)).thenReturn(link);
-        service.link(3, null, "actor");
-        verify(routing).matchPatientLab("7", "BCP", 42, "actor");
+        select(null);
+        verify(routing).matchSelectedPatientLab("7", "BCP", 42, "visible-revision", actor);
     }
 
     @Test
     void shouldRefuseConfirmation_whenNoLegacyLinkExists() {
-        assertThatThrownBy(() -> service.link(3, null, "actor")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> select(null)).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(routing);
     }
 
     @Test
     void shouldRefuseConfirmation_whenPatientIsStillUnmatched() {
         when(links.find(3)).thenReturn(new Hl7Link());
-        assertThatThrownBy(() -> service.link(3, null, "actor")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> select(null)).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(routing);
     }
 
     @Test
     void shouldRejectUnknownLab_whenPidDoesNotExist() {
         when(pids.find(3)).thenReturn(null);
-        assertThatThrownBy(() -> service.link(3, 42, "actor")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> select(42)).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(links, routing);
     }
 
     @Test
     void shouldRejectDisconnectedLab_whenMessageKeyIsMissing() {
         pid.setMessageId(0);
-        assertThatThrownBy(() -> service.link(3, 42, "actor")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> select(42)).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(links, routing);
     }
 
     @Test
     void shouldPropagateDatabaseFailure_whenTransactionalMatchingFails() {
         doThrow(new PersistenceException("injected routing failure")).when(routing)
-                .matchPatientLab("7", "BCP", 42, "actor");
-        assertThatThrownBy(() -> service.link(3, 42, "actor")).isInstanceOf(PersistenceException.class);
+                .matchSelectedPatientLab("7", "BCP", 42, "visible-revision", actor);
+        assertThatThrownBy(() -> select(42)).isInstanceOf(PersistenceException.class);
     }
 }

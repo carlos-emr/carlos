@@ -8,7 +8,7 @@ const jsp = fs.readFileSync('src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplay.j
 const start = jsp.indexOf('        function unlinkDemographic(labNo)');
 const end = jsp.indexOf('        function addComment(');
 assert.ok(start >= 0 && end > start, 'unlinkDemographic markers missing or out of order in labDisplay.jsp');
-const source = jsp.slice(start, end);
+const source = jsp.slice(start, end).replace("${carlos:forJavaScript(assignmentRevision)}", 'visible-revision');
 
 function fixture() {
   const prompts = [], answers = [], alerts = [], requests = [];
@@ -50,7 +50,7 @@ test('a successful unlink clears only that report reason and refreshes both view
   assert.equal(f.context.unlinkDemographic.reasons['23'], undefined);
   assert.equal(f.reloads(), 2);
   assert.deepEqual(Object.fromEntries(new URLSearchParams(f.requests[1].body)),
-    {reason: 'completed reason', labNo: '23', 'CSRF-TOKEN': 'synthetic token'});
+    {reason: 'completed reason', labNo: '23', assignmentRevision: 'visible-revision', 'CSRF-TOKEN': 'synthetic token'});
 });
 
 test('transport and HTTP failures retain the reason without reporting success', async () => {

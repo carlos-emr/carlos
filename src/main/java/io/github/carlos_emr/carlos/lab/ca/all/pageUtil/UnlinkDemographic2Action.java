@@ -36,6 +36,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ServletActionContext;
+import io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService;
 import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 import io.github.carlos_emr.carlos.lab.service.LabPatientUnlinkService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -118,7 +119,11 @@ public class UnlinkDemographic2Action extends ActionSupport {
 
         LabPatientUnlinkService.Result result;
         try {
-            result = unlinkService.unlinkReport(loggedInInfo, labNo, reason, request.getRemoteAddr());
+            result = unlinkService.unlinkReport(loggedInInfo, labNo, reason, request.getRemoteAddr(),
+                    request.getParameter("assignmentRevision"));
+        } catch (LabAssignmentReviewService.Changed conflict) {
+            response.sendError(HttpServletResponse.SC_CONFLICT, conflict.getMessage());
+            return NONE;
         } catch (SecurityException refused) {
             throw refused;
         } catch (RuntimeException failure) {

@@ -30,6 +30,7 @@
 --%>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
@@ -59,6 +60,8 @@
 <%
 
     Hl7LinkDao linkDao = SpringUtils.getBean(Hl7LinkDao.class);
+    var assignmentReview = SpringUtils.getBean(io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService.class);
+    var actor = io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request);
 
 %>
 
@@ -84,6 +87,9 @@
                 var form = document.getElementById('patientLinkForm');
                 form.elements.pid.value = pid;
                 form.elements.demo_id.value = demographic;
+                for (const checkbox of form.querySelectorAll('input[name="chk"]')) {
+                    if (checkbox.value === String(pid)) checkbox.checked = false;
+                }
                 form.requestSubmit();
             }
 
@@ -141,9 +147,15 @@
                     Hl7Link link = (Hl7Link) o[1];
                     Hl7Obr obr = (Hl7Obr) o[2];
                     Demographic demo = (Demographic) o[3];
+                    String revision = assignmentReview.pathnetRevision(pid.getMessageId(), pid.getId(),
+                            link == null ? 0 : link.getDemographicNo(), actor);
+                    if (revision == null) continue;
+                    pageContext.setAttribute("pathnetPid", pid.getId());
+                    pageContext.setAttribute("pathnetRevision", revision);
             %>
             <tr class="<%=(other? "WhiteBG" : "LightBG")%>">
-                <td class="Text"><input type="checkbox" name="chk"
+                <td class="Text"><input type="hidden" name="revision_${carlos:forHtmlAttribute(pathnetPid)}" value="${carlos:forHtmlAttribute(pathnetRevision)}"/>
+                    <input type="checkbox" name="chk"
                                         value="<%=pid.getId()%>" <%=demo == null ? "disabled" : ""%>/></td>
                 <td class="Text"><a href="#"
                                     onclick="return PopupLab('<%=pid.getId()%>');"><%=SafeEncode.forHtml(Misc.check(pid.getPatientName(), ""))%>

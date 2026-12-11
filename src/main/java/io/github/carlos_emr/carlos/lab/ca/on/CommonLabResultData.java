@@ -57,6 +57,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.db.ArchiveDeletedRecords;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
+import io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService;
+import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 import io.github.carlos_emr.carlos.lab.ca.all.util.LabVersionChain;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.PathnetResultsData;
@@ -907,8 +909,8 @@ public class CommonLabResultData {
      * condition for a hospital report: once its row is held it must still be filed to the patient
      * whose MRP the caller looked up. A report unlinked from that patient and linked to another
      * while the request waited for the lock would otherwise go to the first patient's provider.
-     * A lab or document is sent to the named patient's MRP as before; its patient may still be
-     * the one typed on its page.</p>
+     * A lab must still be filed to that patient under its routing lock. A document can name the
+     * patient selected on its metadata page.</p>
      *
      * @param flaggedLabs ArrayList&lt;String[]&gt; the selection, as [id, type] pairs
      * @param mrp String the provider number of the patient's most responsible provider
@@ -931,11 +933,11 @@ public class CommonLabResultData {
      * The routing transaction behind {@link #updateLabRouting(ArrayList, String[], LoggedInInfo)}
      * and {@link #sendToPatientMrp}.
      *
-     * @param hospitalReportPatient the patient every hospital report must be filed to once its
+     * @param expectedPatient the patient every lab or hospital report must be filed to once its
      *        row is held; {@code null} for a forward, which names no patient
      */
     private static boolean routeSelection(ArrayList<String[]> flaggedLabs, String[] providersArray,
-                                          LoggedInInfo actor, Integer hospitalReportPatient) {
+                                          LoggedInInfo actor, Integer expectedPatient) {
         try {
             CommonLabResultData data = new CommonLabResultData();
             record ForwardVersion(int id, String type) { }
@@ -960,11 +962,27 @@ public class CommonLabResultData {
                             .filter(version -> LabResultData.HRM.equals(version.type()))
                             .map(ForwardVersion::id).distinct().sorted().toList();
                     for (Integer report : hospitalReports) {
-                        forwardHrmReport(report, providersArray, actor, hospitalReportPatient);
+                        forwardHrmReport(report, providersArray, actor, expectedPatient);
                     }
                     ProviderLabRouting routing = new ProviderLabRouting();
                     for (ForwardVersion version : versions) {
                         if (LabResultData.HRM.equals(version.type())) continue;
+                        if (!LabResultData.DOCUMENT.equals(version.type())) {
+                            var owners = patientLabRoutingDao.findByLabNoAndLabTypeForUpdate(version.id(), version.type());
+                            for (PatientLabRouting owner : owners) {
+                                Integer chart = owner.getDemographicNo();
+                                if (chart != null && chart > 0) {
+                                    if (!securityInfoManager.hasPrivilege(actor, "_lab", SecurityInfoManager.WRITE, chart.toString())) {
+                                        throw new SecurityException("missing required sec object (_lab)");
+                                    }
+                                    LabPatientAccess.requirePatient(securityInfoManager, actor, chart);
+                                }
+                            }
+                            if (expectedPatient != null && (owners.isEmpty()
+                                    || owners.stream().anyMatch(owner -> !expectedPatient.equals(owner.getDemographicNo())))) {
+                                throw new LabAssignmentReviewService.Changed();
+                            }
+                        }
                         for (String provider : providersArray) routing.routeMagic(version.id(), provider, version.type());
                         for (ProviderLabRoutingModel unassigned : providerLabRoutingDao.findByLabNoAndLabTypeAndProviderNo(
                                 version.id(), version.type(), "0")) {
@@ -985,7 +1003,7 @@ public class CommonLabResultData {
             return true;
         } catch (RoutingNotConfirmedException unconfirmed) {
             throw unconfirmed;
-        } catch (SecurityException | HRMReportAccess.NotFiledToPatientException refused) {
+        } catch (SecurityException | HRMReportAccess.NotFiledToPatientException | LabAssignmentReviewService.Changed refused) {
             // Refused under the report lock; the transaction is rolled back. This is the caller's
             // refusal or conflict to answer, not a routing failure.
             throw refused;

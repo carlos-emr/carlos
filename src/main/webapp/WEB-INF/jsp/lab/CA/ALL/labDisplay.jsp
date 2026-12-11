@@ -380,7 +380,12 @@
 
 
         PatientLabRoutingDao dao = SpringUtils.getBean(PatientLabRoutingDao.class);
-        for (PatientLabRouting r : dao.findByLabNoAndLabType(ConversionUtils.fromIntString(segmentID), "HL7")) {
+        var selectedRoutes = dao.findByLabNoAndLabType(ConversionUtils.fromIntString(segmentID), "HL7");
+        request.setAttribute("reviewReportNo", segmentID);
+        request.setAttribute("assignmentRevision", io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService
+                .hl7Revision(ConversionUtils.fromIntString(segmentID), selectedRoutes));
+        demographicID = null;
+        for (PatientLabRouting r : selectedRoutes) {
             demographicID = "" + r.getDemographicNo();
         }
 
@@ -665,6 +670,7 @@ input[id^='acklabel_']{
     </style>
 
     <script type="text/javascript" src="<carlos:encode value='<%= request.getContextPath() %>' context="htmlAttribute"/>/share/javascript/csrfTokenFetch.js"></script>
+    <fmt:message var="assignmentConflict" key="lab.assignment.changed"/>
     <script>
         var labNo = '<carlos:encode value='<%= segmentID %>' context="javaScriptBlock"/>';
         var providerNo = '<carlos:encode value='<%= providerNo %>' context="javaScriptBlock"/>';
@@ -858,7 +864,8 @@ input[id^='acklabel_']{
 
             reasons[String(labNo)] = reason;
             var urlStr = '<%=request.getContextPath()%>' + "/lab/CA/ALL/UnlinkDemographic";
-            var dataStr = "reason=" + encodeURIComponent(reason) + "&labNo=" + encodeURIComponent(labNo) + "&CSRF-TOKEN=" + encodeURIComponent(getCsrfToken());
+            var dataStr = "reason=" + encodeURIComponent(reason) + "&labNo=" + encodeURIComponent(labNo)
+                    + "&assignmentRevision=" + encodeURIComponent('${carlos:forJavaScript(assignmentRevision)}') + "&CSRF-TOKEN=" + encodeURIComponent(getCsrfToken());
             inFlight.add(String(labNo));
             Promise.resolve().then(function() { return fetch(urlStr, {
                 method: 'POST',
@@ -866,6 +873,11 @@ input[id^='acklabel_']{
                 body: dataStr
             }); })
             .then(function(response) {
+                if (response.status === 409) {
+                    var conflict = new Error('Assignment changed');
+                    conflict.status = 409;
+                    throw conflict;
+                }
                 return response.json().then(function(data) {
                     if (!response.ok || data.success !== true) {
                         throw new Error('The lab could not be unlinked.');
@@ -900,6 +912,10 @@ input[id^='acklabel_']{
             })
             .catch(function(error) {
                 console.error('Failed to unlink demographic:', error);
+                if (error.status === 409) {
+                    alert('${carlos:forJavaScript(assignmentConflict)}');
+                    return;
+                }
                 alert('The unlink could not be confirmed. Your reason is retained on this page for retry. Refreshing will clear the reason.');
             })
             .finally(function() {
@@ -1736,7 +1752,10 @@ input[id^='acklabel_']{
                                        onclick="handleLab('','<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>','msgLab');">
                                 <input type="button" class="btn btn-sm btn-outline-secondary" value="Tickler"
                                        onclick="handleLab('','<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>','ticklerLab');">
-                                <% if (versionChainReliable) { %>
+                                <% if (versionChainReliable && remoteFacilityIdString == null) { %>
+                                <c:url var="reviewUrl" value="/oscarMDS/ViewPatientSearch"><c:param name="labNo" value="${reviewReportNo}"/><c:param name="labType" value="HL7"/></c:url>
+                                <a class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener"
+                                   href="${carlos:forHtmlAttribute(reviewUrl)}"><fmt:message key="lab.assignment.review"/></a>
                                 <input type="button" class="btn btn-sm btn-outline-secondary" value="<fmt:message key="oscarMDS.segmentDisplay.btnUnlinkDemo"/>"
                                        onclick="unlinkDemographic(<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>)">
                                 <% } %>
