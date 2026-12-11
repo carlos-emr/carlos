@@ -131,3 +131,4 @@ common/V1.0.59.65__finish_oscar_text_widening.sql forward-merge
 common/V1.0.59.69__record_teleplan_practitioners.sql
 bc/V1.0.59.70__seed_bc_billing_reference_data.sql
 common/V1.0.59.71__record_reciprocal_relationships.sql
+common/V1.0.59.72__default_patient_program.sql
