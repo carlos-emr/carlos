@@ -1247,6 +1247,8 @@ async function checkMedicationLifecycle({
     && replacement.frequency === updatedMedication.frequency
     && replacement.instructions === updatedMedication.instructions,
   'Stored replacement medication does not contain the updated frequency and instructions');
+  recordEndpoint('POST', '/ws/services/rx/drug/{drugId}', readReplacement,
+    'replacement read back with the updated frequency and instructions');
   recordEndpoint('POST', '/ws/services/rx/update', updateDrugResponse,
     'updated medication saved as a replacement row');
 
@@ -1773,9 +1775,9 @@ async function checkEformInstances(ctx) {
 /** Fails the run if the browser pages or any endpoint check failed; otherwise returns the summary. */
 function finishRun({ recorder, endpointResults }, summary) {
   assertStrictPage(recorder);
-  const failedEndpoints = endpointResults.filter((row) => row.outcome === 'FAIL');
+  const failedEndpoints = endpointResults.filter(({ outcome }) => !['PASS', 'GAP', 'UNVERIFIED'].includes(outcome));
   assert(failedEndpoints.length === 0,
-    `${failedEndpoints.length} endpoint validation(s) failed; see the endpoint results table`);
+    `${failedEndpoints.length} endpoint validation(s) failed or remained incomplete. See the endpoint results table.`);
   if (process.env.REQUIRE_LAB_UPLOAD_VERIFICATION === 'true') {
     const unverifiedEndpoints = endpointResults.filter((row) => row.outcome === 'UNVERIFIED');
     assert(unverifiedEndpoints.length === 0,
@@ -1875,4 +1877,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { main, cleanup };
+module.exports = { main, cleanup, finishRun };
