@@ -86,7 +86,9 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   In Chromium, both patient forms retained submitted values and saved one
   corrected retry. On `75f78dd115c` the real Rx editor refused without any
   database writes and preserved both native numbers and SQL NULL on an address
-  edit. The consolidated B12 run and independent review are still pending.
+  edit. The consolidated B12 run passed all 1,924 tests with zero failures,
+  errors or skips. Jasper compiled 1,003 JSPs and eight fragments, and the CDS
+  crosswalk verified 407 fields. Independent review is underway.
 - **Parallel work.** B13 browser input (`fa51b23d1b3`), B14 page validators
   (`0e878a0a23a`), and B15 send-time fax entry (`f3eeef19539`) are implemented.
   B15 passed 870 Java tests, 8,833 Node cases and 1,433 Chromium assertions.

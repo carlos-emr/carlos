@@ -1,5 +1,8 @@
 # B12 interactive writers
 
+**Implementation complete through 1d79a1a2872.** All seven interactive areas, the writer inventory and machine no-op checks are committed. The final all-area Maven lifecycle on the exact code passed 1,924 tests, zero failures, errors or skips. The final coverage and Surefire artifacts for B30 are listed at the end. The controller owns external synchronization and independent review.
+
+
 In progress. Base d87b7a5c783, B11 implementation 58fe5032b4e. No area is marked complete until its checks pass.
 
 ## Patient forms
@@ -102,3 +105,10 @@ The BC referral doctor and BC/ON third-party address writers use actual existing
 ## Whole-chart machine preservation, 1d79a1a2872
 
 Demographic's copy constructor excludes both displayed phone bean properties and copies their original fields from the unproxied source, along with the existing preferred-name rule. The initial two ordinary service cases failed with newly canonicalized old numbers (/workspace/work/b12-remaining-first-green.log); both passed after the correction (/workspace/work/b12-remaining-final.log). The actual Hibernate getReference case with padded bytes and SQL NULL passed alongside the provider reassignment/OBEC regular-caller and archived-status/roster and anonymous-client tests. The CDS review records this constructor change. The regenerated crosswalk verified all 407 fields. Staged whitespace checks passed for all three commits.
+
+## Final exact-code verification and B30 evidence
+
+- All final B12 code commits, in order: fc01be12193, cc7c003c200, 3cb4c2d6235, 3d74723d848, 35ee98ac159, 9046e91905d, 75f78dd115c, e8a9101a52c, c2a948a8ac3, 1d79a1a2872.
+- Ran `/workspace/work/b12-final-writers` on JDK 25. It executes `/workspace/work/phone-heavy mvn <common options> -Dtest=<full contents of /workspace/work/b12-final-writer-run/test-selector.txt> -Djacoco.destFile=/workspace/work/b12-final-writer-run/jacoco.exec -Dtest.reportsDirectory=/workspace/work/b12-final-writer-run/surefire-reports test`. Checkstyle passed. The all-area lifecycle ran 1,924 tests with zero failures, errors or skips. Full stdout and selector are /workspace/work/b12-final-writer-run/maven.log and /workspace/work/b12-final-writer-run/test-selector.txt.
+- Immutable verification directory for B30: **/workspace/work/b12-verification/1d79a1a2872**. It contains the 74 Surefire XML reports under **surefire-reports/**, the exact run's binary **jacoco.exec**, a standard report **jacoco.xml** over all 83 final modified production class files, the corresponding bytecode under **classes/**, the test selector and full commit IDs. **SHA256SUMS** records each XML, the binary execution data and all class files. The bytecode was captured immediately after final compilation and before any subsequent integration build. Report generation: `/workspace/work/b12-final-evidence.py` with the ten B12 code commits above, using org.jacoco.core/report 0.8.16. The execution data was captured from this dedicated final run alone. The report covers touched production Java classes; JSP verification is supplied by the separate full fresh Jasper logs above.
+- Final CDS validation: `/workspace/work/phone-ci-python/bin/python scripts/cds-spec-crosswalk.py --check` verified 407 fields. `git diff --check d87b7a5c783..1d79a1a2872` and the working-tree status are clean. B30 owns workflow coverage floors and bulk path bindings.
