@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.chartspace;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction;
+import io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import java.util.ArrayList;
@@ -57,6 +59,7 @@ public class CppNoteBlockLoader implements ChartSpaceBlockLoader {
     private final String issueCode;
     private final CaseManagementManager caseManagementManager;
     private final ChartSpaceRoleChecks roles;
+    private final ChartSpaceCppPreferences preferences;
 
     /**
      * @param blockId               the block id in layouts and on the page
@@ -66,10 +69,17 @@ public class CppNoteBlockLoader implements ChartSpaceBlockLoader {
      */
     CppNoteBlockLoader(String blockId, String issueCode, CaseManagementManager caseManagementManager,
                        ChartSpaceRoleChecks roles) {
+        this(blockId, issueCode, caseManagementManager, roles, ChartSpaceCppPreferences.LEGACY);
+    }
+
+    /** Test seam: {@code preferences} replaces the provider's stored CPP preferences. */
+    CppNoteBlockLoader(String blockId, String issueCode, CaseManagementManager caseManagementManager,
+                       ChartSpaceRoleChecks roles, ChartSpaceCppPreferences preferences) {
         this.blockId = blockId;
         this.issueCode = issueCode;
         this.caseManagementManager = caseManagementManager;
         this.roles = roles;
+        this.preferences = preferences;
     }
 
     @Override
@@ -114,9 +124,16 @@ public class CppNoteBlockLoader implements ChartSpaceBlockLoader {
         if (program != null && !program.isBlank() && !"0".equals(program)) {
             notes = caseManagementManager.filterNotes(info, providerNo, notes, program);
         }
+        // As the legacy box: a provider whose CPP preferences are on sees the dates and details they
+        // chose after each item (CaseManagementViewAction.getCppAdditionalData, read from the note's
+        // extensions, which are only read then).
+        CppPreferencesUIBean prefs = preferences.enabledFor(providerNo);
         List<RowBlockDto.Row> rows = new ArrayList<>();
         for (CaseManagementNote note : notes == null ? List.<CaseManagementNote>of() : notes) {
-            String text = note.getNote() == null ? "" : note.getNote().strip();
+            String extra = prefs == null || note.getId() == null ? ""
+                    : CaseManagementViewAction.getCppAdditionalData(note.getId(), "0;" + issueCode,
+                            caseManagementManager.getExtByNote(note.getId()), prefs);
+            String text = ((note.getNote() == null ? "" : note.getNote()) + extra).strip();
             if (text.isEmpty()) {
                 continue;
             }

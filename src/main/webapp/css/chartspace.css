@@ -281,7 +281,7 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
 .cs-block-body > ul > li > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cs-row-name, .cs-allergy-name, .cs-med-text, .cs-prev-name { flex: 1 1 auto; }
 .cs-allergy-reaction { flex: 0 1 auto; color: var(--cs-muted); }
-.cs-row-date, .cs-allergy-date, .cs-prev-date, .cs-row-value, .cs-prev-symbol { flex: none; }
+.cs-row-date, .cs-allergy-date, .cs-med-dates, .cs-prev-date, .cs-row-value, .cs-prev-symbol { flex: none; }
 
 /* A closed box keeps each row to name, value and date, as the legacy boxes do. The status words
    (Abnormal, Overdue, Long-term, severity...) stay in the page for screen readers and show as

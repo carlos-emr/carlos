@@ -84,6 +84,26 @@ class MedicationBlockLoaderUnitTest {
     }
 
     @Test
+    @DisplayName("should add the start and end dates the provider's CPP preferences choose, as the legacy box does")
+    void shouldAddPreferenceDates_whenPreferencesOn() {
+        allowRxRead();
+        io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean prefs =
+                mock(io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean.class);
+        when(prefs.getMedicationStartDate()).thenReturn("on");
+        when(prefs.getMedicationEndDate()).thenReturn("on");
+        Prescription drug = drug("FAKE AMOXICILLIN 500 MG 1 TID", 60);
+        drug.setRxDate(new Date());
+        stored.add(drug);
+        MedicationBlockLoader withPrefs = new MedicationBlockLoader(security, demographicNo -> stored, null,
+                providerNo -> prefs);
+
+        String dates = withPrefs.load(info, 2).items().get(0).dates();
+
+        assertThat(dates).startsWith("Start Date:").contains(" End Date:");
+        assertThat(loader.load(info, 2).items().get(0).dates()).as("preferences off: none").isEmpty();
+    }
+
+    @Test
     @DisplayName("should answer NO_ACCESS without reading prescriptions when _rx read is missing")
     void shouldReturnNoAccess_whenRxReadMissing() {
         stored.add(drug("FAKE AMOXICILLIN 500 MG 1 TID", 60));

@@ -52,13 +52,23 @@ public record MedicationBlockDto(BlockStatus status, List<Item> items) implement
      * @param expiringSoon  a current, non-long-term medication ending within 30 days
      * @param external      prescribed by an outside provider
      * @param discontinued  discontinued
+     * @param dates         the start and end dates the provider's CPP preferences add after the name,
+     *                      as the legacy box writes them ("Start Date:... End Date:..."); empty when
+     *                      the preferences add none
      */
     public record Item(String name, String instructions, boolean longTerm, boolean current,
-                       boolean expiringSoon, boolean external, boolean discontinued) {
+                       boolean expiringSoon, boolean external, boolean discontinued, String dates) {
 
         public Item {
             name = name == null ? "" : name;
             instructions = instructions == null ? "" : instructions;
+            dates = dates == null ? "" : dates;
+        }
+
+        /** An item with no preference dates. */
+        public Item(String name, String instructions, boolean longTerm, boolean current,
+                    boolean expiringSoon, boolean external, boolean discontinued) {
+            this(name, instructions, longTerm, current, expiringSoon, external, discontinued, "");
         }
     }
 }

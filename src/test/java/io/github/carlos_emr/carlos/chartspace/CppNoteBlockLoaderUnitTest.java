@@ -79,7 +79,7 @@ class CppNoteBlockLoaderUnitTest {
         Issue issue = new Issue();
         issue.setId(7L);
         when(notes.getIssueInfoByCode(eq("999998"), any(String[].class))).thenReturn(List.of(issue));
-        loader = new CppNoteBlockLoader("riskFactors", "RiskFactors", notes, roles);
+        loader = new CppNoteBlockLoader("riskFactors", "RiskFactors", notes, roles, providerNo -> null);
     }
 
     private static CaseManagementNote note(String text) {
@@ -108,6 +108,42 @@ class CppNoteBlockLoaderUnitTest {
             assertThat(row.path()).as("read-only: no link").isEmpty();
             assertThat(row.date()).isEmpty();
         });
+    }
+
+    @Test
+    @DisplayName("should add the dates the provider's CPP preferences choose, as the legacy box does")
+    void shouldAddPreferenceDetails_whenPreferencesOn() {
+        io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean prefs =
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean.class);
+        when(prefs.getEnable()).thenReturn("on");
+        when(prefs.getRiskFactorsStartDate()).thenReturn("on");
+        when(prefs.getRiskFactorsResDate()).thenReturn("");
+        CaseManagementNote smoker = note("Smoker");
+        smoker.setId(41L);
+        io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt start =
+                new io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt();
+        start.setNoteId(41L);
+        start.setKeyVal("Start Date");
+        start.setDateValue(java.sql.Date.valueOf("2015-06-01"));
+        when(notes.getExtByNote(41L)).thenReturn(List.of(start));
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(smoker));
+        CppNoteBlockLoader withPrefs = new CppNoteBlockLoader("riskFactors", "RiskFactors", notes, roles, providerNo -> prefs);
+
+        RowBlockDto dto = withPrefs.load(new ChartSpaceBlockContext(info, 2, ROLES, null));
+
+        assertThat(dto.items().get(0).title()).isEqualTo("Smoker (Start Date:2015-06-01)");
+    }
+
+    @Test
+    @DisplayName("should read no note extensions when the provider's CPP preferences are off")
+    void shouldReadNoExtensions_whenPreferencesOff() {
+        CaseManagementNote smoker = note("Smoker");
+        smoker.setId(41L);
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(smoker));
+        CppNoteBlockLoader withoutPrefs = new CppNoteBlockLoader("riskFactors", "RiskFactors", notes, roles, providerNo -> null);
+
+        assertThat(withoutPrefs.load(new ChartSpaceBlockContext(info, 2, ROLES, null)).items().get(0).title()).isEqualTo("Smoker");
+        verify(notes, never()).getExtByNote(any());
     }
 
     @Test
