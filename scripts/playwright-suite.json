@@ -8267,6 +8267,33 @@
       "fixtures": "Owned FAKE- patients, billers, a private two-provider billing team and throwaway login, fee codes, claims and two-member OHIP disk. Requires an exclusive disposable installed ON host (EXCLUSIVE=1). No submission to MOH or MCEDT."
     },
     {
+      "name": "billing-on-7154-remittance",
+      "script": "scripts/billing-on-7154-remittance-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 600,
+      "env": [
+        "CARLOS_PROPERTIES_FILE",
+        "DOCUMENT_DIR",
+        "ONEDT_OUTBOX",
+        "RA_DOCUMENT_DIR",
+        "RA_EDT_INBOX"
+      ],
+      "mutates": [
+        "appointment",
+        "billingservice",
+        "file:mcedt-outbox",
+        "file:obec-report-file"
+      ],
+      "notes": "Checks RA import and replay, MOH report file storage, fee schedule preview and apply, OBEC response handling and the issued OBEC export through Administration.",
+      "fixtures": "FAKE- patients, synthetic billers, remittance records, isolated fee rows and four boundary appointments. The check tracks individual input, report and outbox files and must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
+    },
+    {
       "name": "billing-on-issue-7141",
       "script": "scripts/billing-on-issue-7141-playwright-checks.js",
       "tiers": [
