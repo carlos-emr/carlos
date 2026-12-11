@@ -113,9 +113,11 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   ambiguity and related sender and imported-line matching errors. Its first fix
   round proved safe provider grouping and the actual consultation Send covers.
   Round 2 (`3715d7f9425`) passed 216 paired tests. Independent re-review
-  verified the protocol line, sender, receipt and queue results. The next
-  round separates contact-derived sender preferences from posted account
-  values. The separate wire policy awaits the owner. B17 BC billing
+  verified the protocol line, sender, receipt and queue results. Independent
+  re-review of round 3 (`057b0f7a8b9`) verified that contact-derived preferences
+  and posted sender accounts retain their own meaning across both providers.
+  The broader run passed 185 Java and 25 Node tests. The separate wire policy
+  awaits the owner. B17 BC billing
   (`0b82b20cba8`) passed
   978 scoped checks and 39 native checks. Both billing files were byte-identical.
   Independent review of the private integration `1fb03da5a9f` found three
@@ -148,7 +150,9 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   B24 export (`906062d943e`) passed their combined native import-to-export
   chart fixture on ON and BC at the preceding import checkpoint. Final B23 and B24 suites each passed on fresh Ontario and BC databases. The
   coordinated native runner passed 106 tests across 15 suites. A qualified-selector
-  report collector fix is independently pending, and the 441-suite package is running.
+  report collector fix awaits independent review. The full 441-class package
+  run is pending after the initial run hit the shared memory limit and two
+  tests identified missing fonts and an unsuitable root-owned-file fixture.
 - **Conversion and release routes (B25–B30 and C1).** B25 passed all 32
   Ontario checks. After the BC referral fixture correction `7873330a249`,
   both provinces passed all 32. Review found two conversion issues involving
