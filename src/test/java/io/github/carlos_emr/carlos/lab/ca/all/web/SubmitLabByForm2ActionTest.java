@@ -20,6 +20,8 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all.web;
 
+import io.github.carlos_emr.carlos.commn.model.Lab;
+import io.github.carlos_emr.carlos.commn.model.LabTest;
 import io.github.carlos_emr.carlos.lab.ca.all.util.CMLLabHL7Generator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
@@ -30,9 +32,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mockStatic;
 
@@ -77,7 +83,18 @@ class SubmitLabByForm2ActionTest extends CarlosWebTestBase {
         addRequestParameter("pLastname", "Doc");
         addRequestParameter("pFirstname", "Test");
         addRequestParameter("cc", "");
-        addRequestParameter("test_num", "0");
+        addRequestParameter("test_num", "1");
+        addTestRow(1);
+    }
+
+    private void addTestRow(int id) {
+        String prefix = "test_" + id + ".";
+        addRequestParameter(prefix + "id", Integer.toString(id));
+        addRequestParameter(prefix + "valDate", "2026-04-03 10:00");
+        addRequestParameter(prefix + "lab_test_name", "Test " + id);
+        addRequestParameter(prefix + "codeVal", "value " + id);
+        addRequestParameter(prefix + "codeUnit", "unit " + id);
+        addRequestParameter(prefix + "flag", id % 2 == 0 ? "A" : "N");
     }
 
     @AfterEach
@@ -85,6 +102,36 @@ class SubmitLabByForm2ActionTest extends CarlosWebTestBase {
         if (cmlGeneratorMock != null) {
             cmlGeneratorMock.close();
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2,3", "1,3", "3,4"})
+    void shouldFileExactlyTheSurvivingRowsInOrder(int first, int second) throws Exception {
+        mockRequest.removeParameter("test_1.id");
+        // Deliberately submit the higher id first, as fragments may load out of order.
+        addTestRow(second);
+        addTestRow(first);
+        addRequestParameter("test_num", "2");
+        cmlGeneratorMock = mockStatic(CMLLabHL7Generator.class);
+
+        assertThat(action.saveManage()).isEqualTo("manage");
+        ArgumentCaptor<Lab> submitted = ArgumentCaptor.forClass(Lab.class);
+        cmlGeneratorMock.verify(() -> CMLLabHL7Generator.generate(submitted.capture()));
+        assertThat(submitted.getValue().getTests())
+                .extracting(LabTest::getName, LabTest::getCodeValue, LabTest::getCodeUnit, LabTest::getFlag)
+                .containsExactly(tuple("Test " + first, "value " + first, "unit " + first, first % 2 == 0 ? "A" : "N"),
+                        tuple("Test " + second, "value " + second, "unit " + second, second % 2 == 0 ? "A" : "N"));
+    }
+
+    @Test
+    void shouldShowValidationBeforeCreatingAnEmptyOrIncompleteLab() throws Exception {
+        mockRequest.removeParameter("test_1.id");
+        addRequestParameter("test_num", "0");
+        cmlGeneratorMock = mockStatic(CMLLabHL7Generator.class);
+
+        assertThat(action.saveManage()).isEqualTo("manage");
+        assertThat(action.getActionErrors()).isNotEmpty();
+        cmlGeneratorMock.verifyNoInteractions();
     }
 
     @Test

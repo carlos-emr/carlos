@@ -65,7 +65,7 @@ async function openLabMenuItem(s, chart, name, label) {
  * once the form reports success. Every test is dated `date` (default DATE) at `time` (default 09:00)
  * unless it carries a `time` of its own.
  */
-async function submitCreateLab(s, { accession, tests, label, date = DATE, time = '09:00' }) {
+async function submitCreateLab(s, { accession, tests, label, date = DATE, time = '09:00', removeEarlierRows = false }) {
   const { recorder } = s;
   const { page: inbox } = await ui.clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#inboxLink').first(),
     { context: s.context, recorder, label: `${label}-inbox`, timeout: TIMEOUT });
@@ -77,11 +77,17 @@ async function submitCreateLab(s, { accession, tests, label, date = DATE, time =
   await form.locator('#firstname').fill('Workflow');
   await form.locator('#sex').selectOption('F');
   await form.locator('#dob').fill('1980-01-02');
-  for (let index = 1; index <= tests.length; index++) {
-    const test = tests[index - 1];
+  // Exercise a gap left by deleting the first row and another left later in the form.
+  const rowPlan = removeEarlierRows ? [null, tests[0], null, ...tests.slice(1)] : tests;
+  for (let index = 1; index <= rowPlan.length; index++) {
+    const test = rowPlan[index - 1];
     await form.getByRole('link', { name: 'Add Test' }).click();
     const field = (name) => form.locator(`[id="test_${index}.${name}"]`);
     await field('valDate').waitFor({ state: 'visible', timeout: TIMEOUT });
+    if (!test) continue;
+    if (removeEarlierRows && index === 2) {
+      await form.locator('#test_1').getByRole('button', { name: 'Delete' }).click();
+    }
     await field('valDate').fill(`${date} ${test.time || time}`);
     await field('code').fill(test.code);
     await field('lab_test_name').fill(test.name);
@@ -91,6 +97,7 @@ async function submitCreateLab(s, { accession, tests, label, date = DATE, time =
     await field('refRangeHigh').fill(test.high);
     await field('flag').selectOption(test.flag);
   }
+  if (removeEarlierRows) await form.locator('#test_3').getByRole('button', { name: 'Delete' }).click();
   h.assert(await form.locator('#test_num').inputValue() === String(tests.length), 'The form does not count every test');
   const dialogs = await h.withExpectedDialogs(form, async () => {
     await ui.clickAndAwaitReload(form, form.locator('form[name="testForm"] button[type="submit"]'),
@@ -117,7 +124,7 @@ async function workflow(s) {
   });
 
   await s.step('Inbox ▸ Create Lab files a two-test lab for the patient', async () => {
-    const { form, inbox } = await submitCreateLab(s, { accession, tests: TESTS, label: 'manual-lab' });
+    const { form, inbox } = await submitCreateLab(s, { accession, tests: TESTS, label: 'manual-lab', removeEarlierRows: true });
     await expectValue(sql, `SELECT COUNT(*) FROM hl7TextInfo WHERE accessionNum=${h.sqlString(accession)}`, '1',
       'The submitted lab did not reach hl7TextInfo under its accession');
     labNo = sql.value(`SELECT lab_no FROM hl7TextInfo WHERE accessionNum=${h.sqlString(accession)}`);

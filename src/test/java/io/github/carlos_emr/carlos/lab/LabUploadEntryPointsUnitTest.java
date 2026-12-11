@@ -418,7 +418,10 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
         request.setParameter("labname", "CML");
         request.setParameter("lab_req_date", "2026-09-25 12:00");
         request.setParameter("dob", "2000-01-01");
-        request.setParameter("test_num", "0");
+        request.setParameter("test_num", "1");
+        request.setParameter("test_1.id", "1");
+        request.setParameter("test_1.valDate", "2026-09-25 12:00");
+        request.setParameter("test_1.lab_test_name", "Synthetic test");
         try (MockedStatic<ServletActionContext> context = mockStatic(ServletActionContext.class);
                 MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class);
                 MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class);

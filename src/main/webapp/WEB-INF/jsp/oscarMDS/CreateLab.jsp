@@ -150,35 +150,39 @@
             });
         });
 
+        var pendingTestRows = 0;
+
+        function updateTestCount() {
+            var count = jQuery("#test_container").children("[id^='test_']").length;
+            jQuery("#test_num").val(count);
+            jQuery("#emptyTestsNotice").prop('hidden', count > 0);
+            jQuery('form[name="testForm"] :submit').prop('disabled', count === 0 || pendingTestRows > 0);
+        }
+
         function addTest() {
-            var count = Number(jQuery("#test_num").val() || 0);
-            var nextId = Number(jQuery("#next_test_id").val() || 0) + 1;
+            var nextId = Number(jQuery("#next_test_id").val()) + 1;
             jQuery("#next_test_id").val(nextId);
-            jQuery("#test_num").val(count + 1);
+            pendingTestRows++;
+            updateTestCount();
             jQuery.ajax({
                 url: '<%=request.getContextPath()%>/oscarMDS/ViewCreateLabTest?id=' + nextId,
-                async: true,
                 success: function (data) {
                     jQuery("#test_container").append(data);
-                    jQuery('form[name="testForm"] :submit').prop('disabled', false);
+                    jQuery("#testLoadError").prop('hidden', document.getElementById("test_" + nextId) !== null);
+                },
+                error: function () {
+                    jQuery("#testLoadError").prop('hidden', false);
+                },
+                complete: function () {
+                    pendingTestRows--;
+                    updateTestCount();
                 }
             });
         }
 
         function deleteTest(id) {
-            var testId = jQuery("input[name='test_" + id + ".id']").val();
-            var hiddenInput = jQuery("<input>").attr({
-                type: "hidden",
-                name: "test.delete",
-                value: testId
-            });
-            jQuery("form[name='testForm']").append(hiddenInput);
             jQuery("#test_" + id).remove();
-            var count = Math.max(0, Number(jQuery("#test_num").val() || 0) - 1);
-            jQuery("#test_num").val(count);
-            if (count < 1) {
-                jQuery('form[name="testForm"] :submit').prop('disabled', true);
-            }
+            updateTestCount();
         }
 
         function confirmSave() {
@@ -336,6 +340,8 @@
             <div class="card-header fw-bold"><fmt:message key="oscarMDS.createLab.tests"/></div>
             <div class="card-body">
                 <div id="test_container"></div>
+                <p id="emptyTestsNotice" role="status"><fmt:message key="oscarMDS.createLab.validation.requireTest"/></p>
+                <p id="testLoadError" class="text-danger" role="alert" hidden><fmt:message key="oscarMDS.createLab.validation.loadTest"/></p>
                 <input type="hidden" id="test_num" name="test_num" value="0"/>
                 <input type="hidden" id="next_test_id" value="0"/>
                 <a href="#" onclick="addTest(); setUpValidation(); return false;" class="btn btn-success btn-sm mt-2">
