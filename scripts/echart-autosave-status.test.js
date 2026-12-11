@@ -1138,4 +1138,15 @@ test('a committed measurement group with a lost reply retries the same observati
   assert.equal((await repeat(endpoint, {method: 'POST', body: form.toString()})).status, 409);
   assert.equal(editor.value, confirmed);
   assert.equal(holds, 0);
+
+  const beforeFailure = attempts.length;
+  source.fetch = async (url, options) => {
+    attempts.push(options.body);
+    return new Response('Measurement group failed', {status: 500});
+  };
+  const failed = context.beginMeasurementDraft(source, form);
+  assert.equal((await failed(endpoint, {method: 'POST', body: form.toString()})).status, 500);
+  assert.equal(attempts.length, beforeFailure + 1);
+  assert.equal(editor.value, confirmed);
+  assert.equal(holds, 0);
 });

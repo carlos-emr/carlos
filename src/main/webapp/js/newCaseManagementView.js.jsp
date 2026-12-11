@@ -5710,9 +5710,9 @@ function autoSave() {
                 }
                 async function send(sender) {
                     var response = await sender.fetch(target.href, Object.assign({}, options, {signal: AbortSignal.timeout(30000)}));
-                    if (response.status >= 500) throw new Error(draftSaveFailedMessage);
+                    if (!response.ok) return response;
                     var data = await response.clone().json();
-                    if (response.ok && !data.errors) {
+                    if (!data.errors) {
                         if (!data.draftSaved || data.submission !== token || String(data.demographicNo) !== String(demographicNo)
                                 || typeof data.encounterText !== 'string') throw new Error(draftSaveFailedMessage);
                         editor.value = original + data.encounterText;
