@@ -34,7 +34,7 @@ Commit 3cb4c2d6235, fix: check phone and fax values on the provider preference f
 
 ### Preference imports
 
-Controller lifecycle verification found two unused imports omitted by direct Maven compiler goals. Commit 3d74723d848 removed both. `mvn -o -B -ntp -Dmaven.compiler.useIncrementalCompilation=false process-sources` passed including Checkstyle (/workspace/work/b12-properties-lifecycle.log). Subsequent areas include the Maven lifecycle in final validation. Provider-preference initial RED ran 45 tests, seven failures, zero errors or skips.
+Controller lifecycle verification found two unused imports omitted by direct Maven compiler goals. Commit 3d74723d848 removed both. `mvn -o -B -ntp -Dmaven.compiler.useIncrementalCompilation=false process-sources` passed including Checkstyle (/workspace/work/b12-properties-lifecycle.log). Subsequent areas include the Maven lifecycle in final validation. Provider-preference initial RED ran 45 tests, seven failures, zero errors or skips. Authenticated Chromium and MariaDB at 3d74723d848 showed a historical blank newer row falling back to its old phone. Unchanged Save created no contact property. An explicit clear survived reload without touching the legacy row. A later nonempty edit stored the canonical number and removed the suppression marker.
 
 ### Patient refusal redisplay, 35ee98ac159
 
@@ -57,3 +57,18 @@ The personal and professional contact editors, healthcare-team specialist editor
 ## Remaining areas
 
 Pharmacy, clinic/site/facility/program/institution, referral doctor/third-party addresses, final machine no-op tests and writer inventory. The real Rx Ajax baseline accepted invalid pasted text and rewrote native phone, fax and SQL NULL during an address-only change. The H2 native-row regression independently confirmed RxPharmacyData.updatePharmacy rewrote a displayed older phone. Directory/pharmacy RED ran 92 tests, 22 failures, zero errors or skips. Billing RED ran 46 tests, ten failures and one error in the existing ON add path after the invalid phone reached persist.
+
+### In-flight verification of remaining areas
+
+The first combined lifecycle run checked 582 tests: 570 passed, 12 failed, zero errors or skips (/workspace/work/b12-remaining-first-green.log). Every pharmacy/directory writer, the six clinic list/ordinary cases plus the additional whole-list archive case, 24 inventory rows, 291 GET/HEAD contracts, and the administrative role/stale checks included in that run passed. Two failures proved the reassignment and OBEC machine paths reformatted the native phone while copying a chart. Both callers use the same Demographic copy constructor. The remaining ten were an int/Object DAO overload mismatch with the pre-existing edit test fixture and a genuine new-address insertion regression for the two NOT NULL third-party billing columns, for both ON and BC. The new-address writer now supplies the original native empty defaults on insert, and the shared writer uses the same DAO lookup overload as before.
+
+The controller and B14 owner confirmed the real Rx add/edit Ajax refusal contract. B12 returns HTTP 400 application/json, success false and an errors map keyed by pharmacyPhone1, pharmacyPhone2 or pharmacyFax. Each value is a localized field label and explanation. B14 owns the visible Ajax callback in ManagePharmacy2.jsp and has confirmed the existing global error callback covers both add and edit. B12's legacy form action has its own error result.
+
+
+## Pharmacy, 75f78dd115c
+
+The Rx AJAX add/edit and the legacy Add/Edit form both validate all posted phone and fax controls before changing the pharmacy row. Ordinary edits retain unchanged native columns, including SQL NULL. The machine RxPharmacyData update now loads the original row so its setters see the stored values. It retains the original active status/date behavior and physical id. The browser-side failure handler belongs to B14 as agreed above.
+
+- RED: `/workspace/work/phone-heavy mvn <common options> -Dtest=RxManagePharmacy2ActionTest,PharmacyInfoDaoIntegrationTest,ClinicManage2ActionPhoneTest,SitesManage2ActionPhoneTest,FacilityManager2ActionPhoneTest,PmFacilityManager2ActionPhoneTest,ProgramManager2ActionPhoneTest,EctConAddInstitution2ActionPhoneTest compiler:testCompile surefire:test` (/workspace/work/b12-directory-pharmacy-red.log): 92 tests, 22 failures, zero errors or skips. Eight action cases and one native pharmacy DAO case failed.
+- Combined GREEN for the remaining writers and inventories: `/workspace/work/phone-heavy mvn <common options> -Dtest=RxManagePharmacy*Test,RxPharmacyData*Test,PharmacyInfoDao*Test,*Manage2ActionPhoneTest,*Manager2ActionPhoneTest,EctConAddInstitution2ActionPhoneTest,EctConConfigurationWrites2ActionUnitTest,SitesManage2ActionUnitTest,FacilityManager2ActionUnitTest,AddReferralDoc2Action*Test,*ThirdPartyAddressEdit2Action*Test,ThirdPartyAddressEditJspRegressionTest,BillingThirdPartyServiceUnitTest,BillingObecOutputApplyServiceUnitTest,DemographicProviderReassignmentServiceUnitTest,PhoneWriterInventoryUnitTest,WholeRecordPhoneWritesUnitTest,MutatorActionGetRejectionContractUnitTest test` (/workspace/work/b12-remaining-final.log), 582 tests, zero failures, errors or skips including 42 Rx action tests, 13 native DAO tests and 291 GET/HEAD contracts. Checkstyle passed.
+- Fresh `/workspace/work/phone-heavy /workspace/work/b12-fresh-jasper`: 1,003 JSPs plus eight fragments with zero errors (/workspace/work/b12-pharmacy-jspc.log). CDS verified 407 fields. Staged whitespace check passed.
