@@ -82,14 +82,16 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
 - **Parallel work in progress.** B13's browser script is implemented locally in
   `fa51b23d1b3`. It passed 8,826 Node cases, 67 Java regressions and 35 Chromium
   assertions. B14's page validators in `0e878a0a23a` passed 8,828 Node cases,
-  74 Java tests and fresh Jasper compilation. B15 is implementing send-time fax
-  entry. B17's BC billing and history change in `0b82b20cba8` passed all 978
+  74 Java tests and fresh Jasper compilation. A real pharmacy Save with the
+  shared script blocked displayed the localized refusal and saved the corrected
+  edit in a combined B12/B14 build. B15 is implementing send-time fax entry. B17's BC billing and history change in `0b82b20cba8` passed all 978
   scoped and 39 native BC tests. Both 426-byte billing outputs matched the
   baseline. B19 is implementing raw readers in its own B17-based worktree.
   B20's preference implementation in `48c7f507588` passed all 319 Java tests
   and compilation of 1,003 JSPs and eight fragments. B21 is implementing
-  machine intake from that commit. B18 (search) and B25 (conversion core)
-  are in progress. Integration and independent review proceed in plan order.
+  machine intake from that commit. Its shared intake and note API at
+  `72d1ba43c39` passed 12 targeted tests. B18 (search) and B25 (conversion
+  core) are in progress. Integration and independent review proceed in plan order.
 - **Earlier notes:** B8 (`76b3f3842`..`3df2b7f40`) built the converters, `PhoneColumn`, the
   shape check and the loader. B7 (`b33ed2a5c`..`f28c15c5c`) took the OSCAR 19 source from
   the repository's pinned Bitbucket commit `a7900d56` (oscargalaxy.org was unreachable);
