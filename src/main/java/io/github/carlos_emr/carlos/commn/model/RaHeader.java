@@ -65,6 +65,10 @@ public class RaHeader extends AbstractModel<Integer> {
     @Column(name = "readdate")
     private String readDate;
 
+    // The Flyway schema declares raheader.content as TEXT. The length only shapes the DDL that
+    // the tests generate from this entity (otherwise varchar(255), too short for the RA summary
+    // the import merges). Nothing in src/main sets hbm2ddl, so MariaDB behaviour is unchanged.
+    @Column(length = 65535)
     private String content;
 
     @Override

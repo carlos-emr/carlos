@@ -192,7 +192,7 @@ class BillingOnClaimLoaderUnitTest {
                 paid,          // ch1.paid (the field the dedup gates)
                 "C001",       // clinic
                 "1",          // bi.ser_num
-                itemId);       // billing_on_item_id (also FK fed to getAmountPaidByItemId for PAT)
+                itemId);       // billing_on_item_id (also FK fed to getNetAmountPaidByItemId for PAT)
     }
 
     @Test
@@ -240,7 +240,7 @@ class BillingOnClaimLoaderUnitTest {
         // bypassed for PAT.
         when(dao.findBillingData(any(BillingClaimReportFilter.class))).thenReturn(java.util.Collections.singletonList(
                 billRow("7", "PAT", "999.99", "555")));
-        when(billOnItemPaymentDao.getAmountPaidByItemId(555))
+        when(billOnItemPaymentDao.getNetAmountPaidByItemId(555))
                 .thenReturn(new java.math.BigDecimal("42.00"));
 
         java.util.List<io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto> result =
@@ -265,7 +265,7 @@ class BillingOnClaimLoaderUnitTest {
         when(extDao.getClaimExtItem(42, null, BillingONExtDao.KEY_PAY_DATE)).thenReturn(invoiceRow);
         when(dao.findBillingData(any(BillingClaimReportFilter.class)))
                 .thenReturn(List.of(billRow("42", "PAT", "50.00", "1001")));
-        when(billOnItemPaymentDao.getAmountPaidByItemId(1001)).thenReturn(new BigDecimal("50.00"));
+        when(billOnItemPaymentDao.getNetAmountPaidByItemId(1001)).thenReturn(new BigDecimal("50.00"));
 
         List<BillingClaimHeaderDto> result =
                 loader.getBill("PAT", "O", "999", "2026-04-01", "2026-04-30", "100", "", "", "");

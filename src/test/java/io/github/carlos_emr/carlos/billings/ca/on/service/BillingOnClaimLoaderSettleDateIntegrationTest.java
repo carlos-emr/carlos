@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnClaimLoader.ItemReportRow;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
@@ -36,6 +37,9 @@ import io.github.carlos_emr.carlos.commn.dao.ClinicLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONExt;
+import io.github.carlos_emr.carlos.commn.model.BillingONItem;
+import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
+import io.github.carlos_emr.carlos.commn.model.BillingOnItemPayment;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 
 import jakarta.persistence.EntityManager;
@@ -49,6 +53,7 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -88,6 +93,9 @@ class BillingOnClaimLoaderSettleDateIntegrationTest extends CarlosTestBase {
     @Autowired
     private BillingONExtDao extDao;
 
+    @Autowired
+    private BillingOnItemPaymentDao itemPaymentDao;
+
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
@@ -117,6 +125,70 @@ class BillingOnClaimLoaderSettleDateIntegrationTest extends CarlosTestBase {
         assertThat(bills).singleElement()
                 .extracting(BillingClaimHeaderDto::settleDate)
                 .isEqualTo(LATER_PAYMENT_DATE);
+    }
+
+    @Test
+    @Transactional
+    void shouldReportSignedItemNet_whenRefundIsAllocatedToAnotherItem() {
+        int billingNo = createThirdPartyInvoice("0.00");
+        BillingONCHeader1 header = entityManager.find(BillingONCHeader1.class, billingNo);
+        header.setPaid(new BigDecimal("50.00"));
+        BillingONItem first = reportItem(billingNo, "A001A");
+        BillingONItem second = reportItem(billingNo, "A007A");
+        itemPayment(header, first, "60.00", "0.00");
+        itemPayment(header, second, "0.00", "10.00");
+        hibernateTemplate.flush();
+        entityManager.flush();
+        entityManager.clear();
+
+        String day = new SimpleDateFormat("yyyy-MM-dd").format(header.getBillingDate());
+        List<ItemReportRow> sorted = loader().getItemReportWithSorting(new String[]{"PAT"}, "O", PROVIDER_NO,
+                day, day, String.valueOf(DEMOGRAPHIC_NO), List.of("A001A", "A007A"), null, null, null,
+                "ServiceDate", "asc", day, day, null);
+        assertReportedItems(sorted, first.getId(), second.getId());
+        List<ItemReportRow> simple = loader().getItemReport("PAT", "O", PROVIDER_NO,
+                day, day, String.valueOf(DEMOGRAPHIC_NO), "", "", "");
+        assertReportedItems(simple, first.getId(), second.getId());
+    }
+
+    private void assertReportedItems(List<ItemReportRow> rows, int first, int second) {
+        assertThat(rows).extracting(row -> row.header().billingOnItemId(), ItemReportRow::paidForReport)
+                .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple(String.valueOf(first), "60.00"),
+                        org.assertj.core.groups.Tuple.tuple(String.valueOf(second), "-10.00"));
+        assertThat(rows.stream().map(ItemReportRow::itemNetPaid).reduce(BigDecimal.ZERO, BigDecimal::add))
+                .isEqualByComparingTo("50.00");
+    }
+
+    private BillingONItem reportItem(int billingNo, String code) {
+        BillingONItem row = new BillingONItem();
+        row.setCh1Id(billingNo);
+        row.setServiceCode(code);
+        row.setFee("50.00");
+        row.setServiceCount("1");
+        row.setServiceDate(new Date());
+        row.setStatus("O");
+        entityManager.persist(row);
+        return row;
+    }
+
+    private void itemPayment(BillingONCHeader1 header, BillingONItem item, String paid, String refunded) {
+        Date now = new Date();
+        BillingONPayment payment = new BillingONPayment();
+        payment.setBillingNo(header.getId());
+        payment.setBillingOnCheader1(header);
+        payment.setPaymentDate(now);
+        payment.setPaymentTypeId(1);
+        payment.setTotal_payment(new BigDecimal(paid));
+        payment.setTotal_refund(new BigDecimal(refunded));
+        entityManager.persist(payment);
+        BillingOnItemPayment allocation = new BillingOnItemPayment();
+        allocation.setCh1Id(header.getId());
+        allocation.setBillingOnPaymentId(payment.getId());
+        allocation.setBillingOnItemId(item.getId());
+        allocation.setPaymentTimestamp(new Timestamp(now.getTime()));
+        allocation.setPaid(new BigDecimal(paid));
+        allocation.setRefund(new BigDecimal(refunded));
+        entityManager.persist(allocation);
     }
 
     /** Creates a header and its ext rows the way the review page's save does. */
@@ -166,7 +238,7 @@ class BillingOnClaimLoaderSettleDateIntegrationTest extends CarlosTestBase {
 
     private BillingOnClaimLoader loader() {
         return new BillingOnClaimLoader(mock(ClinicLocationDao.class), headerDao, extDao,
-                mock(BillingONPaymentDao.class), mock(BillingServiceDao.class), mock(BillingOnItemPaymentDao.class),
+                mock(BillingONPaymentDao.class), mock(BillingServiceDao.class), itemPaymentDao,
                 mock(BillingPercLimitDao.class), mock(BillingPaymentTypeDao.class), mock(ProviderDao.class),
                 mock(BillingONItemDao.class), mock(CtlBillingServiceDao.class));
     }

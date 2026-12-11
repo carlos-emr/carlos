@@ -215,4 +215,39 @@ class GenerateRaSummaryViewModelAssemblerUnitTest extends CarlosUnitTestBase {
 
         assertThat(new java.math.BigDecimal(model.getPaidTotal())).isEqualByComparingTo("-0.50");
     }
+
+    @Test
+    void shouldTotalEachSpecialtyByServiceCode_whenOneClaimHasSeveralServices() {
+        RaHeaderDao raHeaderDao = mock(RaHeaderDao.class);
+        RaDetailDao raDetailDao = mock(RaDetailDao.class);
+        ProviderDao providerDao = mock(ProviderDao.class);
+        BillingDao billingDao = mock(BillingDao.class);
+        RaHeader header = new RaHeader();
+        header.setStatus("N");
+        when(raHeaderDao.find((Object) 7)).thenReturn(header);
+        when(raDetailDao.search_raob(7)).thenReturn(List.of(100, -1));
+        when(raDetailDao.search_racolposcopy(7)).thenReturn(List.of(100));
+        when(raDetailDao.search_rasummary_dt(7, "%")).thenReturn(List.of(
+                paidService(100, "P006A", "30.00"), paidService(100, "A004A", "12.00"),
+                paidService(100, "A001A", "5.00"), paidService(-1, "P006A", "7.00")));
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("rano", "7");
+
+        var model = new GenerateRaSummaryViewModelAssembler(raHeaderDao, raDetailDao, providerDao, billingDao)
+                .assemble(request, null);
+
+        assertThat(model.getPaidTotal()).isEqualTo("54.00");
+        assertThat(model.getObTotal()).isEqualTo("30.00");
+        assertThat(model.getCoTotal()).isEqualTo("12.00");
+    }
+
+    private static RaDetail paidService(int billingNo, String serviceCode, String amount) {
+        RaDetail detail = new RaDetail();
+        detail.setBillingNo(billingNo);
+        detail.setAmountClaim(amount);
+        detail.setAmountPay(amount);
+        detail.setServiceDate("20260428");
+        detail.setServiceCode(serviceCode);
+        return detail;
+    }
 }

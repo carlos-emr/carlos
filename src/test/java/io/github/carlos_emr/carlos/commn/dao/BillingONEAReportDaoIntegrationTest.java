@@ -140,6 +140,77 @@ public class BillingONEAReportDaoIntegrationTest extends CarlosTestBase {
             }
         }
 
+        private BillingONEAReport createWindowReport(int billNumber, String ohipNo) throws Exception {
+            BillingONEAReport report = createReport(billNumber);
+            report.setProviderOHIPNo(ohipNo);
+            report.setGroupNo("0000");
+            report.setSpecialty("00");
+            report.setCodeDate(new SimpleDateFormat("yyyy-MM-dd").parse("2026-03-04"));
+            dao.persist(report);
+            return report;
+        }
+
+        private BillingProviderDto provider(String ohipNo) {
+            BillingProviderDto d = new BillingProviderDto();
+            d.setOhipNo(ohipNo);
+            d.setBillingGroupNo("0000");
+            d.setSpecialtyCode("00");
+            return d;
+        }
+
+        private List<BillingONEAReport> findInMarchWindow(List<BillingProviderDto> providers) throws Exception {
+            DateFormat df = new SimpleDateFormat("yyyy-MM-dd");
+            return dao.findByMagic(providers, df.parse("2026-03-01"), df.parse("2026-03-31"), "");
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should return only the listed providers' rows")
+        void shouldReturnOnlyListedProviders_whenFindingByProviderList() throws Exception {
+            createWindowReport(1, "111111");
+            createWindowReport(2, "222222");
+            createWindowReport(3, "333333");
+
+            List<BillingONEAReport> result = findInMarchWindow(List.of(provider("111111"), provider("222222")));
+
+            assertThat(result).hasSize(2);
+            assertThat(result).extracting(BillingONEAReport::getProviderOHIPNo)
+                    .containsExactlyInAnyOrder("111111", "222222");
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should return nothing when no listed provider has an OHIP number")
+        void shouldReturnEmpty_whenNoProviderHasOhipNumber() throws Exception {
+            createWindowReport(1, "111111");
+            createWindowReport(2, "222222");
+
+            assertThat(findInMarchWindow(List.of(provider(null)))).isEmpty();
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should skip a blank OHIP number instead of widening the search")
+        void shouldIgnoreProviderWithBlankOhipNumber_whenOthersAreListed() throws Exception {
+            createWindowReport(1, "111111");
+            createWindowReport(2, "222222");
+            createWindowReport(3, "333333");
+
+            List<BillingONEAReport> result = findInMarchWindow(List.of(provider(""), provider("111111")));
+
+            assertThat(result).hasSize(1);
+            assertThat(result.get(0).getProviderOHIPNo()).isEqualTo("111111");
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should return nothing for an empty provider list")
+        void shouldReturnEmpty_whenProviderListIsEmpty() throws Exception {
+            createWindowReport(1, "111111");
+
+            assertThat(findInMarchWindow(List.of())).isEmpty();
+        }
+
         @Test
         @Tag("query")
         @DisplayName("should find reports by magic parameters")
