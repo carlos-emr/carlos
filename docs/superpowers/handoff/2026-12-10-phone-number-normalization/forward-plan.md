@@ -187,6 +187,11 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   `""` for absent and empty-string cell extras when home and work are empty. A
   cell row containing SQL NULL can yield null. Verify a related patient's preferred
   number using distinct chart and contact IDs. Both current fallbacks query the chart ID.
+  With no preference, REST checks populated home, then populated work, then the
+  existing cell fallback. When a complete checkbox group deliberately clears a
+  legacy preference, remove only the effective native star and archive the whole
+  original in that transaction. Preserve the other characters. A partial or
+  unchanged group leaves the native value alone.
 - **B13 (browser script):**
   - dotted labels (`T.`, `F.`) are not fix G;
   - `000-000-0000` clears;
@@ -233,6 +238,10 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   For a compound column with a cleared placeholder and otherwise simple formatting,
   classify the row as cleared. Retain every tag or entry outcome in the detail and
   apply the precedence in Originals to higher-priority changes.
+  A valid long clinic list can produce more JSON than the archive's TEXT column
+  holds. B25 retains ordinary JSON and losslessly encodes only oversized entry
+  detail, with exact expansion tested. B29 uses that decoder for per-entry
+  display. Dry-run and conversion apply the same limits.
 - **B27 / B28:**
   - After an OSCAR 19 import replaces contact rows, the archive rows of `V1.0.59.72` could
     point at the wrong rows: key or order the archive against the import.
