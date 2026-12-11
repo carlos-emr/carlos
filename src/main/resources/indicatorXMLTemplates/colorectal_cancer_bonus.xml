@@ -80,7 +80,8 @@
 					SELECT p.demographic_no, p.id, p.prevention_date, p.refused
 					FROM preventions p	
 					JOIN (
-						SELECT MAX(id) AS id2
+						-- A declined repeat does not supersede an earlier result or exclusion.
+						SELECT COALESCE(MAX(CASE WHEN refused = 1 THEN NULL ELSE id END), MAX(id)) AS id2
 						FROM preventions
 						WHERE prevention_type = ${colonoscopy}
 						AND demographic_no > 0
@@ -99,7 +100,8 @@
 					SELECT p.demographic_no, p.id, p.prevention_date, p.refused
 					FROM preventions p	
 					JOIN (
-						SELECT MAX(id) AS id2
+						-- A declined repeat does not supersede an earlier result or exclusion.
+						SELECT COALESCE(MAX(CASE WHEN refused = 1 THEN NULL ELSE id END), MAX(id)) AS id2
 						FROM preventions
 						WHERE prevention_type = ${preventionfobt}
 						AND demographic_no > 0
@@ -354,7 +356,8 @@
 				SELECT p.demographic_no, p.id, p.prevention_date, p.refused
 				FROM preventions p	
 				JOIN (
-					SELECT MAX(id) AS id2
+					-- A declined repeat does not supersede an earlier result or exclusion.
+					SELECT COALESCE(MAX(CASE WHEN refused = 1 THEN NULL ELSE id END), MAX(id)) AS id2
 					FROM preventions
 					WHERE prevention_type = ${colonoscopy}
 					AND demographic_no > 0
@@ -373,7 +376,8 @@
 				SELECT p.demographic_no, p.id, p.prevention_date, p.refused
 				FROM preventions p	
 				JOIN (
-					SELECT MAX(id) AS id2
+					-- A declined repeat does not supersede an earlier result or exclusion.
+					SELECT COALESCE(MAX(CASE WHEN refused = 1 THEN NULL ELSE id END), MAX(id)) AS id2
 					FROM preventions
 					WHERE prevention_type = ${preventionfobt}
 					AND demographic_no > 0

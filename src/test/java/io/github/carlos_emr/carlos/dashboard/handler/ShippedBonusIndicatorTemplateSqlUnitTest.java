@@ -191,6 +191,50 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({
+            "breast_cancer_bonus.xml, prevention",
+            "cervical_cancer_bonus.xml, prevention",
+            "colorectal_cancer_bonus.xml, colonoscopy",
+            "colorectal_cancer_bonus.xml, preventionfobt"
+    })
+    @DisplayName("should keep a completed screening when a patient later declines a repeat")
+    void shouldKeepCompletedScreening_whenRepeatIsRefused(String template, String parameter) throws Exception {
+        IndicatorTemplateXML xml = load(template);
+        String placeholder = "${" + parameter + "}";
+        try (var connection = java.sql.DriverManager.getConnection("jdbc:h2:mem:;MODE=MySQL", "sa", "");
+             var statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE preventions (id INT PRIMARY KEY, demographic_no INT, refused INT,"
+                    + " prevention_date DATE, deleted INT DEFAULT 0, prevention_type VARCHAR DEFAULT 'SCREEN')");
+            statement.execute("""
+                    INSERT INTO preventions (id, demographic_no, refused, prevention_date) VALUES
+                    (1, 101, 0, '2025-02-01'), (2, 101, 1, '2026-02-01'),
+                    (3, 102, 1, '2026-02-01'),
+                    (4, 103, 0, '2025-02-01'), (5, 103, 2, '2025-06-01'), (6, 103, 1, '2026-02-01'),
+                    (7, 104, 2, '2025-02-01'), (8, 104, 0, '2025-06-01'), (9, 104, 1, '2026-02-01'),
+                    (10, 105, 0, '2022-01-01'), (11, 105, 1, '2026-02-01')
+                    """);
+            for (String query : List.of(xml.getIndicatorQuery(), xml.getDrilldownQuery())) {
+                String normalized = collapse(query);
+                int typeFilter = normalized.indexOf(placeholder, normalized.indexOf("FROM preventions p"));
+                assertThat(typeFilter).as("type filter for %s", parameter).isNotNegative();
+                int start = normalized.lastIndexOf("SELECT ", typeFilter);
+                int end = normalized.indexOf(")p2", typeFilter);
+                String sql = normalized.substring(start, end).replace(placeholder, "'SCREEN'")
+                        .replace("DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH )", "DATE '2023-10-01'")
+                        .replace("${upperLimit.date}", "DATE '2026-03-31'");
+                try (var rows = statement.executeQuery(sql + " ORDER BY demographic_no")) {
+                    // A refusal alone remains visible. A later explicit exclusion or completion takes precedence.
+                    for (int expectedId : List.of(1, 3, 5, 8, 11)) {
+                        assertThat(rows.next()).isTrue();
+                        assertThat(rows.getInt(1)).isEqualTo(expectedId);
+                    }
+                    assertThat(rows.next()).isFalse();
+                }
+            }
+        }
+    }
+
     @ParameterizedTest
     @CsvSource({
             "breast_cancer_bonus.xml, Q141A, Q131A",
