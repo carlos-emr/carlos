@@ -93,7 +93,11 @@ public class SecObjPrivilegeDaoImpl extends AbstractDaoImpl<SecObjPrivilege> imp
     @Override
     @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public SecObjPrivilege findForUpdate(io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey id) {
-        return entityManager.find(SecObjPrivilege.class, id, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        // Authorization may already have loaded this entity. Locking a managed
+        // instance by ID alone does not refresh the values used to decide ownership.
+        SecObjPrivilege rule = entityManager.find(SecObjPrivilege.class, id);
+        if (rule != null) entityManager.refresh(rule, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        return rule;
     }
 
     @Override

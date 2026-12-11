@@ -526,7 +526,7 @@ public class Contact2Action extends ActionSupport {
     }
 
     private static DemographicContact requireOwnedContact(int associationId, int demographicNo) {
-        DemographicContact association = demographicContactDao.find(associationId);
+        DemographicContact association = demographicContactDao.findForUpdate(associationId);
         if (association == null || association.getDemographicNo() != demographicNo) {
             throw new SecurityException("Contact association does not belong to the requested patient");
         }
@@ -851,7 +851,7 @@ public class Contact2Action extends ActionSupport {
             demographic_no = Integer.toString(authorizedContactPatientId(loggedInInfo, demographic_no));
         }
         if (!demographicContactId.isEmpty() && !"0".equals(demographicContactId)) {
-            demographicContact = demographicContactDao.find(positiveContactId(demographicContactId));
+            demographicContact = demographicContactDao.findForUpdate(positiveContactId(demographicContactId));
             String owner = requireStoredOwnerWrite(loggedInInfo, demographicContact);
             requireContactCategory(demographicContact, DemographicContact.CATEGORY_PROFESSIONAL);
             if ((!demographic_no.isEmpty() && !demographic_no.equals(owner))

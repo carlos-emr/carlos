@@ -337,6 +337,24 @@ class DemographicWebUnmergeIntegrationTest {
     }
 
     @Test
+    void shouldPreserveAConcurrentIndependentEdit_whenAuthorizationAlreadyLoadedTheMergeRule() {
+        var key = new SecObjPrivilegePrimaryKey("_all", "_eChart$" + first);
+        var edit = new TransactionTemplate(transactionManager);
+        edit.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            assertThat(privileges.find(key).getProviderNo()).isEqualTo(Provider.SYSTEM_PROVIDER_NO);
+            edit.executeWithoutResult(inner -> sql.update("UPDATE secObjPrivilege SET provider_no=? WHERE objectName=?",
+                    "999997", key.getObjectName()));
+
+            io.github.carlos_emr.carlos.demographic.data.DemographicMerged.removeMergeRestriction(
+                    privileges, recycle, first, "999998");
+        });
+
+        assertThat(privileges.find(key).getProviderNo()).isEqualTo("999997");
+        assertThat(recycled(first)).isZero();
+    }
+
+    @Test
     void shouldRefuseUnmergeWithoutChangingChildren_whenTheStoredParentIsRestricted() {
         when(security.isAllowedAccessToPatientRecord(actor, parent)).thenReturn(false);
         assertThatThrownBy(() -> unmerge("999998", Integer.toString(first), Integer.toString(second)))

@@ -95,7 +95,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         association.setCategory(DemographicContact.CATEGORY_PROFESSIONAL);
         association.setContactId("37");
         association.setType(DemographicContact.TYPE_PROFESSIONALSPECIALIST);
-        when(mockDemographicContactDao.find(71)).thenReturn(association);
+        when(mockDemographicContactDao.findForUpdate(71)).thenReturn(association);
         var posted = new io.github.carlos_emr.carlos.commn.model.ProfessionalContact();
         posted.setId(37);
         posted.setFirstName("FAKE-Edited");
@@ -143,7 +143,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         // Stored flags are "true" when ticked and "" when not.
         association.setSdm(storedSdm);
         association.setEc(storedEc);
-        when(mockDemographicContactDao.find(71)).thenReturn(association);
+        when(mockDemographicContactDao.findForUpdate(71)).thenReturn(association);
         var stored = new io.github.carlos_emr.carlos.commn.model.ProfessionalContact();
         stored.setId(37);
         // saveProContact looks the contact up by its boxed id, the find(Object) overload.
@@ -294,14 +294,14 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         DemographicContact professional = new DemographicContact();
         personal.setDemographicNo(DEMOGRAPHIC_NUMBER);
         professional.setDemographicNo(DEMOGRAPHIC_NUMBER);
-        when(mockDemographicContactDao.find(41)).thenReturn(personal);
-        when(mockDemographicContactDao.find(42)).thenReturn(professional);
+        when(mockDemographicContactDao.findForUpdate(41)).thenReturn(personal);
+        when(mockDemographicContactDao.findForUpdate(42)).thenReturn(professional);
         withContactDao(() -> {
             new Contact2Action().removeContact();
             assertThat(personal.isDeleted()).isTrue();
             assertThat(professional.isDeleted()).isTrue();
-            verify(mockDemographicContactDao).find(41);
-            verify(mockDemographicContactDao).find(42);
+            verify(mockDemographicContactDao).findForUpdate(41);
+            verify(mockDemographicContactDao).findForUpdate(42);
             verify(mockDemographicContactDao).merge(same(personal));
             verify(mockDemographicContactDao).merge(same(professional));
             verifyNoMoreInteractions(mockDemographicContactDao);
@@ -672,12 +672,12 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter("contactId", "41");
         DemographicContact otherPatient = new DemographicContact();
         otherPatient.setDemographicNo(67890);
-        when(mockDemographicContactDao.find(41)).thenReturn(otherPatient);
+        when(mockDemographicContactDao.findForUpdate(41)).thenReturn(otherPatient);
         withContactDao(() -> {
             Contact2Action action = new Contact2Action();
             assertThatThrownBy(action::removeContact).isInstanceOf(SecurityException.class);
             assertThat(otherPatient.isDeleted()).isFalse();
-            verify(mockDemographicContactDao).find(41);
+            verify(mockDemographicContactDao).findForUpdate(41);
             verifyNoMoreInteractions(mockDemographicContactDao);
         });
     }
@@ -690,7 +690,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         withContactDao(() -> {
             Contact2Action action = new Contact2Action();
             assertThatThrownBy(action::removeContact).isInstanceOf(SecurityException.class);
-            verify(mockDemographicContactDao).find(41);
+            verify(mockDemographicContactDao).findForUpdate(41);
             verifyNoMoreInteractions(mockDemographicContactDao);
         });
     }
@@ -706,15 +706,15 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         ownPatient.setDemographicNo(DEMOGRAPHIC_NUMBER);
         DemographicContact otherPatient = new DemographicContact();
         otherPatient.setDemographicNo(67890);
-        when(mockDemographicContactDao.find(41)).thenReturn(ownPatient);
-        when(mockDemographicContactDao.find(42)).thenReturn(otherPatient);
+        when(mockDemographicContactDao.findForUpdate(41)).thenReturn(ownPatient);
+        when(mockDemographicContactDao.findForUpdate(42)).thenReturn(otherPatient);
         withContactDao(() -> {
             Contact2Action action = new Contact2Action();
             assertThatThrownBy(action::removeContact).isInstanceOf(SecurityException.class);
             assertThat(ownPatient.isDeleted()).isFalse();
             assertThat(otherPatient.isDeleted()).isFalse();
-            verify(mockDemographicContactDao).find(41);
-            verify(mockDemographicContactDao).find(42);
+            verify(mockDemographicContactDao).findForUpdate(41);
+            verify(mockDemographicContactDao).findForUpdate(42);
             verifyNoMoreInteractions(mockDemographicContactDao);
         });
     }
@@ -780,12 +780,12 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         addSaveRow(prefix, "41", "46", "2");
         DemographicContact foreign = new DemographicContact();
         foreign.setDemographicNo(67890);
-        when(mockDemographicContactDao.find(41)).thenReturn(foreign);
+        when(mockDemographicContactDao.findForUpdate(41)).thenReturn(foreign);
         withContactDao(() -> {
             Contact2Action action = new Contact2Action();
             assertThatThrownBy(action::saveManage).isInstanceOf(SecurityException.class);
             assertThat(foreign.getDemographicNo()).isEqualTo(67890);
-            verify(mockDemographicContactDao).find(41);
+            verify(mockDemographicContactDao).findForUpdate(41);
             verifyNoMoreInteractions(mockDemographicContactDao);
         });
     }
@@ -797,7 +797,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         withContactDao(() -> {
             Contact2Action action = new Contact2Action();
             assertThatThrownBy(action::saveManage).isInstanceOf(SecurityException.class);
-            verify(mockDemographicContactDao).find(41);
+            verify(mockDemographicContactDao).findForUpdate(41);
             verifyNoMoreInteractions(mockDemographicContactDao);
         });
     }
@@ -809,12 +809,12 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter("procontact.delete", "41");
         DemographicContact foreign = new DemographicContact();
         foreign.setDemographicNo(67890);
-        when(mockDemographicContactDao.find(41)).thenReturn(foreign);
+        when(mockDemographicContactDao.findForUpdate(41)).thenReturn(foreign);
         withContactDao(() -> {
             Contact2Action action = new Contact2Action();
             assertThatThrownBy(action::saveManage).isInstanceOf(SecurityException.class);
             assertThat(foreign.isDeleted()).isFalse();
-            verify(mockDemographicContactDao).find(41);
+            verify(mockDemographicContactDao).findForUpdate(41);
             verifyNoMoreInteractions(mockDemographicContactDao);
         });
     }
@@ -877,7 +877,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         own.setType(DemographicContact.TYPE_DEMOGRAPHIC);
         own.setCategory(DemographicContact.CATEGORY_PERSONAL);
         if (omitType) mockRequest.removeParameter("contact_1.type");
-        when(mockDemographicContactDao.find(41)).thenReturn(own);
+        when(mockDemographicContactDao.findForUpdate(41)).thenReturn(own);
         prepareReverseRole();
         withContactDao(() -> {
             new Contact2Action().saveManage();
@@ -907,7 +907,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         association.setType(type);
         association.setCategory(DemographicContact.CATEGORY_PERSONAL);
         association.setContactId("67890");
-        when(mockDemographicContactDao.find(41)).thenReturn(association);
+        when(mockDemographicContactDao.findForUpdate(41)).thenReturn(association);
         return association;
     }
 
@@ -998,7 +998,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         own.setType(DemographicContact.TYPE_DEMOGRAPHIC);
         own.setCategory(DemographicContact.CATEGORY_PERSONAL);
         own.setContactId("45678");
-        when(mockDemographicContactDao.find(41)).thenReturn(own);
+        when(mockDemographicContactDao.findForUpdate(41)).thenReturn(own);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("67890")))
                 .thenReturn(false);
         withContactDao(() -> {
@@ -1025,7 +1025,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         own.setContactId("67890");
         own.setType(DemographicContact.TYPE_DEMOGRAPHIC);
         own.setCategory(DemographicContact.CATEGORY_PERSONAL);
-        when(mockDemographicContactDao.find(41)).thenReturn(own);
+        when(mockDemographicContactDao.findForUpdate(41)).thenReturn(own);
         DemographicContact inactiveReverse = new DemographicContact();
         inactiveReverse.setActive(false);
         when(mockDemographicContactDao.findPersonalPatientLinks(67890, DEMOGRAPHIC_NUMBER))
@@ -1248,7 +1248,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("contact.delete", "41", "invalid");
         DemographicContact own = new DemographicContact();
         own.setDemographicNo(DEMOGRAPHIC_NUMBER);
-        when(mockDemographicContactDao.find(41)).thenReturn(own);
+        when(mockDemographicContactDao.findForUpdate(41)).thenReturn(own);
         withContactDao(() -> {
             assertThat(new Contact2Action().removeContact()).isEqualTo(ActionSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
