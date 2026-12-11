@@ -70,7 +70,9 @@ async function workflow(s) {
     await viewer.locator(`#changeFiledPatient${doc.id} summary`).click();
     const [response] = await Promise.all([
       viewer.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/demographic/SearchDemographic')
-        && new URLSearchParams(r.request().postData()).get('term') === surname),
+        && new URLSearchParams(r.request().postData()).get('term') === surname).catch(error => {
+          throw new Error('The document viewer did not query the selected patient search term', {cause: error});
+        }),
       viewer.locator(`#autocompletedemo${doc.id}`).fill(surname),
     ]);
     const suggestions = await response.json();
@@ -78,12 +80,15 @@ async function workflow(s) {
       'The patient search did not offer the owned in-domain chart');
     await viewer.locator(`#autocomplete_choices${doc.id} .ac-item`).filter({hasText: surname}).click();
     h.assert(await viewer.locator(`#forms_${doc.id} input[name="demog"]`).inputValue() === id, 'The selected chart differs from the destination');
+    h.assert(await viewer.locator(`#save${doc.id}`).isEnabled(), 'Selecting the destination did not enable the document save');
     h.assert(await viewer.locator(`#demofind${doc.id}`).inputValue() === patient && await viewer.locator(`#mainMaster_${doc.id}`).isEnabled(),
       'The chart actions left the filed chart before the assignment was confirmed');
   }
   async function submit(viewer) {
     const [reply] = await Promise.all([
-      viewer.waitForResponse(r => r.request().method() === 'POST' && new URLSearchParams(r.request().postData()).get('method') === 'documentUpdateAjax'),
+      viewer.waitForResponse(r => r.request().method() === 'POST' && new URLSearchParams(r.request().postData()).get('method') === 'documentUpdateAjax').catch(error => {
+        throw new Error('The document metadata submission did not receive a response', {cause: error});
+      }),
       viewer.locator(`#save${doc.id}`).click(),
     ]);
     return reply;

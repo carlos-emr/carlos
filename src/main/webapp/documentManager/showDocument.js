@@ -44,7 +44,7 @@ function setupDemoAutoCompletion(docId, contextPath) {
     const buttonPrefixes = filedPatient ? ['save', 'saveNext']
         : ['save', 'saveNext', 'msgBtn_', 'mainTickler_', 'mainEchart_', 'mainMaster_', 'mainApptHistory_'];
     const buttons = buttonPrefixes.map(prefix => document.getElementById(prefix + docId)).filter(Boolean);
-    let previousDisabled = buttons.map(button => button.disabled);
+    const initialDisabled = buttons.map(button => button.disabled);
     let search = null;
     input.setAttribute('autocomplete', 'off');
 
@@ -53,17 +53,19 @@ function setupDemoAutoCompletion(docId, contextPath) {
         choices.style.display = 'none';
     }
 
+    function setSelectionReady(ready) {
+        if (['pending', 'uncertain', 'queuePending', 'queueUncertain'].includes(form.dataset.documentMutationState)) return;
+        buttons.forEach((button, i) => { button.disabled = !ready || Boolean(filedPatient && initialDisabled[i]); });
+    }
+
     if (filedPatient && changePatient) {
         changePatient.addEventListener('toggle', function () {
-            if (changePatient.open) {
-                previousDisabled = buttons.map(button => button.disabled);
-                return;
-            }
+            if (changePatient.open) return;
             if (search) search.abort();
             hideChoices();
             input.value = '';
             target.value = filedPatient.value;
-            buttons.forEach((button, i) => { button.disabled = previousDisabled[i]; });
+            setSelectionReady(true);
         });
     }
 
@@ -72,7 +74,7 @@ function setupDemoAutoCompletion(docId, contextPath) {
         hideChoices();
         target.value = '';
         if (!filedPatient) form.elements.demofindName.value = '';
-        buttons.forEach(button => { button.disabled = true; });
+        setSelectionReady(false);
         const term = input.value.trim();
         if (term.length < 2) return;
         const request = new AbortController();
@@ -102,7 +104,7 @@ function setupDemoAutoCompletion(docId, contextPath) {
                             addDocToList(patient.providerNo, patient.provider + ' (MRP)', docId);
                         }
                     }
-                    buttons.forEach((button, i) => { button.disabled = filedPatient ? previousDisabled[i] : false; });
+                    setSelectionReady(true);
                     hideChoices();
                 });
                 choices.appendChild(item);
