@@ -198,7 +198,7 @@
     boolean dashboardShare = "yes".equalsIgnoreCase(props.getOrDefault(UserProperty.DASHBOARD_SHARE, "no"));
 
     // Appointment card preferences: what the card prints, so the older APPT_CARD_* values an
-    // upgraded install may hold show here and the next save carries them over (issue #5134).
+    // upgraded install may hold show here, without copying unchanged values into newer keys.
     String apptCardName = AppointmentCardContact.shownValue(props, AppointmentCardContact.Field.NAME);
     String apptCardPhone = AppointmentCardContact.shownValue(props, AppointmentCardContact.Field.PHONE);
     String apptCardFax = AppointmentCardContact.shownValue(props, AppointmentCardContact.Field.FAX);

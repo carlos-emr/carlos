@@ -30,6 +30,12 @@
 
 package io.github.carlos_emr.carlos.providers.data;
 
+import java.util.Comparator;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
+import io.github.carlos_emr.carlos.phone.PhoneFormResult;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
@@ -43,14 +49,13 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  */
 public class ProviderFaxUpdater {
 
-    private String faxColName;
-    private String provider;
+    private static final String FAX_KEY = "faxnumber";
+    private final String provider;
     private PropertyDao dao = SpringUtils.getBean(PropertyDao.class);
     private ClinicDAO clinicDao = (ClinicDAO) SpringUtils.getBean(ClinicDAO.class);
 
     public ProviderFaxUpdater(String p) {
 
-        faxColName = new String("faxnumber");
         provider = p;
     }
 
@@ -60,10 +65,8 @@ public class ProviderFaxUpdater {
     public String getFax() {
         String faxNum = "";
 
-        List<Property> props = dao.findByNameAndProvider(faxColName, provider);
-        for (Property p : props) {
-            faxNum = p.getValue();
-        }
+        Property row = firstProperty();
+        if (row != null && row.getValue() != null) faxNum = row.getValue();
 
         if (faxNum.equals("")) {
             List<Clinic> clinics = clinicDao.findAll();
@@ -80,20 +83,45 @@ public class ProviderFaxUpdater {
      */
     public boolean setFax(String fax) {
 
-        Property p = new Property();
-        List<Property> props = dao.findByNameAndProvider(faxColName, provider);
-        if (props.size() > 0) {
-            for (Property pp : props) {
-                pp.setValue(fax);
-                dao.merge(pp);
-            }
-        } else {
-            p.setName(faxColName);
-            p.setValue(fax);
-            p.setProviderNo(provider);
-            dao.persist(p);
-        }
+        saveRow(firstProperty(), fax);
         return true;
     }
 
+    /** The row the Rx fax editor shows, independent of the clinic's send-time default. */
+    public Property firstProperty() {
+        return dao.findByNameAndProvider(FAX_KEY, provider).stream()
+                .min(Comparator.comparing(Property::getId)).orElse(null);
+    }
+
+    private Property saveRow(Property row, String value) {
+        if (row != null) {
+            row.setValue(value);
+            dao.merge(row);
+            return row;
+        }
+        row = new Property();
+        row.setName(FAX_KEY);
+        row.setProviderNo(provider);
+        row.setValue(value);
+        dao.persist(row);
+        return row;
+    }
+
+    public void saveChecked(Property previous, PhoneFormResult checked) {
+        if (checked.refused()) throw new IllegalArgumentException("Provider fax was refused");
+        if (checked.toStore().isEmpty()) return;
+        new TransactionTemplate(
+                SpringUtils.getBean(PlatformTransactionManager.class))
+                .executeWithoutResult(status -> {
+                    Property row = saveRow(previous, checked.toStore().get("faxNumber"));
+                    for (var fix : checked.serverFixes()) {
+                        String key = row.getId().toString();
+                        var original = new PhoneOriginalRow(null, fix.route(),
+                                fix.kind(), fix.table(), fix.field(), key, fix.before(), row.valueAsNumber().stored(),
+                                fix.fix(), fix.detailJson());
+                        SpringUtils.getBean(PhoneOriginalDao.class)
+                                .save(List.of(original), key);
+                    }
+                });
+    }
 }

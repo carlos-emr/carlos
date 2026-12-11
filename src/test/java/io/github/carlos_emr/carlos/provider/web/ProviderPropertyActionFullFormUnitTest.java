@@ -12,6 +12,11 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
+import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
+import org.springframework.transaction.PlatformTransactionManager;
+import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -177,7 +182,61 @@ class ProviderPropertyActionFullFormUnitTest {
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(dao);
+            spring.when(() -> SpringUtils.getBean(PlatformTransactionManager.class))
+                    .thenReturn(new RecordingTransactionManager());
             ProviderPropertyAction.updateOrCreateProviderProperties(request);
         }
     }
+
+    @Test
+    void shouldRefuseAndSaveNothing_whenAChangedValueIsNotANumber() {
+        request.setParameter("rx_page_size", "full");
+        request.setParameter("rxPhone", "604-555-0123 (mom)");
+        save();
+        assertThat(request.getAttribute("phoneFormErrors")).isNotNull();
+        Mockito.verify(dao, Mockito.never()).saveProp(
+                ArgumentMatchers.anyString(), ArgumentMatchers.anyString(), ArgumentMatchers.any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"6045550123", "(604) 555-0123", "1-604-555-0123 x22"})
+    void shouldSaveTheStoredForm_forEachUsualStyle(String number) throws Exception {
+        request.setParameter("rx_page_size", "full");
+        request.setParameter("rxPhone", number);
+        save();
+        ArgumentCaptor<UserProperty> rows = ArgumentCaptor.forClass(UserProperty.class);
+        Mockito.verify(dao, Mockito.atLeastOnce()).saveProp(rows.capture());
+        assertThat(rows.getAllValues()).filteredOn(row -> "rxPhone".equals(row.getName())).singleElement()
+                .satisfies(row -> assertThat(row.valueAsNumber().stored())
+                        .isEqualTo("+16045550123" + (number.endsWith("22") ? ";ext=22" : "")));
+    }
+
+    @Test
+    void shouldWriteNoContactField_whenNoneWasChanged() {
+        request.setParameter("rx_page_size", "full");
+        UserProperty old = new UserProperty();
+        old.setName("rxPhone");
+        old.setValue("old desk");
+        Mockito.when(dao.getProp(ArgumentMatchers.anyString(),
+                ArgumentMatchers.eq("rxPhone"))).thenReturn(old);
+        request.setParameter("rxPhone", "old desk");
+        save();
+        Mockito.verify(dao, Mockito.never()).saveProp(old);
+        assertThat(old.getValue()).isEqualTo("old desk");
+    }
+
+
+    @Test
+    void shouldSuppressOnlyTheLegacyCardFax_whenSaveAllClearsIt() {
+        request.setParameter("rx_page_size", "full");
+        request.setParameter("appointmentCardFax", "");
+        UserProperty legacy = new UserProperty();
+        legacy.setName("APPT_CARD_FAX");
+        legacy.setValue("6045550123");
+        when(dao.getProp("999998", "APPT_CARD_FAX")).thenReturn(legacy);
+        save();
+        verify(dao).saveProp("999998", "appointmentCardFaxLegacySuppressed", "true");
+        Mockito.verify(dao, Mockito.never()).saveProp(legacy);
+    }
+
 }

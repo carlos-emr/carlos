@@ -30,6 +30,9 @@
 
 package io.github.carlos_emr.carlos.provider.web;
 
+import java.util.Collections;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.entities.Provider;
 import org.apache.struts2.ActionSupport;
@@ -103,8 +106,9 @@ public class UserPreference2Action extends ActionSupport {
                 String key = (String) i.next();
                 String value = p.getProperty(key);
                 this.siteDefaults.put(key, value);
-                logger.info("site default:" + key + "=" + value);
+
             }
+            inited = true;
         } catch (IOException e) {
             logger.info("Error", e);
         }
@@ -133,9 +137,7 @@ public class UserPreference2Action extends ActionSupport {
         List<UserProperty> userProperties = userPropertyDao.getDemographicProperties(providerNo);
         prefs.putAll(defaults);
         prefs.putAll(siteDefaults);
-        for (UserProperty up : userProperties) {
-            prefs.put(up.getName(), up.getValue());
-        }
+        prefs.putAll(UserProperty.displayedValues(userProperties));
         // This field is shared with the schedule and REST preferences. Prefer its
         // canonical key while retaining old prefixed values until the next save.
         if (prefs.containsKey(UserProperty.CONSULTATION_TIME_PERIOD_WARNING)) {
@@ -147,6 +149,11 @@ public class UserPreference2Action extends ActionSupport {
     }
 
     public String saveGeneral() {
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
@@ -168,6 +175,29 @@ public class UserPreference2Action extends ActionSupport {
             }
         }
 
+        ProviderPhoneProperties phones = new ProviderPhoneProperties(userPropertyDao, providerNo);
+        // The database may match a differently spelled parameter to an existing contact key.
+        // Resolve aliases before any password or preference write, including a mixed-name request.
+        var faxInputs = new LinkedHashSet<String>();
+        var faxValues = new ArrayList<String>();
+        for (var parameter : request.getParameterMap().entrySet()) {
+            String input = parameter.getKey();
+            if (!input.startsWith("pref.")) continue;
+            if (!input.equals("pref.fax")) {
+                UserProperty matched = userPropertyDao.getProp(providerNo, input);
+                if (matched == null || !"pref.fax".equals(matched.getName())) continue;
+            }
+            faxInputs.add(input);
+            Collections.addAll(faxValues, parameter.getValue());
+        }
+        if (!faxInputs.isEmpty()) {
+            if (!inited) init();
+            phones.add("pref.fax", faxInputs.iterator().next(), String.join(",", faxValues),
+                    siteDefaults.getOrDefault("pref.fax", defaults.get("pref.fax")));
+        }
+        var phoneResult = phones.check();
+        if (phoneResult.refused()) return phones.refuse(request, response, phoneResult);
+
         //Is there a password change?
         if (!getParameter(request, "new_password").isEmpty()) {
             try {
@@ -183,7 +213,7 @@ public class UserPreference2Action extends ActionSupport {
         Iterator<String> iter = request.getParameterMap().keySet().iterator();
         while (iter.hasNext()) {
             String key = iter.next();
-            if (!key.startsWith("pref.")) continue;
+            if (!key.startsWith("pref.") || faxInputs.contains(key)) continue;
 
             String value = request.getParameter(key);
             if (key.equals("pref." + UserProperty.CONSULTATION_TIME_PERIOD_WARNING)) {
@@ -216,6 +246,7 @@ public class UserPreference2Action extends ActionSupport {
             }
         }
 
+        phones.save(phoneResult);
         return form();
     }
 

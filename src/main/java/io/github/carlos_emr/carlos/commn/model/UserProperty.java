@@ -28,6 +28,10 @@
 
 package io.github.carlos_emr.carlos.commn.model;
 
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import io.github.carlos_emr.carlos.phone.PhoneFields;
 import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import io.github.carlos_emr.carlos.phone.PhoneNumber;
 import java.util.Objects;
@@ -235,6 +239,23 @@ public class UserProperty extends AbstractModel<Integer> implements Serializable
     /** The number under this key, or empty for extensions, settings and free text. */
     public PhoneNumber valueAsNumber() {
         return PhoneColumn.numberForKey("property", name, value);
+    }
+
+    /** Names as a form shows them. Duplicate contact keys use their lowest physical row id, even for NULL. */
+    public static Map<String, String> displayedValues(List<UserProperty> properties) {
+        var values = new HashMap<String, String>();
+        var contactIds = new HashMap<String, Integer>();
+        for (UserProperty row : properties) {
+            String key = row.getName();
+            if (PhoneFields.isContactKey("property", key)) {
+                int id = row.getId() == null ? Integer.MAX_VALUE : row.getId();
+                Integer lowest = contactIds.get(key);
+                if (lowest != null && lowest <= id) continue;
+                contactIds.put(key, id);
+            }
+            values.put(key, row.getValue());
+        }
+        return values;
     }
 
     private void assign(String name, String typed) {

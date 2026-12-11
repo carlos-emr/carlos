@@ -42,6 +42,7 @@
             <result name="success">/WEB-INF/jsp/provider/providerSignature.jsp</result>
         </action>
         <action name="EditPhoneNum" class="io.github.carlos_emr.carlos.providers.pageUtil.ProEditPhoneNum2Action">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="success">/WEB-INF/jsp/provider/providerPhone.jsp</result>
             <result name="eject">/WEB-INF/jsp/login/index.jsp</result>
         </action>
@@ -54,6 +55,7 @@
             <result name="eject">/WEB-INF/jsp/login/index.jsp</result>
         </action>
         <action name="EditFaxNum" class="io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNum2Action">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="success">/WEB-INF/jsp/provider/providerFax.jsp</result>
             <result name="error">/WEB-INF/jsp/provider/providerFaxErr.jsp</result>
             <result name="eject">/WEB-INF/jsp/login/index.jsp</result>

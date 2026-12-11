@@ -32,6 +32,7 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.phone.PhoneFields;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -187,7 +188,10 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
     }
 
     public UserProperty getProp(String prov, String name) {
-        Query query = entityManager.createQuery("select p from UserProperty p where p.providerNo = ?1 and p.name = ?2");
+        String hql = PhoneFields.isContactKey("property", name)
+                ? "select p from UserProperty p where p.providerNo = ?1 and p.name = ?2 order by p.id"
+                : "select p from UserProperty p where p.providerNo = ?1 and p.name = ?2";
+        Query query = entityManager.createQuery(hql);
         query.setParameter(1, prov);
         query.setParameter(2, name);
 
@@ -224,17 +228,7 @@ public class UserPropertyDAOImpl extends AbstractDaoImpl<UserProperty> implement
     }
 
     public Map<String, String> getProviderPropertiesAsMap(String providerNo) {
-        Map<String, String> map = new HashMap<String, String>();
-
-        Query query = entityManager.createQuery("select p from UserProperty p where p.providerNo = ?1");
-        query.setParameter(1, providerNo);
-
-        @SuppressWarnings("unchecked")
-        List<UserProperty> list = query.getResultList();
-        for (UserProperty p : list) {
-            map.put(p.getName(), p.getValue());
-        }
-        return map;
+        return UserProperty.displayedValues(getDemographicProperties(providerNo));
     }
 
     public void saveProperties(String providerNo, Map<String, String> props) {

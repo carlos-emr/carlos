@@ -21,6 +21,11 @@
  */
 package io.github.carlos_emr.carlos.providers.pageUtil;
 
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -76,6 +81,11 @@ class ProEditFaxNum2ActionUnitTest {
     }
 
     private static Run run(String method, String value, boolean asParameter, boolean loggedIn) throws Exception {
+        return run(method, value, asParameter, loggedIn, List.of());
+    }
+
+    private static Run run(String method, String value, boolean asParameter, boolean loggedIn, List<Property> stored)
+            throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod(method);
         if (asParameter && value != null) {
@@ -84,7 +94,7 @@ class ProEditFaxNum2ActionUnitTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         PropertyDao properties = mock(PropertyDao.class);
-        when(properties.findByNameAndProvider(any(String.class), eq(PROVIDER_NO))).thenReturn(List.of());
+        when(properties.findByNameAndProvider(any(String.class), eq(PROVIDER_NO))).thenReturn(stored);
 
         try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
              MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
@@ -98,6 +108,9 @@ class ProEditFaxNum2ActionUnitTest {
                 }
                 if (type.equals(PropertyDao.class)) {
                     return properties;
+                }
+                if (type.equals(PlatformTransactionManager.class)) {
+                    return new RecordingTransactionManager();
                 }
                 return mock(type);
             });
@@ -147,14 +160,16 @@ class ProEditFaxNum2ActionUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "<img src=x onerror=alert(1)>", "416\r\n555", "12345678901234567890123456789012345678901"})
+    @ValueSource(strings = {"<img src=x onerror=alert(1)>", "416\r\n555", "12345678901234567890123456789012345678901"})
     @DisplayName("should refuse a posted value that is not a fax number and write nothing")
     void shouldRefusePostedValue_whenMalformed(String value) throws Exception {
         Run run = run("POST", value, true);
 
-        assertThat(run.result()).isEqualTo(ActionSupport.ERROR);
+        assertThat(run.result()).isEqualTo("phoneError");
         assertThat(run.request().getAttribute("status")).isNull();
-        verifyNoInteractions(run.properties());
+        verify(run.properties(), Mockito.never()).persist(any());
+        verify(run.properties(), Mockito.never()).merge(any());
+        assertThat(run.request().getAttribute("phoneFormErrors")).isNotNull();
     }
 
     @Test
@@ -167,13 +182,47 @@ class ProEditFaxNum2ActionUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"905-555-0100", "(416) 555-0100 x12", "+1 416.555.0100"})
+    @ValueSource(strings = {"6045550123", "(604) 555-0123", "1-604-555-0123 x22"})
     @DisplayName("should save a well-formed posted value")
-    void shouldSaveValue_whenPostedValueIsWellFormed(String value) throws Exception {
+    void shouldSaveTheStoredForm_forEachUsualStyle(String value) throws Exception {
         Run run = run("POST", value, true);
 
         assertThat(run.result()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(run.request().getAttribute("status")).isEqualTo("complete");
-        verify(run.properties()).persist(any(Property.class));
+        var row = ArgumentCaptor.forClass(Property.class);
+        verify(run.properties()).persist(row.capture());
+        assertThat(row.getValue().valueAsNumber().stored())
+                .isEqualTo("+16045550123" + (value.endsWith("22") ? ";ext=22" : ""));
     }
+
+    @Test
+    void shouldAcceptAnEmptyFax_whenPosted() throws Exception {
+        Run result = run("POST", "", true);
+        assertThat(result.result()).isEqualTo(ActionSupport.SUCCESS);
+    }
+
+    @Test
+    void shouldAcceptAnExtension_whenWrittenWithItsLabel() throws Exception {
+        Run result = run("POST", "604-555-0123 ext. 22", true);
+        assertThat(result.result()).isEqualTo(ActionSupport.SUCCESS);
+    }
+
+
+    @Test
+    void shouldWriteNoContactField_whenNoneWasChanged() throws Exception {
+        Property first = new Property();
+        first.setName("faxnumber");
+        first.setValue("legacy fax");
+        ReflectionTestUtils.setField(first, "id", 1);
+        Property second = new Property();
+        second.setName("faxnumber");
+        second.setValue("6045550123");
+        ReflectionTestUtils.setField(second, "id", 2);
+        Run result = run("POST", "legacy fax", true, true, List.of(second, first));
+        assertThat(result.result()).isEqualTo(ActionSupport.SUCCESS);
+        verify(result.properties(), Mockito.never()).merge(any());
+        verify(result.properties(), Mockito.never()).persist(any());
+        assertThat(second.getValue()).isEqualTo("604-555-0123");
+    }
+
 }
