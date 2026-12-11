@@ -138,6 +138,9 @@ public class ViewChartSpaceTemplate2Action extends ActionSupport {
         request.setAttribute("csLayoutPresets", ChartSpacePreset.values());
         request.setAttribute("csLayoutPresetId", layout.preset().id());
         request.setAttribute("csLayoutSource", layout.source().name());
+        // The versions a save sends back (basedOn), so it never overwrites a layout another window saved.
+        request.setAttribute("csLayoutVersion", layoutService.version(false, providerNo));
+        request.setAttribute("csClinicLayoutVersion", layoutService.version(true, null));
         request.setAttribute("csLayoutCustomised", layout.customised());
         request.setAttribute("csCanEditLayout", true);
         request.setAttribute("csCanSaveClinicLayout", securityInfoManager.hasPrivilege(loggedIn, "_admin", "w", null));

@@ -192,6 +192,18 @@ class ChartSpaceLayoutServiceUnitTest {
                     .thenReturn(new SystemPreferences("chartspace_default_layout", value));
         }
 
+        @Test
+        @DisplayName("should give a stored layout's last save time as its version, and none without one")
+        void shouldGiveVersion_fromLastSave() {
+            ChartSpaceStoredLayout row = stored("provider", CUSTOM);
+            when(row.getLastUpdateDate()).thenReturn(java.time.LocalDateTime.of(2026, 12, 11, 10, 0, 0, 123_456_000));
+            when(storedLayouts.findProvider("999998")).thenReturn(row);
+
+            assertThat(service.version(false, "999998")).isEqualTo("2026-12-11T10:00:00.123456");
+            assertThat(service.version(true, null)).isEmpty();
+            assertThat(service.version(false, "")).isEmpty();
+        }
+
         private ChartSpaceStoredLayout stored(String scope, String json) {
             ChartSpaceStoredLayout row = mock(ChartSpaceStoredLayout.class);
             when(row.getScope()).thenReturn(scope);
@@ -412,5 +424,16 @@ class ChartSpaceLayoutServiceUnitTest {
         return new ChartSpaceLayout(ChartSpaceLayout.CURRENT_VERSION, "familyPractice", List.of(),
                 List.copyOf(new java.util.TreeSet<>(widgets.keySet())), List.of(), Map.of(), widgets,
                 ChartSpacePageSizes.DEFAULT, ChartSpaceHeaderItem.DEFAULT_ROWS);
+    }
+
+    @Test
+    @DisplayName("should refuse a layout whose stored form would be too long to read back")
+    void shouldRefuseLayout_whenStoredFormTooLong() {
+        ChartSpaceLayout small = layout(Map.of());
+        ChartSpaceLayout large = layout(Map.of("w1", new ChartSpaceWidget("latestResult", "FAKE",
+                Map.of("mtype", "x".repeat(ChartSpaceLayoutValidator.MAX_JSON_LENGTH)))));
+
+        assertThat(ChartSpaceLayoutService.storable(java.util.Optional.of(small))).contains(small);
+        assertThat(ChartSpaceLayoutService.storable(java.util.Optional.of(large))).isEmpty();
     }
 }

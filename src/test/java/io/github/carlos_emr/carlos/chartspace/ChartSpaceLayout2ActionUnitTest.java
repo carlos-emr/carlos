@@ -197,6 +197,53 @@ class ChartSpaceLayout2ActionUnitTest {
     }
 
     @Test
+    @DisplayName("should save when the page's version is the stored one, and answer the new version")
+    void shouldSave_whenBasedOnStoredVersion() throws Exception {
+        grant("_pref");
+        ask("save", "provider");
+        request.setParameter("basedOn", "2026-12-11T10:00:00.123456");
+        when(layoutService.version(false, "999998")).thenReturn("2026-12-11T10:00:00.123456", "2026-12-11T10:05:00.5");
+        when(layoutService.saveProviderLayout("999998", LAYOUT)).thenReturn(Optional.of(ChartSpacePreset.EYE_CARE.layout()));
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(JSON.readTree(response.getContentAsString()).get("version").asText()).isEqualTo("2026-12-11T10:05:00.5");
+    }
+
+    @Test
+    @DisplayName("should refuse with 409 and the stored layout, saving nothing, when another window saved since")
+    void shouldRefuseWithConflict_whenAnotherWindowSavedSince() throws Exception {
+        grant("_pref");
+        ask("save", "provider");
+        request.setParameter("basedOn", "2026-12-11T10:00:00.123456");
+        when(layoutService.version(false, "999998")).thenReturn("2026-12-11T10:07:00.1");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        JsonNode body = JSON.readTree(response.getContentAsString());
+        assertThat(body.get("conflict").asBoolean()).isTrue();
+        assertThat(body.get("version").asText()).isEqualTo("2026-12-11T10:07:00.1");
+        assertThat(body.get("layout").get("preset").asText()).isEqualTo("eyeCare");
+        verify(layoutService, never()).saveProviderLayout(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("should save as before when a page sends no version")
+    void shouldSave_whenNoVersionSent() throws Exception {
+        grant("_pref");
+        ask("save", "provider");
+        when(layoutService.version(false, "999998")).thenReturn("2026-12-11T10:07:00.1");
+        when(layoutService.saveProviderLayout("999998", LAYOUT)).thenReturn(Optional.of(ChartSpacePreset.EYE_CARE.layout()));
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(layoutService).saveProviderLayout("999998", LAYOUT);
+    }
+
+    @Test
     @DisplayName("should save the clinic default as the signed-in administrator")
     void shouldSaveClinicLayout_asAdministrator() throws Exception {
         grant("_admin");

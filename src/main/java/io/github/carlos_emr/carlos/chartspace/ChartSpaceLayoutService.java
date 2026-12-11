@@ -229,7 +229,7 @@ public class ChartSpaceLayoutService {
     @Transactional
     public Optional<ChartSpaceLayout> saveProviderLayout(String providerNo, String json) {
         Objects.requireNonNull(providerNo, "A provider is required");
-        Optional<ChartSpaceLayout> layout = validator.parseSubmitted(json);
+        Optional<ChartSpaceLayout> layout = storable(validator.parseSubmitted(json));
         layout.ifPresent(valid -> storedLayouts.saveProvider(providerNo, ChartSpaceLayoutValidator.toJson(valid)));
         return layout;
     }
@@ -243,7 +243,34 @@ public class ChartSpaceLayoutService {
      * @return the layout a save would store, or empty when it would be refused
      */
     public Optional<ChartSpaceLayout> checkLayout(String json) {
-        return validator.parseSubmitted(json);
+        return storable(validator.parseSubmitted(json));
+    }
+
+    /**
+     * The version of a stored layout, for saves that must not overwrite a newer one: the time it
+     * was last saved (to the microsecond), or empty when none is stored. A page keeps the version it
+     * showed and sends it with its save; a different one means another window saved since.
+     *
+     * @param clinic     the clinic's layout, else the provider's own
+     * @param providerNo the provider, for their own layout
+     * @return the version, or {@code ""}
+     */
+    public String version(boolean clinic, String providerNo) {
+        ChartSpaceStoredLayout stored = clinic ? storedLayouts.findClinic()
+                : providerNo == null || providerNo.isBlank() ? null : storedLayouts.findProvider(providerNo);
+        return stored == null || stored.getLastUpdateDate() == null ? "" : stored.getLastUpdateDate().toString();
+    }
+
+    /**
+     * A layout only if it can be read back: the checked layout can be longer than the submitted
+     * text (boxes the layout leaves out are added to "More boxes", default titles and the default
+     * header filled in), and {@link ChartSpaceLayoutValidator#parse} refuses a stored document over
+     * {@link ChartSpaceLayoutValidator#MAX_JSON_LENGTH}. Storing one would succeed and then be
+     * ignored on every read, silently falling back to the clinic's layout, so it is refused instead.
+     */
+    static Optional<ChartSpaceLayout> storable(Optional<ChartSpaceLayout> layout) {
+        return layout.filter(valid ->
+                ChartSpaceLayoutValidator.toJson(valid).length() <= ChartSpaceLayoutValidator.MAX_JSON_LENGTH);
     }
 
     /**
@@ -313,7 +340,7 @@ public class ChartSpaceLayoutService {
     @Transactional
     public Optional<ChartSpaceLayout> saveClinicLayout(String json, String updatedBy) {
         Objects.requireNonNull(updatedBy, "An administrator is required");
-        Optional<ChartSpaceLayout> layout = validator.parseSubmitted(json);
+        Optional<ChartSpaceLayout> layout = storable(validator.parseSubmitted(json));
         layout.ifPresent(valid -> storedLayouts.saveClinic(ChartSpaceLayoutValidator.toJson(valid), updatedBy));
         return layout;
     }

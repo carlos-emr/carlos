@@ -131,6 +131,13 @@ public class ChartSpaceLayout2Action extends ActionSupport {
             return writeChecked(response, providerNo, request.getParameter("layout"), request.getParameter("preset"));
         }
         if ("save".equals(method)) {
+            // A page sends the version of the layout it showed (basedOn); another window may have
+            // saved since. Last save wins would drop that window's change without a word, so the
+            // save is refused (409) with the layout now stored, which the page shows instead.
+            String basedOn = request.getParameter("basedOn");
+            if (basedOn != null && !basedOn.equals(layoutService.version(clinic, providerNo))) {
+                return writeConflict(response, providerNo, clinic);
+            }
             String submitted = request.getParameter("layout");
             Optional<ChartSpaceLayout> saved = clinic
                     ? layoutService.saveClinicLayout(submitted, providerNo)
@@ -159,8 +166,29 @@ public class ChartSpaceLayout2Action extends ActionSupport {
         answer.put("layout", now.layout());
         answer.put("source", now.source().name());
         answer.put("customised", now.customised());
+        answer.put("version", layoutService.version(clinic, providerNo));
         // Serialize before touching the response so a failure still yields a clean error, not half a body.
         byte[] body = JSON.writeValueAsBytes(answer);
+        response.setContentType("application/json;charset=UTF-8");
+        response.setHeader("Cache-Control", "no-store");
+        response.getOutputStream().write(body);
+        return NONE;
+    }
+
+    /**
+     * Answers a save based on a layout another window has replaced since: 409 with the layout now
+     * stored (what the provider sees, or the clinic's for the clinic scope) and its version.
+     */
+    private String writeConflict(HttpServletResponse response, String providerNo, boolean clinic) throws IOException {
+        ChartSpaceLayoutService.Resolved now = layoutService.resolve(clinic ? "" : providerNo);
+        Map<String, Object> answer = new LinkedHashMap<>();
+        answer.put("conflict", true);
+        answer.put("layout", now.layout());
+        answer.put("source", now.source().name());
+        answer.put("customised", now.customised());
+        answer.put("version", layoutService.version(clinic, providerNo));
+        byte[] body = JSON.writeValueAsBytes(answer);
+        response.setStatus(HttpServletResponse.SC_CONFLICT);
         response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");
         response.getOutputStream().write(body);

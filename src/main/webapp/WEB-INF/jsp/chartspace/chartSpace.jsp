@@ -255,6 +255,7 @@
 <fmt:message key="chartspace.edit.saving" var="csEdit_saving"/>
 <fmt:message key="chartspace.edit.saved" var="csEdit_saved"/>
 <fmt:message key="chartspace.edit.saveFailed" var="csEdit_saveFailed"/>
+<fmt:message key="chartspace.edit.changedElsewhere" var="csEdit_changedElsewhere"/>
 <fmt:message key="chartspace.edit.clinicSaved" var="csEdit_clinicSaved"/>
 <fmt:message key="chartspace.edit.resetDone" var="csEdit_resetDone"/>
 <fmt:message key="chartspace.edit.edited" var="csEdit_edited"/>
@@ -577,6 +578,9 @@
             editorScript: '${carlos:forJavaScript(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js?v=${carlos:forJavaScript(csAssetVersion)}',
             canSaveClinic: ${csCanSaveClinicLayout ? 'true' : 'false'},
             layoutSource: '${carlos:forJavaScript(csLayoutSource)}',
+            // The versions of the saved layouts this page shows; a save sends its own back (basedOn).
+            layoutVersion: '${carlos:forJavaScript(csLayoutVersion)}',
+            clinicLayoutVersion: '${carlos:forJavaScript(csClinicLayoutVersion)}',
             layoutCustomised: ${csLayoutCustomised ? 'true' : 'false'},
             // Legacy command -> block id (LegacyNavbarCommands), for refreshes named by a legacy popup.
             legacyBoxes: JSON.parse('${carlos:forJavaScript(csLegacyBoxesJson)}'),
@@ -751,6 +755,7 @@
                     saving: '${carlos:forJavaScript(csEdit_saving)}',
                     saved: '${carlos:forJavaScript(csEdit_saved)}',
                     saveFailed: '${carlos:forJavaScript(csEdit_saveFailed)}',
+                    changedElsewhere: '${carlos:forJavaScript(csEdit_changedElsewhere)}',
                     clinicSaved: '${carlos:forJavaScript(csEdit_clinicSaved)}',
                     resetDone: '${carlos:forJavaScript(csEdit_resetDone)}',
                     edited: '${carlos:forJavaScript(csEdit_edited)}',

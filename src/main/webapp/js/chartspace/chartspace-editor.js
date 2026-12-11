@@ -96,8 +96,17 @@
     var clinicButton = doc.getElementById('cs-layout-save-clinic');
     var editedMark = doc.getElementById('cs-layout-edited');
     var saveTimer = null;
+    var scheduled = false;
     var saving = false;
     var pending = false;
+    // The save running now, for Done and the sample switch to wait for (flush).
+    var inFlight = Promise.resolve();
+    // Bumped by Keep, Discard and "Use text": a save or check started before one of them answers
+    // too late to be shown or sent to the chart, which already shows what the provider chose.
+    var generation = 0;
+    // The versions of the saved layouts this page shows (ChartSpaceLayoutService.version): a save
+    // sends its scope's back, and the server refuses it (409) when another window saved since.
+    var versions = { provider: options.layoutVersion || '', clinic: options.clinicLayoutVersion || '' };
 
     function say(text) {
       if (status) {
@@ -123,12 +132,25 @@
 
     /** POSTs to the layout endpoint; resolves with its JSON answer, rejects on any other answer. */
     function post(params) {
+      if (params.method === 'save' && Object.prototype.hasOwnProperty.call(versions, params.scope)) {
+        params.basedOn = versions[params.scope];
+      }
       var body = new root.URLSearchParams(params);
       // csrf-token.jspf fetches the token on load; wait for it, but a failed fetch still lets the
       // request go (and be refused) rather than leaving the save hanging.
       var ready = root.csrfTokenReady ? Promise.resolve(root.csrfTokenReady).catch(function () {}) : Promise.resolve();
       return ready.then(function () {
         return send(body);
+      }).then(function (answer) {
+        if (answer && typeof answer.version === 'string' && Object.prototype.hasOwnProperty.call(versions, params.scope)) {
+          versions[params.scope] = answer.version;
+        }
+        return answer;
+      }, function (failure) {
+        if (failure && failure.conflict && typeof failure.conflict.version === 'string') {
+          versions[params.scope] = failure.conflict.version;
+        }
+        throw failure;
       });
     }
 
@@ -141,6 +163,14 @@
         body: body
       }).then(function (response) {
         var type = response.headers.get('Content-Type') || '';
+        if (response.status === 409 && type.indexOf('application/json') === 0) {
+          // Another window saved since this page's layout: the answer is the layout stored now.
+          return response.json().then(function (answer) {
+            var conflict = new Error('layout changed in another window');
+            conflict.conflict = answer || {};
+            throw conflict;
+          });
+        }
         if (!response.ok || type.indexOf('application/json') !== 0) {
           throw new Error('layout request failed');
         }
@@ -173,40 +203,103 @@
       if (!forChart) {
         return post({ method: 'save', scope: 'provider', layout: JSON.stringify(layout) });
       }
+      var mine = generation;
       return post({ method: 'check', scope: 'provider', layout: JSON.stringify(layout) }).then(function (answer) {
-        tellChart(answer.layout, false);
+        // Not after Keep or Discard: the chart already shows what the provider chose there.
+        if (mine === generation) {
+          tellChart(answer.layout, false);
+        }
         return answer;
       });
     }
 
+    /**
+     * Another window saved the layout since this page showed it: this change is not saved, and the
+     * page shows the stored layout instead, so neither window silently undoes the other.
+     */
+    function showConflict(answer) {
+      root.clearTimeout(saveTimer);
+      scheduled = false;
+      pending = false;
+      if (answer.layout) {
+        savedLayout = answer.layout;
+        page.relayout(answer.layout);
+      }
+      showSource(answer.source, answer.customised);
+      say(t.changedElsewhere);
+    }
+
     function save() {
+      scheduled = false;
       if (saving) {
         pending = true;
         return;
       }
       saving = true;
       pending = false;
+      var mine = generation;
       say(t.saving);
-      store(page.layout()).then(function (answer) {
+      inFlight = store(page.layout()).then(function (answer) {
         saving = false;
+        if (mine !== generation) {
+          return;
+        }
         if (!forChart) {
           showSource(answer.source, answer.customised);
         }
         if (pending) {
           save();
-          return;
+          return inFlight;
         }
         // The server's copy wins: it may have dropped something this page could not check.
         page.relayout(answer.layout);
         say(forChart ? t.forChartOnly : t.saved);
-      }).catch(function () {
+      }).catch(function (failure) {
         saving = false;
+        if (mine !== generation) {
+          return;
+        }
+        if (failure && failure.conflict) {
+          showConflict(failure.conflict);
+          return;
+        }
         say(t.saveFailed);
         if (pending) {
           save();
+          return inFlight;
         }
       });
     }
+
+    /**
+     * Saves a change still waiting for its timer now, and resolves once no save is running: Done
+     * and the sample switch leave the page, which would drop the last change otherwise.
+     */
+    function flush() {
+      if (scheduled) {
+        root.clearTimeout(saveTimer);
+        save();
+      }
+      return inFlight.then(function () {
+        return saving || scheduled || pending ? flush() : undefined;
+      });
+    }
+
+    /** Keep, Discard or "Use text": whatever was waiting or running is replaced. */
+    function supersede() {
+      root.clearTimeout(saveTimer);
+      scheduled = false;
+      pending = false;
+      generation++;
+    }
+
+    // Leaving with a change not yet saved: the browser asks first (the text is its own).
+    root.addEventListener('beforeunload', function (event) {
+      if (scheduled || saving) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    });
 
     /** Shows a changed layout at once and saves it shortly after (a burst of changes saves once). */
     function change(next) {
@@ -215,6 +308,7 @@
       }
       page.relayout(next);
       root.clearTimeout(saveTimer);
+      scheduled = true;
       saveTimer = root.setTimeout(save, SAVE_DELAY_MS);
     }
 
@@ -250,7 +344,7 @@
 
     if (forChart && keepButton) {
       keepButton.addEventListener('click', function () {
-        root.clearTimeout(saveTimer);
+        supersede();
         say(t.saving);
         post({ method: 'save', scope: 'provider', layout: JSON.stringify(page.layout()) }).then(function (answer) {
           savedLayout = answer.layout;
@@ -258,14 +352,19 @@
           page.relayout(answer.layout);
           showSource(answer.source, answer.customised);
           say(t.keptSaved);
-        }).catch(function () {
+        }).catch(function (failure) {
+          if (failure && failure.conflict) {
+            showConflict(failure.conflict);
+            tellChart(failure.conflict.layout, true);
+            return;
+          }
           say(t.saveFailed);
         });
       });
     }
     if (forChart && discardButton) {
       discardButton.addEventListener('click', function () {
-        root.clearTimeout(saveTimer);
+        supersede();
         tellChart(savedLayout, true);
         say(t.discarded);
         showHere(savedLayout);
@@ -354,8 +453,9 @@
         say(t.saving);
         post({ method: 'save', scope: 'clinic', layout: JSON.stringify(page.layout()) }).then(function () {
           say(t.clinicSaved);
-        }).catch(function () {
-          say(t.saveFailed);
+        }).catch(function (failure) {
+          // Another administrator saved the clinic's layout since: not overwritten.
+          say(failure && failure.conflict ? t.changedElsewhere : t.saveFailed);
         });
       });
     }
@@ -1425,8 +1525,7 @@
           return;
         }
         // Whatever was waiting to be saved is replaced by the text.
-        root.clearTimeout(saveTimer);
-        pending = false;
+        supersede();
         use.disabled = true;
         status.textContent = t.saving || '';
         var widgetsBefore = JSON.stringify(page.layout().widgets || {});
@@ -1450,8 +1549,14 @@
           area.value = layoutText();
           status.textContent = t.textUsed || '';
           say(forChart ? t.forChartOnly : t.saved);
-        }).catch(function () {
+        }).catch(function (failure) {
           use.disabled = false;
+          if (failure && failure.conflict) {
+            showConflict(failure.conflict);
+            area.value = layoutText();
+            status.textContent = t.changedElsewhere || '';
+            return;
+          }
           status.textContent = t.textRefused || '';
         });
       });
@@ -1829,6 +1934,11 @@
     }
 
     function leaveTemplate() {
+      // The last change first: closing the window would drop a save still waiting for its timer.
+      flush().then(closeTemplate, closeTemplate);
+    }
+
+    function closeTemplate() {
       if (root.opener && !root.opener.closed) {
         root.close();
       } else if (root.history && root.history.length > 1) {
@@ -1840,6 +1950,11 @@
     var sampleSelect = doc.getElementById('cs-template-sample');
     if (template && sampleSelect) {
       sampleSelect.addEventListener('change', function () {
+        flush().then(function () {
+          switchSample();
+        }, switchSample);
+      });
+      var switchSample = function () {
         var params = new root.URLSearchParams(root.location.search);
         params.set('sample', sampleSelect.value);
         try {
@@ -1848,7 +1963,7 @@
           // The template editor opens editing anyway.
         }
         root.location.search = params.toString();
-      });
+      };
     }
     if (editButton) {
       editButton.addEventListener('click', function () {
