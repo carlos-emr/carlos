@@ -1,0 +1,271 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
+
+import static java.nio.charset.StandardCharsets.US_ASCII;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.LogTeleplanTxDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingNotes;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.commn.dao.BillingDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
+import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
+import io.github.carlos_emr.carlos.commn.model.Billing;
+import io.github.carlos_emr.carlos.commn.model.Property;
+import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.providers.data.ProviderData;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+/**
+ * BC Teleplan 4.8 (June 2022), §§2.2 and 2.4–2.6. Positions are one-based, summed from
+ * the published field widths. Each formatter is checked against the same external layout.
+ * All data is fictional or from the Ministry's worked examples.
+ *
+ * @see <a href="https://www2.gov.bc.ca/assets/gov/health/practitioner-pro/medical-services-plan/teleplan_specifications_version_48_-_full_manual.pdf">BC Teleplan record specifications</a>
+ */
+@Tag("unit")
+@Tag("billing")
+@DisplayName("Teleplan 4.8 inbound records to MSP")
+class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
+    private enum Writer { LEGACY, FILE_WRITER }
+
+    private BillingmasterDAO masters;
+    private PropertyDao properties;
+
+    @BeforeEach
+    void registerDaos() {
+        masters = createAndRegisterMock(BillingmasterDAO.class);
+        properties = createAndRegisterMock(PropertyDao.class);
+        createAndRegisterMock(LogTeleplanTxDao.class);
+    }
+
+    private static Billingmaster claim() {
+        Billingmaster bill = new Billingmaster();
+        bill.setBillingNo(41);
+        bill.setBillingmasterNo(123);
+        bill.setBillingstatus("O");
+        bill.setClaimcode("C02");
+        bill.setDatacenter("A1234");
+        bill.setPayeeNo("81234");
+        bill.setPractitionerNo("91234");
+        bill.setPhn("9012372173"); // §1.14.2
+        bill.setNameVerify("ABTE");
+        bill.setDependentNum("00");
+        bill.setBillingUnit("2");
+        bill.setAfterHour("E");
+        bill.setBillingCode("100");
+        bill.setBillAmount("234.67"); // §2.4.1 P27
+        bill.setServiceDate("20260421");
+        bill.setSubmissionCode("0");
+        bill.setDxCode1("010");
+        bill.setDxCode2("V104");
+        bill.setDxCode3("10251");
+        bill.setServiceLocation("E");
+        bill.setReferralFlag1("B");
+        bill.setReferralNo1("12345");
+        bill.setReferralFlag2("T");
+        bill.setReferralNo2("54321");
+        bill.setTimeCall("1815");
+        bill.setServiceStartTime("1830");
+        bill.setServiceEndTime("1910");
+        bill.setBirthDate("20000229");
+        bill.setCorrespondenceCode("0");
+        bill.setMvaClaimCode("N");
+        bill.setOinInsurerCode("");
+        bill.setOinBirthdate("");
+        bill.setOinSexCode("");
+        return bill;
+    }
+
+    private static String format(Writer writer, Billingmaster bill) {
+        return switch (writer) {
+            case LEGACY -> new ExtractBean().getClaimDetailRecord(bill, "42");
+            case FILE_WRITER -> new TeleplanFileWriter().getClaimDetailRecord(bill, "42");
+        };
+    }
+
+    private static void field(String record, String id, int start, String expected) {
+        int end = start - 1 + expected.length();
+        assertThat(record.substring(start - 1, end))
+                .as("%s, positions %d–%d", id, start, end).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Writer.class)
+    void shouldPlaceEachBasicField_atTheSpecifiedC02Positions(Writer writer) {
+        Billingmaster bill = claim();
+        bill.setClaimComment("FOLLOW UP");
+        bill.setMvaClaimCode("Y");
+        bill.setIcbcClaimNo("L1005213"); // §1.14.5.1
+        bill.setOriginalClaim("A1234123456720070628");
+        bill.setFacilityNo("15243");
+        bill.setFacilitySubNo("96182");
+
+        String line = format(writer, bill);
+
+        assertThat(US_ASCII.newEncoder().canEncode(line)).isTrue();
+        assertThat(line.length()).isIn(264, 424);
+        field(line, "P00–P08", 1, "C02A123400000428123491234");
+        field(line, "P14–P18", 26, "9012372173ABTE00");
+        field(line, "P20", 42, "002");
+        field(line, "P22–P25", 45, "00  E00");
+        field(line, "P26", 52, "00100");
+        field(line, "P27", 57, "0023467");
+        field(line, "P28–P35", 64, "020260421000 ");
+        field(line, "P36–P38", 77, "010  V104 10251");
+        field(line, "P39", 92, " ".repeat(15));
+        field(line, "P40–P46", 107, "EB12345T54321");
+        field(line, "P47–P50", 120, "181518301910");
+        field(line, "P52–P56", 132, "2000022900001230");
+        field(line, "P58", 148, "FOLLOW UP" + " ".repeat(11));
+        field(line, "P60–P62", 168, "YL1005213");
+        field(line, "P64", 177, "A1234123456720070628");
+        field(line, "P70–P72", 197, "1524396182");
+        field(line, "P80", 207, " ".repeat(58));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Writer.class)
+    void shouldOmitOrBlankFillTheExtension_forRegularMspClaims(Writer writer) {
+        // §2.4.1, p. 61 permits stopping after P80 or blank-filling all of P100–P122.
+        Billingmaster bill = claim();
+        bill.setOinSurname("STALE"); // A previous insurer's details must not leak into an MSP claim.
+        String line = format(writer, bill);
+        assertThat(line.substring(264)).as("unused C02 P100–P122").isIn("", " ".repeat(160));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Writer.class)
+    void shouldWriteTheCompleteInsurerExtension_forReciprocalClaims(Writer writer) {
+        Billingmaster bill = claim();
+        bill.setPhn("");
+        bill.setNameVerify("0000");
+        bill.setOinInsurerCode("AB");
+        bill.setOinRegistrationNo("12345678");
+        bill.setOinBirthdate("20000229");
+        bill.setOinFirstName("ALICE");
+        bill.setOinSecondName("B");
+        bill.setOinSurname("TEST");
+        bill.setOinSexCode("F");
+        bill.setOinAddress("1 TEST ST");
+        bill.setOinAddress2("UNIT 2");
+        bill.setOinAddress3("TEST CITY");
+        bill.setOinAddress4("ALBERTA");
+        bill.setOinPostalcode("T2T2T2");
+
+        String line = format(writer, bill);
+
+        assertThat(line).hasSize(424);
+        field(line, "P14–P18", 26, "0".repeat(16));
+        field(line, "P100–P104", 265, "AB00001234567820000229");
+        field(line, "P106–P112", 287, "ALICE       BTEST              F");
+        field(line, "P114", 319, "1 TEST ST" + " ".repeat(16));
+        field(line, "P116", 344, "UNIT 2" + " ".repeat(19));
+        field(line, "P118", 369, "TEST CITY" + " ".repeat(16));
+        field(line, "P120", 394, "ALBERTA" + " ".repeat(18));
+        field(line, "P122", 419, "T2T2T2");
+    }
+
+    @ParameterizedTest
+    @EnumSource(Writer.class)
+    void shouldRejectInvalidUnits_beforeFormattingP20(Writer writer) {
+        // §1.13.2 VE/VF and §2.4.1 P20. A four-digit quantity must never wrap to three.
+        for (String units : List.of("0", "-1", "999.1", "1001", "invalid")) {
+            Billingmaster bill = claim();
+            bill.setBillingUnit(units);
+            assertThatThrownBy(() -> format(writer, bill)).as("P20 units %s", units)
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Writer.class)
+    void shouldAllowTheP20Limits_afterRoundingUp(Writer writer) {
+        Billingmaster bill = claim();
+        bill.setBillingUnit("1");
+        field(format(writer, bill), "P20", 42, "001");
+        bill.setBillingUnit("998.1");
+        field(format(writer, bill), "P20", 42, "999");
+    }
+
+    @Test
+    void shouldKeepTheLastNoteCharacter_atTheFourHundredCharacterLimit() {
+        String body = "A".repeat(399) + "Z";
+        String note = MSPBillingNote.getN01("A1234", "44", "81234", "91234", "A", body);
+        assertThat(note).isEqualTo("N01A123400000448123491234A" + body);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"N", "B"})
+    void shouldWriteSequentialCrLfRecords_whenTheNoteRollsOverToOne(String correspondence, @TempDir Path dir)
+            throws Exception {
+        Property last = new Property();
+        last.setValue("9999997");
+        when(properties.findByName("teleplan_sequence")).thenReturn(List.of(last));
+        when(createAndRegisterMock(BillingServiceDao.class).findVisitTypes()).thenReturn(List.of("E"));
+        Billing invoice = mock(Billing.class);
+        when(invoice.getId()).thenReturn(41);
+        when(invoice.getBillingtype()).thenReturn("MSP");
+        when(invoice.getDemographicName()).thenReturn("TEST,ALICE");
+        when(createAndRegisterMock(BillingDao.class).findByProviderStatusForTeleplanFileWriter("91234"))
+                .thenReturn(List.of(invoice));
+        Billingmaster first = claim();
+        first.setCorrespondenceCode(correspondence);
+        BillingNotes note = new BillingNotes();
+        note.setNote("FIRST\r\nSECOND");
+        when(createAndRegisterMock(BillingNoteDao.class).findSingleNote(123, 1)).thenReturn(note);
+        Billingmaster second = claim();
+        second.setBillingmasterNo(124);
+        second.setBillAmount("0.01");
+        second.setCorrespondenceCode("C");
+        when(masters.getBillingMasterByBillingNo("41")).thenReturn(List.of(second, first));
+        ProviderData provider = new ProviderData();
+        provider.setOhip_no("91234");
+
+        TeleplanFileWriter writer = new TeleplanFileWriter();
+        writer.setBillingmasterDAO(masters);
+        TeleplanSubmission batch = writer.getSubmission(new LoggedInInfo(), true, new ProviderData[]{provider}, "A1234");
+        Path file = dir.resolve("synthetic.msp");
+        batch.writeFile(file.toFile());
+
+        // §2.2.5 includes the last CR/LF. Reading lines would hide incorrect terminators.
+        String wire = Files.readString(file, US_ASCII);
+        String[] records = wire.split("\r\n", -1);
+        assertThat(records).hasSize(5).endsWith("");
+        assertThat(records[0]).hasSize(200).startsWith("VS1A12349999998");
+        assertThat(records[0].substring(15, 20)).as("VS1 P04 vendor").matches("[A-Z][0-9]{4}");
+        assertThat(records[0].substring(20, 45)).as("VS1 P05 software").isNotBlank();
+        assertThat(records[0].substring(45, 55)).as("VS1 P06 version").isNotBlank();
+        assertThat(records[0].substring(55, 63)).as("VS1 P07 installation date").matches("[0-9]{8}");
+        field(records[0], "VS1 P100", 144, " ".repeat(57));
+        assertThat(records[1]).hasSize(424).startsWith("C02A123499999998123491234");
+        field(records[1], "C02 P54–P58", 140, "0000123" + correspondence + " ".repeat(20));
+        assertThat(records[2]).hasSize(426)
+                .isEqualTo("N01A123400000018123491234AFIRST SECOND" + " ".repeat(388));
+        assertThat(records[3]).hasSize(424).startsWith("C02A12340000002");
+        field(records[3], "C02 P54–P56", 140, "0000124C");
+        assertThat(batch.getNumClaims()).isEqualTo(2);
+        assertThat(batch.getBigTotal()).isEqualByComparingTo("234.68");
+    }
+}

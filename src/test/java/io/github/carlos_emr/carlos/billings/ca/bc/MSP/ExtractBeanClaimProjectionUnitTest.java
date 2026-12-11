@@ -154,16 +154,8 @@ class ExtractBeanClaimProjectionUnitTest extends CarlosUnitTestBase {
         String fromEntity = new ExtractBean().getClaimDetailRecord(entity("FAKE COMMENT 123"), "1");
 
         assertThat(fromEntity).hasSize(424);
-        assertThat(withoutSequence(fromProjection)).isEqualTo(withoutSequence(fromEntity));
+        assertThat(fromProjection).isEqualTo(fromEntity);
         assertThat(fromProjection.substring(8, 15)).isEqualTo("0000001");
-    }
-
-    /**
-     * The record without P04, the run's own sequence number (the simulation's is 1; a bean that has not
-     * run has none). Every other character comes from the claim.
-     */
-    private static String withoutSequence(String record) {
-        return record.substring(0, 8) + record.substring(15);
     }
 
     @Test
@@ -179,8 +171,8 @@ class ExtractBeanClaimProjectionUnitTest extends CarlosUnitTestBase {
 
         // The entity path cut an over-long comment to the field width; the projection path does the same.
         String tooLong = exportedRecord(claim("12345678901234567890-OVERFLOW"));
-        assertThat(withoutSequence(tooLong)).isEqualTo(withoutSequence(
-                new ExtractBean().getClaimDetailRecord(entity("12345678901234567890-OVERFLOW"), "1")));
+        assertThat(tooLong).isEqualTo(
+                new ExtractBean().getClaimDetailRecord(entity("12345678901234567890-OVERFLOW"), "1"));
         assertThat(tooLong).hasSize(424);
         assertThat(tooLong.substring(P58_OFFSET, P58_OFFSET + P58_WIDTH)).isEqualTo("12345678901234567890");
         assertThat(tooLong.charAt(P58_OFFSET + P58_WIDTH)).isEqualTo('Y');
