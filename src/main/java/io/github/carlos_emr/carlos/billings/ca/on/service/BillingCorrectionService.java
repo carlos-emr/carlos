@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -104,6 +105,12 @@ public class BillingCorrectionService {
 
     /** A posted service code that may be shown on the refusal page; anything else is not named. */
     private static final Pattern REFUSABLE_CODE = Pattern.compile("[A-Za-z0-9_]{1,10}");
+
+    // Number of editable slots follows billingONCorrection.jsp: all active items, padded to six.
+    private static final int MIN_CORRECTION_ROWS = 6;
+    private static final Pattern SERVICE_ROW_FIELD = Pattern.compile(
+            "(xml_service_code|xml_billing_unit|xml_billing_amount|servicecode|billingunit|billingamount|itemStatus)(.*)",
+            Pattern.DOTALL);
 
     private final BillingONPaymentDao bPaymentDao;
     private final BillingONCHeader1Dao bCh1Dao;
@@ -286,7 +293,7 @@ public class BillingCorrectionService {
         String oldStatus = bCh1.getStatus();
         // Read, price and pair the posted lines before anything is written, so a refused line
         // leaves no header change and no audit-trail row behind.
-        LineCorrection lines = bCh1.getBillingItems().isEmpty() ? null : readLineCorrection(request, bCh1);
+        LineCorrection lines = readLineCorrection(request, bCh1);
         if (!updateBillingONCHeader1(bCh1, loggedInInfo, request)) {
             // Throw rather than return "failure": the class is @Transactional
             // and Spring only rolls back on exceptions. A return string would
@@ -673,8 +680,8 @@ public class BillingCorrectionService {
      * rendered values was added on the page and becomes a new line. A row whose rendered values
      * match no remaining line comes from a page that is out of date, and the save is refused rather
      * than guess which line it meant. A row whose code was changed is a new line, and the line it
-     * was rendered from is soft-deleted, as is an active line whose row was cleared or not
-     * posted.</p>
+     * was rendered from is soft-deleted, as is an active line whose row was explicitly
+     * cleared. Incomplete row controls are refused.</p>
      *
      * @throws BillingCorrectionRefusedException when a row's amount is not a number, or is blank
      *         and its code has no current fee in the schedule
@@ -682,6 +689,15 @@ public class BillingCorrectionService {
      *         amount must be priced without a service date, or a row no longer matches the bill
      */
     private LineCorrection readLineCorrection(HttpServletRequest request, BillingONCHeader1 bCh1) {
+        List<BillingONItem> active = bCh1.getBillingItems().stream()
+                .filter(BillingONItem::isActive)
+                .sorted(Comparator.comparing(BillingONItem::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+        int slots = active.isEmpty() ? 0 : Math.max(MIN_CORRECTION_ROWS, active.size());
+        validateServiceRowFields(request, slots);
+        if (bCh1.getBillingItems().isEmpty()) {
+            return null;
+        }
         String dx = request.getParameter("xml_diagnostic_detail");
         dx = dx == null ? "" : dx;
         if (dx.length() > 2) {
@@ -703,21 +719,27 @@ public class BillingCorrectionService {
                     + LogSafe.sanitizeForDisplay(serviceDateStr) + "]", e);
         }
 
-        List<BillingONItem> active = bCh1.getBillingItems().stream()
-                .filter(BillingONItem::isActive)
-                .sorted(Comparator.comparing(BillingONItem::getId, Comparator.nullsLast(Comparator.naturalOrder())))
-                .toList();
         Set<BillingONItem> paired = Collections.newSetFromMap(new IdentityHashMap<>());
         Set<BillingONItem> kept = Collections.newSetFromMap(new IdentityHashMap<>());
         List<PostedRow> rows = new ArrayList<>();
-        for (int i = 0; i < BillingOnConstants.FIELD_MAX_SERVICE_NUM; i++) {
+        for (int i = 0; i < slots; i++) {
             // Pair every rendered row, cleared ones included, so pairing follows the page's order.
             BillingONItem stored = renderedLine(request, i, active, paired);
             String serviceCodeId = request.getParameter("servicecode" + i);
+            String unit = request.getParameter("billingunit" + i);
+            String fee = request.getParameter("billingamount" + i);
+            boolean hasEdits = serviceCodeId != null || unit != null || fee != null
+                    || request.getParameter("itemStatus" + i) != null;
+            // Omitted amount has always requested schedule pricing for a new or changed code.
+            boolean newCode = serviceCodeId != null && !serviceCodeId.isEmpty()
+                    && (stored == null || !serviceCodeId.trim().equals(nullToEmpty(stored.getServiceCode()).trim()));
+            if ((stored != null || hasEdits) && (serviceCodeId == null || unit == null || (fee == null && !newCode))) {
+                throw incompleteRow(i);
+            }
             if (serviceCodeId == null || serviceCodeId.isEmpty()) {
                 continue;
             }
-            if (stored != null && !serviceCodeId.trim().equals(nullToEmpty(stored.getServiceCode()).trim())) {
+            if (newCode) {
                 // The row's code was changed: that is a different service, not a correction of
                 // this line. The row becomes a new line, priced as one, and the line it was
                 // rendered from is soft-deleted (never repriced across codes).
@@ -727,10 +749,9 @@ public class BillingCorrectionService {
             if (request.getParameter("itemStatus" + i) != null)
                 itemStatus = "S";
 
-            String unit = request.getParameter("billingunit" + i);
             MiscUtils.getLogger().info("({}) Unit Amount:{}",
                     LogSafe.sanitize(serviceCodeId), LogSafe.sanitize(unit)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-            if (unit == null || !unit.matches("\\d+")) {
+            if (!unit.matches("\\d+")) {
                 MiscUtils.getLogger().warn( // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                         "Bill item {}: non-numeric unit '{}' rewritten to '1'; preserving submission",
                         LogSafe.sanitize(serviceCodeId), LogSafe.sanitize(unit));
@@ -738,7 +759,6 @@ public class BillingCorrectionService {
             }
             BigDecimal unitAmt = new BigDecimal(unit);
 
-            String fee = request.getParameter("billingamount" + i);
             fee = fee == null ? "" : fee.trim();
             boolean pricedHere = false;
             if (fee.isEmpty()) {
@@ -793,21 +813,72 @@ public class BillingCorrectionService {
         return new LineCorrection(dx, serviceDate, rows, removed);
     }
 
+    /** Reject controls outside the rendered range and ambiguous repeated values, before any mutation. */
+    private static void validateServiceRowFields(HttpServletRequest request, int slots) {
+        for (var entry : request.getParameterMap().entrySet()) {
+            Matcher field = SERVICE_ROW_FIELD.matcher(entry.getKey());
+            if (!field.matches()) {
+                continue;
+            }
+            String suffix = field.group(2);
+            int index;
+            try {
+                index = Integer.parseInt(suffix);
+            } catch (NumberFormatException malformed) {
+                throw new BillingCorrectionRefusedException(Reason.UNSUPPORTED_ROWS, null);
+            }
+            int first = field.group(1).startsWith("xml_") ? 1 : 0;
+            if (!suffix.equals(Integer.toString(index)) || index < first || index - first >= slots
+                    || entry.getValue().length != 1) {
+                throw new BillingCorrectionRefusedException(Reason.UNSUPPORTED_ROWS, null);
+            }
+        }
+    }
+
+    private static BillingCorrectionRefusedException incompleteRow(int slot) {
+        return new BillingCorrectionRefusedException(Reason.INCOMPLETE_ROW, Integer.toString(slot + 1));
+    }
+
     /**
      * The active line service row {@code slot} was rendered from, taken from {@code active} in
      * order and marked paired; {@code null} when the row was rendered empty (a row added on the
      * page).
      *
-     * @throws BillingValidationException when the row's rendered values match no unpaired line
+     * @throws BillingCorrectionRefusedException when the row's rendered values match no unpaired line
      */
     private static BillingONItem renderedLine(HttpServletRequest request, int slot, List<BillingONItem> active,
                                               Set<BillingONItem> paired) {
         String renderedCode = request.getParameter("xml_service_code" + (slot + 1));
-        if (renderedCode == null || renderedCode.isEmpty()) {
+        String renderedUnits = request.getParameter("xml_billing_unit" + (slot + 1));
+        String renderedFee = request.getParameter("xml_billing_amount" + (slot + 1));
+        if (slot >= active.size()) {
+            // The JSP posts three blank originals for a spare row. Older callers omit all three.
+            if (!(renderedCode == null && renderedUnits == null && renderedFee == null)
+                    && !("".equals(renderedCode) && "".equals(renderedUnits) && "".equals(renderedFee))) {
+                throw incompleteRow(slot);
+            }
             return null;
         }
-        String renderedUnits = nullToEmpty(request.getParameter("xml_billing_unit" + (slot + 1)));
-        String renderedFee = nullToEmpty(request.getParameter("xml_billing_amount" + (slot + 1)));
+        if (renderedCode == null || renderedCode.isEmpty()) {
+            throw incompleteRow(slot);
+        }
+        if (renderedUnits == null || renderedFee == null) {
+            // A narrow legacy caller omits both NULL originals. Only a current version, unique code
+            // and complete edit identify that exact stored row without treating a missing value as blank.
+            String version = request.getParameter("correctionVersion");
+            BillingONItem candidate = active.get(slot);
+            String editedUnits = request.getParameter("billingunit" + slot);
+            if (renderedUnits == null && renderedFee == null && version != null && !version.isBlank()
+                    && renderedCode.equals(candidate.getServiceCode())
+                    && candidate.getServiceCount() == null && candidate.getFee() == null
+                    && renderedCode.equals(request.getParameter("servicecode" + slot))
+                    && editedUnits != null && editedUnits.matches("\\d+") && request.getParameter("billingamount" + slot) != null
+                    && active.stream().filter(item -> renderedCode.equals(item.getServiceCode())).count() == 1
+                    && paired.add(candidate)) {
+                return candidate;
+            }
+            throw incompleteRow(slot);
+        }
         for (BillingONItem stored : active) {
             if (!paired.contains(stored)
                     && renderedCode.equals(nullToEmpty(stored.getServiceCode()))
@@ -817,16 +888,13 @@ public class BillingCorrectionService {
                 return stored;
             }
         }
-        // The page is older than the bill's lines; saving would put this row's edit on whichever
-        // line happened to be left, so nothing is saved.
-        throw new BillingValidationException("Bill change rejected: service row " + (slot + 1)
-                + " no longer matches this bill, which changed after the page was opened."
-                + " Nothing was saved; reopen the bill and make the correction again.");
+        // A complete original tuple can also be stale. Never apply its edits to a leftover line.
+        throw incompleteRow(slot);
     }
 
     /**
      * Applies a {@link #readLineCorrection read} correction: each paired line takes its row's
-     * values, each new row is appended, and each active line with no row is soft-deleted. A
+     * values, each new row is appended, and each explicitly cleared or replaced line is soft-deleted. A
      * changed or deleted line's old values go to the audit trail first.
      */
     private void applyLineCorrection(BillingONCHeader1 bCh1, LineCorrection lines, Locale locale) {

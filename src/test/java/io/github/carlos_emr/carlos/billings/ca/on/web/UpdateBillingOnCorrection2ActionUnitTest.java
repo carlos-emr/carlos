@@ -36,6 +36,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -186,11 +188,13 @@ class UpdateBillingOnCorrection2ActionUnitTest extends CarlosUnitTestBase {
         verify(mockService, never()).updateInvoice(any(), any());
     }
 
-    @Test
-    void shouldShowTheRefusalWith409_whenTheServiceRefusesTheCorrection() {
+    @ParameterizedTest
+    @CsvSource({"ITEM_FEE_UNAVAILABLE,A007A,billing.billingCorrection.refused.itemFeeUnavailable",
+            "INCOMPLETE_ROW,1,billing.billingCorrection.refused.incompleteRow"})
+    void shouldShowTheRefusalWith409_whenTheServiceRefusesTheCorrection(Reason reason, String argument, String messageKey) {
         mockRequest.setParameter("xml_billing_no", "42");
         when(mockService.updateInvoice(any(LoggedInInfo.class), any(HttpServletRequest.class)))
-                .thenThrow(new BillingCorrectionRefusedException(Reason.ITEM_FEE_UNAVAILABLE, "A007A"));
+                .thenThrow(new BillingCorrectionRefusedException(reason, argument));
 
         String result = newAction().execute();
 
@@ -198,8 +202,8 @@ class UpdateBillingOnCorrection2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(mockRequest.getAttribute("correctionRefusalKey"))
-                .isEqualTo("billing.billingCorrection.refused.itemFeeUnavailable");
-        assertThat(mockRequest.getAttribute("correctionRefusalArgument")).isEqualTo("A007A");
+                .isEqualTo(messageKey);
+        assertThat(mockRequest.getAttribute("correctionRefusalArgument")).isEqualTo(argument);
         assertThat(mockRequest.getAttribute("correctionBillingNo")).isEqualTo(42);
     }
 

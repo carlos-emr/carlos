@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
+import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnCorrectionVersion;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingThirdPartyRecordService;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnCorrectionViewModel;
@@ -45,6 +46,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -259,6 +262,30 @@ class BillingOnCorrectionRenderComposerUnitTest {
         // Payments never feed the version the save checks: recording one does not refuse an
         // open correction form.
         assertThat(vm.getCorrectionVersion()).isEqualTo(BillingOnCorrectionVersion.of(bill, null, null, null));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"105.00,-5.00,-$5.00", "100.00,0.00,$0.00", "95.00,5.00,$5.00"})
+    void shouldDisplayTheLedgerBalanceWithOneSign_whenTheInvoiceHasAPayment(String paidValue,
+                                                                        String expectedBalance, String displayed) {
+        when(clinicLocationDao.findByClinicNo(1)).thenReturn(List.of());
+        BillingONCHeader1 bill = new BillingONCHeader1();
+        ReflectionTestUtils.setField(bill, "id", 42);
+        bill.setTotal(new BigDecimal("100.00"));
+        bill.setPayProgram("PAT");
+        when(thirdPartyRecordService.get3rdPartBillProp("42")).thenReturn(new Properties());
+        BillingONPayment paid = new BillingONPayment();
+        paid.setId(1);
+        paid.setBillingNo(42);
+        paid.setTotal_payment(new BigDecimal(paidValue));
+        when(billingONPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(paid));
+        assertThat(BillingPaymentLedger.of(bill, List.of(paid))
+                .balance(bill.getTotal())).isEqualByComparingTo(expectedBalance);
+
+        BillingOnCorrectionViewModel.Builder builder = BillingOnCorrectionViewModel.builder();
+        composer.compose(builder, request, loggedInInfo, bill, "42", true, "PAT");
+
+        assertThat(builder.build().getPaymentBlock().balance()).isEqualTo(displayed);
     }
 
     private static BillingONItem item(int id, String code, String units, String fee, String status) {

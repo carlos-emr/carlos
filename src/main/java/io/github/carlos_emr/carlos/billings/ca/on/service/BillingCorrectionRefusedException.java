@@ -33,7 +33,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationExc
  * mapping.
  *
  * <p>Thrown from inside the service's transaction, so nothing the correction changed is saved.
- * The argument is a service code or {@code null}, never a patient value: it is shown on the
+ * The argument is a row number, a service code or {@code null}, never a patient value: it is shown on the
  * page.</p>
  *
  * @since 2026-12-10
@@ -51,6 +51,10 @@ public class BillingCorrectionRefusedException extends BillingValidationExceptio
          * the schedule for the service date (unknown, or ended), or its amount is not a number.
          */
         ITEM_FEE_UNAVAILABLE("billing.billingCorrection.refused.itemFeeUnavailable"),
+        /** The submitted row is incomplete or its original tuple matches no active line. */
+        INCOMPLETE_ROW("billing.billingCorrection.refused.incompleteRow"),
+        /** The submitted form contains duplicate controls or a slot outside the rendered range. */
+        UNSUPPORTED_ROWS("billing.billingCorrection.refused.unsupportedRows"),
         /** Settling would leave the payments recorded on the bill above its total. */
         PAID_EXCEEDS_TOTAL("billing.billingCorrection.refused.paidExceedsTotal");
 
@@ -71,7 +75,7 @@ public class BillingCorrectionRefusedException extends BillingValidationExceptio
 
     /**
      * @param reason   why the correction was refused
-     * @param argument the message's {@code {0}} value, a service code, or {@code null}
+     * @param argument the message's {@code {0}} value, a row number, a service code, or {@code null}
      */
     public BillingCorrectionRefusedException(Reason reason, String argument) {
         super("Bill correction refused: " + Objects.requireNonNull(reason, "reason").name());
@@ -84,7 +88,7 @@ public class BillingCorrectionRefusedException extends BillingValidationExceptio
         return reason;
     }
 
-    /** @return the message's {@code {0}} value (a service code), or {@code null} */
+    /** @return the message's {@code {0}} value (a row number or service code), or {@code null} */
     public String argument() {
         return argument;
     }

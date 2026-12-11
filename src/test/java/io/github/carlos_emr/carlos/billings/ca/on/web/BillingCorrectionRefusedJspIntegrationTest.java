@@ -82,6 +82,13 @@ class BillingCorrectionRefusedJspIntegrationTest {
     }
 
     @Test
+    void shouldNameTheIncompleteRow_whenTheCorrectionCannotBeSaved() throws Exception {
+        Document html = server.request(PAGE).header("Accept-Language", "en-CA").post()
+                .render(refusal("billing.billingCorrection.refused.incompleteRow", "21", 42)).assertOk().document();
+        assertThat(html.select("#billing-correction-refused").text()).startsWith("Service row 21 is incomplete or no longer matches this bill. Nothing was saved.");
+    }
+
+    @Test
     void shouldLinkBackToTheAdminBill_whenAdminSubmitWasPosted() throws Exception {
         Document html = server.request(PAGE)
                 .header("Accept-Language", "en-CA")

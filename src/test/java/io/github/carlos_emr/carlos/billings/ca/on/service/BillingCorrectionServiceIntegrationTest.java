@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -781,20 +782,26 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         assertThat(auditedItemIds()).isEmpty();
     }
 
-    @Test
-    void shouldRefuseAndChangeNothing_whenARowNoLongerMatchesAStoredLine() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseAndChangeNothing_whenARowNoLongerMatchesAStoredLine(boolean versioned) {
         BillingONItem line = persistItem("A007A", "1", "30.00", "O");
         prepareCorrection("HCP");
         request.setParameter("status", "O");
         request.setParameter("comment", "corrected");
         request.setParameter("xml_diagnostic_detail", "250");
+        if (versioned) {
+            request.setParameter("correctionVersion", currentVersion());
+        }
         // The page was opened when the line was 2 units at 60.00.
         renderRow(0, "A007A", "2", "60.00");
         postRow(0, "A007A", "3", "60.00");
 
         assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, request))
-                .isExactlyInstanceOf(BillingValidationException.class)
-                .hasMessageContaining("service row 1 no longer matches this bill");
+                .isInstanceOfSatisfying(BillingCorrectionRefusedException.class, refusal -> {
+                    assertThat(refusal.reason()).isEqualTo(BillingCorrectionRefusedException.Reason.INCOMPLETE_ROW);
+                    assertThat(refusal.argument()).isEqualTo("1");
+                });
         BillingONCHeader1 reloaded = reloadWithItems();
 
         assertThat(itemWithId(reloaded, line.getId())).satisfies(item -> {
@@ -804,6 +811,122 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         assertThat(reloaded.getComment()).isEmpty();
         Mockito.verify(billRepoDao, Mockito.never()).createBillingONCHeader1Entry(Mockito.any(), Mockito.any());
         Mockito.verify(billRepoDao, Mockito.never()).createBillingONItemEntry(Mockito.any(), Mockito.any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"current", "unversioned", "duplicateCode", "storedUnits", "storedAmount", "missingEdit", "invalidUnits"})
+    void shouldAcceptThinOriginalsOnlyForAnIdentifiableNullLine_whenTheFormOmitsBothOriginalAmounts(String shape) {
+        String oldUnit = shape.equals("storedUnits") ? "1" : null;
+        String oldFee = shape.equals("storedAmount") ? "20.00" : null;
+        BillingONItem legacy = persistItem("A007A", oldUnit, oldFee, "O");
+        if (shape.equals("duplicateCode")) {
+            persistItem("A007A", "1", "30.00", "O");
+            renderRow(1, "A007A", "1", "30.00");
+        }
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        request.setParameter("xml_diagnostic_detail", "250");
+        request.setParameter("xml_service_code1", "A007A");
+        postRow(0, "A007A", "2", "40.00");
+        if (!shape.equals("unversioned")) {
+            request.setParameter("correctionVersion", currentVersion());
+        }
+        if (shape.equals("missingEdit")) {
+            request.removeParameter("billingunit0");
+        } else if (shape.equals("invalidUnits")) {
+            request.setParameter("billingunit0", "abc");
+        }
+
+        if (shape.equals("current")) {
+            service.updateInvoice(loggedInInfo, request);
+            BillingONItem updated = itemWithId(reloadWithItems(), legacy.getId());
+            assertThat(updated.getServiceCount()).isEqualTo("2");
+            assertThat(updated.getFee()).isEqualTo("40.00");
+        } else {
+            assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, request))
+                    .isInstanceOfSatisfying(BillingCorrectionRefusedException.class,
+                            refusal -> assertThat(refusal.argument()).isEqualTo("1"));
+            BillingONItem unchanged = itemWithId(reloadWithItems(), legacy.getId());
+            assertThat(unchanged.getServiceCount()).isEqualTo(oldUnit);
+            assertThat(unchanged.getFee()).isEqualTo(oldFee);
+            Mockito.verifyNoInteractions(billRepoDao);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPreserveEachRenderedLine_whenATwentyOneLineBillIsCorrected(boolean clearLast) {
+        persistedHeader.setTotal(new BigDecimal("210.00"));
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        request.setParameter("comment", "Corrected header");
+        request.setParameter("xml_diagnostic_detail", "250");
+        List<Integer> ids = new ArrayList<>();
+        for (int slot = 0; slot < 21; slot++) {
+            ids.add(persistItem("A007A", "1", "10.00", "O").getId());
+            renderRow(slot, "A007A", "1", "10.00");
+        }
+        request.setParameter("correctionVersion", currentVersion());
+        if (clearLast) {
+            postRow(20, "", "", "");
+        }
+
+        service.updateInvoice(loggedInInfo, request);
+        BillingONCHeader1 saved = reloadWithItems();
+
+        assertThat(saved.getBillingItems()).hasSize(21);
+        for (int slot = 0; slot < ids.size(); slot++) {
+            BillingONItem line = itemWithId(saved, ids.get(slot));
+            assertThat(line.getStatus()).isEqualTo(clearLast && slot == 20 ? "D" : "O");
+            assertThat(line.getServiceCode()).isEqualTo("A007A");
+            assertThat(line.getServiceCount()).isEqualTo("1");
+            assertThat(line.getFee()).isEqualTo("10.00");
+        }
+        assertThat(saved.getComment()).isEqualTo("Corrected header");
+        assertThat(saved.getTotal()).isEqualByComparingTo(clearLast ? "200.00" : "210.00");
+        assertThat(auditedItemIds()).isEqualTo(clearLast ? List.of(ids.get(20)) : List.of());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"xml_service_code2", "xml_billing_unit2", "xml_billing_amount2",
+            "servicecode1", "billingunit1", "billingamount1", "absent", "outOfRange", "malformedIndex", "leadingZero", "partialSpare", "duplicate"})
+    void shouldRefuseBeforeChangingAnyRecord_whenThePostedServiceRowsAreIncompleteOrUnsupported(String shape) {
+        persistedHeader.setTotal(new BigDecimal("60.00"));
+        BillingONItem first = persistItem("A007A", "1", "30.00", "O");
+        BillingONItem second = persistItem("A007A", "1", "30.00", "O");
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        request.setParameter("comment", "Must not be saved");
+        request.setParameter("xml_diagnostic_detail", "250");
+        renderRow(0, "A007A", "1", "30.00");
+        if (!shape.equals("absent")) {
+            renderRow(1, "A007A", "1", "30.00");
+            if (shape.equals("outOfRange")) {
+                postRow(6, "K005A", "1", "50.00");
+            } else if (shape.equals("malformedIndex")) {
+                request.setParameter("servicecode99999999999", "K005A");
+            } else if (shape.equals("leadingZero")) {
+                request.setParameter("servicecode01", "K005A");
+            } else if (shape.equals("partialSpare")) {
+                request.setParameter("xml_billing_unit3", "");
+            } else if (shape.equals("duplicate")) {
+                request.addParameter("servicecode1", "");
+            } else {
+                request.removeParameter(shape);
+            }
+        }
+
+        assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, request))
+                .isInstanceOfSatisfying(BillingCorrectionRefusedException.class, refusal ->
+                        assertThat(refusal.messageKey()).isIn("billing.billingCorrection.refused.incompleteRow",
+                                "billing.billingCorrection.refused.unsupportedRows"));
+        BillingONCHeader1 unchanged = reloadWithItems();
+        assertThat(unchanged.getComment()).isEmpty();
+        assertThat(unchanged.getTotal()).isEqualByComparingTo("60.00");
+        assertThat(unchanged.getBillingItems()).hasSize(2);
+        assertThat(itemWithId(unchanged, first.getId()).getStatus()).isEqualTo("O");
+        assertThat(itemWithId(unchanged, second.getId()).getStatus()).isEqualTo("O");
+        Mockito.verifyNoInteractions(billRepoDao);
     }
 
     @Test

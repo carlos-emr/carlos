@@ -54,6 +54,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -250,6 +251,11 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
                 "site", "hc_type", "xml_slicode", "xml_vdate")) {
             request.setParameter(parameter, "");
         }
+        // This empty invoice renders no service table; discard the other bill's row fixture.
+        for (String parameter : List.of("xml_service_code1", "xml_billing_unit1", "xml_billing_amount1",
+                "servicecode0", "billingunit0", "billingamount0")) {
+            request.removeParameter(parameter);
+        }
         request.removeParameter("oldStatus");
 
         assertThat(service.updateInvoice(operator, request)).isEqualTo("submitClose");
@@ -319,17 +325,18 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
         request.setParameter("xml_billing_amount1", "45.00");
 
         assertThatThrownBy(() -> service.updateInvoice(operator, request))
-                .isExactlyInstanceOf(BillingValidationException.class)
-                .hasMessageContaining("service row 1 no longer matches this bill");
+                .isInstanceOfSatisfying(BillingCorrectionRefusedException.class, refusal -> {
+                    assertThat(refusal.reason()).isEqualTo(Reason.INCOMPLETE_ROW);
+                    assertThat(refusal.argument()).isEqualTo("1");
+                });
         verify(headers, never()).merge(any());
         verify(audit, never()).createBillingONCHeader1Entry(any(), any());
         verify(audit, never()).createBillingONItemEntry(any(), any());
     }
 
     @Test
-    void shouldTreatMissingRowFieldsAsBlank_whenARowPostsOnlyItsCode() {
-        // A hand-made post: no diagnostic code, no units and no rendered units or amount on the
-        // row; the line is matched as rendered with blanks and a blank units value becomes 1.
+    void shouldRefuseAnIncompleteLine_whenALegacyPostHasNoEditedUnit() {
+        // A NULL legacy line still needs complete edited values and a current version.
         request.removeParameter("xml_diagnostic_detail");
         request.removeParameter("billingunit0");
         bill.getBillingItems().get(0).setServiceCount(null);
@@ -337,13 +344,10 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
         request.removeParameter("xml_billing_unit1");
         request.removeParameter("xml_billing_amount1");
 
-        assertThat(service.updateInvoice(operator, request)).isEqualTo("submitClose");
-
-        assertThat(bill.getBillingItems()).singleElement().satisfies(item -> {
-            assertThat(item.getServiceCount()).isEqualTo("1");
-            assertThat(item.getFee()).isEqualTo("50.00");
-            assertThat(item.getDx()).isEmpty();
-        });
+        assertThatThrownBy(() -> service.updateInvoice(operator, request))
+                .isInstanceOfSatisfying(BillingCorrectionRefusedException.class,
+                        refusal -> assertThat(refusal.reason()).isEqualTo(Reason.INCOMPLETE_ROW));
+        verifyNoInteractions(audit);
     }
 
     @Test

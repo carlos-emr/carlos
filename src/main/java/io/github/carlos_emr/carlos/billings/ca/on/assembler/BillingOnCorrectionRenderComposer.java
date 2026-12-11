@@ -268,7 +268,7 @@ public class BillingOnCorrectionRenderComposer {
     }
 
     private static String formatCurrency(NumberFormat currency, BigDecimal amount) {
-        return (amount.signum() < 0 ? "-" : "") + currency.format(amount);
+        return (amount.signum() < 0 ? "-" : "") + currency.format(amount.abs());
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
