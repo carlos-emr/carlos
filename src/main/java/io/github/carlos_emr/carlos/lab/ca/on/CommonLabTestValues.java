@@ -475,14 +475,16 @@ public class CommonLabTestValues {
                 int i = 0;
                 while (i < handler.getOBRCount() && h.get("testName") == null) {
                     for (int j = 0; j < handler.getOBXCount(i); j++) {
-                        if (handler.getOBXIdentifier(i, j).equals(identCode)) {
+                        if (handler.getOBXIdentifier(i, j).equals(identCode) && MessageHandler.isCurrentMeasurement(handler, i, j)) {
 
                             String result = handler.getOBXResult(i, j);
 
                             // only add measurements with actual results
                             if (!result.equals("")) {
                                 h.put("testName", testName);
-                                h.put("abn", handler.getOBXAbnormalFlag(i, j));
+                                String flag = handler.getOBXAbnormalFlag(i, j);
+                                h.put("abn", flag);
+                                h.put("measurementFlag", MessageHandler.measurementFlag(handler, i, j, flag));
                                 h.put("result", result);
                                 h.put("range", handler.getOBXReferenceRange(i, j));
                                 h.put("units", handler.getOBXUnits(i, j));

@@ -74,7 +74,7 @@ class GDMLHandlerMergedMessagesUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void openTheSecondDelivery() throws Exception {
         labLookup = createAndRegisterMock(Hl7TextInfoDao.class);
-        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999")).thenReturn(List.of(stored(FIRST), stored(SECOND)));
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", null)).thenReturn(List.of(stored(FIRST), stored(SECOND)));
 
         handler = new GDMLHandler();
         handler.init(SECOND);
@@ -132,7 +132,7 @@ class GDMLHandlerMergedMessagesUnitTest extends CarlosUnitTestBase {
     void shouldIncludeTheIncomingCorrectionBeforeStorage_andFileOnlyItsReplacementObservation() throws Exception {
         String correction = FIRST.replace("MSG1", "MSG4").replace("|140|g/L|120-160|N|||F", "|80|g/L|120-160|LL|||C")
                 + "OBX|2|NM|WBC^White cells^L||13|10e9/L|4-11|H|||F|||20261001100000\r";
-        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999")).thenReturn(List.of(stored(FIRST)));
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", null)).thenReturn(List.of(stored(FIRST)));
 
         handler.init(correction);
         assertThat(handler.getOBRCount()).isEqualTo(2);
@@ -144,11 +144,12 @@ class GDMLHandlerMergedMessagesUnitTest extends CarlosUnitTestBase {
         assertThat(handler.getOBXName(1, 1)).isEqualTo("White cells");
         assertThat(handler.isCurrentMeasurement(1, 1)).isTrue();
 
-        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999"))
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", null))
                 .thenReturn(List.of(stored(FIRST), stored(correction)));
         handler.init(correction);
         assertThat(handler.getOBRCount()).isEqualTo(2);
-        handler.init(FIRST);
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", 1)).thenReturn(List.of(stored(FIRST)));
+        handler.init(FIRST, 1);
         assertThat(handler.getOBRCount()).isOne();
         assertThat(handler.isCurrentMeasurement(0, 0)).isTrue();
     }
@@ -156,7 +157,7 @@ class GDMLHandlerMergedMessagesUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldClearTheInboxFlag_whenACorrectionReplacesTheOnlyAbnormalObservation() throws Exception {
         String abnormal = FIRST.replace("|140|g/L|120-160|N", "|80|g/L|120-160|LL");
-        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999")).thenReturn(List.of(stored(abnormal)));
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", null)).thenReturn(List.of(stored(abnormal)));
         handler.init(abnormal);
         assertThat(MessageHandler.hasCurrentAbnormalResult(handler)).isTrue();
         handler.init(FIRST.replace("|N|||F", "|N|||C"));
@@ -166,7 +167,7 @@ class GDMLHandlerMergedMessagesUnitTest extends CarlosUnitTestBase {
 
     /** A handler on an accession whose only stored message is the one given. */
     private GDMLHandler opened(String onlyMessage) throws Exception {
-        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999")).thenReturn(List.of(stored(onlyMessage)));
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999", null)).thenReturn(List.of(stored(onlyMessage)));
         GDMLHandler single = new GDMLHandler();
         single.init(onlyMessage);
         return single;

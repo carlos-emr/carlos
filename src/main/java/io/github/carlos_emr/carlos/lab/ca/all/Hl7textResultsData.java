@@ -354,8 +354,7 @@ public class Hl7textResultsData {
         List<FiledMeasurementDto> filed = new ArrayList<>();
         for (int i = 0; i < h.getOBRCount(); i++) {
             for (int j = 0; j < h.getOBXCount(i); j++) {
-                if (h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler gdml
-                        && !gdml.isCurrentMeasurement(i, j)) continue;
+                if (!MessageHandler.isCurrentMeasurement(h, i, j)) continue;
                 String result = h.getOBXResult(i, j);
 
                 if (result == null) {
@@ -451,7 +450,7 @@ public class Hl7textResultsData {
                     // as the rest, so one failure rolls back all of them (it used to be persisted alone).
                     java.util.Map<String, String> extensions = new java.util.LinkedHashMap<>();
                     extensions.put("lab_no", lab_no);
-                    extensions.put("abnormal", measurementFlag(h, i, j, sourceFlag));
+                    extensions.put("abnormal", MessageHandler.measurementFlag(h, i, j, sourceFlag));
                     if (StringUtils.isNotBlank(sourceFlag)) extensions.put("abnormal_source", sourceFlag);
                     extensions.put("identifier", identifier);
                     extensions.put("name", name);
@@ -484,18 +483,6 @@ public class Hl7textResultsData {
             }
         }
         return filed;
-    }
-
-    /** Keep the legacy chart codes A (abnormal/high) and L (low). Only an explicit normal flag means N. */
-    private static String measurementFlag(MessageHandler handler, int order, int observation, String source) {
-        String flag = com.google.common.base.Ascii.toUpperCase(StringUtils.trimToEmpty(source));
-        if (flag.isEmpty()) return "U";
-        if ("N".equals(flag)) return "N";
-        if (!MessageHandler.isAbnormalFlag(flag) && !handler.isOBXAbnormal(order, observation)) return "U";
-        return switch (flag) {
-            case "L", "LL", "<", "LOW" -> "L";
-            default -> "A";
-        };
     }
 
     /**
@@ -651,7 +638,7 @@ public class Hl7textResultsData {
         return getMatchingLabs(lab_no, includeReport, (candidate, selected) -> true);
     }
 
-    private static Optional<Integer> routedOntarioPatient(int labNo) {
+    private static Optional<Integer> routedPatient(int labNo) {
         var patients = SpringUtils.getBean(PatientLabRoutingDao.class).findByLabNoAndLabType(labNo, PatientLabRoutingDao.HL7)
                 .stream().map(PatientLabRouting::getDemographicNo).distinct().toList();
         return patients.size() == 1 && patients.getFirst() != null && patients.getFirst() > 0
@@ -676,18 +663,20 @@ public class Hl7textResultsData {
                 if (gdml && !Objects.equals(selected.getAccessionNumber(), candidate.getAccessionNumber())) return false;
                 String health = LabRoutingLookupDao.hl7HealthNumber(selected.getHealthNumber());
                 String other = LabRoutingLookupDao.hl7HealthNumber(candidate.getHealthNumber());
+                if (gdml) {
+                    var chart = routedPatient(selected.getLabNumber());
+                    return (StringUtils.isBlank(health) || StringUtils.isBlank(other) || health.equals(other)) && chart.isPresent()
+                            && chart.equals(routedPatient(candidate.getLabNumber()));
+                }
                 if (StringUtils.isNotBlank(health) && StringUtils.isNotBlank(other)) {
                     // Two different source health numbers are two patients, whatever chart they reached.
                     return health.equals(other);
                 }
-                // The GDML parser can group split panels before routing, using a positive source
-                // identity. The filing chain must observe the same boundary before archiving readings.
-                if (gdml) return false;
                 // Without a health number on both, separate reports share history only once both are
                 // linked to the same chart. Otherwise a correction sent without the number would
                 // start its own chain and leave the original's readings beside it.
-                var patient = routedOntarioPatient(selected.getLabNumber());
-                return patient.isPresent() && patient.equals(routedOntarioPatient(candidate.getLabNumber()));
+                var patient = routedPatient(selected.getLabNumber());
+                return patient.isPresent() && patient.equals(routedPatient(candidate.getLabNumber()));
             });
         }
         boolean cml = hl7Msg != null && "CML".equals(hl7Msg.getType());

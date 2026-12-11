@@ -37,6 +37,12 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.io.UnsupportedEncodingException;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.List;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -250,24 +256,42 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
     }
 
     @Override
-    public List<GdmlDelivery> findGdmlHistory(String accession, String facility, String healthNumber) {
+    public List<GdmlDelivery> findGdmlHistory(String accession, String facility, String healthNumber, Integer selectedLab) {
         String health = LabRoutingLookupDao.hl7HealthNumber(healthNumber);
         if (accession == null || accession.isBlank() || facility == null || facility.isBlank()
-                || health == null || health.isBlank()) return List.of();
-        var rows = entityManager.createQuery("""
-                select h, m.base64EncodedeMessage from Hl7TextInfo h join Hl7TextMessage m on m.id = h.labNumber
+                || selectedLab == null && (health == null || health.isBlank())) return List.of();
+        var query = entityManager.createQuery("""
+                select h, m.base64EncodedeMessage, p.demographicNo from Hl7TextInfo h join Hl7TextMessage m on m.id = h.labNumber
+                left join PatientLabRouting p on p.labNo = h.labNumber and p.labType = 'HL7'
                 where m.type = 'GDML' and h.accessionNumber = :accession and h.sendingFacility = :facility
-                order by h.labNumber
-                """, Object[].class).setParameter("accession", accession).setParameter("facility", facility).getResultList();
-        List<GdmlDelivery> history = new java.util.ArrayList<>();
-        for (Object[] row : rows) {
+                """ + (selectedLab == null ? "" : " and h.labNumber <= :selected") + " order by h.labNumber", Object[].class)
+                .setParameter("accession", accession).setParameter("facility", facility);
+        if (selectedLab != null) query.setParameter("selected", selectedLab);
+        var parts = new LinkedHashMap<Integer, GdmlDelivery>();
+        var charts = new HashMap<Integer, Set<Integer>>();
+        for (Object[] row : query.getResultList()) {
             Hl7TextInfo info = (Hl7TextInfo) row[0];
+            String otherHealth = LabRoutingLookupDao.hl7HealthNumber(info.getHealthNumber());
+            boolean compatibleHealth = selectedLab == null ? health.equals(otherHealth)
+                    : org.apache.commons.lang3.StringUtils.isBlank(health) || org.apache.commons.lang3.StringUtils.isBlank(otherHealth)
+                    || health.equals(otherHealth);
             if (accession.equals(info.getAccessionNumber()) && facility.equals(info.getSendingFacility())
-                    && health.equals(LabRoutingLookupDao.hl7HealthNumber(info.getHealthNumber()))) {
-                history.add(new GdmlDelivery((String) row[1], info.getObrDate()));
+                    && compatibleHealth) {
+                int lab = info.getLabNumber();
+                parts.put(lab, new GdmlDelivery((String) row[1], info.getObrDate()));
+                charts.computeIfAbsent(lab, ignored -> new HashSet<>()).add((Integer) row[2]);
             }
         }
-        return history;
+        // Stored rows must belong unambiguously to the selected chart. Before routing, conflicting
+        // charts for this same source identity cannot supply any history to the incoming message.
+        var owners = selectedLab == null ? charts.values().stream().flatMap(Set::stream)
+                .filter(id -> id != null && id > 0).collect(Collectors.toSet())
+                : charts.getOrDefault(selectedLab, Set.of());
+        if (owners.size() != 1) return List.of();
+        Integer owner = owners.iterator().next();
+        if (owner == null || owner <= 0) return List.of();
+        return parts.entrySet().stream().filter(part -> owners.equals(charts.get(part.getKey())))
+                .map(Map.Entry::getValue).toList();
     }
 
     @Override

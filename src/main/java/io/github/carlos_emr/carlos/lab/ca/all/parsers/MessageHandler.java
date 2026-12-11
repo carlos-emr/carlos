@@ -154,12 +154,28 @@ public interface MessageHandler {
         };
     }
 
+    /** Keep the legacy chart codes A (abnormal/high) and L (low). Only an explicit normal flag means N. */
+    static String measurementFlag(MessageHandler handler, int order, int observation, String source) {
+        String flag = com.google.common.base.Ascii.toUpperCase(org.apache.commons.lang3.StringUtils.trimToEmpty(source));
+        if (flag.isEmpty()) return "U";
+        if ("N".equals(flag)) return "N";
+        if (!isAbnormalFlag(flag) && !handler.isOBXAbnormal(order, observation)) return "U";
+        return switch (flag) {
+            case "L", "LL", "<", "LOW" -> "L";
+            default -> "A";
+        };
+    }
+
+    /** Reports can retain a historical observation after a subsequent delivery replaces it on the chart. */
+    static boolean isCurrentMeasurement(MessageHandler handler, int order, int result) {
+        return !(handler instanceof GDMLHandler gdml) || gdml.isCurrentMeasurement(order, result);
+    }
+
     /** The inbox flag describes the current observations, including distinct panels of a split report. */
     static boolean hasCurrentAbnormalResult(MessageHandler handler) {
         for (int order = 0; order < handler.getOBRCount(); order++) {
             for (int result = 0; result < handler.getOBXCount(order); result++) {
-                if (handler.isOBXAbnormal(order, result)
-                        && (!(handler instanceof GDMLHandler gdml) || gdml.isCurrentMeasurement(order, result))) {
+                if (handler.isOBXAbnormal(order, result) && isCurrentMeasurement(handler, order, result)) {
                     return true;
                 }
             }

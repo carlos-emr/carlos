@@ -105,12 +105,16 @@ public class GDMLHandler implements MessageHandler {
     }
 
     public void init(String hl7Body) throws HL7Exception {
+        init(hl7Body, null);
+    }
 
+    void init(String hl7Body, Integer selectedLab) throws HL7Exception {
         Parser p = new PipeParser();
         p.setValidationContext(new NoValidation());
         msg = (ORU_R01) p.parse(hl7Body.replaceAll("\n", "\r\n"));
-
-        List<String> labs = getMatchingGDMLLabsByAccessionNo(hl7Body);
+        ORU_R01 own = msg;
+        var ownPid = own.getRESPONSE().getPATIENT().getPID();
+        List<String> labs = getMatchingGDMLLabsByAccessionNo(hl7Body, selectedLab);
         Map<ObservationKey, List<OBX>> previousResults = new HashMap<>();
         supersededResults.clear();
         headers = new ArrayList<String>();
@@ -120,6 +124,15 @@ public class GDMLHandler implements MessageHandler {
 
         for (int i = 0; i < labs.size(); i++) {
             msg = (ORU_R01) p.parse((labs.get(i)).replaceAll("\n", "\r\n"));
+            if (selectedLab == null && !hl7Body.equals(labs.get(i))) {
+                // The incoming delivery has no routed chart yet. A reused health number alone
+                // cannot establish that another report was sent for this patient.
+                var priorPid = msg.getRESPONSE().getPATIENT().getPID();
+                String birth = ownPid.getDateOfBirth().getTimeOfAnEvent().getValue();
+                if (birth == null || birth.isBlank() || !birth.equals(priorPid.getDateOfBirth().getTimeOfAnEvent().getValue())
+                        || !ownPid.getPatientName(0).encode().equalsIgnoreCase(priorPid.getPatientName(0).encode())
+                        || !java.util.Objects.equals(ownPid.getSex().getValue(), priorPid.getSex().getValue())) continue;
+            }
             int obrCount = msg.getRESPONSE().getORDER_OBSERVATIONReps();
             Map<ObservationKey, List<OBX>> deliveryResults = new HashMap<>();
 
@@ -157,6 +170,7 @@ public class GDMLHandler implements MessageHandler {
                 if (previous != null) supersededResults.addAll(previous);
             });
         }
+        msg = own;
     }
 
     private final Set<OBX> supersededResults = new HashSet<>();
@@ -824,23 +838,22 @@ public class GDMLHandler implements MessageHandler {
     }
 
 
-    private List<String> getMatchingGDMLLabsByAccessionNo(String hl7Body) {
+    private List<String> getMatchingGDMLLabsByAccessionNo(String hl7Body, Integer selectedLab) {
         Date selectedDate = ObservationTime.parse(getServiceDate());
         if (selectedDate == null) return List.of(hl7Body);
         var history = SpringUtils.getBean(Hl7TextInfoDao.class)
-                .findGdmlHistory(getAccessionNum(), getPatientLocation(), getHealthNum());
+                .findGdmlHistory(getAccessionNum(), getPatientLocation(), getHealthNum(), selectedLab);
         Set<String> parts = new LinkedHashSet<>();
         for (var delivery : history) {
             String body = new String(java.util.Base64.getMimeDecoder().decode(delivery.encodedMessage()), StandardCharsets.UTF_8);
-            if (hl7Body.equals(body)) break;
             Date date = ObservationTime.parse(delivery.observationDate());
             if (date != null && (date.before(selectedDate) ? UtilDateUtilities.getNumMonths(date, selectedDate)
                     : UtilDateUtilities.getNumMonths(selectedDate, date)) < 4) {
                 parts.add(body);
             }
         }
-        // During upload the current delivery is not in the database yet. It supplies both
-        // the final observations and the message-level patient and routing fields.
+        // Keep an exact retry in its original position so it cannot replace a later correction.
+        // A genuinely new delivery contributes its observations after all prior deliveries.
         parts.add(hl7Body);
         return List.copyOf(parts);
     }

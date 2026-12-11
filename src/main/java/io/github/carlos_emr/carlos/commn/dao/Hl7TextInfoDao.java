@@ -104,7 +104,7 @@ public interface Hl7TextInfoDao extends AbstractDao<Hl7TextInfo>, CdsExportPatie
     record GdmlDelivery(String encodedMessage, String observationDate) { }
 
     /** Stored parts of one patient's report, oldest delivery first. A later part can have an earlier collection time. */
-    List<GdmlDelivery> findGdmlHistory(String accession, String facility, String healthNumber);
+    List<GdmlDelivery> findGdmlHistory(String accession, String facility, String healthNumber, Integer selectedLab);
 
     public List<Hl7TextInfo> getAllLabsByLabNumberResultStatus();
 
