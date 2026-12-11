@@ -276,6 +276,9 @@
     Integer numTickler = 0;
     boolean isLinkedToDemographic = demographicID != null && !demographicID.isEmpty()
                                     && !demographicID.equals("-1") && !demographicID.equalsIgnoreCase("null");
+    boolean canChangeFiledPatient = "demographic".equals(curdoc.getModule()) && isLinkedToDemographic
+            && io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
+                    .mayChangeFiledPatient(securityInfoManager, loggedInInfo, documentNo, demographicID);
     if (isLinkedToDemographic) {
         try {
             demoI = Integer.parseInt(demographicID);
@@ -716,13 +719,17 @@
                                            id="demofind<%=docId%>">
                                     <input type="hidden" name="demofindName" value="${carlos:forHtmlAttribute(demoName)}"
                                            id="demofindName<%=docId%>">
-                                    <carlos:encode value='${demoName}' context="html"/><carlos:encode value='${mrpProviderName}' context="html"/><%} else {%>
+                                    <carlos:encode value='${demoName}' context="html"/><carlos:encode value='${mrpProviderName}' context="html"/>
+                                    <% if (canChangeFiledPatient) { %>
+                                    <input type="hidden" name="filedPatient" value="<carlos:encode value='<%= demographicID %>' context="htmlAttribute"/>">
+                                    <details id="changeFiledPatient<%=docId%>"><summary><fmt:message key="showDocument.changeFiledPatient"/></summary>
+                                    <% } } else { %>
                                     <input id="saved<%=docId%>" type="hidden" name="saved" value="false">
                                     <input type="hidden" name="demog" value="<carlos:encode value='<%= demographicID %>' context="htmlAttribute"/>"
                                            id="demofind<%=docId%>">
                                     <input type="hidden" name="demofindName" value="${carlos:forHtmlAttribute(demoName)}"
                                            id="demofindName<%=docId%>">
-
+                                    <% } if ("-1".equals(demographicID) || canChangeFiledPatient) { %>
                                     <input type="checkbox" id="activeOnly<%=docId%>" name="activeOnly" checked="checked"
                                            value="true"><fmt:message key="showDocument.lblActiveOnly"/><br>
                                     <fmt:message key="showDocument.placeholderSearchDemographic" var="placeholderSearchDemographic"/>
@@ -730,7 +737,7 @@
                                            onchange="checkSave('<carlos:encode value='<%= docId %>' context="javaScriptAttribute"/>');" name="demographicKeyword"
                                            placeholder="${fn:escapeXml(placeholderSearchDemographic)}">
                                     <div id="autocomplete_choices<%=docId%>" class="autocomplete"></div>
-
+                                    <% if (canChangeFiledPatient) { %></details><% } %>
                                     <%}%>
                                     <input type="button" class=" btn btn-light btn-sm" id="createNewDemo" value="<fmt:message key="dms.incomingDocs.createNewDemographic"/>"
                                            onclick="popup(700,960,'${pageContext.servletContext.contextPath}/demographic/ViewDemographicAddARecordHtm','demographic')">
@@ -1021,7 +1028,7 @@
                             document.getElementById('demofind<%=docId%>').value = item.value;
                             document.getElementById('demofindName<%=docId%>').value = item.formattedName;
                             selectedDemos.push(item.label);
-                            if (item.providerNo !== undefined && item.providerNo !== null && item.providerNo !== '' && item.providerNo !== 'null') {
+                            if (!inputEl.closest('details') && item.providerNo !== undefined && item.providerNo !== null && item.providerNo !== '' && item.providerNo !== 'null') {
                                 addDocToList(item.providerNo, item.provider + ' (MRP)', '<%=docId%>');
                             }
                             // enable Save button whenever a selection is made

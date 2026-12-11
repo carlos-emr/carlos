@@ -359,12 +359,22 @@ public class ManageDocument2Action extends ActionSupport {
         if (!Document.descriptionFits(description)) throw new DescriptionTooLongException();
         String sourceId = documentId;
         String requestedPatient = destination;
+        String filedPatient = singleMetadataParameter("filedPatient");
+        if (filedPatient != null && !IncomingDocumentCapacityResponse.positiveId(filedPatient)) {
+            throw new SecurityException("Invalid source chart");
+        }
         return metadataTransaction(() -> {
             Document document = documentDao.findForPageMutation(Integer.parseInt(sourceId));
             if (document == null) throw new SecurityException("Document is not available");
             // Recheck after waiting for another metadata/page operation's row lock.
             IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(securityInfoManager, info, sourceId);
             CtlDocument primary = ctlDocumentDao.getCtrlDocument(Integer.parseInt(sourceId));
+            if (filedPatient != null) {
+                String current = primary != null && primary.isDemographicDocument() ? String.valueOf(primary.getId().getModuleId()) : "";
+                if (!current.equals(filedPatient) && !current.equals(requestedPatient)) {
+                    throw new jakarta.persistence.OptimisticLockException("The document's patient has changed");
+                }
+            }
             String patient = authorizedMetadataPatient(info, primary, requestedPatient);
             String[] providers = validatedMetadataProviders();
             // No audit, metadata, routing or note write precedes all authorization checks.
@@ -508,7 +518,8 @@ public class ManageDocument2Action extends ActionSupport {
     private void writeMetadataFailure(RuntimeException failure, String documentId) {
         boolean accepted = failure instanceof MetadataWriteFailure write && write.accepted;
         Throwable cause = failure instanceof MetadataWriteFailure ? failure.getCause() : failure;
-        int status = accepted ? 500 : cause instanceof SecurityException ? 403 : cause instanceof IllegalArgumentException ? 400 : 500;
+        int status = accepted ? 500 : cause instanceof SecurityException ? 403
+                : cause instanceof jakarta.persistence.OptimisticLockException ? 409 : cause instanceof IllegalArgumentException ? 400 : 500;
         ObjectNode data = objectMapper.createObjectNode().put("success", false).put("accepted", accepted).put("retryable", false)
                 .put("error", accepted ? "Document outcome is unconfirmed; do not submit again" : "Document update was refused");
         if (cause instanceof DescriptionTooLongException) {

@@ -153,6 +153,21 @@ public final class IncomingDocumentCapacityResponse {
         }
     }
 
+    /** Only a writable, singly filed patient document has an unambiguous source for the viewer's move. */
+    public static boolean mayChangeFiledPatient(io.github.carlos_emr.carlos.managers.SecurityInfoManager security,
+                                                io.github.carlos_emr.carlos.utility.LoggedInInfo info, String documentNo, String patient) {
+        if (!positiveId(documentNo) || !positiveId(patient)) return false;
+        try {
+            requireStoredDocumentWriteAccess(security, info, documentNo);
+        } catch (SecurityException denied) {
+            return false;
+        }
+        var links = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class)
+                .findByDocumentNoAndModule(Integer.parseInt(documentNo), "demographic");
+        return links.stream().map(link -> link.getId().getModuleId()).filter(owner -> owner != null && owner > 0)
+                .collect(java.util.stream.Collectors.toSet()).equals(Set.of(Integer.valueOf(patient)));
+    }
+
     /** For a newly created patient document, authorize before any upload or clinical write. */
     public static void requirePatientDocumentWriteAccess(io.github.carlos_emr.carlos.managers.SecurityInfoManager security,
                                                          io.github.carlos_emr.carlos.utility.LoggedInInfo info, String patient) {

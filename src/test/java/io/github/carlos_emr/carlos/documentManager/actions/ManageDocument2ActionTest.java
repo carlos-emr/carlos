@@ -311,6 +311,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         Mockito.doAnswer(call -> { routes.add(call.getArgument(0)); return null; }).when(patientLabRoutingDao).persist(any());
 
         request.setParameter("demog", "20");
+        request.setParameter("filedPatient", "10");
         metadata(entry);
         assertThat(response.getStatus()).isEqualTo(200);
         response.reset();
@@ -321,6 +322,16 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         verify(history).record(any(), eq(document), eq(java.util.Set.of(10)), eq(20), eq(true));
         Mockito.verifyNoMoreInteractions(history);
         assertThat(metadataTransactions.commits).isEqualTo(2);
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"ajax", "legacy"})
+    void staleFiledPatientDoesNotMoveTheDocumentAgain(String entry) {
+        prepareMetadata();
+        request.setParameter("filedPatient", "30");
+        request.setParameter("demog", "20");
+        metadata(entry);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertNoMetadataWrites();
     }
 
     @ParameterizedTest @ValueSource(strings = {"ajax", "legacy"})
