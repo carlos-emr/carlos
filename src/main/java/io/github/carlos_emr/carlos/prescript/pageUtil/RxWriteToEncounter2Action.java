@@ -29,6 +29,8 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.CarlosProperties;
+
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
@@ -146,7 +148,7 @@ public class RxWriteToEncounter2Action extends ActionSupport {
                         || !mayAppendDirectly(note, loggedInInfo.getLoggedInProviderNo())) {
                     return rejectBeforeWrite(HttpServletResponse.SC_CONFLICT);
                 }
-                if (!"0".equals(programNo) && caseManagementMgr.filterNotes(loggedInInfo,
+                if (requiresNoteVisibility(programNo) && caseManagementMgr.filterNotes(loggedInInfo,
                         loggedInInfo.getLoggedInProviderNo(), List.of(note), programNo).isEmpty()) {
                     return rejectBeforeWrite(HttpServletResponse.SC_FORBIDDEN);
                 }
@@ -169,7 +171,7 @@ public class RxWriteToEncounter2Action extends ActionSupport {
             CaseManagementNote note = getLastSaved(request, demographicNo, loggedInInfo.getLoggedInProviderNo(), caseManagementMgr);
             if (note != null && demographicNo.equals(note.getDemographic_no())
                     && mayAppendDirectly(note, loggedInInfo.getLoggedInProviderNo())
-                    && ("0".equals(programNo) || !caseManagementMgr.filterNotes(loggedInInfo,
+                    && (!requiresNoteVisibility(programNo) || !caseManagementMgr.filterNotes(loggedInInfo,
                         loggedInInfo.getLoggedInProviderNo(), List.of(note), programNo).isEmpty())) {
                 String noteBody = generateNote(loggedInInfo, request.getParameter("body"), false);
                 if (!appendRevision(caseManagementMgr, note, note.getNote() + "\n" + noteBody, today)) {
@@ -193,6 +195,10 @@ public class RxWriteToEncounter2Action extends ActionSupport {
         response.setHeader("X-Carlos-Encounter-Write", "not-written");
         response.setStatus(status);
         return NONE;
+    }
+
+    private static boolean requiresNoteVisibility(String programNo) {
+        return !"0".equals(programNo) || CarlosProperties.getInstance().isFacilityFilteringEnabled();
     }
 
     /** Direct Rx append cannot perform the explicit editor's signed-note amendment workflow. */

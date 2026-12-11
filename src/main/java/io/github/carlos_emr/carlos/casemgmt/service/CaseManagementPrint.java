@@ -661,7 +661,7 @@ public class CaseManagementPrint {
         return readable;
     }
 
-    /** Preserve legacy no-program visibility; configured charts use the same role/facility policy as their list. */
+    /** Uses the same note visibility policy as the chart timeline. */
     private List<CaseManagementNote> readableNotes(LoggedInInfo login, Collection<CaseManagementNote> notes,
                                                   String program) {
         return new ArrayList<>(caseManagementMgr.filterNotes(login, login.getLoggedInProviderNo(), notes, program));

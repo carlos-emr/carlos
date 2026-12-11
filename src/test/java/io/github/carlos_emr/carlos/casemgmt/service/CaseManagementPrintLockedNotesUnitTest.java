@@ -91,6 +91,10 @@ class CaseManagementPrintLockedNotesUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(PreventionManager.class);
         open = note(21L, false);
         locked = note(22L, true);
+        org.mockito.Mockito.lenient().when(notes.filterNotes(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyCollection(),
+                org.mockito.ArgumentMatchers.nullable(String.class)))
+                .thenAnswer(call -> new java.util.ArrayList<CaseManagementNote>(call.getArgument(2)));
         when(notes.getNotes(String.valueOf(PATIENT))).thenReturn(List.of(open, locked));
         when(notes.getNote("21")).thenReturn(open);
         when(notes.getNote("22")).thenReturn(locked);

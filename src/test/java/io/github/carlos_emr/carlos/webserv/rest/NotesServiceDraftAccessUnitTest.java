@@ -22,14 +22,12 @@
 package io.github.carlos_emr.carlos.webserv.rest;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplayLocal;
 import io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -87,13 +85,8 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(login), anyString(), anyString(), eq("101"))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(true);
-        ProgramManager2 programs = mock(ProgramManager2.class);
-        ProgramProvider membership = new ProgramProvider();
-        membership.setProgramId(11L);
-        when(programs.getCurrentProgramInDomain(login, "999998")).thenReturn(membership);
         injectDependency(service, "caseManagementMgr", manager);
         injectDependency(service, "securityInfoManager", security);
-        injectDependency(service, "programManager2", programs);
         injectDependency(service, "programMgr", mock(ProgramManager.class));
         original = new CaseManagementNote();
         original.setId(501L);
@@ -105,7 +98,7 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         when(manager.getNote("501")).thenReturn(original);
         when(noteRows.getMostRecentNoteForUpdate("revision-501")).thenReturn(original);
         when(security.hasPrivilege(login, "_eChart", "r", (String) null)).thenReturn(true);
-        when(manager.filterNotes(login, "999998", java.util.List.of(original), "11"))
+        when(manager.filterNotes(login, "999998", java.util.List.of(original), "0"))
                 .thenReturn(java.util.List.of(original));
     }
 
@@ -133,13 +126,13 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         }
         NoteTo1 submitted = draft(null, text);
         assertThat(service.tmpSaveNote(101, submitted)).isSameAs(submitted);
-        verify(manager).replaceTmpSave("999998", "101", "11", "0", text);
+        verify(manager).replaceTmpSave("999998", "101", "0", "0", text);
     }
 
     @Test
     void shouldRetainSelectedCrossProgramNote_whenItIsVisibleInTheCurrentProgram() {
         service.tmpSaveNote(101, draft(501, "Cross-program edit"));
-        verify(manager).replaceTmpSave("999998", "101", "11", "501", "Cross-program edit");
+        verify(manager).replaceTmpSave("999998", "101", "0", "501", "Cross-program edit");
         assertThat(original.getProgram_no()).isEqualTo("22");
         assertThat(original.getNote()).isEqualTo("Previously saved text");
     }
@@ -158,7 +151,7 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"foreign", "hidden", "missing"})
     void shouldPreserveExistingDraft_whenReferenceCannotBeUsedByThePatient(String boundary) {
         if ("foreign".equals(boundary)) original.setDemographic_no("202");
-        if ("hidden".equals(boundary)) when(manager.filterNotes(login, "999998", java.util.List.of(original), "11"))
+        if ("hidden".equals(boundary)) when(manager.filterNotes(login, "999998", java.util.List.of(original), "0"))
                 .thenReturn(java.util.List.of());
         if ("missing".equals(boundary)) when(manager.getNote("501")).thenReturn(null);
         refused(() -> service.tmpSaveNote(101, draft(501, "Rejected text")), "missing".equals(boundary) ? 409 : 403);
@@ -182,7 +175,7 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseHiddenIssueAndExtensionLookups_beforeAccessingTheirContents() {
-        when(manager.filterNotes(login, "999998", java.util.List.of(original), "11")).thenReturn(java.util.List.of());
+        when(manager.filterNotes(login, "999998", java.util.List.of(original), "0")).thenReturn(java.util.List.of());
         refused(() -> service.getIssueNote(501), 403);
         refused(() -> service.getGroupNoteExt(501L), 403);
         verify(manager, never()).getExtByNote(anyLong());
@@ -190,15 +183,15 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseHiddenMostRecentUnsignedNote_whenOpeningTheCurrentNote() {
-        when(manager.getLastSaved("11", "101", "999998")).thenReturn(original);
-        when(manager.filterNotes(login, "999998", java.util.List.of(original), "11")).thenReturn(java.util.List.of());
+        when(manager.getLastSaved("0", "101", "999998")).thenReturn(original);
+        when(manager.filterNotes(login, "999998", java.util.List.of(original), "0")).thenReturn(java.util.List.of());
         refused(() -> service.getCurrentNote(101, JSON.createObjectNode()), 403);
         verify(manager, never()).getEditors(any(CaseManagementNote.class));
     }
 
     @Test
     void shouldRefuseBothSaves_whenTheSelectedRevisionIsHidden() {
-        when(manager.filterNotes(login, "999998", java.util.List.of(original), "11")).thenReturn(java.util.List.of());
+        when(manager.filterNotes(login, "999998", java.util.List.of(original), "0")).thenReturn(java.util.List.of());
         var request = JSON.createObjectNode().put("noteId", 501).put("note", "Rejected text");
 
         assertThatThrownBy(() -> service.saveNote(101, request))
@@ -222,7 +215,7 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldPassTheAuthorizedRevisionToTheSaver_whenTheClientSendsOnlyItsUuid() throws Exception {
         when(manager.saveCaseManagementNote(eq(login), any(), anyList(), any(), anyString(), anyBoolean(),
-                any(), any(), anyString(), anyString(), anyString(), isNull(), eq("11"))).thenAnswer(call -> {
+                any(), any(), anyString(), anyString(), anyString(), isNull(), eq("0"))).thenAnswer(call -> {
             CaseManagementNote saved = call.getArgument(1);
             assertThat(saved.getId()).isEqualTo(501L);
             assertThat(saved.getProgram_no()).isEqualTo("22");
@@ -258,7 +251,7 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseAllNoteSaves_whenTheChartProgramGrantsReadOnlyAccess() {
-        when(manager.hasAccessRight("note-read-only", "access", "999998", "101", "11")).thenReturn(true);
+        when(manager.hasAccessRight("note-read-only", "access", "999998", "101", "0")).thenReturn(true);
         refused(() -> service.tmpSaveNote(101, draft(501, "Unsaved note text")), 403);
         var request = JSON.createObjectNode().put("noteId", 501).put("note", "Unsaved note text");
         assertThatThrownBy(() -> service.saveNote(101, request)).isInstanceOfSatisfying(WebApplicationException.class,
@@ -311,7 +304,7 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         hidden.setProgram_no("33");
         hidden.setPosition(1);
         when(manager.getActiveNotes(eq("101"), any(String[].class))).thenReturn(java.util.List.of(hidden));
-        when(manager.filterNotes(login, "999998", java.util.List.of(hidden), "11")).thenReturn(java.util.List.of());
+        when(manager.filterNotes(login, "999998", java.util.List.of(hidden), "0")).thenReturn(java.util.List.of());
 
         assertThatThrownBy(() -> service.saveIssueNote(101, issueNote(501)))
                 .isInstanceOfSatisfying(WebApplicationException.class,
@@ -348,7 +341,7 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         draft.setNoteId(501);
         draft.setNote("Foreign replacement");
         original.setDemographic_no("202");
-        when(manager.restoreTmpSave("999998", "101", "11")).thenReturn(draft);
+        when(manager.restoreTmpSave("999998", "101", "0")).thenReturn(draft);
 
         refused(() -> service.getCurrentNote(101, JSON.createObjectNode()), 403);
 
@@ -362,7 +355,7 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         CaseManagementTmpSave draft = new CaseManagementTmpSave();
         draft.setNoteId(999);
         draft.setNote("Preserved orphan draft");
-        when(manager.restoreTmpSave("999998", "101", "11")).thenReturn(draft);
+        when(manager.restoreTmpSave("999998", "101", "0")).thenReturn(draft);
         try (var displays = mockConstruction(NoteDisplayLocal.class)) {
             service.getCurrentNote(101, JSON.createObjectNode());
             assertThat(displays.constructed()).hasSize(1);
@@ -379,7 +372,7 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         CaseManagementTmpSave draft = new CaseManagementTmpSave();
         draft.setNoteId(501);
         draft.setNote("Authorized draft text");
-        when(manager.restoreTmpSave("999998", "101", "11")).thenReturn(draft);
+        when(manager.restoreTmpSave("999998", "101", "0")).thenReturn(draft);
         try (var displays = mockConstruction(NoteDisplayLocal.class)) {
             service.getCurrentNote(101, JSON.createObjectNode());
             assertThat(displays.constructed()).hasSize(1);
@@ -426,7 +419,7 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnFailureWithoutAcknowledgingDraft_whenReplacementFails() {
         doThrow(new IllegalStateException("database unavailable")).when(manager)
-                .replaceTmpSave("999998", "101", "11", "0", "New draft");
+                .replaceTmpSave("999998", "101", "0", "0", "New draft");
         refused(() -> service.tmpSaveNote(101, draft(null, "New draft")), 500);
     }
 }

@@ -306,16 +306,6 @@
                             <td align="right" valign="top" nowrap><b>DOB:</b></td>
                             <td>${carlos:forHtml(requestScope.casemgmt_demoDOB)}</td>
                         </tr>
-                        <tr>
-                            <td align="right" valign="top" nowrap><b>Team:</b></td>
-                            <td>${carlos:forHtml(requestScope.teamName)}</td>
-                        </tr>
-                        <tr>
-                            <td align="right" valign="top" nowrap></td>
-                            <td><c:forEach var="tm" items="${teamMembers}">
-                                ${carlos:forHtml(tm)}&nbsp;&nbsp;&nbsp;
-                            </c:forEach></td>
-                        </tr>
                         <%
                             if (!CarlosProperties.getInstance().isTorontoRFQ()) {
                         %>

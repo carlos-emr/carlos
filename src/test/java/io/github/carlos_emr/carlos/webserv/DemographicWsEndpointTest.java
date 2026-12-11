@@ -245,32 +245,13 @@ class DemographicWsEndpointTest extends CarlosSoapTestBase {
     class GetAdmittedDemographicIds {
 
         @Test
-        @DisplayName("should return demographic IDs for program and provider")
-        void shouldReturnDemographicIds_forProgramAndProvider() {
-            List<Integer> ids = new ArrayList<>();
-            ids.add(100);
-            ids.add(200);
-            when(demographicManager.getAdmittedDemographicIdsByProgramAndProvider(
-                any(LoggedInInfo.class), eq(1), eq("999")))
-                .thenReturn(ids);
-
+        @DisplayName("should report the retirement of admission rosters to existing clients")
+        void shouldReportRetiredAdmissionRoster_whenAnExistingClientCalls() {
             DemographicWs proxy = createClient(DemographicWs.class);
-            Integer[] result = proxy.getAdmittedDemographicIdsByProgramProvider(1, "999");
-
-            assertThat(result).isNotNull().containsExactly(100, 200);
-        }
-
-        @Test
-        @DisplayName("should return null or empty array when no admitted demographics (JAXB empty array serialization)")
-        void shouldReturnEmptyArray_whenNoAdmittedDemographics() {
-            when(demographicManager.getAdmittedDemographicIdsByProgramAndProvider(
-                any(LoggedInInfo.class), any(), anyString()))
-                .thenReturn(new ArrayList<>());
-
-            DemographicWs proxy = createClient(DemographicWs.class);
-            Integer[] result = proxy.getAdmittedDemographicIdsByProgramProvider(1, "999");
-
-            assertThat(result).isNullOrEmpty();
+            assertThatThrownBy(() -> proxy.getAdmittedDemographicIdsByProgramProvider(1, "999"))
+                    .isInstanceOf(jakarta.xml.ws.soap.SOAPFaultException.class)
+                    .hasMessageContaining("Legacy CAISI admissions have been retired");
+            org.mockito.Mockito.verifyNoInteractions(demographicManager);
         }
     }
     @Test

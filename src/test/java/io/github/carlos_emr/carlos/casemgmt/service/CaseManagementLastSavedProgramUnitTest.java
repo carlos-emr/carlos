@@ -129,6 +129,16 @@ class CaseManagementLastSavedProgramUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRecoverTheProvidersLegacyUnsignedNote_whenThereIsNoClinicNote() {
+        when(dao.getUnsignedRawNoteInfoMapByDemographic(PATIENT)).thenReturn(List.of(
+                row(31L, "other-provider", "8", "777777", 3000), row(30L, "owned", "7", PROVIDER, 2000)));
+        CaseManagementNote expected = note("30", PROVIDER);
+
+        assertThat(manager.getLastSaved("0", PATIENT, PROVIDER)).isSameAs(expected);
+        verify(manager, never()).getNote("31");
+    }
+
+    @Test
     void shouldKeepProviderIsolation_whenAnotherProviderHasTheNewestNoteInSameProgram() {
         when(dao.getUnsignedRawNoteInfoMapByDemographic(PATIENT)).thenReturn(List.of(
                 row(31L, "other", "7", "999997", 3000), row(30L, "owned", "7", PROVIDER, 2000)));
@@ -159,14 +169,11 @@ class CaseManagementLastSavedProgramUnitTest extends CarlosUnitTestBase {
         Map<String, Object> imported = row(40L, "imported-date-only", "7", "", null);
         when(dao.getUnsignedRawNoteInfoMapByDemographic(PATIENT)).thenReturn(List.of(
                 imported, row(31L, "other-program", "8", PROVIDER, 3000)));
-        note("40", "");
-
         assertThat(manager.getLastSaved("7", PATIENT, PROVIDER)).isNull();
 
         assertThat(imported.get("observation_date")).isNull();
         assertThat(imported.get("providerNo")).isEqualTo("");
-        verify(manager).getNote("40");
-        verify(manager, never()).getNote("31");
+        verify(manager, never()).getNote(anyString());
     }
 
     @Test
@@ -251,7 +258,8 @@ class CaseManagementLastSavedProgramUnitTest extends CarlosUnitTestBase {
         when(programs.getProgram(8)).thenReturn(outside);
         ReflectionTestUtils.setField(manager, "programManager", programs);
         var properties = mock(CarlosProperties.class);
-        when(properties.getBooleanProperty("FILTER_ON_FACILITY", "true")).thenReturn(true);
+        when(properties.isProgramsEnabled()).thenReturn(true);
+        when(properties.isFacilityFilteringEnabled()).thenReturn(true);
 
         try (var prop = org.mockito.Mockito.mockStatic(CarlosProperties.class)) {
             prop.when(CarlosProperties::getInstance).thenReturn(properties);
@@ -262,18 +270,19 @@ class CaseManagementLastSavedProgramUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepOnlyLegacyTimelineNotes_whenNoProgramIsAvailable() {
+    void shouldKeepLegacyAndProgramTimelineNotes_whenProgramsAreDisabled() {
         var login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn(PROVIDER);
         var legacy = timelineEntry(0);
-        var restricted = timelineEntry(0);
-        restricted.setRole("7");
-        assertThat(manager.filterNotes1(login, List.of(legacy, restricted, timelineEntry(7)), "0"))
-                .containsExactly(legacy);
+        var oldRole = timelineEntry(0);
+        oldRole.setRole("7");
+        var oldProgram = timelineEntry(7);
+        assertThat(manager.filterNotes1(login, List.of(legacy, oldRole, oldProgram), "0"))
+                .containsExactly(legacy, oldRole, oldProgram);
     }
 
     @Test
-    void shouldHideRoleRestrictedGlobalNotes_whenNoProgramIsAvailable() {
+    void shouldKeepOldReporterRoleNotes_whenProgramsAreDisabled() {
         var login = mock(LoggedInInfo.class);
         var unrestricted = new CaseManagementNote();
         var restricted = new CaseManagementNote();
@@ -281,7 +290,7 @@ class CaseManagementLastSavedProgramUnitTest extends CarlosUnitTestBase {
         restricted.setReporter_caisi_role("7");
 
         assertThat(manager.filterNotes(login, PROVIDER, List.of(unrestricted, restricted), "0"))
-                .containsExactly(unrestricted);
+                .containsExactly(unrestricted, restricted);
     }
 
     private static EChartNoteEntry timelineEntry(int program) {

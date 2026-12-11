@@ -577,7 +577,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         WebApplicationContext context = action.getSpringContext();
         when(context.getBean("ectProgramManager")).thenReturn(programs);
         request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
-        String expectedProgram = captured ? "7" : "11";
+        String expectedProgram = captured ? "7" : "0";
         when(manager.hasAccessRight("note-read-only", "access", "999998", "101", expectedProgram)).thenReturn(readOnly);
         when(manager.saveCompactNoteRevision(any(), any(), anyList(), any())).thenAnswer(call -> {
             CaseManagementNote submitted = call.getArgument(1);
@@ -834,20 +834,20 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         WebApplicationContext context = action.getSpringContext();
         when(context.getBean("ectProgramManager")).thenReturn(programs);
         request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
-        when(manager.hasAccessRight("note-read-only", "access", "999998", "101", "11")).thenReturn(readOnly);
+        when(manager.hasAccessRight("note-read-only", "access", "999998", "101", "0")).thenReturn(readOnly);
         CaseManagementIssue persistedIssue = new CaseManagementIssue();
         persistedIssue.setId(74L);
         persistedIssue.setIssue_id(73L);
         persistedIssue.setIssue(manager.getIssue("73"));
-        persistedIssue.setProgram_id(11);
+        persistedIssue.setProgram_id(0);
         when(manager.saveCppNoteRevision(any(), any(), any(), any(), any())).thenAnswer(call -> {
             CaseManagementNote submitted = call.getArgument(0);
             assertThat(submitted.getId()).isNull();
-            assertThat(submitted.getProgram_no()).isEqualTo("11");
+            assertThat(submitted.getProgram_no()).isEqualTo("0");
             assertThat(submitted.getIssues()).singleElement().satisfies(issue -> {
                 assertThat(issue.getId()).isNull();
                 assertThat(issue.getIssue_id()).isEqualTo(73L);
-                assertThat(issue.getProgram_id()).isEqualTo(11);
+                assertThat(issue.getProgram_id()).isEqualTo(0);
             });
             CaseManagementNote saved = submitted.copyForRevision();
             saved.setId(600L);
@@ -859,7 +859,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(action.issueNoteSave()).isEqualTo(readOnly ? "none" : null);
 
         assertThat(response.getStatus()).isEqualTo(readOnly ? 403 : 200);
-        verify(manager).hasAccessRight("note-read-only", "access", "999998", "101", "11");
+        verify(manager).hasAccessRight("note-read-only", "access", "999998", "101", "0");
         assertThat(ChartProgramContext.resolve(request)).isNull();
         assertThat(ChartProgramContext.formKey(request, "101")).isEqualTo(legacyFormKey);
         assertThat(request.getSession().getAttribute(legacyFormKey)).isSameAs(form);

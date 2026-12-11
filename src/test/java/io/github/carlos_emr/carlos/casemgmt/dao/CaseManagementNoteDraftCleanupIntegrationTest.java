@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.dao;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
@@ -96,6 +97,8 @@ class CaseManagementNoteDraftCleanupIntegrationTest extends CaseManagementNoteDa
     private CaseManagementManagerImpl target;
     private CaseManagementManager service;
     private MockedStatic<SpringUtils> beans;
+    private MockedStatic<CarlosProperties> configuration;
+    private CarlosProperties properties;
     private ProgramManager programs;
     private AdmissionManager admissions;
 
@@ -109,6 +112,7 @@ class CaseManagementNoteDraftCleanupIntegrationTest extends CaseManagementNoteDa
             original.setProviderNo("999998");
             original.setProgram_no("8");
             original.setReporter_caisi_role("801");
+            original.setReporter_program_team("83");
             original.setNote("Original shared assessment");
             original.setHistory("Original shared assessment");
             original.setUpdate_date(new Date(1_700_000_000_000L));
@@ -149,6 +153,10 @@ class CaseManagementNoteDraftCleanupIntegrationTest extends CaseManagementNoteDa
         when(programs.getProgramProvider("999998", "8")).thenReturn(membership(801L, "Stored doctor"));
         // Leave other Spring lookups real so cache class initialization keeps the
         // real DAO references when a readback test installs scoped cache mocks.
+        properties = spy(CarlosProperties.getInstance());
+        doReturn(true).when(properties).isProgramsEnabled();
+        configuration = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS);
+        configuration.when(CarlosProperties::getInstance).thenReturn(properties);
         beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS);
         beans.when(() -> SpringUtils.getBean(ProgramManager.class)).thenReturn(programs);
         beans.when(() -> SpringUtils.getBean(AdmissionManager.class)).thenReturn(admissions);
@@ -157,6 +165,7 @@ class CaseManagementNoteDraftCleanupIntegrationTest extends CaseManagementNoteDa
 
     @AfterEach
     void removeOnlyOwnedRows() {
+        if (configuration != null) configuration.close();
         if (beans != null) beans.close();
         tx().executeWithoutResult(status -> {
             if (!ownedDraftIds.isEmpty()) {
@@ -361,6 +370,29 @@ class CaseManagementNoteDraftCleanupIntegrationTest extends CaseManagementNoteDa
         verify(target, never()).saveAndUpdateCaseIssues(anyList());
         verify(target, never()).saveNoteRevision(any(), any(), any(), any(), any(), any());
         verify(target, never()).getSignature(any(), any(), any(), any(), anyInt());
+    }
+
+    @Test
+    void shouldRecoverAndConsumeOnlyTheSelectedLegacyDraft_whenProgramsAreDisabled() throws Exception {
+        doReturn(false).when(properties).isProgramsEnabled();
+        tx().executeWithoutResult(status -> drafts.remove("999998", 1, 0));
+        List<Draft> before = snapshot();
+
+        CaseManagementTmpSave restored = service.restoreTmpSave("999998", "1", "0");
+
+        assertThat(restored.getProgramId()).isEqualTo(8);
+        assertThat(restored.getNote()).isEqualTo("Other program's independent text");
+        assertThat(service.restoreTmpSave("999998", "1", "0", new Date(System.currentTimeMillis() + 60_000)))
+                .isNull();
+        assertThat(snapshot()).containsExactlyElementsOf(before);
+
+        CaseManagementNote saved = save("0");
+
+        assertThat(saved.getProgram_no()).isEqualTo("8");
+        assertThat(saved.getReporter_caisi_role()).isEqualTo("801");
+        assertThat(snapshot()).containsExactlyElementsOf(before.stream()
+                .filter(draft -> !ownedBy(draft, "8")).toList());
+        verifyNoInteractions(admissions, programs);
     }
 
     @Test

@@ -700,7 +700,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
     void shouldSelectTheCorrectUnsignedNoteWithoutRestoringUncapturedDrafts_whenTheEditorHasNoExplicitNote(
             boolean captured) throws Exception {
         MockHttpServletRequest request = request("101");
-        String expectedProgram = captured ? "22" : "11";
+        String expectedProgram = captured ? "22" : "0";
         if (captured) ChartProgramContext.remember(request, "22");
         String formKey = ChartProgramContext.formKey(request, "101");
         request.setParameter("programId", "7");

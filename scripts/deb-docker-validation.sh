@@ -702,7 +702,12 @@ cmd_upgrade() {
   for artifact in upgrade-before.txt upgrade-after.txt upgrade.log; do
     docker cp "$CONTAINER:/root/$artifact" "$LOG_DIR/$artifact" >/dev/null 2>&1 || true
   done
-  [[ $rc == 0 ]] || die "upgrade canaries or verification failed; see $LOG_DIR/upgrade-canaries.log"
+  if [[ $rc != 0 ]]; then
+    # The disposable workflow uses synthetic records. Show its failing step even
+    # when downloading the larger package diagnostics is unavailable.
+    tail -n 70 "$LOG_DIR/upgrade-canaries.log" >&2
+    die "upgrade canaries or verification failed; see $LOG_DIR/upgrade-canaries.log"
+  fi
   refresh_suite_build_identity
   cmd_suite --tier smoke --residue-audit
   # Core readers do not create clinical rows; compare their installation

@@ -138,7 +138,7 @@ class DemographicManagerImplTransactionIntegrationTest extends CarlosTestBase {
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    @DisplayName("should keep the patient, admission and extensions when every write succeeds")
+    @DisplayName("should keep the patient and extensions without creating a legacy admission")
     void shouldKeepWholePatient_whenAllWritesSucceed() {
         demographicUnderTest = newSamplePatient();
         demographicUnderTest.setExtras(new DemographicExt[] { extension(DUPLICATE_KEY, "555-0100") });
@@ -147,7 +147,7 @@ class DemographicManagerImplTransactionIntegrationTest extends CarlosTestBase {
 
         Integer demographicNo = demographicUnderTest.getDemographicNo();
         assertThat(demographicExists(demographicNo)).as("demographic row").isTrue();
-        assertThat(admissionCount(demographicNo)).as("admission rows").isEqualTo(1);
+        assertThat(admissionCount(demographicNo)).as("admission rows").isZero();
         assertThat(extensionCount(demographicNo)).as("demographicExt rows").isEqualTo(1);
     }
 

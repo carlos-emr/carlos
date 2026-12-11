@@ -50,5 +50,8 @@ public interface CaseManagementTmpSaveDao extends AbstractDao<CaseManagementTmpS
 
     CaseManagementTmpSave find(String providerNo, Integer demographicNo, Integer programId, Date date);
 
+    /** Finds the current clinic draft, falling back to this provider's latest legacy draft. */
+    CaseManagementTmpSave findClinicDraft(String providerNo, Integer demographicNo, Date since);
+
     boolean noteHasContent(Integer id);
 }

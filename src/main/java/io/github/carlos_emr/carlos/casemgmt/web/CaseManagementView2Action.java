@@ -53,10 +53,7 @@ import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
-import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
-import io.github.carlos_emr.carlos.PMmodule.model.ProgramTeam;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
-import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.casemgmt.common.Colour;
@@ -125,9 +122,8 @@ public class CaseManagementView2Action extends ActionSupport {
     private transient TicklerManager ticklerManager;
     protected transient CaseManagementManager caseManagementMgr;
     protected transient ClientImageManager clientImageMgr;
-    protected transient RolesManager roleMgr;
     protected transient ProgramManager programMgr;
-    protected transient AdmissionManager admissionMgr;
+    protected transient RolesManager roleMgr;
     protected transient SecurityInfoManager securityInfoManager;
 
     /**
@@ -145,9 +141,8 @@ public class CaseManagementView2Action extends ActionSupport {
                 SpringUtils.getBean(TicklerManager.class),
                 SpringUtils.getBean(CaseManagementManager.class),
                 SpringUtils.getBean(ClientImageManager.class),
-                SpringUtils.getBean(RolesManager.class),
                 SpringUtils.getBean(ProgramManager.class),
-                SpringUtils.getBean(AdmissionManager.class),
+                SpringUtils.getBean(RolesManager.class),
                 SpringUtils.getBean(SecurityInfoManager.class));
     }
 
@@ -165,9 +160,8 @@ public class CaseManagementView2Action extends ActionSupport {
      * @param ticklerManager TicklerManager for tickler operations
      * @param caseManagementMgr CaseManagementManager for case management operations
      * @param clientImageMgr ClientImageManager for patient photo lookups
+     * @param programMgr ProgramManager for the program search options
      * @param roleMgr RolesManager for role management
-     * @param programMgr ProgramManager for program management
-     * @param admissionMgr AdmissionManager for admission lookups
      * @param securityInfoManager SecurityInfoManager for authorization checks
      */
     @SuppressWarnings("java:S107")
@@ -182,9 +176,8 @@ public class CaseManagementView2Action extends ActionSupport {
             TicklerManager ticklerManager,
             CaseManagementManager caseManagementMgr,
             ClientImageManager clientImageMgr,
-            RolesManager roleMgr,
             ProgramManager programMgr,
-            AdmissionManager admissionMgr,
+            RolesManager roleMgr,
             SecurityInfoManager securityInfoManager) {
         this.issueDao = issueDao;
         this.caseManagementNoteDao = caseManagementNoteDao;
@@ -197,9 +190,8 @@ public class CaseManagementView2Action extends ActionSupport {
         this.ticklerManager = ticklerManager;
         this.caseManagementMgr = caseManagementMgr;
         this.clientImageMgr = clientImageMgr;
-        this.roleMgr = roleMgr;
         this.programMgr = programMgr;
-        this.admissionMgr = admissionMgr;
+        this.roleMgr = roleMgr;
         this.securityInfoManager = securityInfoManager;
     }
 
@@ -461,76 +453,7 @@ public class CaseManagementView2Action extends ActionSupport {
         logger.debug("tmp note {}", current - start);
         start = current;
 
-        logger.debug("Get admission");
-        String teamName = "";
-        Admission admission = null;
-        
-        // Only get admission if we have a valid programId
-        if (programId != null && !programId.equals("0") && !programId.isEmpty()) {
-            try {
-                admission = admissionMgr.getCurrentAdmission(programId, Integer.valueOf(demoNo));
-            } catch (Exception e) {
-                logger.debug("No admission found for programId: {} and demoNo: {}", LogSafe.sanitize(programId), LogSafe.sanitize(demoNo), e);
-            }
-        } else {
-            logger.debug("No valid programId available - skipping admission lookup");
-        }
-        
-        current = System.currentTimeMillis();
-        logger.debug("Get admission {}", current - start);
-        start = current;
-
-        if (admission != null && admission.getTeamId() != null) {
-            logger.debug("Get teams");
-            List<ProgramTeam> teams = programMgr.getProgramTeams(programId);
-            current = System.currentTimeMillis();
-            logger.debug("Get teams {}", current - start);
-            start = current;
-
-            for (Iterator<ProgramTeam> i = teams.iterator(); i.hasNext(); ) {
-                logger.debug("Searching teams");
-                ProgramTeam team = i.next();
-                String id1 = Integer.toString(team.getId());
-                String id2 = Integer.toString(admission.getTeamId());
-                if (id1.equals(id2)) teamName = team.getName();
-            }
-        }
-        request.setAttribute("teamName", teamName);
-
         if (CarlosProperties.getInstance().isCaisiLoaded() && !useNewCaseMgmt) {
-
-            logger.debug("Get program providers");
-            List<String> teamMembers = new ArrayList<String>();
-            List<ProgramProvider> ps = new ArrayList<ProgramProvider>();
-            
-            // Only get program providers if we have a valid programId
-            if (programId != null && !programId.equals("0") && !programId.isEmpty()) {
-                try {
-                    ps = programMgr.getProgramProviders(programId);
-                } catch (Exception e) {
-                    logger.debug("Unable to get program providers for programId: {}", LogSafe.sanitize(programId), e);
-                }
-            }
-            current = System.currentTimeMillis();
-            logger.debug("Get program providers {}", current - start);
-            start = current;
-
-            for (Iterator<ProgramProvider> j = ps.iterator(); j.hasNext(); ) {
-                ProgramProvider pp = j.next();
-                logger.debug("Get program providers teams");
-                for (Iterator<ProgramTeam> k = pp.getTeams().iterator(); k.hasNext(); ) {
-                    ProgramTeam pt = k.next();
-                    if (pt.getName().equals(teamName)) {
-                        teamMembers.add(pp.getProvider().getFormattedName());
-                    }
-                }
-                current = System.currentTimeMillis();
-                logger.debug("Get program providers teams {}", current - start);
-                start = current;
-
-            }
-            request.setAttribute("teamMembers", teamMembers);
-
             /* prepare new form list for patient */
             EncounterFormDao encounterFormDao = (EncounterFormDao) SpringUtils.getBean(EncounterFormDao.class);
             se.setAttribute("casemgmt_newFormBeans", encounterFormDao.findAll());
@@ -611,7 +534,8 @@ public class CaseManagementView2Action extends ActionSupport {
 
         if (tab != null && tab.equalsIgnoreCase("Search")) {
             request.setAttribute("roles", roleMgr.getRoles());
-            request.setAttribute("program_domain", programMgr.getProgramDomain(getProviderNo(request)));
+            request.setAttribute("program_domain", CarlosProperties.getInstance().isProgramsEnabled()
+                    ? programMgr.getProgramDomain(getProviderNo(request)) : List.of());
         }
 
         /* set form value for e-chart */
