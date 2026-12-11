@@ -1654,6 +1654,7 @@ public class DemographicExportAction42Action extends ActionSupport {
                             if (!isPastHealth && exImmunizations && "2".equals(prevMap.get("refused"))) {
                                 exportError.add("Warning! Ineligible immunization withheld for Patient " + demoNo
                                         + " (prevention " + prevMap.get("id") + "). Review the source chart.");
+                                markIncomplete(demoNo);
                                 continue;
                             }
                             Map<String, Object> extraData = PreventionData.getPreventionById((String) prevMap.get("id"));

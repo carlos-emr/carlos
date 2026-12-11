@@ -268,7 +268,10 @@ async function workflow(s) {
     h.assert([...entries].some(([name, content]) => name.endsWith('ExportEvent.log')
       && content.toString('utf8').includes(`Ineligible immunization withheld for Patient ${s.patient} (prevention ${want.withheldId})`)),
     'The archive did not identify its withheld vaccination');
-    await exportPage.locator('#exportSuccessMessage').waitFor({ state: 'visible', timeout: 30000 });
+    const warning = exportPage.locator('#exportIncompleteDetail');
+    await warning.waitFor({ state: 'visible', timeout: 30000 });
+    h.assert((await warning.innerText()).split(/\D+/).includes(String(s.patient)),
+      'The download warning did not identify the chart with a withheld vaccination');
   });
 
   for (const { label, check } of Object.values(SECTION_CHECKS)) {

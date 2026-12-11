@@ -93,6 +93,14 @@ class DemographicExportAction42ActionPreventionSourceUnitTest extends Demographi
         assertThat(archive.entrySet()).filteredOn(e -> e.getKey().endsWith("ExportEvent.log")).singleElement()
                 .satisfies(e -> assertThat(new String(e.getValue(), StandardCharsets.UTF_8))
                         .contains("Ineligible immunization withheld for Patient 101 (prevention 22)"));
+        verify(response).setHeader("X-Export-Status", "incomplete");
+        verify(response).setHeader("X-Export-Incomplete-Count", "1");
+        verify(response).setHeader("X-Export-Incomplete-Charts", "101");
+        assertThat(new String(archive.get("ReadMe.txt"), StandardCharsets.UTF_8))
+                .containsPattern("Charts exported incompletely\\s*: 101");
+        var audit = ArgumentCaptor.forClass(OscarLog.class);
+        logActionMock.verify(() -> LogAction.addLogSynchronous(audit.capture()));
+        assertThat(audit.getValue().getData()).contains("outcome=incomplete");
     }
 
     private static Map<String, Object> vaccination(String id, String status) {
