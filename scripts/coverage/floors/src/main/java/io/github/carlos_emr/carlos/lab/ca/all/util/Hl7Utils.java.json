@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/Hl7Utils.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.78048780487805,
+    "branches": 66.66666666666667,
+    "missedLines": [],
+    "missedBranchLines": [
+      33,
+      34,
+      38,
+      39
+    ],
+    "executableLines": 11,
+    "sourceBlob": "b8d44902ee497b4a12c1bc10eed391b528dedf42"
+  },
+  "evidenceSha256": "c00d462078db3d3de66655d7c1d2ba3d61a10a111dfb9897a344d1ac643af77d"
+}

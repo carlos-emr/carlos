@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationEditSnapshotLoader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.69135802469135,
+    "branches": 91.66666666666667,
+    "missedLines": [],
+    "missedBranchLines": [
+      87,
+      119
+    ],
+    "executableLines": 49,
+    "sourceBlob": "9e5d1fd5746f2dc3cfddae9cf0d4f9d26339ed38"
+  },
+  "evidenceSha256": "c00d462078db3d3de66655d7c1d2ba3d61a10a111dfb9897a344d1ac643af77d"
+}
