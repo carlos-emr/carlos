@@ -56,6 +56,7 @@ import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.commons.codec.binary.Base64;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.Logger;
 import org.jdom2.JDOMException;
 import org.jdom2.Element;
@@ -311,7 +312,8 @@ public final class Factory {
                     mh.init(hl7Body);
                     return (mh);
                 } catch (Exception e1) {
-                    if (GDMLHandler.class.getName().equals(msgHandler)) {
+                    if (GDMLHandler.class.getName().equals(msgHandler)
+                            || ExceptionUtils.indexOfType(e1, GDMLHandler.IncompleteHistoryException.class) >= 0) {
                         logger.error("Could not read GDML report and its patient history: {}", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(e1));
                         return null;
                     }

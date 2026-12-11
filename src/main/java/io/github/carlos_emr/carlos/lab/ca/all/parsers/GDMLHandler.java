@@ -90,32 +90,49 @@ public class GDMLHandler implements MessageHandler {
     /**
      * The order group each entry of {@link #obrSegKeySet} came from, at the same index.
      *
-     * <p>{@link #init(String)} merges every stored message of the accession into one report, so
-     * request index {@code i} runs across all of them, while {@link #msg} is only the last message
-     * parsed. Anything read per request or per result (comments, long names, priority) must come
+     * <p>{@link #init(String)} merges the related deliveries, so request index {@code i} runs across
+     * those deliveries while {@link #msg} retains the selected report's metadata. Per-request or
+     * per-result values (comments, long names, priority) must come
      * from here, never from {@code msg.getRESPONSE().getORDER_OBSERVATION(i)}: on a report that
      * arrived in more than one message that lookup returned another request's comments, or none
      * (issue #6925, BUG-D09-01).</p>
      */
     ArrayList<ORU_R01_ORDER_OBSERVATION> orderObservations = null;
 
-    /**
-     * Creates a new instance of CMLHandler
-     */
-    public GDMLHandler() {
+    private Integer storedReportId;
+
+    /** A stored delivery could not be loaded or interpreted, so a single-message fallback would be incomplete. */
+    static final class IncompleteHistoryException extends HL7Exception {
+        private static final long serialVersionUID = 1L;
+
+        private IncompleteHistoryException(Exception cause) {
+            super("Could not read the complete Dynacare result history", cause);
+        }
     }
 
-    public void init(String hl7Body) throws HL7Exception {
-        init(hl7Body, null);
-    }
-
+    /** Keep the stored chart context available to configured parsers that delegate to the public initializer. */
     void init(String hl7Body, Integer selectedLab) throws HL7Exception {
+        storedReportId = selectedLab;
+        try {
+            init(hl7Body);
+        } finally {
+            storedReportId = null;
+        }
+    }
+
+    @Override
+    public void init(String hl7Body) throws HL7Exception {
+        Integer selectedLab = storedReportId;
         Parser p = new PipeParser();
         p.setValidationContext(new NoValidation());
         msg = (ORU_R01) p.parse(hl7Body.replaceAll("\n", "\r\n"));
-        ORU_R01 own = msg;
-        var ownPid = own.getRESPONSE().getPATIENT().getPID();
-        List<String> labs = getMatchingGDMLLabsByAccessionNo(hl7Body, selectedLab);
+        var ownPid = msg.getRESPONSE().getPATIENT().getPID();
+        List<String> labs;
+        try {
+            labs = getMatchingGDMLLabsByAccessionNo(hl7Body, selectedLab);
+        } catch (RuntimeException unavailable) {
+            throw new IncompleteHistoryException(unavailable);
+        }
         Map<ObservationKey, List<OBX>> previousResults = new HashMap<>();
         supersededResults.clear();
         headers = new ArrayList<String>();
@@ -123,48 +140,44 @@ public class GDMLHandler implements MessageHandler {
         obrSegKeySet = new ArrayList<OBR>();
         orderObservations = new ArrayList<ORU_R01_ORDER_OBSERVATION>();
 
-        for (int i = 0; i < labs.size(); i++) {
-            msg = (ORU_R01) p.parse((labs.get(i)).replaceAll("\n", "\r\n"));
-            if (selectedLab == null && !hl7Body.equals(labs.get(i))
-                    && !sameUnroutedPatient(ownPid, msg.getRESPONSE().getPATIENT().getPID())) continue;
-            int obrCount = msg.getRESPONSE().getORDER_OBSERVATIONReps();
-            Map<ObservationKey, List<OBX>> deliveryResults = new HashMap<>();
-
-            for (int j = 0; j < obrCount; j++) {
-
-                // ADD OBR SEGMENTS AND THEIR OBX SEGMENTS TO THE OBRSEGMAP
-                OBR obrSeg = msg.getRESPONSE().getORDER_OBSERVATION(j).getOBR();
-                ArrayList<OBX> obxSegs = obrSegMap.get(obrSeg);
-
-                // if the obrsegment has not yet been created it will be now
-                if (obxSegs == null)
-                    obxSegs = new ArrayList<OBX>();
-
-                int obxCount = msg.getRESPONSE().getORDER_OBSERVATION(j).getOBSERVATIONReps();
-                for (int k = 0; k < obxCount; k++) {
-                    OBX obx = msg.getRESPONSE().getORDER_OBSERVATION(j).getOBSERVATION(k).getOBX();
-                    obxSegs.add(obx);
-                    ObservationKey key = ObservationKey.of(obrSeg, obx);
-                    if (key != null) deliveryResults.computeIfAbsent(key, ignored -> new ArrayList<>()).add(obx);
+        for (String body : labs) {
+            if (hl7Body.equals(body)) {
+                addObservations(msg, previousResults);
+            } else {
+                try {
+                    var historical = (ORU_R01) p.parse(body.replaceAll("\n", "\r\n"));
+                    if (selectedLab != null || sameUnroutedPatient(ownPid, historical.getRESPONSE().getPATIENT().getPID())) {
+                        addObservations(historical, previousResults);
+                    }
+                } catch (HL7Exception | RuntimeException unreadable) {
+                    throw new IncompleteHistoryException(unreadable);
                 }
-
-                obrSegMap.put(obrSeg, obxSegs);
-                obrSegKeySet.add(obrSeg);
-                orderObservations.add(msg.getRESPONSE().getORDER_OBSERVATION(j));
-
-                // ADD THE HEADER TO THE HEADERS ARRAYLIST
-                String header = getString(obrSeg.getUniversalServiceIdentifier().getAlternateIdentifier().getValue());
-                if (!headers.contains(header)) {
-                    headers.add(header);
-                }
-
             }
-            deliveryResults.forEach((key, results) -> {
-                List<OBX> previous = previousResults.put(key, results);
-                if (previous != null) supersededResults.addAll(previous);
-            });
         }
-        msg = own;
+    }
+
+    private void addObservations(ORU_R01 delivery, Map<ObservationKey, List<OBX>> previousResults) throws HL7Exception {
+        Map<ObservationKey, List<OBX>> deliveryResults = new HashMap<>();
+        var response = delivery.getRESPONSE();
+        for (int i = 0; i < response.getORDER_OBSERVATIONReps(); i++) {
+            var order = response.getORDER_OBSERVATION(i);
+            OBR obr = order.getOBR();
+            var observations = obrSegMap.computeIfAbsent(obr, ignored -> new ArrayList<>());
+            for (int j = 0; j < order.getOBSERVATIONReps(); j++) {
+                OBX obx = order.getOBSERVATION(j).getOBX();
+                observations.add(obx);
+                ObservationKey key = ObservationKey.of(obr, obx);
+                if (key != null) deliveryResults.computeIfAbsent(key, ignored -> new ArrayList<>()).add(obx);
+            }
+            obrSegKeySet.add(obr);
+            orderObservations.add(order);
+            String header = getString(obr.getUniversalServiceIdentifier().getAlternateIdentifier().getValue());
+            if (!headers.contains(header)) headers.add(header);
+        }
+        deliveryResults.forEach((key, results) -> {
+            List<OBX> previous = previousResults.put(key, results);
+            if (previous != null) supersededResults.addAll(previous);
+        });
     }
 
     /** Before the chart is confirmed, require the source's date of birth and exact primary XPN (PID-5). */
