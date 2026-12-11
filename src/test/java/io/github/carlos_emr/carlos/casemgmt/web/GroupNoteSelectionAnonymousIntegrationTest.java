@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
-import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ClientManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
@@ -103,17 +102,12 @@ class GroupNoteSelectionAnonymousIntegrationTest extends CaseManagementNoteDaoBa
                 }
                 return null;
             }).when(clients).saveClient(any(Demographic.class));
-            var admissions = mock(AdmissionManager.class);
-            when(admissions.getAdmissions(anyInt())).thenAnswer(call -> entityManager
-                    .createQuery("from Admission where clientId=:patient", Admission.class)
-                    .setParameter("patient", call.getArgument(0)).getResultList());
             var demographics=mock(DemographicDao.class);when(demographics.getDemographic(anyString())).thenAnswer(call->entityManager.find(Demographic.class,Integer.valueOf((String)call.getArgument(0))));
             var response=new MockHttpServletResponse();
             try(MockedStatic<SpringUtils> beans=mockStatic(SpringUtils.class);MockedStatic<ServletActionContext> servlet=mockStatic(ServletActionContext.class)) {
                 beans.when(()->SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
                 beans.when(()->SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
                 beans.when(()->SpringUtils.getBean(CaseManagementManager.class)).thenReturn(manager);
-                beans.when(()->SpringUtils.getBean(AdmissionManager.class)).thenReturn(admissions);
                 beans.when(()->SpringUtils.getBean(DemographicDao.class)).thenReturn(demographics);
                 beans.when(()->SpringUtils.getBean(GroupNoteDao.class)).thenReturn(groups);
                 beans.when(()->SpringUtils.getBean(ClientManager.class)).thenReturn(clients);
@@ -135,12 +129,12 @@ class GroupNoteSelectionAnonymousIntegrationTest extends CaseManagementNoteDaoBa
                         for(int id:created) {
                             var client=entityManager.find(Demographic.class,id);assertThat(client.getAnonymous()).isEqualTo("one-time-anonymous");
                             assertThat(client.getFirstName()).isEqualTo("Anonymous");assertThat(client.getYearOfBirth()).isEqualTo("1800");
-                            assertThat(admissions.getAdmissions(id)).isEmpty();
+                            assertThat(entityManager.createQuery("from Admission where clientId=:patient", Admission.class).setParameter("patient", id).getResultList()).isEmpty();
                         }
                         request.setParameter("num_anonymous","0");assertThat(new GroupNoteSelect2Action().save()).isEqualTo("success");
                         assertThat(groups.findLinksByNoteId(source.getId().intValue())).isEmpty();
                         for(int id:created) {assertThat(entityManager.find(Demographic.class,id).getPatientStatus()).isEqualTo("DL");
-                            assertThat(admissions.getAdmissions(id)).isEmpty();}
+                            assertThat(entityManager.createQuery("from Admission where clientId=:patient", Admission.class).setParameter("patient", id).getResultList()).isEmpty();}
                     }
                 } finally {ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",oldGroups);ReflectionTestUtils.setField(GroupNoteAction.class,"demographicDao",oldDemographics);}
             }

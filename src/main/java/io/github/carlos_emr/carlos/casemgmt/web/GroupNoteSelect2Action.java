@@ -20,9 +20,7 @@
  * https://github.com/carlos-emr/carlos
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
-import io.github.carlos_emr.carlos.commn.model.Admission;
 
-import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -30,6 +28,7 @@ import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFor
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -54,7 +53,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class GroupNoteSelect2Action extends ActionSupport {
     private final SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
     private final CaseManagementManager notes = SpringUtils.getBean(CaseManagementManager.class);
-    private final AdmissionManager admissions = SpringUtils.getBean(AdmissionManager.class);
     private final DemographicDao demographics = SpringUtils.getBean(DemographicDao.class);
     private final GroupNoteDao links = SpringUtils.getBean(GroupNoteDao.class);
     private String demographicNo;
@@ -76,9 +74,10 @@ public class GroupNoteSelect2Action extends ActionSupport {
             request.setAttribute("groupNoteUnsaved", true);
             return SUCCESS;
         }
-        List<Member> members = members(selection);
+        List<GroupNoteLink> existing = links.findLinksByNoteId(Integer.parseInt(selection.noteId()));
+        List<Member> members = members(selection, existing);
         List<Member> current = new ArrayList<>();
-        for (var link : links.findLinksByNoteId(Integer.parseInt(selection.noteId()))) {
+        for (var link : existing) {
             if (!link.isActive() || !canRead(selection.login(), link.getDemographicNo())) continue;
             Demographic client = demographics.getDemographic(String.valueOf(link.getDemographicNo()));
             if (client != null) current.add(new Member(String.valueOf(link.getDemographicNo()),
@@ -105,7 +104,8 @@ public class GroupNoteSelect2Action extends ActionSupport {
         // The native field is three digits; never turn a malformed request into unbounded patient creation.
         if (Integer.parseInt(count) > 999) return refuse(response, 400, null);
         Set<String> available = new LinkedHashSet<>();
-        for (Member member : members(selection)) available.add(member.id());
+        List<GroupNoteLink> existing = links.findLinksByNoteId(Integer.parseInt(selection.noteId()));
+        for (Member member : members(selection, existing)) available.add(member.id());
         Set<String> selected = new LinkedHashSet<>();
         String[] posted = request.getParameterValues("group_client_id");
         if (posted != null) for (String value : posted) {
@@ -117,11 +117,8 @@ public class GroupNoteSelect2Action extends ActionSupport {
         }
         // Replacing or clearing a group also retires its old recipients. Authorize
         // that complete set before GroupNoteAction changes its first link/patient.
-        for (var link : links.findLinksByNoteId(Integer.parseInt(selection.noteId()))) {
+        for (var link : existing) {
             if (!canWriteRecipient(selection.login(), link.getDemographicNo())) return refuse(response, 403, null);
-            if (link.isAnonymous()) for (Admission admission : admissions.getAdmissions(link.getDemographicNo())) {
-                if (!programId.equals(String.valueOf(admission.getProgramId()))) return refuse(response, 403, null);
-            }
         }
         CaseManagementEntryFormBean detached = new CaseManagementEntryFormBean();
         detached.setNoteId(selection.noteId());
@@ -155,18 +152,18 @@ public class GroupNoteSelect2Action extends ActionSupport {
                     if (!links.lockNoteForGroupUpdate(Integer.valueOf(form.getNoteId()))) {
                         throw new SecurityException("Group source note is unavailable");
                     }
-                    // Repeat recipient checks at the actual persistence boundary, then
-                    // pass exactly these links/admissions to the legacy implementation.
-                    Set<Integer> enrolled = new LinkedHashSet<>();
-                    for (Admission admission : admissions.getCurrentAdmissionsByProgramId(program)) {
-                        enrolled.add(admission.getClientId());
+                    var actualMembers = GroupNoteAction.membersForSave(form.getNoteId());
+                    Set<Integer> eligible = new LinkedHashSet<>(
+                            demographics.getDemographicNosByProvider(login.getLoggedInProviderNo(), true));
+                    for (var member : actualMembers) {
+                        if (!member.link().isAnonymous()) eligible.add(member.link().getDemographicNo());
                     }
                     if (form.getGroupNoteClientIds() != null) for (String patient : form.getGroupNoteClientIds()) {
-                        if (!enrolled.contains(Integer.valueOf(patient)) || !canWriteRecipient(login, Integer.parseInt(patient))) {
+                        int target = Integer.parseInt(patient);
+                        if (!eligible.contains(target) || !canRead(login, target) || !canWriteRecipient(login, target)) {
                             throw new SecurityException("Group recipient is not writable");
                         }
                     }
-                    var actualMembers = GroupNoteAction.membersForSave(form.getNoteId());
                     for (var member : actualMembers) {
                         if (!canWriteRecipient(login, member.link().getDemographicNo())) {
                             throw new SecurityException("Existing group recipient is not writable");
@@ -223,17 +220,24 @@ public class GroupNoteSelect2Action extends ActionSupport {
         return id == null || id <= 0 ? "0" : id.toString();
     }
 
-    private List<Member> members(Selection selection) {
+    private List<Member> members(Selection selection, List<GroupNoteLink> existing) {
         List<Member> result = new ArrayList<>();
-        Set<Integer> seen = new LinkedHashSet<>();
-        for (Admission admission : admissions.getCurrentAdmissionsByProgramId(programId)) {
-            Integer patient = admission.getClientId();
-            if (patient == null || demographicNo.equals(patient.toString()) || !seen.add(patient)
+        for (Integer patient : roster(selection.login(), existing)) {
+            if (patient == null || demographicNo.equals(patient.toString())
                     || !canRead(selection.login(), patient) || !canWriteRecipient(selection.login(), patient)) continue;
             Demographic client = demographics.getDemographic(patient.toString());
             if (client != null) result.add(new Member(patient.toString(), client.getFormattedName(), false));
         }
         return result;
+    }
+
+    private Set<Integer> roster(LoggedInInfo login, List<GroupNoteLink> existing) {
+        Set<Integer> patients = new LinkedHashSet<>(
+                demographics.getDemographicNosByProvider(login.getLoggedInProviderNo(), true));
+        for (var link : existing) {
+            if (link.isActive() && !link.isAnonymous()) patients.add(link.getDemographicNo());
+        }
+        return patients;
     }
 
     private boolean canRead(LoggedInInfo login, int patient) {
