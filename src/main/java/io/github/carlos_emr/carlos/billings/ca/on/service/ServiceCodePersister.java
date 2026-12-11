@@ -27,7 +27,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -74,7 +73,6 @@ public class ServiceCodePersister {
                     + "Each limit must be a nonnegative decimal of at most eight characters. Nothing was saved.";
     private static final String MSG_INVERTED_PERCENTAGE_LIMITS =
             "The minimum percentage limit cannot exceed the maximum. Nothing was saved.";
-    private static final Pattern DECIMAL_FIELD = Pattern.compile("(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)");
     private static final int DECIMAL_FIELD_LENGTH = 8;
     private static final String PRIVATE_CODE_SEARCH_PROMPT =
             "Type in a service code and search first to see if it is available.";
@@ -528,7 +526,11 @@ public class ServiceCodePersister {
     }
 
     private static boolean isDecimalField(String value) {
-        return value.length() <= DECIMAL_FIELD_LENGTH && DECIMAL_FIELD.matcher(value).matches();
+        if (value.isEmpty() || value.length() > DECIMAL_FIELD_LENGTH || ".".equals(value)) {
+            return false;
+        }
+        return value.indexOf('.') == value.lastIndexOf('.')
+                && value.chars().allMatch(ch -> ch == '.' || (ch >= '0' && ch <= '9'));
     }
 
     // Call only after validation, which requires both bounds when either was supplied.

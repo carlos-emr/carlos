@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.OhipScheduleDates;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Locale;
 
 /**
  * Subset of previewed fee-schedule rows the operator chose to apply.
@@ -74,8 +75,10 @@ public record FeeScheduleSelectedChange(
             throw new IllegalArgumentException("Expected selected fee schedule change with 5 fields");
         }
         String effectiveDate = fields[2];
+        String trimmedEffectiveDate = effectiveDate.trim();
         String end = OhipScheduleDates.terminationDate(fields[3]);
-        boolean blankStart = effectiveDate.trim().isEmpty() || "null".equalsIgnoreCase(effectiveDate.trim());
+        boolean blankStart = trimmedEffectiveDate.isEmpty()
+                || "null".equals(trimmedEffectiveDate.toLowerCase(Locale.ROOT));
         if (!blankStart || today != null) {
             String start = BillingDates.ohipEffectiveDate(effectiveDate, today);
             OhipScheduleDates.validatePeriod(start, end);

@@ -46,6 +46,7 @@ import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -769,23 +770,41 @@ class FeeScheduleImportServiceUnitTest {
         assertThat(premium.getValue()).isEqualTo(".00");
     }
 
-    @Test
-    void shouldOnlyEndTheOntarioPredecessor_whenAnotherProvinceHasTheExactIncomingStart() {
+    @ParameterizedTest
+    @ValueSource(strings = {"ON", "on", "oN"})
+    void shouldOnlyEndTheOntarioPredecessor_whenAnotherRegionHasTheExactIncomingStart(String region) {
         var dao = mock(BillingServiceDao.class);
         var ontario = row("A765A", 1, "2023-01-01", "10.00", null);
-        ontario.setRegion("on");
+        ontario.setRegion(region);
         var bc = row("A765A", 2, "2025-01-01", "10.00", null);
         bc.setRegion("BC");
-        when(dao.findByServiceCode("A765A")).thenReturn(List.of(ontario, bc));
+        var unknown = row("A765A", 3, "2025-01-01", "10.00", null);
+        unknown.setRegion(null);
+        var paddedRegion = row("A765A", 4, "2025-01-01", "10.00", null);
+        paddedRegion.setRegion(" ON ");
+        when(dao.findByServiceCode("A765A")).thenReturn(List.of(ontario, bc, unknown, paddedRegion));
         var service = newService(dao);
         var input = FeeScheduleSelectedChange.fromSubmittedValue("A765A|10.00|20250101|20260400|Fee");
         assertThat(service.applySelected(List.of(input)).changes()).hasSize(1);
         assertThat(service.applySelected(List.of(input)).changes()).isEmpty();
         assertThat(BillingDates.formatIsoDate(ontario.getTerminationDate())).isEqualTo("2026-04-01");
         assertThat(bc.getTerminationDate()).isNull();
+        assertThat(unknown.getTerminationDate()).isNull();
+        assertThat(paddedRegion.getTerminationDate()).isNull();
         verify(dao, times(1)).merge(ontario);
         verify(dao, never()).merge(bc);
+        verify(dao, never()).merge(unknown);
+        verify(dao, never()).merge(paddedRegion);
         verify(dao, never()).persist(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "  ", "null", " NuLl "})
+    void shouldKeepTheLegacyEffectiveDateFallback_whenTheSelectedStartIsAbsent(String effectiveDate) {
+        String submitted = "W998A|10.00|" + effectiveDate + "|99999999|FAKE dated fee";
+        assertThat(FeeScheduleSelectedChange.fromSubmittedValue(submitted).effectiveDate()).isEqualTo(effectiveDate);
+        assertThat(FeeScheduleSelectedChange.fromSubmittedValue(submitted, LocalDate.of(2026, 6, 15)).effectiveDate())
+                .isEqualTo("20260615");
     }
 
     @Test

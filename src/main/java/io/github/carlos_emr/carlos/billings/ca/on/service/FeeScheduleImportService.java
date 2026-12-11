@@ -54,6 +54,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.function.UnaryOperator;
 /**
@@ -484,7 +485,10 @@ public class FeeScheduleImportService {
 
     private List<BillingService> ontarioVersions(String code) {
         return billingServiceDao.findByServiceCode(code).stream()
-                .filter(row -> REGION_ON.equalsIgnoreCase(row.getRegion()))
+                .filter(row -> {
+                    String region = row.getRegion();
+                    return region != null && REGION_ON.equals(region.toUpperCase(Locale.ROOT));
+                })
                 .toList();
     }
 

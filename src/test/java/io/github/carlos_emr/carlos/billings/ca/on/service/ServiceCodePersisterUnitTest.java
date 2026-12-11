@@ -449,7 +449,7 @@ class ServiceCodePersisterUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"1,5,9", "0,0,0", ".5,5.,9.00"})
+    @CsvSource({"1,5,9", "0,0,0", ".5,5.,9.00", "00000001,.0000001,0000001."})
     void shouldPersistTypedPercentageLimits_whenAddingAValidFeeRow(String percentage, String min, String max) {
         when(dao.findByServiceCodeAndDate("A001A", MyDateFormat.getSysDate("2026-05-01"))).thenReturn(List.of());
 
@@ -595,6 +595,10 @@ class ServiceCodePersisterUnitTest {
             "bad,5,9,nonnegative decimal",
             "0..1,5,9,nonnegative decimal",
             "0.1234567,5,9,eight characters",
+            "+1,5,9,nonnegative decimal",
+            "1e0,5,9,nonnegative decimal",
+            "1 0,5,9,nonnegative decimal",
+            "１,5,9,nonnegative decimal",
             "1,,9,both the minimum and maximum",
             "1,5,' ',both the minimum and maximum",
             ",5,9,Enter a percentage",
