@@ -33,6 +33,7 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.util.Optional;
 import java.util.Arrays;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -55,6 +56,7 @@ class ChartSpacePhotoPersisterUnitTest {
     private DocumentManager documents;
     private LoggedInInfo info;
     private ChartSpacePhotoPersister persister;
+    private io.github.carlos_emr.carlos.managers.DemographicManager demographics;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -63,7 +65,8 @@ class ChartSpacePhotoPersisterUnitTest {
         when(info.getLoggedInProviderNo()).thenReturn("999998");
         when(documents.createDocument(eq(info), any(Document.class), eq(2), isNull(), any(byte[].class)))
                 .thenAnswer(call -> call.getArgument(1));
-        persister = new ChartSpacePhotoPersister(documents);
+        demographics = mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
+        persister = new ChartSpacePhotoPersister(documents, demographics);
     }
 
     @Test
@@ -102,5 +105,27 @@ class ChartSpacePhotoPersisterUnitTest {
         byte[] huge = Arrays.copyOf(JPEG, ChartSpacePhotoPersister.MAX_BYTES + 1);
         assertThat(persister.save(info, 2, huge)).isEmpty();
         verifyNoInteractions(documents);
+    }
+
+    @Test
+    @DisplayName("should file a photo sent again under the same upload id once, answering the first document")
+    void shouldFileOnce_perUploadId() throws Exception {
+        Optional<Document> first = persister.save(info, 2, JPEG, "FAKE-upload-0001");
+        Optional<Document> again = persister.save(info, 2, JPEG, "FAKE-upload-0001");
+        persister.save(info, 2, JPEG, "FAKE-upload-0002");
+        persister.save(info, 2, JPEG, "<not an id>");
+
+        assertThat(again).containsSame(first.orElseThrow());
+        verify(documents, org.mockito.Mockito.times(3))
+                .createDocument(eq(info), any(Document.class), eq(2), isNull(), any(byte[].class));
+    }
+
+    @Test
+    @DisplayName("should say whether the patient exists")
+    void shouldTellPatientExists() {
+        when(demographics.getDemographic(info, 2)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
+
+        assertThat(persister.patientExists(info, 2)).isTrue();
+        assertThat(persister.patientExists(info, 3)).isFalse();
     }
 }

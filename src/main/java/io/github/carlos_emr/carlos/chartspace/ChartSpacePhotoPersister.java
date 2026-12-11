@@ -21,16 +21,22 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.text.SimpleDateFormat;
+import java.time.Duration;
 import java.util.Date;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * Files a photo taken or chosen in ChartSpace's photo widget (#4349) in the patient's chart, as a
@@ -42,6 +48,10 @@ import java.util.Optional;
  * are made here, never from the request. The document is not routed to an inbox: the provider who
  * took it has seen it. {@link DocumentManager#createDocument} writes the file through
  * {@code PathValidationUtils}, checks {@code _edoc w}, and logs the action.</p>
+ *
+ * <p>The photo is filed without its metadata ({@link PhotoMetadata}: no location, device or time),
+ * and a photo the page sends again under the same upload id (a retry after an answer that never
+ * arrived) is filed once: the second request answers the first one's document.</p>
  *
  * @since 2026-12-07
  */
@@ -70,11 +80,58 @@ public class ChartSpacePhotoPersister {
         }
     }
 
+    /** How long an upload id is remembered: long enough for any retry of one photo. */
+    static final Duration UPLOAD_ID_KEPT = Duration.ofMinutes(10);
+
+    /** An upload id as the page makes one (a UUID); anything else is not remembered. */
+    static final Pattern UPLOAD_ID = Pattern.compile("[A-Za-z0-9-]{8,64}");
+
     private final DocumentManager documentManager;
+    private final DemographicManager demographicManager;
+    // Provider, patient and upload id to the document filed for them; small, short-lived.
+    private final Cache<String, Optional<Document>> recent = Caffeine.newBuilder()
+            .expireAfterWrite(UPLOAD_ID_KEPT).maximumSize(10_000).build();
 
     @Autowired
-    public ChartSpacePhotoPersister(DocumentManager documentManager) {
+    public ChartSpacePhotoPersister(DocumentManager documentManager, DemographicManager demographicManager) {
         this.documentManager = documentManager;
+        this.demographicManager = demographicManager;
+    }
+
+    /**
+     * @param loggedInInfo  the provider
+     * @param demographicNo the patient
+     * @return whether the patient exists, so a photo is never filed against no chart
+     */
+    public boolean patientExists(LoggedInInfo loggedInInfo, int demographicNo) {
+        return demographicManager.getDemographic(loggedInInfo, demographicNo) != null;
+    }
+
+    /**
+     * Files the photo once per upload id: a request with an id already filed for this provider and
+     * patient answers that document instead of filing another.
+     *
+     * @param uploadId the page's id for this photo; {@code null} or malformed files it as {@link #save}
+     * @see #save(LoggedInInfo, int, byte[])
+     */
+    public Optional<Document> save(LoggedInInfo loggedInInfo, int demographicNo, byte[] bytes, String uploadId)
+            throws IOException {
+        if (uploadId == null || !UPLOAD_ID.matcher(uploadId).matches()) {
+            return save(loggedInInfo, demographicNo, bytes);
+        }
+        String key = loggedInInfo.getLoggedInProviderNo() + "|" + demographicNo + "|" + uploadId;
+        try {
+            // Atomic per key: a second request for the same photo waits for the first and gets its answer.
+            return recent.get(key, k -> {
+                try {
+                    return save(loggedInInfo, demographicNo, bytes);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
+        } catch (UncheckedIOException e) {
+            throw e.getCause();
+        }
     }
 
     /**
@@ -113,6 +170,8 @@ public class ChartSpacePhotoPersister {
         if (kind.isEmpty() || bytes.length > MAX_BYTES) {
             return Optional.empty();
         }
+        // Only the picture goes in the chart: no location, device or time from the camera.
+        byte[] stored = PhotoMetadata.strip(kind.get(), bytes);
         Date now = new Date();
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         Document document = new Document();
@@ -129,6 +188,6 @@ public class ChartSpacePhotoPersister {
         document.setObservationdate(now);
         document.setPublic1(0);
         // No provider routing: the photo is not sent to anyone's inbox.
-        return Optional.of(documentManager.createDocument(loggedInInfo, document, demographicNo, null, bytes));
+        return Optional.of(documentManager.createDocument(loggedInInfo, document, demographicNo, null, stored));
     }
 }

@@ -151,11 +151,15 @@
       }
     }
 
-    function upload(blob, name) {
+    function upload(blob, name, uploadId) {
       var doc = root.document;
       var input = doc.querySelector('input[name="CSRF-TOKEN"]');
       var body = new root.FormData();
       body.append('demographicNo', String(options.demographicNo));
+      // The same id for every try of one photo: the server files it once (ChartSpacePhotoPersister).
+      if (uploadId) {
+        body.append('uploadId', uploadId);
+      }
       body.append('photo', blob, name);
       var ready = root.csrfTokenReady ? Promise.resolve(root.csrfTokenReady).catch(function () {}) : Promise.resolve();
       return ready.then(function () {
@@ -212,9 +216,9 @@
         status.textContent = lastMessage;
       }
 
-      function file(blob, name) {
+      function file(blob, name, uploadId) {
         say(t.saving);
-        return upload(blob, name).then(function () {
+        return upload(blob, name, uploadId || newUploadId()).then(function () {
           say(t.saved);
           if (typeof options.onSaved === 'function') {
             options.onSaved();
@@ -316,7 +320,27 @@
   }
 
   /** The webcam dialog: live view, then the still with Save / Retake. */
+  /** A random id for one photo's upload (a UUID where the browser makes one). */
+  function newUploadId() {
+    var crypto = root.crypto;
+    if (crypto && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    var bytes = new Uint8Array(16);
+    if (crypto && typeof crypto.getRandomValues === 'function') {
+      crypto.getRandomValues(bytes);
+    } else {
+      for (var i = 0; i < bytes.length; i++) {
+        bytes[i] = Math.floor(Math.random() * 256);
+      }
+    }
+    return Array.prototype.map.call(bytes, function (b) {
+      return (b < 16 ? '0' : '') + b.toString(16);
+    }).join('');
+  }
+
   function openCamera(doc, t, say, file) {
+    var stillId = null;
     var dialog = element(doc, 'dialog', 'cs-dialog cs-camera');
     dialog.setAttribute('aria-label', t.take || '');
     var video = element(doc, 'video', 'cs-camera-view');
@@ -376,6 +400,8 @@
       dialog.close();
     });
     snap.addEventListener('click', function () {
+      // One photo: Keep may be tried again after a failed save, and must not file it twice.
+      stillId = newUploadId();
       still.width = video.videoWidth;
       still.height = video.videoHeight;
       still.getContext('2d').drawImage(video, 0, 0, still.width, still.height);
@@ -392,7 +418,7 @@
           message.textContent = t.failed || '';
           return;
         }
-        file(blob, 'photo.jpg').then(function () {
+        file(blob, 'photo.jpg', stillId).then(function () {
           dialog.close();
         }).catch(function () {
           keep.disabled = false;

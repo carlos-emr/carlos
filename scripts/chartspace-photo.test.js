@@ -88,8 +88,9 @@ test('a chosen file is posted as multipart with the CSRF header, then the box sa
     assert.equal(url, '/carlos/encounter/chartspace/photo');
     assert.equal(init.method, 'POST');
     assert.equal(init.headers['CSRF-TOKEN'], 'FAKE-TOKEN');
-    assert.deepEqual(init.body.parts.map((p) => p.name), ['demographicNo', 'photo']);
+    assert.deepEqual(init.body.parts.map((p) => p.name), ['demographicNo', 'uploadId', 'photo']);
     assert.equal(init.body.parts[0].value, '2');
+    assert.match(init.body.parts[1].value, /^[A-Za-z0-9-]{8,64}$/, 'an upload id the server remembers');
     assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Saving');
     page.requests[0].resolve({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: () => Promise.resolve({ id: 7 }) });
     await settle();

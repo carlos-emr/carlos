@@ -97,6 +97,7 @@ class ChartSpacePhoto2ActionUnitTest {
         when(security.isAllowedAccessToPatientRecord(any(), eq(2))).thenReturn(true);
         when(caseManagement.isClientInProgramDomain("999998", "2")).thenReturn(true);
         persister = mock(ChartSpacePhotoPersister.class);
+        when(persister.patientExists(info, 2)).thenReturn(true);
         action = new ChartSpacePhoto2Action(new ChartSpaceRequestValidator(security, caseManagement), security, persister);
         upload = temp.resolve("upload_FAKE.tmp").toFile();
         Files.write(upload.toPath(), ChartSpacePhotoPersisterUnitTest.JPEG);
@@ -114,7 +115,8 @@ class ChartSpacePhoto2ActionUnitTest {
         Document document = new Document();
         document.setDocumentNo(77);
         document.setDocdesc("Photo 2026-12-07 10:00");
-        when(persister.save(info, 2, ChartSpacePhotoPersisterUnitTest.JPEG)).thenReturn(Optional.of(document));
+        request.setParameter("uploadId", "FAKE-upload-0001");
+        when(persister.save(info, 2, ChartSpacePhotoPersisterUnitTest.JPEG, "FAKE-upload-0001")).thenReturn(Optional.of(document));
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
@@ -172,12 +174,56 @@ class ChartSpacePhoto2ActionUnitTest {
     @Test
     @DisplayName("should answer 415 when the bytes are not an accepted image, storing nothing")
     void shouldAnswerUnsupported_whenNotAnImage() throws Exception {
-        when(persister.save(any(), anyInt(), any())).thenReturn(Optional.empty());
+        when(persister.save(any(), anyInt(), any(), any())).thenReturn(Optional.empty());
 
         action.execute();
 
         assertThat(response.getStatus()).isEqualTo(415);
         assertThat(response.getContentAsString()).isEmpty();
+        assertThat(upload).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("should answer 404 and file nothing for a patient number no chart has")
+    void shouldAnswerNotFound_whenPatientDoesNotExist() throws Exception {
+        when(persister.patientExists(info, 2)).thenReturn(false);
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(404);
+        org.mockito.Mockito.verify(persister, org.mockito.Mockito.never()).save(any(), anyInt(), any(), any());
+        assertThat(upload).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("should answer 413 for a photo over the limit, reading nothing and deleting the upload")
+    void shouldAnswerTooLarge_whenOverLimit() throws Exception {
+        Files.write(upload.toPath(), new byte[ChartSpacePhotoPersister.MAX_BYTES + 1]);
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(413);
+        verifyNoInteractions(persister);
+        assertThat(upload).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("should delete the upload when the request is refused for lack of access")
+    void shouldDeleteUpload_whenRefused() {
+        when(security.hasPrivilege(any(), eq("_edoc"), eq("w"), eq("2"))).thenReturn(false);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThat(upload).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("should delete the upload of a request that is not a POST")
+    void shouldDeleteUpload_whenNotPost() throws Exception {
+        request.setMethod("GET");
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(405);
         assertThat(upload).doesNotExist();
     }
 }
