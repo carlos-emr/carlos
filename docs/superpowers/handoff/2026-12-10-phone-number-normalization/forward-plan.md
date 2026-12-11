@@ -78,24 +78,22 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   all five findings and the clinic-default versus lab-supplied creation case in
   `58fe5032b4e`. All 861 regression tests passed. A separate MariaDB 11.8.8
   check confirmed rollback and that a finalized run report cannot be overwritten.
-- **B12 in progress.** The patient forms, provider records and provider preferences passed
-  913, 342 and 478 scoped tests respectively. Chromium confirmed on `3d74723d848`
-  that the appointment-card fallback, explicit clear and replacement all survive
-  reload correctly. The original patient refusal lost typed fields. Fix
-  `35ee98ac159` redisplays the submitted patient editor with inline field errors
-  and retains its original version or registration claim. All 384 lifecycle tests
-  and three focused redisplay tests passed, and 1,003 JSPs and eight fragments
-  compiled fresh. Real Chromium and MariaDB confirmed both patient refusals
-  preserved the typed phone and city and saved nothing. The corrected add created
-  one chart; the corrected edit created one history row. Contacts and specialists
-  are in progress.
-- **Parallel work in progress.** At the owner's request, B13 (browser input), B17
-  (BC billing and history), B18 (mixed-format search) and B25 (conversion core)
-  each have their own implementer and local worktree based on `2c8cd7b360d`.
-  B20 (stored patient preference) has a separate worktree at `35ee98ac159`,
-  which includes the patient redisplay fix. B12 keeps its original implementer.
-  Reviews, fix rounds and integration onto
-  the draft PR run in plan order. The ledger identifies the local branches.
+- **B12 in progress.** Patient and provider forms and provider preferences passed
+  their area tests. Chromium confirmed that the appointment-card clear and replacement
+  survive reload. On `35ee98ac159` both patient refusals preserved typed values and
+  saved nothing, followed by one new chart or one history entry on corrected retry.
+  Contacts and specialists in `9046e91905d` passed 655 tests, seven focused archive
+  transaction checks, and compilation of 1,003 JSPs and eight fragments. Pharmacy
+  is in progress. The real Rx editor reproduced two defects before the fix. It
+  accepted a refused phone and rewrote native phone, fax and SQL NULL on an
+  address-only edit. The independent B12 review follows the remaining writers.
+- **Parallel work in progress.** B13's browser script is implemented locally in
+  `fa51b23d1b3`, based on `2c8cd7b360d`. It passed 8,826 Node cases, 67 Java
+  regressions, 35 Chromium assertions and fresh JSP compilation. B14 is removing
+  old page validators in a separate worktree based on that B13 commit. B17 (BC
+  billing and history), B18 (search) and B25 (conversion core) started from
+  `2c8cd7b360d`. B20 (preference) started from `35ee98ac159`. Each task keeps
+  its own implementer. Integration and independent review proceed in plan order.
 - **Earlier notes:** B8 (`76b3f3842`..`3df2b7f40`) built the converters, `PhoneColumn`, the
   shape check and the loader. B7 (`b33ed2a5c`..`f28c15c5c`) took the OSCAR 19 source from
   the repository's pinned Bitbucket commit `a7900d56` (oscargalaxy.org was unreachable);
@@ -247,6 +245,10 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   Count incomplete seven-digit local numbers and successful local completions
   in sevenDigit. Completed 310 service numbers and separate extensions are
   excluded. All-zero and all-x placeholders belong to zerosOrX.
+  Clinic lists and provider comments are MEDIUMTEXT on the shipped schema.
+  Exercise the full 16,777,215-byte limit on the dedicated test server with the
+  project's 64 MiB packet allowance, restoring its prior setting afterward.
+  Shared-server tests use their connection's existing packet allowance.
 - **B27 / B28:**
   - After an OSCAR 19 import replaces contact rows, the archive rows of `V1.0.59.72` could
     point at the wrong rows: key or order the archive against the import.
