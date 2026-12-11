@@ -2364,15 +2364,22 @@ if (userAgent != null) {
         function AddOtherFaxProvider() {
             var name = jQuery("#searchHealthCareTeamInput").val();
             const input = document.getElementById('copytoSpecialistFax');
-            if (!carlosPhoneInput.check(input)) return;
-            const answer = carlosPhoneInput.read(input.value, 'fax');
-            if (answer.outcome === 'flagged' || answer.outcome === 'empty') {
-                alert(carlosPhoneInput.messageText(answer) || carlosPhoneInput.messageText({messageKey: 'phone.error.notANumber'}));
+            const phone = window.carlosPhoneInput;
+            if (phone && !phone.check(input)) return;
+            const answer = phone?.read(input.value, 'fax');
+            if (answer?.outcome === 'flagged' || answer?.outcome === 'empty') {
+                alert(phone.messageText(answer) || phone.messageText({messageKey: 'phone.error.notANumber'}));
                 return;
             }
-            _AddOtherFax(name, answer.shown);
+            if (!input.value.trim()) return;
+            _AddOtherFax(name, answer?.shown ?? input.value);
             jQuery("#searchHealthCareTeamInput").val("");
-            carlosPhoneInput.setValue(input, '');
+            setCopyFax(input, '');
+        }
+
+        function setCopyFax(input, value) {
+            if (window.carlosPhoneInput) window.carlosPhoneInput.setValue(input, value);
+            else input.value = value ?? '';
         }
 
         function _AddOtherFax(name, number) {
@@ -3855,7 +3862,7 @@ function removeUnavailableHrmAttachments(button) {
                 },
                 select: function (event, ui) {
                     event.preventDefault();
-                    carlosPhoneInput.setValue(document.getElementById('copytoSpecialistFax'), ui.item.contact.fax);
+                    setCopyFax(document.getElementById('copytoSpecialistFax'), ui.item.contact.fax);
                     jQuery("#searchHealthCareTeamInput").val(ui.item.contact.lastName + ", " + ui.item.contact.firstName);
                 }
             });

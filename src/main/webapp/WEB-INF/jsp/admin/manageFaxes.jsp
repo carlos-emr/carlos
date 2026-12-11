@@ -203,16 +203,17 @@
 
             let answer = prompt(manageFaxesResendPrompt, previousAnswer == null ? faxNumber : previousAnswer);
             while (answer !== null) {
-                const reading = carlosPhoneInput.read(answer, 'fax');
+                const reading = window.carlosPhoneInput ? window.carlosPhoneInput.read(answer, 'fax') : null;
                 const unchanged = answer !== '' && answer === faxNumber;
-                if (!unchanged && (reading.outcome === 'empty' || reading.outcome === 'flagged')) {
-                    alert(carlosPhoneInput.messageText(reading) || manageFaxesFaxNumbersInvalid);
+                // An empty replacement would reuse the stored destination on the server.
+                if (!unchanged && (!answer.trim() || reading?.outcome === 'empty' || reading?.outcome === 'flagged')) {
+                    alert((reading && window.carlosPhoneInput.messageText(reading)) || manageFaxesFaxNumbersInvalid);
                     answer = prompt(manageFaxesResendPrompt, answer);
                     continue;
                 }
-                if (reading.ext) alert(manageFaxesExtensionNotice);
+                if (reading?.ext) alert(manageFaxesExtensionNotice);
                 // An untouched default reuses the stored queue destination on the server.
-                const replacement = unchanged ? null : reading.shown;
+                const replacement = unchanged ? null : (reading?.shown ?? answer);
                 var url = $("#reportForm").attr("action");
                 // Let jQuery encode '+' as %2B; concatenating a form body turns it into a space.
                 var data = { method: 'ResendFax', jobId: id, faxNumber: replacement };

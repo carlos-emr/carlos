@@ -37,7 +37,7 @@
     document.addEventListener('input', function (event) {
         if (event.isTrusted && event.target.id === 'otherFaxInput') {
             selectedSource = 'otherFaxInput';
-            typedValue = event.target.value.trim();
+            typedValue = event.target.value;
         }
     });
 
@@ -56,23 +56,23 @@
         // number rather than misroute the document.
         if (selectedSource === 'otherFaxInput') {
             // manual: typed by the clinician, so the toolbar keeps it when the name is edited.
-            var fax = input ? input.value.trim() : '';
+            var fax = input && input.value.trim() ? input.value : '';
             return {name: '', fax: fax, manual: fax !== '' && fax === typedValue};
         }
         if (selectedSource) {
             option = selectedOption(selectedSource);
             return option
-                ? {name: option.getAttribute('name') || option.textContent.trim(), fax: option.value.trim()}
+                ? {name: option.getAttribute('name') || option.textContent.trim(), fax: option.value}
                 : {name: '', fax: ''};
         }
         for (var id of ['otherFaxSelect', 'faxnumList']) {
             option = selectedOption(id);
-            if (option) return {name: option.getAttribute('name') || option.textContent.trim(), fax: option.value.trim()};
+            if (option) return {name: option.getAttribute('name') || option.textContent.trim(), fax: option.value};
         }
-        if (input && input.value.trim()) return {name: '', fax: input.value.trim()};
+        if (input && input.value.trim()) return {name: '', fax: input.value};
         var fax = document.querySelector('[name="recipientFaxNumber"]:not([data-carlos-workflow-flag])');
         var name = document.querySelector('[name="recipient"]:not([data-carlos-workflow-flag])');
-        return {name: name ? name.value : '', fax: fax ? fax.value.trim() : ''};
+        return {name: name ? name.value : '', fax: fax ? fax.value : ''};
     }
 
     window.carlosEformFax = {ensureInput: ensureInput, recipient: recipient};
@@ -81,25 +81,33 @@
     document.addEventListener('DOMContentLoaded', ensureInput, {capture: true, once: true});
     ensureInput();
 
+    // When the shared script is unavailable, the cover and its server action receive the original text.
+    function faxValue(value) {
+        var phone = window.carlosPhoneInput;
+        if (!phone) return value;
+        var answer = phone.read(value, 'fax');
+        if (answer.outcome === 'flagged') {
+            window.alert(phone.messageText(answer));
+            return null;
+        }
+        return answer.outcome === 'empty' ? null : answer.shown;
+    }
+
     window.AddOtherFax = function () {
         var input = ensureInput();
         var select = document.getElementById('otherFaxSelect');
         // Promoting the number the clinician typed keeps it theirs; the select change below would
         // otherwise make the list its source and a later name edit would clear it.
         var keepTyped = selectedSource === 'otherFaxInput' && input && typedValue !== null
-            && input.value.trim() === typedValue;
+            && input.value === typedValue;
         if (input && select && input.value.trim()) {
-            var answer = window.carlosPhoneInput.read(input.value, 'fax');
-            if (answer.outcome === 'flagged') {
-                window.alert(window.carlosPhoneInput.messageText(answer));
-                return false;
-            }
-            if (answer.outcome === 'empty') return false;
-            input.value = answer.shown;
-            if (keepTyped) typedValue = answer.shown;
-            var option = Array.from(select.options).find(item => item.value === answer.shown);
+            var value = faxValue(input.value);
+            if (value === null) return false;
+            input.value = value;
+            if (keepTyped) typedValue = value;
+            var option = Array.from(select.options).find(item => item.value === value);
             if (!option) {
-                option = new Option(input.value.trim(), input.value.trim());
+                option = new Option(value, value);
                 select.add(option);
             }
             select.value = option.value;
@@ -113,13 +121,9 @@
         var input = ensureInput();
         var select = document.getElementById('otherFaxSelect');
         if (input && select && select.value.trim()) {
-            var answer = window.carlosPhoneInput.read(select.value, 'fax');
-            if (answer.outcome === 'flagged') {
-                window.alert(window.carlosPhoneInput.messageText(answer));
-                return false;
-            }
-            if (answer.outcome === 'empty') return false;
-            input.value = answer.shown;
+            var value = faxValue(select.value);
+            if (value === null) return false;
+            input.value = value;
             select.dispatchEvent(new Event('change', {bubbles: true}));
         }
         return false;

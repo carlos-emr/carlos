@@ -30,3 +30,37 @@ for (const handler of ['AddOtherFax', 'AddOtherFaxProvider']) {
         assert.equal(field === input ? select.value : input.value, '604-555-0101 ext. 22');
     });
 }
+
+for (const handler of ['AddOtherFax', 'AddOtherFaxProvider']) {
+    test(handler + ' keeps the chosen text and its source when the phone script fails to load', () => {
+        const raw = '  (604) 555-0101 x22  ';
+        const listeners = {};
+        function dispatchEvent(event) {listeners[event.type]?.({target: this, isTrusted: false});}
+        class Option {
+            constructor(text, value) {this.textContent = text; this.value = value;}
+            getAttribute() {return null;}
+        }
+        const input = {id: 'otherFaxInput', value: '', dispatchEvent};
+        const select = {id: 'otherFaxSelect', options: [], selectedIndex: 0, dispatchEvent,
+            add(option) {this.options.push(option);}};
+        const document = {forms: [{}], addEventListener(type, listener) {listeners[type] = listener;},
+            getElementById: id => ({otherFaxInput: input, otherFaxSelect: select})[id]};
+        const context = {window: {}, document, Option, Event};
+        vm.runInNewContext(source, context);
+        const typed = handler === 'AddOtherFax';
+        if (typed) {
+            input.value = raw;
+            listeners.input({target: input, isTrusted: true});
+        } else {
+            select.add(new Option('Preset', raw));
+            select.value = raw;
+        }
+        assert.equal(context.window[handler](), false);
+        assert.equal(input.value, raw);
+        assert.equal(select.options[0].value, raw);
+        const chosen = context.window.carlosEformFax.recipient();
+        assert.equal(chosen.fax, raw);
+        assert.equal(chosen.name, typed ? '' : 'Preset');
+        assert.equal(Boolean(chosen.manual), typed);
+    });
+}

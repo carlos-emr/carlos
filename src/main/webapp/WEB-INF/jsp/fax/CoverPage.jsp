@@ -737,16 +737,17 @@
             var nameElement = $("#additionalRecipient_name");
             var faxElement = $("#additionalRecipient_fax");
             var name = nameElement.val();
-            if (!carlosPhoneInput.check(faxElement[0])) return;
-            const answer = carlosPhoneInput.read(faxElement.val(), 'fax');
-            if (answer.outcome === 'flagged') {
-                alert(carlosPhoneInput.messageText(answer));
+            const phone = window.carlosPhoneInput;
+            if (phone && !phone.check(faxElement[0])) return;
+            const answer = phone?.read(faxElement.val(), 'fax');
+            if (answer?.outcome === 'flagged') {
+                alert(phone.messageText(answer));
                 faxElement.focus();
                 return;
             }
-            var fax = answer.shown;
+            var fax = answer?.shown ?? faxElement.val();
 
-            if (!fax) {
+            if (!fax.trim()) {
                 faxElement.addClass('invalid').focus();
                 return;
             }
@@ -754,13 +755,8 @@
             // For display
             var inputValue = name + " " + fax;
 
-            // For the data format the server expects
-            // First escape double quotes and backslashes in the actual values to keep the JSON valid
-            var safeName = name.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-            var safeFax = fax.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-
-            // Build the format the server expects (proper JSON format with double quotes)
-            var submitValue = '"name":"' + safeName + '","fax":"' + safeFax + '"';
+            // Both native form fields carry the JSON object members without the outer braces.
+            var submitValue = JSON.stringify({name: name, fax: fax}).slice(1, -1);
 
             // Build the row as DOM nodes and assign the user-derived values with .val(), never by
             // splicing them into an HTML string. A name containing an apostrophe (e.g. O'Brien) would
@@ -777,7 +773,8 @@
                 .append($('<input type="hidden" name="faxRecipients"/>').val(submitValue));
             $("#fax-additional-recipients").append($row);
 
-            carlosPhoneInput.setValue(faxElement[0], '');
+            if (phone) phone.setValue(faxElement[0], '');
+            else faxElement.val('');
             nameElement.val("");
 
         })

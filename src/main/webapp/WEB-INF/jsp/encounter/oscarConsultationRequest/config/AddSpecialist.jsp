@@ -307,8 +307,11 @@
                             $('#firstName').val(physician.firstName);
                             $('#lastName').val(physician.lastName);
                             $('#address').val(physician.address);
-                            carlosPhoneInput.setValue(document.getElementById('phone'), physician.phone);
-                            carlosPhoneInput.setValue(document.getElementById('fax'), physician.fax);
+                            for (const id of ['phone', 'fax']) {
+                                const input = document.getElementById(id);
+                                if (window.carlosPhoneInput) window.carlosPhoneInput.setValue(input, physician[id]);
+                                else input.value = physician[id] ?? '';
+                            }
                             container.hide();
                         });
 

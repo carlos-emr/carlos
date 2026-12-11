@@ -13,7 +13,7 @@ test('stored fax destinations use the inline-handler attribute encoding context'
   const fragment = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/admin/faxStatusResults.jspf'), 'utf8');
   assert.match(fragment, /faxJob\.getDestination\(\) %>' context="javascriptAttribute"/);
 });
-function run(answer) {
+function run(answer, loaded = true) {
   const requests = [], alerts = [];
   const answers = Array.isArray(answer) ? [...answer] : [answer];
   const element = { attr: () => '/admin/ManageFaxes.do', prop: () => element };
@@ -24,6 +24,8 @@ function run(answer) {
       messageText: reading => reading.messageKey}, manageFaxesExtensionNotice: 'Extension is not dialled',
     alert: (message) => alerts.push(message), manageFaxesResendPrompt: 'Resend',
     manageFaxesFaxNumbersInvalid: 'Invalid' });
+  if (!loaded) delete context.carlosPhoneInput;
+  context.window = context;
   vm.runInContext(jsp.slice(start, end), context);
   context.resend(42, '+442079460100', 'status42');
   return { requests, alerts };
@@ -62,4 +64,13 @@ test('an unchanged resend reuses the destination on the locked job', () => {
   const {requests, alerts} = run('+442079460100');
   assert.equal(requests[0].data.faxNumber, null);
   assert.deepEqual(alerts, []);
+});
+
+test('resend without the phone script preserves the exact replacement and the locked-row choice', () => {
+  const raw = '  (604) 555-0101 x22  ';
+  const {requests} = run(raw, false);
+  assert.equal(requests.length, 1);
+  assert.equal(new URLSearchParams(requests[0].data).get('faxNumber'), raw);
+  assert.equal(run('+442079460100', false).requests[0].data.faxNumber, null);
+  for (const empty of [null, '', '  ']) assert.equal(run(empty, false).requests.length, 0);
 });
