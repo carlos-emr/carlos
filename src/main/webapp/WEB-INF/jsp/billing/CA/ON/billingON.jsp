@@ -381,8 +381,7 @@
         }
 
         function onDblClickServiceCode(item) {
-            // The code comes from the span's data-service-code. Cutting it out of the span's id
-            // ("sc" + row + code) took a digit of the row into the code from row 10 on (#6946).
+            // Read the service code from data-service-code. The old ID also contained a row index (#6946).
             var code = item.dataset.serviceCode;
             if (document.forms[0].serviceCode0.value == "") {
                 document.forms[0].serviceCode0.value = code;
@@ -1269,7 +1268,7 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                             <div class="smallFont"><fmt:message key="oscar.billing.ca.on.billingON.fee"/></div>
                                         </th>
                                     </tr>
-                                    <c:forEach var="entry" items="${formModel.serviceGrid.codesByServiceType[g1Key]}" varStatus="rowLoop">
+                                    <c:forEach var="entry" items="${formModel.serviceGrid.codesByServiceType[g1Key]}">
                                     <c:set var="xmlParamKey" value="xml_${entry.serviceCode}"/>
                                     <c:set var="bgcolor" value="${not empty param[xmlParamKey] ? 'background-color: #66FF66;' : ''}"/>
                                     <tr>
@@ -1279,8 +1278,7 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                                     name="xml_${carlos:forHtmlAttribute(entry.serviceCode)}" value="checked"
                                                     onclick="refreshServicesChecked(this);<c:if test='${formModel.visit.singleClickEnabled}'> if (this.checked) onClickServiceCode(this);</c:if>"
                                                     <c:if test="${param[xmlParamKey] eq 'checked'}">checked</c:if> />
-                                            <span id="sc${rowLoop.index}${carlos:forHtmlAttribute(entry.serviceCode)}"
-                                                  data-service-code="${carlos:forHtmlAttribute(entry.serviceCode)}"
+                                            <span data-service-code="${carlos:forHtmlAttribute(entry.serviceCode)}"
                                                   onclick="getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();"
                                                   ondblclick="onDblClickServiceCode(this)"><carlos:encode value='${entry.serviceCode}' context='html'/></span>
                                         </td>
@@ -1321,7 +1319,7 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                             <div class="smallFont"><fmt:message key="oscar.billing.ca.on.billingON.fee"/></div>
                                         </th>
                                     </tr>
-                                    <c:forEach var="entry" items="${formModel.serviceGrid.codesByServiceType[g2Key]}" varStatus="rowLoop">
+                                    <c:forEach var="entry" items="${formModel.serviceGrid.codesByServiceType[g2Key]}">
                                     <c:set var="xmlParamKey" value="xml_${entry.serviceCode}"/>
                                     <c:set var="bgcolor" value="${not empty param[xmlParamKey] ? 'background-color: #66FF66;' : ''}"/>
                                     <tr>
@@ -1331,8 +1329,7 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                                     name="xml_${carlos:forHtmlAttribute(entry.serviceCode)}" value="checked"
                                                     onclick="refreshServicesChecked(this);<c:if test='${formModel.visit.singleClickEnabled}'> if (this.checked) onClickServiceCode(this);</c:if>"
                                                     <c:if test="${param[xmlParamKey] eq 'checked'}">checked</c:if> />
-                                            <span id="sc${rowLoop.index}${carlos:forHtmlAttribute(entry.serviceCode)}"
-                                                  data-service-code="${carlos:forHtmlAttribute(entry.serviceCode)}"
+                                            <span data-service-code="${carlos:forHtmlAttribute(entry.serviceCode)}"
                                                   onclick="getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();"
                                                   onDblClick="onDblClickServiceCode(this)"><carlos:encode value='${entry.serviceCode}' context='html'/></span>
                                         </td>
@@ -1374,7 +1371,7 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                             <div class="smallFont"><fmt:message key="oscar.billing.ca.on.billingON.fee"/></div>
                                         </th>
                                     </tr>
-                                    <c:forEach var="entry" items="${formModel.serviceGrid.codesByServiceType[g3Key]}" varStatus="rowLoop">
+                                    <c:forEach var="entry" items="${formModel.serviceGrid.codesByServiceType[g3Key]}">
                                     <c:set var="xmlParamKey" value="xml_${entry.serviceCode}"/>
                                     <c:set var="bgcolor" value="${not empty param[xmlParamKey] ? 'background-color: #66FF66;' : ''}"/>
                                     <tr>
@@ -1384,8 +1381,7 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                                     name="xml_${carlos:forHtmlAttribute(entry.serviceCode)}" value="checked"
                                                     onclick="refreshServicesChecked(this);<c:if test='${formModel.visit.singleClickEnabled}'> if (this.checked) onClickServiceCode(this);</c:if>"
                                                     <c:if test="${param[xmlParamKey] eq 'checked'}">checked</c:if> />
-                                            <span id="sc${rowLoop.index}${carlos:forHtmlAttribute(entry.serviceCode)}"
-                                                  data-service-code="${carlos:forHtmlAttribute(entry.serviceCode)}"
+                                            <span data-service-code="${carlos:forHtmlAttribute(entry.serviceCode)}"
                                                   onclick="getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();"
                                                   onDblClick="onDblClickServiceCode(this)"><carlos:encode value='${entry.serviceCode}' context='html'/></span>
                                         </td>

@@ -270,6 +270,15 @@ test('single-click grid inputs carry exactly one onclick attribute', () => {
   }
 });
 
+test('double-click grid labels use their encoded service code without a shared DOM ID', () => {
+  const labels = form.match(/<span\b[^>]*\bondblclick="onDblClickServiceCode\(this\)"[^>]*>/gi) || [];
+  assert.equal(labels.length, 3);
+  for (const label of labels) {
+    assert.doesNotMatch(label, /\bid\s*=/i);
+    assert.match(label, /data-service-code="\$\{carlos:forHtmlAttribute\(entry\.serviceCode\)\}"/);
+  }
+});
+
 test('every SLI option re-selects from the echoed value', () => {
   for (const code of ['HDS', 'HED', 'HIP', 'HOP', 'HRP', 'IHF', 'OFF', 'OTN', 'PDF', 'RTF']) {
     assert.ok(form.includes(`__sliEcho eq '${code}' ? 'selected' : ''`), code);

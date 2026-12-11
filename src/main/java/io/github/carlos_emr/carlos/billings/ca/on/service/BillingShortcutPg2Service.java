@@ -89,6 +89,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @org.springframework.stereotype.Service
 @org.springframework.transaction.annotation.Transactional
 public class BillingShortcutPg2Service {
+    private static final String BILL_TYPE_PARAMETER = "xml_billtype";
+
     // The whole class runs read-write because the persist branch needs it.
     // The read-only no-save / calculate-only exits in {@link #assemble} get
     // the tx wrapper too, which is harmless but misses Hibernate's
@@ -303,7 +305,7 @@ public class BillingShortcutPg2Service {
         b.assignedProviderLabel(providerBean.getProperty(assgProviderNo, ""));
 
         b.visitTypeLabel(splitOnPipeAfter(request.getParameter("xml_visittype")));
-        b.billTypeLabel(splitOnPipeAfter(request.getParameter("xml_billtype")));
+        b.billTypeLabel(splitOnPipeAfter(request.getParameter(BILL_TYPE_PARAMETER)));
         b.visitLocationLabel(splitOnPipeAfter(request.getParameter("xml_location")));
 
         // SLI code: take everything after the | (the "label" half), then
@@ -453,7 +455,7 @@ public class BillingShortcutPg2Service {
 
         // A bad count on a Ministry claim is an error, not a warning: the save is refused.
         String errorHtml = "";
-        if (BillingReviewServiceParam.isMinistryBillType(request.getParameter("xml_billtype"))) {
+        if (BillingReviewServiceParam.isMinistryBillType(request.getParameter(BILL_TYPE_PARAMETER))) {
             for (BillingServiceLine line : lines) {
                 if (!BillingReviewServiceParam.isMinistryServiceCount(line.unit())) {
                     errorHtml = "<br><font color='red'>Error: service units for OHIP, WCB and bonus claims must be a whole number from 1 to 99.</font><br>";
@@ -586,7 +588,7 @@ public class BillingShortcutPg2Service {
         b.setClinicRefCode(splitOnPipeFirst(request.getParameter("xml_location")));
         b.setContent(buildContent(request, demo));
         b.setTotal(calc.total);
-        String billtype = request.getParameter("xml_billtype");
+        String billtype = request.getParameter(BILL_TYPE_PARAMETER);
         b.setStatus(billtype != null && billtype.length() >= 1 ? billtype.substring(0, 1) : "");
         b.setDob(request.getParameter("demographic_dob"));
         b.setVisitDate(MyDateFormat.getSysDate(request.getParameter("xml_vdate")));

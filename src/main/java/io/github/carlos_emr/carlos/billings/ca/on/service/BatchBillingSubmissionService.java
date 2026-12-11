@@ -235,8 +235,7 @@ public class BatchBillingSubmissionService {
                 batchBilling.setBillingAmount(total);
                 // A late entry for an earlier visit leaves the later date in place: the list shows the most recent
                 // visit billed, and the same-day check keeps refusing a repeat of that visit.
-                if (batchBilling.getLastBilledDate() == null
-                        || !toLocalDate(batchBilling.getLastBilledDate()).isAfter(serviceDay)) {
+                if (canAdvanceLastBilledDate(batchBilling.getLastBilledDate(), serviceDay)) {
                     batchBilling.setLastBilledDate(billingDate);
                 }
                 batchBillingDAO.merge(batchBilling);
@@ -299,6 +298,10 @@ public class BatchBillingSubmissionService {
             return false;
         }
         return toLocalDate(lastBilledDate).equals(serviceDay);
+    }
+
+    private static boolean canAdvanceLastBilledDate(Date lastBilledDate, LocalDate serviceDay) {
+        return lastBilledDate == null || !toLocalDate(lastBilledDate).isAfter(serviceDay);
     }
 
     private static LocalDate toLocalDate(Date date) {

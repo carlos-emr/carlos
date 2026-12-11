@@ -103,6 +103,8 @@ import io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrection2Action;
 @org.springframework.transaction.annotation.Transactional
 public class BillingCorrectionService {
 
+    private static final String PROVIDER_NO_PARAMETER = "provider_no";
+
     /** A posted service code that may be shown on the refusal page; anything else is not named. */
     private static final Pattern REFUSABLE_CODE = Pattern.compile("[A-Za-z0-9_]{1,10}");
 
@@ -465,11 +467,11 @@ public class BillingCorrectionService {
 
             // The OHIP and RMA numbers belong to the provider the bill is saved under. Looked up
             // before the audit-trail row for the same reason as the dates above.
-            Provider billingProvider = providerDao.getProvider(request.getParameter("provider_no"));
+            Provider billingProvider = providerDao.getProvider(request.getParameter(PROVIDER_NO_PARAMETER));
             if (billingProvider == null) {
                 throw new BillingValidationException(
                         "Billing correction rejected: provider not found [provider_no="
-                                + LogSafe.sanitize(request.getParameter("provider_no")) + "]");
+                                + LogSafe.sanitize(request.getParameter(PROVIDER_NO_PARAMETER)) + "]");
             }
 
             // Audit-trail snapshot of the BEFORE state.
@@ -505,7 +507,7 @@ public class BillingCorrectionService {
             // above does not fire for empty input. The setter accepts null
             // and stores it as the empty admission_date sentinel.
             bCh1.setAdmissionDate(visitDate);
-            bCh1.setProviderNo(request.getParameter("provider_no"));
+            bCh1.setProviderNo(request.getParameter(PROVIDER_NO_PARAMETER));
             bCh1.setComment(request.getParameter("comment"));
             bCh1.setProviderOhipNo(billingProvider.getOhipNo());
             bCh1.setProviderRmaNo(billingProvider.getRmaNo());
@@ -1024,7 +1026,7 @@ public class BillingCorrectionService {
                 || differs(bCh1.getManReview(), manualReview)
                 || differs(billingDateStr, request.getParameter("xml_appointment_date"))
                 || differs(bCh1.getComment(), request.getParameter("comment"))
-                || differs(bCh1.getProviderNo(), request.getParameter("provider_no"))
+                || differs(bCh1.getProviderNo(), request.getParameter(PROVIDER_NO_PARAMETER))
                 || differs(bCh1.getLocation(), request.getParameter("xml_slicode"))
                 || differs(bCh1.getClinic(), request.getParameter("site"))
                 || differs(bCh1.getProvince(), request.getParameter("hc_type"));

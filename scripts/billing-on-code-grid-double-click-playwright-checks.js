@@ -32,21 +32,27 @@ const { openOntarioBillForm } = require('./lib/billing-on-bill-form');
 
 async function workflow(s) {
   const { page } = await openOntarioBillForm(s, 'bill-form');
-  // Every code in the lists, with its row number read from its id ("sc" + row + code), its text, and
-  // the billing form whose lists hold it (the page renders every form's lists and shows only one).
-  const spans = await page.locator('span[id^="sc"][ondblclick], span[id^="sc"][onDblClick]').evaluateAll(nodes => nodes
-    .map((node, index) => ({ index, row: Number((/^sc(\d+)/.exec(node.id) || [])[1]), code: node.textContent.trim(), id: node.id,
-      form: (/^group[123]_(.+)$/.exec((node.closest('div[id^="group"]') || {}).id || '') || [])[1] }))
-    .filter(entry => Number.isInteger(entry.row) && entry.code && entry.form));
-  const late = spans.find(entry => entry.row >= 10 && entry.id === `sc${entry.row}${entry.code}`);
-  const first = late && spans.find(entry => entry.row === 0 && entry.form === late.form);
+  // The first row in each table is its heading. Read each code's actual
+  // position within its grid, including on the unfixed page.
+  const codes = page.locator('div[id^="group"] table span[ondblclick]');
+  const positions = await codes.evaluateAll(nodes => nodes.flatMap((node, index) => {
+    const row = node.closest('tr');
+    const grid = node.closest('div[id^="group"]')?.id;
+    const form = /^group[123]_(.+)$/.exec(grid || '')?.[1];
+    const code = node.textContent.trim();
+    return row && row.rowIndex > 0 && form && code
+      ? [{ index, row: row.rowIndex - 1, grid, form, code }]
+      : [];
+  }));
+  const late = positions.find(entry => entry.row >= 10);
+  const first = late && positions.find(entry => entry.row === 0 && entry.grid === late.grid);
   if (!first || !late) throw new h.SkipCheck('No service code list on this install has 11 rows');
   // Show the form that holds both codes, as choosing it from the form list does, unless it is the
   // form the page opened with.
-  if (!await page.locator(`[id="group1_${late.form}"]`).isVisible()) {
+  if (!await page.locator(`[id="${late.grid}"]`).isVisible()) {
     await page.evaluate(form => window.toggleDiv(form, form, ''), late.form);
   }
-  const codeSpan = entry => page.locator('span[id^="sc"][ondblclick], span[id^="sc"][onDblClick]').nth(entry.index);
+  const codeSpan = entry => codes.nth(entry.index);
   const box = n => page.locator(`input[name="serviceCode${n}"]`);
 
   await s.step('double-clicking the first row\'s code fills the first service code box', async () => {
