@@ -30,12 +30,12 @@ async function checkName(page, route, surname, given) {
       h.assert((await input.locator('..').innerText()).includes(fullName), 'The visible patient name changed');
     }
   }
-  h.assert(await page.locator('pw-name').count() === 0, 'Name characters became a document element');
+  h.assert(await page.locator('pw-name, x').count() === 0, 'Name characters became a document element');
 }
 
 async function workflow(s) {
   const {sql, patient, provider, marker, config, context} = s;
-  const surname = marker + "'&\"";
+  const surname = marker + "'&\"<x>";
   const given = "R'<pw-name> &\"";
   const fullName = `${surname}, ${given}`;
   for (const table of new Set(FORMS.map(([, table]) => table))) {
