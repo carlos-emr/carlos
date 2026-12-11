@@ -30,11 +30,14 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 /** Clinic opt-in and the independent schedule policy for self-booking (#4470). */
 record PortalSelfBookingSettings(Map<Selection, Set<Character>> allowedCodes,
         int leadHours, int horizonDays, int maxTimes) {
 
+    private static final Logger LOGGER = LogManager.getLogger(PortalSelfBookingSettings.class);
     private static final String PREFIX = PortalBookingSettings.PREFIX + "self_booking.";
     private static final int MAX_SELECTIONS = 100;
     private static final Pattern ENABLED = Pattern.compile("true", Pattern.CASE_INSENSITIVE);
@@ -82,9 +85,9 @@ record PortalSelfBookingSettings(Map<Selection, Set<Character>> allowedCodes,
             }
         }
         try {
-            int lead = bounded(property.apply(PREFIX + "lead_hours"), 24, 0, 24 * 30);
-            int horizon = bounded(property.apply(PREFIX + "horizon_days"), 14, 1, PortalOfferedSlotLoader.MAX_WINDOW_DAYS);
-            int count = bounded(property.apply(PREFIX + "max_times"), 8, 1, 32);
+            int lead = bounded(property, "lead_hours", 24, 0, 24 * 30);
+            int horizon = bounded(property, "horizon_days", 14, 1, PortalOfferedSlotLoader.MAX_WINDOW_DAYS);
+            int count = bounded(property, "max_times", 8, 1, 32);
             return Optional.of(new PortalSelfBookingSettings(Map.copyOf(allowed), lead, horizon, count));
         } catch (IllegalArgumentException invalidLimit) {
             return Optional.empty();
@@ -95,14 +98,21 @@ record PortalSelfBookingSettings(Map<Selection, Set<Character>> allowedCodes,
         return value != null && ENABLED.matcher(value.strip()).matches();
     }
 
-    private static int bounded(String value, int fallback, int min, int max) {
+    private static int bounded(Function<String, String> property, String name, int fallback, int min, int max) {
+        String key = PREFIX + name;
+        String value = property.apply(key);
         if (value == null) {
             return fallback;
         }
-        int parsed = Integer.parseInt(value.strip());
-        if (parsed < min || parsed > max) {
-            throw new IllegalArgumentException("self-booking setting is out of range");
+        try {
+            int parsed = Integer.parseInt(value.strip());
+            if (parsed < min || parsed > max) {
+                throw new IllegalArgumentException("self-booking setting is out of range");
+            }
+            return parsed;
+        } catch (IllegalArgumentException invalid) {
+            LOGGER.warn("Invalid self-booking setting {}. Expected an integer from {} to {}.", key, min, max);
+            throw invalid;
         }
-        return parsed;
     }
 }

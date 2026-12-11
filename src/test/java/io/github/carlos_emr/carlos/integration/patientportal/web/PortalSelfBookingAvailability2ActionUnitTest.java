@@ -62,7 +62,7 @@ class PortalSelfBookingAvailability2ActionUnitTest {
     }
 
     @Test
-    void shouldExposeOnlyTimesAndDurationsWithNoCaching() throws Exception {
+    void shouldExposeOnlyTimesAndDurations_withoutCaching() throws Exception {
         grant(true, true);
         when(availability.preview("101", "follow_up")).thenReturn(Optional.of(List.of(
                 new AvailableTime(OffsetDateTime.parse("2026-10-19T13:45:00-04:00"), 15))));
@@ -77,7 +77,7 @@ class PortalSelfBookingAvailability2ActionUnitTest {
     }
 
     @Test
-    void shouldReportAnUnavailableSelectionWithoutDisclosingWhy() throws Exception {
+    void shouldReportUnavailable_withoutDisclosingWhy() throws Exception {
         grant(true, true);
         when(availability.preview("101", "follow_up")).thenReturn(Optional.empty());
 
@@ -90,7 +90,7 @@ class PortalSelfBookingAvailability2ActionUnitTest {
 
     @ParameterizedTest
     @CsvSource({"false,true", "true,false"})
-    void shouldRequireBothPrivileges(boolean admin, boolean schedule) throws Exception {
+    void shouldRejectTheRequest_whenAnyRequiredPrivilegeIsMissing(boolean admin, boolean schedule) throws Exception {
         grant(admin, schedule);
         execute(user);
         assertThat(response.getStatus()).isEqualTo(403);
@@ -98,14 +98,14 @@ class PortalSelfBookingAvailability2ActionUnitTest {
     }
 
     @Test
-    void shouldRejectAMissingSessionBeforeCheckingPrivileges() throws Exception {
+    void shouldSkipPrivilegeChecks_whenTheSessionIsMissing() throws Exception {
         execute(null);
         assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(security, availability);
     }
 
     @Test
-    void shouldRejectOtherMethodsBeforeCheckingPrivileges() throws Exception {
+    void shouldSkipPrivilegeChecks_forOtherMethods() throws Exception {
         request.setMethod("GET");
         execute(user);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -113,7 +113,7 @@ class PortalSelfBookingAvailability2ActionUnitTest {
     }
 
     @Test
-    void shouldRejectMalformedInput() throws Exception {
+    void shouldRejectInvalidInput_whenTheAppointmentTypeIsMalformed() throws Exception {
         grant(true, true);
         request.setParameter("appointmentType", "not a code");
         execute(user);

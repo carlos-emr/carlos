@@ -93,11 +93,12 @@ class PortalSelfBookingAvailabilityServiceUnitTest {
         "patient_portal.booking.self_booking.provider_types, '101:follow_up:B,101:follow_up:C'",
         "patient_portal.booking.self_booking.provider_types, '101:follow_up:B,102:lab_review:_'",
         "patient_portal.booking.self_booking.provider_types, '-1:follow_up:B'",
+        "patient_portal.booking.self_booking.provider_types, '1234567:follow_up:B'",
         "patient_portal.booking.self_booking.horizon_days, 93",
         "patient_portal.booking.self_booking.lead_hours, -1",
         "patient_portal.booking.self_booking.max_times, invalid"
     })
-    void shouldFailClosedBeforeReadingProvidersOrSchedules(String key, String value) {
+    void shouldFailClosed_whenClinicSettingsAreInvalid(String key, String value) {
         var properties = enabledSettings();
         properties.put(key, value);
 
@@ -107,7 +108,7 @@ class PortalSelfBookingAvailabilityServiceUnitTest {
     }
 
     @Test
-    void shouldRequireAnExplicitClinicOptInInTheProductionEntryPoint() {
+    void shouldRequireExplicitClinicOptIn_inTheProductionEntryPoint() {
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty("patient_portal.enabled")).thenReturn("true");
         when(properties.getProperty(PREFIX + "provider_types")).thenReturn("101:follow_up:B");
@@ -122,7 +123,7 @@ class PortalSelfBookingAvailabilityServiceUnitTest {
     }
 
     @Test
-    void shouldRequireAnAllowlistedPairAndAnActiveProvider() {
+    void shouldRequireAnAllowlistedPair_withAnActiveProvider() {
         var policy = PortalSelfBookingSettings.fromProperties(enabledSettings()::get);
         assertThat(service.preview("101", "lab_review", policy)).isEmpty();
         assertThat(service.preview("102", "follow_up", policy)).isEmpty();
@@ -137,15 +138,21 @@ class PortalSelfBookingAvailabilityServiceUnitTest {
     }
 
     @Test
-    void shouldUseRealOpenTimesForTheConfiguredTypeAndExactWindow() {
+    void shouldUseRealOpenTimes_forTheConfiguredTypeAndExactWindow() {
         DayWorkSchedule today = template(TODAY, Map.of("11:45", 'B', "12:00", 'B', "12:15", 'B',
                 "12:30", 'L', "12:45", 'F'));
         template(TODAY.plusDays(1), Map.of("09:45", 'B', "10:00", 'B', "10:15", 'B'));
         Appointment booked = new Appointment();
         booked.setStartTime(Time.valueOf("12:15:00"));
         booked.setEndTime(Time.valueOf("12:29:00"));
-        when(appointments.findByProviderAndDayandNotStatus(eq("101"),
-                eq(Date.from(TODAY.atStartOfDay(ZONE).toInstant())), eq("C"))).thenReturn(List.of(booked));
+        Appointment cancelled = new Appointment();
+        cancelled.setStartTime(Time.valueOf("12:00:00"));
+        cancelled.setEndTime(Time.valueOf("12:14:00"));
+        cancelled.setStatus("C");
+        when(appointments.findByDateRangeAndProvider(
+                eq(Date.from(TODAY.atStartOfDay(ZONE).toInstant())),
+                eq(Date.from(TODAY.plusDays(1).atStartOfDay(ZONE).toInstant())), eq("101")))
+                .thenReturn(List.of(booked, cancelled));
 
         var properties = enabledSettings();
         properties.put(PREFIX + "lead_hours", "2");
@@ -161,7 +168,7 @@ class PortalSelfBookingAvailabilityServiceUnitTest {
     }
 
     @Test
-    void shouldCapTimesAndExcludeAnAlreadyStartingSlotWithZeroNotice() {
+    void shouldCapTimesAndExcludeAnAlreadyStartingSlot_withZeroNotice() {
         template(TODAY, Map.of("10:00", 'B', "10:15", 'B', "10:30", 'B', "10:45", 'B'));
         var properties = enabledSettings();
         properties.put(PREFIX + "lead_hours", "0");

@@ -37,7 +37,8 @@ public class PortalSelfBookingAvailability2Action extends PortalJsonAction {
     private final transient PortalSelfBookingAvailabilityService availability;
 
     public PortalSelfBookingAvailability2Action() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), null);
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(PortalSelfBookingAvailabilityService.class));
     }
 
     PortalSelfBookingAvailability2Action(SecurityInfoManager security,
@@ -65,9 +66,7 @@ public class PortalSelfBookingAvailability2Action extends PortalJsonAction {
         if (!PortalSelfBookingAvailabilityService.validSelection(providerNo, appointmentType)) {
             return badRequest(response, "A provider number and appointment type are required.");
         }
-        PortalSelfBookingAvailabilityService service = availability == null
-                ? SpringUtils.getBean(PortalSelfBookingAvailabilityService.class) : availability;
-        var times = service.preview(providerNo, appointmentType);
+        var times = availability.preview(providerNo, appointmentType);
         if (times.isEmpty()) {
             return notFound(response, "self_booking_unavailable",
                     "Self-booking availability is not configured for this selection.");

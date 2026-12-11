@@ -53,6 +53,13 @@ public class PortalSelfBookingAvailabilityService {
     /** Availability for staff preview. There is no slot identifier or appointment hold. */
     public record AvailableTime(OffsetDateTime start, int durationMinutes) {}
 
+    /**
+     * Checks the syntax shared by the preview request and clinic allowlist.
+     *
+     * @param providerNo one to six ASCII letters, digits or hyphens, starting with a letter or digit
+     * @param appointmentType one to 32 lowercase ASCII letters, digits or underscores, starting with a letter
+     * @return whether both inputs have valid syntax
+     */
     public static boolean validSelection(String providerNo, String appointmentType) {
         return Selection.valid(providerNo, appointmentType);
     }

@@ -27,7 +27,6 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.managers.DayWorkSchedule;
 import io.github.carlos_emr.carlos.managers.ScheduleManager;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -155,10 +154,13 @@ public class PortalOfferedSlotLoader {
         }
         int slotMinutes = schedule.getTimeSlotDurationMin();
         Map<Character, Integer> durations = new HashMap<>();
-        List<Appointment> booked = appointmentDao.findByProviderAndDayandNotStatus(
-                providerNo, Date.from(day.atStartOfDay(zone).toInstant()), CANCELLED);
-        List<OpenTime> open = new ArrayList<>();
         ZonedDateTime dayEnd = day.plusDays(1).atStartOfDay(zone);
+        // Load the whole day so legacy appointments with NULL status still occupy time.
+        List<Appointment> booked = appointmentDao.findByDateRangeAndProvider(
+                Date.from(calendar.toInstant()), Date.from(dayEnd.toInstant()), providerNo).stream()
+                .filter(appointment -> !CANCELLED.equals(appointment.getStatus()))
+                .toList();
+        List<OpenTime> open = new ArrayList<>();
         for (Map.Entry<Calendar, Character> slot : schedule.getTimeSlots().entrySet()) {
             Character code = slot.getValue();
             if (code == null || !codes.contains(code)) {
@@ -209,9 +211,12 @@ public class PortalOfferedSlotLoader {
         }
         LocalDate day = start.toLocalDate();
         ZonedDateTime bookedStart = day.atTime(timeOf(appointment.getStartTime(), zone)).atZone(zone);
-        ZonedDateTime bookedEnd = day.atTime(timeOf(appointment.getEndTime(), zone)).atZone(zone).plusMinutes(1);
-        ZonedDateTime end = start.plus(Duration.ofMinutes(duration));
-        return bookedStart.isBefore(end) && start.isBefore(bookedEnd);
+        // TIME columns have no offset. On a fall-back day, the appointment may have
+        // started at the first occurrence and ended at the second, even if its clocks look reversed.
+        ZonedDateTime bookedEnd = day.atTime(timeOf(appointment.getEndTime(), zone)).atZone(zone)
+                .withLaterOffsetAtOverlap().plusMinutes(1);
+        ZonedDateTime end = start.plusMinutes(duration);
+        return bookedStart.isBefore(bookedEnd) && bookedStart.isBefore(end) && start.isBefore(bookedEnd);
     }
 
     /**
