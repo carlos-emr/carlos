@@ -18,10 +18,11 @@ together.
   remain unchanged. A `PUT` correction of a measurement is recorded as a `GAP`
   (HTTP 404/405, see #6136).
 - eForm template listing, create, load, update, and persisted read-after-write.
-- Saved patient eForm instances (`/ws/services/eform/instance`): create, read,
-  revise (sending a GET response back with new values) and delete, each checked
-  in `eform_data`/`eform_values`; a 409 for revising or deleting a retired row
-  and a 404 for an unknown `fdid`. Before an `fdid` is looked for in or
+- Saved patient eForm instance create, read, revise, and delete at
+  `/ws/services/eform/instance`, with results checked in `eform_data` and `eform_values`.
+  Two concurrent PUTs send the GET response back with new values. One creates a
+  revision and the other receives HTTP 409. Revising or deleting a retired row
+  returns 409, and an unknown `fdid` returns 404. Before an `fdid` is looked for in or
   missing from the patient's eForm list, the page is confirmed to be that
   patient's active list. The same instances are then checked as the
   signed-in provider sees them: the patient's eForm list, the saved form opened

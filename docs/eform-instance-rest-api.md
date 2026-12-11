@@ -29,10 +29,12 @@ width of `eform_values.var_name`) and the subject at most 255; longer ones are r
 cut, since a cut name could not be read back or sent back.
 
 Each name must be a text, hidden or date input, a checkbox, a radio group, a textarea or a select
-on the template, and a radio or select value must match one of its choices. A single `<select>`
+owned by the submitted form. Disabled controls are excluded, including controls disabled by their fieldset.
+Names shared by several enabled controls are writable only for radio and checkbox groups. A radio
+or select value must match one of its choices. A single `<select>`
 accepts `""` when one of its options has an empty value. An unselected single-select listbox
 contributes no chart value. For a `<select multiple>`, `""` clears all selections. A checked
-checkbox submits its `value` attribute, or `"on"` when the attribute is absent.
+checkbox or radio submits its `value` attribute, or `"on"` when the attribute is absent.
 An empty value unchecks every box of that name. A new nonempty value needs a unique checkbox
 name. A revision can also echo a stored group selection as described below. Any other value (a name not on the template, `type="number"`, a control the form
 fills by inserting text into its markup, a checkbox value other than the box's own) is refused with

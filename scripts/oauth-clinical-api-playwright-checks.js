@@ -153,7 +153,7 @@ async function cleanup(state) {
         do {
           committed = sql.value(`SELECT COUNT(*) FROM hl7TextInfo i JOIN hl7TextMessage m ON m.lab_id=i.lab_no
             JOIN fileUploadCheck f ON f.id=m.fileUploadCheck_id WHERE i.accessionNum=? AND f.filename LIKE ?`,
-          [state.labAccession, `%${state.labRunMarker}%`]) !== '0';
+          [state.labAccession, `%${state.labRunMarker}%`]) === '1';
           if (!committed) await new Promise((resolve) => setTimeout(resolve, 500));
         } while (!committed && Date.now() < deadline);
         assert(committed, 'Upload outcome is unknown. Retained its marked patient and archive for reconciliation');
@@ -597,9 +597,11 @@ function createSignedRequest({
     };
     endpointResults.push(result);
     try {
-      // A disconnected client cannot cancel a database import. Let the synchronous upload finish.
-      if (state.labUploadUnsettled && requestPath === '/ws/services/labs/hl7LabUpload') options.timeout = 0;
+      // Only a dispatched import can still commit after a network timeout or gateway failure.
+      const importingLab = state.labAccession && method === 'POST' && requestPath === '/ws/services/labs/hl7LabUpload';
+      if (importingLab) state.labUploadUnsettled = true;
       const response = await anon.fetch(url, options);
+      if (importingLab && response.status() < 500) state.labUploadUnsettled = false;
       result.status = response.status();
       endpointRecords.set(response, result);
       return response;
@@ -1054,7 +1056,6 @@ async function checkLabs(ctx) {
     const escapeXml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const hl7Xml = `<messages><message>${hl7Segments.map(escapeXml).join('&#13;')}</message></messages>`;
     const labFileName = `oauth-clinical-${runMarker}.xml`;
-    state.labUploadUnsettled = true;
     const uploadLabResponse = await signedRequest(
       'POST', '/ws/services/labs/hl7LabUpload', fullToken,
       {
@@ -1063,7 +1064,6 @@ async function checkLabs(ctx) {
         base64EncodedeMessage: Buffer.from(hl7Xml, 'utf8').toString('base64'),
       },
     );
-    state.labUploadUnsettled = false;
     await expectStatus(uploadLabResponse, 200, 'OAuth synthetic HL7 lab upload');
     const uploadedLab = await uploadLabResponse.json();
     assert(uploadedLab && uploadedLab.fileName, 'HL7 lab upload did not return its saved file name');
@@ -1627,11 +1627,24 @@ async function checkInstanceRevise(run, { summary, firstFdid, createdValues, rea
   } = run;
   const revisedSummary = `OAuth clinical API revised ${runMarker}`;
   const revisedSubject = `OAuth clinical API instance revised ${runMarker}`;
-  const reviseResponse = await signedRequest('PUT', `/ws/services/eform/instance/${firstFdid}`, fullToken, {
+  const submitRevision = () => signedRequest('PUT', `/ws/services/eform/instance/${firstFdid}`, fullToken, {
     ...readInstance,
     subject: revisedSubject,
     values: { ...readInstance.values, ais_summary: revisedSummary, ais_plan: '' },
   });
+  // Wait for both writes before inspecting the database or cleaning up the patient.
+  const attempts = await Promise.allSettled([submitRevision(), submitRevision()]);
+  const responses = attempts.map(attempt => {
+    if (attempt.status === 'rejected') throw attempt.reason;
+    return attempt.value;
+  });
+  const reviseResponse = responses.find(response => response.status() === 200);
+  const conflict = responses.find(response => response.status() === 409);
+  assert(reviseResponse && conflict,
+    `Concurrent eForm revisions returned HTTP ${responses.map(response => response.status()).join(' and ')}`);
+  await expectInstanceRefusal(conflict, 409, 'no longer current', 'OAuth competing eForm revision');
+  recordEndpoint('PUT', '/ws/services/eform/instance/{fdid}', conflict,
+    'two simultaneous saves of the same revision accept one write and return a conflict for the other');
   const revised = await expectSuccessJson(reviseResponse, 'OAuth eForm instance revise');
   const revisedFdid = sqlId(revised.fdid, 'revised eForm instance fdid');
   assert(revisedFdid !== firstFdid && revised.current === true
