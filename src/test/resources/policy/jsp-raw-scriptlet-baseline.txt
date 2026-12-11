@@ -256,7 +256,7 @@
 17	0	src/main/webapp/WEB-INF/jsp/documentManager/editDocument.jsp
 8	0	src/main/webapp/WEB-INF/jsp/documentManager/html5AddDocuments.jsp
 33	0	src/main/webapp/WEB-INF/jsp/documentManager/incomingDocs.jsp
-113	0	src/main/webapp/WEB-INF/jsp/documentManager/showDocument.jsp
+91	0	src/main/webapp/WEB-INF/jsp/documentManager/showDocument.jsp
 1	0	src/main/webapp/WEB-INF/jsp/documentManager/uploadRejected.jsp
 9	0	src/main/webapp/WEB-INF/jsp/eform/attachEform.jsp
 0	5	src/main/webapp/WEB-INF/jsp/eform/displayAttachedFiles.jsp

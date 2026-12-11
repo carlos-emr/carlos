@@ -715,14 +715,18 @@
                                 <td><%
                                     if (!demographicID.equals("-1")) {%>
                                     <input id="saved<%=docId%>" type="hidden" name="saved" value="true">
+                                    <% if (canChangeFiledPatient) { %>
+                                    <input type="hidden" name="filedPatient" id="demofind<carlos:encode value='<%= docId %>' context="htmlAttribute"/>" value="<carlos:encode value='<%= demographicID %>' context="htmlAttribute"/>">
+                                    <input type="hidden" name="demog" value="<carlos:encode value='<%= demographicID %>' context="htmlAttribute"/>">
+                                    <% } else { %>
                                     <input type="hidden" value="<carlos:encode value='<%= demographicID %>' context="htmlAttribute"/>" name="demog"
                                            id="demofind<%=docId%>">
+                                    <% } %>
                                     <input type="hidden" name="demofindName" value="${carlos:forHtmlAttribute(demoName)}"
                                            id="demofindName<%=docId%>">
                                     <carlos:encode value='${demoName}' context="html"/><carlos:encode value='${mrpProviderName}' context="html"/>
                                     <% if (canChangeFiledPatient) { %>
-                                    <input type="hidden" name="filedPatient" value="<carlos:encode value='<%= demographicID %>' context="htmlAttribute"/>">
-                                    <details id="changeFiledPatient<%=docId%>"><summary><fmt:message key="showDocument.changeFiledPatient"/></summary>
+                                    <details id="changeFiledPatient<carlos:encode value='<%= docId %>' context="htmlAttribute"/>"><summary><fmt:message key="showDocument.changeFiledPatient"/></summary>
                                     <% } } else { %>
                                     <input id="saved<%=docId%>" type="hidden" name="saved" value="false">
                                     <input type="hidden" name="demog" value="<carlos:encode value='<%= demographicID %>' context="htmlAttribute"/>"
@@ -734,7 +738,7 @@
                                            value="true"><fmt:message key="showDocument.lblActiveOnly"/><br>
                                     <fmt:message key="showDocument.placeholderSearchDemographic" var="placeholderSearchDemographic"/>
                                     <input type="text" id="autocompletedemo<%=docId%>"
-                                           onchange="checkSave('<carlos:encode value='<%= docId %>' context="javaScriptAttribute"/>');" name="demographicKeyword"
+                                           name="demographicKeyword"
                                            placeholder="${fn:escapeXml(placeholderSearchDemographic)}">
                                     <div id="autocomplete_choices<%=docId%>" class="autocomplete"></div>
                                     <% if (canChangeFiledPatient) { %></details><% } %>
@@ -970,94 +974,7 @@
         showPDF('<%=docId%>', contextpath);
     }
 
-    function setupDemoAutoCompletion() {
-        var inputEl = document.getElementById('autocompletedemo<%=docId%>');
-        var dropdownEl = document.getElementById('autocomplete_choices<%=docId%>');
-        var activeOnlyEl = document.getElementById('activeOnly<%=docId%>');
-        if (!inputEl || !dropdownEl) return;
-
-        inputEl.setAttribute('autocomplete', 'off');
-        var abortCtrl = null;
-
-        inputEl.addEventListener('input', function () {
-            var term = inputEl.value.trim();
-            // Clear any previous demographic selection to prevent saving against wrong chart
-            document.getElementById('demofind<%=docId%>').value = '';
-            document.getElementById('demofindName<%=docId%>').value = '';
-            ['save<%=docId%>', 'saveNext<%=docId%>', 'msgBtn_<%=docId%>', 'mainTickler_<%=docId%>', 'mainEchart_<%=docId%>', 'mainMaster_<%=docId%>', 'mainApptHistory_<%=docId%>']
-                .forEach(function(id) {
-                    var el = document.getElementById(id);
-                    if (el) el.disabled = true;
-                });
-            if (term.length < 2) {
-                dropdownEl.innerHTML = '';
-                dropdownEl.style.display = 'none';
-                return;
-            }
-            var activeOnly = activeOnlyEl ? activeOnlyEl.checked : true;
-            var url = '${pageContext.servletContext.contextPath}/demographic/SearchDemographic';
-            var csrfToken = getCsrfToken();
-            var body = 'jqueryJSON=true&activeOnly=' + encodeURIComponent(String(activeOnly)) + '&term=' + encodeURIComponent(term);
-            if (abortCtrl) { abortCtrl.abort(); }
-            abortCtrl = new AbortController();
-            fetch(url, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                    'X-Requested-With': 'XMLHttpRequest',
-                    'CSRF-TOKEN': csrfToken
-                },
-                body: body,
-                credentials: 'same-origin',
-                signal: abortCtrl.signal
-            })
-                .then(function (r) { return r.json(); })
-                .then(function (items) {
-                    dropdownEl.innerHTML = '';
-                    if (!items || items.length === 0) {
-                        dropdownEl.style.display = 'none';
-                        return;
-                    }
-                    items.forEach(function (item) {
-                        var div = document.createElement('div');
-                        div.className = 'ac-item';
-                        div.textContent = item.label;
-                        div.addEventListener('mousedown', function (e) {
-                            e.preventDefault();
-                            inputEl.value = item.label;
-                            document.getElementById('demofind<%=docId%>').value = item.value;
-                            document.getElementById('demofindName<%=docId%>').value = item.formattedName;
-                            selectedDemos.push(item.label);
-                            if (!inputEl.closest('details') && item.providerNo !== undefined && item.providerNo !== null && item.providerNo !== '' && item.providerNo !== 'null') {
-                                addDocToList(item.providerNo, item.provider + ' (MRP)', '<%=docId%>');
-                            }
-                            // enable Save button whenever a selection is made
-                            document.getElementById('save<%=docId%>').disabled = false;
-                            document.getElementById('saveNext<%=docId%>').disabled = false;
-                            document.getElementById('msgBtn_<%=docId%>').disabled = false;
-                            document.getElementById('mainTickler_<%=docId%>').disabled = false;
-                            document.getElementById('mainEchart_<%=docId%>').disabled = false;
-                            document.getElementById('mainMaster_<%=docId%>').disabled = false;
-                            document.getElementById('mainApptHistory_<%=docId%>').disabled = false;
-                            dropdownEl.innerHTML = '';
-                            dropdownEl.style.display = 'none';
-                        });
-                        dropdownEl.appendChild(div);
-                    });
-                    dropdownEl.style.display = 'block';
-                })
-                .catch(function () {});
-        });
-
-        inputEl.addEventListener('blur', function () {
-            setTimeout(function () {
-                dropdownEl.innerHTML = '';
-                dropdownEl.style.display = 'none';
-            }, 200);
-        });
-    }
-
-    setupDemoAutoCompletion();
+    setupDemoAutoCompletion('<carlos:encode value='<%= docId %>' context="javaScriptBlock"/>', contextpath);
 
     function setupProviderAutoCompletion() {
         var inputEl = document.getElementById('autocompleteprov<%=docId%>');

@@ -2075,6 +2075,8 @@ function decreaseCount(eleId) {
 function confirmedDocumentMetadata(json, num, next) {
     const patientId = json.patientId;
     const filedPatient = document.getElementById('forms_' + num)?.elements.filedPatient;
+    const inWindow = typeof _in_window !== 'undefined' && _in_window;
+    if (inWindow && self.opener && typeof self.opener.removeReport === 'function') self.opener.removeReport(num, 'DOC');
     if (!next && filedPatient && patientId !== null && filedPatient.value !== String(patientId)) {
         // The viewer's chart actions, notes and ticklers were rendered for the prior patient.
         window.location.reload();
@@ -2084,8 +2086,7 @@ function confirmedDocumentMetadata(json, num, next) {
     if (msgBtn && patientId !== null) msgBtn.onclick = function () {
         popup(700, 960, contextpath + '/messenger/SendDemoMessage?demographic_no=' + patientId, 'msg');
     };
-    if (typeof _in_window !== 'undefined' && _in_window) {
-        if (self.opener && typeof self.opener.removeReport === 'function') self.opener.removeReport(num, 'DOC');
+    if (inWindow) {
         if (next) window.close();
     } else {
         if (next) labDocumentRows(num, 'DOC').slideUp();

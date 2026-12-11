@@ -45,17 +45,18 @@ async function workflow(s) {
     sql.execute("DELETE FROM patientLabRouting WHERE lab_type='DOC' AND lab_no=? AND demographic_no=?", [doc.id, destination]);
   });
 
-  function linkedNote(author, text) {
+  function linkedNote(author, text, history) {
     const id = sql.insertId(`INSERT INTO casemgmt_note(update_date,observation_date,demographic_no,provider_no,note,signed,
       signing_provider_no,encounter_type,program_no,reporter_caisi_role,history,uuid,locked,archived)
-      VALUES (NOW(),NOW(),?,?,?,1,?,'','0','1','',UUID(),'0',0)`,
-    [patient, author, text, author]);
+      VALUES (NOW(),NOW(),?,?,?,1,?,'','0','1',?,UUID(),'0',0)`,
+    [patient, author, text, author, history]);
     h.assert(/^[1-9]\d*$/.test(id), 'The owned chart note was not created');
     sql.execute('INSERT INTO casemgmt_note_link(table_name,table_id,note_id) VALUES(5,?,?)', [doc.id, id]);
     return id;
   }
-  const receipt = linkedNote('-1', `Document ${doc.label} created at noon by Provider.`);
-  const narrative = linkedNote(provider, `${marker} independent clinical observation`);
+  const receiptText = `Document ${doc.label} created at noon by Provider.`;
+  const receipt = linkedNote('-1', receiptText, receiptText);
+  const narrative = linkedNote(provider, `${marker} independent clinical observation`, '');
   const correction = `Filing correction: document #${doc.id} was removed from this chart.`;
   const receiptOnDestination = `Document #${doc.id} was filed on this chart.`;
   const documentInChart = (chart, id) => chart.locator(`#leftNavBar a.links[onclick*="segmentID=${id}'"], #rightNavBar a.links[onclick*="segmentID=${id}'"]`).first();
@@ -76,7 +77,9 @@ async function workflow(s) {
     h.assert(response.ok() && Array.isArray(suggestions) && suggestions.some(item => String(item.value) === id),
       'The patient search did not offer the owned in-domain chart');
     await viewer.locator(`#autocomplete_choices${doc.id} .ac-item`).filter({hasText: surname}).click();
-    h.assert(await viewer.locator(`#demofind${doc.id}`).inputValue() === id, 'The selected chart differs from the destination');
+    h.assert(await viewer.locator(`#forms_${doc.id} input[name="demog"]`).inputValue() === id, 'The selected chart differs from the destination');
+    h.assert(await viewer.locator(`#demofind${doc.id}`).inputValue() === patient && await viewer.locator(`#mainMaster_${doc.id}`).isEnabled(),
+      'The chart actions left the filed chart before the assignment was confirmed');
   }
   async function submit(viewer) {
     const [reply] = await Promise.all([
@@ -116,6 +119,14 @@ async function workflow(s) {
   });
   await s.step('move through the filed viewer, repeat the accepted submission, and verify attributable history', async () => {
     const viewer = await openViewer(doc);
+    const changePatient = viewer.locator(`#changeFiledPatient${doc.id} summary`);
+    await changePatient.click();
+    await viewer.locator(`#autocompletedemo${doc.id}`).fill('a');
+    h.assert(await viewer.locator(`#save${doc.id}`).isDisabled(), 'A partial patient search enabled submission');
+    await changePatient.click();
+    await viewer.waitForFunction(id => !document.getElementById('save' + id).disabled, doc.id);
+    h.assert(await viewer.locator(`#forms_${doc.id} input[name="demog"]`).inputValue() === patient
+      && await viewer.locator(`#mainMaster_${doc.id}`).isEnabled(), 'Abandoning the search did not restore the filed patient and controls');
     await selectPatient(viewer, destinationMarker, destination);
     const reply = await submit(viewer);
     h.assert(reply.ok() && String((await reply.json()).patientId) === destination, 'The document move was refused');

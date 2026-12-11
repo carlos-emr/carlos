@@ -31,104 +31,86 @@ function popupPatientTickler(height, width, url, windowName, docId) {
  * @param contextPath - The base path for the API endpoint to fetch demographic data.
  */
 function setupDemoAutoCompletion(docId, contextPath) {
-    var inputEl = document.getElementById('autocompletedemo' + docId);
-    var dropdownEl = document.getElementById('autocomplete_choices' + docId);
-    if (!inputEl || !dropdownEl) return;
+    const input = document.getElementById('autocompletedemo' + docId);
+    const choices = document.getElementById('autocomplete_choices' + docId);
+    if (!input || !choices) return;
 
-    var activeOnlyEl = document.getElementById('activeOnly' + docId);
-    inputEl.setAttribute('autocomplete', 'off');
-    var abortCtrl = null;
+    const form = input.form;
+    const target = form.elements.demog;
+    const filedPatient = form.elements.filedPatient;
+    const changePatient = input.closest('details');
+    const activeOnly = document.getElementById('activeOnly' + docId);
+    // Filed chart links always use the persisted owner. Only the metadata POST uses the pending selection.
+    const buttonPrefixes = filedPatient ? ['save', 'saveNext']
+        : ['save', 'saveNext', 'msgBtn_', 'mainTickler_', 'mainEchart_', 'mainMaster_', 'mainApptHistory_'];
+    const buttons = buttonPrefixes.map(prefix => document.getElementById(prefix + docId)).filter(Boolean);
+    let previousDisabled = buttons.map(button => button.disabled);
+    let search = null;
+    input.setAttribute('autocomplete', 'off');
 
-    inputEl.addEventListener('input', function () {
-        var term = inputEl.value.trim();
-        // Clear any previous demographic selection to prevent saving against wrong chart
-        var demoIdEl = document.getElementById('demofind' + docId);
-        var demoNameEl = document.getElementById('demofindName' + docId);
-        if (demoIdEl) demoIdEl.value = '';
-        if (demoNameEl) demoNameEl.value = '';
-        ['save', 'saveNext', 'msgBtn_', 'mainTickler_', 'mainEchart_', 'mainMaster_', 'mainApptHistory_']
-            .forEach(function (prefix) {
-                var el = document.getElementById(prefix + docId);
-                if (el) el.disabled = true;
+    function hideChoices() {
+        choices.replaceChildren();
+        choices.style.display = 'none';
+    }
+
+    if (filedPatient && changePatient) {
+        changePatient.addEventListener('toggle', function () {
+            if (changePatient.open) {
+                previousDisabled = buttons.map(button => button.disabled);
+                return;
+            }
+            if (search) search.abort();
+            hideChoices();
+            input.value = '';
+            target.value = filedPatient.value;
+            buttons.forEach((button, i) => { button.disabled = previousDisabled[i]; });
+        });
+    }
+
+    input.addEventListener('input', async function () {
+        if (search) search.abort();
+        hideChoices();
+        target.value = '';
+        if (!filedPatient) form.elements.demofindName.value = '';
+        buttons.forEach(button => { button.disabled = true; });
+        const term = input.value.trim();
+        if (term.length < 2) return;
+        const request = new AbortController();
+        search = request;
+        try {
+            const response = await fetch(contextPath + '/demographic/SearchDemographic', {
+                method: 'POST',
+                headers: {'X-Requested-With': 'XMLHttpRequest', 'CSRF-TOKEN': getCsrfToken()},
+                body: new URLSearchParams({jqueryJSON: 'true', activeOnly: String(!activeOnly || activeOnly.checked), term}),
+                credentials: 'same-origin',
+                signal: request.signal
             });
-        if (term.length < 2) {
-            dropdownEl.innerHTML = '';
-            dropdownEl.style.display = 'none';
-            return;
-        }
-        var activeOnly = activeOnlyEl ? activeOnlyEl.checked : true;
-        var url = contextPath + '/demographic/SearchDemographic';
-        var csrfToken = (document.querySelector('input[name="CSRF-TOKEN"]') || {value: ''}).value;
-        var body = 'jqueryJSON=true&activeOnly=' + encodeURIComponent(String(activeOnly)) + '&term=' + encodeURIComponent(term);
-        if (abortCtrl) { abortCtrl.abort(); }
-        abortCtrl = new AbortController();
-        fetch(url, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-                'X-Requested-With': 'XMLHttpRequest',
-                'CSRF-TOKEN': csrfToken
-            },
-            body: body,
-            credentials: 'same-origin',
-            signal: abortCtrl.signal
-        })
-            .then(function (r) { return r.json(); })
-            .then(function (items) {
-                dropdownEl.innerHTML = '';
-                if (!items || items.length === 0) {
-                    dropdownEl.style.display = 'none';
-                    return;
-                }
-                items.forEach(function (item) {
-                    var div = document.createElement('div');
-                    div.className = 'ac-item';
-                    div.textContent = item.label;
-                    div.addEventListener('mousedown', function (e) {
-                        e.preventDefault();
-                        inputEl.value = item.label;
-                        document.getElementById('demofind' + docId).value = item.value;
-                        document.getElementById('demofindName' + docId).value = item.formattedName;
-                        selectedDemos.push(item.label);
-
-                        if (item.providerNo !== undefined && item.providerNo !== null && item.providerNo !== '' && item.providerNo !== 'null') {
-                            addDocToList(item.providerNo, item.provider + ' (MRP)', docId);
+            if (!response.ok) throw new Error('Patient search returned HTTP ' + response.status);
+            const items = await response.json();
+            if (request.signal.aborted || document.activeElement !== input) return;
+            for (const patient of items) {
+                const item = document.createElement('div');
+                item.className = 'ac-item';
+                item.textContent = patient.label;
+                item.addEventListener('mousedown', function (event) {
+                    event.preventDefault();
+                    input.value = patient.label;
+                    target.value = patient.value;
+                    if (!filedPatient) {
+                        form.elements.demofindName.value = patient.formattedName;
+                        if (patient.providerNo != null && patient.providerNo !== '' && patient.providerNo !== 'null') {
+                            addDocToList(patient.providerNo, patient.provider + ' (MRP)', docId);
                         }
-
-                        // enable Save button whenever a selection is made
-                        var saveEl = document.getElementById('save' + docId);
-                        var saveNextEl = document.getElementById('saveNext' + docId);
-                        var msgBtn = document.getElementById('msgBtn_' + docId);
-                        var ticklerBtn = document.getElementById('mainTickler_' + docId);
-                        var echartBtn = document.getElementById('mainEchart_' + docId);
-                        var masterBtn = document.getElementById('mainMaster_' + docId);
-                        var apptHistBtn = document.getElementById('mainApptHistory_' + docId);
-                        if (saveEl) saveEl.disabled = false;
-                        if (saveNextEl) saveNextEl.disabled = false;
-                        if (msgBtn) msgBtn.disabled = false;
-                        if (ticklerBtn) ticklerBtn.disabled = false;
-                        if (echartBtn) echartBtn.disabled = false;
-                        if (masterBtn) masterBtn.disabled = false;
-                        if (apptHistBtn) apptHistBtn.disabled = false;
-
-                        dropdownEl.innerHTML = '';
-                        dropdownEl.style.display = 'none';
-                    });
-                    dropdownEl.appendChild(div);
+                    }
+                    buttons.forEach((button, i) => { button.disabled = filedPatient ? previousDisabled[i] : false; });
+                    hideChoices();
                 });
-                dropdownEl.style.display = 'block';
-            })
-            .catch(function (err) {
-                if (err.name !== 'AbortError') {
-                    console.error('Demographic search error:', err);
-                }
-            });
+                choices.appendChild(item);
+            }
+            if (items.length) choices.style.display = 'block';
+        } catch (error) {
+            if (!request.signal.aborted) console.error('Patient search failed:', error);
+        }
     });
-
-    inputEl.addEventListener('blur', function () {
-        setTimeout(function () {
-            dropdownEl.innerHTML = '';
-            dropdownEl.style.display = 'none';
-        }, 200);
-    });
+    input.addEventListener('blur', hideChoices);
 }
