@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/DocumentUploadServlet.java",
   "kind": "floor",
   "floor": {
-    "lines": 92.20779220779221,
-    "instructions": 94.56521739130434,
-    "branches": 86.36363636363636,
-    "sourceBlob": "ce2f98d48fe5a584d10d9ef1fcfa604e9da3d0b2"
+    "lines": 93.10344827586206,
+    "instructions": 96.26168224299066,
+    "branches": 91.66666666666667,
+    "sourceBlob": "277791ba3b24f9410699be0864b3bcf5796653f4"
   },
-  "evidenceSha256": "b3041567a4d39fe694f2f0897a81f5369ed6af5843494ae3f0642a889ae8966e"
+  "evidenceSha256": "9411203d3eb3e3920b4666154859173ba413f233dfbc072a8133635e9d5b3b09"
 }

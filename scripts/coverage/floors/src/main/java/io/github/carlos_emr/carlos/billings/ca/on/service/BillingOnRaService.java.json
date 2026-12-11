@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnRaService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.0873786407767,
+    "instructions": 97.01492537313433,
+    "branches": 91.25,
+    "sourceBlob": "90a6f973ba6e20e33e3aa4db7178143c3f9808d5"
+  },
+  "evidenceSha256": "9411203d3eb3e3920b4666154859173ba413f233dfbc072a8133635e9d5b3b09"
+}

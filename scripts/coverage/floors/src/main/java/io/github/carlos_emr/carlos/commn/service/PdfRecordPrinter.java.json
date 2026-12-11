@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/service/PdfRecordPrinter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 83.87096774193549,
+    "instructions": 85.71428571428571,
+    "branches": 100.0,
+    "sourceBlob": "77acf737b32973f4eacc6681232af5d6a991cb16"
+  },
+  "evidenceSha256": "9411203d3eb3e3920b4666154859173ba413f233dfbc072a8133635e9d5b3b09"
+}
