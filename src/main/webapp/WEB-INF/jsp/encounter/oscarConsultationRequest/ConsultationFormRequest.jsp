@@ -1666,6 +1666,20 @@
             }
         }
 
+        function restoreDraftConsultant(id, unavailableLabel) {
+            // Clear the stored recipient's contact fields and fax destination before resolving the draft.
+            onServiceSelected(jQuery('#service').val());
+            if (!id || id === 'null' || id === '-1') return;
+            jQuery('#specialist').val(id);
+            const chosen = allSpecialistsData.find(s => String(s.specId) === String(id));
+            if (chosen) {
+                jQuery('#specialistInput').val(chosen.name);
+                onSpecialistSelected(chosen);
+            } else {
+                jQuery('#specialistInput').val(unavailableLabel + ' (' + id + ')');
+            }
+        }
+
         function initializeConsultation(savedService, savedServiceName, savedSpecialist, savedSpecName, savedPhone, savedFax, savedAddress) {
             // Set service autocomplete input and hidden value
             if (savedService && savedService !== 'null' && savedService !== '-1') {
@@ -3731,15 +3745,22 @@ if (userAgent != null) {
                                         if (!restoredService || restoredService === 'null' || restoredService === '-1') {
                                             jQuery('#serviceInput').trigger('input');
                                         }
+                                        var restoredServiceName = '<carlos:encode value='<%= consultUtil.getServiceName(thisForm.getService()) %>' context="javaScriptBlock"/>';
+                                        <% if (request.getAttribute("consultationEditConflict") != null) { %>
+                                        initializeConsultation(restoredService, restoredServiceName);
+                                        <fmt:message key="consultation.editConflict.consultantUnavailable" var="draftConsultantUnavailable"/>
+                                        restoreDraftConsultant('<carlos:encode value='<%= thisForm.getSpecialist() %>' context="javaScriptBlock"/>',
+                                            '<carlos:encode value="${draftConsultantUnavailable}" context="javaScriptBlock"/>');
+                                        <% } else { %>
                                         initializeConsultation(
-                                            restoredService,
-                                            '<carlos:encode value='<%= consultUtil.getServiceName(thisForm.getService()) %>' context="javaScriptBlock"/>',
+                                            restoredService, restoredServiceName,
                                             '<carlos:encode value='<%= request.getAttribute("consultationSubmittedValues") == null ? consultUtil.specialist : thisForm.getSpecialist() %>' context="javaScriptBlock"/>',
                                             '<%=((consultUtil.specialist==null)?"":SafeEncode.forJavaScript(consultUtil.getSpecailistsName(consultUtil.specialist.toString())))%>',
                                             '<carlos:encode value='<%= consultUtil.specPhone %>' context="javaScriptBlock"/>',
                                             '<carlos:encode value='<%= consultUtil.specFax %>' context="javaScriptBlock"/>',
                                             '<carlos:encode value='<%= consultUtil.specAddr %>' context="javaScriptBlock"/>'
                                         );
+                                        <% } %>
                                         <%-- A new consultation opened from a link that names its referral (see
                                              resolveLaunchReferral). Never on a saved request or a redisplayed
                                              POST, where "service" and "specialist" are the form's own fields. --%>
