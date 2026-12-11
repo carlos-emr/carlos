@@ -88,22 +88,36 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   failed before the fix and all 156 passed afterward. Independent re-review
   accepted all four findings. An expanded 574-case run and the authenticated
   inherited-fax retest are in progress.
-- **Parallel work.** B13 browser input (`fa51b23d1b3`) is being aligned with
-  B12's joined specialist Ext refusal. B14 page validators (`0e878a0a23a`) and
-  B15 send-time fax entry (`f3eeef19539`) await ordered integration. B15
-  passed 870 Java, 8,833 Node tests and 1,433 Chromium assertions. The real
-  pharmacy Save button showed the localized refusal on the combined B14 build.
-  B16 is completing its fax tests. B17 BC billing (`0b82b20cba8`) passed 978
-  scoped and 39 native tests with both output files byte-identical. B18 search
-  (`64925383585`) passed 308 Java and 55 browser tests. B19 readers
-  (`2e8799f9894`) classified all 39 inventory entries. Its 264 native dashboard
-  checks, seven PDF labels and 58 eForm cases passed. Further B19 gates are
-  running. B20 preference (`48c7f507588`) passed 319 tests and fresh Jasper.
-  B21 intake (`72d1ba43c39` and `b692e1ba995`) passed 271 direct tests; the
-  Maven lifecycle is running. B22 HL7/FHIR and B23 CDS import are underway.
-  B25 conversion (`40b517a4e08`) passed all 32 Ontario tests. BC is running.
-  B26 has started notes and preferences using the real B25 and B21 code.
-  These local implementations await ordered integration and independent review.
+- **Forms, fax and billing (B13–B17).** The B13 candidate `a62eadcf10a`
+  passed 68 Chromium fixture assertions and 13 more on the Jasper-rendered
+  contact popup. Independent review identified further browser/server
+  differences involving extensions and punctuation. B14 page validation
+  (`0e878a0a23a`) and B15 send-time entry (`f3eeef19539`) await ordered
+  integration. The real pharmacy Save button showed the localized refusal
+  and accepted the corrected retry. B16 fax handling (`5215982d5ac`) passed
+  1,162 Maven tests with zero skips. Both PDF paths retain a displayed
+  extension and send only the base. B17 BC billing (`0b82b20cba8`) passed
+  978 scoped checks and 39 native checks. Both billing files were byte-identical.
+- **Search, readers and intake (B18–B24).** B18 search (`64925383585`)
+  passed 308 Java and 55 browser tests. B19 readers (`2e8799f9894`) classified
+  all 39 paths. Its 264 native dashboard checks, seven PDF labels and 58 eForm
+  cases passed. Additional Maven, Jasper and font evidence is being collected.
+  B20 preference (`48c7f507588`) passed 319 tests and fresh Jasper.
+  B21 machine intake (`b692e1ba995`) passed all 271 Maven tests across 20
+  suites. B22 HL7/FHIR (`425766dc9b5`) passed its final focused FHIR and
+  combined ADT/MFN database checks. Its expanded 300-test rerun is pending.
+  B23 import and B24 export now share compiled CDS limits and DTO accessors
+  (`21a5bf9af6b`). Both are running provincial database tests.
+- **Conversion and release routes (B25–B30 and C1).** B25 passed all 32
+  Ontario checks. BC passed 30 of 32 before its unique referral constraint
+  exposed duplicate fixture keys. The fixture fix `7873330a249` is being
+  tested on both provinces. B26 is testing notes, corrections and preferences.
+  B27 CLI `7780251df62` handles a connection-close exception after a confirmed
+  commit. The unchanged Part A fixture suite passed 30/30. B28 migration and
+  local route work have started. B29 administration and B30 release proof
+  remain. A real Podman guest ran a local smoke container. The separate
+  CARLOS image migration test (C1) and whole-branch review remain.
+  B13 onward still need ordered integration and independent sign-off.
 - **Earlier notes:** B8 (`76b3f3842`..`3df2b7f40`) built the converters, `PhoneColumn`, the
   shape check and the loader. B7 (`b33ed2a5c`..`f28c15c5c`) took the OSCAR 19 source from
   the repository's pinned Bitbucket commit `a7900d56` (oscargalaxy.org was unreachable);
