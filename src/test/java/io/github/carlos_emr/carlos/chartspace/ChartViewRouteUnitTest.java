@@ -51,6 +51,21 @@ class ChartViewRouteUnitTest {
     }
 
     @Test
+    @DisplayName("should carry the note, program and queue context the legacy entry links send")
+    void shouldCarryNoteAndProgramContext_toChartSpace() {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/encounter/IncomingEncounter");
+        request.setParameter("noteId", "55");
+        request.setParameter("programId", "10016");
+        request.setParameter("casetoEncounter", "true");
+        request.setParameter("updateParent", "false");
+        request.setParameter("userName", "FAKE-First FAKE-Last");
+
+        assertThat(ChartViewRoute.chartSpaceUrl("/carlos", 7, request))
+                .isEqualTo("/carlos/encounter/chartspace?demographicNo=7&noteId=55&userName=FAKE-First+FAKE-Last"
+                        + "&programId=10016&casetoEncounter=true&updateParent=false");
+    }
+
+    @Test
     @DisplayName("should mark the legacy link so the legacy entry point does not redirect it")
     void shouldMarkLegacyLink_withChartViewLegacy() {
         MockHttpServletRequest request = new MockHttpServletRequest();

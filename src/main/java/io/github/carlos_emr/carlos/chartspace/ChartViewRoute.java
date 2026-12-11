@@ -59,12 +59,17 @@ public final class ChartViewRoute {
     public static final String NOTES_ONLY_PARAMETER = "chartspaceNotes";
 
     /**
-     * The legacy entry point's encounter-context parameters, carried to ChartSpace and back.
-     * The legacy action refuses values over 255 characters; longer ones are dropped here.
+     * The legacy entry point's encounter-context parameters, carried to ChartSpace and back to the
+     * legacy notes frame: the appointment, the note to open ({@code noteId}), the CAISI program
+     * ({@code programId}, {@code case_program_id}, chosen when the frame opens the chart) and what
+     * the program queue, case-management navigation and HRM links send. The legacy action
+     * validates every one of them when the frame opens. Values over 255 characters are dropped.
      */
     static final List<String> CONTEXT_PARAMETERS = List.of(
             "providerNo", "curProviderNo", "appointmentNo", "reason", "reasonCode", "encType",
-            "curDate", "appointmentDate", "startTime", "status", "date", "apptProvider_no", "providerview");
+            "curDate", "appointmentDate", "startTime", "status", "date", "apptProvider_no", "providerview",
+            "noteId", "source", "userName", "selectId", "demographicSearch", "popupUrl",
+            "programId", "case_program_id", "casetoEncounter", "updateParent");
 
     private static final int MAX_CONTEXT_VALUE_LENGTH = 255;
 
