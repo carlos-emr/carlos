@@ -354,7 +354,7 @@ class CdsDemographicCarrierRoundTripUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRestoreInlinePhoneExtensions_andASeparateCompanion_fromTheExportedDocument() throws Exception {
+    void shouldRestoreInlinePhoneExtensionsAndASeparateCompanion_fromTheExportedDocument() throws Exception {
         var row = CdsExportDemographicDocumentFixture.row();
         row.put("phone", "+14165550100;ext=22");
         row.put("phone2", "+14165550101;ext=1234567890");

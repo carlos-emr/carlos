@@ -2267,7 +2267,7 @@
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java#shouldKeepTheRowTheChartShows_andReportAnotherRowOfARepeatedPhoneKey",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java#shouldRestoreValuesAnImportWouldStoreInAnotherForm_fromTheDocumentTheExporterWrites",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicMapperUnitTest.java#shouldExportCanonicalPhones_withTheirExtensionSeparateFromTheBase",
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java#shouldRestoreInlinePhoneExtensions_andASeparateCompanion_fromTheExportedDocument",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java#shouldRestoreInlinePhoneExtensionsAndASeparateCompanion_fromTheExportedDocument",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java#shouldPersistAWholeStructuredNumber_whenItsSeparateAreaCodeAgrees"
       ],
       "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."

@@ -38551,7 +38551,7 @@
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java#shouldKeepTheRowTheChartShows_andReportAnotherRowOfARepeatedPhoneKey",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java#shouldRestoreValuesAnImportWouldStoreInAnotherForm_fromTheDocumentTheExporterWrites",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicMapperUnitTest.java#shouldExportCanonicalPhones_withTheirExtensionSeparateFromTheBase",
-          "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java#shouldRestoreInlinePhoneExtensions_andASeparateCompanion_fromTheExportedDocument",
+          "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java#shouldRestoreInlinePhoneExtensionsAndASeparateCompanion_fromTheExportedDocument",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarrierRoundTripUnitTest.java#shouldPersistAWholeStructuredNumber_whenItsSeparateAreaCodeAgrees"
         ],
         "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
@@ -40170,7 +40170,7 @@
       }
     },
     "scope": "Reachable leaf/attribute/choice contract of the two pinned wire XSDs, shared by explicitly selected PCON-2024-02 and OntarioMD-5.2 logical profiles; documentary review is not certification of all CDS-S logical requirements. Reviewed path groups distinguish native projections from protected generic source preservation. Native projection eligibility can be conditional, as described. On 2026-11-05, Codex independently reviewed the FrmSetupForm2Action reader update for PR #5602: the ongoing-concerns prefill changed, while the reviewed medication dose, pharmacy-instruction and timing mappings and their getDrugList/medicationLine reader behavior remain unchanged. On 2026-11-10, the shared CPP archive and authored PersonalHistory residual contract, sealed-payload defaults and receiving importer were reviewed together with native export round-trip evidence. This documents conditional CARLOS extensions, not standard receiver support for those extensions.",
-    "sha256": "2ccfd8406b42e8f2a032d2bbc2030cdcb332fce8b8e265e76d7d5c99747c83e8"
+    "sha256": "d4b547bd4e1414396d9d65331c1fdcaa1e53177c05a944edc9dcf47397d1c2d5"
   },
   "root": "cds:OmdCds",
   "schemas": [
