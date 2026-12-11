@@ -48,22 +48,28 @@ for (const [patient, note] of [['101', '501'], ['101&noteId=999', '501&demograph
   });
 }
 
+function ticklerConflictFixture() {
+  const elements = {
+    tickler_note_demographicNo: {value: '101'},
+    tickler_note_ticklerNo: {value: '42'},
+    tickler_note_noteId: {value: '501'},
+    tickler_note: {value: 'Unsaved draft'},
+    tickler_note_saved: {value: ''},
+    tickler_note_conflict: {hidden: true},
+    tickler_note_revision_url: {setAttribute() {}},
+  };
+  const requests = [];
+  const sandbox = {document: {getElementById: id => elements[id]}, jQuery: {ajax: options => requests.push(options)}};
+  vm.createContext(sandbox);
+  vm.runInContext(ticklerSource, sandbox);
+  return {elements, requests, sandbox};
+}
+
 for (const changeTickler of [false, true]) {
   test(`tickler conflict reload preserves the draft${changeTickler ? ' after switching charts' : ''}`, () => {
-    const elements = {
-      tickler_note_demographicNo: {value: '101'},
-      tickler_note_ticklerNo: {value: '42'},
-      tickler_note_noteId: {value: '501'},
-      tickler_note: {value: 'Unsaved draft'},
-      tickler_note_saved: {value: ''},
-      tickler_note_conflict: {hidden: true},
-      tickler_note_revision_url: {setAttribute() {}},
-    };
-    let request;
-    const sandbox = {document: {getElementById: id => elements[id]}, jQuery: {ajax: options => { request = options; }}};
-    vm.createContext(sandbox);
-    vm.runInContext(ticklerSource, sandbox);
+    const {elements, requests, sandbox} = ticklerConflictFixture();
     sandbox.reloadTicklerNoteAfterConflict('/carlos', () => assert.fail('A valid conflict revision was rejected'));
+    const [request] = requests;
     assert.equal(request.url, '/carlos/CaseManagementEntry');
     assert.equal(request.data.ticklerNo, '42');
     assert.equal(request.data.demographicNo, '101');
@@ -76,3 +82,35 @@ for (const changeTickler of [false, true]) {
     assert.equal(elements.tickler_note_conflict.hidden, changeTickler);
   });
 }
+
+test('a failed tickler reload clears the previous comparison and preserves the draft', () => {
+  const {elements, requests, sandbox} = ticklerConflictFixture();
+  let failures = 0;
+  const onFailure = () => { failures++; };
+  sandbox.reloadTicklerNoteAfterConflict('/carlos', onFailure);
+  requests[0].success({noteId: '502', note: 'Earlier saved text'});
+  assert.equal(elements.tickler_note_conflict.hidden, false);
+
+  sandbox.reloadTicklerNoteAfterConflict('/carlos', onFailure);
+  assert.equal(elements.tickler_note_conflict.hidden, true);
+  assert.equal(elements.tickler_note_saved.value, '');
+  requests[1].error();
+  assert.equal(failures, 1);
+  assert.equal(elements.tickler_note.value, 'Unsaved draft');
+  assert.equal(elements.tickler_note_noteId.value, '502');
+});
+
+test('an earlier tickler reload cannot overwrite the latest comparison', () => {
+  const {elements, requests, sandbox} = ticklerConflictFixture();
+  const onFailure = () => assert.fail('A valid conflict revision was rejected');
+  sandbox.reloadTicklerNoteAfterConflict('/carlos', onFailure);
+  sandbox.reloadTicklerNoteAfterConflict('/carlos', onFailure);
+  requests[0].success({noteId: '502', note: 'Earlier saved text'});
+  assert.equal(elements.tickler_note_conflict.hidden, true);
+  requests[1].success({noteId: '503', note: 'Latest saved text'});
+
+  assert.equal(elements.tickler_note.value, 'Unsaved draft');
+  assert.equal(elements.tickler_note_noteId.value, '503');
+  assert.equal(elements.tickler_note_saved.value, 'Latest saved text');
+  assert.equal(elements.tickler_note_conflict.hidden, false);
+});

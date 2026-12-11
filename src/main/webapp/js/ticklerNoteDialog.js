@@ -30,15 +30,22 @@
  * otherwise assigning `undefined` stringifies into the literal text "undefined".
  */
 
+let ticklerNoteReload = 0;
+
+function clearTicklerNoteComparison() {
+    document.getElementById('tickler_note_saved').value = '';
+    document.getElementById('tickler_note_conflict').hidden = true;
+}
+
 function resetTicklerNoteFields() {
+    ticklerNoteReload++;
     document.getElementById('tickler_note_noteId').value = '';
     document.getElementById('tickler_note').value = '';
     document.getElementById('tickler_note_revision').textContent = '';
     document.getElementById('tickler_note_revision_url').setAttribute('onclick', '');
     document.getElementById('tickler_note_editor').textContent = '';
     document.getElementById('tickler_note_obsDate').textContent = '';
-    document.getElementById('tickler_note_saved').value = '';
-    document.getElementById('tickler_note_conflict').hidden = true;
+    clearTicklerNoteComparison();
 }
 
 function applyTicklerNoteFields(data, contextPath, keepDraft = false) {
@@ -74,9 +81,12 @@ function reloadTicklerNoteAfterConflict(contextPath, onFailure) {
     const requestedTickler = tickler.value;
     const requestedPatient = patient.value;
     const submittedRevision = revision.value;
-    const sameEditor = () => tickler.value === requestedTickler && patient.value === requestedPatient
+    const requestNumber = ++ticklerNoteReload;
+    const sameEditor = () => requestNumber === ticklerNoteReload
+        && tickler.value === requestedTickler && patient.value === requestedPatient
         && revision.value === submittedRevision;
 
+    clearTicklerNoteComparison();
     jQuery.ajax({
         method: 'GET',
         url: contextPath + '/CaseManagementEntry',
