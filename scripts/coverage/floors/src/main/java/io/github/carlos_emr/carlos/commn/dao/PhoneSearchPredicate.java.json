@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/PhoneSearchPredicate.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "f171a63cae229e99dfc88513f8b093b2d34f4981"
+  },
+  "evidenceSha256": "08b2279c40a1432692e47411810aac5abc1081d0bd937f659027b1f8870d981f"
+}

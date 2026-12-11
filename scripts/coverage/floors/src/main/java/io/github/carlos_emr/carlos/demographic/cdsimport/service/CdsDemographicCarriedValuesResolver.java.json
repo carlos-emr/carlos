@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicCarriedValuesResolver.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 89.4150417827298,
+    "instructions": 85.07055075102413,
+    "branches": 68.93939393939394,
+    "sourceBlob": "da1e5368760344cb8c08be83612ca4ffc4f17436"
+  },
+  "evidenceSha256": "08b2279c40a1432692e47411810aac5abc1081d0bd937f659027b1f8870d981f"
+}

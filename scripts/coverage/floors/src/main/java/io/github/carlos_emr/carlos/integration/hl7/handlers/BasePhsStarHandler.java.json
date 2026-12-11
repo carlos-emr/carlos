@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hl7/handlers/BasePhsStarHandler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 71.42857142857143,
+    "instructions": 77.27272727272727,
+    "branches": 50.0,
+    "sourceBlob": "910b07112ec8b95c6b6cd8b08da17b31a9ddd86e"
+  },
+  "evidenceSha256": "08b2279c40a1432692e47411810aac5abc1081d0bd937f659027b1f8870d981f"
+}

@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicContactFewConverter.java",
   "kind": "floor",
   "floor": {
-    "lines": 81.25,
-    "instructions": 74.0,
+    "lines": 90.0,
+    "instructions": 81.5126050420168,
     "branches": 67.6470588235294,
-    "sourceBlob": "eef759f455443cde27ec4c5e91c93b38d5036003"
+    "sourceBlob": "7e5eb611447fbb45d6b169c1d7d154f456deac1a"
   },
-  "evidenceSha256": "c7310843f7f429f5af5a6845204909ded00c103aab6f514f674faca70d07cb6c"
+  "evidenceSha256": "08b2279c40a1432692e47411810aac5abc1081d0bd937f659027b1f8870d981f"
 }
