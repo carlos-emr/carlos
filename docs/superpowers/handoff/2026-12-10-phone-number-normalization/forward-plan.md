@@ -56,6 +56,11 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
 - **Done and reviewed:** A1–A6 (carlos-ctl) and the follow-up `d578c50`, then B0, B1, B2,
   B3, B3b, B4, B5, B6, B7 and B8. The code is on carlos `claude/phone-normalization-2026.08`
   (draft PR #7174 to `release/2026.08`).
+- **B1 follow-up approved.** Public commit `3f35bc4862f` limits parser work
+  before it classifies a folded value as too long. The comparison fold retains
+  the full value without an index array. The paired runs passed 21 methods each,
+  covering 785 shared cases and 5,000 generated cases. Independent review verified
+  identical original-note boundaries and acceptance after removing `tel:`.
 - **B9 complete.** Independent review of `3d1307a23..8ab3f09a2` identified three
   Important issues. Fix `e1ec0c54d78` preserves native whitespace-only values on
   postback and padded unreadable specialist phone/fax values on assignment or copy.
@@ -114,7 +119,8 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   the ordinary cover's accessible refusal fix in `c5c859f5276`. The pinned
   Chromium 149 run passed all 134 assertions for primary and pending-copy
   fields, including focus, error messages and native fallback. The signed-in
-  replay on the final combined deployment remains part of B30.
+  replay on `c156ae85f55` passed the four eForm and ordinary-cover stages with
+  no queued or dispatched fax.
   B16 fax handling (`5215982d5ac`) passed
   1,162 Maven tests with zero skips. Both PDF paths retain a displayed
   extension and send only the base. B16's independent review reproduced a directory
@@ -137,7 +143,10 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   combined-search issues. Independent re-review approved `5ca25eb2d89` after
   322 Java and 55 browser tests passed. Unsupported mixed-case mode already
   fails the REST allowlist. A MariaDB run passed all 26 search cases on the
-  combined candidate. B18's Node inventory needs the integrated topic.
+  combined candidate. The first complete combined Node run detected the old
+  two-field raw phone oracle. Independent review approved the corrected
+  three-field digit search check at `2117ad9a154`. All 29 focused tests passed.
+  The complete Node inventory run is underway.
   B19 readers (`2e8799f9894`) classified
   all 39 paths. Its 264 native dashboard checks, seven PDF labels and 58 eForm
   cases passed. The six font configurations and Jasper passed. The one
@@ -214,14 +223,21 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   log audit found cold-start renderer and DrugRef timeouts. The 25-table OSCAR
   fixture passed its standalone assessment. The installed CLI also completed
   the fresh OSCAR import. P7 verified all 14 joins across both synthetic charts,
-  64 import report entries and the original and converted values. The
-  interrupted import, adoption and the log audit follow-up continue.
+  64 import report entries and the original and converted values. In the next
+  real import the Java transaction committed 13 archive changes before the
+  importer recorded completion. The genuine `--resume` is running.
+  Companion review found gaps in the byte comparison of new notes and in
+  pairing a copied note that retains a collation-equivalent native key spelling.
+  The verification fix and a new tested package are in progress. Adoption and
+  the log audit follow-up continue.
   B29's administration page passed 17 native tests per province at `edccfc51a4d`.
   Scoped re-review approved the final signed-ID Clinic fix at `9fe89846126`.
   It passed 31 focused JVM tests and 313 authorization and mutation tests.
   MariaDB verified exact links for adopted Clinic rows with IDs −1, 0, 9 and 10.
   The normal Clinic editor opens for the server-managed positive row. The
-  exact read-only view opens for the other physical rows. B30's isolated 3,000-chart
+  exact read-only view opens for the other physical rows. An authenticated
+  replay opened both signed rows and refused both update attempts with 409.
+  B30's isolated 3,000-chart
   clone passed the authenticated checks before conversion, after a native
   bypassed write, and after the stray number was corrected and Tomcat restarted.
   The never-converted run verified both fax providers, unchanged BC billing bytes,
@@ -231,9 +247,14 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   charts. Conversion took 62.103 s, authenticated review
   page load took 1.322 s, and the startup state check
   took 0.917 s. The follow-up CLI check found zero unreadable
-  values. The full release and browser matrix remains in progress.
-  The offline Podman guest ran a real smoke container and verified transport
-  for pinned build inputs. The CARLOS image migration test
+  values. Maven built the later combined WAR with the approved parser and
+  verified 465 changed entries and 253 dependency JARs. The next uninstrumented
+  timing uses that WAR with 10,000 charts. The full release and browser matrix
+  remains in progress.
+  The offline Podman guest ran a real smoke container, pulled the pinned Tomcat
+  image and verified the CARLOS WAR checksum in its image build. The partial
+  build was saved and verified when the two guests filled the workspace disk.
+  The remaining image build runs after the package guest releases space. The CARLOS image migration test
   and the whole-branch review remain. B16 onward await ordered sign-off.
 - **Earlier notes:** B8 (`76b3f3842`..`3df2b7f40`) built the converters, `PhoneColumn`, the
   shape check and the loader. B7 (`b33ed2a5c`..`f28c15c5c`) took the OSCAR 19 source from
