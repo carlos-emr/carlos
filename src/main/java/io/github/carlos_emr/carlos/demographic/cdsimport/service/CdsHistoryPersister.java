@@ -276,6 +276,10 @@ public class CdsHistoryPersister {
                 end = -1;
             else if (revision.exactNarrative() != null
                     && !CdsNativeExtensionContract.isNoteElementTextOf(
+                            shown.substring(start, end), revision.exactNarrative())
+                    // A file from a CARLOS export before #4349 wrote the body with its marks kept
+                    // (each character XML cannot carry as U+FFFD); it proves the body the same way.
+                    && !CdsNativeExtensionContract.isElementTextOf(
                             shown.substring(start, end), revision.exactNarrative())) end = -1;
             else {
                 if (revision.exactNarrative() != null) {

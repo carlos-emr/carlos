@@ -349,6 +349,26 @@ class CdsHistoryExactNarrativeUnitTest {
     }
 
     @Test
+    void shouldRestoreFormattedNotes_fromAnExportWrittenBeforeMarksWereTakenOut() throws Exception {
+        // A file from a CARLOS export before #4349: the body kept its marks in the element (with
+        // U+FFFD for the character XML cannot carry), and its bodyLength counts them.
+        String body = "Seen\u0007 for *cough*";
+        String current = noteText(body);
+        String newWritten = CdsNativeExtensionContract.noteElementText(body);
+        String oldWritten = CdsNativeExtensionContract.xmlElementText(body);
+        assertThat(newWritten).isNotEqualTo(oldWritten);
+        String shown = current.replace(newWritten, oldWritten)
+                .replace("\"bodyLength\":" + newWritten.length(), "\"bodyLength\":" + oldWritten.length());
+        assertThat(shown).contains(oldWritten);
+        var notices = new ArrayList<CdsClinicalDiagnosticDto>();
+
+        String restored = CdsHistoryPersister.exactNoteText(shown, LIMIT, notices::add);
+
+        assertThat(notices).isEmpty();
+        assertThat(restored).startsWith(body);
+    }
+
+    @Test
     void shouldRestoreFormattedNotes_writtenWithoutTheirMarks() throws Exception {
         // #4349: a body with Markdown marks is written as plain text (no U+FFFD anywhere) and
         // carried exactly; one also holding a character XML cannot carry is restored as well.
