@@ -25,14 +25,14 @@ import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.BulletList;
 import org.commonmark.node.Code;
 import org.commonmark.node.Emphasis;
-import org.commonmark.node.ListItem;
-import org.commonmark.node.Paragraph;
 import org.commonmark.node.Heading;
 import org.commonmark.node.HtmlInline;
 import org.commonmark.node.Image;
 import org.commonmark.node.Link;
 import org.commonmark.node.ListBlock;
+import org.commonmark.node.ListItem;
 import org.commonmark.node.Node;
+import org.commonmark.node.Paragraph;
 import org.commonmark.node.Text;
 import org.commonmark.parser.Parser;
 import org.commonmark.renderer.NodeRenderer;
@@ -170,7 +170,6 @@ public final class NoteMarkdown {
         return note == null || note.isEmpty() ? "" : TEXT.render(parse(note, false)).strip();
     }
 
-    /** The note as it is parsed; the stored note is not changed. */
     /**
      * Existing notes have no authoring-mode flag. Keep clinical notation visible in both
      * representations without rewriting code spans, link targets or the stored source.

@@ -499,6 +499,9 @@ class ViewChartSpace2ActionUnitTest {
     void shouldLoadOnlySelectedPatientFields_whenTheLayoutEditorAddsDetails() throws Exception {
         request.setParameter("demographicNo", "2");
         request.setParameter("headerItems", "name,name,editLayout,unknown");
+        String value = "FAKE-Givén \"Test\" & Family";
+        when(headerValues.assemble(any(), any(), any(), any(), any())).thenReturn(java.util.Map.of(
+                "name", new ChartSpaceHeaderViewModelAssembler.Value(value, "")));
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_pref"), eq("w"), isNull())).thenReturn(true);
         // A layout with widgets, which a page render would issue to the session.
@@ -507,9 +510,12 @@ class ViewChartSpace2ActionUnitTest {
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         verify(headerValues).assemble(eq("999998"), any(), any(), any(), eq(java.util.List.of(java.util.List.of("name"))));
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-        assertThat(response.getContentAsString()).contains("FAKE-Given").doesNotContain("editLayout");
         // It builds no boxes, so no widget definition is issued to the session for it.
         assertThat(request.getSession().getAttribute(ChartSpaceIssuedWidgets.SESSION_ATTRIBUTE)).isNull();
+        assertThat(response.getContentType()).isEqualTo("application/json;charset=UTF-8");
+        var body = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsByteArray());
+        assertThat(body.size()).isEqualTo(1);
+        assertThat(body.path("name").path("text").asText()).isEqualTo(value);
     }
 
     @Test
