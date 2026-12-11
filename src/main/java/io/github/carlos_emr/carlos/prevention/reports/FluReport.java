@@ -186,9 +186,8 @@ public class FluReport implements PreventionReport {
 
                 } else if (refused) {  // recorded and refused
                     prd.rank = 3;
-                    prd.lastDate = prevDateStr;
                     prd.state = "Refused";
-                    prd.numMonths = numMonths;
+                    PreventionReportUtil.showLastRecordedDose(prd, noFutureItems.stream(), asofDate);
                     prd.color = "orange"; //FF9933
                 } else if (prevDate != null && (dueDate.before(prevDate) || dueDate.equals(prevDate))) {  // recorded done (prevDate >= dueDate)
                     prd.rank = 4;

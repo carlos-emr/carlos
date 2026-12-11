@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.prevention.reports;
 
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
@@ -41,6 +43,8 @@ import java.util.stream.Stream;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
+import io.github.carlos_emr.carlos.prevention.pageUtil.PreventionReportDisplay;
+import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicArchive;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -64,6 +68,20 @@ public final class PreventionReportUtil {
         return rows.filter(PreventionReportUtil::isRecordedDose)
                 .map(row -> (String) row.get("prevention_date"))
                 .filter(Objects::nonNull).max(String::compareTo).orElse("------");
+    }
+
+    /** A refusal has its own clinical date and cannot supply the last vaccination date. */
+    static void showLastRecordedDose(PreventionReportDisplay row, Stream<Map<String, Object>> history, Date asOf) {
+        row.lastDate = latestDoseDate(history);
+        row.numMonths = "------";
+        if (!"------".equals(row.lastDate)) {
+            try {
+                Date lastDose = new SimpleDateFormat("yyyy-MM-dd").parse(row.lastDate);
+                row.numMonths = UtilDateUtilities.getNumMonths(lastDose, asOf) + " months";
+            } catch (ParseException invalid) {
+                logger.error("Cannot read recorded vaccination date", invalid);
+            }
+        }
     }
 
     private static Logger logger = MiscUtils.getLogger();

@@ -248,9 +248,9 @@ public class ChildImmunizationReport implements PreventionReport {
 
                 } else if (refused) {  // recorded and refused
                     prd.rank = 3;
-                    prd.lastDate = "-----";
                     prd.state = "Refused";
-                    prd.numMonths = numMonths;
+                    PreventionReportUtil.showLastRecordedDose(prd,
+                            Stream.concat(dtapDoses.stream(), prevs4.stream()), asofDate);
                     prd.numShots = "" + totalImmunizations;
                     prd.color = "orange"; //FF9933
                 } else if (totalImmunizations >= recommTotal) {  // recorded done

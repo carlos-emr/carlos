@@ -31,6 +31,8 @@ package io.github.carlos_emr.carlos.prev.reports;
 
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import io.github.carlos_emr.carlos.webserv.rest.to.model.PreventionSearchTo1;
 
 import io.github.carlos_emr.carlos.prevention.reports.ReportItem;
@@ -72,8 +74,10 @@ public class Report {
         this.totalPatients = totalPatients;
     }
 
-    public int getIneligiblePatients() {
-        return ineligiblePatients;
+    /** The cohort-wide eligibility total is withheld until all relevant records can be classified. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public Integer getIneligiblePatients() {
+        return eligibilityReviewPatients == 0 ? ineligiblePatients : null;
     }
 
     public void setIneligiblePatients(int ineligiblePatients) {

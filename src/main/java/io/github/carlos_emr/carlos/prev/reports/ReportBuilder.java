@@ -29,7 +29,6 @@ package io.github.carlos_emr.carlos.prev.reports;
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
 
-import java.text.DateFormat;
 import java.text.Format;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -42,6 +41,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
+import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
@@ -82,7 +82,7 @@ public class ReportBuilder {
         AgeMonthsParser.requireAgeBound(searchConfig.getAge1());
         AgeMonthsParser.requireAgeBound(searchConfig.getAge2());
         if (searchConfig.getAgeAsOf() == null) {
-            searchConfig.setAgeAsOf(new Date());
+            searchConfig.setAgeAsOf(searchConfig.getRosterAsOf() == null ? new Date() : searchConfig.getRosterAsOf());
         }
 
         searchConfig.setProviderNo(providerNo);
@@ -157,18 +157,9 @@ public class ReportBuilder {
     }
 
     private List<Prevention> removeFutureItems(List<Prevention> list, Date asOfDate) {
-        List<Prevention> noFutureItems = new ArrayList<Prevention>();
-        DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
-        for (Prevention prevention : list) {
-            logger.info("prevention=" + prevention);
-            logger.info("preventionDate=" + prevention.getPreventionDate());
-            logger.info("asOfDate=" + asOfDate);
-            if (prevention.getPreventionDate() != null && prevention.getPreventionDate().before(asOfDate)) {
-                noFutureItems.add(prevention);
-            }
-
-        }
-        return noFutureItems;
+        Date nextDay = DateUtils.addDays(DateUtils.truncate(asOfDate, Calendar.DAY_OF_MONTH), 1);
+        return list.stream().filter(event -> event.getPreventionDate() != null
+                && event.getPreventionDate().before(nextDay)).toList();
     }
 
 
@@ -230,89 +221,57 @@ public class ReportBuilder {
             }
         }
 
-        if (searchConfig.getTrackingCodes() != null && !searchConfig.getTrackingCodes().isEmpty()) {
-            //Need to search billing for the tracking Codes
-            //If found return as up to date, if not continue on.
-
-            Date startDate = searchConfig.getBillingTrackingCodeStart();
-            Date endDate = searchConfig.getBillingTrackingCodeEnd();
-            boolean trackingCodeFound = false;
-            for (String serviceCode : searchConfig.getTrackingCodes()) {
-                if (billingONCHeader1Dao.billedBetweenTheseDays(serviceCode, demographicNo, startDate, endDate)) {
-                    trackingCodeFound = true;
-                }
-            }
-            if (trackingCodeFound) {
-                report.incrementUp2Date();
-                setUptoDate(item);
-                return item;
-            }
-
-        }
-
-
-        if (searchConfig.getPreventions() == null || searchConfig.getPreventions().isEmpty()) {
-            //If the configuration does not have any prevention configuration, return no info.
-            //Most likely this has been run in error but catching this condition here.
-            setNoInfo(item);
-            logger.error("Preventions was empty returning no Info");
-            return item;
-        }
-
-
+        List<PreventionSearchConfigTo1> rules = searchConfig.getPreventions() == null
+                ? List.of() : searchConfig.getPreventions();
+        Date rosterAsOf = searchConfig.getRosterAsOf() == null ? searchConfig.getAgeAsOf() : searchConfig.getRosterAsOf();
         boolean noPreventionsFound = true;
         boolean requirementsMet = true;
         boolean hasRefusedPrevention = false;
         boolean eligibilityReview = false;
 
         Date lastPreventionDate = null;
-        for (PreventionSearchConfigTo1 preventionSearchConfig : searchConfig.getPreventions()) {
+        for (PreventionSearchConfigTo1 preventionSearchConfig : rules) {
             List<Prevention> prev = getPreventionData(loggedInInfo, preventionSearchConfig, demographicNo);
+            Date asOf = preventionSearchConfig.getAsOfDate() == null
+                    ? searchConfig.getAgeAsOf() : preventionSearchConfig.getAsOfDate();
+            List<Prevention> noFutureItem = removeFutureItems(prev, asOf);
 
-            List<Prevention> noFutureItem = prev;
-
-            if (preventionSearchConfig.getDateCalcType() == PreventionSearchConfigTo1.ASOFDATE) {
-                noFutureItem = removeFutureItems(prev, preventionSearchConfig.getAsOfDate());
-            }
-            logger.info("number of items for patient " + demographicNo + " = " + noFutureItem.size() + "/" + prev.size());
-
-            if (noFutureItem.size() > 0) {
+            if (!noFutureItem.isEmpty()) {
                 noPreventionsFound = false;
                 eligibilityReview |= noFutureItem.stream().anyMatch(Prevention::requiresEligibilityReview);
-                if (preventionSearchConfig.getDateCalcType() == PreventionSearchConfigTo1.ASOFDATE) {  //PAP MAM FOBT FLU etc style
+                // The reader returns oldest first, including both names of a retired vaccine code.
+                hasRefusedPrevention |= noFutureItem.getLast().isRefused();
+                for (Prevention event : noFutureItem) {
+                    if (event.isComplete() && (lastPreventionDate == null || event.getPreventionDate().after(lastPreventionDate))) {
+                        lastPreventionDate = event.getPreventionDate();
+                    }
+                }
+                if (preventionSearchConfig.getDateCalcType() == PreventionSearchConfigTo1.ASOFDATE) {
                     //PAP prevention within 42 Months prior to March 31st
                     //name: PAP  asOfDate:Mar 31st cutoffTimefromAsOfDate: 42
                     int requirementMet = 0;
                     Calendar cutOffTime = Calendar.getInstance();
-                    cutOffTime.setTime(preventionSearchConfig.getAsOfDate());
+                    cutOffTime.setTime(asOf);
                     cutOffTime.add(Calendar.MONTH, -preventionSearchConfig.getCutoffTimefromAsOfDate());
 
-                    // The reader returns oldest first, including both names of a retired vaccine code.
-                    hasRefusedPrevention |= noFutureItem.getLast().isRefused();
                     for (Prevention lastPrevention : noFutureItem) {
                         if (lastPrevention.isComplete() && lastPrevention.getPreventionDate().after(cutOffTime.getTime())) {
                             requirementMet++;
                         }
-                        if (lastPrevention.isComplete()) {
-                            if (lastPreventionDate == null || lastPreventionDate.before(lastPrevention.getPreventionDate())) {
-                                lastPreventionDate = lastPrevention.getPreventionDate();
-                            }
-                        }
-
                     }
 
                     if (requirementMet < preventionSearchConfig.getHowManyPreventions()) {
                         requirementsMet = false;
                     }
-                } else if (preventionSearchConfig.getDateCalcType() == PreventionSearchConfigTo1.BYAGE) {
-
+                } else if (noFutureItem.stream().noneMatch(Prevention::isComplete)) {
+                    requirementsMet = false;
                 }
             }
         }
 
         if (lastPreventionDate != null) {
             item.setLastDate(lastPreventionDate);
-            item.setNumMonths(UtilDateUtilities.getNumMonths(lastPreventionDate, searchConfig.getRosterAsOf()) + " months");
+            item.setNumMonths(UtilDateUtilities.getNumMonths(lastPreventionDate, rosterAsOf) + " months");
 
         }
 
@@ -321,6 +280,19 @@ public class ReportBuilder {
             report.incrementEligibilityReviewPatients();
             item.setState(PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW);
             item.setColor("yellow");
+            return item;
+        }
+        // A tracking code cannot decide billing or eligibility for a chart awaiting clinical review.
+        if (searchConfig.getTrackingCodes() != null && searchConfig.getTrackingCodes().stream().anyMatch(code ->
+                billingONCHeader1Dao.billedBetweenTheseDays(code, demographicNo,
+                        searchConfig.getBillingTrackingCodeStart(), searchConfig.getBillingTrackingCodeEnd()))) {
+            report.incrementUp2Date();
+            setUptoDate(item);
+            return item;
+        }
+        if (rules.isEmpty()) {
+            setNoInfo(item);
+            logger.error("Preventions was empty returning no Info");
             return item;
         }
         if (noPreventionsFound) {
@@ -335,7 +307,7 @@ public class ReportBuilder {
         } else {
             setOverdue(item);
         }
-        letterProcessing(item, searchConfig.getMeasurementTrackingType(), searchConfig.getRosterAsOf());
+        letterProcessing(item, searchConfig.getMeasurementTrackingType(), rosterAsOf);
         return item;
 
 
