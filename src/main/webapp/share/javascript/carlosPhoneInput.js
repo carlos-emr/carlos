@@ -253,7 +253,7 @@
         }
     }
 
-    function apply(input, answer) {
+    function apply(input, answer, edited = false) {
         if (!['number', 'empty'].includes(answer.outcome)) return;
         // Until a preference control is present, preserve the star for the server.
         const pref = companion(input, 'data-carlos-phone-preferred');
@@ -261,7 +261,12 @@
         input.value = answer.shown;
         const ext = companion(input, 'data-carlos-phone-ext');
         if (answer.ext && editable(ext)) {
+            const original = state.get(ext)?.original ?? ext.value;
             setValue(ext, answer.ext);
+            if (edited && companion(ext, 'data-carlos-phone-joined-base') === input) {
+                // A typed inline extension is still a posted change if its base is later cleared.
+                state.set(ext, {original, dirty: true, typed: ext.value});
+            }
         }
         if (answer.preferred) choosePreferred(pref);
     }
@@ -270,19 +275,28 @@
         const entry = state.get(input);
         if (!editable(input) || !entry || !entry.dirty) return result('asTyped', input.value);
         const ext = companion(input, 'data-carlos-phone-ext');
-        if (entry.last === input.value && (entry.answer.outcome !== 'flagged' || entry.extValue === ext?.value)) return entry.answer;
+        const joinedBase = companion(input, 'data-carlos-phone-joined-base');
+        if (entry.last === input.value && entry.baseValue === joinedBase?.value
+                && (entry.answer.outcome !== 'flagged' || entry.extValue === ext?.value)) return entry.answer;
         clearMessage(input, entry);
         if (comparable(input.value) === comparable(entry.original) || (input.value !== entry.typed && input.value !== entry.last)) {
             entry.dirty = false;
             entry.answer = null;
             return result('asTyped', input.value);
         }
-        const answer = evaluate(input, entry.original);
-        apply(input, answer);
+        let answer = evaluate(input, entry.original);
+        if (joinedBase && !joinedBase.value.trim() && answer.outcome === 'number') {
+            const previous = read(entry.original, 'ext');
+            if (answer.fix || previous.fix || previous.shown !== answer.shown) {
+                answer = flag(input.value, 'extensionNeedsNumber');
+            }
+        }
+        apply(input, answer, true);
         showMessage(input, entry, answer);
         entry.answer = answer;
         entry.last = input.value;
         entry.extValue = ext?.value;
+        entry.baseValue = joinedBase?.value;
         return answer;
     }
 
@@ -323,6 +337,8 @@
             entry.typed = input.value;
             delete entry.last;
             state.set(input, entry);
+            const ext = companion(input, 'data-carlos-phone-ext');
+            if (ext && companion(ext, 'data-carlos-phone-joined-base') === input) tidy(ext);
         }, true);
         for (const name of ['change', 'focusout']) document.addEventListener(name, event => {
             const input = event.target;

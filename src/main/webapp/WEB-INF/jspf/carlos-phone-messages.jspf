@@ -10,6 +10,7 @@
 <fmt:message key="phone.error.notANumber" bundle="${phoneEntryBundle}" var="phoneMsgnotANumber"/>
 <fmt:message key="phone.error.extensionNotDigits" bundle="${phoneEntryBundle}" var="phoneMsgextensionNotDigits"/>
 <fmt:message key="phone.error.extensionConflict" bundle="${phoneEntryBundle}" var="phoneMsgextensionConflict"/>
+<fmt:message key="phone.error.extensionNeedsNumber" bundle="${phoneEntryBundle}" var="phoneMsgextensionNeedsNumber"/>
 <fmt:message key="phone.changedFrom" bundle="${phoneEntryBundle}" var="phoneMsgchangedFrom"/>
 <fmt:message key="demographic.demographicaddrecordhtm.formPhoneComment" bundle="${phoneEntryBundle}" var="phoneMsgpatientNotes"/>
 <fmt:message key="demographic.contactForm.note" bundle="${phoneEntryBundle}" var="phoneMsgcontactNotes"/>
@@ -24,6 +25,7 @@
       data-not-a-number="<carlos:encode value='${phoneMsgnotANumber}' context='htmlAttribute'/>"
       data-extension-not-digits="<carlos:encode value='${phoneMsgextensionNotDigits}' context='htmlAttribute'/>"
       data-extension-conflict="<carlos:encode value='${phoneMsgextensionConflict}' context='htmlAttribute'/>"
+      data-extension-needs-number="<carlos:encode value='${phoneMsgextensionNeedsNumber}' context='htmlAttribute'/>"
       data-changed-from="<carlos:encode value='${phoneMsgchangedFrom}' context='htmlAttribute'/>"
       data-patient-notes="<carlos:encode value='${phoneMsgpatientNotes}' context='htmlAttribute'/>"
       data-contact-notes="<carlos:encode value='${phoneMsgcontactNotes}' context='htmlAttribute'/>"

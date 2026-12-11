@@ -9,6 +9,20 @@ const path = require('node:path');
 const {chromium} = require('playwright');
 const {getLaunchOptions} = require('./lib/playwright-harness');
 
+// Use the popup's actual controls for the two physical storage layouts it renders.
+function professionalControls(contactType) {
+    const jsp = fs.readFileSync(path.join(__dirname,
+        '../src/main/webapp/WEB-INF/jsp/demographic/addEditProfessionalContact.jsp'), 'utf8');
+    const controls = Array.from(jsp.matchAll(/<input\s[^>]*>/gi), match => match[0])
+        .filter(tag => /\bname="pcontact\.workPhone(?:Extension)?"/.test(tag));
+    assert.equal(controls.length, 2);
+    const save = jsp.match(/name="submitbtn"[\s\S]*?(onpointerdown="[^"]*")/);
+    assert.ok(save);
+    return controls.join('').replace(/\bvalue="[^"]*"/g, 'value=""')
+        .replace("${phoneContactType eq 3 ? 'pcontact.workPhone' : ''}", contactType === 3 ? 'pcontact.workPhone' : '')
+        + '<div><button ' + save[1] + '>Save</button></div>';
+}
+
 async function main() {
     const browser = await chromium.launch(getLaunchOptions(process.env.CHROME_PATH || process.env.CHROME_BIN || process.env.CARLOS_SMOKE_CHROMIUM));
     try {
@@ -120,6 +134,89 @@ async function main() {
         await home.press('Tab');
         assert.equal(await home.inputValue(), '250-555-0112 ext. 02');
         assert.equal(await ext.inputValue(), '');
+
+        // The popup's type 3 specialist joins both controls in one physical column.
+        // Independent patient and type 2 contact extensions may be saved on their own.
+        const joined = page.locator('#specialist');
+        const external = page.locator('#external');
+        await page.evaluate(({specialist, contact}) => {
+            for (const [id, markup] of [['specialist', specialist], ['external', contact]]) {
+                const form = document.createElement('form');
+                form.id = id;
+                form.action = '/save';
+                form.target = 'saved';
+                form.innerHTML = markup;
+                document.body.append(form);
+            }
+            window.confirmations = 0;
+            document.addEventListener('submit', () => { window.confirmations++; });
+        }, {specialist: professionalControls(3), contact: professionalControls(2)});
+        const number = joined.locator('[name="pcontact.workPhone"]');
+        const extension = joined.locator('[name="pcontact.workPhoneExtension"]');
+        const check = form => form.evaluate(node => carlosPhoneInput.check(node));
+        await extension.fill('ext. 002');
+        await joined.locator('button').click();
+        assert.equal(await extension.evaluate(input => input === document.activeElement), true);
+        assert.equal(await check(joined), false);
+        await joined.evaluate(form => HTMLFormElement.prototype.submit.call(form));
+        assert.equal(await page.evaluate(() => window.confirmations), 0);
+        assert.equal(await page.evaluate(() => window.scriptSaves), 1);
+        assert.equal(saves, 3);
+        assert.equal(await extension.evaluate(input => input === document.activeElement), true);
+        assert.equal(await extension.inputValue(), 'ext. 002');
+        assert.equal(await extension.getAttribute('aria-invalid'), 'true');
+        const reason = await extension.getAttribute('aria-describedby');
+        assert.equal(await page.locator('#' + reason).textContent(), 'Enter a phone number for this extension, or clear the Ext box.');
+        await number.fill('6045550123');
+        assert.equal(await extension.getAttribute('aria-invalid'), null);
+        await number.press('Tab');
+        assert.equal(await check(joined), true);
+        assert.equal(await extension.getAttribute('aria-invalid'), null);
+        assert.equal(await extension.inputValue(), '002');
+        await Promise.all([page.waitForRequest(req => new URL(req.url()).pathname === '/save'),
+            joined.locator('button').click()]);
+        assert.equal(await page.evaluate(() => window.confirmations), 1);
+        await number.fill('');
+        assert.equal(await check(joined), false);
+        await extension.fill('');
+        assert.equal(await check(joined), true);
+        assert.equal(await extension.getAttribute('aria-invalid'), null);
+
+        // An orphan that was already displayed is unchanged, including equivalent digits.
+        await extension.evaluate(input => carlosPhoneInput.setValue(input, '007'));
+        assert.equal(await check(joined), true);
+        await extension.fill('ext. 007');
+        assert.equal(await check(joined), true);
+        await number.evaluate(input => carlosPhoneInput.setValue(input, '604-555-0123'));
+        await extension.evaluate(input => carlosPhoneInput.setValue(input, '007'));
+        await number.fill('');
+        assert.equal(await check(joined), true);
+        assert.equal(await extension.inputValue(), '007');
+
+        await extension.fill('loc 007');
+        assert.equal(await check(joined), false);
+        await extension.fill('');
+        await number.fill('2505550100 ext. 009');
+        await number.press('Tab');
+        assert.equal(await extension.inputValue(), '009');
+        await number.fill('');
+        assert.equal(await check(joined), false);
+        await extension.fill('');
+        assert.equal(await check(joined), true);
+
+        await external.locator('[name="pcontact.workPhoneExtension"]').fill('11');
+        assert.equal(await check(external), true);
+        await Promise.all([page.waitForRequest(req => new URL(req.url()).pathname === '/save'),
+            external.locator('button').click()]);
+        assert.equal(await page.evaluate(() => window.confirmations), 2);
+        await dynamic.evaluate(input => carlosPhoneInput.setValue(input, ''));
+        await home.evaluate(input => carlosPhoneInput.setValue(input, ''));
+        await ext.evaluate(input => { input.disabled = false; });
+        await ext.fill('12');
+        assert.equal(await check(page.locator('form').first()), true);
+        await Promise.all([page.waitForRequest(req => new URL(req.url()).pathname === '/save'),
+            page.locator('#save').click()]);
+        assert.equal(await page.evaluate(() => window.confirmations), 3);
     } finally {
         await browser.close();
     }

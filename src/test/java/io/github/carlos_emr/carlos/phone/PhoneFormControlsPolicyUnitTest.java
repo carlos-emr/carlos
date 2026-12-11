@@ -79,6 +79,14 @@ class PhoneFormControlsPolicyUnitTest {
                 .contains("phone: 40,", "phone2: 40,");
     }
 
+    @Test
+    void shouldLeaveSeparatelyStoredPatientAndContactExtensionsIndependent() throws IOException {
+        for (String page : List.of("add-form-personal.jsp", "edit-form-personal.jsp", "addEditContact.jsp")) {
+            assertThat(Files.readString(WEB.resolve(JSP + "demographic/" + page)))
+                    .contains("data-carlos-phone=\"ext\"").doesNotContain("data-carlos-phone-joined-base");
+        }
+    }
+
     private void verifyControl(String jsp, String name, String kind, String control) {
         // Remove nested server tags before scanning the HTML. The UserPreferences action
         // writes its name and value as a pair, so the expression is its binding in source.
