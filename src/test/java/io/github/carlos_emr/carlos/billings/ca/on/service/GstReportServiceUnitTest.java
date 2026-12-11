@@ -151,13 +151,13 @@ class GstReportServiceUnitTest {
     }
 
     @Test
-    void shouldExcludeAnInvoiceWhenItsEffectiveGstFallsAfterTheEndDate() {
+    void shouldExcludeAnInvoice_whenItsEffectiveGstFallsAfterTheEndDate() {
         providerHas(5);
         assertThat(service.getGST(null, "100", "2026-02-01", "2026-02-27")).isEmpty();
     }
 
     @Test
-    void shouldIncludeAnInvoiceWhenTheEndDateIsBlank() {
+    void shouldIncludeAnInvoice_whenTheEndDateIsBlank() {
         providerHas(5);
         assertThat(service.getGST(null, "100", "2026-02-01", "")).hasSize(1);
     }

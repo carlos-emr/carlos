@@ -1158,7 +1158,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldRefuseBlankAmountForPercentagePremium() {
+    void shouldRefuseBlankAmount_whenTheServiceIsAPercentagePremium() {
         persistItem("A007A", "1", "50.00");
         prepareCorrection("HCP");
         request.setParameter("status", "O");
