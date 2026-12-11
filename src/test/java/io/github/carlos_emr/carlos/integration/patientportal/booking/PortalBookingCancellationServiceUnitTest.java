@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -78,7 +79,7 @@ class PortalBookingCancellationServiceUnitTest {
     }
 
     @Test
-    void shouldCancelConfirmedUnchangedBookingAndAuditInTheSameTransaction() {
+    void shouldCancelMatchingBookingAndRequestAuditAfterAcquiringLocks() {
         assertThat(service.cancel(REQUEST, Duration.ofHours(24)))
                 .isEqualTo(PortalBookingCancellationService.Outcome.CANCELLED);
         assertThat(appointment.getStatus()).isEqualTo("C");
@@ -162,6 +163,27 @@ class PortalBookingCancellationServiceUnitTest {
         assertThat(service.cancel(new PortalBookingCancellationService.Request("FAKE invalid", 7, 11, 123), Duration.ZERO))
                 .isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);
         verify(offers, never()).find(anyString());
+    }
+
+    @Test
+    void shouldRefuseAnAmbientTransactionBeforeReading() {
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            assertThat(service.cancel(REQUEST, Duration.ZERO)).isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);
+            verify(offers, never()).find(anyString());
+        } finally {
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
+    }
+
+    @Test
+    void shouldRefuseARepeatedLocalClockTime() {
+        offer.setStartTime(Date.from(Instant.parse("2027-11-07T05:30:00Z")));
+        appointment.setAppointmentDate(java.sql.Date.valueOf("2027-11-07"));
+        appointment.setStartTime(java.sql.Time.valueOf("01:30:00"));
+        appointment.setEndTime(java.sql.Time.valueOf("01:44:00"));
+        assertThat(service.cancel(REQUEST, Duration.ZERO)).isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);
+        verify(appointments, never()).merge(any());
     }
 
     @Test

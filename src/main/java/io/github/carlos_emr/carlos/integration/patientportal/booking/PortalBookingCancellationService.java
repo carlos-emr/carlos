@@ -18,6 +18,7 @@ import java.util.Objects;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -61,11 +62,15 @@ public class PortalBookingCancellationService {
     }
 
     /**
-     * Cancel only the exact, unchanged confirmed booking. The notice must be supplied by the
-     * clinic's caller; an absent or invalid policy is refused. A retry is acknowledged only when
-     * the original cancellation audit and cancelled appointment still agree.
+     * Cancel a confirmed booking only if its patient, provider, source, status and scheduled times
+     * still match the original offer. Other staff edits, such as notes, are not compared. The
+     * clinic's caller must supply the minimum notice. A retry is acknowledged only when the
+     * original cancellation audit and cancelled appointment still agree.
      */
     public Outcome cancel(Request request, Duration minimumNotice) {
+        // The pre-read and the provider-lock operation must be separate transactions. Joining an
+        // outer transaction could retain an old persistence snapshot while waiting for the lock.
+        if (TransactionSynchronizationManager.isActualTransactionActive()) return Outcome.REFUSED;
         if (request == null || request.slotId() == null || !request.slotId().matches("[A-Za-z0-9_-]{1,64}")
                 || request.promptId() <= 0 || request.choiceId() <= 0 || request.demographicNo() <= 0
                 || minimumNotice == null || minimumNotice.isNegative()) {
@@ -128,12 +133,18 @@ public class PortalBookingCancellationService {
                 || appointment.getEndTime() == null) return false;
         ZoneId zone = clock.getZone();
         var original = offer.getStartTime().toInstant().atZone(zone);
+        var originalEnd = original.plusMinutes(offer.getDurationMinutes() - 1L);
+        // A TIME column cannot identify which occurrence of a repeated local clock time was booked.
+        // Refuse ambiguous or cross-day schedules instead of cancelling the wrong occurrence.
+        if (original.getSecond() != 0 || original.getNano() != 0
+                || !originalEnd.toLocalDate().equals(original.toLocalDate())
+                || zone.getRules().getValidOffsets(original.toLocalDateTime()).size() != 1
+                || zone.getRules().getValidOffsets(originalEnd.toLocalDateTime()).size() != 1) return false;
         LocalDate actualDate = appointment.getAppointmentDate() instanceof java.sql.Date date
                 ? date.toLocalDate() : Instant.ofEpochMilli(appointment.getAppointmentDate().getTime()).atZone(zone).toLocalDate();
         return actualDate.equals(original.toLocalDate())
                 && timeOf(appointment.getStartTime(), zone).equals(original.toLocalTime().withSecond(0).withNano(0))
-                && timeOf(appointment.getEndTime(), zone).equals(original.plusMinutes(offer.getDurationMinutes() - 1L)
-                        .toLocalTime().withSecond(0).withNano(0));
+                && timeOf(appointment.getEndTime(), zone).equals(originalEnd.toLocalTime().withSecond(0).withNano(0));
     }
 
     private static LocalTime timeOf(Date value, ZoneId zone) {
