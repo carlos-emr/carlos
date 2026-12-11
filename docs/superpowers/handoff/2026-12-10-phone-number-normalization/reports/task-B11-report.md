@@ -33,7 +33,7 @@ The 34-class run passed all 830 tests with zero failures, errors or skips in 5:2
 
 ## Integration for B12 and B20
 
-- Ordinary writers call PhoneFormValidator.check with FORM. DemographicAddRecord2Action calls checkNewPatient(values, notesBoxLabel) with the clinic prefill as the home field's shown value. The ordinary entry point preserves identical text on an existing chart. Both use the record's actual shown source, including legacy fallback keys. Compare and check all controls before any save, use only result.toStore, and keep the submitted values available to draw a refusal. History still needs the stored values for unchanged fields.
+- Ordinary writers call PhoneFormValidator.check with FORM. DemographicAddRecord2Action calls checkNewPatient(values, notesBoxLabel, homeSource). Supply the home field's shown value and the explicit source used by the add-patient JSP, as corrected in fix round 1 below. The ordinary entry point preserves identical text on an existing chart. Both use the record's actual shown source, including legacy fallback keys. Compare and check all controls before any save, use only result.toStore, and keep the submitted values available to draw a refusal. History still needs the stored values for unchanged fields.
 - Number presence and Ext presence are independent. Pass a null extensionPosted for an omitted Ext, an empty string when it was submitted empty, and the actual extensionShown even for an omitted box. A matching omitted extension stays in that field, a conflicting one refuses the request, and a new inline extension stays with the number if the omitted companion is empty. A submitted extension may change even when the number was disabled.
 - A single typed preference mark wins over ticks. Two marks, or multiple ticks with no mark, are ambiguous. Emptying a checked number clears the preference. An entirely present, unticked patient group clears it. A partial group with no explicit choice yields no preference update. B12/B20 should compare the actual persisted preference under their existing edit lock, skip a redundant write, and clear a persisted preference when its chosen number is emptied.
 - Pass a physical primary key to PhoneOriginalDao.save. A patient key/value extra has its own primary key; one parent id cannot identify every archive target on a mixed form. Either group pending rows by physical key or supply an explicit rowKey on each PhoneOriginalRow. The DAO uses its fallback only for a pending row without a key. Save accepted changes and their archive rows in the same enclosing JPA transaction.
@@ -43,3 +43,31 @@ The 34-class run passed all 830 tests with zero failures, errors or skips in 5:2
 ## Self-review
 
 Checked the 15 committed paths against the task brief and inspected the transaction, error and extension-splitting paths, archive metadata and locale arguments. Verified that no changes to the migration, generated material or external tracking were included. No outstanding B11 implementation failures. The integration work above remains assigned to the later tasks.
+
+## Fix round 1
+
+Review base cd2b7901896. The five review findings and the existing add-patient JSP's two input sources are covered by regressions:
+
+1. PhoneColumn compares the raw displayed extension text before extension-only semantic comparison. An untouched legacy Ext that happens to have the stored shape of a phone keeps all its bytes. A different, phone-formatted string in that same Ext box goes through extension validation. Paired and standalone controls and direct entity setter calls are exercised.
+2. The inline/companion agreement check reads either the posted or the shown companion on FORM. A recognized legacy extension spelling with the same digits in an omitted or unchanged companion permits the inline extension to move out of the number. The original companion bytes stay in place and no fix row is produced for merely reading them. Different digits still refuse the request.
+3. A FORM reading of EMPTY over a null or empty old field leaves the setter map empty. A lone preference mark in an absent patient cell field cannot create a key/value row. The same change to a populated field still clears it.
+4. The shipped Log4j2 configuration enables INFO on the archive DAO by fully qualified class name and sends it once to Console. The integration suite checks both the class's effective configuration in the shipped XML and the exact metadata-only message after commit. The default root and other logger settings were preserved.
+5. The writer requires a non-null report and finishes only a run marker with NULL detail, in one conditional update. A second attempt to finalize the same marker raises SQLException and the original report remains in the row.
+6. The creation entry point now requires PhoneFormValidator.NewPatientHomeSource.CLINIC_DEFAULT or LAB_SUPPLIED. The add-patient JSP chooses the clinic prefix when prefill_phone is empty (add-form-personal.jsp lines 94 and 703). Otherwise it displays a lab-supplied phone. B12 must supply that actual source and preserve it through submission. An untouched clinic prefix saves as empty. A lab phone is compared with the empty new record, validated even if posted as drawn, and stored or refused. Identical area-code text in a lab phone and a clinic prefix has distinct tested outcomes. Ordinary edits still use the original check signature.
+
+The two-argument creation helper introduced by the initial B11 implementation had no production callers. Requiring the source at compile time avoids an implicit clinic default at the B12 entry point.
+
+```sh
+source /workspace/.onboarding/activate.sh
+mvn -o -B -ntp -Dtest.forkCount=1 -Dmaven.test.failure.ignore=false -Dtest=PhoneColumnUnitTest,PhoneFormValidatorUnitTest,PhoneOriginalWriterIntegrationTest compiler:testCompile surefire:test
+read -r b11_suites < /workspace/work/b11-regression-tests
+mvn -o -B -ntp -Dtest.forkCount=1 -Dmaven.test.failure.ignore=false "-Dtest=$b11_suites,Log4j2DispatcherNotFoundFilterUnitTest,HtmlPdfLibraryLoggingUnitTest,EFormBrowserRendererStartupValidatorUnitTest,IgnoredStreamReadRegressionTest" test
+/workspace/work/phone-ci-python/bin/python scripts/cds-spec-crosswalk.py --check
+git diff --cached --check
+```
+
+RED before the implementation changes. Of 55 focused invocations, 10 failed on the reviewed code, 0 errored and 0 were skipped. These included the shared extension comparator; paired and standalone Ext controls; omitted and unchanged companion agreement; the empty cell; the lab-supplied phone submitted as drawn; the shipped logger; null finalization; and overwriting a completed run. The initial lab test called the previous creation helper. The fixed test supplies the new explicit source. Log in /workspace/work/b11-fix1-red.log.
+
+GREEN on the fixed code. The 38-class run passed 861/861 tests in 5:08, with zero failures, errors or skips. This includes 14 shared column tests, 34 validator invocations, 7 archive integration tests and 483 entity mapping cases. Four existing logging regression suites also passed. Log in /workspace/work/b11-fix1-green.log. The CDS crosswalk passed for 407 fields and the staged whitespace check passed.
+
+The seven-file fix commit is 58fe5032b4e68483a6bdf68219601fa7feb9e957 (fix: preserve legacy extension inputs and finalized phone reports), after the controller's documentation-only checkpoint 1802a661b35. Self-review confirmed that the existing edit entry point and all non-extension column comparisons are preserved. The conditional SQL updates only an unfinished run and carries no clinical fields into the log. B12 owns supplying the creation source from the add form. No further B11 fixes are pending in this implementation round.
