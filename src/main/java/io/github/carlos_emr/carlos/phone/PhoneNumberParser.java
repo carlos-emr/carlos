@@ -9,7 +9,6 @@ import com.google.i18n.phonenumbers.PhoneNumberUtil;
 import com.google.i18n.phonenumbers.PhoneNumberUtil.ValidationResult;
 import com.google.i18n.phonenumbers.Phonenumber;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -43,6 +42,9 @@ public final class PhoneNumberParser {
 
     /** Longer input, after the fold, is refused before any pattern runs. */
     public static final int MAX_INPUT_LENGTH = 256;
+
+    // Keep room for a removable "tel:" and one character proving the folded input exceeds the limit.
+    private static final int PARSE_PREFIX_LENGTH = MAX_INPUT_LENGTH + 4 + 1;
 
     /** The longest stretch {@link #classify} offers the library as "a number" beside something else. */
     private static final int MAX_NUMBER_SIDE = 64;
@@ -144,35 +146,36 @@ public final class PhoneNumberParser {
      * @return the folded text; empty for null
      */
     public static String fold(String raw) {
-        return foldWithPositions(raw).text();
+        return fold(raw, Integer.MAX_VALUE, false).text();
     }
 
-    /**
-     * Rule 1's result, with where in the value as sent each of its characters came from.
-     *
-     * @param text the folded value
-     * @param sentAt for each character of {@code text}, its index in the value as sent
-     * @param sent the value as sent
-     */
-    private record Folded(String text, int[] sentAt, String sent, int sentStart) {
+    /** The parser needs only enough text to distinguish a complete input from an overlong one. */
+    private static String foldForReading(String raw) {
+        return fold(raw, PARSE_PREFIX_LENGTH, false).text();
+    }
+
+    /** The folded text (possibly a prefix) and, for take-out, the original character boundaries. */
+    private record Folded(String text, int[] sentAt, int skip, String sent, int sentStart, int sentEnd) {
 
         /** The value as sent from the character folded to {@code start} to the one folded to {@code end - 1}. */
         String sent(int start, int end) {
-            return start >= end ? "" : sent.substring(sentAt[start], sentAt[end - 1] + 1);
+            return start >= end ? "" : sent.substring(sentAt[skip + start], sentAt[skip + end - 1] + 1);
         }
 
         /** All of the value as sent, without the spaces around it, a {@code tel:} the fold took off included. */
         String whole() {
-            return text.isEmpty() ? "" : sent.substring(sentStart, sentAt[text.length() - 1] + 1);
+            return sent.substring(sentStart, sentEnd);
         }
     }
 
-    private static Folded foldWithPositions(String raw) {
-        if (raw == null || raw.isEmpty()) {
-            return new Folded("", new int[0], "", 0);
+    private static Folded fold(String raw, int limit, boolean keepPositions) {
+        if (raw == null) {
+            raw = "";
         }
-        StringBuilder out = new StringBuilder(raw.length());
-        int[] sentAt = new int[raw.length()];
+        StringBuilder out = new StringBuilder(Math.min(raw.length(), 32));
+        int[] sentAt = keepPositions ? new int[Math.min(raw.length(), limit)] : null;
+        int sentStart = 0;
+        int sentEnd = 0;
         int spaceAt = -1;
         for (int i = 0; i < raw.length(); i++) {
             char c = raw.charAt(i);
@@ -189,23 +192,35 @@ public final class PhoneNumberParser {
                 }
                 continue;
             }
-            if (spaceAt >= 0 && out.length() > 0) {
-                sentAt[out.length()] = spaceAt;
-                out.append(' ');
+            if (out.isEmpty()) {
+                sentStart = i;
+            } else if (spaceAt >= 0) {
+                appendFolded(out, limit, sentAt, ' ', spaceAt);
             }
             spaceAt = -1;
-            sentAt[out.length()] = i;
-            out.append(c);
+            appendFolded(out, limit, sentAt, c, i);
+            sentEnd = i + 1;
+            // Take-out must find the last visible non-space in the original, even on overflow.
+            if (out.length() == limit && !keepPositions) {
+                break;
+            }
         }
-        String folded = out.toString();
         int skip = 0;
         // The URI scheme only: RFC 3966's global form is "tel:+...". "Tel: 604-..." is a label (fix G).
-        if (folded.length() > 4 && (folded.charAt(0) | 0x20) == 't' && (folded.charAt(1) | 0x20) == 'e'
-                && (folded.charAt(2) | 0x20) == 'l' && folded.charAt(3) == ':' && folded.charAt(4) == '+') {
+        if (out.length() > 4 && (out.charAt(0) | 0x20) == 't' && (out.charAt(1) | 0x20) == 'e'
+                && (out.charAt(2) | 0x20) == 'l' && out.charAt(3) == ':' && out.charAt(4) == '+') {
             skip = 4;
         }
-        return new Folded(folded.substring(skip), Arrays.copyOfRange(sentAt, skip, folded.length()), raw,
-                folded.isEmpty() ? 0 : sentAt[0]);
+        return new Folded(out.substring(skip), sentAt, skip, raw, sentStart, sentEnd);
+    }
+
+    private static void appendFolded(StringBuilder out, int limit, int[] sentAt, char c, int rawIndex) {
+        if (out.length() < limit) {
+            if (sentAt != null) {
+                sentAt[out.length()] = rawIndex;
+            }
+            out.append(c);
+        }
     }
 
     /**
@@ -221,7 +236,7 @@ public final class PhoneNumberParser {
      * @return empty, a number, or refused with a reason
      */
     public static PhoneReading read(String raw, PhoneReadContext context) {
-        return read(raw, context, true);
+        return readFolded(foldForReading(raw), context, true);
     }
 
     /**
@@ -230,16 +245,16 @@ public final class PhoneNumberParser {
      * step and the answer does not depend on it.
      */
     static boolean readsBackAs(String shown, String stored) {
-        PhoneReading reading = read(shown, PhoneReadContext.of(PhoneFieldKind.PHONE, PhoneRoute.SETTER), false);
+        PhoneReading reading = readFolded(foldForReading(shown),
+                PhoneReadContext.of(PhoneFieldKind.PHONE, PhoneRoute.SETTER), false);
         return reading.outcome() == PhoneReading.Outcome.NUMBER && reading.number().stored().equals(stored);
     }
 
-    private static PhoneReading read(String raw, PhoneReadContext context, boolean reportRange) {
+    private static PhoneReading readFolded(String s, PhoneReadContext context, boolean reportRange) {
         Objects.requireNonNull(context, "context");
         if (context.kind() == PhoneFieldKind.EXTENSION) {
             throw new IllegalArgumentException("an extension box is read by readExtension");
         }
-        String s = fold(raw);
         if (s.isEmpty()) {
             return empty(false);
         }
@@ -296,7 +311,7 @@ public final class PhoneNumberParser {
      * @return each fix that reads the value, in letter order, with its reading
      */
     static Map<PhoneFix, PhoneReading> fixReadings(String raw, PhoneReadContext context) {
-        String s = fold(raw);
+        String s = foldForReading(raw);
         if (s.isEmpty() || s.length() > MAX_INPUT_LENGTH) {
             return Map.of();
         }
@@ -344,12 +359,12 @@ public final class PhoneNumberParser {
      * @return empty or a number; {@link PhoneReading#movedText()} holds what left the field, or null
      */
     public static PhoneReading takeOut(String raw, PhoneReadContext context) {
-        PhoneReading reading = read(raw, context);
+        Folded folded = fold(raw, PARSE_PREFIX_LENGTH, true);
+        String s = folded.text();
+        PhoneReading reading = readFolded(s, context, true);
         if (reading.outcome() != PhoneReading.Outcome.REFUSED) {
             return reading;
         }
-        Folded folded = foldWithPositions(raw);
-        String s = folded.text();
         if (s.length() > MAX_INPUT_LENGTH) {
             return emptied(folded, reading.digitCount());
         }
@@ -703,7 +718,7 @@ public final class PhoneNumberParser {
      */
     public static ExtensionReading readExtension(String raw, PhoneRoute route) {
         Objects.requireNonNull(route, "route");
-        String s = fold(raw);
+        String s = foldForReading(raw);
         if (s.isEmpty()) {
             return new ExtensionReading(PhoneReading.Outcome.EMPTY, "", null, null);
         }

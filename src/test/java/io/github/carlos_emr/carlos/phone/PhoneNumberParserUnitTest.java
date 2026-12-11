@@ -65,6 +65,57 @@ class PhoneNumberParserUnitTest {
     }
 
     @Test
+    void shouldApplyLengthLimitAfterFoldingAndKeepAsSentNoteBoundaries() {
+        PhoneReadContext machine = PhoneReadContext.of(PhoneFieldKind.PHONE, PhoneRoute.MACHINE);
+        String outer = "\u202E\u00A0 ";
+        String gap = "\u200E\u00A0 ".repeat(90);
+        String scheme = "Ｔｅ\u200EＬ：";
+        String number = "+16045550123";
+        // Two collapsed gaps and the separator count. The scheme and its direction mark do not.
+        int letters = PhoneNumberParser.MAX_INPUT_LENGTH - number.length() - 3;
+        String note = "Ｎ\u200E" + "ｎ".repeat(letters - 1);
+        String sent = scheme + number + gap + "/" + gap + note;
+        String folded = PhoneNumberParser.fold(outer + sent + outer);
+        assertThat(folded).isEqualTo(number + " / N" + "n".repeat(letters - 1));
+        assertThat(folded).hasSize(PhoneNumberParser.MAX_INPUT_LENGTH);
+
+        PhoneReading atLimit = PhoneNumberParser.read(outer + sent + outer, machine);
+        assertThat(atLimit.refusal()).isEqualTo(PhoneRefusal.NOTE_BESIDE_NUMBER);
+        assertThat(atLimit.digitCount()).isEqualTo(10);
+        PhoneReading kept = PhoneNumberParser.takeOut(outer + sent + outer, machine);
+        assertThat(kept.number().stored()).isEqualTo(number);
+        assertThat(kept.movedText()).isEqualTo(note);
+
+        String over = sent + "Ｘ";
+        assertThat(PhoneNumberParser.fold(outer + over + outer)).isEqualTo(folded + "X");
+        PhoneReading refused = PhoneNumberParser.read(outer + over + outer, machine);
+        assertThat(refused.refusal()).isEqualTo(PhoneRefusal.NOT_A_NUMBER);
+        assertThat(refused.digitCount()).isZero();
+        PhoneReading moved = PhoneNumberParser.takeOut(outer + over + outer, machine);
+        assertThat(moved.outcome()).isEqualTo(PhoneReading.Outcome.EMPTY);
+        assertThat(moved.movedText()).isEqualTo(over);
+        assertThat(moved.digitCount()).isZero();
+
+        String tail = over + gap + "Ｆｉｎ";
+        assertThat(PhoneNumberParser.fold(outer + tail + outer)).isEqualTo(folded + "X Fin");
+        assertThat(PhoneNumberParser.takeOut(outer + tail + outer, machine).movedText()).isEqualTo(tail);
+    }
+
+    @Test
+    void shouldReadPreferenceAndSeparateExtensionAcrossCollapsedInput() {
+        PhoneReadContext patient = PhoneReadContext.of(PhoneFieldKind.PATIENT_PHONE, PhoneRoute.MACHINE);
+        String gap = "\u00A0\u200E".repeat(150);
+        PhoneReading number = PhoneNumberParser.takeOut("＊" + gap + "604-555-0123", patient);
+        assertThat(number.markedPreferred()).isTrue();
+        assertThat(number.number().stored()).isEqualTo("+16045550123");
+        assertThat(number.movedText()).isNull();
+        ExtensionReading extension = PhoneNumberParser.readExtension("ｅｘｔ" + gap + "０２", PhoneRoute.MACHINE);
+        assertThat(extension.digits()).isEqualTo("02");
+        assertThat(PhoneNumberParser.readExtension("２".repeat(PhoneNumberParser.MAX_INPUT_LENGTH + 1),
+                PhoneRoute.MACHINE).outcome()).isEqualTo(PhoneReading.Outcome.REFUSED);
+    }
+
+    @Test
     void shouldNeverChangeDigits_forGeneratedAcceptedInput() {
         Random random = new Random(20261210L);
         int accepted = 0;
