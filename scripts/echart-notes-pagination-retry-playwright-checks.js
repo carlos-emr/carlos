@@ -120,10 +120,15 @@ async function workflow(s) {
   const role = sql.value(`SELECT role_id FROM program_provider WHERE provider_no=${q(provider)} AND program_id=${program || 0} LIMIT 1`);
   h.assert(program && role, 'The default OSCAR program or the test provider\'s role in it is missing');
   const values = [];
+  const sharedRevision = q(sql.value('SELECT UUID()'));
+  const addNote = (number, daysOld, revision) => values.push(
+    `(NOW(),DATE_SUB(NOW(), INTERVAL ${daysOld} DAY),${patient},${q(provider)},${q(`${marker} NOTE${pad(number)}`)},1,${q(provider)},'',${q(program)},${q(role)},'x',${revision},'0',0)`);
   for (let i = 1; i <= TOTAL; i += 1) {
-    // Include migrated notes without a revision UUID on every page, including Load All.
-    const revision = ['NULL', "''", "'   '", 'UUID()'][i % 4];
-    values.push(`(NOW(),DATE_SUB(NOW(), INTERVAL ${i * 10} DAY),${patient},${q(provider)},${q(`${marker} NOTE${pad(i)}`)},1,${q(provider)},'',${q(program)},${q(role)},'x',${revision},'0',0)`);
+    // The two rows on either side of each page boundary have identical dates. NOTE99 is the
+    // older saved version of NOTE03 and must never surface as a separate timeline entry.
+    if (i === 3) addNote(99, 1000, sharedRevision);
+    const revision = i === 3 ? sharedRevision : ['NULL', "''", "'   '", 'UUID()'][i % 4];
+    addNote(i, 10 * (1 + Math.floor(i / 2)), revision);
   }
   sql.execute(`INSERT INTO casemgmt_note (update_date,observation_date,demographic_no,provider_no,note,signed,signing_provider_no,
     encounter_type,program_no,reporter_caisi_role,history,uuid,locked,archived) VALUES ${values.join(',')}`);
