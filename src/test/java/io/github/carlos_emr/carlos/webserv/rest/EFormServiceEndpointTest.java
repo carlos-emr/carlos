@@ -250,7 +250,14 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should create the instance from the template id, patient and values")
         void shouldCreateInstance_fromTemplatePatientAndValues() {
-            when(mockInstanceService.create(any(), eq(3), eq(42), eq("Follow-up"), eq(Map.of("bp", "120/80")), any()))
+            String contextPath = "/clinic/cafe%CC%81";
+            mockServletRequest.setScheme("https");
+            mockServletRequest.setServerName("clinic.example");
+            mockServletRequest.setServerPort(8443);
+            mockServletRequest.setContextPath(contextPath);
+            mockServletRequest.setRequestURI(contextPath + "/ws/rs/eform/instance");
+            when(mockInstanceService.create(any(), eq(3), eq(42), eq("Follow-up"), eq(Map.of("bp", "120/80")),
+                    eq("https://clinic.example:8443" + contextPath)))
                 .thenReturn(instanceRow(77, true));
 
             String json = "{\"fid\":3,\"demographicNo\":42,\"subject\":\"Follow-up\",\"values\":{\"bp\":\"120/80\"}}";

@@ -541,7 +541,7 @@ public class EFormService extends AbstractServiceImpl {
 		}
 		jakarta.servlet.http.HttpServletRequest request = getHttpServletRequest();
 		return request == null ? "" : jakarta.ws.rs.core.UriBuilder.fromUri(request.getRequestURL().toString())
-				.replacePath(request.getContextPath()).build().toASCIIString();
+				.replacePath(request.getContextPath()).build().toString();
 	}
 
 	private static EFormInstanceTo1 toInstanceTransferObject(EFormData data) {
