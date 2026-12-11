@@ -86,6 +86,11 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   both typed fields on Back. The add-patient and Master Record refusals showed
   the correct message and saved nothing, but Back lost both edited fields on
   each page. B12 is fixing patient form redisplay before moving to contacts.
+- **Parallel work in progress.** At the owner's request, B13 (browser input), B17
+  (BC billing and history), B18 (mixed-format search) and B25 (conversion core)
+  each have their own implementer and local worktree based on `2c8cd7b360d`.
+  B12 keeps its original implementer. Reviews, fix rounds and integration onto
+  the draft PR run in plan order. The ledger identifies the local branches.
 - **Earlier notes:** B8 (`76b3f3842`..`3df2b7f40`) built the converters, `PhoneColumn`, the
   shape check and the loader. B7 (`b33ed2a5c`..`f28c15c5c`) took the OSCAR 19 source from
   the repository's pinned Bitbucket commit `a7900d56` (oscargalaxy.org was unreachable);
@@ -96,7 +101,8 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
 
 ## How the work is run
 
-- Each task runs on its own: one implementer, then a reviewer checking against the spec
+- Each task has its own implementer and branch when work overlaps. After implementation,
+  a fresh reviewer checks against the spec
   and for quality, then fix rounds until no Critical or Important finding is left (five at
   most). Minor findings are written in the ledger as `minor (deferred)` for the final
   review.
@@ -191,6 +197,9 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   patient equality lookup with canonical and legacy rows in *both* storage states.
   Include `SecProviderDao.findByPhone` and `findByWorkPhone` in the equality tests;
   both bind raw strings today. Keep the B8 passive converter and wildcard contract.
+  Equality on a full number without an extension finds a row with that base
+  number. If the caller supplies an extension, match it too. Preserve the
+  existing prefix and contains semantics of their respective entry points.
 - **B19 (raw readers):**
   - every line of `src/test/resources/policy/phone-raw-readers.txt` must leave `pending`;
   - give `release/019toCARLOS.sql` and `release/demo.sql`, which only write, a handling
