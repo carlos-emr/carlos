@@ -45,12 +45,9 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 import io.github.carlos_emr.carlos.commn.model.Measurement;
-import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
-import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -67,33 +64,13 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @DisplayName("MeasurementService REST endpoint tests")
 class MeasurementServiceEndpointTest extends CarlosRestTestBase {
     @Mock
-    private CdsLegacyProjectionService projections;
-
-    @Mock
-    private PatientConsentManager patientConsentManager;
+    private io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService projections;
 
     @Mock
     private SecurityInfoManager mockSecurityInfoManager;
 
     @Mock
     private MeasurementManager mockMeasurementManager;
-
-    @org.junit.jupiter.api.BeforeEach
-    void allowPatientRead() {
-        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        when(patientConsentManager.permitsPatientRead(any(LoggedInInfo.class), any(Integer.class))).thenCallRealMethod();
-    }
-
-    @Test
-    void shouldWithholdMeasurementAndProjectionData_whenPatientConsentIsRestricted() {
-        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_measurement"), eq("r"), eq("123"))).thenReturn(true);
-        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(123))).thenReturn(true);
-        when(patientConsentManager.permitsPatientRead(any(), eq(123))).thenReturn(false);
-        try (Response response = request().path("/measurements/123").post(Entity.json("{\"types\":[\"BP\"]}"))) {
-            assertThat(response.getStatus()).isEqualTo(403);
-        }
-        verifyNoInteractions(mockMeasurementManager, projections);
-    }
 
     @Test
     void shouldReturnConflictInsteadOfEmptySubset_whenStructuredCareCannotBeProjected() {
@@ -109,15 +86,11 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
 
     @Override
     protected Object getServiceBean() {
-        try (var beans = new AnnotationConfigApplicationContext()) {
-            beans.registerBean(PatientConsentManager.class, () -> patientConsentManager);
-            beans.registerBean(SecurityInfoManager.class, () -> mockSecurityInfoManager);
-            beans.registerBean(MeasurementManager.class, () -> mockMeasurementManager);
-            beans.registerBean(CdsLegacyProjectionService.class, () -> projections);
-            beans.registerBean(MeasurementService.class);
-            beans.refresh();
-            return beans.getBean(MeasurementService.class);
-        }
+        MeasurementService service = new MeasurementService();
+        injectDependency(service,"projections",projections);
+        injectDependency(service, "securityInfoManager", mockSecurityInfoManager);
+        injectDependency(service, "measurementManager", mockMeasurementManager);
+        return service;
     }
 
     @Nested
@@ -151,7 +124,6 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             assertThat(wireJson.at("/measurements/BP")).hasSize(1);
             assertThat(wireJson.at("/measurements/BP/0/dataField").textValue()).isEqualTo("120/80");
             assertThat(wireJson.at("/measurements/BP/0/type").textValue()).isEqualTo("BP");
-            verify(patientConsentManager).getProviderSpecificConsent(mockLoggedInInfo);
             verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq("r"), eq("123"));
             verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123));
         }

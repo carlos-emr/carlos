@@ -63,7 +63,6 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.managers.AllergyManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
-import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.NoteManager;
 import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -114,23 +113,9 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
     @Mock
     private ProfessionalSpecialistDao mockSpecialistDao;
     @Mock
-    private PatientConsentManager patientConsentManager;
-
-    @Mock
     private SecurityInfoManager mockSecurityInfoManager;
     @Mock
     private CdsLegacyProjectionDao mockProjectionRecords;
-
-    @Test
-    void shouldRefuseTheMeasurementIncludeBeforeReadingPatientData_whenConsentIsRestricted() {
-        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_measurement"), eq("r"), eq("42"))).thenReturn(true);
-        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(true);
-        when(patientConsentManager.permitsPatientRead(any(LoggedInInfo.class), eq(42))).thenReturn(false);
-        try (Response response = request().path("/demographics/42").query("includes[]", "measurements").get()) {
-            assertThat(response.getStatus()).isEqualTo(403);
-        }
-        org.mockito.Mockito.verifyNoInteractions(mockDemographicManager, mockMeasurementManager, mockProjectionRecords);
-    }
 
     @Test
     void shouldPreserveXml_whenDemographicListClientRequestsIt() throws Exception {
@@ -149,7 +134,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
 
     @Override
     protected Object getServiceBean() {
-        DemographicService service = new DemographicService(new CdsLegacyProjectionService(mockProjectionRecords), updateRecords, patientConsentManager);
+        DemographicService service = new DemographicService(new CdsLegacyProjectionService(mockProjectionRecords), updateRecords);
         injectDependency(service, "demographicManager", mockDemographicManager);
         injectDependency(service, "contactDao", mockContactDao);
         injectDependency(service, "allergyManager", mockAllergyManager);
@@ -173,7 +158,6 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
 
     @BeforeEach
     void setUpSecurityDefaults() {
-        when(patientConsentManager.permitsPatientRead(any(LoggedInInfo.class), eq(42))).thenReturn(true);
         var existing = createTestDemographic(42, "Existing", "Patient");
         existing.setSin("FAKE-SIN"); existing.setHin("FAKE-HIN");
         org.mockito.Mockito.lenient().when(updateRecords.findForUpdate(42)).thenReturn(existing);

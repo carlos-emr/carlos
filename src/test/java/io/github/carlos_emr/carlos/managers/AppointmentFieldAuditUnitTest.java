@@ -151,24 +151,7 @@ class AppointmentFieldAuditUnitTest extends ScheduleUnitTestBase {
             default->throw new AssertionError(operation);
         }
     }
-    @ParameterizedTest @ValueSource(strings={"valid","null","invalid-type"})
-    void shouldKeepConsentPolicyEnforcement_forExistingSyncCallers(String result) {
-        allowSyncAppointmentRead();
-        current.setUpdateDateTime(new java.util.Date(1000));
-        when(appointments.findByUpdateDateAndId(any(),anyInt(),anyInt())).thenReturn(List.of(current));
-        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo,"_appointment.UpdatedAfterDate","x",null)).thenReturn(false);
-        var consent=mock(PatientConsentManager.class);injectDependency(manager,"patientConsentManager",consent);
-        Object answer=switch(result) {
-            case "valid"->List.of(current);
-            case "null"->null;
-            case "invalid-type"->List.of(mock(io.github.carlos_emr.carlos.commn.model.DemographicData.class));
-            default->throw new AssertionError(result);
-        };
-        doReturn(answer).when(consent).filterProviderSpecificConsent(any(),anyList());
-        if(result.equals("valid"))assertThat(manager.getAppointmentUpdatedPage(mockLoggedInInfo,new java.util.Date(0),Integer.MAX_VALUE,10).items()).containsExactly(current);
-        else assertThatThrownBy(()->manager.getAppointmentUpdatedPage(mockLoggedInInfo,new java.util.Date(0),Integer.MAX_VALUE,10))
-                .isInstanceOf(IllegalStateException.class);
-    }
+
     @Test
     void shouldRetainStrictProviderCountDateParsing_forExistingManagerCallers() {
         when(appointments.listProviderAppointmentCounts(any(),any())).thenReturn(List.of());

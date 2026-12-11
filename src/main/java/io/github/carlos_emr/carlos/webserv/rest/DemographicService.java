@@ -41,7 +41,6 @@ import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.DELETE;
-import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
@@ -81,7 +80,6 @@ import io.github.carlos_emr.carlos.managers.AllergyManager;
 import io.github.carlos_emr.carlos.managers.DemographicExtensionNotFoundException;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
-import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.NoteManager;
 import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -206,27 +204,15 @@ public class DemographicService extends AbstractServiceImpl {
 
     private final CdsLegacyProjectionService projections;
     private final DemographicDao updateRecords;
-    private final PatientConsentManager patientConsentManager;
-
     /** Retained for Java callers constructing the existing projection-aware resource. */
     public DemographicService(CdsLegacyProjectionService projections) {
         this(projections, null);
     }
 
-    public DemographicService(CdsLegacyProjectionService projections, DemographicDao updateRecords) {
-        this(projections, updateRecords, null);
-    }
-
     @Autowired
-    public DemographicService(CdsLegacyProjectionService projections, DemographicDao updateRecords, PatientConsentManager patientConsentManager) {
+    public DemographicService(CdsLegacyProjectionService projections, DemographicDao updateRecords) {
         this.projections = java.util.Objects.requireNonNull(projections);
         this.updateRecords = updateRecords;
-        this.patientConsentManager = patientConsentManager;
-    }
-
-    // CXF can register a Java-created endpoint. Resolve its policy only when a protected read needs it.
-    private PatientConsentManager consentManager() {
-        return patientConsentManager != null ? patientConsentManager : SpringUtils.getBean(PatientConsentManager.class);
     }
 
     private DemographicConverter demoConverter = new DemographicConverter();
@@ -336,9 +322,6 @@ public class DemographicService extends AbstractServiceImpl {
         }
         if (!categories.isEmpty() && !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo))
             throw new SecurityException("Access Denied");
-        if (includes.contains(IncludeType.MEASUREMENTS.value) && !consentManager().permitsPatientRead(loggedInInfo, demographicNo)) {
-            throw new ForbiddenException("Access Denied");
-        }
         return Set.copyOf(categories);
     }
 

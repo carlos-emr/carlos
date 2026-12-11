@@ -61,7 +61,6 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentArchive;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
 import io.github.carlos_emr.carlos.commn.model.AppointmentType;
-import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.ScheduleDate;
 import io.github.carlos_emr.carlos.commn.model.ScheduleHoliday;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplate;
@@ -69,6 +68,7 @@ import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplatePrimaryKey;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -110,9 +110,6 @@ public class ScheduleManagerImpl implements ScheduleManager {
 
     @Autowired
     private SecurityInfoManager securityInfoManager;
-
-    @Autowired
-    private PatientConsentManager patientConsentManager;
 
     @Autowired
     private AppointmentManager appointmentManager;
@@ -395,12 +392,9 @@ public class ScheduleManagerImpl implements ScheduleManager {
     }
 
     public List<Appointment> getAppointmentByDemographicIdUpdatedAfterDate(LoggedInInfo loggedInInfo, Integer demographicId, Date updatedAfterThisDateExclusive) {
-        List<Appointment> results = new ArrayList<Appointment>();
-        ConsentType consentType = patientConsentManager.getProviderSpecificConsent(loggedInInfo);
-        if (patientConsentManager.hasPatientConsented(demographicId, consentType)) {
-            results = oscarAppointmentDao.findByDemographicIdUpdateDate(demographicId, updatedAfterThisDateExclusive);
-            LogAction.addLogSynchronous(loggedInInfo, "ScheduleManager.getAppointmentByDemographicIdUpdatedAfterDate", "demographicId=" + demographicId + " updatedAfterThisDateExclusive=" + updatedAfterThisDateExclusive);
-        }
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(demographicId), "_appointment", "r");
+        List<Appointment> results = oscarAppointmentDao.findByDemographicIdUpdateDate(demographicId, updatedAfterThisDateExclusive);
+        LogAction.addLogSynchronous(loggedInInfo, "ScheduleManager.getAppointmentByDemographicIdUpdatedAfterDate", "demographicId=" + demographicId + " updatedAfterThisDateExclusive=" + updatedAfterThisDateExclusive);
         return (results);
     }
 
@@ -576,26 +570,13 @@ public class ScheduleManagerImpl implements ScheduleManager {
         return page;
     }
 
-    /** Current appointments in update order; the consent policy applies unless the caller holds the bypass right. */
+    /** Current appointments in update order, filtered by patient access. */
     private AppointmentUpdatePages.Source<Appointment> currentUpdates(LoggedInInfo actor) {
-        boolean unrestrictedConsent = securityInfoManager.hasPrivilege(actor, "_appointment.UpdatedAfterDate", "x", null);
         return new AppointmentUpdatePages.Source<>(
                 (position, batch) -> oscarAppointmentDao.findByUpdateDateAndId(new Date(position.millis()), position.id(), batch),
                 rows -> AppointmentPatientAccess.readable(actor, securityInfoManager,
-                        unrestrictedConsent ? rows : consentFiltered(actor, rows), Appointment::getDemographicNo),
+                        rows, Appointment::getDemographicNo),
                 Appointment::getUpdateDateTime, Appointment::getId);
-    }
-
-    private List<Appointment> consentFiltered(LoggedInInfo actor, List<Appointment> rows) {
-        List<? extends io.github.carlos_emr.carlos.commn.model.DemographicData> permitted =
-                patientConsentManager.filterProviderSpecificConsent(actor, rows);
-        if (permitted == null) throw new IllegalStateException("Schedule consent policy returned no result");
-        List<Appointment> result = new ArrayList<>(permitted.size());
-        for (var row : permitted) {
-            if (!(row instanceof Appointment appointment)) throw new IllegalStateException("Invalid schedule consent result type");
-            result.add(appointment);
-        }
-        return result;
     }
 
     private AppointmentUpdatePage<AppointmentArchive> archiveUpdatePage(LoggedInInfo actor, Date after, int afterId, int limit) {

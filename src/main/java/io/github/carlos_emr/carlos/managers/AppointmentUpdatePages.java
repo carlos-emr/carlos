@@ -9,7 +9,7 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 
-/** Keyset scan within a request-owned repeatable-read transaction, including consent-filtered gaps. */
+/** Keyset scan within a request-owned repeatable-read transaction, including gaps caused by patient access restrictions. */
 final class AppointmentUpdatePages {
     private static final org.apache.logging.log4j.Logger logger = io.github.carlos_emr.carlos.utility.MiscUtils.getLogger();
     static final int RAW_BATCH = 500;
@@ -43,12 +43,12 @@ final class AppointmentUpdatePages {
                 position = next;
             }
             List<T> readable = filter.apply(new ArrayList<>(raw));
-            if (readable == null) throw new IllegalStateException("Schedule consent policy returned no result");
+            if (readable == null) throw new IllegalStateException("Schedule visibility filter returned no result");
             Position previous = null;
             for (T row : readable) {
                 Position current = position(row, updated, identity);
                 if (!current.equals(originals.get(row)) || previous != null && current.compareTo(previous) <= 0) {
-                    throw new IllegalStateException("Schedule consent policy changed the selected records");
+                    throw new IllegalStateException("Schedule visibility filter changed the selected records");
                 }
                 previous = current;
                 selected.add(row);

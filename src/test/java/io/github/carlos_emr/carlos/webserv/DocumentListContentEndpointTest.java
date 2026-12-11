@@ -3,18 +3,11 @@ package io.github.carlos_emr.carlos.webserv;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
-import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
-import io.github.carlos_emr.carlos.commn.model.CtlDocument;
-import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.Document;
-import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
-import io.github.carlos_emr.carlos.managers.DocumentManagerImpl;
-import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosSoapTestBase;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -42,12 +35,9 @@ import org.mockito.Mock;
 @Tag("unit")
 class DocumentListContentEndpointTest extends CarlosSoapTestBase {
     @Mock private DocumentManager documents;
-    @Mock private PatientConsentManager consent;
     private io.github.carlos_emr.carlos.commn.dao.DocumentDao metadata;
     @Override protected Object getServiceBean() {
-        var service = new DocumentWs(consent);
-        injectDependency(service, "documentManager", documents);
-        return service;
+        var service = new DocumentWs(); injectDependency(service, "documentManager", documents); return service;
     }
     @Override protected Class<?> getServiceInterface() { return DocumentWs.class; }
     @BeforeEach void dependencies() {
@@ -169,62 +159,6 @@ class DocumentListContentEndpointTest extends CarlosSoapTestBase {
                 .hasMessageContaining("Document access could not be verified")
                 .hasMessageNotContaining("Queue policy backend");
         verify(stored, never()).getDocumentFileContentsAsBytes();
-    }
-
-    @Test void shouldReturnOnlyConsentedDocuments_throughThePatientSoapRead() throws Exception {
-        var manager = new DocumentManagerImpl();
-        injectDependency(manager, "patientConsentManager", consent);
-        injectDependency(manager, "documentDao", metadata);
-        when(documents.getDocumentsByDemographicIdUpdateAfterDate(any(), any(), any()))
-                .thenAnswer(call -> manager.getDocumentsByDemographicIdUpdateAfterDate(
-                        call.getArgument(0), call.getArgument(1), call.getArgument(2)));
-        when(consent.permitsPatientRead(mockLoggedInInfo, 42)).thenReturn(true);
-        var stored = readable(71, (byte) 1);
-        when(metadata.findByDemographicUpdateAfterDate(eq(42), any())).thenReturn(List.of(stored));
-
-        var client = proxy();
-        assertThat(client.getDocumentsByDemographicIdAfter(Calendar.getInstance(), 42)).hasSize(1);
-        // CXF unmarshals a SOAP response without repeated document elements as null.
-        assertThat(client.getDocumentsByDemographicIdAfter(Calendar.getInstance(), 43)).isNull();
-        verify(consent).permitsPatientRead(mockLoggedInInfo, 43);
-        verify(metadata, never()).findByDemographicUpdateAfterDate(eq(43), any());
-    }
-
-    @Test void shouldCheckEveryFiledOrRoutedPatientBeforeReadingSoapDocumentContent() throws Exception {
-        var links = SpringUtils.getBean(CtlDocumentDao.class);
-        var routes = SpringUtils.getBean(PatientLabRoutingDao.class);
-        var owned = new CtlDocument();
-        owned.setId(new CtlDocumentPK("demographic", 42, 71));
-        var shared = new CtlDocument();
-        shared.setId(new CtlDocumentPK("demographic", 42, 72));
-        var restrictedRoute = new PatientLabRouting();
-        restrictedRoute.setLabNo(72);
-        restrictedRoute.setDemographicNo(43);
-
-        var permitted = readable(71, (byte) 1);
-        var restricted = readable(72, (byte) 2);
-        var unfiled = readable(73, (byte) 3);
-        stubPages(List.of(permitted, restricted, unfiled));
-        when(links.findDemographicLinksByDocumentNos(List.of(71, 72, 73))).thenReturn(List.of(owned, shared));
-        when(routes.findDocRoutesByDocumentNos(List.of(71, 72, 73))).thenReturn(List.of(restrictedRoute));
-        when(links.findByDocumentNoAndModule(71, "demographic")).thenReturn(List.of(owned));
-        when(links.findByDocumentNoAndModule(72, "demographic")).thenReturn(List.of(shared));
-        when(routes.findDocByDemographic(72)).thenReturn(List.of(restrictedRoute));
-        when(routes.findByLabNoAndLabType(72, "DOC")).thenReturn(List.of(restrictedRoute));
-        when(consent.permitsPatientRead(mockLoggedInInfo, 42)).thenReturn(true);
-        when(documents.getDocument(mockLoggedInInfo, 71)).thenReturn(permitted);
-        when(documents.getDocument(mockLoggedInInfo, 73)).thenReturn(unfiled);
-
-        var client = proxy();
-        for (var operation : bulkOperations()) {
-            assertThat(operation.apply(client)).extracting(DocumentTransfer::getDocumentNo).containsExactly(71, 73);
-            assertThat(operation.apply(proxy("metadata"))).extracting(DocumentTransfer::getDocumentNo).containsExactly(71, 73);
-        }
-        assertThat(client.getDocument(71).getFileContents()).containsExactly(1);
-        assertThat(client.getDocument(73).getFileContents()).containsExactly(3);
-        assertThatThrownBy(() -> client.getDocument(72)).hasMessageContaining("Document read access is required");
-        verify(documents, never()).getDocument(any(), eq(72));
-        verify(restricted, never()).getDocumentFileContentsAsBytes();
     }
 
     @Test void shouldWriteDenialAuditInAnIndependentTransaction() {

@@ -189,6 +189,7 @@ public class DemographicWs extends AbstractWs {
                 : readableRows(DEMOGRAPHIC_OBJECT, demographics, Demographic::getDemographicNo);
     }
 
+    /** Reports changes to historical consent records, subject to patient discovery permissions. */
     public Integer[] getConsentedDemographicIdsAfter(@WebParam(name = "lastUpdate") Calendar lastUpdate) {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         var visibility = loggedInInfo == null ? null : getSecurityInfoManager();

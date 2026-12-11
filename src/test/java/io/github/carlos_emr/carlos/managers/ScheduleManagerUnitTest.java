@@ -35,7 +35,6 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentArchive;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
 import io.github.carlos_emr.carlos.commn.model.AppointmentType;
-import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.ScheduleDate;
 import io.github.carlos_emr.carlos.commn.model.ScheduleHoliday;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplate;
@@ -65,14 +64,13 @@ import static org.mockito.Mockito.*;
  * Unit tests for {@link ScheduleManagerImpl} business logic.
  *
  * <p>Tests cover appointment CRUD operations, schedule template resolution,
- * holiday detection, security privilege enforcement, consent filtering,
+ * holiday detection, security privilege enforcement, patient access,
  * double-booking detection, and edge cases.</p>
  *
  * <p><b>Key Patterns Demonstrated:</b></p>
  * <ul>
  *   <li>Manager-DAO interaction verification</li>
  *   <li>Security privilege enforcement</li>
- *   <li>Patient consent filtering</li>
  *   <li>Double-booking conflict detection</li>
  *   <li>Day work schedule template resolution</li>
  * </ul>
@@ -114,8 +112,6 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
     @Mock
     private AppointmentStatusDao mockAppointmentStatusDao;
 
-    @Mock
-    private PatientConsentManager mockPatientConsentManager;
 
     @Mock
     private AppointmentManager mockAppointmentManager;
@@ -129,11 +125,12 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
      * manager to grant all privileges by default, creates a fresh
      * {@link ScheduleManagerImpl} instance, and injects the full set of mock
      * dependencies (appointment, schedule, template, holiday, and status DAOs plus
-     * SecurityInfoManager, PatientConsentManager, AppointmentManager) via
+     * SecurityInfoManager, AppointmentManager) via
      * reflection.</p>
      */
     @BeforeEach
     void setUp() {
+        lenient().when(mockSecurityInfoManager.hasPrivilege(any(), eq("_appointment"), eq("r"), anyString())).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(),eq(TEST_DEMO_NO))).thenReturn(true);
         // Register mocks for SpringUtils
         registerMock(OscarAppointmentDao.class, mockOscarAppointmentDao);
@@ -144,7 +141,6 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         registerMock(ScheduleTemplateCodeDao.class, mockScheduleTemplateCodeDao);
         registerMock(AppointmentTypeDao.class, mockAppointmentTypeDao);
         registerMock(AppointmentStatusDao.class, mockAppointmentStatusDao);
-        registerMock(PatientConsentManager.class, mockPatientConsentManager);
         registerMock(AppointmentManager.class, mockAppointmentManager);
 
         // Security manager grants all privileges by default
@@ -162,7 +158,6 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         injectDependency(scheduleManager, "appointmentTypeDao", mockAppointmentTypeDao);
         injectDependency(scheduleManager, "appointmentStatusDao", mockAppointmentStatusDao);
         injectDependency(scheduleManager, "securityInfoManager", mockSecurityInfoManager);
-        injectDependency(scheduleManager, "patientConsentManager", mockPatientConsentManager);
         injectDependency(scheduleManager, "appointmentManager", mockAppointmentManager);
     }
 
@@ -557,7 +552,7 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         assertThat(scheduleManager.getAppointmentArchiveUpdatedAfterDate(mockLoggedInInfo, null, 0)).isEmpty();
         assertThat(scheduleManager.getAppointmentsByProgramProviderDemographicDate(
                 mockLoggedInInfo, 5, TEST_PROVIDER, TEST_DEMO_NO, null, 0)).isEmpty();
-        verifyNoInteractions(mockOscarAppointmentDao, mockAppointmentArchiveDao, mockPatientConsentManager);
+        verifyNoInteractions(mockOscarAppointmentDao, mockAppointmentArchiveDao);
         logActionMock.verifyNoInteractions();
     }
 
@@ -617,21 +612,6 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         verify(mockAppointmentArchiveDao).archiveAppointment(current);
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
-    void shouldFailClosedWithoutAnAccessAudit_whenTheConsentPolicyReturnsInvalidRows(boolean wrongType) {
-        Date after = new Date(0);
-        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_appointment.UpdatedAfterDate"), eq("x"), isNull()))
-                .thenReturn(false);
-        when(mockOscarAppointmentDao.findByUpdateDateAndId(after, Integer.MAX_VALUE, 2))
-                .thenReturn(List.of(createTestAppointment(77, TEST_PROVIDER, new Date())));
-        when(mockPatientConsentManager.filterProviderSpecificConsent(any(), anyList()))
-                .thenAnswer(call -> wrongType ? List.of(mock(io.github.carlos_emr.carlos.commn.model.DemographicData.class)) : null);
-        assertThatThrownBy(() -> scheduleManager.getAppointmentUpdatedAfterDate(mockLoggedInInfo, after, 1))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage(wrongType ? "Invalid schedule consent result type" : "Schedule consent policy returned no result");
-        logActionMock.verifyNoInteractions();
-    }
 
     /**
      * Tests for {@link ScheduleManagerImpl#getAppointmentsForPatient}
@@ -902,7 +882,7 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
 
         @Test
         @DisplayName("should preserve chart restrictions when the caller may bypass consent")
-        void shouldFilterByChartAccess_whenCallerMayBypassConsent() {
+        void shouldFilterByChartAccess_forCurrentAppointmentSync() {
             // Given
             Date afterDate = new Date(0);
             Appointment readable = createTestAppointment(1, TEST_PROVIDER, new Date());
@@ -914,9 +894,6 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
                     "_appointment", "r", Integer.toString(TEST_DEMO_NO + 1))).thenReturn(true);
             when(mockOscarAppointmentDao.findByUpdateDateAndId(afterDate, Integer.MAX_VALUE, 11))
                 .thenReturn(List.of(readable, restricted));
-            when(mockSecurityInfoManager.hasPrivilege(
-                eq(mockLoggedInInfo), eq("_appointment.UpdatedAfterDate"), eq("x"), isNull()))
-                .thenReturn(true);
 
             // When
             List<Appointment> result = scheduleManager.getAppointmentUpdatedAfterDate(
@@ -924,32 +901,8 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
 
             // Then
             assertThat(result).containsExactly(readable);
-            verify(mockPatientConsentManager, never()).filterProviderSpecificConsent(any(), anyList());
         }
 
-        @Test
-        @DisplayName("should filter by consent when privilege is missing")
-        void shouldFilterByConsent_whenPrivilegeIsMissing() {
-            // Given
-            Date afterDate = new Date(0);
-            List<Appointment> appointments = new ArrayList<>();
-            appointments.add(createTestAppointment(1, TEST_PROVIDER, new Date()));
-
-            grantSyncAppointmentRead();
-            when(mockOscarAppointmentDao.findByUpdateDateAndId(afterDate, Integer.MAX_VALUE, 11)).thenReturn(appointments);
-            when(mockSecurityInfoManager.hasPrivilege(
-                eq(mockLoggedInInfo), eq("_appointment.UpdatedAfterDate"), eq("x"), isNull()))
-                .thenReturn(false);
-
-            when(mockPatientConsentManager.filterProviderSpecificConsent(any(), anyList())).thenAnswer(call -> call.getArgument(1));
-
-            // When
-            scheduleManager.getAppointmentUpdatedAfterDate(mockLoggedInInfo, afterDate, 10);
-
-            // Then
-            verify(mockPatientConsentManager).filterProviderSpecificConsent(
-                eq(mockLoggedInInfo), eq(appointments));
-        }
     }
 
     private void grantSyncAppointmentRead() {
@@ -967,7 +920,7 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
 
     /**
      * Tests for {@link ScheduleManagerImpl#getAppointmentByDemographicIdUpdatedAfterDate}
-     * covering consent-gated appointment retrieval.
+     * covering patient-scoped appointment retrieval.
      */
     @Nested
     @DisplayName("getAppointmentByDemographicIdUpdatedAfterDate")
@@ -976,18 +929,15 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
     class GetAppointmentByDemographicIdUpdatedAfterDate {
 
         @Test
-        @DisplayName("should return appointments when patient has consented")
-        void shouldReturnAppointments_whenPatientHasConsented() {
+        @DisplayName("should return appointments when the chart is readable")
+        void shouldReturnAppointments_whenChartIsReadable() {
             // Given
             Date afterDate = new Date();
-            ConsentType consentType = new ConsentType();
+
             List<Appointment> expected = Collections.singletonList(
                 createTestAppointment(1, TEST_PROVIDER, new Date()));
 
-            when(mockPatientConsentManager.getProviderSpecificConsent(mockLoggedInInfo))
-                .thenReturn(consentType);
-            when(mockPatientConsentManager.hasPatientConsented(TEST_DEMO_NO, consentType))
-                .thenReturn(true);
+
             when(mockOscarAppointmentDao.findByDemographicIdUpdateDate(TEST_DEMO_NO, afterDate))
                 .thenReturn(expected);
 
@@ -1000,26 +950,6 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
             verify(mockOscarAppointmentDao).findByDemographicIdUpdateDate(TEST_DEMO_NO, afterDate);
         }
 
-        @Test
-        @DisplayName("should return empty list when patient has not consented")
-        void shouldReturnEmptyList_whenPatientHasNotConsented() {
-            // Given
-            Date afterDate = new Date();
-            ConsentType consentType = new ConsentType();
-
-            when(mockPatientConsentManager.getProviderSpecificConsent(mockLoggedInInfo))
-                .thenReturn(consentType);
-            when(mockPatientConsentManager.hasPatientConsented(TEST_DEMO_NO, consentType))
-                .thenReturn(false);
-
-            // When
-            List<Appointment> result = scheduleManager.getAppointmentByDemographicIdUpdatedAfterDate(
-                mockLoggedInInfo, TEST_DEMO_NO, afterDate);
-
-            // Then
-            assertThat(result).isEmpty();
-            verify(mockOscarAppointmentDao, never()).findByDemographicIdUpdateDate(anyInt(), any(Date.class));
-        }
     }
 
     // -----------------------------------------------------------------------

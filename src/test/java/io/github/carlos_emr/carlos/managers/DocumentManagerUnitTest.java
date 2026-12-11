@@ -46,7 +46,7 @@ import static org.mockito.Mockito.*;
  * Unit tests for {@link DocumentManagerImpl} business logic.
  *
  * <p>Tests security enforcement, document retrieval, save logic (new vs update),
- * consent-gated access, queue assignment, and provider acknowledgement filtering.</p>
+ * patient-scoped access, queue assignment, and provider acknowledgement filtering.</p>
  *
  * @since 2026-03-31
  * @see DocumentManagerImpl
@@ -85,7 +85,7 @@ class DocumentManagerUnitTest extends CarlosUnitTestBase {
     @Mock private NioFileManager mockNioFileManager;
     @Mock private SecurityInfoManager mockSecurityInfoManager;
     @Mock private ProviderInboxRoutingDao mockProviderInboxRoutingDao;
-    @Mock private PatientConsentManager mockPatientConsentManager;
+
     @Mock private ProviderLabRoutingDao mockProviderLabRoutingDao;
     @Mock private PatientLabRoutingDao mockPatientLabRoutingDao;
     @Mock private QueueDocumentLinkDao mockQueueDocumentLinkDao;
@@ -100,7 +100,6 @@ class DocumentManagerUnitTest extends CarlosUnitTestBase {
         registerMock(NioFileManager.class, mockNioFileManager);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(ProviderInboxRoutingDao.class, mockProviderInboxRoutingDao);
-        registerMock(PatientConsentManager.class, mockPatientConsentManager);
         registerMock(ProviderLabRoutingDao.class, mockProviderLabRoutingDao);
         registerMock(PatientLabRoutingDao.class, mockPatientLabRoutingDao);
         registerMock(QueueDocumentLinkDao.class, mockQueueDocumentLinkDao);
@@ -111,7 +110,6 @@ class DocumentManagerUnitTest extends CarlosUnitTestBase {
         injectDependency(manager, "nioFileManager", mockNioFileManager);
         injectDependency(manager, "securityInfoManager", mockSecurityInfoManager);
         injectDependency(manager, "providerInboxRoutingDao", mockProviderInboxRoutingDao);
-        injectDependency(manager, "patientConsentManager", mockPatientConsentManager);
         injectDependency(manager, "providerLabRoutingDao", mockProviderLabRoutingDao);
         injectDependency(manager, "patientLabRoutingDao", mockPatientLabRoutingDao);
         injectDependency(manager, "queueDocumentLinkDAO", mockQueueDocumentLinkDao);
@@ -303,7 +301,7 @@ class DocumentManagerUnitTest extends CarlosUnitTestBase {
     }
 
     // -----------------------------------------------------------------------
-    // getDocumentsByDemographicIdUpdateAfterDate (consent-gated)
+    // getDocumentsByDemographicIdUpdateAfterDate (patient-scoped)
     // -----------------------------------------------------------------------
 
     @Nested
@@ -311,8 +309,9 @@ class DocumentManagerUnitTest extends CarlosUnitTestBase {
     class GetDocumentsByDemographicIdUpdateAfterDate {
 
         @Test
-        void shouldReturnDocuments_whenConsentPermitsThisPatient() {
-            when(mockPatientConsentManager.permitsPatientRead(loggedInInfo, 100)).thenReturn(true);
+        void shouldReturnDocuments_whenChartIsReadable() {
+            when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "r", "100")).thenReturn(true);
+            when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 100)).thenReturn(true);
             Date cutoff = new Date();
             Document document = createTestDocument(1, "doc.pdf");
             when(mockDocumentDao.findByDemographicUpdateAfterDate(100, cutoff)).thenReturn(List.of(document));
@@ -322,9 +321,10 @@ class DocumentManagerUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        void shouldReturnEmptyBeforeQueryingDocuments_whenConsentRestrictsThisPatient() {
-            assertThat(manager.getDocumentsByDemographicIdUpdateAfterDate(loggedInInfo, 100, new Date())).isEmpty();
-            verify(mockPatientConsentManager).permitsPatientRead(loggedInInfo, 100);
+        void shouldRefuseBeforeQueryingDocuments_whenChartIsRestricted() {
+            assertThatThrownBy(() -> manager.getDocumentsByDemographicIdUpdateAfterDate(loggedInInfo, 100, new Date()))
+                    .isInstanceOf(SecurityException.class);
+
             verify(mockDocumentDao, never()).findByDemographicUpdateAfterDate(anyInt(), any(Date.class));
         }
     }

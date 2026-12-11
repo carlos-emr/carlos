@@ -5,6 +5,13 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.model.Consent;
 import io.github.carlos_emr.carlos.commn.model.ConsentType;
@@ -16,6 +23,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
 import io.github.carlos_emr.carlos.managers.DocumentManagerImpl;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.MeasurementManagerImpl;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.PatientConsentManagerImpl;
@@ -31,7 +39,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Checks imported consent histories and provider-specific access to patient clinical records. */
+/** Checks imported consent histories and patient chart access after retiring the provider consent filter. */
 @Tag("integration")
 @Tag("dao")
 @Transactional
@@ -66,24 +74,20 @@ class ConsentDaoImportHistoryIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldApplyOnlyTheAuthenticatedProvidersFilter_whenTwoProvidersConfigureConsent() {
+    void shouldKeepImportedOptOutsReadableAsHistory() {
+        var provider = caller("719501");
+        var filter = providerFilter(provider);
+        var decision = consent(550301, filter, true, false, 1000L);
         PatientConsentManager policy = applicationContext.getAutowireCapableBeanFactory()
                 .createBean(PatientConsentManagerImpl.class);
-        var first = caller("719501");
-        var second = caller("719502");
-        var unfiltered = caller("719503");
-        configureConsent(first, second, 550301, 550302);
-
-        assertThat(policy.permitsPatientRead(first, 550301)).isTrue();
-        assertThat(policy.permitsPatientRead(first, 550302)).isFalse();
-        assertThat(policy.permitsPatientRead(second, 550301)).isFalse();
-        assertThat(policy.permitsPatientRead(second, 550302)).isTrue();
-        assertThat(policy.permitsPatientRead(unfiltered, 550301)).isTrue();
-        assertThat(policy.permitsPatientRead(unfiltered, 550302)).isTrue();
+        assertThat(policy.getActiveConsentTypes()).extracting(ConsentType::getId).doesNotContain(filter.getId());
+        assertThat(policy.getProviderSpecificConsent(provider).getId()).isEqualTo(filter.getId());
+        assertThat(consentDao.findByDemographicAndConsentTypeId(550301, filter.getId()).getId()).isEqualTo(decision.getId());
+        assertThat(consentDao.findByDemographicAndConsentTypeId(550301, filter.getId()).isOptout()).isTrue();
     }
 
     @Test
-    void shouldReturnOnlyConsentedClinicalRowsThroughBothPatientReadManagers() {
+    void shouldApplyChartAccessToClinicalRowsRegardlessOfHistoricalConsent() {
         var first = caller("719501");
         var second = caller("719502");
         var unfiltered = caller("719503");
@@ -97,14 +101,25 @@ class ConsentDaoImportHistoryIntegrationTest extends CarlosTestBase {
         // by DocumentWs and MeasurementService so each read includes the provider's actual policy.
         try (var services = new AnnotationConfigApplicationContext()) {
             services.setParent(applicationContext);
-            services.register(PatientConsentManagerImpl.class, DocumentManagerImpl.class, MeasurementManagerImpl.class);
+            var access = mock(SecurityInfoManager.class);
+            when(access.hasPrivilege(any(), anyString(),
+                    eq("r"), anyString())).thenReturn(true);
+            when(access.isAllowedAccessToPatientRecord(any(),
+                    anyInt())).thenReturn(true);
+            services.getBeanFactory().registerSingleton("securityInfoManager", access);
+            services.register(DocumentManagerImpl.class, MeasurementManagerImpl.class);
             services.refresh();
             assertClinicalRows(services, first, patientA, List.of("Document A"), List.of("70", "76"));
-            assertClinicalRows(services, first, patientB, List.of(), List.of());
-            assertClinicalRows(services, second, patientA, List.of(), List.of());
+            assertClinicalRows(services, first, patientB, List.of("Document B"), List.of("82"));
+            assertClinicalRows(services, second, patientA, List.of("Document A"), List.of("70", "76"));
             assertClinicalRows(services, second, patientB, List.of("Document B"), List.of("82"));
             assertClinicalRows(services, unfiltered, patientA, List.of("Document A"), List.of("70", "76"));
             assertClinicalRows(services, unfiltered, patientB, List.of("Document B"), List.of("82"));
+            when(access.isAllowedAccessToPatientRecord(first, patientA)).thenReturn(false);
+            assertThatThrownBy(() -> services.getBean(DocumentManager.class)
+                    .getDocumentsByDemographicIdUpdateAfterDate(first, patientA, new Date(0))).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> services.getBean(MeasurementManager.class)
+                    .getMeasurementByType(first, patientA, List.of("HR"))).isInstanceOf(SecurityException.class);
         }
     }
 

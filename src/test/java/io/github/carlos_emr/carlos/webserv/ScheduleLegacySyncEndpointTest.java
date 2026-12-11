@@ -7,9 +7,7 @@ package io.github.carlos_emr.carlos.webserv;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.when;
 
@@ -37,7 +35,6 @@ import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentArchive;
-import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.ScheduleManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosSoapTestBase;
@@ -65,7 +62,6 @@ class ScheduleLegacySyncEndpointTest extends CarlosSoapTestBase {
     @Mock private OscarAppointmentDao appointments;
     @Mock private AppointmentArchiveDao archives;
     @Mock private SecurityInfoManager security;
-    @Mock private PatientConsentManager consent;
 
     private final List<Appointment> current = new ArrayList<>();
     private final List<AppointmentArchive> archived = new ArrayList<>();
@@ -76,7 +72,6 @@ class ScheduleLegacySyncEndpointTest extends CarlosSoapTestBase {
         injectDependency(manager, "oscarAppointmentDao", appointments);
         injectDependency(manager, "appointmentArchiveDao", archives);
         injectDependency(manager, "securityInfoManager", security);
-        injectDependency(manager, "patientConsentManager", consent);
         ScheduleWs service = new ScheduleWs();
         injectDependency(service, "scheduleManager", manager);
         return service;
@@ -94,8 +89,6 @@ class ScheduleLegacySyncEndpointTest extends CarlosSoapTestBase {
         when(security.hasPrivilegeReadOnly(eq(mockLoggedInInfo), eq("_appointment"), eq("r"), nullable(String.class)))
                 .thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(eq(mockLoggedInInfo), anyInt())).thenReturn(true);
-        when(security.hasPrivilege(any(), eq("_appointment.UpdatedAfterDate"), eq("x"), isNull())).thenReturn(true);
-        when(consent.filterProviderSpecificConsent(any(), anyList())).thenAnswer(call -> call.getArgument(1));
         when(appointments.findByUpdateDateAndId(any(), anyInt(), anyInt())).thenAnswer(call ->
                 seek(current, Appointment::getUpdateDateTime, Appointment::getId,
                         call.getArgument(0), call.getArgument(1), call.getArgument(2)));

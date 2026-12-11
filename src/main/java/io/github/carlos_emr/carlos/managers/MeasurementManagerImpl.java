@@ -32,7 +32,6 @@
 
 package io.github.carlos_emr.carlos.managers;
 
-import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -41,17 +40,16 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
-import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.util.Collections;
 
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
@@ -59,13 +57,13 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSh
 @Service
 public class MeasurementManagerImpl implements MeasurementManager {
     @Autowired
+    private SecurityInfoManager securityInfoManager;
+
+    @Autowired
     private MeasurementDao measurementDao;
 
     @Autowired
     private MeasurementMapDao measurementMapDao;
-
-    @Autowired
-    private PatientConsentManager patientConsentManager;
 
     @Override
     @org.springframework.transaction.annotation.Transactional(
@@ -105,9 +103,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
 
     @Override
     public List<Measurement> getMeasurementByType(LoggedInInfo loggedInInfo, Integer id, List<String> types) {
-        if (!patientConsentManager.permitsPatientRead(loggedInInfo, id)) {
-            return List.of();
-        }
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(id), "_measurement", "r");
         List<Measurement> results = measurementDao.findByType(id, types);
         if (results.size() > 0) {
             LogAction.addLogSynchronous(loggedInInfo, "MeasurementManager.getMeasurementByType", "id=" + id);
@@ -118,23 +114,18 @@ public class MeasurementManagerImpl implements MeasurementManager {
     @Override
     public List<Measurement> getMeasurementByDemographicIdAfter(LoggedInInfo loggedInInfo, Integer demographicId,
                                                                 Date updateAfter) {
-        List<Measurement> results = new ArrayList<Measurement>();
-        ConsentType consentType = patientConsentManager.getProviderSpecificConsent(loggedInInfo);
-        if (patientConsentManager.hasPatientConsented(demographicId, consentType)) {
-            results = measurementDao.findByDemographicLastUpdateAfterDate(demographicId, updateAfter);
-            if (results.size() > 0) {
-                LogAction.addLogSynchronous(loggedInInfo, "MeasurementManager.getMeasurementByDemographicIdAfter",
-                        "demographicId=" + demographicId + " updateAfter=" + updateAfter);
-            }
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(demographicId), "_measurement", "r");
+        List<Measurement> results = measurementDao.findByDemographicLastUpdateAfterDate(demographicId, updateAfter);
+        if (results.size() > 0) {
+            LogAction.addLogSynchronous(loggedInInfo, "MeasurementManager.getMeasurementByDemographicIdAfter",
+                    "demographicId=" + demographicId + " updateAfter=" + updateAfter);
         }
         return results;
     }
 
     @Override
     public List<Measurement> getLatestMeasurementsByDemographicIdObservedAfter(LoggedInInfo loggedInInfo, Integer demographicId, Date observedDate) {
-        if (!patientConsentManager.permitsPatientRead(loggedInInfo, demographicId)) {
-            return Collections.emptyList();
-        }
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(demographicId), "_measurement", "r");
 
         List<Measurement> results = measurementDao.findLatestByDemographicObservedAfterDate(demographicId, observedDate);
         if (results.size() > 0) {

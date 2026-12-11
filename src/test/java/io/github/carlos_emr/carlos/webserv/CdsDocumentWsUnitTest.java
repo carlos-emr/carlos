@@ -21,16 +21,10 @@
  */
 package io.github.carlos_emr.carlos.webserv;
 
-import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
-import io.github.carlos_emr.carlos.commn.model.CtlDocument;
-import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
-import io.github.carlos_emr.carlos.managers.PatientConsentManager;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosSoapTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DocumentTransfer;
 import java.util.Calendar;
 import java.util.Date;
@@ -73,21 +67,6 @@ class CdsDocumentWsUnitTest extends CarlosSoapTestBase {
         Document document = spy(new Document(id));
         when(metadata.find(id)).thenReturn(document);
         return document;
-    }
-
-    @Test
-    void shouldApplyTheRegisteredConsentPolicyToAStandaloneSoapEndpoint() {
-        storedDocument(123);
-        var link = new CtlDocument();
-        link.setId(new CtlDocumentPK("demographic", 42, 123));
-        when(SpringUtils.getBean(CtlDocumentDao.class).findByDocumentNoAndModule(123, "demographic")).thenReturn(List.of(link));
-        when(SpringUtils.getBean(SecurityInfoManager.class).isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).thenReturn(true);
-        var consent = createAndRegisterMock(PatientConsentManager.class);
-        when(consent.permitsPatientRead(mockLoggedInInfo, 42)).thenReturn(false);
-
-        assertThatThrownBy(() -> createClient(DocumentWs.class).getDocument(123)).hasMessageContaining("Document read access is required");
-        verify(consent).permitsPatientRead(mockLoggedInInfo, 42);
-        verifyNoInteractions(documents);
     }
 
     @Test

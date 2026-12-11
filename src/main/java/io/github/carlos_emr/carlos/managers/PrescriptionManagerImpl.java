@@ -37,10 +37,10 @@ import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.prescript.dto.DrugListItemDTO;
 import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
-import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -70,9 +70,6 @@ public class PrescriptionManagerImpl implements PrescriptionManager {
     @Autowired
     private SecurityInfoManager securityInfoManager;
 
-    @Autowired
-    private PatientConsentManager patientConsentManager;
-
     @Override
     public Prescription getPrescription(LoggedInInfo loggedInInfo, Integer prescriptionId) {
         Prescription result = prescriptionDao.find(prescriptionId);
@@ -93,10 +90,7 @@ public class PrescriptionManagerImpl implements PrescriptionManager {
             java.util.function.Function<List<Prescription>, List<Prescription>> visible) {
         List<Prescription> results = AppointmentUpdatePages.soapFeed(after, false, limit,
                 (position, batch) -> prescriptionDao.findByUpdateDateAndId(new Date(position.millis()), position.id(), batch),
-                rows -> {
-                    patientConsentManager.filterProviderSpecificConsent(caller, rows);
-                    return visible.apply(rows);
-                }, Prescription::getLastUpdateDate, Prescription::getId);
+                visible, Prescription::getLastUpdateDate, Prescription::getId);
         LogAction.addLogSynchronous(caller, "PrescriptionManager.getPrescriptionUpdatedAfterDate",
                 "updatedAfterThisDateExclusive=" + after);
         return results;
@@ -106,7 +100,6 @@ public class PrescriptionManagerImpl implements PrescriptionManager {
     public List<Prescription> getPrescriptionUpdatedAfterDate(LoggedInInfo loggedInInfo,
                                                               Date updatedAfterThisDateExclusive, int itemsToReturn) {
         List<Prescription> results = prescriptionDao.findByUpdateDate(updatedAfterThisDateExclusive, itemsToReturn);
-        patientConsentManager.filterProviderSpecificConsent(loggedInInfo, results);
         LogAction.addLogSynchronous(loggedInInfo, "PrescriptionManager.getPrescriptionUpdatedAfterDate",
                 "updatedAfterThisDateExclusive=" + updatedAfterThisDateExclusive);
 
@@ -116,15 +109,12 @@ public class PrescriptionManagerImpl implements PrescriptionManager {
     @Override
     public List<Prescription> getPrescriptionByDemographicIdUpdatedAfterDate(LoggedInInfo loggedInInfo,
                                                                              Integer demographicId, Date updatedAfterThisDateExclusive) {
-        List<Prescription> results = new ArrayList<Prescription>();
-        ConsentType consentType = patientConsentManager.getProviderSpecificConsent(loggedInInfo);
-        if (patientConsentManager.hasPatientConsented(demographicId, consentType)) {
-            results = prescriptionDao.findByDemographicIdUpdatedAfterDateExclusive(demographicId,
-                    updatedAfterThisDateExclusive);
-            LogAction.addLogSynchronous(loggedInInfo,
-                    "PrescriptionManager.getPrescriptionByDemographicIdUpdatedAfterDate", "demographicId="
-                            + demographicId + " updatedAfterThisDateExclusive=" + updatedAfterThisDateExclusive);
-        }
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(demographicId), "_rx", "r");
+        List<Prescription> results = prescriptionDao.findByDemographicIdUpdatedAfterDateExclusive(demographicId,
+                updatedAfterThisDateExclusive);
+        LogAction.addLogSynchronous(loggedInInfo,
+                "PrescriptionManager.getPrescriptionByDemographicIdUpdatedAfterDate", "demographicId="
+                        + demographicId + " updatedAfterThisDateExclusive=" + updatedAfterThisDateExclusive);
         return (results);
     }
 

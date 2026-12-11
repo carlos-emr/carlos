@@ -36,7 +36,6 @@ import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.model.Consent;
 import io.github.carlos_emr.carlos.commn.model.ConsentType;
-import io.github.carlos_emr.carlos.commn.model.DemographicData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -188,25 +187,8 @@ public interface PatientConsentManager {
      */
     void deleteConsent(LoggedInInfo loggedinInfo, int demographic_no, int consentTypeId);
 
-    /** Whether a filter is configured, independent of an individual patient's decision. */
-    boolean hasProviderSpecificConsent(LoggedInInfo loggedInInfo);
-
-    /** An authenticated provider without an active filter may read. With a filter, the patient must consent to that filter. */
-    default boolean permitsPatientRead(LoggedInInfo caller, Integer demographicId) {
-        if (caller == null || demographicId == null || demographicId <= 0) {
-            return false;
-        }
-        String providerNo = caller.getLoggedInProviderNo();
-        if (providerNo == null || providerNo.isBlank()) {
-            return false;
-        }
-        ConsentType filter = getProviderSpecificConsent(caller);
-        return filter == null || hasPatientConsented(demographicId, filter);
-    }
-
+    /** Looks up the consent type for the legacy consent history feed. */
     ConsentType getProviderSpecificConsent(LoggedInInfo loggedInInfo);
-
-    List<? extends DemographicData> filterProviderSpecificConsent(LoggedInInfo loggedInInfo, List<? extends DemographicData> demographicResults);
 
     List<Integer> getAllDemographicsWithOptinConsentByType(LoggedInInfo loggedinInfo, ConsentType consentTypeId);
 }

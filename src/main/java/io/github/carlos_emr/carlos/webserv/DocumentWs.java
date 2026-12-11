@@ -45,10 +45,8 @@ import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
-import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DocumentTransfer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -69,22 +67,6 @@ public class DocumentWs extends AbstractWs {
     @Autowired
     private DocumentManager documentManager;
 
-    private final PatientConsentManager patientConsentManager;
-
-    public DocumentWs() {
-        this(null);
-    }
-
-    @Autowired
-    public DocumentWs(PatientConsentManager patientConsentManager) {
-        this.patientConsentManager = patientConsentManager;
-    }
-
-    // CXF can register a Java-created endpoint. Resolve its policy only when a protected read needs it.
-    private PatientConsentManager consentManager() {
-        return patientConsentManager != null ? patientConsentManager : SpringUtils.getBean(PatientConsentManager.class);
-    }
-
     public DocumentTransfer getDocument(Integer documentId) {
         requirePrivilege(EDOC_OBJECT, "r");
         DocumentListProfile.current();
@@ -92,10 +74,7 @@ public class DocumentWs extends AbstractWs {
             throw new SecurityException("Document read access is required");
         }
         LoggedInInfo loggedInInfo = getLoggedInInfo();
-        var patients = IncomingDocumentCapacityResponse.readableStoredDocumentPatients(getSecurityInfoManager(), loggedInInfo, documentId);
-        if (!patients.stream().allMatch(patient -> consentManager().permitsPatientRead(loggedInInfo, patient))) {
-            throw new SecurityException("Document read access is required");
-        }
+        IncomingDocumentCapacityResponse.requireStoredDocumentReadAccess(getSecurityInfoManager(), loggedInInfo, documentId);
         try {
             Document document = documentManager.getDocument(loggedInInfo, documentId);
             CtlDocument ctlDocument = documentManager.getCtlDocumentByDocumentId(loggedInInfo, documentId);
@@ -151,8 +130,7 @@ public class DocumentWs extends AbstractWs {
 
     private List<Document> readableDocuments(LoggedInInfo caller, List<Document> documents) {
         try {
-            return DocumentListAccess.readableStoredDocuments(caller, getSecurityInfoManager(), documents,
-                    patient -> consentManager().permitsPatientRead(caller, patient));
+            return DocumentListAccess.readableStoredDocuments(caller, getSecurityInfoManager(), documents);
         } catch (RuntimeException failure) {
             throw new org.apache.cxf.binding.soap.SoapFault("Document access could not be verified",
                     failure, org.apache.cxf.binding.soap.SoapFault.FAULT_CODE_SERVER);

@@ -76,19 +76,13 @@ public final class IncomingDocumentCapacityResponse {
         requireStoredDocumentReadAccess(security, info, documentNo, false);
     }
 
-    /** Returns every patient owner checked by the stored source gate, including routing-only owners. */
-    public static Set<Integer> readableStoredDocumentPatients(io.github.carlos_emr.carlos.managers.SecurityInfoManager security,
-                                                              io.github.carlos_emr.carlos.utility.LoggedInInfo info, int documentNo) {
-        return requireStoredDocumentReadAccess(security, info, documentNo, false);
-    }
-
     /** The same stored-owner policy for discovery, without session locking as rows are filtered. */
     public static void requireStoredDocumentListReadAccess(io.github.carlos_emr.carlos.managers.SecurityInfoManager security,
                                                            io.github.carlos_emr.carlos.utility.LoggedInInfo info, int documentNo) {
         requireStoredDocumentReadAccess(security, info, documentNo, true);
     }
 
-    private static Set<Integer> requireStoredDocumentReadAccess(io.github.carlos_emr.carlos.managers.SecurityInfoManager security,
+    private static void requireStoredDocumentReadAccess(io.github.carlos_emr.carlos.managers.SecurityInfoManager security,
                                                         io.github.carlos_emr.carlos.utility.LoggedInInfo info, int documentNo,
                                                         boolean discovery) {
         if (info == null || !security.hasPrivilege(info, "_edoc", "r", (String) null)) {
@@ -121,7 +115,6 @@ public final class IncomingDocumentCapacityResponse {
                 throw new SecurityException("Patient document read access denied");
             }
         }
-        return linkedPatients;
     }
 
     private static String positiveOrOne(String value) {

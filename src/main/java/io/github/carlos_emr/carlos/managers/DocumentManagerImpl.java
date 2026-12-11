@@ -53,6 +53,7 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -78,8 +79,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * OpenPDF's {@link ImagePDFCreator} or resolving PDF document paths).
  *
  * <p>All document operations are protected by {@link SecurityInfoManager} privilege checks
- * on the {@code _edoc} and {@code _newCasemgmt.documents} security objects. Patient consent
- * is verified for provider-specific document access.
+ * on the {@code _edoc} and {@code _newCasemgmt.documents} security objects.
  *
  * <p>Documents are stored on the file system in the directory configured by the
  * {@code DOCUMENT_DIR} property, with metadata persisted in the {@code document} and
@@ -117,9 +117,6 @@ public class DocumentManagerImpl implements DocumentManager {
 
     @Autowired
     private ProviderInboxRoutingDao providerInboxRoutingDao;
-
-    @Autowired
-    private PatientConsentManager patientConsentManager;
 
     @Autowired
     private ProviderLabRoutingDao providerLabRoutingDao;
@@ -317,9 +314,7 @@ public class DocumentManagerImpl implements DocumentManager {
     }
 
     public List<Document> getDocumentsByDemographicIdUpdateAfterDate(LoggedInInfo loggedInInfo, Integer demographicId, Date updatedAfterThisDateExclusive) {
-        if (!patientConsentManager.permitsPatientRead(loggedInInfo, demographicId)) {
-            return List.of();
-        }
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(demographicId), "_edoc", "r");
         List<Document> results = documentDao.findByDemographicUpdateAfterDate(demographicId, updatedAfterThisDateExclusive);
         LogAction.addLogSynchronous(loggedInInfo, "DocumentManager.getDocumentsByDemographicIdUpdateAfterDate", "demographicId=" + demographicId + " updatedAfterThisDateExclusive=" + updatedAfterThisDateExclusive);
         return results;

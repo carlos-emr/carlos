@@ -55,7 +55,6 @@ class ScheduleSyncMariaDbIntegrationTest {
     private AppointmentArchiveDaoImpl archives;
     private ScheduleManager manager;
     private SecurityInfoManager security;
-    private PatientConsentManager consent;
     private LoggedInInfo actor;
     private MockedStatic<LogAction> audit;
     private JdbcTemplate jdbc;
@@ -74,19 +73,16 @@ class ScheduleSyncMariaDbIntegrationTest {
                 .when(archives).findByUpdateDateAndId(any(),anyInt(),anyInt());
         doAnswer(call -> { assertSnapshot(); rawLimits.add(call.getArgument(5)); return call.callRealMethod(); })
                 .when(appointments).findByProgramProviderDemographicDateAndId(any(),any(),any(),any(),anyInt(),anyInt());
-        security = mock(SecurityInfoManager.class); consent = mock(PatientConsentManager.class);
+        security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_appointment"), eq("r"), isNull())).thenReturn(true);
         when(security.hasPrivilegeReadOnly(any(), eq("_appointment"), eq("r"), nullable(String.class)))
                 .thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
-        when(security.hasPrivilege(any(),eq("_appointment.UpdatedAfterDate"),eq("x"),isNull())).thenReturn(true);
-        when(consent.filterProviderSpecificConsent(any(),anyList())).thenAnswer(call -> call.getArgument(1));
         actor = mock(LoggedInInfo.class); when(actor.getLoggedInProviderNo()).thenReturn("FAKE");
         var target = new ScheduleManagerImpl();
         ReflectionTestUtils.setField(target,"oscarAppointmentDao",appointments);
         ReflectionTestUtils.setField(target,"appointmentArchiveDao",archives);
         ReflectionTestUtils.setField(target,"securityInfoManager",security);
-        ReflectionTestUtils.setField(target,"patientConsentManager",consent);
         var proxy = new ProxyFactory(target); proxy.setProxyTargetClass(true);
         proxy.addAdvice(new TransactionInterceptor(transactions,new AnnotationTransactionAttributeSource()));
         manager = (ScheduleManager) proxy.getProxy();
@@ -165,11 +161,10 @@ class ScheduleSyncMariaDbIntegrationTest {
         assertThat(manager.getAppointmentsByProgramProviderDemographicDate(actor,5,"FAKE",42,next,2)).extracting(Appointment::getId).containsExactly(4);
         assertThat(rawLimits).isNotEmpty().allMatch(limit -> limit<=500);
     }
-    @Test void shouldContinuePastConsentBlockedRows_withoutReturningAFalseEmptyNativePage() throws Exception {
-        seed(9); when(security.hasPrivilege(any(), eq("_appointment.UpdatedAfterDate"), eq("x"), isNull())).thenReturn(false);
-        when(consent.filterProviderSpecificConsent(any(),anyList())).thenAnswer(call -> {
-            List<Appointment> rows=call.getArgument(1); return rows.stream().filter(row -> row.getId()>=8).toList();
-        });
+    @Test void shouldContinuePastRestrictedCharts_withoutReturningAFalseEmptyNativePage() throws Exception {
+        seed(9);
+        jdbc.update("UPDATE appointment SET demographic_no=43 WHERE appointment_no<8");
+        when(security.isAllowedAccessToPatientRecord(actor, 43)).thenReturn(false);
         var first=manager.getAppointmentUpdatedPage(actor,START,Integer.MAX_VALUE,1);
         assertThat(first.items()).extracting(Appointment::getId).containsExactly(8);
         assertThat(first.afterId()).isEqualTo(8); assertThat(first.hasMore()).isTrue();
@@ -177,9 +172,10 @@ class ScheduleSyncMariaDbIntegrationTest {
         assertThat(second.items()).extracting(Appointment::getId).containsExactly(9); assertThat(second.hasMore()).isFalse();
     }
     @Test void shouldKeepASingleRepeatableReadSnapshot_acrossNativeBatchQueries() throws Exception {
-        seed(6); when(security.hasPrivilege(any(), eq("_appointment.UpdatedAfterDate"), eq("x"), isNull())).thenReturn(false);
+        seed(6);
         var calls=new AtomicInteger();
-        when(consent.filterProviderSpecificConsent(any(),anyList())).thenAnswer(call -> {
+        jdbc.update("UPDATE appointment SET demographic_no=43");
+        when(security.isAllowedAccessToPatientRecord(eq(actor), anyInt())).thenAnswer(call -> {
             if (calls.incrementAndGet()==1) {
                 long reader=em.unwrap(Session.class).doReturningWork(connection -> {
                     try(var sql=connection.createStatement(); var rs=sql.executeQuery("SELECT CONNECTION_ID()")) {rs.next(); return rs.getLong(1);}
@@ -188,7 +184,7 @@ class ScheduleSyncMariaDbIntegrationTest {
                     rs.next(); assertThat(rs.getLong(1)).isNotEqualTo(reader); assertThat(writer.getAutoCommit()).isTrue(); insert(writer,7);
                 }
             }
-            List<Appointment> rows=call.getArgument(1); return rows.stream().filter(row -> row.getId()==7).toList();
+            return Integer.valueOf(42).equals(call.getArgument(1));
         });
         assertThat(manager.getAppointmentUpdatedPage(actor,START,Integer.MAX_VALUE,1).items()).isEmpty();
         assertThat(calls.get()).isGreaterThan(1);
@@ -200,10 +196,8 @@ class ScheduleSyncMariaDbIntegrationTest {
             assertSnapshot(); if (calls.incrementAndGet()==2) throw new PersistenceException("Synthetic native query failure");
             return call.callRealMethod();
         }).when(appointments).findByUpdateDateAndId(any(),anyInt(),anyInt());
-        when(security.hasPrivilege(any(), eq("_appointment.UpdatedAfterDate"), eq("x"), isNull())).thenReturn(false);
-        when(consent.filterProviderSpecificConsent(any(),anyList())).thenAnswer(call -> {
-            List<Appointment> rows=call.getArgument(1); return rows.stream().filter(row -> row.getId()==1).toList();
-        });
+        jdbc.update("UPDATE appointment SET demographic_no=43 WHERE appointment_no>1");
+        when(security.isAllowedAccessToPatientRecord(actor, 43)).thenReturn(false);
         assertThatThrownBy(() -> manager.getAppointmentUpdatedPage(actor,START,Integer.MAX_VALUE,1)).isInstanceOf(PersistenceException.class);
         assertThat(calls.get()).isEqualTo(2);
     }

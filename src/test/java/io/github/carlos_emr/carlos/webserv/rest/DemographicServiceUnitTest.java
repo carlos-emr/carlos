@@ -37,7 +37,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.AllergyManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
-import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.NoteManager;
 import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -110,8 +109,6 @@ import static org.mockito.Mockito.*;
 @Tag("demographic")
 class DemographicServiceUnitTest extends CarlosUnitTestBase {
 
-    @Mock
-    private PatientConsentManager patientConsentManager;
 
     @Mock
     private SecurityInfoManager securityInfoManager;
@@ -133,7 +130,6 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
                 return loggedInInfo;
             }
         };
-        registerMock(PatientConsentManager.class, patientConsentManager);
         injectDependency(result, "securityInfoManager", securityInfoManager);
         return result;
     }
@@ -250,10 +246,7 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             for (String include : includes) {
                 String securityObject = switch (include) {
                     case "allergies" -> "_allergy";
-                    case "measurements" -> {
-                        when(patientConsentManager.permitsPatientRead(loggedInInfo, 42)).thenReturn(true);
-                        yield "_measurement";
-                    }
+                    case "measurements" -> "_measurement";
                     case "medications" -> "_rx";
                     case "notes" -> "_casemgmt.notes";
                     default -> throw new IllegalArgumentException("Not a clinical include");

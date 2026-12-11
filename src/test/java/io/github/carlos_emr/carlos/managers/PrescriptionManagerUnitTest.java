@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.managers;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
-import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 
@@ -45,13 +44,12 @@ import static org.mockito.Mockito.*;
  * Comprehensive unit tests for {@link PrescriptionManagerImpl} business logic.
  *
  * <p>Tests cover prescription retrieval, drug lookups, security privilege enforcement,
- * consent filtering, print tracking, and digital signature workflows without
+ * patient access, print tracking, and digital signature workflows without
  * requiring database access or Spring context.</p>
  *
  * <p><b>Key Patterns Demonstrated:</b></p>
  * <ul>
  *   <li>Security privilege verification for healthcare data access</li>
- *   <li>Patient consent filtering for prescription data</li>
  *   <li>Prescription print and reprint date tracking</li>
  *   <li>Manager-DAO interaction patterns for drug and prescription lookups</li>
  *   <li>AccessDeniedException handling for unauthorized write operations</li>
@@ -71,7 +69,7 @@ import static org.mockito.Mockito.*;
 public class PrescriptionManagerUnitTest extends PrescriptionUnitTestBase {
 
     @Test
-    void shouldApplyConsent_beforeSelectingVisibleSyncRecords() {
+    void shouldApplyPatientVisibility_beforeReturningSyncRecords() {
         Date after = new Date(1000);
         Prescription first = mock(Prescription.class);
         Prescription second = mock(Prescription.class);
@@ -80,17 +78,11 @@ public class PrescriptionManagerUnitTest extends PrescriptionUnitTestBase {
         when(first.getLastUpdateDate()).thenReturn(new Date(2000));
         when(second.getLastUpdateDate()).thenReturn(new Date(2000));
         when(mockPrescriptionDao.findByUpdateDateAndId(after, Integer.MAX_VALUE, 3)).thenReturn(List.of(first, second));
-        when(mockPatientConsentManager.filterProviderSpecificConsent(eq(mockLoggedInInfo), anyList()))
-                .thenAnswer(call -> {
-                    var rows = call.<List<Prescription>>getArgument(1);
-                    rows.removeFirst();
-                    return rows;
-                });
 
         List<Prescription> visible = prescriptionManager.getPrescriptionUpdatedAfterDateForSync(mockLoggedInInfo, after, 2,
                 rows -> {
-                    assertThat(rows).containsExactly(second);
-                    return rows;
+                    assertThat(rows).containsExactly(first, second);
+                    return List.of(second);
                 });
 
         assertThat(visible).containsExactly(second);
@@ -102,8 +94,6 @@ public class PrescriptionManagerUnitTest extends PrescriptionUnitTestBase {
     @Mock
     private DrugDao mockDrugDao;
 
-    @Mock
-    private PatientConsentManager mockPatientConsentManager;
 
     private PrescriptionManagerImpl prescriptionManager;
 
@@ -118,15 +108,15 @@ public class PrescriptionManagerUnitTest extends PrescriptionUnitTestBase {
      * <p>Registers mock DAOs with SpringUtils, stubs both SecurityInfoManager
      * hasPrivilege overloads (String and int) to grant all privileges by default,
      * creates a fresh {@link PrescriptionManagerImpl} instance, and injects mock
-     * dependencies (PrescriptionDao, DrugDao, SecurityInfoManager,
-     * PatientConsentManager) via reflection.</p>
+     * dependencies (PrescriptionDao, DrugDao, SecurityInfoManager) via reflection.</p>
      */
     @BeforeEach
     void setUp() {
+        lenient().when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), anyString())).thenReturn(true);
+        lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         // Register mocks for SpringUtils
         registerMock(PrescriptionDao.class, mockPrescriptionDao);
         registerMock(DrugDao.class, mockDrugDao);
-        registerMock(PatientConsentManager.class, mockPatientConsentManager);
 
         // Security manager returns true for all privilege checks by default
         // Must stub BOTH overloads: hasPrivilege(..., String) and hasPrivilege(..., int)
@@ -140,7 +130,6 @@ public class PrescriptionManagerUnitTest extends PrescriptionUnitTestBase {
         injectDependency(prescriptionManager, "prescriptionDao", mockPrescriptionDao);
         injectDependency(prescriptionManager, "drugDao", mockDrugDao);
         injectDependency(prescriptionManager, "securityInfoManager", mockSecurityInfoManager);
-        injectDependency(prescriptionManager, "patientConsentManager", mockPatientConsentManager);
     }
 
     // -----------------------------------------------------------------------
@@ -870,34 +859,19 @@ public class PrescriptionManagerUnitTest extends PrescriptionUnitTestBase {
             // Then
             assertThat(result).hasSize(1);
             verify(mockPrescriptionDao).findByUpdateDate(cutoffDate, 10);
-            verify(mockPatientConsentManager).filterProviderSpecificConsent(mockLoggedInInfo, expected);
+
         }
 
-        @Test
-        @DisplayName("should filter results by provider-specific consent")
-        void shouldFilterByConsent_whenGettingUpdatedPrescriptions() {
-            // Given
-            Date cutoffDate = new Date();
-            List<Prescription> prescriptions = new ArrayList<>(List.of(createTestPrescriptionWithId(1)));
-            when(mockPrescriptionDao.findByUpdateDate(cutoffDate, 50)).thenReturn(prescriptions);
-
-            // When
-            prescriptionManager.getPrescriptionUpdatedAfterDate(mockLoggedInInfo, cutoffDate, 50);
-
-            // Then
-            verify(mockPatientConsentManager).filterProviderSpecificConsent(mockLoggedInInfo, prescriptions);
-        }
 
         @Test
-        @DisplayName("should return prescriptions for consented demographic after date")
-        void shouldReturnPrescriptions_whenPatientConsented() {
+        @DisplayName("should return prescriptions for readable demographic after date")
+        void shouldReturnPrescriptions_whenChartIsReadable() {
             // Given
             Date cutoffDate = new Date();
-            ConsentType consentType = new ConsentType();
+
             List<Prescription> expected = List.of(createTestPrescriptionWithId(1));
 
-            when(mockPatientConsentManager.getProviderSpecificConsent(mockLoggedInInfo)).thenReturn(consentType);
-            when(mockPatientConsentManager.hasPatientConsented(TEST_DEMO_NO, consentType)).thenReturn(true);
+
             when(mockPrescriptionDao.findByDemographicIdUpdatedAfterDateExclusive(TEST_DEMO_NO, cutoffDate))
                 .thenReturn(expected);
 
@@ -910,24 +884,6 @@ public class PrescriptionManagerUnitTest extends PrescriptionUnitTestBase {
             verify(mockPrescriptionDao).findByDemographicIdUpdatedAfterDateExclusive(TEST_DEMO_NO, cutoffDate);
         }
 
-        @Test
-        @DisplayName("should return empty list when patient has not consented")
-        void shouldReturnEmptyList_whenPatientNotConsented() {
-            // Given
-            Date cutoffDate = new Date();
-            ConsentType consentType = new ConsentType();
-
-            when(mockPatientConsentManager.getProviderSpecificConsent(mockLoggedInInfo)).thenReturn(consentType);
-            when(mockPatientConsentManager.hasPatientConsented(TEST_DEMO_NO, consentType)).thenReturn(false);
-
-            // When
-            List<Prescription> result = prescriptionManager.getPrescriptionByDemographicIdUpdatedAfterDate(
-                mockLoggedInInfo, TEST_DEMO_NO, cutoffDate);
-
-            // Then
-            assertThat(result).isEmpty();
-            verify(mockPrescriptionDao, never()).findByDemographicIdUpdatedAfterDateExclusive(any(), any());
-        }
     }
 
     /**
