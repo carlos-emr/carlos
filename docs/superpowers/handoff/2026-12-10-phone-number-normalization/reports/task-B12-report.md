@@ -36,6 +36,15 @@ Commit 3cb4c2d6235, fix: check phone and fax values on the provider preference f
 
 Controller lifecycle verification found two unused imports omitted by direct Maven compiler goals. Commit 3d74723d848 removed both. `mvn -o -B -ntp -Dmaven.compiler.useIncrementalCompilation=false process-sources` passed including Checkstyle (/workspace/work/b12-properties-lifecycle.log). Subsequent areas include the Maven lifecycle in final validation. Provider-preference initial RED ran 45 tests, seven failures, zero errors or skips.
 
+### Patient refusal redisplay, 35ee98ac159
+
+The controller verified both patient forms lost independently typed fields on Chromium Back despite refusing the write safely. The patient writers now chain to the authorized add/edit renderer. The request-scoped JSP restores editable posted controls and displays escaped localized messages beside invalid fields. The original add claim/binding and edit version survive correction. Readonly, disabled, credential, file, identity, CSRF and security context controls retain the authorized renderer's values. No browser storage or PHI in the URL is used.
+
+- RED: controller's genuine Chromium/MariaDB authenticated add and edit reproductions at cc7c003c200; targeted writer route test failed before the fix (/workspace/work/b12-patient-postback-red.log).
+- GREEN: `mvn <common options> -Dtest=DemographicPhonePostbackUnitTest,DemographicAddRecord2ActionSubmissionUnitTest,DemographicUpdate2ActionStaleFormUnitTest,DemographicEdit2ActionTest,DemographicAdd2ActionTest,MutatorActionGetRejectionContractUnitTest test` ran 384 with zero failures, errors or skips; included lifecycle Checkstyle (/workspace/work/b12-postback-final.log).
+- Additional explicit readonly/credential/file/hidden identity and CSRF regression: `/workspace/work/phone-heavy mvn <common options> -Dtest=DemographicPhonePostbackUnitTest compiler:testCompile surefire:test` failed 1/3 at readonly before the guard; same wrapped command with `compiler:compile compiler:testCompile surefire:test` passed 3/3 after the guard (/workspace/work/b12-postback-readonly-{red,green}.log). The wrapper supplies the onboarding Maven settings/cache, or they can be given explicitly.
+- Fresh Jasper compiled 1,003 JSPs plus eight dispatched fragments (/workspace/work/b12-postback-jspc.log). Crosswalk check passed 407 fields and staged whitespace check passed. Controller real-browser retry verification pending.
+
 ## Remaining areas
 
-Patient refusal redisplay fix, contacts and specialists, pharmacy, clinic/site/facility/program/institution, referral doctor/third-party addresses; machine no-op tests, final writer inventory and regression checks.
+Contacts and specialists, pharmacy, clinic/site/facility/program/institution, referral doctor/third-party addresses; machine no-op tests, final writer inventory and regression checks.

@@ -78,18 +78,21 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   all five findings and the clinic-default versus lab-supplied creation case in
   `58fe5032b4e`. All 861 regression tests passed. A separate MariaDB 11.8.8
   check confirmed rollback and that a finalized run report cannot be overwritten.
-- **B12 in progress.** Patient add and edit passed 913 scoped tests in `fc01be12193`.
-  Provider records passed 342 in `cc7c003c200`. Provider preferences and
-  appointment-card overrides passed 478 in `3cb4c2d6235`, with a fresh compile
-  of 1,002 JSPs and eight fragments. Build follow-up `3d74723d848` also
-  passed the full process-sources Checkstyle phase. On the real app, a provider refusal kept
-  both typed fields on Back. The add-patient and Master Record refusals showed
-  the correct message and saved nothing, but Back lost both edited fields on
-  each page. B12 is fixing patient form redisplay before moving to contacts.
+- **B12 in progress.** The patient forms, provider records and provider preferences passed
+  913, 342 and 478 scoped tests respectively. Chromium confirmed on `3d74723d848`
+  that the appointment-card fallback, explicit clear and replacement all survive
+  reload correctly. The original patient refusal lost typed fields. Fix
+  `35ee98ac159` redisplays the submitted patient editor with inline field errors
+  and retains its original version or registration claim. All 384 lifecycle tests
+  and three focused redisplay tests passed, and 1,003 JSPs and eight fragments
+  compiled fresh. The real-browser corrected retry is being rerun. Contacts and
+  specialists are in progress.
 - **Parallel work in progress.** At the owner's request, B13 (browser input), B17
   (BC billing and history), B18 (mixed-format search) and B25 (conversion core)
   each have their own implementer and local worktree based on `2c8cd7b360d`.
-  B12 keeps its original implementer. Reviews, fix rounds and integration onto
+  B20 (stored patient preference) has a separate worktree at `35ee98ac159`,
+  which includes the patient redisplay fix. B12 keeps its original implementer.
+  Reviews, fix rounds and integration onto
   the draft PR run in plan order. The ledger identifies the local branches.
 - **Earlier notes:** B8 (`76b3f3842`..`3df2b7f40`) built the converters, `PhoneColumn`, the
   shape check and the loader. B7 (`b33ed2a5c`..`f28c15c5c`) took the OSCAR 19 source from
@@ -227,6 +230,9 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   and byte comparison to the B23 prepared payload on an untouched imported chart.
 - **B25 (conversion):** the extension check accepts 1–10 digits, including telephone-shaped
   ones such as `5551234` that the conversion empties; leave none behind, or narrow the check.
+  For a compound column with a cleared placeholder and otherwise simple formatting,
+  classify the row as cleared. Retain every tag or entry outcome in the detail and
+  apply the precedence in Originals to higher-priority changes.
 - **B27 / B28:**
   - After an OSCAR 19 import replaces contact rows, the archive rows of `V1.0.59.72` could
     point at the wrong rows: key or order the archive against the import.
