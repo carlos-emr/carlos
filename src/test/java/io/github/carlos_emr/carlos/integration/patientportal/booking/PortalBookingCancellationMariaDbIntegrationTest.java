@@ -216,7 +216,7 @@ class PortalBookingCancellationMariaDbIntegrationTest extends CarlosTestBase {
             staff.get(60, TimeUnit.SECONDS);
             assertThat(patient.get(60, TimeUnit.SECONDS)).isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);
         }
-        assertThat(conflict.get()).isNotNull();
+        assertThat((Throwable) conflict.get()).isNotNull();
         assertThat(conflict.get().getErrorCode()).isEqualTo(1020);
         assertThat(conflict.get().getSQLState()).isEqualTo("HY000");
         tx().executeWithoutResult(status -> {
