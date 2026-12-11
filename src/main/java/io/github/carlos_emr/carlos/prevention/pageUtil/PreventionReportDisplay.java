@@ -62,6 +62,24 @@ public class PreventionReportDisplay implements Comparable {
      */
     public static final String STATE_UNREADABLE = "Could not be read";
 
+    public static final String STATE_ELIGIBILITY_REVIEW = "Eligibility requires review";
+
+    /** Preserve the known dose history without assigning an eligibility or billing outcome. */
+    public static PreventionReportDisplay eligibilityReview(Integer demographicNo, String lastDoseDate, int doses) {
+        PreventionReportDisplay row = new PreventionReportDisplay();
+        row.demographicNo = demographicNo;
+        row.state = STATE_ELIGIBILITY_REVIEW;
+        row.color = "yellow";
+        row.lastDate = lastDoseDate;
+        row.numMonths = "------";
+        row.numShots = String.valueOf(doses);
+        row.bonusStatus = "N";
+        row.billStatus = "N";
+        row.nextSuggestedProcedure = "----";
+        return row;
+    }
+
+
     /** The colour name of an unreadable row; the report page gives it its own badge. */
     public static final String COLOR_UNREADABLE = "unreadable";
 

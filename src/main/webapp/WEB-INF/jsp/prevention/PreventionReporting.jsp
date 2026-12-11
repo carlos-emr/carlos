@@ -222,6 +222,7 @@
         String type = (String) request.getAttribute("ReportType");
         String ineligible = (String) request.getAttribute("inEligible");
         String done = (String) request.getAttribute("up2date");
+        boolean eligibilityReview = Boolean.TRUE.equals(request.getAttribute("preventionEligibilityReview"));
         String percentage = (String) request.getAttribute("percent");
         String percentageWithGrace = (String) request.getAttribute("percentWithGrace");
         ArrayList list = (ArrayList) request.getAttribute("returnReport");
@@ -247,14 +248,21 @@
             </fmt:message>
         </div>
         <% } %>
+        <% if (eligibilityReview) { %>
+        <div class="alert alert-warning" role="alert">
+            <fmt:message key="prevention.reporting.eligibilityReviewNotice"/>
+        </div>
+        <% } %>
         <form name="frmBatchBill" action="" method="post">
             <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"/>
             <input type="hidden" name="clinic_view" value="<%=CarlosProperties.getInstance().getProperty("clinic_view","")%>">
 
             <div style="background:#f5f5f5; padding:8px 15px; border:1px solid #ddd; border-radius:3px; margin-bottom:10px;">
                 <span style="margin-right:15px;"><fmt:message key="prevention.reporting.totalPatients"/>: <strong><%=list.size()%></strong></span>
+                <% if (!eligibilityReview) { %>
                 <span style="margin-right:15px;"><fmt:message key="prevention.reporting.ineligible"/>: <strong><carlos:encode value='<%= StringUtils.defaultString(ineligible, "0") %>' context="html"/></strong></span>
                 <span style="margin-right:15px;"><fmt:message key="prevention.reporting.upToDate"/>: <strong><carlos:encode value='<%= StringUtils.defaultString(done, "0") %>' context="html"/> = <carlos:encode value='<%= StringUtils.defaultString(percentage, "0") %>' context="html"/>%</strong></span>
+                <% } %>
                 <span style="margin-right:15px;"><carlos:encode value='<%= String.valueOf(request.getAttribute("patientSet")) %>' context="html"/></span>
             </div>
 
@@ -368,7 +376,7 @@ else if ("pink".equals(dis.color)) labelClass = "bg-info";
 else if ("Magenta".equals(dis.color)) labelClass = "bg-info";
 else if (dis.isUnreadable()) labelClass = "bg-dark";
 else labelClass = "bg-secondary";
-%><span class="badge <%=labelClass%>"><% if (dis.isUnreadable()) { %><fmt:message key="prevention.reporting.unreadable"/><% } else { %><carlos:encode value='<%= StringUtils.defaultString(dis.state) %>' context="html"/><% } %></span></td>
+%><span class="badge <%=labelClass%>"><% if (dis.isUnreadable()) { %><fmt:message key="prevention.reporting.unreadable"/><% } else if (PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW.equals(dis.state)) { %><fmt:message key="prevention.reporting.eligibilityReview"/><% } else { %><carlos:encode value='<%= StringUtils.defaultString(dis.state) %>' context="html"/><% } %></span></td>
                     <td><carlos:encode value='<%= String.valueOf(dis.numMonths) %>' context="html"/></td>
                     <td><carlos:encode value='<%= StringUtils.defaultString(dis.lastDate) %>' context="html"/></td>
 
@@ -393,7 +401,7 @@ else if ("pink".equals(dis.color)) labelClass = "bg-info";
 else if ("Magenta".equals(dis.color)) labelClass = "bg-info";
 else if (dis.isUnreadable()) labelClass = "bg-dark";
 else labelClass = "bg-secondary";
-%><span class="badge <%=labelClass%>"><% if (dis.isUnreadable()) { %><fmt:message key="prevention.reporting.unreadable"/><% } else { %><carlos:encode value='<%= StringUtils.defaultString(dis.state) %>' context="html"/><% } %></span></td>
+%><span class="badge <%=labelClass%>"><% if (dis.isUnreadable()) { %><fmt:message key="prevention.reporting.unreadable"/><% } else if (PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW.equals(dis.state)) { %><fmt:message key="prevention.reporting.eligibilityReview"/><% } else { %><carlos:encode value='<%= StringUtils.defaultString(dis.state) %>' context="html"/><% } %></span></td>
                     <td><carlos:encode value='<%= String.valueOf(dis.numShots) %>' context="html"/></td>
                     <td><carlos:encode value='<%= String.valueOf(dis.numMonths) %>' context="html"/></td>
                     <td><carlos:encode value='<%= StringUtils.defaultString(dis.lastDate) %>' context="html"/></td>

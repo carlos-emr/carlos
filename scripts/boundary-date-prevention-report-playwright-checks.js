@@ -61,17 +61,20 @@ async function workflow(s) {
     { context: s.context, recorder: s.recorder, label: 'prevention-report', timeout: 30000 });
   await report.locator('select#patientSet').waitFor({ state: 'visible', timeout: 30000 });
 
+  async function runReport(type) {
+    await report.locator('select#patientSet').selectOption(favourite);
+    await report.locator('select#prevention').selectOption(type);
+    await report.locator('#asofDate').fill(AS_OF);
+    await Promise.all([
+      report.waitForNavigation({ waitUntil: 'networkidle', timeout: 45000 }),
+      report.locator('input[type="submit"]').first().click(),
+    ]);
+    await h.assertNotErrorPage(report, 'prevention report');
+  }
+
   for (const type of TYPES) {
     await s.step(`the ${type.report} report as of ${AS_OF} includes the before/on dates in its states and total, excluding the next day`, async () => {
-      await report.locator('select#patientSet').selectOption(favourite);
-      await report.locator('select#prevention').selectOption(type.report);
-      await report.locator('#asofDate').fill(AS_OF);
-      await Promise.all([
-        report.waitForNavigation({ waitUntil: 'networkidle', timeout: 45000 }),
-        report.locator('input[type="submit"]').first().click(),
-      ]);
-      await report.waitForLoadState('networkidle', { timeout: 45000 }).catch(() => {});
-      await h.assertNotErrorPage(report, 'prevention report');
+      await runReport(type.report);
       const state = {};
       for (const [name, id] of Object.entries(ids)) {
         const row = report.locator('#preventionTable tbody tr').filter({ has: report.locator(`a[onclick*="demographic_no=${id}"]`) }).first();
@@ -83,6 +86,38 @@ async function workflow(s) {
       h.assert(state.on === 'Up to date', `A prevention given ON the as-of date is "${state.on}", expected "Up to date"`);
       const summary = await report.locator('form[name="frmBatchBill"] > div').first().innerText();
       h.assert(/Up to Date:\s*2\s*=/.test(summary), `${type.report} must count both before/on records in its up-to-date total`);
+    });
+  }
+  // Reuse the same isolated query. The other three reports above keep their original cohort.
+  for (const [id, type, date, status] of [
+    [ids.before, 'Inf', AS_OF, '2'], [ids.after, 'Inf', DAYS.before, '2'],
+    [ids.before, 'DTaP-IPV', '1951-01-05', '1'], [ids.before, 'DTaP-IPV-Hib', '1951-01-05', '0'],
+    [ids.before, 'MMR', '1951-06-15', '0'], [ids.before, 'MMR-Var', '1951-08-01', '2'],
+    [ids.after, 'MMR', DAYS.before, '2'],
+  ]) {
+    sql.execute(`INSERT INTO preventions
+      (demographic_no,creation_date,prevention_date,provider_no,provider_name,prevention_type,deleted,refused,never,lastUpdateDate)
+      VALUES (?,NOW(),?,?,'Fixture',?,'0',?,'0',NOW())`, [id, date, provider, type, status]);
+  }
+  for (const type of ['Flu', 'ChildImmunizations']) {
+    await s.step(`${type} withholds eligibility and cohort totals while preserving documented doses`, async () => {
+      await runReport(type);
+      h.assert(await report.getByRole('alert').filter({hasText:'Eligibility totals and coverage rates are withheld'}).isVisible(),
+        'Report did not disclose the pending eligibility decision');
+      const summary = await report.locator('form[name="frmBatchBill"] > div').first().innerText();
+      h.assert(!summary.includes('%'), 'Report published a coverage rate with unresolved eligibility');
+      for (const [id, doses] of [[ids.before, '2'], [ids.after, '0']]) {
+        const row = report.locator('#preventionTable tbody tr').filter({has: report.getByRole('link', {name:id, exact:true})});
+        h.assert(await row.locator('span.badge').innerText() === 'Eligibility requires review', 'Unclassified event acquired a report outcome');
+        if (type === 'ChildImmunizations') {
+          h.assert(await row.locator('td').filter({has: report.locator('span.badge')}).locator('xpath=following-sibling::td[1]').innerText() === doses,
+            'Shot count includes a non-administered event or loses an administered dose');
+        }
+      }
+      if (type === 'Flu') {
+        const control = report.locator('#preventionTable tbody tr').filter({has: report.getByRole('link', {name:ids.on, exact:true})});
+        h.assert(await control.locator('span.badge').innerText() === 'Up to date', 'The unaffected patient lost a documented dose');
+      }
     });
   }
 }

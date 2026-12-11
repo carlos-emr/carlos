@@ -65,6 +65,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasureme
 import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.reports.PreventionReportUtil;
 import io.github.carlos_emr.carlos.prevention.reports.ReportItem;
+import io.github.carlos_emr.carlos.prevention.pageUtil.PreventionReportDisplay;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 public class ReportBuilder {
@@ -262,6 +263,7 @@ public class ReportBuilder {
         boolean noPreventionsFound = true;
         boolean requirementsMet = true;
         boolean hasRefusedPrevention = false;
+        boolean eligibilityReview = false;
 
         Date lastPreventionDate = null;
         for (PreventionSearchConfigTo1 preventionSearchConfig : searchConfig.getPreventions()) {
@@ -276,6 +278,7 @@ public class ReportBuilder {
 
             if (noFutureItem.size() > 0) {
                 noPreventionsFound = false;
+                eligibilityReview |= noFutureItem.stream().anyMatch(Prevention::requiresEligibilityReview);
                 if (preventionSearchConfig.getDateCalcType() == PreventionSearchConfigTo1.ASOFDATE) {  //PAP MAM FOBT FLU etc style
                     //PAP prevention within 42 Months prior to March 31st
                     //name: PAP  asOfDate:Mar 31st cutoffTimefromAsOfDate: 42
@@ -284,13 +287,9 @@ public class ReportBuilder {
                     cutOffTime.setTime(preventionSearchConfig.getAsOfDate());
                     cutOffTime.add(Calendar.MONTH, -preventionSearchConfig.getCutoffTimefromAsOfDate());
 
-                    boolean first = true;
+                    // The reader returns oldest first, including both names of a retired vaccine code.
+                    hasRefusedPrevention |= noFutureItem.getLast().isRefused();
                     for (Prevention lastPrevention : noFutureItem) {
-                        if (first && lastPrevention.isRefused()) {
-                            hasRefusedPrevention = true;
-                        }
-                        first = false;
-
                         if (lastPrevention.isComplete() && lastPrevention.getPreventionDate().after(cutOffTime.getTime())) {
                             requirementMet++;
                         }
@@ -318,6 +317,12 @@ public class ReportBuilder {
         }
 
 
+        if (eligibilityReview) {
+            report.incrementEligibilityReviewPatients();
+            item.setState(PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW);
+            item.setColor("yellow");
+            return item;
+        }
         if (noPreventionsFound) {
             //If not preventions were found return No Info
             setNoInfo(item);

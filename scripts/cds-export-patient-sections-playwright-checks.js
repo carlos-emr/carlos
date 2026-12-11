@@ -183,13 +183,10 @@ function seedSections(s) {
     purpose: `FAKE visit ${tag}`,
     height: '170',
   };
-  let preventionId = null;
   // Registered before any insert, so a partial fixture still has an ownership-scoped cleanup.
   s.cleanup(() => {
-    if (preventionId) {
-      sql.execute(`DELETE FROM preventionsExt WHERE prevention_id=${preventionId};
-        DELETE FROM preventions WHERE id=${preventionId} AND demographic_no=${patient}`);
-    }
+    sql.execute(`DELETE FROM preventionsExt WHERE prevention_id IN (SELECT id FROM preventions WHERE demographic_no=${patient});
+      DELETE FROM preventions WHERE demographic_no=${patient}`);
     sql.execute(`DELETE FROM allergies WHERE demographic_no=${patient} AND DESCRIPTION=${q(want.allergy)};
       DELETE FROM drugs WHERE demographic_no=${patient} AND BN=${q(want.drug)};
       DELETE FROM appointment WHERE demographic_no=${patient} AND name=${q(marker)};
@@ -215,10 +212,17 @@ function seedSections(s) {
       ${q(want.drug)}, '10', 'mg', 1, 1, 'OD', '30', 'D', '30', 0, ${q(`${want.drug} 10 mg once daily`)}, 0, '', NULL, 0, 0,
       NOW(), NOW())`);
   // Td is an "injection" item in PreventionItems.xml, so the export files it under Immunizations (type Td).
-  preventionId = h.insertId(sql, `INSERT INTO preventions (demographic_no, creation_date, prevention_date, provider_no,
+  const preventionId = h.insertId(sql, `INSERT INTO preventions (demographic_no, creation_date, prevention_date, provider_no,
       prevention_type, deleted, refused, never, creator, lastUpdateDate)
     VALUES (${patient}, NOW(), CURDATE(), ${q(provider)}, 'Td', '0', '0', '0', ${q(provider)}, NOW())`, 'immunization');
   sql.execute(`INSERT INTO preventionsExt (prevention_id, keyval, val) VALUES (${preventionId}, 'name', ${q(want.immunization)})`);
+  const withheldId = h.insertId(sql, `INSERT INTO preventions (demographic_no, creation_date, prevention_date, provider_no,
+      prevention_type, deleted, refused, never, creator, lastUpdateDate)
+    VALUES (${patient}, NOW(), DATE_SUB(CURDATE(), INTERVAL 1 DAY), ${q(provider)}, 'Td', '0', '2', '0', ${q(provider)}, NOW())`,
+  'ineligible vaccination');
+  want.withheldName = `FAKE eligibility ${tag}`;
+  want.withheldId = withheldId;
+  sql.execute(`INSERT INTO preventionsExt (prevention_id, keyval, val) VALUES (?, 'name', ?)`, [withheldId, want.withheldName]);
   sql.execute(`INSERT INTO appointment (provider_no, appointment_date, start_time, end_time, name, demographic_no, notes,
       reason, location, resources, type, style, billing, status, createdatetime, creator)
     VALUES (${q(provider)}, CURDATE(), '10:30:00', '10:44:00', ${q(marker)}, ${patient}, '', ${q(want.purpose)}, '', '', '', '',
@@ -259,6 +263,11 @@ async function workflow(s) {
     const xmlNames = [...entries.keys()].filter(name => name.toLowerCase().endsWith('.xml'));
     h.assert(xmlNames.length === 1, `expected one patient XML in the export zip, found ${xmlNames.length}`);
     xml = entries.get(xmlNames[0]).toString('utf8');
+    h.assert(!elements(xml, 'Immunizations').some(event => textOf(event, 'ImmunizationName') === want.withheldName),
+      'The ineligible vaccination was exported as an immunization');
+    h.assert([...entries].some(([name, content]) => name.endsWith('ExportEvent.log')
+      && content.toString('utf8').includes(`Ineligible immunization withheld for Patient ${s.patient} (prevention ${want.withheldId})`)),
+    'The archive did not identify its withheld vaccination');
     await exportPage.locator('#exportSuccessMessage').waitFor({ state: 'visible', timeout: 30000 });
   });
 

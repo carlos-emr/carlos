@@ -40,7 +40,9 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.Hashtable;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.logging.log4j.Logger;
@@ -79,8 +81,8 @@ public class ChildImmunizationReport implements PreventionReport {
 
 
     public Hashtable<String, Object> runReport(LoggedInInfo loggedInInfo, ArrayList<ArrayList<String>> list, Date asofDate) {
-        int inList = 0;
         int unreadable = 0;
+        int eligibilityReview = 0;
         double done = 0;
         ArrayList<PreventionReportDisplay> returnReport = new ArrayList<PreventionReportDisplay>();
 
@@ -120,60 +122,52 @@ public class ChildImmunizationReport implements PreventionReport {
             }
 
 
-            //need to compile accurate dtap numbers
-            Map<String, Object> hDtapIpv, hDtapIpvHib;
-            boolean add;
-
-            for (int idx = 0; idx < prevsDtapIPVHIB.size(); ++idx) {
-                hDtapIpvHib = prevsDtapIPVHIB.get(idx);
-                add = true;
-                for (int idx2 = 0; idx2 < prevs1.size(); ++idx2) {
-                    hDtapIpv = prevs1.get(idx2);
-                    if (((String) hDtapIpvHib.get("prevention_date")).equals((hDtapIpv.get("prevention_date")))) {
-                        add = false;
-                        break;
-                    }
-                }
-
-                if (add) {
-                    prevs1.add(hDtapIpvHib);
-                }
+            // Reports use the clinical calendar day, including administrations on the as-of day.
+            String throughDate = UtilDateUtilities.DateToString(asofDate, "yyyy-MM-dd");
+            for (List<Map<String, Object>> history : List.of(prevs1, prevsDtapIPVHIB, prevs2, prevs4)) {
+                history.removeIf(row -> ((String) row.get("prevention_date")).split(" ", 2)[0].compareTo(throughDate) > 0);
             }
 
-
+            boolean needsReview = Stream.of(prevs1, prevsDtapIPVHIB, prevs2, prevs4)
+                    .anyMatch(PreventionReportUtil::hasIneligibleVaccination);
+            // Preserve the report's same-date overlap rule for the two DTaP products. A refusal
+            // or ineligible entry cannot hide an administered dose on that date.
+            List<Map<String, Object>> dtapDoses = new ArrayList<>(prevs1.stream()
+                    .filter(PreventionReportUtil::isRecordedDose).toList());
+            for (Map<String, Object> dose : prevsDtapIPVHIB) {
+                if (PreventionReportUtil.isRecordedDose(dose) && dtapDoses.stream()
+                        .noneMatch(other -> other.get("prevention_date").equals(dose.get("prevention_date")))) {
+                    dtapDoses.add(dose);
+                }
+            }
+            int totalImmunizations = dtapDoses.size()
+                    + (int) prevs4.stream().filter(PreventionReportUtil::isRecordedDose).count();
+            if (needsReview) {
+                String lastDose = PreventionReportUtil.latestDoseDate(Stream.concat(dtapDoses.stream(), prevs4.stream()));
+                returnReport.add(PreventionReportDisplay.eligibilityReview(demo, lastDose, totalImmunizations));
+                eligibilityReview++;
+                continue;
+            }
+            prevs1.addAll(prevsDtapIPVHIB);
             Collections.sort(prevs1, new DtapComparator());
-
-            int numDtap = prevs1.size();  //4
-            int numHib = prevs2.size();  //4
-            int numMMR = prevs4.size();  //1
-
-            log.debug("prev1 " + prevs1.size() + " prevs2 " + prevs2.size() + " prev4 " + prevs4.size());
+            Collections.sort(prevs4, new DtapComparator());
 
             DemographicData dd = new DemographicData();
             Demographic demoData = dd.getDemographic(loggedInInfo, demo.toString());
             // This a kludge to get by conformance testing in ontario -- needs to be done in a smarter way
-            int totalImmunizations = numDtap + /*numHib +*/ numMMR;
             int recommTotal = 5; //9;NOT SURE HOW HIB WORKS
             int ageInMonths = DemographicData.getAgeInMonthsAsOf(demoData, asofDate);
             PreventionReportDisplay prd = new PreventionReportDisplay();
             prd.demographicNo = demo;
             prd.bonusStatus = "N";
             prd.billStatus = "N";
-            if (totalImmunizations == 0) {// no info
+            if (prevs1.isEmpty() && prevs4.isEmpty()) {// no DTaP or MMR history
                 prd.rank = 1;
                 prd.lastDate = "------";
                 prd.state = "No Info";
                 prd.numMonths = "------";
                 prd.numShots = "0";
                 prd.color = "Magenta";
-            } else if ((prevs1.size() > 0 && ineligible(prevs1.get(prevs1.size() - 1))) || (prevs2.size() > 0 && ineligible(prevs2.get(prevs2.size() - 1))) || (prevs4.size() > 0 && ineligible(prevs4.get(prevs4.size() - 1)))) {
-                prd.rank = 5;
-                prd.lastDate = "------";
-                prd.state = "Ineligible";
-                prd.numMonths = "------";
-                prd.numShots = "" + totalImmunizations;
-                prd.color = "grey";
-                inList++;
             } else {
 
                 boolean refused = false;
@@ -196,8 +190,10 @@ public class ChildImmunizationReport implements PreventionReport {
                 }
 
                 if (prevs4.size() > 0) {
-                    Map<String, Object> hMMR = prevs4.get(0);  //Changed to get first MMR value instead of last value
-                    if (hMMR.get("refused") != null && ((String) hMMR.get("refused")).equals("1")) {
+                    // Use the first documented MMR dose when one exists.
+                    Map<String, Object> hMMR = prevs4.stream().filter(PreventionReportUtil::isRecordedDose)
+                            .findFirst().orElse(prevs4.get(0));
+                    if ("1".equals(prevs4.get(prevs4.size() - 1).get("refused"))) {
                         refused = true;
                     }
 
@@ -282,7 +278,7 @@ public class ChildImmunizationReport implements PreventionReport {
 
         }
         String percentStr = "0";
-        double eligible = list.size() - inList - dontInclude;
+        double eligible = list.size() - dontInclude;
         log.debug("eligible " + eligible + " done " + done);
         if (eligible != 0) {
             double percentage = (done / eligible) * 100;
@@ -296,25 +292,20 @@ public class ChildImmunizationReport implements PreventionReport {
         Hashtable<String, Object> h = new Hashtable<String, Object>();
 
         h.put("up2date", "" + Math.round(done));
-        h.put("percent", percentStr);
+        h.put(ELIGIBILITY_REVIEW_COUNT, Integer.toString(eligibilityReview));
+        if (eligibilityReview == 0) {
+            h.put("percent", percentStr);
+            h.put("inEligible", "0");
+        }
         h.put("returnReport", returnReport);
         h.put(UNREADABLE_COUNT, "" + unreadable);
-        h.put("inEligible", "" + inList);
+
         h.put("eformSearch", "CHI");
         h.put("followUpType", "CIMF");
         h.put("BillCode", "Q004A");
         log.debug("set returnReport " + returnReport);
         return h;
     }
-
-    boolean ineligible(Map<String, Object> h) {
-        boolean ret = false;
-        if (h.get("refused") != null && ((String) h.get("refused")).equals("2")) {
-            ret = true;
-        }
-        return ret;
-    }
-
 
     //TODO: THIS MAY NEED TO BE REFACTORED AT SOME POINT IF MAM and PAP are exactly the same
 

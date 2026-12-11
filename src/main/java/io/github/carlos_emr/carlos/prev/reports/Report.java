@@ -40,6 +40,7 @@ public class Report {
     private int totalPatients = 0;
     private int ineligiblePatients = 0;
     private int up2date = 0;
+    private int eligibilityReviewPatients;
     private PreventionSearchTo1 searchConfig = null;
     private boolean active = true;
 
@@ -77,6 +78,15 @@ public class Report {
 
     public void setIneligiblePatients(int ineligiblePatients) {
         this.ineligiblePatients = ineligiblePatients;
+    }
+
+    /** A cohort with any rows awaiting eligibility review has no adjudicated coverage rate. */
+    public int getEligibilityReviewPatients() {
+        return eligibilityReviewPatients;
+    }
+
+    public void incrementEligibilityReviewPatients() {
+        eligibilityReviewPatients++;
     }
 
     public int getUp2date() {

@@ -23,10 +23,19 @@ package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import cds.OmdCdsDocument;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.struts2.ActionSupport;
@@ -38,6 +47,8 @@ import org.springframework.dao.DataAccessResourceFailureException;
 
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.prevention.PreventionData;
+import io.github.carlos_emr.carlos.utility.LegacyXmlBeans;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableException;
 
@@ -50,6 +61,43 @@ import io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableExc
 @Tag("demographic")
 @DisplayName("DemographicExportAction42Action when preventions cannot be read")
 class DemographicExportAction42ActionPreventionSourceUnitTest extends DemographicExportExecuteUnitTestBase {
+
+    @Test
+    void shouldWithholdOnlyIneligibleVaccinations_andIdentifyThemInTheArchive() throws Exception {
+        chart(101, "FAKE-Ann");
+        when(request.getParameter("exImmunizations")).thenReturn("on");
+        // The catalogue is clinic-configurable and globally cached. Keep this synthetic type local
+        // to the test while exercising the real CMS4 writer, archive and event log.
+        try (var catalogue = mockStatic(Util.class, call -> switch (call.getMethod().getName()) {
+                    case "isNonImmunizationPrevention" -> false;
+                    case "getImmunizationType" -> "Td";
+                    default -> call.callRealMethod();
+                });
+                var data = mockStatic(PreventionData.class)) {
+            data.when(() -> PreventionData.getPreventionData(any(), eq(101))).thenReturn(new ArrayList<>(
+                    List.of(vaccination("21", "0"), vaccination("22", "2"), vaccination("23", "1"))));
+            for (String id : List.of("21", "22", "23")) {
+                data.when(() -> PreventionData.getPreventionById(id)).thenReturn(Map.of("name", "Vaccine " + id));
+            }
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        }
+        var archive = streamedArchive();
+        String xml = new String(archive.get(patientXml(101, "FAKE-Ann")), StandardCharsets.UTF_8);
+        var entries = LegacyXmlBeans.parse(OmdCdsDocument.class, OmdCdsDocument.type, xml)
+                .getOmdCds().getPatientRecord().getImmunizationsArray();
+        assertThat(entries).hasSize(2);
+        assertThat(entries[0].getImmunizationName()).isEqualTo("Vaccine 21");
+        assertThat(entries[0].getRefusedFlag().getBoolean()).isFalse();
+        assertThat(entries[1].getImmunizationName()).isEqualTo("Vaccine 23");
+        assertThat(entries[1].getRefusedFlag().getBoolean()).isTrue();
+        assertThat(archive.entrySet()).filteredOn(e -> e.getKey().endsWith("ExportEvent.log")).singleElement()
+                .satisfies(e -> assertThat(new String(e.getValue(), StandardCharsets.UTF_8))
+                        .contains("Ineligible immunization withheld for Patient 101 (prevention 22)"));
+    }
+
+    private static Map<String, Object> vaccination(String id, String status) {
+        return Map.of("id", id, "type", "Td", "prevention_date", "2026-10-" + id, "refused", status);
+    }
 
     @Test
     @DisplayName("should refuse the export with the prevention reason code and leave nothing behind")

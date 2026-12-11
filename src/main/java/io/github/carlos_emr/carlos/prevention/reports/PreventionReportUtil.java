@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.prevention.reports;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -48,6 +49,23 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 public final class PreventionReportUtil {
+    /** Both an administered dose and one documented as completed elsewhere are performed doses. */
+    static boolean isRecordedDose(Map<String, Object> row) {
+        Object status = row.get("refused");
+        return "0".equals(status) || "3".equals(status);
+    }
+
+    static boolean hasIneligibleVaccination(List<Map<String, Object>> rows) {
+        return rows.stream().anyMatch(row -> "2".equals(row.get("refused")));
+    }
+
+    /** Exact dates supplied by the report reader are ISO dates, optionally followed by a time. */
+    static String latestDoseDate(Stream<Map<String, Object>> rows) {
+        return rows.filter(PreventionReportUtil::isRecordedDose)
+                .map(row -> (String) row.get("prevention_date"))
+                .filter(Objects::nonNull).max(String::compareTo).orElse("------");
+    }
+
     private static Logger logger = MiscUtils.getLogger();
 
     // Looked up on each use rather than kept in static fields: a bean cached when the class first
