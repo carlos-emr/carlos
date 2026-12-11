@@ -89,6 +89,14 @@ public class RxPharmacyData {
     }
 
 
+    /** Save an interactive editor's checked entity, including its native unchanged values. */
+    public void savePharmacy(PharmacyInfo row) {
+        row.setStatus(PharmacyInfo.ACTIVE);
+        row.setAddDate(new java.util.Date());
+        if (row.getId() == null) pharmacyInfoDao.persist(row);
+        else pharmacyInfoDao.merge(row);
+    }
+
     /**
      * Used to update an new pharmacy.  Creates a new record for this pharmacy with the same pharmacyID
      *
