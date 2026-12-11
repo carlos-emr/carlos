@@ -253,8 +253,8 @@
         "scripts/phone-input-browser-check.js"
       ],
       "source": "scripts/phone-input-browser-check.js",
-      "sourceSha256": "f7afeb6e188a5ecfd2a81f10e447c74465afa20114c9cd0bdad992c62af5272d",
-      "minimumAssertions": 106
+      "sourceSha256": "8ab37db2bb37df535affd2184307e8f77ef950b5c1b2aad757bdecff5c02722e",
+      "minimumAssertions": 134
     }
   ],
   "workflowSha256": "16030542603468ca795453bbec7e9821a3408e34d7da085ff3cf8bd257466455"

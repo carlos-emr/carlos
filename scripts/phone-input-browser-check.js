@@ -23,9 +23,83 @@ function professionalControls(contactType) {
         + '<div><button ' + save[1] + '>Save</button></div>';
 }
 
+// Run the cover's own handlers with the same jQuery and validation plug-in as the JSP.
+async function checkCoverValidation(browser, readerLoaded) {
+    const web = path.join(__dirname, '../src/main/webapp');
+    const jsp = fs.readFileSync(path.join(web, 'WEB-INF/jsp/fax/CoverPage.jsp'), 'utf8');
+    const submit = jsp.match(/function submitForm\(event\)[\s\S]*?(?=<\/script>)/);
+    const handlers = jsp.match(/\$\("#additionalRecipient_fax_btn"\)\.click\([\s\S]*?(?=\n    \}\)\s*<\/script>)/);
+    assert.ok(submit && handlers);
+    const page = await browser.newPage();
+    const posts = [];
+    await page.route('**/*', async route => {
+        if (route.request().method() === 'POST') posts.push(new URLSearchParams(route.request().postData()));
+        await route.fulfill({contentType: 'text/html', body: 'Fixture'});
+    });
+    await page.goto('http://phone.test/cover');
+    await page.setContent(`<div id="carlosPhoneMessages" data-area-code-needed="Include the area code."></div>
+        <form id="coverPageForm" method="post" action="/save" target="receipt" novalidate onsubmit="return submitForm(event)">
+        <input name="recipient" value="Test Clinic" required>
+        <input name="recipientFaxNumber" data-carlos-phone="fax" id="primary" required>
+        <input name="additionalRecipient_name" id="additionalRecipient_name">
+        <input name="additionalRecipient_fax" data-carlos-phone="fax" id="additionalRecipient_fax">
+        <button type="button" id="additionalRecipient_fax_btn">Add</button>
+        <div id="fax-additional-recipients"></div><button type="submit" id="btnSend">Send</button>
+        </form><iframe name="receipt"></iframe>`); // nosemgrep: javascript.playwright.security.audit.playwright-setcontent-injection.playwright-setcontent-injection -- static synthetic controls
+    for (const script of ['library/jquery/jquery-3.7.1.min.js', 'library/jquery/jquery.validate-1.21.0.min.js']) {
+        await page.addScriptTag({path: path.join(web, script)});
+    }
+    if (readerLoaded) await page.addScriptTag({path: path.join(web, 'share/javascript/carlosPhoneInput.js')});
+    await page.addScriptTag({content: 'function ShowSpin() {return true;}\n' + submit[0] + handlers[0]});
+    const primary = page.locator('#primary'), copy = page.locator('#additionalRecipient_fax');
+    const send = page.locator('#btnSend'), add = page.locator('#additionalRecipient_fax_btn');
+    await send.click();
+    assert.equal(await page.locator('label[for="primary"]').innerText(), 'Recipient fax number required');
+    assert.equal(posts.length, 0);
+    await primary.fill('555-0177');
+    if (readerLoaded) {
+        async function assertRefused(field) {
+            assert.equal(await field.getAttribute('aria-invalid'), 'true');
+            assert.equal(await field.evaluate(el => jQuery(el).valid()), false);
+            const message = await field.getAttribute('aria-describedby');
+            assert.equal(await page.locator('#' + message + '[role=alert]').innerText(), 'Include the area code.');
+            assert.equal(await field.evaluate(el => document.activeElement === el), true);
+            assert.equal(posts.length, 0);
+        }
+        await primary.press('Tab');
+        await send.click();
+        await assertRefused(primary);
+        await primary.fill('');
+        await primary.pressSequentially('4165550177');
+        assert.equal(await primary.inputValue(), '4165550177');
+        await page.locator('#additionalRecipient_name').fill('Test Copy');
+        await send.click();
+        assert.equal(await page.locator('label[for="additionalRecipient_fax"]').innerText(), 'Recipient fax number required');
+        assert.equal(posts.length, 0);
+        await copy.fill('555-0178');
+        await copy.press('Tab');
+        await add.click();
+        await assertRefused(copy);
+        await copy.fill('(416) 555-0178');
+        await copy.press('Tab');
+        await add.click();
+        assert.equal(await page.locator('[name=copyToRecipients]').count(), 1);
+        assert.equal(await page.locator('[role=alert]').count(), 0);
+        assert.notEqual(await primary.getAttribute('aria-invalid'), 'true');
+        assert.notEqual(await copy.getAttribute('aria-invalid'), 'true');
+    }
+    await Promise.all([page.waitForResponse(r => r.request().method() === 'POST'), send.click()]);
+    assert.equal(posts.length, 1);
+    assert.equal(posts[0].get('recipientFaxNumber'), readerLoaded ? '416-555-0177' : '555-0177');
+    if (readerLoaded) assert.equal(JSON.parse('{' + posts[0].get('copyToRecipients') + '}').fax, '416-555-0178');
+    await page.close();
+}
+
 async function main() {
     const browser = await chromium.launch(getLaunchOptions(process.env.CHROME_PATH || process.env.CHROME_BIN || process.env.CARLOS_SMOKE_CHROMIUM));
     try {
+        await checkCoverValidation(browser, false);
+        await checkCoverValidation(browser, true);
         const page = await browser.newPage();
         const fixture = fs.readFileSync(path.join(__dirname, 'fixtures/phone/phone-input-fixture.html'), 'utf8');
         let saves = 0;

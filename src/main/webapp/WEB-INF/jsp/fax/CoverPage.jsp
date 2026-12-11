@@ -782,10 +782,22 @@
         /*
          * Validate the form before submission
          */
+        // The reader owns the localized refusal message. Validate must use the same result
+        // when it writes aria-invalid after focusout, including for a pending copy.
+        $.validator.addMethod('coverFaxAccepted', function (value, element) {
+            return window.carlosPhoneInput?.tidy(element).outcome !== 'flagged';
+        }, '');
+
         $('#coverPageForm').validate({
+            onkeyup: function (element, event) {
+                // Let the user finish typing before tidy formats or reports the number.
+                if (window.carlosPhoneInput && element.matches('[data-carlos-phone="fax"]')) return;
+                $.validator.defaults.onkeyup.call(this, element, event);
+            },
             rules: {
                 recipientFaxNumber: {
-                    required: true
+                    required: true,
+                    coverFaxAccepted: true
                 },
                 recipient: {
                     required: true
@@ -795,7 +807,8 @@
                         depends: function (element) {
                             return $("#additionalRecipient_name").val().length > 0;
                         }
-                    }
+                    },
+                    coverFaxAccepted: true
                 }
             },
             messages: {
