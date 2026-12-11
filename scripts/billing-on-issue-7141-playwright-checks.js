@@ -53,6 +53,7 @@ const path = require('node:path');
 const { randomInt } = require('node:crypto');
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
+const { CheckFailure, check, stepRunner } = require('./lib/billing-on-step-runner');
 const { retireOwnedFile } = require('./lib/owned-file-retirement');
 const {
   checkedDiskDirectory, generateProviderDisk, closeObservedDiskPage, isoDate,
@@ -103,64 +104,9 @@ function directory(env, fallback) {
   return fs.realpathSync(dir);
 }
 
-// Only fixed messages from these assertions are safe for logs. Browser exceptions can contain page text.
-class CheckFailure extends Error {}
-function check(condition, message) {
-  if (!condition) throw new CheckFailure(message);
-}
-
 async function assertDiskSettled(context) {
   await drainWrites(context);
   check(!hasUncertainWrites(context), 'Disk POST outcome is unknown; retain fixtures for reconciliation');
-}
-
-// The session checks the live recorder after every step. Keep evidence from failed steps separate until
-// the last step, when it can be returned to the shared failure reporter without failing an unrelated step.
-function stepRunner(s, log = console.log) {
-  const failures = [];
-  const archived = h.createRecorder();
-  return {
-    async run(label, body) {
-      const marks = Object.fromEntries(Object.entries(archived).map(([key]) => [key, s.recorder[key].length]));
-      try {
-        await s.step(label, async () => {
-          const before = new Set(s.context.pages());
-          try {
-            await body();
-          } finally {
-            // Drain pages opened by this step before checking or archiving its browser signals.
-            for (const page of s.context.pages()) {
-              if (!before.has(page) && !page.isClosed()) await page.close();
-            }
-          }
-        });
-      } catch (error) {
-        if (hasUncertainWrites(s.context)) {
-          throw h.markFailedStep(new CheckFailure('Disk POST outcome is unknown; workflow stopped and fixtures retained'), label);
-        }
-        if (error && typeof error.exitCode === 'number' && /^Interrupted by SIG/.test(error.message || '')) throw error;
-        for (const key of Object.keys(archived)) {
-          for (const entry of s.recorder[key].splice(marks[key])) {
-            const evidence = { label: label.split(' ')[0] };
-            if (Number.isInteger(entry.status)) evidence.status = entry.status;
-            if (['log', 'error', 'warning', 'confirm', 'alert', 'prompt'].includes(entry.type)) evidence.type = entry.type;
-            archived[key].push(evidence);
-          }
-        }
-        const message = error instanceof CheckFailure ? error.message
-          : error && error.name === 'TimeoutError' ? 'Browser operation timed out'
-          : 'Browser, fixture or strict-recorder assertion failed';
-        failures.push(label);
-        log(`  FAIL ${NAME}: ${label} -- ${message}`);
-      }
-    },
-    finish() {
-      if (!failures.length) return;
-      for (const [key, entries] of Object.entries(archived)) s.recorder[key].push(...entries);
-      const ids = failures.map(label => label.split(' ')[0]);
-      throw h.markFailedStep(new Error(`${failures.length} of ${STEP_COUNT} steps failed: ${ids.join(', ')}`), failures[0]);
-    },
-  };
 }
 
 function scheduleFee(sql, code) {
@@ -275,11 +221,17 @@ function assertReleased({ disks, filenames, headers }) {
 
 function diskOutputs(dir, { groupNo, ohipNo }) {
   check(/^\d{4}$/.test(groupNo) && /^\d{6}$/.test(ohipNo), 'Invalid owned billing group or OHIP number');
-  const name = `H[A-L]${groupNo}(?:\\.\\d{3}|_${ohipNo}_\\d{3}\\.html)`;
-  // BillingOutputFiles.temporarySibling uses the target basename and Files.createTempFile's suffix.
-  const pattern = new RegExp(`^(?:${name}(?:\\.\\d+)?|\\.ohip-preview-${name}-[^/]+\\.bak`
-    + `|\\.ohip-(?:write|rollback)-${name}-[^/]+\\.tmp)$`);
-  return fs.readdirSync(dir).filter(entry => pattern.test(entry));
+  // Private staging and preview names wrap the original disk or companion basename.
+  const outputName = /^(?:\.ohip-(?<kind>preview|write|rollback)-)?H[A-L](?<group>\d{4})(?:\.\d{3}|_(?<provider>\d{6})_\d{3}\.html)(?:\.\d+|-[^/]+\.(?<extension>bak|tmp))?$/;
+  return fs.readdirSync(dir).filter(entry => {
+    const match = outputName.exec(entry);
+    if (!match || match[0] !== entry) return false;
+    const { kind, group, provider, extension } = match.groups;
+    if (group !== groupNo || (provider !== undefined && provider !== ohipNo)) return false;
+    if (kind === 'preview') return extension === 'bak';
+    if (kind) return extension === 'tmp';
+    return extension === undefined;
+  });
 }
 
 function retireDiskOutputs(diskDir, fixture, marker) {
@@ -664,7 +616,8 @@ async function stepB3(s, administration) {
     claims: [{ id: claim.id, code: CODE, fee, paid: fee, error: '' }] }).text);
   groups[1] = groups[1].replace(/^(HR[45])PW000000001/gm, '$1PW000000002');
   const text = groups.join('');
-  check((text.match(new RegExp(`^HR1.{18}${RA_PAYMENT_DATE}`, 'gm')) || []).length === 2,
+  const sameDateHeaders = text.split(/\r?\n/).filter(line => line.startsWith('HR1') && line.slice(21, 29) === RA_PAYMENT_DATE);
+  check(sameDateHeaders.length === 2,
     'The synthetic RA does not hold two HR1 groups on one payment date');
   bytes = Buffer.from(text, 'latin1');
 
@@ -825,7 +778,7 @@ async function workflow(s) {
     if (!admin || admin.isClosed()) admin = await openAdministration(s);
     return admin;
   };
-  const steps = stepRunner(s);
+  const steps = stepRunner(s, { name: NAME, stepCount: STEP_COUNT });
   await steps.run('7141-A4 the hospital billing Confirmation shows the chosen SLI code', () => stepA4(s));
   await steps.run('7141-A5 a claim file that fails validation releases its batch number', () => stepA5(s));
   await steps.run('7141-A11 an INR update with no billing INR number keeps the popup open with the error',
@@ -846,4 +799,4 @@ async function workflow(s) {
 
 if (require.main === module) runWorkflow(NAME, workflow, { openPatient: true });
 
-module.exports = { workflow, cleanupBatch, assertReleased, restoreGst, stepRunner, diskOutputs, retireDiskOutputs, rejectionRows, firstBatchNames, filenameReservations };
+module.exports = { workflow, cleanupBatch, assertReleased, restoreGst, diskOutputs, retireDiskOutputs, rejectionRows, firstBatchNames, filenameReservations };

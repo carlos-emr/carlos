@@ -10,7 +10,9 @@ const { execFileSync } = require('node:child_process');
 const os = require('node:os');
 const path = require('node:path');
 const { createRecorder, createSqlRunner, assertStrictPage } = require('./lib/playwright-harness');
-const { cleanupBatch, assertReleased, restoreGst, stepRunner, rejectionRows, diskOutputs, retireDiskOutputs, firstBatchNames, filenameReservations } = require('./billing-on-issue-7141-playwright-checks');
+const { stepRunner } = require('./lib/billing-on-step-runner');
+const { retainFixtures } = require('./lib/uncertain-server-writes');
+const { cleanupBatch, assertReleased, restoreGst, rejectionRows, diskOutputs, retireDiskOutputs, firstBatchNames, filenameReservations } = require('./billing-on-issue-7141-playwright-checks');
 
 test('partial batch cleanup preserves default-demographic and conflicting provider records', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-7141-batch-'));
@@ -142,8 +144,9 @@ test('disk preflight recognises occupied base names, companions and backups with
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const expected = ['HL8123.001', 'HA8123_960123_002.html', 'HL8123.001.2', '.ohip-preview-HL8123.001-12.bak',
     '.ohip-write-HL8123.001-134230.tmp', '.ohip-rollback-HA8123_960123_002.html-3242.tmp'];
-  const unrelated = ['HL8124.001', 'HA8123_960999_002.html', 'HL8123.001x2', '.ohip-write-HL8124.001-14.tmp',
-    '.ohip-rollback-HA8123_960999_002.html-42.tmp'];
+  const unrelated = ['HL8124.001', 'HA8123_960999_002.html', 'HL8123.001x2', 'HL8123.001\n', 'HL8123.001-12.tmp',
+    '.ohip-write-HL8124.001-14.tmp', '.ohip-rollback-HA8123_960999_002.html-42.tmp',
+    '.ohip-preview-HL8123.001-12.tmp', '.ohip-write-HL8123.001-12.bak', '.ohip-preview-HL8123.001.2-12.bak'];
   for (const entry of [...expected, ...unrelated]) fs.writeFileSync(path.join(dir, entry), 'before');
   assert.deepEqual(diskOutputs(dir, { groupNo: '8123', ohipNo: '960123' }).sort(), expected.sort());
   for (const entry of [...expected, ...unrelated]) assert.equal(fs.readFileSync(path.join(dir, entry), 'utf8'), 'before');
@@ -185,18 +188,34 @@ test('one failed browser step preserves bounded evidence and a clean next step c
   const recorder = createRecorder();
   const lines = [];
   const steps = stepRunner({ recorder, context: { pages: () => [] }, async step(label, body) { await body(); assertStrictPage(recorder); } },
-    line => lines.push(line));
+    { name: 'billing-on-issue-7141', stepCount: 2, log: line => lines.push(line) });
   await steps.run('7141-A4 example', () => {
     recorder.consoleIssues.push({ type: 'error', text: 'SENTINEL_PATIENT' });
     recorder.badResponses.push({ status: 502, url: 'https://invalid.example/?name=SENTINEL_PATIENT' });
     throw new Error('SENTINEL_PATIENT');
   });
   await steps.run('7141-A5 next', () => {});
-  assert.throws(() => steps.finish(), /1 of 10 steps failed: 7141-A4/);
+  assert.throws(() => steps.finish(), /1 of 2 steps failed: 7141-A4/);
   assert.equal(recorder.consoleIssues.length, 1);
   assert.equal(recorder.badResponses[0].status, 502);
   assert.match(recorder.consoleIssues[0].label, /7141-A4/);
   assert.doesNotMatch(JSON.stringify([recorder, lines]), /SENTINEL_PATIENT/);
+});
+
+test('a billing check cannot pass with missing or unacknowledged steps', async () => {
+  const context = { pages: () => [] };
+  const recorder = createRecorder();
+  const session = { context, recorder, async step(label, body) { await body(); } };
+  const details = { name: 'billing-on-issue-7141', stepCount: 2 };
+  const incomplete = stepRunner(session, details);
+  await incomplete.run('7141-A5 one step', () => {});
+  assert.throws(() => incomplete.finish(), /Executed 1 of 2 named steps/);
+
+  const uncertain = stepRunner(session, details);
+  await assert.rejects(uncertain.run('7141-A5 unacknowledged', () => {
+    retainFixtures(context);
+    throw new Error('Untrusted HTTP response');
+  }), /POST outcome is unknown/);
 });
 
 test('bound fixture transaction uses one client, preserves placeholder values and commits last', () => {
