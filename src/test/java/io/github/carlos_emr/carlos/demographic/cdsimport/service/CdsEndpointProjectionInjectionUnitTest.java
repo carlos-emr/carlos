@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.webserv.AllergyWs;
 import io.github.carlos_emr.carlos.webserv.MeasurementWs;
 import io.github.carlos_emr.carlos.webserv.rest.AllergyService;
@@ -57,10 +58,12 @@ class CdsEndpointProjectionInjectionUnitTest {
             shouldWireRequiredGuardsThroughActualSpringBeanLifecycle_whilePreservingPublicNoargEndpoints()
                     throws Exception {
         var guard = mock(CdsLegacyProjectionService.class);
+        var consent = mock(PatientConsentManager.class);
         try (var context = new GenericApplicationContext()) {
             AnnotationConfigUtils.registerAnnotationConfigProcessors(context);
             context.registerBean(
                     "cdsLegacyProjectionService", CdsLegacyProjectionService.class, () -> guard);
+            context.registerBean("patientConsentManager", PatientConsentManager.class, () -> consent);
             context.registerBean(
                     "context",
                     jakarta.xml.ws.WebServiceContext.class,
@@ -79,6 +82,8 @@ class CdsEndpointProjectionInjectionUnitTest {
                 context.registerBeanDefinition(endpoint.getSimpleName(), definition);
             }
             context.refresh();
+            assertThat(ReflectionTestUtils.getField(context.getBean(MeasurementService.class), "patientConsentManager"))
+                    .isSameAs(consent);
             for (Class<?> endpoint : ENDPOINTS) {
                 Object bean = context.getBean(endpoint.getSimpleName());
                 String field =
