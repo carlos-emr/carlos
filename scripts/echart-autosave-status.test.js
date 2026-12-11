@@ -1128,6 +1128,21 @@ function chartMeasurement() {
   return {...h, source, chart, sign, post};
 }
 
+test('backup leaves an unchanged acknowledged measurement draft alone and still detects an observation date edit', async () => {
+  const h = chartMeasurement();
+  h.context.origCaseNote = h.editor.value;
+  h.source.fetch = async () => measurementReceipt();
+  await h.post();
+  assert.equal(h.context.acknowledgedDrafts.get(h.editor).text, h.editor.value);
+  h.context.backup();
+  assert.equal(h.requests.length, 0, 'the measurement transaction already saved this text');
+  assert.equal(h.context.origCaseNote, 'Original draft', 'the explicit save/discard baseline stays intact');
+
+  h.elements.observationDate.value = 'tomorrow';
+  h.context.backup();
+  assert.equal(h.requests.length, 1, 'the observation date edit still schedules a backup');
+});
+
 test('a lost measurement receipt retries the same request and keeps concurrent template text unsaved', async () => {
   const h = chartMeasurement();
   const attempts = [];
