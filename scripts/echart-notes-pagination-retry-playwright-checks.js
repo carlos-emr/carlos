@@ -400,22 +400,35 @@ async function workflow(s) {
   await s.step('a note save re-renders the fragment and paging starts over, so no batch is skipped', async () => {
     await chart.close();
     chart = await s.chart();
+    const requestedOffsets = [];
+    chart.on('request', request => {
+      if (!NOTES_ROUTE(new URL(request.url()))) return;
+      const page = paginationParams(request);
+      if (page) requestedOffsets.push(page.offset);
+    });
     await firstPage(chart);
-    // Page in the second batch, then leave the top so the poll idles there.
+    // Scroll until the second batch has been requested. A further poll can legitimately
+    // request another batch before Playwright observes the rendered notes.
     await chart.waitForFunction(({m, want}) => {
-      document.getElementById('encMainDivWrapper').scrollTop = 0;
+      if (window.notesOffset === 0) document.getElementById('encMainDivWrapper').scrollTop = 0;
       // m is the workflow's fixed-prefix hexadecimal fixture marker, not application input.
       // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
       return (document.getElementById('encMainDiv').innerText.match(new RegExp(`${m} NOTE\\d\\d`, 'g')) || []).length >= want;
     }, {m: marker, want: 2 * PAGE}, {timeout: 20000, polling: 500})
       .catch(() => { throw new Error('Scrolling to the top did not page in the second batch within 20 s'); });
     await chart.evaluate(() => { const w = document.getElementById('encMainDivWrapper'); w.scrollTop = w.scrollHeight; });
-    let state = await paneState(chart);
-    h.assert(state.offset === PAGE, `After the second batch notesOffset should be ${PAGE}, it is ${state.offset}`);
+    const beforeSave = await shown(chart);
+    h.assert(beforeSave.length >= 2 * PAGE && beforeSave.length <= TOTAL
+      && JSON.stringify(beforeSave) === JSON.stringify(descending(beforeSave.length, 1)),
+      `Paging before save must list each note in order through NOTE01, it lists ${JSON.stringify(beforeSave)}`);
+    const olderOffsets = requestedOffsets.filter(offset => offset > 0);
+    h.assert(olderOffsets.length && olderOffsets.every((offset, i) => offset === (i + 1) * PAGE),
+      `Paging before save must request consecutive batches, it requested ${JSON.stringify(requestedOffsets)}`);
     // The pagination state lives in the page script; the fragment the save renders into #notCPP
     // must start it over or the next scroll to the top asks for the third batch and the second,
     // just replaced, is never shown again.
     await chart.locator('textarea[name="caseNote_note"]').fill(`${marker} reload probe`);
+    const saveIndex = requestedOffsets.length;
     await Promise.all([
       chart.waitForResponse(r => NOTE_SAVE_ROUTE(new URL(r.url())) && r.request().method() === 'POST', {timeout: 20000}),
       chart.locator('#saveImg').click(),
@@ -430,11 +443,17 @@ async function workflow(s) {
     await chart.waitForFunction(() => {
       document.getElementById('encMainDivWrapper').scrollTop = 0;
       return window.notesLastBatchSize === 0;
-    }, null, {timeout: 15000, polling: 500}).catch(() => {});
+    }, null, {timeout: 15000, polling: 500});
+    const afterSave = requestedOffsets.slice(saveIndex);
+    const firstPageIndex = afterSave.lastIndexOf(0);
+    const reloadedOffsets = afterSave.slice(firstPageIndex);
+    h.assert(firstPageIndex >= 0 && reloadedOffsets.length === Math.ceil(TOTAL / PAGE) + 1
+      && reloadedOffsets.every((offset, i) => offset === i * PAGE),
+      `Saving must restart at offset 0 and page through the empty last batch, it requested ${JSON.stringify(afterSave)}`);
     const notes = await shown(chart);
     h.assert(JSON.stringify(notes) === JSON.stringify(descending(TOTAL, 1)),
       `After a save and re-paging the pane should list NOTE45 down to NOTE01 once each, it lists ${notes.length} notes: ${JSON.stringify(notes)}`);
-    state = await paneState(chart);
+    const state = await paneState(chart);
     h.assert(!state.pollArmed, 'The poll kept running after the server reported the chart fully loaded');
   });
 }
