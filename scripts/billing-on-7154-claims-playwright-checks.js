@@ -186,17 +186,31 @@ async function lateRow(s) {
   const page = await correction(s, bill);
   const before = billState(s, bill.headerId);
   const errors = [];
-  page.on('pageerror', e => errors.push(e.name));
+  page.on('pageerror', error => {
+    // Error messages and custom names may contain form contents. Keep only standard classes.
+    errors.push(['TypeError', 'ReferenceError', 'RangeError', 'SyntaxError'].includes(error.name) ? error.name : 'Error');
+  });
+  const status = field(page, 'status');
+  const billTo = page.locator('#billTo');
+  await status.selectOption('O');
+  const openDisabled = await billTo.isDisabled();
+  await status.selectOption('P');
+  const thirdPartyEnabled = await billTo.isEnabled();
   const target = field(page, 'billingamount6');
-  // Keep the amount's onchange separate from Save's own validation.
-  await target.evaluate(input => { input.value = 'wrong'; });
-  const submitted = [];
-  page.on('request', req => {
-    if (req.method() === 'POST' && new URL(req.url()).pathname.endsWith(CORRECTION)) submitted.push(true);
+  await target.evaluate(input => {
+    // Change the field without first firing its separate onchange validation. A native form
+    // submit event here proves the Save button accepted the bad row. Keep invalid fees local.
+    input.value = 'wrong';
+    input.form.addEventListener('submit', event => {
+      input.form.dataset.invalidFeeSubmitted = 'yes';
+      event.preventDefault();
+    }, {once: true});
   });
   const dialogs = await h.withExpectedDialogs(page, () => clickSave(page));
-  const focus = !submitted.length && !page.isClosed() && await page.evaluate(() => document.activeElement?.name === 'billingamount6');
-  check(dialogs.some(d => d.text.includes('Item value must be numeric')) && focus && !errors.length && !submitted.length, `Row seven validation: alerts ${dialogs.length}, row seven focused ${focus}, script errors ${errors.length}, submitted ${submitted.length}`);
+  const [focus, submitted] = await target.evaluate(input => [document.activeElement === input, input.form.dataset.invalidFeeSubmitted === 'yes']);
+  const identified = dialogs.some(dialog => dialog.text.includes('Item value must be numeric')) && focus;
+  check(openDisabled && thirdPartyEnabled && identified && !errors.length && !submitted,
+    `Third-party correction: Bill-To disabled for O ${openDisabled}, enabled for P ${thirdPartyEnabled}, row seven numeric alert/focus ${identified}, script errors ${errors.join(',') || 'none'}, invalid form accepted ${submitted}`);
   check(JSON.stringify(before) === JSON.stringify(billState(s, bill.headerId)), 'Invalid row seven changed the bill');
 }
 async function staleCorrection(s) {
@@ -484,6 +498,15 @@ async function removedBatchRow(s) {
   const namedMiddle = middleCount === 1 && await gone.isDisabled() && !(await gone.isChecked()) && /submitted row 2\b/i.test(middleText) && /no longer in the batch/i.test(middleText);
   const retained = await first.locator('input[name="bill"]:checked').evaluateAll(els => els.map(e => e.value.split(';')[2]));
   check(/no longer in the batch/i.test(reason) && namedMiddle && retained.length === 2 && retained.includes(ordered[0]) && retained.includes(ordered[2]) && counts === '0', `Removed row: named banner ${/no longer in the batch/i.test(reason)}, middle control count ${await gone.count()}, named and unchecked ${namedMiddle}, other selections retained ${retained.includes(ordered[0]) && retained.includes(ordered[2])}, claims ${Number(counts)}`);
+  const screenshotDir = process.env.SCREENSHOT_DIR;
+  if (screenshotDir) {
+    const row = gone.locator('xpath=ancestor::tr[1]');
+    // The removed row deliberately has no patient or provider data. Confirm that before capture.
+    const label = (await row.innerText()).replace(/\s+/g, ' ').trim();
+    check(/^Submitted row 2 No longer in the batch$/i.test(label), 'Refusal row has unexpected text; screenshot omitted');
+    fs.mkdirSync(screenshotDir, {recursive: true, mode: 0o700});
+    await row.screenshot({path: path.join(screenshotDir, '7154-a10-stale-row-refusal.png'), animations: 'disabled'});
+  }
 }
 function inrFixture(s, label) {
   const name = `${s.marker}-${label}`;

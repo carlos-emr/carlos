@@ -187,6 +187,23 @@ async function b1(s) {
   check(summaryOb === 30 && xml('ob') === 30 && xml('co') === 12 && reportOb === 30 && reportCo === 12,
     'Expected OB 30.00 and colposcopy 12.00; summary OB ' + summaryOb + ', stored ' + xml('ob') + '/' + xml('co')
     + ', Report ' + reportOb + '/' + reportCo);
+  if (s.config.screenshotDir) {
+    // Crop to the two validated lines. The Report also contains clinic and accounting details.
+    const clip = await report.evaluate(() => {
+      const lines = [...document.body.childNodes].filter(n => n.nodeType === Node.TEXT_NODE);
+      const ob = lines.find(n => /^\s*OB Total\s*:\s*30(?:\.0+)?\s*$/i.test(n.textContent));
+      const co = lines.find(n => /^\s*Colposcopy Total\s*:\s*12(?:\.0+)?\s*$/i.test(n.textContent));
+      if (!ob || !co || ob.nextElementSibling?.tagName !== 'BR' || ob.nextElementSibling.nextSibling !== co) return null;
+      const range = document.createRange();
+      range.setStartBefore(ob);
+      range.setEndAfter(co);
+      const rect = range.getBoundingClientRect();
+      return { x: Math.floor(rect.left + scrollX), y: Math.floor(rect.top + scrollY),
+        width: Math.ceil(rect.width) + 1, height: Math.ceil(rect.height) + 1 };
+    });
+    check(clip && clip.width > 1 && clip.height > 1, 'Could not isolate the two validated RA report totals for evidence');
+    await report.screenshot({ path: path.join(s.config.screenshotDir, '7154-b1-ra-provider-totals.png'), clip });
+  }
 }
 
 function malformedAccounting(text) {
@@ -375,11 +392,16 @@ async function d3(s) {
   let { frame } = await scheduleUpload(admin, [line]);
   const row = priceRow(frame, code);
   const listed = await row.count() === 1;
-  let rawDate = false, appliedText = false;
+  let rawDate = false, appliedText = false, appliedImage;
   if (listed) {
     rawDate = (await textOf(row.locator('td').nth(7))) === '20260400';
     await applyOne(admin, frame, code);
     appliedText = (await frame.locator('li').allInnerTexts()).some(text => text.includes(code) && /terminates on\s+2026-04-01/i.test(text));
+    if (s.config.screenshotDir && appliedText) {
+      const result = frame.locator('li').filter({ hasText: code }).filter({ hasText: /terminates on\s+2026-04-01/i });
+      check(await result.count() === 1, 'Could not isolate the owned fee termination for evidence');
+      appliedImage = await result.screenshot();
+    }
   }
   const stored = feeState(s.sql, code);
   const inPlace = stored.length === 1 && stored[0][0] === id && stored[0][3] === '2026-04-01';
@@ -414,6 +436,7 @@ async function d3(s) {
     + ', same row ended=' + inPlace + ', repeat empty=' + noRepeat + '; malformed line 2 named=' + namedLine
     + ', fee unchanged=' + unchanged + '; historical line listed=' + historicalListed + ', historical term recorded=' + historicalRecorded
     + ', later fee preserved=' + currentPreserved);
+  if (appliedImage) fs.writeFileSync(path.join(s.config.screenshotDir, '7154-d3-fee-termination.png'), appliedImage);
 }
 
 
