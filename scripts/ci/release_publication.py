@@ -86,7 +86,8 @@ def candidate(assets, tag, source, root=ROOT):
     payload_names = {war.name}
     emr_package_hash = None
     for deb in sorted(assets.glob("*.deb")):
-        fields = subprocess.check_output(["dpkg-deb", "-f", str(deb), "Package", "Version", "Architecture"], text=True)
+        fields = subprocess.check_output(
+            ["dpkg-deb", "-f", "--", str(deb), "Package", "Version", "Architecture"], text=True)
         fields = dict(line.split(": ", 1) for line in fields.splitlines())
         package = fields.get("Package")
         if package not in packages or package in seen or fields.get("Version") != packages[package][0]:

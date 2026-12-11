@@ -28,7 +28,7 @@ ASSERTIONS = ('package-pins-and-version-order', 'predecessor-application-bound',
 
 
 def package_field(path, field):
-    result = subprocess.run(['dpkg-deb', '-f', str(path), field], capture_output=True, text=True, timeout=20)
+    result = subprocess.run(['dpkg-deb', '-f', '--', str(path), field], capture_output=True, text=True, timeout=20)
     if result.returncode or not result.stdout.strip() or '\n' in result.stdout.strip():
         raise EvidenceError('Candidate package metadata is incomplete')
     return result.stdout.strip()
@@ -171,7 +171,8 @@ def main():
         with log.open('xb') as output:
             command = ['apt-get', 'install', '-y', '--no-remove']
             if args.mode == 'reinstall': command.append('--reinstall')
-            result = run_process_group(command + list(map(str, (args.emr, args.drugref, args.ctl, *waf_packages.values()))),
+            packages = (args.emr, args.drugref, args.ctl, *waf_packages.values())
+            result = run_process_group(command + [str(package.absolute()) for package in packages],
                 env={**environment, 'DEBIAN_FRONTEND': 'noninteractive'}, stdout=output, stderr=output, timeout=1200)
         assertions['package-transaction-succeeded'] = (result.returncode == 0
             and installed_version('carlos-emr') == version and installed_version('carlos-emr-drugref') == version

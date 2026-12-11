@@ -27,7 +27,7 @@ def install_paths(packages):
 
 def verify_package(path, name, version):
     metadata = subprocess.check_output(
-        ['dpkg-deb', '-f', str(path), 'Package', 'Version', 'Architecture'], text=True, timeout=20)
+        ['dpkg-deb', '-f', '--', str(path), 'Package', 'Version', 'Architecture'], text=True, timeout=20)
     if metadata != f'Package: {name}\nVersion: {version}\nArchitecture: amd64\n':
         raise EvidenceError(f'Unexpected CARLOS ModSecurity backport package: {name}')
 
