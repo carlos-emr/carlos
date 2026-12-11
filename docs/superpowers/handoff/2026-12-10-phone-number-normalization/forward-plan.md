@@ -78,15 +78,7 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   all five findings and the clinic-default versus lab-supplied creation case in
   `58fe5032b4e`. All 861 regression tests passed. A separate MariaDB 11.8.8
   check confirmed rollback and that a finalized run report cannot be overwritten.
-- **B12 in progress.** Patient and provider forms and provider preferences passed
-  their area tests. Chromium confirmed that the appointment-card clear and replacement
-  survive reload. On `35ee98ac159` both patient refusals preserved typed values and
-  saved nothing, followed by one new chart or one history entry on corrected retry.
-  Contacts and specialists in `9046e91905d` passed 655 tests, seven focused archive
-  transaction checks, and compilation of 1,003 JSPs and eight fragments. Pharmacy
-  is in progress. The real Rx editor reproduced two defects before the fix. It
-  accepted a refused phone and rewrote native phone, fax and SQL NULL on an
-  address-only edit. The independent B12 review follows the remaining writers.
+- **B12 in progress.** Patient and provider forms, provider preferences, contacts and specialists passed their area tests. Authenticated Chromium confirmed both patient refusals retained the submitted values and made no changes. Corrected retries created one chart or one history row. Pharmacy commit `75f78dd115c` now validates both editors and preserves each untouched native number or SQL NULL. The lifecycle passed 582 tests including 42 Rx action and 13 pharmacy DAO tests. A live Rx editor rerun against the two reproduced pharmacy defects is queued. The remaining writers and independent B12 review are in progress.
 - **Parallel work in progress.** B13's browser script is implemented locally in
   `fa51b23d1b3`. It passed 8,826 Node cases, 67 Java regressions and 35 Chromium
   assertions. B14 (page validators) and B15 (send-time fax entry) have their own
