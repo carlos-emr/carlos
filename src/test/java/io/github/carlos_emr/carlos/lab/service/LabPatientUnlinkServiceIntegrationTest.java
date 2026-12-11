@@ -15,6 +15,7 @@ import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +46,7 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -138,6 +140,7 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
         var demo = new Demographic();
         demo.setFirstName(firstName);
         demo.setLastName(accession);
+        demo.setPrefName("");
         demo.setYearOfBirth("1980");
         demo.setMonthOfBirth("01");
         demo.setDateOfBirth("02");
@@ -384,6 +387,40 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
         assertThat(routedTo(unrelated)).containsExactly(rightPatient);
         assertThat(filed(rightPatient)).containsExactly("8.8");
         assertThat(filed(thirdChart)).containsExactly("5.1");
+    }
+
+    @Test
+    void shouldKeepTheReportAndReadingsOnTheSourceWhenTheSelectedDestinationWasMerged() {
+        int selected = ingest(wrongPatient, "7010=5.1:F");
+        String opened = review.review(selected, "HL7", actor).selected().revision();
+        int mergeId = tx.execute(status -> {
+            var merge = new DemographicMerged();
+            merge.setDemographicNo(rightPatient);
+            merge.setMergedTo(wrongPatient);
+            merge.setLastUpdateUser(actor.getLoggedInProviderNo());
+            merge.setLastUpdateDate(new Date());
+            em.persist(merge);
+            return merge.getId();
+        });
+        try {
+            assertThatThrownBy(() -> matching.matchSelectedPatientLab(Integer.toString(selected), "HL7",
+                    rightPatient, opened, actor)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("The selected patient chart is no longer available");
+            assertThat(routedTo(selected)).containsExactly(wrongPatient);
+            assertThat(filed(wrongPatient)).containsExactly("5.1");
+            assertThat(filed(rightPatient)).isEmpty();
+            assertThat(audit("match patient")).isEmpty();
+
+            tx.executeWithoutResult(status -> {
+                em.find(DemographicMerged.class, mergeId).setDeleted(1);
+                em.find(Demographic.class, rightPatient).setPatientStatus(Demographic.PatientStatus.DE.name());
+            });
+            matching.matchSelectedPatientLab(Integer.toString(selected), "HL7", rightPatient, opened, actor);
+            assertThat(routedTo(selected)).containsExactly(rightPatient);
+            assertThat(filed(rightPatient)).containsExactly("5.1");
+        } finally {
+            tx.executeWithoutResult(status -> em.remove(em.find(DemographicMerged.class, mergeId)));
+        }
     }
 
     @Test

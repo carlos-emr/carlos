@@ -48,6 +48,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -183,7 +184,7 @@ public class MrpRoutingService {
         int report = Integer.parseInt(labNo);
         executeMatch(labType, status -> {
             requireReport(report, labType);
-            if (destination <= 0 || demographicDao.getDemographicById(destination) == null) {
+            if (destination <= 0) {
                 throw new IllegalArgumentException("Patient does not exist");
             }
             var review = SpringUtils.getBean(LabAssignmentReviewService.class);
@@ -195,6 +196,12 @@ public class MrpRoutingService {
             var sources = initialGroup
                     ? review.requireUnassignedVersions(versions, report, labType, expectedRevision, destination, actor)
                     : List.of(review.requireCurrent(report, labType, expectedRevision, destination, actor));
+            // Match and chart merge serialize on the same demographic row. A retained merge
+            // child is no longer a destination; a deceased or inactive patient can still receive a result.
+            if (!demographicDao.lockForMerge(destination)
+                    || !SpringUtils.getBean(DemographicMergedDao.class).findCurrentByDemographicNo(destination).isEmpty()) {
+                throw new IllegalArgumentException("The selected patient chart is no longer available");
+            }
             saveLockedMatch(sources.stream().map(LabAssignmentReviewService.Report::number).toList(), labType,
                     destination, actor.getLoggedInProviderNo());
             if ("HL7".equals(labType) && versions.size() > 1 && sources.getFirst().charts().equals(List.of(destination))) {

@@ -63,17 +63,21 @@ class PathnetPatientLinkServiceUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldApplySelectionsInOneBatch_whenExplicitAndConfirmedPatientsAreSubmitted() {
         Hl7Link link = new Hl7Link();
-        link.setDemographicNo(42);
+        link.setDemographicNo(72);
         when(links.find(3)).thenReturn(link);
         Hl7Pid second = new Hl7Pid();
         second.setId(4);
         second.setMessageId(8);
         when(pids.find(4)).thenReturn(second);
+        var reportLocks = mock(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class);
+        service = new PathnetPatientLinkService(pids, links, routing, reportLocks);
         service.linkAll(List.of(new PathnetPatientLinkService.Selection(4, 42, "second"),
                 new PathnetPatientLinkService.Selection(3, null, "first")), actor);
-        var order = inOrder(routing);
-        order.verify(routing).matchSelectedPatientLab("7", "BCP", 42, "first", actor);
+        var order = inOrder(reportLocks, routing);
+        order.verify(reportLocks).lockRoutingReport(7);
+        order.verify(reportLocks).lockRoutingReport(8);
         order.verify(routing).matchSelectedPatientLab("8", "BCP", 42, "second", actor);
+        order.verify(routing).matchSelectedPatientLab("7", "BCP", 72, "first", actor);
     }
 
     @Test

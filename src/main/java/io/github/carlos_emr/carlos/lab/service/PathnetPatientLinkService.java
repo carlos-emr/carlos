@@ -69,6 +69,7 @@ public class PathnetPatientLinkService {
             }
         }
         messages.keySet().forEach(reportLocks::lockRoutingReport);
+        var reportsByPatient = new java.util.TreeMap<Integer, List<Integer>>();
         for (var item : messages.entrySet()) {
             Selection selection = item.getValue();
             Integer target = selection.demographicNo();
@@ -79,7 +80,13 @@ public class PathnetPatientLinkService {
                 }
                 target = link.getDemographicNo();
             }
-            routing.matchSelectedPatientLab(item.getKey().toString(), "BCP", target, selection.revision(), actor);
+            reportsByPatient.computeIfAbsent(target, patient -> new java.util.ArrayList<>()).add(item.getKey());
+        }
+        // All report locks are held. Take destination chart locks in patient order across the batch.
+        for (var patient : reportsByPatient.entrySet()) {
+            for (var report : patient.getValue()) {
+                routing.matchSelectedPatientLab(report.toString(), "BCP", patient.getKey(), messages.get(report).revision(), actor);
+            }
         }
     }
 }
