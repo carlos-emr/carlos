@@ -105,7 +105,10 @@ public final class ProviderPhoneProperties {
                 if (card != null) updateFallback(card, value);
                 UserProperty row = rows.get(key);
                 if (row == null) {
-                    if (value.isEmpty() && result.serverFixes().stream().noneMatch(fix -> fix.field().equals(key))) {
+                    // An appointment-card clear already suppressed its legacy fallback above.
+                    // Other inherited values need an explicit empty provider override.
+                    if (card != null && value.isEmpty()
+                            && result.serverFixes().stream().noneMatch(fix -> fix.field().equals(key))) {
                         return;
                     }
                     row = new UserProperty();

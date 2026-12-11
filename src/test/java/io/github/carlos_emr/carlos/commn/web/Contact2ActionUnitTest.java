@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -152,7 +153,11 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
             withStaticWriteDependencies(() -> {
                 Contact2Action action = new Contact2Action();
                 action.setPcontact(posted);
-                assertThat(action.saveProContact()).isEqualTo("pForm");
+                try (var logs = LogCapture.forLogger(Contact2Action.logger.getName())) {
+                    assertThat(action.saveProContact()).isEqualTo("pForm");
+                    assertThat(logs.messages()).anyMatch(message -> message.startsWith("Linked "))
+                            .noneMatch(message -> message.contains(DEMOGRAPHIC_NO));
+                }
                 verify(mockProfessionalContactDao).merge(stored);
                 verify(mockDemographicContactDao).merge(association);
                 assertThat(association.getSdm()).isEqualTo(storedSdm);
@@ -252,6 +257,31 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
             assertThat(action.execute()).isEqualTo("phoneError");
             assertThat(mockRequest.getAttribute("phoneFormErrors").toString()).contains(prefix + ".fax");
             assertThat(mockRequest.getParameter(prefix + ".lastName")).isEqualTo("FAKE-Posted");
+            verifyNoInteractions(mockContactDao, mockProfessionalContactDao, mockProfessionalSpecialistDao, mockDemographicContactDao);
+        });
+    }
+
+    @Test
+    void shouldKeepControlsAndRefuseNewSpecialist_whenOnlyWorkExtensionIsEntered() {
+        registerContactActionBeans();
+        addRequestParameter("method", "saveProContact");
+        addRequestParameter("contactType", Integer.toString(DemographicContact.TYPE_PROFESSIONALSPECIALIST));
+        addRequestParameter("pcontact.workPhone", "");
+        addRequestParameter("pcontact.workPhoneExtension", "22");
+        addRequestParameter("pcontact.lastName", "FAKE-Posted");
+        addRequestParameter("pcontact.fax", "604-555-0100");
+        withStaticWriteDependencies(() -> {
+            var action = new Contact2Action();
+            action.setPcontact(new io.github.carlos_emr.carlos.commn.model.ProfessionalContact());
+            assertThat(action.execute()).isEqualTo("phoneError");
+            assertThat(mockResponse.getStatus()).isEqualTo(400);
+            assertThat(mockRequest.getAttribute("phoneFormErrors"))
+                    .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                    .containsEntry("pcontact.workPhoneExtension", "phone.error.extensionNeedsNumber");
+            assertThat(mockRequest.getParameter("pcontact.workPhone")).isEmpty();
+            assertThat(mockRequest.getParameter("pcontact.workPhoneExtension")).isEqualTo("22");
+            assertThat(mockRequest.getParameter("pcontact.lastName")).isEqualTo("FAKE-Posted");
+            assertThat(mockRequest.getParameter("pcontact.fax")).isEqualTo("604-555-0100");
             verifyNoInteractions(mockContactDao, mockProfessionalContactDao, mockProfessionalSpecialistDao, mockDemographicContactDao);
         });
     }

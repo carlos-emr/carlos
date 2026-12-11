@@ -112,10 +112,15 @@ public final class PhoneColumnForm {
             if (!changes.containsKey(name) && !changes.containsKey(extName)) continue;
             String base = changes.getOrDefault(name, value.shown());
             String ext = changes.getOrDefault(extName, value.extensionShown());
+            boolean clearNumber = base == null || base.isBlank();
+            if (clearNumber && changes.containsKey(extName) && !ext.isEmpty()) {
+                return new PhoneFormResult(Map.of(), Map.of(extName, "phone.error.extensionNeedsNumber"),
+                        Map.of(), null, List.of());
+            }
             changes.remove(extName);
             // A cleared number clears its entire column. Otherwise validate the whole new value
             // too: an edited extension cannot make an unchanged legacy note into a phone number.
-            String combined = base == null || base.isBlank() ? "" : join(base, ext);
+            String combined = clearNumber ? "" : join(base, ext);
             var whole = new PhoneFormValue(value.field(), name, true, pair.physicalShown(),
                     combined, null, null, null, null, false);
             var resolved = PhoneFormValidator.check(List.of(whole), PhoneRoute.FORM, notesLabel);

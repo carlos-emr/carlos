@@ -13,7 +13,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -188,6 +191,71 @@ class SpecialistContactEditPersisterIntegrationTest extends CarlosTestBase {
         assertThatThrownBy(() -> persister.update(writer, contact, before, request))
                 .isInstanceOf(io.github.carlos_emr.carlos.phone.PhoneColumnForm.Refused.class);
         assertThat(SpecialistContactEditVersion.of(specialistDao.find(initial.getId()))).isEqualTo(before);
+    }
+
+    @Test
+    void shouldRefuseChangedExtensionForClearedNumberBeforeUpdatingSpecialist() {
+        var writer = loggedInAs(WRITER_PROVIDER, WRITER_ROLE, "w");
+        var initial = createCommittedSpecialist("1 Test St, Testville, A1A 1A1, ON, CA,");
+        var contact = editedContact(initial.getId(), "2 Test St", "Testville", "A1A 1A1", "ON", "CA");
+        var request = new MockHttpServletRequest();
+        request.setParameter("pcontact.workPhone", "");
+        request.setParameter("pcontact.workPhoneExtension", "22");
+        request.setParameter("pcontact.fax", "604-555-0110");
+        var before = committedFields();
+
+        assertThatThrownBy(() -> persister.update(writer, contact, SpecialistContactEditVersion.of(initial), request))
+                .isInstanceOf(io.github.carlos_emr.carlos.phone.PhoneColumnForm.Refused.class);
+
+        assertThat(committedFields()).containsExactly(before);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"6045550100, '', +16045550100", "(604) 555-0100, '', +16045550100",
+            "1-604-555-0100 x22, '', +16045550100;ext=22", "604-555-0100, 33, +16045550100;ext=33",
+            "'', '',"})
+    void shouldSaveTheStoredForm_forEachUsualStyle(String number, String extension, String stored) {
+        var writer = loggedInAs(WRITER_PROVIDER, WRITER_ROLE, "w");
+        var initial = createCommittedSpecialist("1 Test St, Testville, A1A 1A1, ON, CA,");
+        var contact = editedContact(initial.getId(), "2 Test St", "Testville", "A1A 1A1", "ON", "CA");
+        var request = new MockHttpServletRequest();
+        request.setParameter("pcontact.workPhone", number);
+        request.setParameter("pcontact.workPhoneExtension", extension);
+
+        persister.update(writer, contact, SpecialistContactEditVersion.of(initial), request);
+
+        assertThat(committedFields()).startsWith("2 Test St, Testville, A1A 1A1, ON, CA,", stored);
+    }
+
+    @Test
+    void shouldWriteNoContactField_whenNoneWasChanged() {
+        var writer = loggedInAs(WRITER_PROVIDER, WRITER_ROLE, "w");
+        createCommittedSpecialist("1 Test St, Testville, A1A 1A1, ON, CA,");
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> entityManager.createNativeQuery(
+                "update professionalSpecialists set phone = ?1, privatePhoneNumber = ?2, cellPhoneNumber = null,"
+                        + " fax = ?3 where specId = ?4")
+                .setParameter(1, "  old desk  ").setParameter(2, " 604.555.0104 ")
+                .setParameter(3, "  old fax  ").setParameter(4, specialistId).executeUpdate());
+        var initial = specialistDao.find(specialistId);
+        var shown = DemographicContactCreator.buildContact(initial);
+        var request = new MockHttpServletRequest();
+        request.setParameter("pcontact.workPhone", shown.getWorkPhone());
+        request.setParameter("pcontact.workPhoneExtension", "");
+        request.setParameter("pcontact.residencePhone", shown.getResidencePhone());
+        request.setParameter("pcontact.cellPhone", "");
+        request.setParameter("pcontact.fax", shown.getFax());
+        var contact = editedContact(specialistId, "2 Test St", "Testville", "A1A 1A1", "ON", "CA");
+
+        persister.update(writer, contact, SpecialistContactEditVersion.of(initial), request);
+
+        assertThat(committedFields()).containsExactly("2 Test St, Testville, A1A 1A1, ON, CA,",
+                "  old desk  ", " 604.555.0104 ", null, "  old fax  ");
+    }
+
+    private Object[] committedFields() {
+        return new TransactionTemplate(transactionManager).execute(status -> (Object[]) entityManager.createNativeQuery(
+                "select address, phone, privatePhoneNumber, cellPhoneNumber, fax from professionalSpecialists where specId = ?1")
+                .setParameter(1, specialistId).getSingleResult());
     }
 
     @Test

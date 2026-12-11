@@ -80,7 +80,6 @@ import io.github.carlos_emr.CarlosProperties;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
-import io.github.carlos_emr.carlos.utility.LogSafe;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class Contact2Action extends ActionSupport {
@@ -917,7 +916,7 @@ public class Contact2Action extends ActionSupport {
 
             demographicContactId = demographicContact.getId() + "";
 
-            logger.info("Linked contact id {}-{} with demographic {}", LogSafe.sanitize(String.valueOf(contactType)), LogSafe.sanitize(String.valueOf(contactId)), LogSafe.sanitize(String.valueOf(demographic_no))); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+            logger.info("Linked a professional contact to the patient record");
 
             request.setAttribute("demographic_no", demographic_no);
             request.setAttribute("id", demographicContactId);

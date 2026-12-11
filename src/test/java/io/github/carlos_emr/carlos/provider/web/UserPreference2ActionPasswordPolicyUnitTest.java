@@ -235,6 +235,36 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
         verify(securityDao, never()).merge(any(Security.class));
     }
 
+    @Test
+    void shouldKeepExplicitlyClearedInheritedFaxOnReload() {
+        var context = mock(jakarta.servlet.ServletContext.class);
+        servletActionContextMock.when(ServletActionContext::getServletContext).thenReturn(context);
+        when(context.getResourceAsStream("/WEB-INF/classes/pref.defaults"))
+                .thenAnswer(invocation -> UserPreference2Action.class.getResourceAsStream("/pref.defaults"));
+        request.removeParameter("pref.colour");
+        new UserPreference2Action().form();
+        String inherited = (String) ((java.util.Map<?, ?>) request.getAttribute("prefs")).get("pref.fax");
+        assertThat(inherited).isNotBlank();
+
+        request.setParameter("pref.fax", inherited);
+        assertThat(new UserPreference2Action().saveGeneral()).isEqualTo("form");
+        verify(userPropertyDao, never()).saveProp(any(UserProperty.class));
+
+        request.setParameter("pref.fax", "");
+        assertThat(new UserPreference2Action().saveGeneral()).isEqualTo("form");
+        var saved = ArgumentCaptor.forClass(UserProperty.class);
+        verify(userPropertyDao).saveProp(saved.capture());
+        assertThat(saved.getValue().getProviderNo()).isEqualTo("999998");
+        assertThat(saved.getValue().getName()).isEqualTo("pref.fax");
+        assertThat(saved.getValue().getValue()).isEmpty();
+
+        when(userPropertyDao.getDemographicProperties("999998")).thenReturn(List.of(saved.getValue()));
+        request.removeParameter("pref.fax");
+        new UserPreference2Action().form();
+        assertThat(request.getAttribute("prefs")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .containsEntry("pref.fax", "");
+    }
+
     private String save() {
         UserPreference2Action action = spy(new UserPreference2Action());
         doNothing().when(action).init();
