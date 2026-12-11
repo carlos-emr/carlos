@@ -29,7 +29,7 @@ function setUp(windowProps) {
   global.window = Object.assign({
     document: doc,
     FormData: FakeFormData,
-    fetch: (url, init) => new Promise((resolve) => requests.push({ url, init, resolve }))
+    fetch: (url, init) => new Promise((resolve, reject) => requests.push({ url, init, resolve, reject }))
   }, windowProps);
   delete require.cache[require.resolve(MODULE)];
   const api = require(MODULE);
@@ -215,19 +215,33 @@ test('a camera still is not filed when Cancel came before it was ready', async (
     assert.equal(page.requests.length, 0, 'cancelled: nothing is filed');
 
     const second = openDialog();
+    const [snap] = byClass(second.dialog, 'btn-primary');
+    const [retake] = byClass(second.dialog, 'btn-outline-secondary');
     second.keep.dispatch('click');
+    // While the still is encoded and sent, no second frame can be captured over it.
+    assert.equal(retake.disabled, true, 'no retake while the still is encoded');
+    assert.equal(snap.disabled, true);
     stills[1]({ size: 1 });
     await settle();
     assert.equal(page.requests.length, 1);
     assert.equal(byClass(second.dialog, 'cs-camera-msg')[0].textContent, 'Saving; closing keeps saving',
       'once sent, the dialog says closing it does not stop the save');
     assert.equal(second.cancel.textContent, 'Close', 'and its Cancel becomes Close');
-    const [retake] = byClass(second.dialog, 'btn-outline-secondary');
-    assert.equal(retake.disabled, true);
+    assert.equal(retake.disabled, true, 'no retake while the still is sent');
+    assert.equal(snap.disabled, true);
+    assert.equal(second.cancel.disabled, false, 'Close still closes the dialog');
     page.requests[0].resolve({ status: 415 });
     await settle();
     assert.equal(retake.disabled, false);
+    assert.equal(snap.disabled, false);
     assert.equal(second.keep.disabled, false);
+    assert.equal(second.cancel.textContent, 'Cancel');
+    second.keep.dispatch('click');
+    stills[2](null);
+    assert.equal(retake.disabled, false, 'a still that could not be encoded can be retaken');
+    assert.equal(snap.disabled, false);
+    assert.equal(second.keep.disabled, false);
+    assert.equal(page.requests.length, 1);
   } finally {
     page.done();
   }
@@ -403,9 +417,12 @@ test('a redraw during an upload reports the error on the mounted status', async 
     picker.dispatch('change');
     await settle();
     block.render(body, block.toViewModel(NONE), I18N);
+    assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Saving');
+    assert.equal(byClass(body, 'cs-photo-add')[0].disabled, true);
     page.requests[0].resolve({ status: 415 });
     await settle();
     assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Wrong type');
+    assert.equal(byClass(body, 'cs-photo-add')[0].disabled, false, 'and the provider can try another file');
   } finally {
     page.done();
   }
@@ -437,6 +454,72 @@ test('a stalled photo response reports uncertainty, refreshes and prevents a bli
     assert.equal(refreshes, 2);
     assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Saved');
     assert.equal(byClass(body, 'cs-photo-add')[0].disabled, false);
+  } finally {
+    page.done();
+  }
+});
+
+test('a photo request that fails after its deadline stays unconfirmed and is not sent again', async () => {
+  // Past the deadline the POST may already have been filed: neither a dropped connection nor an
+  // answer that cannot be read shows that it was not, so the box keeps saying to check Documents.
+  for (const [how, fail] of [
+    ['the request', (request) => request.reject(new TypeError('FAKE network error'))],
+    ['the answer', (request) => request.resolve({ ...SAVED, json: () => Promise.reject(new SyntaxError('FAKE')) })],
+    ['a server error', (request) => request.resolve({ ok: false, status: 500, headers: { get: () => 'text/html' } })]
+  ]) {
+    let expire;
+    const page = setUp({ setTimeout: (fn) => { expire = fn; }, clearTimeout() {} });
+    try {
+      let uncertain = 0;
+      const block = page.api.photoBlock('w1', { canWrite: true, contextPath: '', demographicNo: '2',
+        onUncertain: () => uncertain++ });
+      const body = page.doc.createElement('div');
+      block.render(body, block.toViewModel(NONE), I18N);
+      const picker = byClass(body, 'cs-photo-file')[0];
+      picker.files = [{ name: 'FAKE.jpg' }];
+      picker.dispatch('change');
+      await settle();
+      expire();
+      await settle();
+      assert.equal(uncertain, 1);
+      fail(page.requests[0]);
+      await settle();
+      assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Check Documents', how + ' failing late is not reported as not saved');
+      assert.equal(byClass(body, 'cs-photo-add')[0].disabled, true, how + ' failing late leaves the buttons off');
+      block.render(body, block.toViewModel(NONE), I18N);
+      assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Check Documents');
+      assert.equal(byClass(body, 'cs-photo-add')[0].disabled, true, 'a redraw keeps them off');
+      const again = byClass(body, 'cs-photo-file')[0];
+      again.files = [{ name: 'FAKE.jpg' }];
+      again.dispatch('change');
+      await settle();
+      assert.equal(page.requests.length, 1, how + ' failing late: the photo is not sent a second time');
+    } finally {
+      page.done();
+    }
+  }
+});
+
+test('a photo refused after its deadline as the wrong type is reported as not saved', async () => {
+  // A 415 is sent only when nothing was stored: even late, it settles the unconfirmed save, and
+  // the provider can choose another file without reloading the chart.
+  let expire;
+  const page = setUp({ setTimeout: (fn) => { expire = fn; }, clearTimeout() {} });
+  try {
+    const block = page.api.photoBlock('w1', { canWrite: true, contextPath: '', demographicNo: '2' });
+    const body = page.doc.createElement('div');
+    block.render(body, block.toViewModel(NONE), I18N);
+    const picker = byClass(body, 'cs-photo-file')[0];
+    picker.files = [{ name: 'FAKE.gif' }];
+    picker.dispatch('change');
+    await settle();
+    expire();
+    await settle();
+    assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Check Documents');
+    page.requests[0].resolve({ status: 415 });
+    await settle();
+    assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Wrong type');
+    assert.equal(byClass(body, 'cs-photo-add')[0].disabled, false, 'the buttons are back');
   } finally {
     page.done();
   }

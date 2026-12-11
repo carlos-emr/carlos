@@ -247,10 +247,12 @@
         enable(false);
         say(t.saving);
         var timer;
+        var expired = false;
         var deadline = new Promise(function (_, reject) {
           timer = (root.setTimeout || setTimeout)(function () {
             // A timed-out POST may already have committed. Keep writes locked until
             // a definitive reply arrives and show where to check before trying again.
+            expired = true;
             say(t.unknown);
             reject(new Error('unknown'));
             if (typeof options.onUncertain === 'function') {
@@ -266,6 +268,15 @@
             options.onSaved();
           }
         }).catch(function (error) {
+          if (expired && !(error && error.message === 'type')) {
+            // Only a definite answer settles a save already reported as unconfirmed: a saved one, or a
+            // 415, which the server sends only when it stored nothing. A later failure of any other
+            // kind (the connection dropped, the answer could not be read, a server error) does not
+            // show the photo was not filed. The box keeps saying to check Documents and the buttons
+            // stay off, so the same photo is not sent again blind; reloading the chart shows whether
+            // it was filed.
+            throw error;
+          }
           uploading = false;
           enable(true);
           say(error && error.message === 'type' ? t.wrongType : t.failed);

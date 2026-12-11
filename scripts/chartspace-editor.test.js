@@ -420,3 +420,71 @@ test('a failed clinic save prevents immediate navigation', async () => {
   await settle();
   assert.deepEqual(page.closed, []);
 });
+
+test('a refused Save for every chart stays unsaved after a chart-only check succeeds, until Save is tried again', async () => {
+  let sample = null;
+  const page = attach({ template: { sample: 'some', from: 'echart' }, opener: { closed: false, ChartSpace: {} },
+    buttons: ['cs-layout-keep', 'cs-layout-done', 'cs-layout-discard'],
+    extra: (doc) => {
+      sample = make(doc, doc.body, 'select', { id: 'cs-template-sample' });
+      sample.value = 'some';
+    } });
+  page.change();
+  page.$('cs-layout-keep').dispatch('click');
+  await settle();
+  assert.equal(page.sent(0).method, 'save');
+  page.requests[0].resolve(REFUSED);
+  await settle();
+  assert.equal(page.$('cs-layout-status').textContent, 'Not saved');
+  // A later change is checked for the chart alone: that it was checked saves nothing.
+  page.change();
+  await page.tick();
+  assert.equal(page.sent(1).method, 'check');
+  page.requests[1].resolve(OK(JSON.parse(page.sent(1).layout)));
+  await settle();
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  assert.deepEqual(page.closed, [], 'Done keeps the editor open: the change is still not saved for every chart');
+  assert.equal(page.$('cs-layout-status').textContent, 'Not saved');
+  sample.value = 'lots';
+  sample.dispatch('change');
+  await settle();
+  assert.equal(sample.value, 'some', 'nor is another sample patient opened over it');
+  assert.equal(sample.disabled, false);
+  assert.equal(page.requests.length, 2, 'neither sends anything: only Save stores it');
+  page.$('cs-layout-keep').dispatch('click');
+  await settle();
+  assert.equal(page.sent(2).method, 'save');
+  page.requests[2].resolve(OK(JSON.parse(page.sent(2).layout)));
+  await settle();
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  assert.deepEqual(page.closed, [true]);
+});
+
+test('clinic reset then save: the save goes after the reset, with the layout shown when it was pressed, and Done waits for it', async () => {
+  const page = chartEditor();
+  page.$('cs-layout-reset-clinic').dispatch('click');
+  page.$('cs-layout-save-clinic').dispatch('click');
+  page.change();
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  assert.equal(page.requests.length, 1, 'the save waits, so a slow reset cannot land on top of it');
+  assert.equal(page.sent(0).method, 'reset');
+  assert.equal(page.sent(0).scope, 'clinic');
+  page.requests[0].resolve(OK(START));
+  await settle();
+  assert.equal(page.requests.length, 2);
+  assert.equal(page.sent(1).method, 'save');
+  assert.equal(page.sent(1).scope, 'clinic');
+  assert.deepEqual(JSON.parse(page.sent(1).layout), START, 'not the change made after it was pressed');
+  assert.deepEqual(page.closed, [], 'Done waits for the clinic save');
+  page.requests[1].resolve(OK(START));
+  await settle();
+  // Done also sent the change still waiting (checked for the chart alone), after the clinic save.
+  assert.equal(page.sent(2).method, 'check');
+  assert.deepEqual(page.closed, []);
+  page.requests[2].resolve(OK(JSON.parse(page.sent(2).layout)));
+  await settle();
+  assert.deepEqual(page.closed, [true]);
+});
