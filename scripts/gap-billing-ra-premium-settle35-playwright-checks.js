@@ -113,9 +113,9 @@ async function workflow(s) {
 
   const admin = await openAdministration(s);
   let raNo;
-  // By the uploaded RA's own number (its Report link posts it): the seeded payable text also carries the marker.
+  // By the uploaded RA's own number (its Error link includes it): the seeded payable text also carries the marker.
   const raRow = frame => frame.locator('tbody tr').filter({
-    has: frame.locator(`a[onclick*="ViewGenRADesc"][onclick*="'${raNo}'"]`),
+    has: frame.locator(`a[href*="/ViewOnGenRAError?rano=${raNo}&"]`),
   });
   const premiums = () => sql.rows(`SELECT premium_id, providerohip_no, amount_pay, pay_date, status, IFNULL(provider_no, '')
     FROM billing_on_premium WHERE raheader_no=${raNo}`);
@@ -188,7 +188,7 @@ async function workflow(s) {
   let frame;
   const openReport = async () => {
     frame = await openAdminFrame(admin, '/billing/CA/ON/ViewGenRA', 'table');
-    const popup = await s.popup(frame.page(), raRow(frame).locator('a', { hasText: 'Report' }), 'ra-description');
+    const popup = await s.popup(frame.page(), raRow(frame).locator('a, button', { hasText: /^Report$/ }), 'ra-description');
     await popup.locator('body').waitFor();
     await h.assertNotErrorPage(popup, 'RA description');
     return popup;
@@ -243,13 +243,13 @@ async function workflow(s) {
   await s.step('S35 settles the claim without error and the Q-code claim, keeps the rejected claim billed and marks the RA F', async () => {
     frame = await openAdminFrame(admin, '/billing/CA/ON/ViewGenRA', 'table');
     const row = raRow(frame);
-    h.assert(await row.locator('a', { hasText: 'S35' }).count() === 1, 'A new RA does not offer S35');
+    h.assert(await row.locator('a, button', { hasText: /^S35$/ }).count() === 1, 'A new RA does not offer S35');
     let response;
     const dialogs = await h.withExpectedDialogs(frame.page(), async () => {
       [response] = await settleOperations([
         admin.waitForResponse(r => r.request().method() === 'POST'
           && new URL(r.url()).pathname.endsWith('/billing/CA/ON/ViewOnGenRAsettle35'), { timeout: 30000 }),
-        row.locator('a', { hasText: 'S35' }).click(),
+        row.locator('a, button', { hasText: /^S35$/ }).click(),
       ]);
     });
     h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm' && dialogs[0].text === RECONCILE_CONFIRM,

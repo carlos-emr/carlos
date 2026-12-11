@@ -642,8 +642,8 @@ async function stepC7(s) {
   let popup;
   try {
     await h.gotoApp(legacy, config.baseUrl, '/admin/ViewAdmin');
-    const link = legacy.locator('a[onclick*="/billing/CA/ON/BillingONPayment"]').first();
-    check(await link.count() === 1, 'The legacy Administration page offers no Payments Received link (precondition)');
+    const link = legacy.locator('a[href$="/billing/CA/ON/BillingONPayment"], a[onclick*="/billing/CA/ON/BillingONPayment"]');
+    check(await link.count() === 1, 'The legacy Administration page must offer one Payments Received link');
     [popup] = await Promise.all([
       context.waitForEvent('page', { timeout: 20000 }),
       link.click(),

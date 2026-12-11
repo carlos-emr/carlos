@@ -47,6 +47,7 @@ const {
 const {
   diskOutputs
 } = require('./billing-on-issue-7141-playwright-checks');
+const { withOwnedBillingRosterProvider } = require('./billing-on-7154-setup-playwright-checks');
 const NAME = 'billing-on-7154-claims';
 const CODE = 'A007A';
 const DX = '250';
@@ -513,12 +514,11 @@ async function removedBatchRow(s) {
     await row.screenshot({path: path.join(screenshotDir, '7154-a10-stale-row-refusal.png'), animations: 'disabled'});
   }
 }
-function inrFixture(s, label) {
+function inrFixture(s, label, providerNo = s.provider) {
   const name = `${s.marker}-${label}`;
-  const provider = s.provider;
   const baseline = new Set(s.sql.rows('SELECT id FROM billing_on_cheader1 WHERE demographic_no=?', [s.patient]).flat());
   registerInrCleanup(s, () => {
-    const own = s.sql.rows('SELECT id FROM billing_on_cheader1 WHERE demographic_no=? AND demographic_name=? AND provider_no=?', [s.patient, name, provider]).flat().filter(id => !baseline.has(id));
+    const own = s.sql.rows('SELECT id FROM billing_on_cheader1 WHERE demographic_no=? AND demographic_name=? AND provider_no=?', [s.patient, name, providerNo]).flat().filter(id => !baseline.has(id));
     const deletes = [];
     for (const id of own) {
       deletes.push({
@@ -532,7 +532,7 @@ function inrFixture(s, label) {
     deletes.push({
       query: `DELETE FROM billinginr WHERE demographic_no=? AND BINARY demographic_name=BINARY ? AND provider_no=?
         AND ${INR_SOURCE_WITHOUT_RECEIPTS}`,
-      parameters: [s.patient, name, provider]
+      parameters: [s.patient, name, providerNo]
     });
     s.sql.transaction(deletes);
     check(s.sql.value('SELECT COUNT(*) FROM billinginr WHERE demographic_no=? AND demographic_name=?', [s.patient, name]) === '0', 'Owned INR row remained');
@@ -540,10 +540,11 @@ function inrFixture(s, label) {
   const id = h.insertId(s.sql, `INSERT INTO billinginr (demographic_no,demographic_name,hin,dob,provider_no,provider_ohip_no,provider_rma_no,
     creator,diagnostic_code,service_code,service_desc,billing_amount,billing_unit,createdatetime,status)
     SELECT ?,?,'1234567890','19800102',provider_no,ohip_no,COALESCE(rma_no,''),?,'286','G271A','INR management','13.05','1',NOW(),'N'
-    FROM provider WHERE provider_no=?`, 'INR fixture', [s.patient, name, provider, provider]);
+    FROM provider WHERE provider_no=?`, 'INR fixture', [s.patient, name, s.provider, providerNo]);
   return {
     id,
-    name
+    name,
+    providerNo
   };
 }
 function seedInrRetryLocations(s) {
@@ -579,13 +580,13 @@ function inrStoredState(s, fixture) {
   return {
     source: s.sql.rows(`SELECT status,DATE_FORMAT(createdatetime,'%Y-%m-%d') FROM billinginr
       WHERE billinginr_no=? AND demographic_no=? AND BINARY demographic_name=BINARY ? AND provider_no=?`,
-    [fixture.id, s.patient, fixture.name, s.provider]),
+    [fixture.id, s.patient, fixture.name, fixture.providerNo]),
     receipts: s.sql.rows(`SELECT id,uuid,resourceName,(fileContents IS NULL AND uploadDate IS NULL AND reference_date IS NULL AND active=0)
       FROM ResourceStorage WHERE BINARY resourceType=BINARY ? AND resourceName LIKE ? ORDER BY id`, [RECEIPT_TYPE, prefix + '%']),
-    claims: s.sql.rows(`SELECT h.id,h.billing_date,h.facilty_num,i.id,i.service_date FROM billing_on_cheader1 h
+    claims: s.sql.rows(`SELECT h.id,h.billing_date,h.facilty_num,i.id,i.service_date,h.creator FROM billing_on_cheader1 h
       LEFT JOIN billing_on_item i ON i.ch1_id=h.id
       WHERE h.demographic_no=? AND BINARY h.demographic_name=BINARY ? AND h.provider_no=? ORDER BY h.id,i.id`,
-    [s.patient, fixture.name, s.provider])
+    [s.patient, fixture.name, fixture.providerNo])
   };
 }
 
@@ -626,11 +627,11 @@ async function proveInrRetryContext(s, fixture, admin, clinicLocations, original
   const option = await selectProvider.locator('option').evaluateAll((options, provider) => options.find(item => {
     const url = new URL(item.value, window.location.href);
     return url.pathname.endsWith('/ViewInrReportINR') && url.searchParams.get('provider_no') === provider;
-  })?.value, s.provider);
+  })?.value, fixture.providerNo);
   check(option, 'The owned INR provider is absent from the provider selector');
   // The selector navigates the administration parent, so the report leaves its iframe.
   await Promise.all([
-    admin.waitForURL(url => url.pathname.endsWith('/ViewInrReportINR') && url.searchParams.get('provider_no') === s.provider),
+    admin.waitForURL(url => url.pathname.endsWith('/ViewInrReportINR') && url.searchParams.get('provider_no') === fixture.providerNo),
     selectProvider.selectOption(option)
   ]);
 
@@ -654,10 +655,10 @@ async function proveInrRetryContext(s, fixture, admin, clinicLocations, original
   check(refusal.status() === 409 && /already billed on this service date/i.test(await admin.locator('#inr-billing-refused').innerText()),
     'The INR report did not explain its same-day refusal');
   const retryToken = await tokenInput.inputValue();
-  const postedContext = sent.get('provider_no') === s.provider && sent.get('xml_appointment_date') === DAY &&
+  const postedContext = sent.get('provider_no') === fixture.providerNo && sent.get('xml_appointment_date') === DAY &&
     sent.get('xml_location') === location && sent.get('carlosFormSubmission') === originalToken && sent.has(`inrbilling${fixture.id}`);
-  const retainedContext = await providerField.inputValue() === s.provider &&
-    new URL(await providerInput.inputValue(), admin.url()).searchParams.get('provider_no') === s.provider &&
+  const retainedContext = await providerField.inputValue() === fixture.providerNo &&
+    new URL(await providerInput.inputValue(), admin.url()).searchParams.get('provider_no') === fixture.providerNo &&
     await dateInput.inputValue() === DAY && await locationInput.inputValue() === location;
   check(postedContext && retainedContext && originalToken && retryToken && retryToken !== originalToken && !(await box.isChecked()),
     'The INR form did not post and retain its provider, date and location with a fresh token and unticked row');
@@ -668,7 +669,7 @@ async function proveInrRetryContext(s, fixture, admin, clinicLocations, original
   await box.check();
   const corrected = await submitInr(s, admin);
   const retry = new URLSearchParams(corrected.request().postData());
-  check(destination(corrected) === saved && retry.get('provider_no') === s.provider &&
+  check(destination(corrected) === saved && retry.get('provider_no') === fixture.providerNo &&
     retry.get('xml_appointment_date') === INR_CORRECTED_DAY && retry.get('xml_location') === location &&
     retry.get('carlosFormSubmission') === retryToken && retry.has(`inrbilling${fixture.id}`),
     'Correcting the service date did not submit successfully from the refusal form');
@@ -678,17 +679,44 @@ async function proveInrRetryContext(s, fixture, admin, clinicLocations, original
   const newReceiptName = `billinginr/${fixture.id}/${INR_CORRECTED_DAY}`;
   const newReceipt = stored.receipts.find(row => row[2] === newReceiptName);
   check(stored.source.length === 1 && stored.source[0][0] === 'A' && stored.source[0][1] === INR_CORRECTED_DAY &&
-    stored.claims.length === 2 && newClaim?.[2] === location && validId(newClaim[3]) && newClaim[4] === INR_CORRECTED_DAY &&
+    stored.claims.length === 2 && newClaim?.[2] === location && validId(newClaim[3]) && newClaim[4] === INR_CORRECTED_DAY && newClaim[5] === s.provider &&
     stored.receipts.length === 2 && validId(newReceipt?.[0]) && newReceipt[1] && newReceipt[3] === '1' &&
     JSON.stringify(stored.claims.filter(row => row[1] === DAY)) === JSON.stringify(originalState.claims) &&
     JSON.stringify(stored.receipts.filter(row => row[2] !== newReceiptName)) === JSON.stringify(originalState.receipts),
     'The corrected INR retry must add one dated claim and receipt while preserving the original identities');
 }
 
+function hasInrProviderReferences(sql, providerNo) {
+  return sql.value(`SELECT (SELECT COUNT(*) FROM billinginr WHERE provider_no=?)
+    + (SELECT COUNT(*) FROM billing_on_cheader1 WHERE provider_no=?)
+    + (SELECT COUNT(*) FROM billing WHERE provider_no=?)`, [providerNo, providerNo, providerNo]) !== '0';
+}
+
 async function inrRepeats(s) {
+  // The authenticated operator may bill without belonging to the OHIP provider roster.
+  let providerNo;
+  const providerSession = {
+    ...s,
+    cleanup(callback) {
+      registerInrCleanup(s, () => {
+        check(!providerNo || !hasInrProviderReferences(s.sql, providerNo),
+          'INR fixtures still reference the owned provider; retain the provider and its history');
+        return callback();
+      });
+    }
+  };
+  return withOwnedBillingRosterProvider(providerSession, async physician => {
+    providerNo = physician.providerNo;
+    check(providerNo !== s.provider && !hasInrProviderReferences(s.sql, providerNo),
+      'The INR provider fixture must be separate from the operator and have no existing billing rows');
+    await checkInrRepeats(s, providerNo);
+  });
+}
+
+async function checkInrRepeats(s, providerNo) {
   const clinicLocations = seedInrRetryLocations(s);
-  const fixture = inrFixture(s, 'A8');
-  trackInrBillingReceipts(s, fixture.id, fixture.name, s.provider, DAY, INR_CORRECTED_DAY);
+  const fixture = inrFixture(s, 'A8', providerNo);
+  trackInrBillingReceipts(s, fixture.id, fixture.name, fixture.providerNo, DAY, INR_CORRECTED_DAY);
   const admin = await openAdministration(s);
   const first = await generateInr(s, fixture, admin, true);
   const iframe = admin.locator('#dynamic-content iframe').first();
@@ -725,7 +753,9 @@ async function inrRepeats(s) {
   without.delete('carlosFormSubmission');
   const stale = await replay(without);
   const newer = await generateInr(s, fixture, admin);
-  const count = s.sql.value('SELECT COUNT(*) FROM billing_on_cheader1 WHERE demographic_no=? AND demographic_name=? AND billing_date=?', [s.patient, fixture.name, DAY]);
+  const count = s.sql.value(`SELECT COUNT(*) FROM billing_on_cheader1
+    WHERE demographic_no=? AND BINARY demographic_name=BINARY ? AND provider_no=? AND billing_date=?`,
+  [s.patient, fixture.name, fixture.providerNo, DAY]);
   const destination = response => {
     const location = response.headers().location;
     if (![302, 303].includes(response.status()) || !location) return null;
@@ -740,6 +770,7 @@ async function inrRepeats(s) {
   const [originalReceipt] = originalState.receipts;
   check(originalState.source.length === 1 && originalState.source[0][0] === 'A' && originalState.source[0][1] === DAY &&
     originalState.claims.length === 1 && originalState.claims[0][1] === DAY && validId(originalState.claims[0][3]) &&
+    originalState.claims[0][5] === s.provider &&
     originalState.receipts.length === 1 && validId(originalReceipt[0]) && originalReceipt[1] &&
     originalReceipt[2] === `billinginr/${fixture.id}/${DAY}` && originalReceipt[3] === '1',
     'The first INR result did not have its one owned claim line and exact metadata-only receipt');
