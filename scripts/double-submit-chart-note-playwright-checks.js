@@ -38,22 +38,32 @@ function assertSavedNoteText(entered, storedHex, reopened, signatureName = null)
 }
 
 
+function chartEntryMatcher(baseUrl) {
+  const endpoint = new URL(h.appUrl(baseUrl, '/CaseManagementEntry'));
+  return url => url.origin === endpoint.origin && url.pathname === endpoint.pathname;
+}
+
+function submittedSaveChecks(request, patient, text) {
+  const body = new URLSearchParams(request.postData() || '');
+  // Native HTML forms serialize textarea line endings as CRLF. The editor uses LF.
+  const note = (body.get('caseNote_note') || '').replace(/\r\n/g, '\n');
+  return {
+    method: request.method() === 'POST' && ['save', 'saveAndExit'].includes(body.get('method')),
+    patient: body.get('demographicNo') === String(patient),
+    note: note.includes(text),
+  };
+}
+
 async function consumeOwnedConflict(s,mark,responses,text,count) {
   const conflicts=responses.filter(response=>response.status()===409);
   if(!conflicts.length)return false;
   h.assert(conflicts.length===1&&count===1,'A rapid save has unexplained conflicts or duplicate durable notes');
   const response = conflicts[0];
   const request = response.request();
-  const url = new URL(response.url());
-  const body = new URLSearchParams(request.postData() || '');
-  // A native HTML form serializes textarea line endings as CRLF. The editor and
-  // the durable note use LF. Only normalize this wire representation.
-  const submittedNote = (body.get('caseNote_note') || '').replace(/\r\n/g, '\n');
+  const matchesEntry = chartEntryMatcher(s.config.baseUrl);
   const checks = {
-    route: url.href.split('?')[0] === new URL(h.appUrl(s.config.baseUrl, '/CaseManagementEntry')).href,
-    method: request.method() === 'POST' && ['save', 'saveAndExit'].includes(body.get('method')),
-    patient: body.get('demographicNo') === String(s.patient),
-    note: submittedNote.includes(text),
+    route: matchesEntry(new URL(response.url())),
+    ...submittedSaveChecks(request, s.patient, text),
     application: Object.hasOwn(response.headers(), h.APPLICATION_HEADER),
     response: !h.isWafPage(response.status(), await response.text()),
   };
@@ -92,6 +102,9 @@ async function workflow(s) {
 
   const v = verdicts('chart-note');
   const modes = MODES.filter((mode) => mode.key !== 'doubleEnter');
+  const chartEntry = chartEntryMatcher(s.config.baseUrl);
+  const isOwnedSave = (request, text) => chartEntry(new URL(request.url()))
+    && Object.values(submittedSaveChecks(request, patient, text)).every(Boolean);
 
   for (const [verb, button, route] of [
     ['Sign & Save', '#signSaveImg', /\/CaseManagementEntry$/],
@@ -112,15 +125,23 @@ async function workflow(s) {
         const posts = watchPosts(chart.context(), route),mark=failureMark(s.recorder),responses=[];
         const observed=response=>{if(response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith('/CaseManagementEntry')&&response.request().frame()===chart.mainFrame())responses.push(response);};
         chart.on('response',observed);
-        const disarm = mode.key === 'slowResubmit' ? await armSlowServer(s.context, route) : null;
+        const disarm = mode.key === 'slowResubmit' ? await armSlowServer(s.context, chartEntry) : null;
         try {
         const {savingMessage,lockLost,saveError}=await chart.evaluate(()=>({savingMessage:window.noteSavingMessage,lockLost:window.noteLockLostError,saveError:window.savingNoteError}));
         h.assert(typeof savingMessage==='string'&&savingMessage.length>0,'Native saving-state message is unavailable');
         const dialogs=await h.withExpectedDialogs(chart,()=>rapid(mode.key,chart.locator(button).first()));
+        if (disarm) {
+          h.assert(!responses.some(response => isOwnedSave(response.request(), text)),
+            'The owned note save had already answered when the second click finished');
+        }
         const like = h.sqlString(`%${lookup}%`);
         const count = await settledCount(sql,
           `SELECT COUNT(DISTINCT uuid) FROM casemgmt_note WHERE demographic_no=${patient} AND note LIKE ${like}`, { min: 1, quietMs: 3500 });
-        if (disarm) await disarm();
+        if (disarm) {
+          const held = await disarm();
+          h.assert([...held].some(request => isOwnedSave(request, text)),
+            'The slow-response check did not hold an owned note save');
+        }
         posts.stop();
         const rows = sql.value(`SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient} AND note LIKE ${like}`);
         const signed = sql.value(`SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient} AND note LIKE ${like} AND signed=1`);
@@ -156,9 +177,10 @@ async function workflow(s) {
         if (!shouldSign && mode.key === 'slowResubmit') {
           const amendment = text + '\nFollow-up booked';
           await editor.fill(amendment);
-          const resume = await armSlowServer(s.context, route);
-          const isSave = r => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/CaseManagementEntry')
+          const resume = await armSlowServer(s.context, chartEntry);
+          const isSave = r => isOwnedSave(r, amendment)
             && new URLSearchParams(r.postData() || '').get('method') === 'save';
+          let held;
           try {
             const [request] = await Promise.all([
               reopened.waitForRequest(isSave),
@@ -174,8 +196,9 @@ async function workflow(s) {
             h.assert(saved && saved.ok() && await saved.finished() === null, 'The amendment save did not finish');
             await reopened.waitForFunction(() => !window.noteSwitchSavePending);
           } finally {
-            await resume();
+            held = await resume();
           }
+          h.assert([...held].some(isSave), 'The slow-response check did not hold the amendment save');
           const revised = sql.rows(`SELECT HEX(note) FROM casemgmt_note
             WHERE demographic_no=${patient} AND uuid=(SELECT uuid FROM casemgmt_note WHERE note_id=${id})
             ORDER BY note_id DESC LIMIT 1`);
@@ -199,7 +222,7 @@ async function workflow(s) {
   v.finish();
 }
 
-module.exports = { workflow,consumeOwnedConflict, assertSavedNoteText };
+module.exports = { workflow,consumeOwnedConflict, assertSavedNoteText, chartEntryMatcher };
 if (require.main === module) runWorkflow('double-submit-chart-note', workflow, {
   openPatient: true, contextOptions: { locale: 'en-US' },
 });
