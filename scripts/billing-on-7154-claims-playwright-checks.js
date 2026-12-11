@@ -717,7 +717,28 @@ async function checkInrRepeats(s, providerNo) {
   const clinicLocations = seedInrRetryLocations(s);
   const fixture = inrFixture(s, 'A8', providerNo);
   trackInrBillingReceipts(s, fixture.id, fixture.name, fixture.providerNo, DAY, INR_CORRECTED_DAY);
-  const admin = await openAdministration(s);
+  await withInrRetryAdministration(s, admin => verifyInrGenerationAndRetry(s, fixture, admin, clinicLocations));
+}
+
+async function withInrRetryAdministration(s, run) {
+  // The provider selector navigates the administration parent. Use a separate
+  // authenticated schedule tab so subsequent claims checks keep their opener.
+  const schedule = await s.context.newPage();
+  let admin;
+  try {
+    await schedule.goto(s.scheduleUrl, { waitUntil: 'domcontentloaded' });
+    admin = await openAdministration({ ...s, schedule });
+    return await run(admin);
+  } finally {
+    try {
+      if (admin && admin !== schedule && !admin.isClosed()) await admin.close();
+    } finally {
+      if (!schedule.isClosed()) await schedule.close();
+    }
+  }
+}
+
+async function verifyInrGenerationAndRetry(s, fixture, admin, clinicLocations) {
   const first = await generateInr(s, fixture, admin, true);
   const iframe = admin.locator('#dynamic-content iframe').first();
   const result = await (await iframe.elementHandle()).contentFrame();
@@ -775,7 +796,6 @@ async function checkInrRepeats(s, providerNo) {
     originalReceipt[2] === `billinginr/${fixture.id}/${DAY}` && originalReceipt[3] === '1',
     'The first INR result did not have its one owned claim line and exact metadata-only receipt');
   await proveInrRetryContext(s, fixture, admin, clinicLocations, originalState, destination, saved);
-  if (admin !== s.schedule) await admin.close();
 }
 async function inrUpdate(s) {
   const fixture = inrFixture(s, 'A11');
