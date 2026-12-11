@@ -5,14 +5,11 @@
   "floor": {
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 50.0,
+    "branches": 100.0,
     "missedLines": [],
-    "missedBranchLines": [
-      41,
-      42
-    ],
+    "missedBranchLines": [],
     "executableLines": 5,
-    "sourceBlob": "f172b9c5b62bee57b2067e78f9a25e54525f0da1"
+    "sourceBlob": "0009eba6932280ec9869cfc1ff2cf2e9be4f5023"
   },
-  "evidenceSha256": "4bbfd4241fd0428bd3db2997cc8d52e39445ef53d0e86634b79724f88404d0bd"
+  "evidenceSha256": "ce59065e8ba66d21a0468d55bf05c42d122564b067a80d02fb81324e90b1a969"
 }

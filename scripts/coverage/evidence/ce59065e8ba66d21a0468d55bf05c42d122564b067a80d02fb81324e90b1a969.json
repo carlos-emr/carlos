@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c7d040c773a02d600c53eeb7c7929a91cdcd3177",
+  "comparisonSha256": "5f621c56517828e59c12997fc58ab3644f19c64b2f105ba9fd096ca73367938e",
+  "baselineCommit": "bb613ea202de2f19734e2b1ac482a1b6923d3fba",
+  "baselineSourceTree": "c7d040c773a02d600c53eeb7c7929a91cdcd3177",
+  "baselineReportSha256": "1b9411a35caf4553ee59bc5cb2d4010c74735370bdc23924183e4758b759c2b0",
+  "baselineLane": "Focused Java 25 Maven note revision and JSP contract tests on Debian 13 with generated-schema MariaDB 11.8.8",
+  "baselineTestCounts": {
+    "tests": 124,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementLegacyNoteRevisionIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.StaleNoteRevisionExceptionUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementNoteWriteAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.web.JspTaglibDeclarationRegressionTest",
+    "io.github.carlos_emr.carlos.webserv.rest.NotesServiceDraftAccessUnitTest"
+  ],
+  "baselineTestReportsSha256": "b7f2c952dbfcbc01ee62fa9e74a109c4c89d81454b8f0b1caf561bf3527ea589",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/StaleNoteRevisionException.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 5,
+      "sourceBlob": "0009eba6932280ec9869cfc1ff2cf2e9be4f5023"
+    }
+  }
+}
