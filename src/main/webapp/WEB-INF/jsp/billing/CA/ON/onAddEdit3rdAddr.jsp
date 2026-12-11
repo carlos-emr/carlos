@@ -153,13 +153,13 @@
                 <td align="right"><b>Tel.</b></td>
                 <td><input type="text" name="telephone"
                            value="<carlos:encode value='${addrModel.telephone}' context='htmlAttribute'/>" size='40'
-                           maxlength='50'/></td>
+                           maxlength='50'/><c:if test="${not empty phoneMessagesByInput.telephone}"><span role="alert"><c:out value="${phoneMessagesByInput.telephone}"/></span></c:if></td>
             </tr>
             <tr class="myIvory">
                 <td align="right"><b>Fax</b></td>
                 <td><input type="text" name="fax"
                            value="<carlos:encode value='${addrModel.fax}' context='htmlAttribute'/>" size='40' maxlength='50'/>
-                </td>
+                <c:if test="${not empty phoneMessagesByInput.fax}"><span role="alert"><c:out value="${phoneMessagesByInput.fax}"/></span></c:if></td>
             </tr>
             <tr>
                 <td align="center" class="myGreen" colspan="2"><input

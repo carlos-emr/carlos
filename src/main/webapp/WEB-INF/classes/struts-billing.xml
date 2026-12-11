@@ -178,6 +178,7 @@
         </action>
 
         <action name="billing/CA/BC/AddReferralDoc" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.AddReferralDoc2Action">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="success">/WEB-INF/jsp/billing/CA/BC/billingManageReferralDoc.jsp</result>
             <result name="error">/WEB-INF/jsp/billing/CA/BC/billingAddReferralDoc.jsp</result>
         </action>

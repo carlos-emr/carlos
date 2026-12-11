@@ -23,6 +23,9 @@
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import java.math.BigDecimal;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -144,15 +147,47 @@ public class BillingThirdPartyService {
         return retval;
     }
 
-    // 3rd bill ins. address
-    public int addOne3rdAddrRecord(Properties val) {
-        Billing3rdPartyAddress b = new Billing3rdPartyAddress();
+    private static void copyAddress(Billing3rdPartyAddress b, Properties val) {
         b.setAttention(val.getProperty("attention", ""));
         b.setCompanyName(val.getProperty("company_name", ""));
         b.setAddress(val.getProperty("address", ""));
         b.setCity(val.getProperty("city", ""));
         b.setProvince(val.getProperty("province", ""));
         b.setPostalCode(val.getProperty("postcode", ""));
+    }
+
+    /** Validate the two visible controls before changing any part of an address. */
+    public int saveAddressForm(HttpServletRequest request, HttpServletResponse response, Integer id, Properties val) {
+        var row = id == null ? new Billing3rdPartyAddress() : dao.find(id.intValue());
+        if (row == null) return 0;
+        var phones = new PhoneColumnForm(request, "billing_on_3rdPartyAddress", null);
+        phones.add("telephone", "telephone", "admin.billingreferralAdmin.col.phone", row.getTelephone(),
+                row::setTelephone, () -> row.telephoneAsNumber().stored());
+        phones.add("fax", "fax", "admin.billingreferralAdmin.col.fax", row.getFax(),
+                row::setFax, () -> row.faxAsNumber().stored());
+        var checked = phones.check();
+        if (checked.refused()) {
+            phones.refuse(checked, response);
+            return 0;
+        }
+        phones.save(checked, () -> {
+            copyAddress(row, val);
+            if (id == null) {
+                // Both physical columns require an empty string when the new form has no number.
+                if (row.getTelephone() == null) row.setTelephone("");
+                if (row.getFax() == null) row.setFax("");
+                dao.persist(row);
+            } else {
+                dao.merge(row);
+            }
+        }, row::getId);
+        return row.getId();
+    }
+
+    // 3rd bill ins. address
+    public int addOne3rdAddrRecord(Properties val) {
+        Billing3rdPartyAddress b = new Billing3rdPartyAddress();
+        copyAddress(b, val);
         b.setTelephone(val.getProperty("telephone", ""));
         b.setFax(val.getProperty("fax", ""));
 
@@ -164,12 +199,7 @@ public class BillingThirdPartyService {
     public boolean update3rdAddr(String id, Properties val) {
         Billing3rdPartyAddress b = dao.find(Integer.parseInt(id));
         if (b != null) {
-            b.setAttention(val.getProperty("attention", ""));
-            b.setCompanyName(val.getProperty("company_name", ""));
-            b.setAddress(val.getProperty("address", ""));
-            b.setCity(val.getProperty("city", ""));
-            b.setProvince(val.getProperty("province", ""));
-            b.setPostalCode(val.getProperty("postcode", ""));
+            copyAddress(b, val);
             b.setTelephone(val.getProperty("telephone", ""));
             b.setFax(val.getProperty("fax", ""));
             dao.merge(b);
@@ -293,8 +323,8 @@ public class BillingThirdPartyService {
             prop.setProperty("city", b.getCity());
             prop.setProperty("province", b.getProvince());
             prop.setProperty("postcode", b.getPostalCode());
-            prop.setProperty("telephone", b.getTelephone());
-            prop.setProperty("fax", b.getFax());
+            prop.setProperty("telephone", java.util.Objects.toString(b.getTelephone(), ""));
+            prop.setProperty("fax", java.util.Objects.toString(b.getFax(), ""));
         }
 
         return prop;
@@ -311,8 +341,8 @@ public class BillingThirdPartyService {
             prop.setProperty("city", b.getCity());
             prop.setProperty("province", b.getProvince());
             prop.setProperty("postcode", b.getPostalCode());
-            prop.setProperty("telephone", b.getTelephone());
-            prop.setProperty("fax", b.getFax());
+            prop.setProperty("telephone", java.util.Objects.toString(b.getTelephone(), ""));
+            prop.setProperty("fax", java.util.Objects.toString(b.getFax(), ""));
         }
         return prop;
     }
