@@ -29,7 +29,9 @@ together.
   markup staying text), and the deleted-eForms list.
 - HL7 lab message listing and malformed-upload rejection. A valid synthetic
   PATHL7 ORU upload and patient-specific read-after-upload are also tested when
-  `LAB_UPLOAD_DOCUMENT_STORE` points to the running server's `DOCUMENT_DIR`.
+  `LAB_UPLOAD_DOCUMENT_STORE` points to the running server's `DOCUMENT_DIR`. The runner reads the deployment's
+  `CARLOS_PROPERTIES_FILE` (default `/etc/carlos-emr/carlos.properties`) and verifies that
+  the configured directory and the writable archive mount identify the same directory before upload.
 - Rx lookup search/details/instruction parsing, patient medication reads and
   writes (the discontinued drug row is checked in `drugs`), prescription
   history, and prescription listing (which must include the prescription the
@@ -60,9 +62,9 @@ instruction (for example `sitting position`), or the request is refused with
 the type and instruction. `dateObserved` (epoch milliseconds) defaults to the
 time of the request and is stored to the second. A `dateObserved` more than five
 minutes ahead of the server clock is refused with `DATE_OBSERVED_IN_FUTURE`,
-because the latest reading is shown as the patient's current one. Repeating a request with the same `dateObserved` and
+because the latest reading is shown as the patient's current one. The same provider repeating a request with the same `dateObserved` and
 values returns the reading already stored instead of saving a second one, so a
-client that sends `dateObserved` can retry safely. Refusals are HTTP 400 with a
+client that sends `dateObserved` can retry safely. Validation failures return HTTP 400 with a
 JSON body `{"code": ..., "message": ...}` (`UNKNOWN_TYPE`,
 `INSTRUCTION_REQUIRED`, `AMBIGUOUS_TYPE`, `VALUE_REJECTED`, `INVALID_*`,
 `DATE_OBSERVED_IN_FUTURE`, `UNSUPPORTED_FIELD`). A numeric rule accepts only plain decimals (no exponent,

@@ -32,6 +32,10 @@ package io.github.carlos_emr.carlos.eform;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.model.security.Secobjprivilege;
+import com.google.common.base.Ascii;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -905,9 +909,26 @@ public class EFormUtil {
         return results;
     }
 
+    public static void writeEformTemplate(LoggedInInfo loggedInInfo, ArrayList<String> paramNames, ArrayList<String> paramValues, EForm eForm, String fdid, String programNo, String context_path) {
+        writeTemplate(loggedInInfo, paramNames, paramValues, eForm, fdid, programNo, context_path, false);
+    }
+
+    /** Files template entries within the REST instance transaction. An invalid destination aborts the save. */
+    public static void writeInstanceTemplate(LoggedInInfo caller, List<String> names, List<String> values,
+            EForm form, String fdid, String programNo, String applicationUrl) {
+        writeTemplate(caller, names, values, form, fdid, programNo, applicationUrl, true);
+    }
+
+    private static void requireChartWrite(boolean strict, boolean valid) {
+        if (strict && !valid) {
+            throw new EFormInstanceService.EFormInstanceException(EFormInstanceService.EFormInstanceException.Reason.CHART_WRITE_FAILED);
+        }
+    }
+
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public static void writeEformTemplate(LoggedInInfo loggedInInfo, ArrayList<String> paramNames, ArrayList<String> paramValues, EForm eForm, String fdid, String programNo, String context_path) {
+    private static void writeTemplate(LoggedInInfo loggedInInfo, List<String> paramNames, List<String> paramValues,
+            EForm eForm, String fdid, String programNo, String context_path, boolean strict) {
         String text = eForm != null ? eForm.getTemplate() : null;
         if (StringUtils.isBlank(text)) return;
 
@@ -963,8 +984,10 @@ public class EFormUtil {
             // author controls, and the eForm is already saved: shortened to document.docdesc rather
             // than cut by the database without a word.
             String docDesc = DocumentDescription.fit(binder.content("docdesc", template, eForm.getFormName()));
-            String docText = binder.content("content", template, "", true);
+            String docText = binder.htmlContent(template);
 
+            requireChartWrite(strict, NumberUtils.isDigits(docOwner)
+                    && (!"demographic".equals(belong) || docOwner.equals(eForm.getDemographicNo())));
             if (NumberUtils.isDigits(docOwner)) {
                 EDoc edoc = new EDoc(docDesc, "forms", "html", docText, docOwner, eForm.getProviderNo(), "", 'H', eForm.getFormDate().toString(), "", null, belong, docOwner);
                 edoc.setContentType("text/html");
@@ -996,6 +1019,7 @@ public class EFormUtil {
             if (StringUtils.isBlank(template)) continue;
 
             String preventionType = getEqualIgnoreCase(preventionManager().getPreventionTypeList(), binder.content("type", template, null));
+            requireChartWrite(strict, preventionType != null);
             if (preventionType == null) continue;
 
             // <provider> is the tag eForm templates have always used; a 2025 package rename changed the
@@ -1050,7 +1074,7 @@ public class EFormUtil {
             String[] sentList = binder.sentList(template);
             String userNo = eForm.getProviderNo();
             String userName = providerDao().getProviderName(eForm.getProviderNo());
-            String message = binder.content("content", template, "", true);
+            String message = binder.htmlContent(template);
 
             MessagingManager messagingManager = SpringUtils.getBean(MessagingManager.class);
             MessengerSystemMessage systemMessage = new MessengerSystemMessage(sentList);
@@ -1076,8 +1100,10 @@ public class EFormUtil {
             if (StringUtils.isBlank(template)) continue;
 
             String taskAssignedTo = binder.content("taskAssignedTo", template, null);
-            if (taskAssignedTo == null) continue; //no assignee
-            if (providerDao().getProvider(taskAssignedTo.trim()) == null) continue; //assignee providers no not exists
+            if (taskAssignedTo == null || providerDao().getProvider(taskAssignedTo.trim()) == null) {
+                requireChartWrite(strict, false);
+                continue;
+            }
 
             String message = binder.content("tickMsg", template, "");
             Tickler tickler = new Tickler();
@@ -1159,13 +1185,16 @@ public class EFormUtil {
             int specialistId = NumberUtils.toInt(referredToSpecialist, -1);
             int serviceId = NumberUtils.toInt(referredToService, -1);
             if (specialistId <= 0 || serviceId <= 0) {
+                requireChartWrite(strict, false);
                 logger.warn("eForm template consultRequest skipped: service or specialist missing or not a number (eForm fid {})",
                         NumberUtils.toInt(eForm.getFid()));
                 continue;
             }
             ProfessionalSpecialist ps = professionalSpecialistDao().find(specialistId);
-            if (ps == null) continue;
-            if (referredBy == null) continue;
+            if (ps == null || referredBy == null || (strict && referredBy.isBlank())) {
+                requireChartWrite(strict, false);
+                continue;
+            }
 
             consult.setServiceId(serviceId);
             consult.setDemographicId(Integer.parseInt(eForm.getDemographicNo()));
@@ -1177,6 +1206,7 @@ public class EFormUtil {
                 try {
                     consult.setReferralDate(sdf.parse(referralDate));
                 } catch (ParseException e) {
+                    requireChartWrite(strict, false);
                 }
             } else {
                 consult.setReferralDate(new Date());
@@ -1510,14 +1540,14 @@ public class EFormUtil {
      * directives or re-expanded as placeholders.
      */
     private static final class TemplateBinder {
-        private final ArrayList<String> paramNames;
-        private final ArrayList<String> paramValues;
+        private final List<String> paramNames;
+        private final List<String> paramValues;
         private final EForm eForm;
         private final String fdid;
         private final String contextPath;
         private String sanitizedFormHtml;
 
-        private TemplateBinder(ArrayList<String> paramNames, ArrayList<String> paramValues, EForm eForm,
+        private TemplateBinder(List<String> paramNames, List<String> paramValues, EForm eForm,
                                String fdid, String contextPath) {
             this.paramNames = paramNames;
             this.paramValues = paramValues;
@@ -1527,6 +1557,10 @@ public class EFormUtil {
         }
 
         private String bind(String raw, boolean expandFormHtml) {
+            return bind(raw, expandFormHtml, false);
+        }
+
+        private String bind(String raw, boolean expandFormHtml, boolean htmlContent) {
             if (StringUtils.isBlank(raw)) return raw;
             StringBuilder out = new StringBuilder(raw.length());
             int cursor = 0;
@@ -1536,7 +1570,7 @@ public class EFormUtil {
                     out.append(raw, cursor, raw.length());
                     break;
                 }
-                int nextCursor = tryAppendPlaceholder(raw, cursor, dollar, expandFormHtml, out);
+                int nextCursor = tryAppendPlaceholder(raw, cursor, dollar, expandFormHtml, htmlContent, out);
                 if (nextCursor >= 0) {
                     cursor = nextCursor;
                 } else {
@@ -1548,19 +1582,23 @@ public class EFormUtil {
         }
 
         private int tryAppendPlaceholder(String raw, int cursor, int dollar, boolean expandFormHtml,
-                                         StringBuilder out) {
+                                         boolean htmlContent, StringBuilder out) {
             if (matchesTag(raw, dollar, "$t{")) {
                 int end = raw.indexOf('}', dollar + 3);
                 if (end < 0) return -1;
                 out.append(raw, cursor, dollar);
-                out.append(resolveFormField(raw.substring(dollar + 3, end)));
+                String value = resolveFormField(raw.substring(dollar + 3, end));
+                out.append(htmlContent ? org.owasp.encoder.Encode.forHtml(value) : value);
                 return end + 1;
             }
             if (matchesTag(raw, dollar, "$te{")) {
                 int end = raw.indexOf('}', dollar + 4);
                 if (end < 0) return -1;
                 out.append(raw, cursor, dollar);
-                out.append(resolveEformField(raw.substring(dollar + 4, end), expandFormHtml));
+                String field = Ascii.toLowerCase(raw.substring(dollar + 4, end));
+                String value = resolveEformField(field, expandFormHtml);
+                out.append(htmlContent && !"eform.html".equals(field) && !"eform.link".equals(field)
+                        ? org.owasp.encoder.Encode.forHtml(value) : value);
                 return end + 1;
             }
             return -1;
@@ -1576,12 +1614,12 @@ public class EFormUtil {
         }
 
         private static boolean matchesTag(String text, int index, String tag) {
-            return text.regionMatches(true, index, tag, 0, tag.length());
+            return index + tag.length() <= text.length() && Ascii.equalsIgnoreCase(text.substring(index, index + tag.length()), tag);
         }
 
         private String resolveEformField(String field, boolean expandFormHtml) {
             if (eForm == null) return "";
-            if (field.equalsIgnoreCase("eform.html")) {
+            if ("eform.html".equals(field)) {
                 if (!expandFormHtml) return "$te{eform.html}";
                 if (sanitizedFormHtml == null) {
                     String html = eForm.getFormHtml();
@@ -1591,17 +1629,24 @@ public class EFormUtil {
             }
             // $te{eform.provider} is the field eForm templates have always used; a 2025 package rename changed it
             // to $te{eform.providers}. Both give the submitting provider.
-            return switch (field.toLowerCase(Locale.ROOT)) {
+            return switch (field) {
                 case "eform.name" -> StringUtils.defaultString(eForm.getFormName());
                 case "eform.subject" -> StringUtils.defaultString(eForm.getFormSubject());
                 case "eform.patient" -> StringUtils.defaultString(eForm.getDemographicNo());
                 case "eform.provider", "eform.providers" -> StringUtils.defaultString(eForm.getProviderNo());
-                case "eform.link" -> "<a href='" + contextPath + "/eform/efmshowform_data?fdid=" + fdid + "' target='_blank'>" + eForm.getFormName() + "</a>";
+                case "eform.link" -> "<a href='" + org.owasp.encoder.Encode.forHtmlAttribute(
+                        contextPath + "/eform/efmshowform_data?fdid=" + fdid) + "' target='_blank'>"
+                        + org.owasp.encoder.Encode.forHtmlContent(eForm.getFormName()) + "</a>";
                 default -> {
                     logger.debug("Cannot find input name {} in eform", field);
                     yield "";
                 }
             };
+        }
+
+        private String htmlContent(String template) {
+            List<String> contents = getWithin("content", template);
+            return contents.isEmpty() ? "" : trimWhitespace(bind(contents.get(0), true, true));
         }
 
         private String content(String tag, String template, String dflt) {
@@ -1640,23 +1685,11 @@ public class EFormUtil {
     private static String removeAction(String html) {
         if (StringUtils.isBlank(html)) return html;
 
-        Pattern p = Pattern.compile("<form[^<>]*>", Pattern.CASE_INSENSITIVE);
-        Matcher m = p.matcher(html);
-        String nwHtml = "";
-        int pointer = 0;
-        while (m.find()) {
-            nwHtml += html.substring(pointer, m.start());
-            String formTag = m.group();
-            pointer += m.start() + formTag.length();
-            // Fixed ReDoS vulnerability by using possessive quantifiers and atomic groups
-            // This regex removes action and other attributes from form tags
-            // Using possessive quantifiers (++) and atomic groups to prevent catastrophic backtracking
-            p = Pattern.compile("(?:action\\s*+=\\s*+\"[^>\"]*+\"|action\\s*+=\\s*+'[^>']*+'|action\\s*+=\\s*+[^\\s>]++|[a-zA-Z]++\\s*+=\\s*+\"[^>\"]*+\"|[a-zA-Z]++\\s*+=\\s*+'[^>']*+'|[a-zA-Z]++\\s*+=\\s*+[^\\s>]++)", Pattern.CASE_INSENSITIVE);
-            m = p.matcher(formTag);
-            nwHtml += m.replaceAll("");
+        Document document = ConvertToEdoc.parseDocument(html);
+        for (Element form : document.select("form")) {
+            form.clearAttributes();
         }
-        nwHtml += html.substring(pointer, html.length());
-        return nwHtml;
+        return document.outerHtml();
     }
 
     private static void saveCMNote(EForm eForm, String fdid, String programNo, String code, String note) {

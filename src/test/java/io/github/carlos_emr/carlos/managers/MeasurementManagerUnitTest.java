@@ -657,6 +657,9 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
 
             assertThat(result).isSameAs(stored);
             verify(mockMeasurementDao, never()).persist(any());
+            logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogStrict(
+                    mockLoggedInInfo, io.github.carlos_emr.carlos.log.LogConst.READ, "measurement",
+                    String.valueOf(stored.getId()), "4321", null));
         }
 
         @Test
@@ -678,6 +681,21 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
 
             assertThat(result).isSameAs(measurement);
             verify(mockMeasurementDao).persist(measurement);
+        }
+
+        @Test
+        void shouldRecordDistinctAuthors_whenTwoProvidersSubmitTheSameDatedReading() {
+            Measurement submitted = createTestMeasurement();
+            Measurement previous = createTestMeasurementWithId(TEST_MEASUREMENT_ID);
+            submitted.setDemographicId(4321);
+            previous.setDemographicId(4321);
+            submitted.setProviderNo("111");
+            previous.setProviderNo("222");
+            when(mockDemographicDao.findForUpdate(4321)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
+            when(mockMeasurementDao.find(any(io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria.class)))
+                    .thenReturn(List.of(previous));
+            assertThat(measurementManager.addMeasurementUnlessStored(mockLoggedInInfo, submitted)).isSameAs(submitted);
+            verify(mockMeasurementDao).persist(submitted);
         }
 
         @Test
@@ -723,7 +741,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
 
             measurementManager.addMeasurement(mockLoggedInInfo, measurement);
 
-            logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+            logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogStrict(
                     org.mockito.ArgumentMatchers.eq(mockLoggedInInfo),
                     org.mockito.ArgumentMatchers.eq("MeasurementManager.addMeasurement"),
                     org.mockito.ArgumentMatchers.eq("measurement"),

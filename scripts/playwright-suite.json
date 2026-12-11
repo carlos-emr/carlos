@@ -21003,6 +21003,7 @@
       "timeoutSec": 900,
       "env": [
         "OAUTH_CLINICAL_API_ONLY",
+        "CARLOS_PROPERTIES_FILE",
         "CARLOS_DISPOSABLE_HOST",
         "EXPECT_OAUTH_MODE",
         "LAB_UPLOAD_DOCUMENT_STORE",
@@ -21012,6 +21013,7 @@
         "EXPECT_OAUTH_MODE": "scoped"
       },
       "mutates": [
+        "file:document-dir",
         "eform",
         "ServiceClient"
       ],

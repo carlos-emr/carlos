@@ -39,6 +39,7 @@ import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
@@ -297,18 +298,18 @@ public class MeasurementService extends AbstractServiceImpl {
     @Path("/{demographicNo}/new")
     @Produces(MediaType.APPLICATION_JSON)
     @Consumes(MediaType.APPLICATION_JSON)
-    public EmbeddedMeasurementTo1 addMeasurement(ObjectNode json, @PathParam("demographicNo") Integer demoId) {
+    public EmbeddedMeasurementTo1 addMeasurement(JsonNode json, @PathParam("demographicNo") Integer demoId) {
         // Order matters: the request shape is refused before any privilege check or lookup, and the
         // caller's rights are checked before the patient's existence is revealed.
-        requireWellFormedRequest(json, demoId);
-        String comments = optionalText(json, FIELD_COMMENTS, TEXT_COLUMN_MAX_LENGTH);
-        String instruction = optionalText(json, FIELD_INSTRUCTION, TEXT_COLUMN_MAX_LENGTH);
-        Long observedAt = optionalDateObserved(json);
+        ObjectNode fields = requireWellFormedRequest(json, demoId);
+        String comments = optionalText(fields, FIELD_COMMENTS, TEXT_COLUMN_MAX_LENGTH);
+        String instruction = optionalText(fields, FIELD_INSTRUCTION, TEXT_COLUMN_MAX_LENGTH);
+        Long observedAt = optionalDateObserved(fields);
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         String providerNo = requireWriteAccess(loggedInInfo, demoId);
         projections.requireRestSupported(demoId, Set.of("CareElements"));
-        String value = json.get(FIELD_DATA).textValue();
-        MeasurementType configured = resolveType(json.get(FIELD_TYPE).textValue(), instruction);
+        String value = fields.get(FIELD_DATA).textValue();
+        MeasurementType configured = resolveType(fields.get(FIELD_TYPE).textValue(), instruction);
         validateMeasurementValue(configured, value);
 
         Measurement measurement = new Measurement();
@@ -333,11 +334,11 @@ public class MeasurementService extends AbstractServiceImpl {
     }
 
     /** Refuses a bad patient id, a non-object body, an unknown field, or a missing type or value. */
-    private static void requireWellFormedRequest(ObjectNode json, Integer demoId) {
+    private static ObjectNode requireWellFormedRequest(JsonNode body, Integer demoId) {
         if (demoId == null || demoId <= 0) {
             throw badRequest("INVALID_PATIENT", "Invalid demographic identifier");
         }
-        if (json == null || !json.isObject()) {
+        if (!(body instanceof ObjectNode json)) {
             throw badRequest("INVALID_REQUEST", "Measurement data is required");
         }
         for (var field = json.fieldNames(); field.hasNext();) {
@@ -351,6 +352,7 @@ public class MeasurementService extends AbstractServiceImpl {
         if (!isNonBlankText(json, FIELD_DATA, Measurement.DATA_FIELD_MAX_LENGTH)) {
             throw badRequest("INVALID_VALUE", "A valid measurement dataField is required");
         }
+        return json;
     }
 
     private static boolean isNonBlankText(ObjectNode json, String field, int maxLength) {
@@ -415,7 +417,7 @@ public class MeasurementService extends AbstractServiceImpl {
             return null;
         }
         if (!json.get(field).isTextual() || json.get(field).textValue().length() > maxLength) {
-            throw badRequest("INVALID_" + field.toUpperCase(java.util.Locale.ROOT), "Invalid measurement " + field);
+            throw badRequest("INVALID_" + com.google.common.base.Ascii.toUpperCase(field), "Invalid measurement " + field);
         }
         return json.get(field).textValue();
     }
@@ -424,6 +426,9 @@ public class MeasurementService extends AbstractServiceImpl {
      * Finds the one configured type a request names. Rows that agree on instruction and validation
      * rule are the same type configured twice (the seeds carry LMP twice) and count as one.
      */
+    // FindSecBugs IMPROPER_UNICODE: clinic-authored measuring instructions are display text used to group configured rows.
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "IMPROPER_UNICODE",
+            justification = "Locale-independent grouping of clinical instructions, not an access decision")
     private MeasurementType resolveType(String type, String instruction) {
         List<MeasurementType> rows = instruction == null
                 ? measurementTypeDao.findByType(type)
@@ -478,7 +483,7 @@ public class MeasurementService extends AbstractServiceImpl {
                     || !ectValidation.maxLength(maxLength, value)
                     || !ectValidation.minLength(minLength, value)
                     || !ectValidation.matchRegExp(regex, value)
-                    || !ectValidation.isValidBloodPressure(regex, value)
+                    || ("BP".equalsIgnoreCase(configured.getType()) && !ectValidation.isValidBloodPressure(regex, value))
                     || !ectValidation.isNumeric(numeric, value)
                     // isNumeric is Double.valueOf, which also takes NaN, Infinity, hex ("0x1p3") and
                     // type suffixes ("5d"). An API value must be a plain decimal number.

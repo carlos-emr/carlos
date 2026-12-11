@@ -503,6 +503,29 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             return request().path("/measurements/123/new").post(Entity.json(body));
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"[]", "\"BP\"", "true", "123"})
+        void shouldReturnStructuredErrorForNonObjectJson(String payload) {
+            try (Response response = postNew(payload)) {
+                assertThat(response.getStatus()).isEqualTo(400);
+                assertThat(response.readEntity(String.class)).contains("INVALID_REQUEST");
+            }
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @Test
+        void shouldAcceptSlashInNonBloodPressureMeasurement() {
+            allowWriteToExistingPatient();
+            configureType("ARM", "", "77");
+            Validations rule = new Validations();
+            rule.setRegularExp("(Left|Right)/Arm");
+            when(mockValidationsDao.find(77)).thenReturn(rule);
+            when(mockMeasurementManager.addMeasurement(any(), any())).thenAnswer(call -> call.getArgument(1));
+            try (Response response = postNew("{\"type\":\"ARM\",\"dataField\":\"Left/Arm\"}")) {
+                assertThat(response.getStatus()).isEqualTo(200);
+            }
+        }
+
         static Stream<Arguments> malformedMeasurementBodies() {
             String tooLong = "x".repeat(Measurement.DATA_FIELD_MAX_LENGTH + 1);
             return Stream.of(

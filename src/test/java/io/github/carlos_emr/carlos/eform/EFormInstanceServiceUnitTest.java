@@ -119,6 +119,62 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo loggedInInfo;
     private EFormInstanceService service;
 
+    @Test
+    void shouldUseSuccessfulControls_whenFilingChartEntries() {
+        EForm template = template(true, null);
+        template.setFormHtml("<form><fieldset disabled><legend><input name='legend' value='shown'></legend>"
+                + "<input name='disabled'></fieldset><select size=4 name='unselected'><option>X</option></select>"
+                + "<select name='dropdown'><option>A</option></select><input type=' TEXT ' name='text'>"
+                + "<input type='' name='emptyType'><input type='Checkbox' name='flag'></form>");
+        when(eFormDao.findById(FID)).thenReturn(template);
+        try (var writer = org.mockito.Mockito.mockStatic(EFormUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null,
+                    Map.of("disabled", "hidden", "text", "filled", "emptyType", "blank type", "flag", "on"), CONTEXT);
+            ArgumentCaptor<List<String>> names = ArgumentCaptor.captor();
+            ArgumentCaptor<List<String>> values = ArgumentCaptor.captor();
+            writer.verify(() -> EFormUtil.writeInstanceTemplate(eq(loggedInInfo), names.capture(), values.capture(),
+                    any(), anyString(), nullable(String.class), eq(CONTEXT)));
+            assertThat(names.getValue()).containsExactly("legend", "dropdown", "text", "emptyType", "flag");
+            assertThat(values.getValue()).containsExactly("shown", "A", "filled", "blank type", "on");
+        }
+    }
+
+    @Test
+    void shouldKeepSignedInstanceCurrent_whenItsSignatureIsOmitted() {
+        EFormData signed = instance(5, true);
+        when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(signed);
+        EFormValue signature = new EFormValue();
+        signature.setVarName("attestation");
+        signature.setVarValue("data:image/jsignature;base30,123");
+        when(eFormValueDao.findByFormDataId(5)).thenReturn(List.of(signature));
+        assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, NO_VALUES, CONTEXT))
+                .isInstanceOf(EFormInstanceException.class)
+                .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.CHART_REVISION_REQUIRED);
+        assertThat(signed.isCurrent()).isTrue();
+        verifyNoInteractions(eformDataManager);
+    }
+
+    @Test
+    void shouldPropagateFailure_whenTheReadAuditCannotCommit() {
+        when(eFormDataDao.find(5)).thenReturn(instance(5, true));
+        logActionMock.when(() -> LogAction.addLogStrictInNewTransaction(loggedInInfo, LogConst.READ,
+                EFormInstanceService.AUDIT_CONTENT, "5", String.valueOf(DEMOGRAPHIC_NO), null))
+                .thenThrow(new IllegalStateException("audit unavailable"));
+        assertThatThrownBy(() -> service.get(loggedInInfo, 5)).hasMessage("audit unavailable");
+    }
+
+    @Test
+    void shouldOmitUnwritableClear_whenFieldNameExceedsTheStorageLimit() {
+        String longName = "f".repeat(31);
+        EForm template = template(true, null);
+        template.setFormHtml("<input name='" + longName + "' value='default'>");
+        when(eFormDao.findById(FID)).thenReturn(template);
+        EFormData data = instance(5, true);
+        data.setFormData("<input name='" + longName + "' value=''>");
+        when(eFormDataDao.find(5)).thenReturn(data);
+        assertThat(service.get(loggedInInfo, 5).values()).isEmpty();
+    }
+
     /** Rows "persisted" by the mocked manager, readable back through the mocked DAO. */
     private final Map<Integer, EFormData> savedRows = new HashMap<>();
     private final List<io.github.carlos_emr.carlos.eform.data.EForm> savedForms = new ArrayList<>();
@@ -537,7 +593,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
 
                 ArgumentCaptor<ArrayList<String>> names = ArgumentCaptor.forClass(ArrayList.class);
                 ArgumentCaptor<ArrayList<String>> values = ArgumentCaptor.forClass(ArrayList.class);
-                util.verify(() -> EFormUtil.writeEformTemplate(eq(loggedInInfo), names.capture(), values.capture(),
+                util.verify(() -> EFormUtil.writeInstanceTemplate(eq(loggedInInfo), names.capture(), values.capture(),
                         any(io.github.carlos_emr.carlos.eform.data.EForm.class), eq(String.valueOf(SAVED_FDID)),
                         eq("10016"), eq(CONTEXT)), times(1));
                 // Submitted values plus untouched nonblank template defaults reach chart writes,
@@ -614,7 +670,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             Map<String, String> values = Map.of("bp", "1");
             try (org.mockito.MockedStatic<EFormUtil> util = org.mockito.Mockito.mockStatic(EFormUtil.class,
                     org.mockito.Mockito.CALLS_REAL_METHODS)) {
-                util.when(() -> EFormUtil.writeEformTemplate(any(), any(), any(), any(), any(), any(), any()))
+                util.when(() -> EFormUtil.writeInstanceTemplate(any(), any(), any(), any(), any(), any(), any()))
                         .thenThrow(new IllegalStateException("note save failed"));
 
                 // Only propagation is shown here: the service is built directly and persistence is
@@ -853,8 +909,8 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             EFormData previous = instance(5, true);
             when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(previous);
             // A clinician re-saved the form in the browser: a newer row, and the opened one still current.
-            when(eFormDataDao.findByDemographicIdAndFormId(DEMOGRAPHIC_NO, FID))
-                    .thenReturn(List.of(instance(9, true), previous));
+            when(eFormDataDao.latestCurrentIdForUpdate(DEMOGRAPHIC_NO, FID))
+                    .thenReturn(9);
 
             Map<String, String> values = Map.of("bp", "1");
             assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, values, CONTEXT))
@@ -871,8 +927,8 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             EFormData previous = instance(5, true);
             previous.setShowLatestFormOnly(true);
             when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(previous);
-            when(eFormDataDao.findByDemographicIdAndFormId(DEMOGRAPHIC_NO, FID))
-                    .thenReturn(List.of(instance(9, true), previous));
+            when(eFormDataDao.latestCurrentIdForUpdate(DEMOGRAPHIC_NO, FID))
+                    .thenReturn(9);
 
             Map<String, String> values = Map.of("bp", "1");
             assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, values, CONTEXT))
@@ -891,8 +947,8 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             when(eFormDao.findById(FID)).thenReturn(template);
             EFormData previous = instance(5, true);
             when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(previous);
-            when(eFormDataDao.findByDemographicIdAndFormId(DEMOGRAPHIC_NO, FID))
-                    .thenReturn(List.of(instance(3, true), previous));
+            when(eFormDataDao.latestCurrentIdForUpdate(DEMOGRAPHIC_NO, FID))
+                    .thenReturn(5);
 
             assertThat(service.revise(loggedInInfo, 5, null, Map.of("bp", "1"), CONTEXT).getId()).isEqualTo(SAVED_FDID);
         }
@@ -904,7 +960,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
 
             service.revise(loggedInInfo, 5, null, Map.of("bp", "1"), CONTEXT);
 
-            verify(eFormDataDao, never()).findByDemographicIdAndFormId(anyInt(), anyInt());
+            verify(eFormDataDao, never()).latestCurrentIdForUpdate(anyInt(), anyInt());
         }
 
         @Test
@@ -1215,6 +1271,29 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldPreserveTheCheckedIdentityWhenTheTemplateReordersBoxes() {
+            String first = "<input type='checkbox' name='consent' id='first'>";
+            String second = "<input type='checkbox' name='consent' id='second'>";
+            EForm template = template(true, null);
+            template.setFormHtml("<form>" + second + first + "</form>");
+            when(eFormDao.findById(FID)).thenReturn(template);
+            EFormData previous = instance(5, true);
+            previous.setFormData("<form>" + first.replace(">", " checked>") + second + "</form>");
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(previous);
+            EFormValue stored = new EFormValue();
+            stored.setVarName("consent");
+            stored.setVarValue("on");
+            EFormValue missing = new EFormValue();
+            missing.setVarName("retired");
+            when(eFormValueDao.findByFormDataId(5)).thenReturn(List.of(stored, missing));
+
+            EFormData revised = service.revise(loggedInInfo, 5, null, Map.of("consent", "on"), CONTEXT);
+            assertThat(Jsoup.parse(revised.getFormData()).select("input[checked]"))
+                    .extracting(org.jsoup.nodes.Element::id).containsExactly("first");
+            assertThat(persistedValues()).extracting(EFormValue::getVarName).doesNotContain("retired");
+        }
+
+        @Test
         @DisplayName("should refuse carrying duplicate-value checkboxes when the previous HTML cannot disambiguate them")
         void shouldRefuse_whenCarriedDuplicateValueCheckboxesCannotBeDisambiguated() {
             String templateHtml = "<html><body><form>"
@@ -1243,7 +1322,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, values, CONTEXT))
                     .isInstanceOf(EFormInstanceException.class)
                     .extracting(e -> ((EFormInstanceException) e).getReason())
-                    .isEqualTo(Reason.UNSUPPORTED_FIELD);
+                    .isEqualTo(Reason.AMBIGUOUS_CHECKBOXES);
         }
 
         @Test
@@ -1517,7 +1596,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             service.get(loggedInInfo, 5);
 
             // In its own transaction: the read's transaction is read-only (see EFormInstanceService.get).
-            logActionMock.verify(() -> LogAction.addLogSynchronousInNewTransaction(loggedInInfo, LogConst.READ,
+            logActionMock.verify(() -> LogAction.addLogStrictInNewTransaction(loggedInInfo, LogConst.READ,
                     EFormInstanceService.AUDIT_CONTENT, "5", String.valueOf(DEMOGRAPHIC_NO), null));
             logActionMock.verify(() -> LogAction.addLog(any(LoggedInInfo.class), eq(LogConst.READ), anyString(),
                     anyString(), anyString(), any()), never());

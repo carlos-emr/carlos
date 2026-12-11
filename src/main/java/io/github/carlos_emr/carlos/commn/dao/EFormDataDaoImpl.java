@@ -667,6 +667,27 @@ public class EFormDataDaoImpl extends AbstractDaoImpl<EFormData> implements EFor
     }
 
     @Override
+    public void lockPatientForSave(int demographicNo) {
+        entityManager.createNativeQuery("SELECT demographic_no FROM demographic WHERE demographic_no = ?1 FOR UPDATE",
+                Integer.class).setParameter(1, demographicNo).getResultList();
+    }
+
+    @Override
+    public void lockPatientForRevision(int fdid) {
+        entityManager.createNativeQuery("SELECT demographic_no FROM demographic WHERE demographic_no = "
+                + "(SELECT demographic_no FROM eform_data WHERE fdid = ?1) FOR UPDATE", Integer.class)
+                .setParameter(1, fdid).getResultList();
+    }
+
+    @Override
+    public Integer latestCurrentIdForUpdate(int demographicNo, int fid) {
+        // A locking read also sees the preceding browser commit under MariaDB REPEATABLE READ.
+        return (Integer) entityManager.createNativeQuery("SELECT fdid FROM eform_data WHERE demographic_no = ?1 "
+                + "AND fid = ?2 AND status = 1 ORDER BY form_date DESC, form_time DESC, fdid DESC LIMIT 1 FOR UPDATE",
+                Integer.class).setParameter(1, demographicNo).setParameter(2, fid).getSingleResultOrNull();
+    }
+
+    @Override
     public EFormData lockForAttachmentSync(Integer id) {
         return entityManager.find(EFormData.class, id, LockModeType.PESSIMISTIC_WRITE);
     }

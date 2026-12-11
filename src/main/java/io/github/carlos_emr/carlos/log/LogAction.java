@@ -243,6 +243,12 @@ public class LogAction {
         getOscarLogDao().persist(buildEntry(loggedInInfo, action, content, contentId, demographicNo, data));
     }
 
+    /** Commits a required read audit independently of the transaction reading the clinical record. */
+    public static void addLogStrictInNewTransaction(LoggedInInfo caller, String action, String content,
+            String contentId, String demographicNo, String data) {
+        getOscarLogDao().persistInNewTransaction(buildEntry(caller, action, content, contentId, demographicNo, data));
+    }
+
     /**
      * @throws IllegalStateException when there is no signed-in user to record the entry for, as
      *         when a caller asks the session for its user after the session has ended. The entry

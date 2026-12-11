@@ -293,8 +293,6 @@ public interface MeasurementManager {
     public static String getPropertyValue(String prop) {
         PropertyDao propertyDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
         Property p = propertyDao.checkByName(prop);
-        String value = p.getValue();
-
-        return value;
+        return p == null ? null : p.getValue();
     }
 }

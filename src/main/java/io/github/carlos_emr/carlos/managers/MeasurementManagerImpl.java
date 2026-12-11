@@ -58,6 +58,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Collections;
 
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 
 @Service
@@ -161,11 +162,12 @@ public class MeasurementManagerImpl implements MeasurementManager {
     }
 
     @Override
+    @Transactional
     public Measurement addMeasurement(LoggedInInfo loggedInInfo, Measurement measurement) {
         measurementDao.persist(measurement);
         // Filed under the patient, so the write appears in that patient's access audit. The
         // release/2026.08 overload takes the patient as text; a null id leaves the column empty.
-        LogAction.addLogSynchronous(loggedInInfo, "MeasurementManager.addMeasurement", "measurement",
+        LogAction.addLogStrict(loggedInInfo, "MeasurementManager.addMeasurement", "measurement",
                 String.valueOf(measurement.getId()), Objects.toString(measurement.getDemographicId(), null),
                 "id=" + measurement.getId());
         return (measurement);
@@ -191,6 +193,8 @@ public class MeasurementManagerImpl implements MeasurementManager {
         if (stored != null) {
             for (Measurement existing : stored) {
                 if (sameReadingText(existing, measurement)) {
+                    LogAction.addLogStrict(loggedInInfo, LogConst.READ, "measurement", String.valueOf(existing.getId()),
+                            String.valueOf(measurement.getDemographicId()), null);
                     return existing;
                 }
             }
@@ -204,7 +208,8 @@ public class MeasurementManagerImpl implements MeasurementManager {
      * only in case or trailing whitespace as retries of one another.
      */
     private static boolean sameReadingText(Measurement existing, Measurement candidate) {
-        return Objects.equals(existing.getType(), candidate.getType())
+        return Objects.equals(existing.getProviderNo(), candidate.getProviderNo())
+                && Objects.equals(existing.getType(), candidate.getType())
                 && Objects.equals(existing.getDataField(), candidate.getDataField())
                 && Objects.equals(existing.getMeasuringInstruction(), candidate.getMeasuringInstruction())
                 && Objects.equals(existing.getComments(), candidate.getComments());

@@ -443,7 +443,7 @@ public class EFormService extends AbstractServiceImpl {
 		}
 		try {
 			EFormData saved = eFormInstanceService.create(getLoggedInInfo(), request.getFid(),
-					request.getDemographicNo(), request.getSubject(), request.getValues(), contextPath());
+					request.getDemographicNo(), request.getSubject(), request.getValues(), applicationUrl());
 			return RestResponse.successResponse(toSavedInstanceTransferObject(saved, request));
 		} catch (SecurityException _) {
 			return RestResponse.errorResponse("Access Denied");
@@ -489,7 +489,7 @@ public class EFormService extends AbstractServiceImpl {
 		}
 		try {
 			EFormData saved = eFormInstanceService.revise(getLoggedInInfo(), fdid, request.getSubject(),
-					request.getValues(), contextPath());
+					request.getValues(), applicationUrl());
 			return RestResponse.successResponse(toSavedInstanceTransferObject(saved, request));
 		} catch (EFormInstanceService.InstanceAccessDeniedException _) {
 			return instanceHiddenResponse();
@@ -533,14 +533,15 @@ public class EFormService extends AbstractServiceImpl {
 		}
 	}
 
-	/** The application's context path, for the links a template's chart writes put in notes. */
-	private String contextPath() {
+	/** The application base URL used in links added to patient notes. */
+	private String applicationUrl() {
 		// No current CXF message outside a REST request; getHttpServletRequest() assumes one.
 		if (org.apache.cxf.phase.PhaseInterceptorChain.getCurrentMessage() == null) {
 			return "";
 		}
 		jakarta.servlet.http.HttpServletRequest request = getHttpServletRequest();
-		return request == null ? "" : request.getContextPath();
+		return request == null ? "" : jakarta.ws.rs.core.UriBuilder.fromUri(request.getRequestURL().toString())
+				.replacePath(request.getContextPath()).build().toASCIIString();
 	}
 
 	private static EFormInstanceTo1 toInstanceTransferObject(EFormData data) {
@@ -585,7 +586,7 @@ public class EFormService extends AbstractServiceImpl {
 	private <T> RestResponse<T> instanceErrorResponse(EFormInstanceException e) {
 		Response.Status status = switch (e.getReason()) {
 			case NOT_FOUND -> Response.Status.NOT_FOUND;
-			case RETIRED, SUPERSEDED -> Response.Status.CONFLICT;
+			case RETIRED, SUPERSEDED, AMBIGUOUS_CHECKBOXES, CHART_REVISION_REQUIRED -> Response.Status.CONFLICT;
 			default -> null;
 		};
 		if (status == null) {

@@ -446,87 +446,34 @@ public class EForm extends EFormBase {
     }
 
     /**
-     * Unchecks every checkbox with this name. For callers that send an explicit clear, such as
-     * the REST API: {@link #setValues} checks a box for any submitted value, because a browser
-     * leaves an unchecked box out of its submission and so never needs to clear one.
-     *
-     * @param fieldName String the checkbox name
+     * Apply explicit clears and restore carried checkbox groups to the rendered form in one pass.
+     * Group names use exact HTML submission semantics. Indices count only checkboxes of that name.
      */
-    public void uncheckCheckboxes(String fieldName) {
+    public void applyCheckboxSelections(Set<String> clears, Map<String, String> values,
+                                        Map<String, Set<Integer>> checkedIndices) {
+        if (clears.isEmpty() && values.isEmpty() && checkedIndices.isEmpty()) return;
         Document document = getDocument();
         if (document == null) return;
-        for (Element box : checkboxesNamed(document, fieldName)) {
-            box.removeAttr(CHECKED_ATTRIBUTE);
-        }
-        // Flush the edited DOM to formHtml now: the later string-level steps (setAction,
-        // setNowDateTime) read the field directly and would otherwise be overwritten by it.
-        getFormHtml();
-    }
-
-    /**
-     * Checks exactly the checkbox of this name whose submitted value is {@code value} (its
-     * {@code value} attribute, or {@code "on"} without one, as a browser submits it) and unchecks the
-     * other boxes of that name. For the REST API, which carries a stored value into a revision:
-     * {@link #setValues} checks only the first box of a name, which is wrong for any other box of a
-     * group. A value that names no box leaves every box of the name unchecked.
-     *
-     * @param fieldName String the checkbox name
-     * @param value String the value of the box to check
-     */
-    public void checkCheckboxWithValue(String fieldName, String value) {
-        Document document = getDocument();
-        if (document == null) return;
-        for (Element box : checkboxesNamed(document, fieldName)) {
-            String submitted = box.hasAttr(VALUE_ATTRIBUTE) ? box.attr(VALUE_ATTRIBUTE) : "on";
-            if (submitted.equals(value)) {
-                box.attr(CHECKED_ATTRIBUTE, CHECKED_ATTRIBUTE);
+        Map<String, Integer> ordinals = new HashMap<>();
+        for (Element box : document.select("input[name]")) {
+            if (!"checkbox".equals(submittedFieldType(box))) continue;
+            String name = box.attr(NAME_ATTRIBUTE);
+            boolean checked;
+            if (checkedIndices.containsKey(name)) {
+                int index = ordinals.merge(name, 1, Integer::sum) - 1;
+                checked = checkedIndices.get(name).contains(index);
+            } else if (values.containsKey(name)) {
+                String value = box.hasAttr(VALUE_ATTRIBUTE) ? box.attr(VALUE_ATTRIBUTE) : "on";
+                checked = value.equals(values.get(name));
+            } else if (clears.contains(name)) {
+                checked = false;
             } else {
-                box.removeAttr(CHECKED_ATTRIBUTE);
+                continue;
             }
+            box.attr(CHECKED_ATTRIBUTE, checked);
         }
+        // Later save steps edit the HTML string directly.
         getFormHtml();
-    }
-
-    /**
-     * Checks only the checkboxes of this name at the given zero-based document-order indices and
-     * unchecks every other box of that name. Used when multiple checkboxes share both a name and a
-     * submitted value (for example, value-less boxes that all submit {@code "on"}) so a revision
-     * preserves only the boxes the revised row had checked.
-     *
-     * @param fieldName String the checkbox name
-     * @param checkedIndices Set&lt;Integer&gt; zero-based indices of boxes to check
-     */
-    public void checkCheckboxesAtIndices(String fieldName, Set<Integer> checkedIndices) {
-        Document document = getDocument();
-        if (document == null) return;
-        List<Element> boxes = checkboxesNamed(document, fieldName);
-        for (int i = 0; i < boxes.size(); i++) {
-            if (checkedIndices.contains(i)) {
-                boxes.get(i).attr(CHECKED_ATTRIBUTE, CHECKED_ATTRIBUTE);
-            } else {
-                boxes.get(i).removeAttr(CHECKED_ATTRIBUTE);
-            }
-        }
-        getFormHtml();
-    }
-
-    /**
-     * The checkboxes named exactly {@code fieldName}. Not a {@code [name="..."]} selector: jsoup
-     * compares attribute values ignoring case and surrounding space, so it would also take boxes of a
-     * differently cased name, which a browser submits as a different field.
-     */
-    private static List<Element> checkboxesNamed(Document document, String fieldName) {
-        return elementsNamed(document, "input[type=checkbox][name]", fieldName);
-    }
-
-    /**
-     * Elements matching {@code cssQuery} whose {@code name} attribute equals {@code fieldName}
-     * exactly (case- and whitespace-sensitively).
-     */
-    private static List<Element> elementsNamed(Document document, String cssQuery, String fieldName) {
-        return document.select(cssQuery).stream()
-                .filter(element -> element.attr("name").equals(fieldName))
-                .toList();
     }
 
     // ------------------Saving the Form (inserting fdid$value= statements)---------------------
@@ -1301,7 +1248,7 @@ public class EForm extends EFormBase {
      * such as the Kelvin sign as {@code k} and write a value into a control the browser does not
      * treat as that kind.
      */
-    private static String submittedFieldType(Element field) {
+    public static String submittedFieldType(Element field) {
         String tag = field.normalName();
         if ("textarea".equals(tag) || "select".equals(tag)) return tag;
         String type = field.attr("type").trim();

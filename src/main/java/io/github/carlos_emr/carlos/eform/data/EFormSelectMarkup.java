@@ -287,6 +287,16 @@ public final class EFormSelectMarkup {
         return submitted;
     }
 
+    /** Named input, textarea and select controls eligible for submission with the chart's save form. */
+    public static List<Element> submittedControls(Document document) {
+        FormElement form = firstLiveForm(document);
+        Set<Element> controls = formControlSet(form);
+        return document.select("input[name], textarea[name], select[name]").stream()
+                .filter(control -> submittedWith(control, document, form, controls))
+                .filter(control -> form != null || !isDisabledControl(control))
+                .toList();
+    }
+
     /** Caches parser-associated controls of {@code form} once per read in an identity set for O(1) membership checks. */
     private static Set<Element> formControlSet(FormElement form) {
         if (form == null) return Set.of();
@@ -306,6 +316,11 @@ public final class EFormSelectMarkup {
             Set<Element> savedFormControls) {
         String inside = markupInside(select, source);
         if (inside == null || !submittedWith(select, document, savedForm, savedFormControls)) return null;
+        return effectiveValue(select);
+    }
+
+    /** First value submitted for this select, or null if no enabled option is selected. */
+    public static String effectiveValue(Element select) {
         List<Element> options = ownedOptions(select);
         if (select.hasAttr(MULTIPLE_ATTRIBUTE)) {
             return firstSelectedEnabledValue(options, select);
@@ -413,7 +428,7 @@ public final class EFormSelectMarkup {
      * Whether a browser treats the control as disabled, and so submits nothing for it: its own {@code disabled}, or a
      * disabled fieldset around it, unless the control is inside that fieldset's first legend.
      */
-    private static boolean isDisabledControl(Element control) {
+    public static boolean isDisabledControl(Element control) {
         if (control.hasAttr(DISABLED_ATTRIBUTE)) return true;
         Element below = control;
         for (Element ancestor = control.parent(); ancestor != null; below = ancestor, ancestor = ancestor.parent()) {
@@ -460,7 +475,7 @@ public final class EFormSelectMarkup {
      * The value a browser submits for an option: its {@code value} attribute when it has one (a bare
      * {@code value} is an explicit empty string), otherwise its text (see {@link #optionText}).
      */
-    static String submittedValue(Element option) {
+    public static String submittedValue(Element option) {
         return option.hasAttr(VALUE_ATTRIBUTE) ? option.attr(VALUE_ATTRIBUTE) : optionText(option);
     }
 
@@ -600,7 +615,7 @@ public final class EFormSelectMarkup {
     }
 
     /** Options in tree order that this select owns, skipping nested selects and inert content. */
-    static List<Element> ownedOptions(Element select) {
+    public static List<Element> ownedOptions(Element select) {
         List<Element> owned = new ArrayList<>();
         for (Element option : select.getElementsByTag("option")) {
             if (isOwnedOption(option, select)) owned.add(option);

@@ -46,13 +46,16 @@ revised instance had, and a PUT that changes it selects that one choice.
 A GET returns each stored value, and `""` for each field the instance cleared from a nonblank
 template default (a radio group whose checked choice has a blank value and a single `<select>` whose
 implicit first enabled option is nonblank included), so sending the
-`values` back keeps those fields as they were. A GET response can always be sent back as a PUT: a
+`values` back keeps those fields as they were. For an ordinary revision, send the GET values back in the PUT. A
 stored value the current template cannot show (a browser save also stores values such as a
 `type="number"` field) is carried forward to the new revision unchanged, whether it is sent back or
 left out. It cannot be changed through the API; a different value for such a field is refused. When
 the field's control is still on the template, the revision shows the carried value the way a browser
 re-save of the same instance shows it: a radio value that is no longer one of the choices (the
-template was edited) leaves every choice unchecked, and a checkbox group's value checks the box.
+template was edited) leaves every choice unchecked. For boxes sharing a name and a value,
+the revision preserves the checked choices by their authored IDs, or by position on a matching
+group. If an unchanged choice cannot be identified after a template edit, PUT returns 409 and
+the source stays current.
 
 ## What a save does
 
@@ -126,27 +129,27 @@ Callers send values, never HTML. The server fills the stored template with the s
 path the browser save uses. Values are escaped, so they cannot add markup to the chart. Only
 nonblank values get `eform_values` rows, the contract that measurement and chart readers rely on.
 
-**Signed forms and Rich Text Letters** are a known limit. GET returns a signature pad's image as the
-data URI the browser save stored, and a letter's body as HTML. The packaged ModSecurity rules exempt
-those values only on the browser save (`carlos-data-uri` and `Letter` on `/eform/addEForm`), so on a
-packaged install a PUT that sends them back is likely refused with **403** by the WAF before it
-reaches CARLOS (from the shipped rules; not checked against a live WAF). A PUT that leaves such a
-field out gives it the template default, like any other field, so the revision is unsigned and the
-signed row is retired. Revise signed forms and letters in the browser.
+**Signed forms and Rich Text Letters.** Revise a signed form in the chart. PUT returns **409**
+when the source contains a stored signature, so a changed form cannot inherit an old attestation
+or silently lose it. PUT also returns **409** when it would discard an omitted nonblank `Letter`
+field. The packaged WAF can refuse an echoed rich-text or image value before the request reaches CARLOS.
+In each case the original stays current.
 
 ## Status codes
 
-Only these are HTTP errors:
+The authentication layer and the instance service can return these HTTP errors.
 
 | Status | When |
 |--------|------|
+| **401** | authentication is missing or invalid |
+| **403** | the OAuth client lacks the required scope (`insufficient_scope`) or the endpoint requires scoped mode (`restricted_endpoint`) |
 | **404** | no instance has the `fdid`, or the caller may not see it (its patient, patient record or role) |
-| **409** | the instance was already deleted or revised, or (PUT, latest-only template) a newer form replaced it |
+| **409** | the instance was already deleted or revised, or (PUT, latest-only template) a newer form replaced it, or a signature, letter or ambiguous checkbox group requires revision in the chart |
 
-Every other refusal is HTTP **200** with `"status": "ERROR"` and a message, this service's usual
-convention: `"Access Denied"`, a missing `fid` or `demographicNo` on POST, and the reasons
+The instance service also returns HTTP **200** with `"status": "ERROR"` and a message for
+`"Access Denied"`, a missing `fid` or `demographicNo` on POST, and the reasons
 `TEMPLATE_UNAVAILABLE`, `PATIENT_NOT_FOUND`, `INVALID_FIELD_NAME`, `INVALID_SUBJECT`,
-`UNSUPPORTED_FIELD`, `VALUES_REQUIRED` and `ATTACHMENT_UNAVAILABLE` (their messages are in
+`UNSUPPORTED_FIELD`, `VALUES_REQUIRED`, `CHART_WRITE_FAILED` and `ATTACHMENT_UNAVAILABLE` (their messages are in
 `EFormInstanceService.EFormInstanceException.Reason`). Check `status`, not only the HTTP status.
 
 ## Authorization

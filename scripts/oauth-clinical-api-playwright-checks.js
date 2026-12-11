@@ -39,8 +39,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   SkipCheck, assert, assertNotErrorPage, assertStrictPage, createRecorder, createSqlRunner, insertId,
-  gotoApp, launchBrowser, login, newContext, readConfig, runCheck, wirePage, wireStrictPage,
+  appUrl, gotoApp, launchBrowser, login, newContext, readConfig, runCheck, wirePage, wireStrictPage,
 } = require('./lib/playwright-harness');
+const { propertyValue } = require('./lib/download-contract');
 const { oauthHeader, pct } = require('./lib/oauth1-signing');
 
 const EXPECT_OAUTH_MODE = process.env.EXPECT_OAUTH_MODE || 'scoped';
@@ -228,17 +229,16 @@ async function cleanup(state) {
                     WHERE lab_type='HL7' AND lab_no IN (${labIdPlaceholders})`,
                   labIds,
                 );
-                // providerLabRoutingLock is keyed by a bare lab_no that other lab types (documents,
-                // other HL7 sources) share and that the row's upsert never re-stamps. Remove only a
-                // lock row this run created (stamped at or after the pre-upload floor) for an owned
-                // lab that no remaining routing row of any type still uses.
-                if (state.labLockFloor) {
+                // Several lab types share this numeric key. Preserve every pre-upload lock,
+                // including locks with no surviving route and the same timestamp as our upload.
+                const newLocks = labIds.filter((id) => !state.priorLabLocks.has(id));
+                if (newLocks.length) {
                   sql.execute(
                     `DELETE FROM providerLabRoutingLock
-                      WHERE lab_no IN (${labIdPlaceholders}) AND lastUpdateDate >= ?
+                      WHERE lab_no IN (${newLocks.map(() => '?').join(',')})
                         AND NOT EXISTS (SELECT 1 FROM providerLabRouting r
                           WHERE r.lab_no = providerLabRoutingLock.lab_no)`,
-                    [...labIds, state.labLockFloor],
+                    newLocks,
                   );
                 }
                 sql.execute(
@@ -627,7 +627,9 @@ async function setUpRun(state) {
   const config = readConfig();
   const sql = createSqlRunner(config.mysql);
   state.sql = sql;
-  const app = (appPath) => `${config.baseUrl}${appPath}`;
+  const base = new URL(config.baseUrl);
+  base.hash = '';
+  const app = (appPath) => appUrl(base, appPath);
   const runMarker = crypto.randomUUID().replace(/-/g, '');
   const marker = `PWAI${runMarker.slice(0, 12)}`;
   const today = new Date();
@@ -760,7 +762,8 @@ async function checkDemographics(ctx) {
   await expectStatus(allDemographicsResponse, 200, 'OAuth paginated demographic list');
   const allDemographics = await allDemographicsResponse.json();
   const demographicPage = allDemographics.Item || allDemographics.content || [];
-  assert(Array.isArray(demographicPage) && Number(allDemographics.total) >= 1,
+  const readableTotal = Number(allDemographics.total);
+  assert(Array.isArray(demographicPage) && Number.isSafeInteger(readableTotal) && readableTotal >= 1,
     'Paginated demographic list did not return a result page');
   recordEndpoint('GET', '/ws/services/demographics/', allDemographicsResponse,
     'paginated patient-list response returned');
@@ -770,7 +773,7 @@ async function checkDemographics(ctx) {
   const offsetBound = Number(sql.value(`SELECT COUNT(*) FROM demographic
     WHERE demographic_no < ? AND patient_status = 'AC'`, [patientNo]));
   const pageSize = 50;
-  let pageEnd = offsetBound;
+  let pageEnd = Math.min(offsetBound, readableTotal - 1);
   let patientPageResponse;
   let found = false;
   while (!found && pageEnd >= 0) {
@@ -1008,9 +1011,17 @@ async function checkLabs(ctx) {
       verification: 'valid HL7 import requires LAB_UPLOAD_DOCUMENT_STORE so cleanup can remove its archived file',
     });
   } else {
+    const properties = fs.readFileSync(process.env.CARLOS_PROPERTIES_FILE || '/etc/carlos-emr/carlos.properties', 'utf8');
+    const baseDocuments = propertyValue(properties, 'BASE_DOCUMENT_DIR');
+    const configured = propertyValue(properties, 'DOCUMENT_DIR')
+      ?? (baseDocuments && path.join(baseDocuments, 'document'));
+    assert(configured && path.isAbsolute(configured), 'The installed document directory could not be determined');
+    const serverStore = fs.statSync(configured, { bigint: true });
+    const archive = fs.statSync(documentStore, { bigint: true });
+    assert(archive.isDirectory() && archive.dev === serverStore.dev && archive.ino === serverStore.ino,
+      'LAB_UPLOAD_DOCUMENT_STORE must identify the installed DOCUMENT_DIR');
+    fs.accessSync(documentStore, fs.constants.W_OK | fs.constants.X_OK);
     state.documentStore = fs.realpathSync(documentStore);
-    assert(fs.statSync(state.documentStore).isDirectory(),
-      'LAB_UPLOAD_DOCUMENT_STORE must point to the running server document directory');
     // Local until the preflight passes: cleanup deletes by state.labAccession, so recording an
     // accession that already existed would hand it lab rows this run does not own.
     const labAccession = `PWAI-${runMarker}`;
@@ -1018,14 +1029,11 @@ async function checkLabs(ctx) {
       sql.value('SELECT COUNT(*) FROM hl7TextInfo WHERE accessionNum=?', [labAccession]) === '0',
       'The synthetic lab accession already exists',
     );
-    // Recorded before the upload, so cleanup still removes the rows if the write succeeds but its
-    // response is lost.
+    // Snapshot before claiming cleanup ownership or issuing any upload.
+    state.priorLabLocks = new Set(sql.rows('SELECT lab_no FROM providerLabRoutingLock').map(([id]) => id));
     state.labRunMarker = runMarker;
     state.labAccession = labAccession;
     state.labFilePrefix = `LabUpload.oauth-clinical-${runMarker}.xml.`;
-    // Database time before the upload: cleanup removes only providerLabRoutingLock rows created
-    // from here on (the lock key is a bare lab_no shared with other lab types' ids).
-    state.labLockFloor = sql.value('SELECT NOW()');
 
     const hl7Timestamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
     const hl7Segments = [
@@ -1231,6 +1239,14 @@ async function checkMedicationLifecycle({
     && String(updatedDrugBody.drug.drugId) !== String(addedDrug.drugId),
   'Medication update did not return the replacement drug row');
   const updatedMedicationRow = updatedDrugBody.drug;
+  const replacementId = sqlId(updatedMedicationRow.drugId, 'replacement synthetic drug id');
+  const readReplacement = await signedRequest('POST', `/ws/services/rx/drug/${replacementId}`, fullToken, {});
+  await expectStatus(readReplacement, 200, 'OAuth replacement medication lookup');
+  const replacement = (await readReplacement.json()).drug;
+  assert(String(replacement?.drugId) === String(replacementId)
+    && replacement.frequency === updatedMedication.frequency
+    && replacement.instructions === updatedMedication.instructions,
+  'Stored replacement medication does not contain the updated frequency and instructions');
   recordEndpoint('POST', '/ws/services/rx/update', updateDrugResponse,
     'updated medication saved as a replacement row');
 
@@ -1451,7 +1467,7 @@ async function createInstanceTemplate({ sql, signedRequest, fullToken, recordEnd
  * Database and browser probes for the instance checks. Browser pages are opened in the provider's
  * signed-in session, as a clinician would open them.
  */
-function createInstanceProbes({ sql, config, recorder, sessionContext, recordEndpoint, patientNo }) {
+function createInstanceProbes({ state, sql, config, recorder, sessionContext, recordEndpoint, patientNo }) {
   const instanceRow = (fdid) => {
     const rows = sql.rows(`SELECT status, fid, demographic_no, form_provider, subject
       FROM eform_data WHERE fdid=?`, [fdid]);
@@ -1467,8 +1483,10 @@ function createInstanceProbes({ sql, config, recorder, sessionContext, recordEnd
 
   // Browser pages are opened in the provider's signed-in session, as a clinician would.
   const openProviderPage = async (label, appPath) => {
+    state.throwIfCancelled?.();
     const page = await sessionContext.newPage();
     wirePage(page, label, recorder);
+    state.throwIfCancelled?.();
     const response = await gotoApp(page, config.baseUrl, appPath, 'load');
     assert(response && response.status() === 200,
       `${label}: expected HTTP 200, got ${response ? response.status() : 'no response'}`);
@@ -1722,8 +1740,8 @@ async function checkInstanceDelete(run, { firstFdid, revisedFdid, revisedSummary
   {
     const { page, response } = await openProviderPage('oauth-clinical-api-eform-deleted-list', deletedListPath);
     try {
-      const restorable = await page.locator('a[onclick*="efmshowform_data?fdid="]').evaluateAll(
-        (links) => links.map((link) => (link.getAttribute('onclick').match(/fdid=(\d+)/) || [])[1]));
+      const restorable = await page.locator('table tr a[onclick*="unRemoveEForm("]').evaluateAll(
+        (links) => links.map((link) => link.getAttribute('onclick').match(/unRemoveEForm\('(\d+)'/)?.[1]));
       assert(restorable.includes(revisedFdid),
         'The deleted-eForms list does not offer the instance deleted through the API');
       // Not asserted: a revision retired by PUT also lands here, which the browser re-save
@@ -1772,6 +1790,7 @@ async function main(state = {}) {
   if (shouldRun('measurements') || shouldRun('measurements.read')) await checkMeasurementRead(ctx);
   if (shouldRun('measurements') || shouldRun('measurements.write')) await checkMeasurementWrite(ctx);
   if (API_ONLY.startsWith('measurements')) {
+    state.throwIfCancelled?.();
     return finishRun(ctx, {
       oauthMode: 'scoped',
       selected: API_ONLY,
@@ -1789,6 +1808,7 @@ async function main(state = {}) {
   if (shouldRun('eforms') || shouldRun('eforms.instances')) await checkEformInstances(ctx);
   // Last, so every other group runs against the patient before the API deletes it.
   if (shouldRun('demographics')) await checkDemographicDelete(ctx);
+  state.throwIfCancelled?.();
   return finishRun(ctx, {
     oauthMode: 'scoped',
     selected: API_ONLY || 'all',

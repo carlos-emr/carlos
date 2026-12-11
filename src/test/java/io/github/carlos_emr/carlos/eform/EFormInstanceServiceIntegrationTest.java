@@ -375,8 +375,9 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
                     assertThat(original.isCurrent()).isTrue();
                     assertThat(original.getSubject()).isEqualTo("Initial");
 
-                    assertThat(eFormDataDao.findByDemographicIdAndFormId(fixtureIds[0], fixtureIds[2]))
-                            .extracting(EFormData::getId)
+                    assertThat(entityManager.createQuery(
+                            "select e.id from EFormData e where e.demographicId = :patient and e.formId = :form", Integer.class)
+                            .setParameter("patient", fixtureIds[0]).setParameter("form", fixtureIds[2]).getResultList())
                             .containsExactly(fixtureIds[3]);
 
                     assertThat(eFormValueDao.findByFormDataId(fixtureIds[3]))
@@ -390,6 +391,11 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
                     assertThat(totalValues.longValue()).isEqualTo(1L);
 
                     assertThat(eFormDocsDao.findByFdid(fixtureIds[3])).hasSize(1);
+
+                    assertThat(entityManager.createNativeQuery(
+                            "SELECT contentId FROM log WHERE demographic_no = :demo AND action = 'add' AND content = 'eform'",
+                            String.class).setParameter("demo", fixtureIds[0]).getResultList())
+                            .containsExactly(String.valueOf(fixtureIds[3]));
 
                     Number updateAudits = (Number) entityManager
                             .createNativeQuery("SELECT COUNT(*) FROM log WHERE demographic_no = :demo AND action = 'update' AND content = 'eform'")

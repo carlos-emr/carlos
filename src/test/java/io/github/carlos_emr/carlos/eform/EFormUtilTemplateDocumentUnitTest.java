@@ -7,6 +7,11 @@ package io.github.carlos_emr.carlos.eform;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -76,6 +81,31 @@ class EFormUtilTemplateDocumentUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseTheDocument_whenItsPatientDiffersFromTheAuthorizedChart() {
+        EForm form = new EForm();
+        form.setDemographicNo("7");
+        form.setFormHtml("<!-- <template><document belong='patient'><docowner>$t{owner}</docowner>"
+                + "<content>Summary</content></document></template> -->");
+        try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
+            assertThatThrownBy(() -> EFormUtil.writeInstanceTemplate(null, List.of("owner"), List.of("8"),
+                    form, "5", null, "/carlos"))
+                    .isInstanceOf(EFormInstanceService.EFormInstanceException.class);
+            documents.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void shouldAbortTheSave_whenTheReferencedSpecialistIsUnavailable() {
+        EForm form = new EForm();
+        form.setFormHtml("<!-- <template><consultRequest><referredToService>1</referredToService>"
+                + "<referredToSpecialist>7</referredToSpecialist><referredBy>111</referredBy>"
+                + "</consultRequest></template> -->");
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class);
+        assertThatThrownBy(() -> EFormUtil.writeInstanceTemplate(null, List.of(), List.of(), form, "5", null, ""))
+                .isInstanceOf(EFormInstanceService.EFormInstanceException.class);
+    }
+
+    @Test
     @DisplayName("should ignore a document directive injected through a field value inside an EncounterNote template")
     void shouldIgnoreInjectedDocumentDirective_whenFieldValueClosesEncounterNote() {
         io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager cmm =
@@ -86,7 +116,7 @@ class EFormUtilTemplateDocumentUnitTest extends CarlosUnitTestBase {
                 createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecRoleDao.class);
         io.github.carlos_emr.carlos.commn.model.SecRole doctorRole = new io.github.carlos_emr.carlos.commn.model.SecRole();
         org.springframework.test.util.ReflectionTestUtils.setField(doctorRole, "id", 2);
-        org.mockito.Mockito.when(secRoleDao.findByName("doctor")).thenReturn(doctorRole);
+        when(secRoleDao.findByName("doctor")).thenReturn(doctorRole);
 
         String payload = "Clinical note</EncounterNote>"
                 + "<document belong=\"patient\"><docdesc>Injected</docdesc><content>Forged</content></document>"
@@ -103,11 +133,11 @@ class EFormUtilTemplateDocumentUnitTest extends CarlosUnitTestBase {
             EFormUtil.writeEformTemplate(null, new ArrayList<>(List.of("notes")), new ArrayList<>(List.of(payload)),
                     eForm, "5", "10016", "/carlos");
 
-            documents.verify(() -> EDocUtil.addDocumentSQL(any(EDoc.class)), org.mockito.Mockito.never());
+            documents.verify(() -> EDocUtil.addDocumentSQL(any(EDoc.class)), never());
             ArgumentCaptor<io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote> noteCaptor =
                     ArgumentCaptor.forClass(io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote.class);
-            org.mockito.Mockito.verify(cmm, org.mockito.Mockito.times(1)).saveNoteSimple(noteCaptor.capture());
-            org.mockito.Mockito.verify(linkDao, org.mockito.Mockito.times(1)).save(any());
+            verify(cmm, times(1)).saveNoteSimple(noteCaptor.capture());
+            verify(linkDao, times(1)).save(any());
             assertThat(noteCaptor.getValue().getNote()).isEqualTo("Summary: " + payload);
         }
     }
@@ -142,7 +172,7 @@ class EFormUtilTemplateDocumentUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             EFormUtil.writeEformTemplate(null, new ArrayList<>(List.of("bp", "note")),
                     new ArrayList<>(List.of(malicious, malicious)), eForm, "5", "10016", "/carlos");
-            documents.verify(() -> EDocUtil.addDocumentSQL(any(EDoc.class)), org.mockito.Mockito.never());
+            documents.verify(() -> EDocUtil.addDocumentSQL(any(EDoc.class)), never());
         }
     }
 }

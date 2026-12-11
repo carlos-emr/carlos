@@ -135,6 +135,15 @@ public interface EFormDataDao extends AbstractDao<EFormData> {
      */
     public List<Integer> findFdidsForDemographic(Integer demographicNo, Collection<Integer> fdids);
 
+    /** Locks the patient row shared by browser and REST saves before allocating a new fdid. */
+    void lockPatientForSave(int demographicNo);
+
+    /** Locks the same patient before a revision locks its source instance. */
+    void lockPatientForRevision(int fdid);
+
+    /** Latest current instance in chart order, using a current read after acquiring the patient lock. */
+    Integer latestCurrentIdForUpdate(int demographicNo, int fid);
+
     EFormData lockForAttachmentSync(Integer id);
 
 }
