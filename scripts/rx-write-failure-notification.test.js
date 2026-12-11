@@ -97,3 +97,69 @@ test('a long-term status conflict reloads the chart version and other failures r
     assert.equal(reversions, 2);
     assert.deepEqual(warnings, ['Review the refreshed profile.']);
 });
+
+for (const mode of ['add', 'edit']) {
+    test(`pharmacy ${mode} checks the form before confirmation and keeps typed fields on refusal`, () => {
+        const page = fs.readFileSync(path.join(dir, 'ManagePharmacy2.jsp'), 'utf8');
+        const handler = page.slice(page.indexOf('function reportPharmacyFailure('),
+            page.indexOf('jQuery(document).ajaxError(reportPharmacyFailure)'));
+        const save = page.slice(page.indexOf('function savePharmacy()'), page.indexOf('</script>', page.indexOf('function savePharmacy()')))
+            .replace(/<%=request\.getContextPath\(\) \+ "([^"]+)"%>/g, '/carlos$1');
+        const fields = {
+            pharmacyId: {value: mode === 'edit' ? '42' : ''},
+            pharmacyName: {value: 'Test pharmacy'},
+            pharmacyPhone1: {value: ''}, pharmacyPhone2: {value: ''}, pharmacyFax: {value: ''},
+            pharmacyNotes: {value: 'fixture'},
+        };
+        const form = {elements: fields};
+        let focused;
+        const controls = {pharmacyForm: form, ...fields};
+        for (const name of ['pharmacyPhone1', 'pharmacyPhone2', 'pharmacyFax']) {
+            fields[name].focus = () => { focused = name; };
+            controls[name + 'Error'] = {textContent: ''};
+        }
+        let accepted = true;
+        let confirmations = 0;
+        const alerts = [];
+        const posts = [];
+        function $(selector) {
+            const field = controls[selector.slice(1)];
+            return {val: () => field.value, focus: () => field.focus(), serialize: () => new URLSearchParams(
+                Object.entries(fields).map(([key, element]) => [key, element.value])).toString()};
+        }
+        $.post = (url, payload) => posts.push({url, payload});
+        const context = {
+            $, document: {getElementById: id => controls[id]},
+            window: {location: {search: '?type=' + mode},
+                carlosPhoneInput: {check(scope) {assert.equal(scope, form); return accepted;}}}, URLSearchParams,
+            setTimeout: callback => callback(),
+            prompt() { confirmations++; return 'yes'; }, alert: message => alerts.push(message),
+            sanitizeAllElements() {},
+        };
+        vm.runInNewContext(handler + '\n' + save, context);
+        context.savePharmacy();
+        assert.equal(posts.length, 0);
+        assert.equal(confirmations, 0);
+        assert.equal(focused, 'pharmacyFax');
+        assert.ok(alerts.some(message => message.includes('msg_faxRequired')));
+        fields.pharmacyFax.value = '604-555-0101 ext. 22';
+        accepted = false;
+        context.savePharmacy();
+        assert.equal(posts.length, 0);
+        assert.equal(confirmations, 0);
+        accepted = true;
+        context.savePharmacy();
+        assert.equal(confirmations, mode === 'edit' ? 1 : 0);
+        assert.equal(posts.length, 1);
+        assert.ok(posts[0].url.includes('method=' + (mode === 'edit' ? 'save' : 'add')));
+        assert.ok(new URLSearchParams(posts[0].payload).has('pharmacyFax'));
+        const errors = {pharmacyPhone2: '<localized reason>', pharmacyFax: 'second reason'};
+        context.reportPharmacyFailure(null, {status: 400, responseJSON: {success: false, errors}},
+            {url: '/rx/managePharmacy?method=' + (mode === 'edit' ? 'save' : 'add')});
+        assert.equal(controls.pharmacyPhone2Error.textContent, errors.pharmacyPhone2);
+        assert.equal(controls.pharmacyFaxError.textContent, errors.pharmacyFax);
+        assert.equal(focused, 'pharmacyPhone2');
+        assert.ok(fields.pharmacyFax.value === '604-555-0101 ext. 22');
+        assert.equal(fields.pharmacyNotes.value, 'fixture');
+    });
+}

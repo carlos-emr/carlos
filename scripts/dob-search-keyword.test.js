@@ -15,6 +15,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
+const phone = require(path.join(ROOT, 'src/main/webapp/share/javascript/carlosPhoneInput.js'));
 const dob = require(path.join(ROOT, 'src', 'main', 'webapp', 'share', 'javascript', 'dobSearchKeyword.js'));
 
 const FIXTURE = fs.readFileSync(
@@ -248,12 +249,14 @@ for (const [jsp, formName] of [['addappointment.jsp', 'ADDAPPT'], ['editappointm
       ['Example Patient', 'search_name', 'Example Patient'],
       ['  Example Patient  ', 'search_name', 'Example Patient'],
       ['1980 Main Street', 'search_address', '1980 Main Street'],
-      ['555-555-1212', 'search_phone', '555-555-1212'], ['1234567890', 'search_hin', '1234567890'],
+      ['604-555-0100', 'search_phone', '604-555-0100'],
+      ['(604) 555-0100 ext. 22', 'search_phone', '604-555-0100 ext. 22'],
+      ['6045550100', 'search_hin', '6045550100'], ['1234567890', 'search_hin', '1234567890'],
     ]) {
       const form = { keyword: { value: typed }, displaymode: { value: '' } };
       const searchMode = { value: '' };
       const logs = [];
-      const context = { CarlosDobSearch: dob, console: { log: (...args) => logs.push(args) },
+      const context = { CarlosDobSearch: dob, carlosPhoneInput: phone, console: { log: (...args) => logs.push(args) },
         document: { forms: { [formName]: form }, getElementById: () => searchMode } };
       require('node:vm').runInNewContext(source.slice(start, end), context);
       assert.equal(context.parseSearch(), true);
@@ -264,7 +267,7 @@ for (const [jsp, formName] of [['addappointment.jsp', 'ADDAPPT'], ['editappointm
     for (const typed of ['1980-13', '1980-01-32', '19801301', '%', '1980--01']) {
       const form = { keyword: { value: typed }, displaymode: { value: '' } };
       const alerts = [];
-      const context = { CarlosDobSearch: dob, alert: text => alerts.push(text),
+      const context = { CarlosDobSearch: dob, carlosPhoneInput: phone, alert: text => alerts.push(text),
         document: { forms: { [formName]: form }, getElementById: () => ({ value: '' }) } };
       require('node:vm').runInNewContext(source.slice(start, end), context);
       assert.equal(context.parseSearch(), false, typed);

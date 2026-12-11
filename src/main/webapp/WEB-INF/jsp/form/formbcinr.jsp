@@ -442,13 +442,13 @@
                                                 maxlength="30" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_surname", "")) %>"
                                                 @oscar.formDB/> <br/>
                                 <fmt:message key="form.bcINR.phone1"/> <input type="text" name="c_phone1" size="20"
-                                                 maxlength="30" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_phone1", "")) %>"
+                                                 maxlength="40" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_phone1", "")) %>"
                                                  @oscar.formDB/> <br/>
                                 <fmt:message key="form.bcINR.phone2"/> <input type="text" name="c_phone2" size="20"
-                                                 maxlength="30" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_phone2", "")) %>"
+                                                 maxlength="40" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_phone2", "")) %>"
                                                  @oscar.formDB/> <br/>
                                 <fmt:message key="form.bcINR.phone3"/> <input type="text" name="c_phone3" size="20"
-                                                 maxlength="30" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_phone3", "")) %>"
+                                                 maxlength="40" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_phone3", "")) %>"
                                                  @oscar.formDB/> <br/>
                                 <b><font size="+1"><fmt:message key="form.bcINR.indication"/></font></b> <input type="text"
                                                                                  name="indication" size="20"

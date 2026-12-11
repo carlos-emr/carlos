@@ -335,7 +335,7 @@
 								</label>
 							</div>
 							<div class="row" id="overridefax_container" style="display:none;">
-								<input type="text" class="form-control" name="overrideFaxNumber" value="" placeholder="xxx-xxx-xxxx"/>
+								<input type="text" class="form-control" name="overrideFaxNumber" value="" placeholder="${carlos:forHtmlAttribute(phFaxNumber)}"/>
 							</div> -->
 						</div>
 					</div>

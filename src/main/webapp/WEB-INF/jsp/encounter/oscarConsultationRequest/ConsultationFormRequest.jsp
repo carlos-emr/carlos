@@ -56,6 +56,7 @@
 <%@page import="io.github.carlos_emr.carlos.utility.WebUtils" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message key="coverPage.ph.faxNumber" var="phFaxNumber"/>
 <fmt:message key="consultation.hrm.removeFailed" var="hrmDetachFailureText"/>
 
 
@@ -3481,7 +3482,7 @@ if (userAgent != null) {
                                                         placeholder="last, first"/>
                                         </td>
                                         <td class="consult-form-label">
-                                            Fax <input data-carlos-phone="fax" type="text" id="copytoSpecialistFax" placeholder="xxx-xxx-xxxx"
+                                            Fax <input data-carlos-phone="fax" type="text" id="copytoSpecialistFax" placeholder="${carlos:forHtmlAttribute(phFaxNumber)}"
                                                        value=""/>
                                         </td>
                                         <td class="consult-form-label">
