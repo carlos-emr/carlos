@@ -31,12 +31,12 @@ package io.github.carlos_emr;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URLDecoder;
-import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.util.concurrent.locks.ReentrantLock;
+import java.nio.file.StandardOpenOption;
 
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletException;
@@ -46,7 +46,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.Part;
 
 import org.apache.commons.io.FilenameUtils;
-import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.billings.ca.on.MohFileStore;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -96,21 +96,7 @@ public class DocumentUploadServlet extends HttpServlet {
      * Width of {@code raheader.filename}, which records the stored name of an imported
      * RA. A numbered name is kept within it so the recorded name still finds the file.
      */
-    static final int MAX_STORED_NAME_LENGTH = 30;
-
-    /** Numbered names tried before an upload is refused. */
-    private static final int MAX_NUMBERED_NAMES = 999;
-
-    /**
-     * Serialises storing, so a request that finds a name taken compares against a complete
-     * file. An exclusive create makes a name visible before its bytes are written: without
-     * this, a second upload of the same RA could read the first one half-written, take the
-     * two for different files, and store a copy that the RA import would load a second time.
-     * The lock covers one CARLOS server; the exclusive create still stops another server
-     * sharing the folder from overwriting a stored file. A {@link ReentrantLock} rather than a
-     * monitor, so a request thread waiting on a slow copy never pins a virtual carrier thread.
-     */
-    private static final ReentrantLock STORE_LOCK = new ReentrantLock();
+    static final int MAX_STORED_NAME_LENGTH = MohFileStore.MAX_STORED_NAME_LENGTH;
 
     /**
      * Request attribute the RA page ({@code onGenRA.jsp}) reads to warn that the file
@@ -136,16 +122,6 @@ public class DocumentUploadServlet extends HttpServlet {
      * hand would overwrite the inbox file.
      */
     static final String INBOX_NAME_TAKEN_ATTRIBUTE = "raInboxNameTaken";
-
-    /** What became of the inbox copy of an upload stored for import. */
-    enum InboxCopy {
-        /** The inbox holds the upload under its stored name (copied now, or already there). */
-        COPIED,
-        /** The inbox holds a different file under the stored name; nothing was written. */
-        NAME_TAKEN,
-        /** The copy could not be made; the reason is logged. */
-        FAILED
-    }
 
     /**
      * Handles HTTP requests for document uploads.
@@ -216,10 +192,10 @@ public class DocumentUploadServlet extends HttpServlet {
 
                             if (CarlosProperties.getInstance().isPropertyActive("moh_file_management_enabled")) {
                                 // The file is stored and will import; only its inbox copy can be missing.
-                                InboxCopy copy = copyToInbox(spool, storedName, inboxFolder);
-                                if (copy == InboxCopy.NAME_TAKEN) {
+                                MohFileStore.InboxCopy copy = copyToInbox(spool, storedName, inboxFolder);
+                                if (copy == MohFileStore.InboxCopy.NAME_TAKEN) {
                                     request.setAttribute(INBOX_NAME_TAKEN_ATTRIBUTE, Boolean.TRUE);
-                                } else if (copy == InboxCopy.FAILED) {
+                                } else if (copy == MohFileStore.InboxCopy.FAILED) {
                                     request.setAttribute(INBOX_COPY_FAILED_ATTRIBUTE, Boolean.TRUE);
                                 }
                             }
@@ -326,35 +302,14 @@ public class DocumentUploadServlet extends HttpServlet {
      *
      * @return what became of the copy; a failure's reason is logged
      */
-    // FindSecBugs PATH_TRAVERSAL_IN: the inbox directory is configuration; the stored name was validated for containment and is validated again by storeUnderName
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "The inbox directory is configuration; the stored name was validated for containment and is validated again by storeUnderName")
-    private static InboxCopy copyToInbox(Path spool, String storedName, String inboxFolder) {
+    // FindSecBugs PATH_TRAVERSAL_IN: the inbox directory is configuration; the stored name was validated for containment and is validated again by MohFileStore
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "The inbox directory is configuration; the stored name was validated for containment and is validated again by MohFileStore")
+    private static MohFileStore.InboxCopy copyToInbox(Path spool, String storedName, String inboxFolder) {
         if (inboxFolder == null || inboxFolder.isBlank()) {
             MiscUtils.getLogger().error("Ministry file management is on but ONEDT_INBOX is not set; the upload was not copied to the inbox");
-            return InboxCopy.FAILED;
+            return MohFileStore.InboxCopy.FAILED;
         }
-        try {
-            boolean copied;
-            STORE_LOCK.lock();
-            try {
-                copied = storeUnderName(spool, storedName, new File(inboxFolder));
-            } finally {
-                STORE_LOCK.unlock();
-            }
-            if (copied) {
-                return InboxCopy.COPIED;
-            }
-            Logger logger = MiscUtils.getLogger();
-            if (logger.isWarnEnabled()) {
-                logger.warn("The Ministry inbox already holds a different file named {}; the stored upload was not copied there", // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-                        LogSafe.sanitize(storedName));
-            }
-            return InboxCopy.NAME_TAKEN;
-        } catch (IOException | SecurityException e) {
-            MiscUtils.getLogger().error("Could not copy the stored upload {} to the Ministry inbox", // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-                    LogSafe.sanitize(storedName), e);
-            return InboxCopy.FAILED;
-        }
+        return MohFileStore.copyToInbox(spool, storedName, new File(inboxFolder));
     }
 
     /**
@@ -362,88 +317,39 @@ public class DocumentUploadServlet extends HttpServlet {
      * reads it more than once: a taken name means its bytes are compared and then written
      * again under another name, and the inbox copy is made from it too.
      */
-    private static Path spool(Part part) throws IOException {
-        Path spool = Files.createTempFile("carlos-moh-upload-", ".tmp");
-        try (InputStream in = part.getInputStream()) {
-            Files.copy(in, spool, StandardCopyOption.REPLACE_EXISTING);
+    static Path spool(Part part) throws IOException {
+        Path spool = PathValidationUtils.createSecureTempFile("carlos-moh-upload-", ".tmp").toPath();
+        // Write into the existing private file. Files.copy with REPLACE_EXISTING creates a new file.
+        try (InputStream in = part.getInputStream();
+             OutputStream out = Files.newOutputStream(spool, StandardOpenOption.WRITE,
+                     StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS)) {
+            in.transferTo(out);
             return spool;
         } catch (IOException | RuntimeException e) {
-            Files.deleteIfExists(spool);
+            try {
+                Files.deleteIfExists(spool);
+            } catch (IOException | RuntimeException cleanupFailure) {
+                e.addSuppressed(cleanupFailure);
+            }
             throw e;
         }
     }
 
     /**
-     * Copies {@code source} into {@code directory} under {@code requestedName}, or under
-     * the first free numbered form of it, and returns the name it is stored under.
+     * Stores {@code source} in {@code directory} without overwriting a stored file; see
+     * {@link MohFileStore#storeWithoutOverwriting(Path, String, File)}.
      *
-     * <p>A name that already holds the same bytes is reused and nothing is written, so a
-     * repeated upload keeps its name. Each name is claimed by an exclusive create
-     * ({@link Files#copy(Path, Path, java.nio.file.CopyOption...)} without
-     * {@code REPLACE_EXISTING}), so two uploads at once cannot both take it, and the whole
-     * store runs under {@link #STORE_LOCK}, so a taken name is only ever compared once its
-     * file is complete.</p>
-     *
-     * @param source the file to store
-     * @param requestedName the validated file name the upload asked for
-     * @param directory the directory to store it in
      * @return the name of the stored file in {@code directory}
      * @throws IOException if the file cannot be written, or every numbered name is taken
      * @throws SecurityException if a numbered name would leave {@code directory}
      */
     static String storeWithoutOverwriting(Path source, String requestedName, File directory) throws IOException {
-        STORE_LOCK.lock();
-        try {
-            for (int number = 1; number <= MAX_NUMBERED_NAMES; number++) {
-                String name = numberedName(requestedName, number);
-                if (storeUnderName(source, name, directory)) {
-                    // The name of the file actually written: validation may have normalised the one asked for.
-                    return PathValidationUtils.validatePath(name, directory).getName();
-                }
-            }
-            throw new IOException("No free name left for the uploaded file");
-        } finally {
-            STORE_LOCK.unlock();
-        }
+        return MohFileStore.storeWithoutOverwriting(source, requestedName, directory);
     }
 
-    /**
-     * Copies {@code source} into {@code directory} under exactly {@code name}, claiming the name
-     * with an exclusive create. Callers hold {@link #STORE_LOCK}.
-     *
-     * @return {@code true} when the file is now stored under that name, written here or already
-     *         holding the same bytes (or being {@code source} itself); {@code false} when the name
-     *         holds a different file, which is left untouched
-     * @throws IOException if the file cannot be written or compared
-     * @throws SecurityException if the name would leave {@code directory}
-     */
-    private static boolean storeUnderName(Path source, String name, File directory) throws IOException {
-        Path target = PathValidationUtils.validatePath(name, directory).toPath();
-        if (source.toAbsolutePath().normalize().equals(target.toAbsolutePath().normalize())) {
-            return true;
-        }
-        try {
-            Files.copy(source, target);
-            return true;
-        } catch (FileAlreadyExistsException taken) {
-            return Files.isRegularFile(target) && Files.mismatch(source, target) == -1L;
-        }
-    }
-
-    /**
-     * Returns {@code name} for {@code number} 1, otherwise {@code name-number}, shortening
-     * the name so the result fits {@link #MAX_STORED_NAME_LENGTH}: a longer stored name
-     * would not match the one {@code raheader.filename} records. The leading letter, which
-     * says what kind of Ministry file it is, is kept.
-     */
+    /** See {@link MohFileStore#numberedName(String, int)}. */
     static String numberedName(String name, int number) {
-        if (number == 1) {
-            return name.length() > MAX_STORED_NAME_LENGTH ? name.substring(0, MAX_STORED_NAME_LENGTH) : name;
-        }
-        String suffix = "-" + number;
-        int room = MAX_STORED_NAME_LENGTH - suffix.length();
-        String base = name.length() > room ? name.substring(0, room) : name;
-        return base + suffix;
+        return MohFileStore.numberedName(name, number);
     }
 
     private boolean hasUploadPrivilege(LoggedInInfo loggedInInfo) {

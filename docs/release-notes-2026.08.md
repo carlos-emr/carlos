@@ -1269,6 +1269,11 @@ See [Jasper/OpenPDF migration](jasperreports-openpdf3.md).
   Table paging/sorting is client-side, so old displaytag `d-…-p/s/o` bookmarks
   no longer select a page or ordering. Migrate local JSPs, plugins and reports
   before deployment; restoring removed jars alone is not a supported migration.
+- The shipped Ontario bonus indicators (childhood immunization, breast, cervical
+  and colorectal cancer screening) are corrected: diagnosis exclusions now apply
+  and the childhood drill-down shows the code of the latest bill. A clinic that
+  imported one of them earlier keeps the old copy: import the corrected
+  template, deactivate the old indicator, and add the new one to the dashboard.
 
 The [Java API migration guide](upgrade-2026.08-java-api.md) lists the original
 29 changed types plus subsequent removals, replacements and behavior contracts.

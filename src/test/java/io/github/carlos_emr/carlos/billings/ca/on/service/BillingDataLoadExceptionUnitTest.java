@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -108,5 +110,12 @@ class BillingDataLoadExceptionUnitTest {
                 "ordered", BillingDataLoadException.Phase.CLAIM_EXTRACT, input);
 
         assertThat(ex.context().keySet()).containsExactly("first", "second", "third");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"DAO_QUERY,false", "DATE_PARSE,false", "BATCH_HEADER_LOOKUP,true", "CLAIM_EXTRACT,true"})
+    void shouldTellClaimFilePhasesApart_forEachPhase(BillingDataLoadException.Phase phase, boolean expected) {
+        assertThat(new BillingDataLoadException("x", phase, Map.of()).duringClaimFileGeneration())
+                .isEqualTo(expected);
     }
 }

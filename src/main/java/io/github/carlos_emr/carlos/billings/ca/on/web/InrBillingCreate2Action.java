@@ -102,7 +102,7 @@ public class InrBillingCreate2Action extends ActionSupport {
                 request.getParameter("provider_no"),
                 request.getParameter("provider_ohip_no"),
                 request.getParameter("provider_rma_no"),
-                request.getParameter("doccreator"),
+                loggedInInfo.getLoggedInProviderNo(),
                 request.getParameter("diag_code"),
                 request.getParameter("service_code"),
                 request.getParameter("service_desc"),

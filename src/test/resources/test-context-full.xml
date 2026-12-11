@@ -292,6 +292,7 @@
                 <value>io.github.carlos_emr.carlos.commn.model.BillingCdmServiceCodes</value>
                 <value>io.github.carlos_emr.carlos.commn.model.BillingONExt</value>
                 <value>io.github.carlos_emr.carlos.commn.model.BillingONPayment</value>
+                <value>io.github.carlos_emr.carlos.commn.model.BillingOnItemPayment</value>
                 <value>io.github.carlos_emr.carlos.commn.model.BillingPaymentType</value>
                 <value>io.github.carlos_emr.carlos.commn.model.Billingreferral</value>
                 <value>io.github.carlos_emr.carlos.commn.model.CtlBillingServiceAgeRules</value>

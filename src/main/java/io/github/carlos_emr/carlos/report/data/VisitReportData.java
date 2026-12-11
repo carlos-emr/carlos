@@ -61,10 +61,6 @@ public class VisitReportData {
     }
 
     public String[] getCreatorCount() {
-        String retval, retcount;
-        String[] retVisit = new String[6];
-        Arrays.fill(retVisit, "0");
-
         List<Object[]> billingCounts;
         boolean isNewBilling = CarlosProperties.getInstance().getBooleanProperty("isNewONbilling", "true");
         if (isNewBilling) {
@@ -74,33 +70,10 @@ public class VisitReportData {
             BillingDao dao = SpringUtils.getBean(BillingDao.class);
             billingCounts = dao.countBillingVisitsByCreator(providerNo, ConversionUtils.fromDateString(dateBegin), ConversionUtils.fromDateString(dateEnd));
         }
-
-        for (Object[] o : billingCounts) {
-            String visitType = String.valueOf(o[0]);
-            if (visitType != null && !visitType.equals("")) {
-                // get last character
-                visitType = visitType.substring(visitType.length() - 1);
-            } else {
-                visitType = "";
-            }
-
-            retval = visitType;
-            retcount = String.valueOf(o[1]);
-
-            int retvalAsInt = Integer.parseInt(retval);
-            if ((retvalAsInt >= 0) && (retvalAsInt < retVisit.length)) {
-                retVisit[retvalAsInt] = retcount;
-            }
-        }
-
-        return retVisit;
+        return toVisitCounts(billingCounts);
     }
 
     public String[] getApptProviderCount() {
-        String retval, retcount;
-        String[] retVisit = new String[6];
-        Arrays.fill(retVisit, "0");
-
         List<Object[]> billingCounts;
         boolean isNewBilling = CarlosProperties.getInstance().getBooleanProperty("isNewONbilling", "true");
         if (isNewBilling) {
@@ -110,25 +83,28 @@ public class VisitReportData {
             BillingDao dao = SpringUtils.getBean(BillingDao.class);
             billingCounts = dao.countBillingVisitsByProvider(providerNo, ConversionUtils.fromDateString(dateBegin), ConversionUtils.fromDateString(dateEnd));
         }
+        return toVisitCounts(billingCounts);
+    }
 
-        for (Object[] o : billingCounts) {
-            String visitType = String.valueOf(o[0]);
-            if (visitType != null && !visitType.equals("")) {
-                // get last character
-                visitType = visitType.substring(visitType.length() - 1);
-            } else {
-                visitType = "";
+    /**
+     * Turns (visitType, count) rows into the six visit-type counters (index = last digit of the
+     * visit type, 0-5). A null, blank or non-digit visit type, or a digit above 5, is skipped so
+     * legacy rows cannot fail the page; of two groups that map to one index the later wins.
+     */
+    static String[] toVisitCounts(List<Object[]> rows) {
+        String[] retVisit = new String[6];
+        Arrays.fill(retVisit, "0");
+        for (Object[] row : rows) {
+            String visitType = row[0] == null ? "" : String.valueOf(row[0]).trim();
+            if (visitType.isEmpty()) {
+                continue;
             }
-
-            retval = visitType;
-            retcount = String.valueOf(o[1]);
-
-            int retvalAsInt = Integer.parseInt(retval);
-            if ((retvalAsInt >= 0) && (retvalAsInt < retVisit.length)) {
-                retVisit[retvalAsInt] = retcount;
+            char last = visitType.charAt(visitType.length() - 1);
+            if (last < '0' || last > '5') {
+                continue;
             }
+            retVisit[last - '0'] = String.valueOf(row[1]);
         }
-
         return retVisit;
     }
 

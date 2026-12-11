@@ -1,0 +1,91 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.billings.ca.on.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import java.nio.file.Path;
+import org.jsoup.nodes.Document;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * Renders {@code billingValidationError.jsp}, the page the {@code billing-on} package maps every
+ * {@link BillingValidationException} to, with the exception Struts leaves on the request.
+ *
+ * @since 2026-12-10
+ */
+@Tag("integration")
+@Tag("billing")
+class BillingValidationErrorJspIntegrationTest {
+    private static final String PAGE = "/WEB-INF/jsp/billing/CA/ON/billingValidationError.jsp";
+
+    @TempDir
+    static Path directory;
+    private static JspRenderServer server;
+
+    @BeforeAll
+    static void startServer() throws Exception {
+        server = JspRenderServer.builder(directory).jsp(PAGE).start();
+    }
+
+    @AfterAll
+    static void stopServer() throws Exception {
+        if (server != null) {
+            server.close();
+        }
+    }
+
+    @Test
+    void shouldNameTheRegistryCode_whenTheRegistryRefusalIsRaised() throws Exception {
+        Document html = render(new BillingValidationException(
+                BillingValidationException.PublicReason.REGISTRY_CODE_NOT_OFFERED));
+
+        assertThat(html.select("div.alert").text())
+                .contains(BillingValidationException.PublicReason.REGISTRY_CODE_NOT_OFFERED.publicMessage())
+                .contains("No data was saved");
+    }
+
+    @Test
+    void shouldShowTheGenericText_whenAnyOtherValidationFailureIsRaised() throws Exception {
+        Document html = render(new BillingValidationException("PRIVATE_PATIENT detail"));
+
+        assertThat(html.select("div.alert").text())
+                .contains("Billing information could not be validated.")
+                .doesNotContain("disease registry")
+                .doesNotContain("PRIVATE_PATIENT");
+    }
+
+    private static Document render(Exception failure) throws Exception {
+        return server.request(PAGE)
+                .header("Accept-Language", "en-CA")
+                .post()
+                .render(request -> request.setAttribute("exception", failure))
+                .assertOk()
+                .document();
+    }
+}

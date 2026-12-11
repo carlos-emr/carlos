@@ -68,7 +68,7 @@ public class CtlBillingServicePremiumDaoImpl extends AbstractDaoImpl<CtlBillingS
     }
 
     public List<io.github.carlos_emr.carlos.billings.ca.on.dto.PremiumRow> search_ctlpremium(String status) {
-        String jpql = "select new io.github.carlos_emr.carlos.billings.ca.on.dto.PremiumRow(b.serviceCode, c.description) from CtlBillingServicePremium b, BillingService c where b.serviceCode=c.serviceCode and b.status=?1";
+        String jpql = "select new io.github.carlos_emr.carlos.billings.ca.on.dto.PremiumRow(b.serviceCode, c.description) from CtlBillingServicePremium b, BillingService c where b.serviceCode=c.serviceCode and b.status=?1 order by b.serviceCode, c.billingserviceDate desc";
         jakarta.persistence.TypedQuery<io.github.carlos_emr.carlos.billings.ca.on.dto.PremiumRow> q =
                 entityManager.createQuery(jpql, io.github.carlos_emr.carlos.billings.ca.on.dto.PremiumRow.class);
         q.setParameter(1, status);

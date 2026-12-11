@@ -132,7 +132,12 @@ public final class FormSubmissionGuard {
         /** {@code FlowSheetCustomAction?method=createNewFlowSheet} from Create New Flowsheet. */
         FLOWSHEET_CREATE,
         /** One patient-bound encounter measurement group. */
-        ENCOUNTER_MEASUREMENTS
+        ENCOUNTER_MEASUREMENTS,
+        /**
+         * The INR Batch Billing generate actions ({@code billing/CA/ON/ViewInrGenINRbilling} and
+         * {@code billing/CA/ON/ViewInrOnGenINRbilling}), no binding.
+         */
+        INR_BATCH
     }
 
     private enum State { ISSUED, SAVING, SAVED }

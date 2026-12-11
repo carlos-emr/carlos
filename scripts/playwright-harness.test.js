@@ -86,6 +86,33 @@ test('bound insertId reads its generated key from the INSERT connection without 
   assert.throws(() => harness.insertId({ insertId: () => '0' }, 'INSERT INTO t VALUES(?)', 'row', ['x']), /not created/);
 });
 
+test('a large bound fixture transaction stays on one connection and keeps SQL out of argv', () => {
+  const calls = [];
+  const runner = createSqlRunner({ host: '127.0.0.1', password: 'secret' }, {
+    exec: (_file, args, options) => {
+      if (args.some(arg => Buffer.byteLength(arg) >= 128 * 1024)) {
+        throw Object.assign(new Error('argument too large'), { code: 'E2BIG' });
+      }
+      calls.push({ args, options });
+      return '';
+    }, env: {},
+  });
+  const statements = Array.from({ length: 1500 }, (_, row) => ({
+    query: 'DELETE FROM synthetic_only WHERE owner_id=?', parameters: [row + 1],
+  }));
+  try {
+    runner.transaction(statements);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].args.includes('-e'), false);
+    assert.ok(calls[0].args.includes('--skip-force'));
+    const input = calls[0].options.input;
+    assert.ok(Buffer.byteLength(input) > 128 * 1024);
+    assert.equal(input.match(/EXECUTE carlos_pw_statement USING/g).length, statements.length);
+    assert.match(input, /^START TRANSACTION;/);
+    assert.match(input, /; COMMIT;\n$/);
+  } finally { runner.dispose(); }
+});
+
 test('TLS verification is only waived for a demonstrably local target (issue #3598)', () => {
   for (const host of ['localhost', '127.0.0.1', '::1', '10.1.2.3', '192.168.0.9', '172.16.0.1']) {
     assert.equal(isLocalTlsTarget(host), true, `${host} should count as local`);
