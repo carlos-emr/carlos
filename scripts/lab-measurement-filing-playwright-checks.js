@@ -315,6 +315,20 @@ async function workflow(s) {
       const bodyText = await report.locator('body').innerText();
       h.assert(bodyText.includes(VERSIONS.corrected.glucose) && bodyText.includes(VERSIONS.corrected.creatinine),
         'Corrected lab display did not show both updated result values');
+      await report.getByRole('link', {name: 'All', exact: true}).first().click();
+      for (const labNo of [originalLabNo, correctedLabNo]) {
+        const button = report.locator(`input[data-lab-no="${labNo}"][data-assignment-revision]`);
+        await button.waitFor({state: 'visible', timeout: TIMEOUT});
+        const reviewLink = button.locator('xpath=preceding-sibling::a[1]');
+        const reviewUrl = new URL(await reviewLink.getAttribute('href'), report.url());
+        h.assert(reviewUrl.searchParams.get('labNo') === String(labNo), 'Review link opened a different report');
+        const response = await context.request.get(reviewUrl.href);
+        h.assert(response.ok(), 'Could not open the assignment review for the selected report');
+        const revision = await report.evaluate(html => new DOMParser().parseFromString(html, 'text/html')
+          .querySelector('#addform input[name="assignmentRevision"]').value, await response.text());
+        h.assert(revision && revision === await button.getAttribute('data-assignment-revision'),
+          'The Unlink control does not carry the review revision for its report');
+      }
     } finally {
       if (report && !report.isClosed()) await report.close().catch(() => {});
       if (inbox && inbox !== s.schedule && !inbox.isClosed()) await inbox.close().catch(() => {});

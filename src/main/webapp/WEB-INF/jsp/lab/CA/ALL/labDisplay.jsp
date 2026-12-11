@@ -381,9 +381,6 @@
 
         PatientLabRoutingDao dao = SpringUtils.getBean(PatientLabRoutingDao.class);
         List<PatientLabRouting> selectedRoutes = dao.findByLabNoAndLabType(ConversionUtils.fromIntString(segmentID), "HL7");
-        request.setAttribute("reviewReportNo", segmentID);
-        request.setAttribute("assignmentRevision", io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService
-                .hl7Revision(ConversionUtils.fromIntString(segmentID), selectedRoutes));
         demographicID = null;
         for (PatientLabRouting r : selectedRoutes) {
             demographicID = "" + r.getDemographicNo();
@@ -850,7 +847,7 @@ input[id^='acklabel_']{
         }
 
         /** Submits one unlink per report at a time, retaining failed reasons and separating success from refresh errors. */
-        function unlinkDemographic(labNo) {
+        function unlinkDemographic(labNo, assignmentRevision) {
             var inFlight = unlinkDemographic.inFlight || (unlinkDemographic.inFlight = new Set());
             if (inFlight.has(String(labNo))) return false;
             var reasons = unlinkDemographic.reasons || (unlinkDemographic.reasons = Object.create(null));
@@ -865,7 +862,7 @@ input[id^='acklabel_']{
             reasons[String(labNo)] = reason;
             var urlStr = '<%=request.getContextPath()%>' + "/lab/CA/ALL/UnlinkDemographic";
             var dataStr = "reason=" + encodeURIComponent(reason) + "&labNo=" + encodeURIComponent(labNo)
-                    + "&assignmentRevision=" + encodeURIComponent('${carlos:forJavaScript(assignmentRevision)}') + "&CSRF-TOKEN=" + encodeURIComponent(getCsrfToken());
+                    + "&assignmentRevision=" + encodeURIComponent(assignmentRevision) + "&CSRF-TOKEN=" + encodeURIComponent(getCsrfToken());
             inFlight.add(String(labNo));
             Promise.resolve().then(function() { return fetch(urlStr, {
                 method: 'POST',
@@ -1752,12 +1749,17 @@ input[id^='acklabel_']{
                                        onclick="handleLab('','<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>','msgLab');">
                                 <input type="button" class="btn btn-sm btn-outline-secondary" value="Tickler"
                                        onclick="handleLab('','<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>','ticklerLab');">
-                                <% if (versionChainReliable && remoteFacilityIdString == null) { %>
-                                <c:url var="reviewUrl" value="/oscarMDS/ViewPatientSearch"><c:param name="labNo" value="${reviewReportNo}"/><c:param name="labType" value="HL7"/></c:url>
+                                <% if (versionChainReliable && remoteFacilityIdString == null) {
+                                    pageContext.setAttribute("reportNo", segmentID);
+                                    pageContext.setAttribute("reportRevision", SpringUtils.getBean(io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService.class)
+                                            .hl7Revision(Integer.parseInt(segmentID)));
+                                %>
+                                <c:url var="reviewUrl" value="/oscarMDS/ViewPatientSearch"><c:param name="labNo" value="${reportNo}"/><c:param name="labType" value="HL7"/></c:url>
                                 <a class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener"
                                    href="${carlos:forHtmlAttribute(reviewUrl)}"><fmt:message key="lab.assignment.review"/></a>
                                 <input type="button" class="btn btn-sm btn-outline-secondary" value="<fmt:message key="oscarMDS.segmentDisplay.btnUnlinkDemo"/>"
-                                       onclick="unlinkDemographic(<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>)">
+                                       data-lab-no="${carlos:forHtmlAttribute(reportNo)}" data-assignment-revision="${carlos:forHtmlAttribute(reportRevision)}"
+                                       onclick="unlinkDemographic(this.dataset.labNo, this.dataset.assignmentRevision)">
                                 <% } %>
 
                                 <% if (versionChainReliable && searchProviderNo != null) { // null if we were called from e-chart%>

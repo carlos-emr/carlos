@@ -12,7 +12,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const jsp = fs.readFileSync('src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp', 'utf8');
-const start = jsp.indexOf('        function unlinkDemographic(labNo)');
+const start = jsp.indexOf('        function unlinkDemographic(labNo, assignmentRevision)');
 const end = jsp.indexOf('        function addComment(');
 assert.ok(start >= 0 && end > start, 'unlinkDemographic markers missing or out of order in labDisplay.jsp');
 const TEMPLATE = 'Synthetic unlink notice. Readings archived: {0}';
@@ -97,7 +97,7 @@ function fixture({kept, storage = 'working', focused = true, bootstrap = false, 
     context, store, timers, body, alerts, closedByBootstrap, windowListeners,
     reloads() { return reloads; },
     notices() { return body.children.filter(child => 'data-carlos-lab-unlink-notice' in child.attributes); },
-    async unlink(labNo) { context.unlinkDemographic(labNo); await new Promise(setImmediate); },
+    async unlink(labNo) { context.unlinkDemographic(labNo, `revision-${labNo}`); await new Promise(setImmediate); },
     fire(type) { windowListeners[type].slice().forEach(handler => handler()); },
     runTimers() { const due = [...timers.values()]; timers.clear(); due.forEach(timer => timer.handler()); }
   };

@@ -40,7 +40,7 @@ class LabAssignmentReviewServiceUnitTest {
         when(measurements.findByValue("lab_no", "17")).thenReturn(List.of(reading));
         when(security.isAllowedAccessToPatientRecord(eq(actor), anyInt())).thenReturn(true);
         when(security.hasPrivilege(eq(actor), eq("_lab"), eq("w"), anyString())).thenReturn(true);
-        revision = LabAssignmentReviewService.hl7Revision(17, List.of(routing));
+        revision = LabAssignmentReviewService.hl7Revision(17, List.of(routing), List.of(reading));
     }
 
     @ParameterizedTest
@@ -49,6 +49,16 @@ class LabAssignmentReviewServiceUnitTest {
         when(security.isAllowedAccessToPatientRecord(actor, blocked)).thenReturn(false);
         assertThatThrownBy(() -> review.requireCurrent(17, "HL7", revision, 102, actor))
                 .isInstanceOf(SecurityException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 101})
+    void shouldRejectReadingRemovedOrMovedWhileTheRouteIsUnchanged(int newOwner) {
+        var moved = new Measurement(42);
+        moved.setDemographicId(newOwner);
+        when(measurements.findByValue("lab_no", "17")).thenReturn(newOwner == 0 ? List.of() : List.of(moved));
+        assertThatThrownBy(() -> review.requireCurrent(17, "HL7", revision, 102, actor))
+                .isInstanceOf(LabAssignmentReviewService.Changed.class);
     }
 
     @ParameterizedTest

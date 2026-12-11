@@ -5,12 +5,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const jsp = fs.readFileSync('src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp', 'utf8');
-const start = jsp.indexOf('        function unlinkDemographic(labNo)');
+const start = jsp.indexOf('        function unlinkDemographic(labNo, assignmentRevision)');
 const end = jsp.indexOf('        function addComment(');
 assert.ok(start >= 0 && end > start, 'unlinkDemographic markers missing or out of order in labDisplay.jsp');
 const conflictMessage = 'Reopen the report to review the assignment.';
-const source = jsp.slice(start, end).replace("${carlos:forJavaScript(assignmentRevision)}", 'visible-revision')
-  .replace("${carlos:forJavaScript(assignmentConflict)}", conflictMessage);
+const source = jsp.slice(start, end).replace("${carlos:forJavaScript(assignmentConflict)}", conflictMessage);
 
 function fixture() {
   const prompts = [], answers = [], alerts = [], requests = [];
@@ -30,7 +29,7 @@ function fixture() {
   vm.runInNewContext(source, context);
   return {context, prompts, answers, alerts, requests,
     result(value) { result = value; }, reloads() { return reloads; },
-    async unlink(id, answer) { answers.push(answer); context.unlinkDemographic(id); await new Promise(setImmediate); }};
+    async unlink(id, answer) { answers.push(answer); context.unlinkDemographic(id, `revision-${id}`); await new Promise(setImmediate); }};
 }
 
 test('a stale unlink keeps its reason and shows the assignment conflict without reloading', async () => {
@@ -48,6 +47,8 @@ test('failed unlink reasons belong only to their own report', async () => {
   await f.unlink(23, 'second reason');
   await f.unlink(17, 'retry first');
   assert.deepEqual(f.prompts, ['Incorrect demographic', 'Incorrect demographic', 'first reason']);
+  assert.deepEqual(f.requests.map(({body}) => new URLSearchParams(body).get('assignmentRevision')),
+    ['revision-17', 'revision-23', 'revision-17']);
   assert.equal(f.reloads(), 0);
   assert.ok(f.alerts.every(message => message.includes('retained on this page') && message.includes('Refreshing will clear')));
 });
@@ -61,7 +62,7 @@ test('a successful unlink clears only that report reason and refreshes both view
   assert.equal(f.context.unlinkDemographic.reasons['23'], undefined);
   assert.equal(f.reloads(), 2);
   assert.deepEqual(Object.fromEntries(new URLSearchParams(f.requests[1].body)),
-    {reason: 'completed reason', labNo: '23', assignmentRevision: 'visible-revision', 'CSRF-TOKEN': 'synthetic token'});
+    {reason: 'completed reason', labNo: '23', assignmentRevision: 'revision-23', 'CSRF-TOKEN': 'synthetic token'});
 });
 
 test('transport and HTTP failures retain the reason without reporting success', async () => {
@@ -116,7 +117,7 @@ for (const success of [false, true]) {
       return new Promise(resolve => pending.set(new URLSearchParams(options.body).get('labNo'), resolve));
     };
     await f.unlink(17, 'first reason');
-    f.context.unlinkDemographic('17');
+    f.context.unlinkDemographic('17', 'revision-17');
     await new Promise(setImmediate);
     assert.equal(f.requests.length, 1);
     assert.equal(f.prompts.length, 1);

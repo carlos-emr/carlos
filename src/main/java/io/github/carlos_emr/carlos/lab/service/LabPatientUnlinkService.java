@@ -145,12 +145,12 @@ public class LabPatientUnlinkService {
         }
         providerRoutings.lockRoutingReport(labNo);
         List<PatientLabRouting> routings = patientRoutings.findByLabNoAndLabTypeForUpdate(labNo, HL7);
-        LabAssignmentReviewService.requireRevision(LabAssignmentReviewService.hl7Revision(labNo, routings), expectedRevision);
+        String report = String.valueOf(labNo);
+        List<Measurement> readings = filedReadings(report);
+        LabAssignmentReviewService.requireRevision(LabAssignmentReviewService.hl7Revision(labNo, routings, readings), expectedRevision);
         if (routings.isEmpty()) {
             return new Result(false, PatientLabRoutingDao.UNMATCHED, 0);
         }
-        String report = String.valueOf(labNo);
-        List<Measurement> readings = filedReadings(report);
 
         // Authorize every chart this unlink changes before anything is written.
         Set<Integer> charts = new LinkedHashSet<>();

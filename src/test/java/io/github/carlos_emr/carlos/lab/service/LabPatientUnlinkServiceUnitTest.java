@@ -67,7 +67,8 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager security;
     private LoggedInInfo actor;
     private LabPatientUnlinkService service;
-    private String revision = LabAssignmentReviewService.hl7Revision(REPORT, List.of());
+    private List<PatientLabRouting> reviewedRoutes = List.of();
+    private String revision = LabAssignmentReviewService.hl7Revision(REPORT, reviewedRoutes, List.of());
 
     @BeforeEach
     void setUp() {
@@ -87,7 +88,8 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
     private PatientLabRouting routedTo(int patient) {
         PatientLabRouting routing = new PatientLabRouting(REPORT, HL7, patient);
         when(patientRoutings.findByLabNoAndLabTypeForUpdate(REPORT, HL7)).thenReturn(List.of(routing));
-        revision = LabAssignmentReviewService.hl7Revision(REPORT, List.of(routing));
+        reviewedRoutes = List.of(routing);
+        revision = LabAssignmentReviewService.hl7Revision(REPORT, reviewedRoutes, List.of());
         return routing;
     }
 
@@ -106,6 +108,7 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
 
     private void filed(Measurement... readings) {
         when(measurements.findByValue("lab_no", Integer.toString(REPORT))).thenReturn(List.of(readings));
+        revision = LabAssignmentReviewService.hl7Revision(REPORT, reviewedRoutes, List.of(readings));
     }
 
     @Test
@@ -224,7 +227,8 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> service.unlinkReport(actor, REPORT, "incorrect match", "127.0.0.1", opened))
                 .isInstanceOf(LabAssignmentReviewService.Changed.class);
         verify(patientRoutings, never()).merge(any());
-        verifyNoInteractions(measurements, archive);
+        verify(measurements, never()).batchRemoveAtomically(anyList());
+        verifyNoInteractions(archive);
         logActionMock.verifyNoInteractions();
     }
 
@@ -237,7 +241,8 @@ class LabPatientUnlinkServiceUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo(new LabPatientUnlinkService.Result(false, PatientLabRoutingDao.UNMATCHED, 0));
         verify(patientRoutings, never()).merge(any());
-        verifyNoInteractions(measurements, archive);
+        verify(measurements, never()).batchRemoveAtomically(anyList());
+        verifyNoInteractions(archive);
         verify(providerRoutings, never()).findAllLabRoutingByIdandType(anyInt(), anyString());
         logActionMock.verifyNoInteractions();
     }

@@ -5,6 +5,7 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -140,11 +141,8 @@ public class LabAssignmentReviewService {
 
     private Report describe(int number, String type, List<PatientLabRouting> routings) {
         var charts = new TreeSet<Integer>();
-        var components = new TreeSet<String>();
-        for (PatientLabRouting row : routings) {
-            addChart(charts, row.getDemographicNo());
-            components.add(routeIdentity(row));
-        }
+        var components = routeComponents(routings);
+        for (PatientLabRouting row : routings) addChart(charts, row.getDemographicNo());
         if ("BCP".equals(type)) {
             for (var pid : pathnetPatients.findByMessageId(number)) {
                 var link = pathnetLinks.find(pid.getId());
@@ -154,22 +152,35 @@ public class LabAssignmentReviewService {
             }
         }
         List<Reading> readings = "HL7".equals(type)
-                ? measurements.findByValue(LabPatientUnlinkService.LAB_NO_EXTENSION, Integer.toString(number)).stream()
-                .map(reading -> new Reading(reading.getId(), reading.getDemographicId()))
-                .distinct().sorted(java.util.Comparator.comparingInt(Reading::id)).toList()
+                ? describeReadings(measurements.findByValue(LabPatientUnlinkService.LAB_NO_EXTENSION, Integer.toString(number)))
                 : List.of();
-        return new Report(number, List.copyOf(charts), readings, revision(number, type, components));
+        return new Report(number, List.copyOf(charts), readings, revision(number, type, components, readings));
     }
 
     private static void addChart(TreeSet<Integer> charts, Integer patient) {
         if (patient != null && patient > 0) charts.add(patient);
     }
 
-    /** The unlink view and POST both use these exact stored routing rows, including legacy duplicates. */
-    public static String hl7Revision(int number, List<PatientLabRouting> routes) {
+    /** Snapshot for the unlink control on one displayed report. */
+    @Transactional(readOnly = true)
+    public String hl7Revision(int number) {
+        return describe(number, "HL7", routes.findByLabNoAndLabType(number, "HL7")).revision();
+    }
+
+    /** Compare the very same routing rows and readings the unlink transaction will change. */
+    static String hl7Revision(int number, List<PatientLabRouting> routes, List<Measurement> readings) {
+        return revision(number, "HL7", routeComponents(routes), describeReadings(readings));
+    }
+
+    private static List<Reading> describeReadings(List<Measurement> readings) {
+        return readings.stream().map(reading -> new Reading(reading.getId(), reading.getDemographicId()))
+                .distinct().sorted(java.util.Comparator.comparingInt(Reading::id)).toList();
+    }
+
+    private static TreeSet<String> routeComponents(List<PatientLabRouting> routes) {
         var components = new TreeSet<String>();
         for (PatientLabRouting row : routes) components.add(routeIdentity(row));
-        return revision(number, "HL7", components);
+        return components;
     }
 
     private static String routeIdentity(PatientLabRouting route) {
@@ -177,7 +188,8 @@ public class LabAssignmentReviewService {
                 + (route.getDateModified() == null ? "" : route.getDateModified().getTime());
     }
 
-    private static String revision(int number, String type, TreeSet<String> components) {
+    private static String revision(int number, String type, TreeSet<String> components, List<Reading> readings) {
+        for (Reading reading : readings) components.add("reading:" + reading.id() + ":" + reading.chart());
         return DigestUtils.sha256Hex(type + ":" + number + ":" + String.join(",", components));
     }
 
