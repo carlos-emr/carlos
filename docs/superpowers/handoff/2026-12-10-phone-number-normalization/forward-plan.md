@@ -79,10 +79,12 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   `58fe5032b4e`. All 861 regression tests passed. A separate MariaDB 11.8.8
   check confirmed rollback and that a finalized run report cannot be overwritten.
 - **B12 in progress.** Patient add and edit passed 913 scoped tests in `fc01be12193`.
-  Provider records now validate in both Struts actions and their guarded JSPs.
-  Commit `cc7c003c200` passed 342 scoped tests and a fresh compile of 1,002
-  JSPs and eight fragments. Provider properties are next. The independent B12
-  review follows all interactive writers.
+  Provider records passed 342 in `cc7c003c200`. Provider preferences and
+  appointment-card overrides passed 478 in `3cb4c2d6235`, with a fresh compile
+  of 1,002 JSPs and eight fragments. On the real app, a provider refusal kept
+  both typed fields on Back. The add-patient and Master Record refusals showed
+  the correct message and saved nothing, but Back lost both edited fields on
+  each page. B12 is fixing patient form redisplay before moving to contacts.
 - **Earlier notes:** B8 (`76b3f3842`..`3df2b7f40`) built the converters, `PhoneColumn`, the
   shape check and the loader. B7 (`b33ed2a5c`..`f28c15c5c`) took the OSCAR 19 source from
   the repository's pinned Bitbucket commit `a7900d56` (oscargalaxy.org was unreachable);
