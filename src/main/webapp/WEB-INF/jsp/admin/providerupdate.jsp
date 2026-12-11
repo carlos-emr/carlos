@@ -63,17 +63,13 @@
 <%@page import="io.github.carlos_emr.carlos.commn.model.Site" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
 <%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.ProviderArchive" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.ProviderArchiveDao" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="org.springframework.beans.BeanUtils" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.ProviderSite" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.ProviderSitePK" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
-<%@ page import="io.github.carlos_emr.SxmlMisc" %>
 <%@ page import="io.github.carlos_emr.MyDateFormat" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.security.AccountAccessRevocationService" %>
@@ -104,6 +100,12 @@
                 throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
             }
         }
+    }
+    io.github.carlos_emr.carlos.admin.web.ProviderRecordPhoneForm phoneForm =
+            io.github.carlos_emr.carlos.admin.web.ProviderRecordPhoneForm.check(request, false);
+    if (phoneForm.refusal(request, response) != null) {
+        pageContext.forward("/WEB-INF/jsp/common/phoneFormError.jsp");
+        return;
     }
 %>
 <html>
@@ -203,15 +205,7 @@
             }
 
             if (!IsPropertiesOn.isProviderFormalizeEnable() || isProviderFormalize) {
-                ProviderArchiveDao providerArchiveDao = (ProviderArchiveDao) SpringUtils.getBean(ProviderArchiveDao.class);
-                Provider provider = providerDao.getProvider(request.getParameter("provider_no"));
-                ProviderArchive pa = new ProviderArchive();
-                BeanUtils.copyProperties(provider, pa);
-                pa.setId(null);
-                providerArchiveDao.persist(pa);
-
-
-                Provider p = providerDao.getProvider(request.getParameter("provider_no"));
+                Provider p = phoneForm.provider();
                 if (p != null) {
                     String statusBefore = p.getStatus();
                     p.setLastName(request.getParameter("last_name"));
@@ -222,15 +216,12 @@
                     p.setSex(request.getParameter("sex"));
                     p.setDob(MyDateFormat.getSysDate(request.getParameter("dob")));
                     p.setAddress(request.getParameter("address"));
-                    p.setPhone(request.getParameter("phone"));
-                    p.setWorkPhone(request.getParameter("workphone"));
                     p.setEmail(request.getParameter("email"));
                     p.setOhipNo(request.getParameter("ohip_no"));
                     p.setRmaNo(request.getParameter("rma_no"));
                     p.setBillingNo(request.getParameter("billing_no"));
                     p.setHsoNo(request.getParameter("hso_no"));
                     p.setStatus(request.getParameter("status"));
-                    p.setComments(SxmlMisc.createXmlDataString(request, "xml_p", p.getComments()));
                     p.setProviderActivity(request.getParameter("provider_activity"));
                     p.setPractitionerNo(request.getParameter("practitionerNo"));
                     p.setPractitionerNoType(request.getParameter("practitionerNoType"));
@@ -244,7 +235,7 @@
                         p.setSupervisor(supervisor);
                     }
 
-                    providerDao.updateProvider(p);
+                    phoneForm.save();
                     try {
                         SpringUtils.getBean(AccountAccessRevocationService.class).revokeIfDeactivated(
                                 LoggedInInfo.getLoggedInInfoFromSession(request),
@@ -263,9 +254,9 @@
                     String officialSecondName = request.getParameter("officialSecondName");
                     String officialLastName = request.getParameter("officialLastName");
 
-                    userPropertyDAO.saveProp(provider.getProviderNo(), UserProperty.OFFICIAL_FIRST_NAME, officialFirstName);
-                    userPropertyDAO.saveProp(provider.getProviderNo(), UserProperty.OFFICIAL_SECOND_NAME, officialSecondName);
-                    userPropertyDAO.saveProp(provider.getProviderNo(), UserProperty.OFFICIAL_LAST_NAME, officialLastName);
+                    userPropertyDAO.saveProp(p.getProviderNo(), UserProperty.OFFICIAL_FIRST_NAME, officialFirstName);
+                    userPropertyDAO.saveProp(p.getProviderNo(), UserProperty.OFFICIAL_SECOND_NAME, officialSecondName);
+                    userPropertyDAO.saveProp(p.getProviderNo(), UserProperty.OFFICIAL_LAST_NAME, officialLastName);
 
 
                     if (IsPropertiesOn.isMultisitesEnable()) {

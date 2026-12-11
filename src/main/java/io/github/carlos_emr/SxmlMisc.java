@@ -31,6 +31,7 @@
 package io.github.carlos_emr;
 
 import java.util.Enumeration;
+import java.util.Map;
 import java.util.Properties;
 import java.util.regex.Pattern;
 
@@ -87,6 +88,17 @@ public class SxmlMisc extends Properties {
      * tag pair survive, including text understood only by a clinic's own software.
      */
     public static String createXmlDataString(HttpServletRequest req, String strPrefix, String existing) {
+        return createXmlDataString(req, strPrefix, existing, null, false);
+    }
+
+    /** Preserve omitted provider XML tags and write only validated changes to contact tags. */
+    public static String checkedProviderXml(HttpServletRequest request, String existing,
+                                            Map<String, String> changes, boolean asPosted) {
+        return createXmlDataString(request, "xml_p", existing, changes, asPosted);
+    }
+
+    private static String createXmlDataString(HttpServletRequest req, String strPrefix, String existing,
+                                              Map<String, String> changes, boolean asPosted) {
         String xml = existing;
         for (Enumeration<String> names = req.getParameterNames(); names.hasMoreElements(); ) {
             String name = names.nextElement();
@@ -101,13 +113,30 @@ public class SxmlMisc extends Properties {
                 log.error("Invalid XML element name: {}", LogSafe.sanitize(name)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
                 continue;
             }
-            xml = replaceXmlContent(xml, name, typed);
+            if (changes != null && phoneTagKind(name) != null) {
+                if (asPosted) {
+                    xml = replaceXmlText(xml, name, typed);
+                } else if (changes.containsKey(name)) {
+                    xml = replaceXmlContent(xml, name, changes.get(name));
+                }
+            } else {
+                xml = replaceXmlContent(xml, name, typed);
+            }
         }
         return xml;
     }
 
     /** Splices the first literal tag pair. Unchanged values retain their original XML spelling. */
     public static String replaceXmlContent(String xml, String tag, String typed) {
+        return replaceXmlContent(xml, tag, typed, true);
+    }
+
+    /** Splice literal element text for a before-image or history row, escaping it without normalizing it. */
+    public static String replaceXmlText(String xml, String tag, String text) {
+        return replaceXmlContent(xml, tag, text, false);
+    }
+
+    private static String replaceXmlContent(String xml, String tag, String typed, boolean assignPhone) {
         if (tag == null || !ELEMENT_NAME.matcher(tag).matches()) {
             throw new IllegalArgumentException("Invalid XML element name");
         }
@@ -118,7 +147,7 @@ public class SxmlMisc extends Properties {
         int end = start < 0 ? -1 : xml.indexOf(closing, textStart);
         String current = end < 0 ? null : xml.substring(textStart, end);
         PhoneFieldKind kind = phoneTagKind(tag);
-        String assigned = kind == null ? typed : PhoneColumn.assign(current, typed, kind);
+        String assigned = kind == null || !assignPhone ? typed : PhoneColumn.assign(current, typed, kind);
         if (assigned == null || assigned.isEmpty()) {
             if (end < 0) {
                 return xml;

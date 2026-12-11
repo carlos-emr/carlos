@@ -232,6 +232,12 @@ public class Provider extends AbstractModel<String> implements Comparable<Provid
     public void setBillingNo(String billingNo) {
         this.billingNo = billingNo;
     }
+    /** Records both contact columns including NULL or legacy text that a displayed getter may fold. */
+    public void copyPhoneHistory(ProviderArchive snapshot) {
+        snapshot.setPhone(PhoneColumn.historyValue(phone));
+        snapshot.setWorkPhone(PhoneColumn.historyValue(workPhone));
+    }
+
     /** @return the work phone in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
     @jakarta.persistence.Transient
     public String getWorkPhone() {

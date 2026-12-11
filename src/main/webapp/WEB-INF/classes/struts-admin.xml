@@ -83,9 +83,11 @@
             <result name="success">/WEB-INF/jsp/admin/providerPrivilege.jsp</result>
         </action>
         <action name="admin/ProviderAddARecord" class="io.github.carlos_emr.carlos.admin.web.ProviderAddARecord2Action">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="success">/WEB-INF/jsp/admin/provideraddarecord.jsp</result>
         </action>
         <action name="admin/ProviderUpdate" class="io.github.carlos_emr.carlos.admin.web.ProviderUpdate2Action">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="success">/WEB-INF/jsp/admin/providerupdate.jsp</result>
         </action>
 
