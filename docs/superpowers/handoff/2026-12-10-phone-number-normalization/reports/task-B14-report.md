@@ -59,3 +59,25 @@ Commit `0e878a0a23a34183dc31b84e6fbd78e7c264563e`, `fix: remove each page's own 
 ## Authenticated pharmacy editor verification
 
 The controller ran the real Save button in the pharmacy modal with only carlosPhoneInput.js blocked, on authenticated Chromium 149 and the stock development database on MariaDB 11.8.8. On the B12 server at 75f78dd115c, the actual button submitted with its normal confirmation and CSRF and received HTTP 400, but there was no visible localized field error. A private combined test build with that server and B13/B14 at 0e878a0a23a returned the same HTTP 400, focused the refused field and showed the localized label, chosen reason and Notes destination beside it. Both the typed phone and address remained. The database row and archive count were unchanged. Correcting through the same button returned HTTP 200, persisted the address, and retained the two native contact strings and SQL NULL alternate phone. Cleanup restored the stock count of 3,000 charts. This combined-build check supplements the formal review on the integrated branch.
+
+## Formal review, fix round 1 of 5
+
+Reviewed base `2c74278db98decc6b5a347250840c05c257caefd`. Physical fix commit `17bb30bab73b256feba1f0613f8ee592c6648ca2` on local branch `local/phone-normalization-b14-integration-fix`, parent exactly the reviewed base.
+
+1. Pharmacy Add and Edit still check a changed phone before mutating its text. The existing sanitizer now runs before the fax-presence check, confirmation and serialization. With the phone module blocked, a DEL-only fax that sanitizes to an empty string triggers the required message, takes focus, and sends zero requests in either mode.
+2. Both appointment JSPs use an optional lookup of the browser phone API. The existing name, address, DOB, invalid date rejection, HIN and swipe handling all remain reachable with the module blocked. With the module present the shared reader continues to identify formatted phones.
+3. Each refused pharmacy control is marked `aria-invalid` and keeps the associated localized text. Editing that control clears its own server message and restores the previous invalid attribute. Repeated refusals refresh the text without stacking listeners. A new Save that fails client validation preserves the server feedback still owed on other fields. The same input behavior works when the shared phone module is absent. The lightweight listener lives on the control that received a server refusal.
+
+**Covering test files and exact focused command** (Node 22.24.0, from this private worktree):
+
+```sh
+/tmp/b13-node22/node_modules/.bin/node --test --test-reporter=tap \
+  scripts/dob-search-keyword.test.js scripts/rx-write-failure-notification.test.js
+```
+
+- Against the reviewed production sources the extended tests yielded 25 passes and four failures, zero skips. Both appointment pages threw a ReferenceError on the missing phone helper. Both pharmacy modes sent one request where zero was expected after DEL sanitized to empty. The tests execute the real pharmacy sanitizer and JSP handlers. Log `target/b14-r1-red.log`.
+- With only the sanitizer ordering and search fallback corrected, 27 passed and two failed, zero skips. Both server-refusal cases expected the control's invalid attribute to be true and found it absent. Log `target/b14-r1-aria-red.log`.
+- Final focused run passed 29 of 29, with zero failures, skips, cancellations or TODOs. Both pharmacy modes cover the required-fax message, number of requests and confirmations, first-error focus, two simultaneous messages, per-input clearing with and without the shared module, preservation after a client-rejected retry, address editing with an unchanged legacy fax, and the retry payload. Both appointment parsers run the existing search cases with and without the module. Log `target/b14-r1-green.log`.
+- Additional production JSP browser harness command after activating the onboarding environment: `/tmp/b13-node22/node_modules/.bin/node target/b14-r1-browser.cjs`. Output: `4 pharmacy browser scenarios passed`. Used the real markup, jQuery, sanitizer, button handlers and (in the two enabled cases) shared phone script in Chromium, with intercepted 400 then 200 responses. Both modes retained the other field's error while one was corrected, and submitted the address on retry. Log `target/b14-r1-browser.log`.
+- Production files: `src/main/webapp/WEB-INF/jsp/appointment/addappointment.jsp`, `src/main/webapp/WEB-INF/jsp/appointment/editappointment.jsp`, `src/main/webapp/WEB-INF/jsp/rx/ManagePharmacy2.jsp`. Staged whitespace check passed. The commit has both required trailers and the worktree is clean.
+- Both test files extend existing case bodies. Their names and counts are stable. Final SHA-256 values supplied to the controller for the full merged release run: `6f890b38e621804297f4430627b59f9c64d0ba6cc972d6e1db606fe38c793b96` for `scripts/dob-search-keyword.test.js`, `c9f0bd19e85ff143d62e997b873fb9f57f4b98bf08db0ebab035af006e263125` for `scripts/rx-write-failure-notification.test.js`. The release-wide inventory regeneration uses that merged report and its official generator.
