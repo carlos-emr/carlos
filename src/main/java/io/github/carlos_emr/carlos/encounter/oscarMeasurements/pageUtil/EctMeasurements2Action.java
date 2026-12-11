@@ -29,66 +29,83 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
-import org.apache.struts2.ActionSupport;
-import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import org.apache.logging.log4j.Logger;
-import org.owasp.encoder.Encode;
-import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.validator.GenericValidator;
-import org.apache.struts2.ServletActionContext;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException;
+import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntry2Action;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
-import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
-import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.commn.model.Validations;
-import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
-import org.springframework.web.context.WebApplicationContext;
-import org.springframework.web.context.support.WebApplicationContextUtils;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
-import io.github.carlos_emr.carlos.util.ConversionUtils;
-
+import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.DoseText;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
+import java.time.temporal.ChronoField;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Locale;
+import java.util.function.Predicate;
+import org.apache.commons.codec.digest.DigestUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.logging.log4j.Logger;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.owasp.encoder.Encode;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 public class EctMeasurements2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
-
-
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-
-    
+    private final HttpServletRequest request = ServletActionContext.getRequest();
+    private final HttpServletResponse response = ServletActionContext.getResponse();
+    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
     private static final ObjectMapper objectMapper = new ObjectMapper();
     private static final Logger logger = MiscUtils.getLogger();
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
-    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @SuppressFBWarnings(value = {"XSS_SERVLET", "IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink. case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
+    private static final DateTimeFormatter OBSERVATION_TIME = new DateTimeFormatterBuilder()
+            .appendPattern("uuuu-M-d[ H:mm[:ss]]")
+            .parseDefaulting(ChronoField.HOUR_OF_DAY, 0).parseDefaulting(ChronoField.MINUTE_OF_HOUR, 0)
+            .toFormatter(Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
+
+    private record Reading(String type, String value, String instruction, String comment, Date observed) {}
+
+    private static Date observedAt(String value) {
+        if (StringUtils.isBlank(value)) return null;
+        try {
+            return Date.from(LocalDateTime.parse(value.trim(), OBSERVATION_TIME).atZone(ZoneId.systemDefault()).toInstant());
+        } catch (DateTimeParseException invalid) {
+            return null;
+        }
+    }
+
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Comparison of the HTTP method")
     public String execute() throws ServletException, IOException {
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             logger.warn("Rejected measurement submission request with method {} from {}",
@@ -117,272 +134,194 @@ public class EctMeasurements2Action extends ActionSupport {
         PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
                 demographicNo, "_measurement", "w");
 
-        boolean ajax = (request.getParameter("ajax") != null) ? Boolean.valueOf(request.getParameter("ajax")) : false;
-        boolean skipCreateNote = (request.getParameter("skipCreateNote") != null)
-                ? Boolean.valueOf(request.getParameter("skipCreateNote"))
-                : false;
-
+        boolean ajax = Boolean.parseBoolean(request.getParameter("ajax"));
         HttpSession session = request.getSession();
-
         String providerNo = (String) session.getAttribute("user");
-
-        String template = request.getParameter("template");
-        MeasurementFlowSheet mFlowsheet = null;
-        if (template != null) {
-            WebApplicationContext ctx = WebApplicationContextUtils
-                    .getRequiredWebApplicationContext(session.getServletContext());
-            FlowSheetCustomizationDao flowSheetCustomizationDao = (FlowSheetCustomizationDao) ctx
-                    .getBean(FlowSheetCustomizationDao.class);
-            MeasurementTemplateFlowSheetConfig templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
-
-            List<FlowSheetCustomization> custList = flowSheetCustomizationDao.getFlowSheetCustomizations(template,
-                    (String) session.getAttribute("user"), Integer.parseInt(demographicNo));
-            mFlowsheet = templateConfig.getFlowSheet(template, custList);
+        request.setAttribute("parentChanged", request.getParameter("parentChanged"));
+        int count;
+        try {
+            count = Integer.parseInt(request.getParameter("numType"));
+        } catch (NumberFormatException invalidCount) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
         }
 
-        String numType = request.getParameter("numType");
-        int iType = Integer.parseInt(numType);
+        List<Reading> readings = new ArrayList<>();
+        EctValidation validation = new EctValidation();
+        for (int i = 0; i < count; i++) {
+            String value = request.getParameter("inputValue-" + i);
+            if (StringUtils.isBlank(value)) continue;
+            Reading reading = new Reading(request.getParameter("inputType-" + i), value,
+                    request.getParameter("inputMInstrc-" + i), StringUtils.defaultString(request.getParameter("comments-" + i)),
+                    observedAt(request.getParameter("date-" + i)));
+            validateReading(validation, reading, request.getParameter("inputTypeDisplayName-" + i));
+            readings.add(reading);
+        }
+        if (readings.isEmpty()) addActionError(getText("oscarEncounter.measurements.enterReading"));
+        if (hasActionErrors()) return errors(ajax);
 
-        String textOnEncounter = ""; // "**"+StringUtils.rightPad(by,80,"*")+"\\n";
-
-        // if parent window content has changed then we need to propagate change so
-        // we do not write to parent
-        String parentChanged = request.getParameter("parentChanged");
-        request.setAttribute("parentChanged", parentChanged);
-
-        boolean valid = true;
-
-        EctValidation ectValidation = new EctValidation();
-
-        String inputValueName, inputTypeName, inputTypeDisplayName, mInstrcName, commentsName;
-        String dateName, validationName, inputValue, inputType, inputTypeDisplay, mInstrc;
-        String comments, dateObserved, validation;
-
-        String regExp = null;
-        Double dMax = Double.valueOf(0);
-        Double dMin = Double.valueOf(0);
-        Integer iMax = 0;
-        Integer iMin = 0;
-        Boolean numeric = null;
-
-        List<Validations> vs = null;
-        String regCharExp;
-        // goes through each type to check if the input value is valid
-        for (int i = 0; i < iType; i++) {
-            inputValueName = "inputValue-" + i;
-            inputTypeName = "inputType-" + i;
-            inputTypeDisplayName = "inputTypeDisplayName-" + i;
-            mInstrcName = "inputMInstrc-" + i;
-            commentsName = "comments-" + i;
-            dateName = "date-" + i;
-            inputValue = request.getParameter(inputValueName);
-            inputType = request.getParameter(inputTypeName);
-            inputTypeDisplay = request.getParameter(inputTypeDisplayName);
-            mInstrc = request.getParameter(mInstrcName);
-            comments = request.getParameter(commentsName);
-            dateObserved = request.getParameter(dateName);
-
-            if (StringUtils.isEmpty(inputValue)) {
-                continue;
+        String encounterText = describe(readings, demographicNo, providerNo);
+        // Older clients explicitly requested readings alone. The shipped entry forms save either the
+        // active encounter draft or a standalone chart note with the group.
+        boolean draft = request.getParameter("note") != null;
+        String token = request.getParameter(FormSubmissionGuard.PARAMETER);
+        boolean standalone = !draft && (StringUtils.isNotBlank(token) || !Boolean.parseBoolean(request.getParameter("skipCreateNote")));
+        String digest = DigestUtils.sha256Hex(objectMapper.writeValueAsBytes(java.util.Arrays.asList(providerNo,
+                draft, standalone, request.getParameter("chartContext"), request.getParameter("note_id"),
+                request.getParameter("note"), readings, encounterText)));
+        var attempt = FormSubmissionGuard.attempt(session, token, FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS,
+                demographicNo, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+        switch (attempt.verdict()) {
+            case ALREADY_SAVED -> {
+                if (!digest.equals(attempt.result())) {
+                    response.setStatus(HttpServletResponse.SC_CONFLICT);
+                    addActionError(getText("oscarEncounter.measurements.previouslySaved"));
+                    return errors(ajax);
+                }
+                return success(ajax, demographicNo, encounterText, token, draft);
             }
-
-            regExp = null;
-            dMax = Double.valueOf(0);
-            dMin = Double.valueOf(0);
-            iMax = 0;
-            iMin = 0;
-
-            vs = ectValidation.getValidationType(inputType, mInstrc);
-            regCharExp = ectValidation.getRegCharacterExp();
-
-            if (!vs.isEmpty()) {
-                Validations v = vs.iterator().next();
-                dMax = v.getMaxValue();
-                dMin = v.getMinValue();
-                iMax = v.getMaxLength();
-                iMin = v.getMinLength();
-                regExp = v.getRegularExp();
-                numeric = v.isNumeric();
-            }
-
-            if (dMax == null) {
-                dMax = Double.valueOf(0);
-            }
-            if (dMin == null) {
-                dMin = Double.valueOf(0);
-            }
-            if (iMax == null) {
-                iMax = 0;
-            }
-            if (iMin == null) {
-                iMin = 0;
-            }
-            if (!ectValidation.isInRange(dMax, dMin, inputValue)) {
-                addActionError(getText("errors.range", new String[]{inputTypeDisplay, io.github.carlos_emr.carlos.utility.DoseText.of(dMin.doubleValue()),
-                        io.github.carlos_emr.carlos.utility.DoseText.of(dMax.doubleValue())}));
-                valid = false;
-            }
-            if (!ectValidation.maxLength(iMax, inputValue)) {
-                addActionError(getText("errors.maxlength", new String[]{inputTypeDisplay, Integer.toString(iMax)}));
-                valid = false;
-            }
-            if (!ectValidation.minLength(iMin, inputValue)) {
-                addActionError(getText("errors.minlength", new String[]{inputTypeDisplay, Integer.toString(iMin)}));
-                valid = false;
-            }
-
-            if (!ectValidation.matchRegExp(regExp, inputValue)) {
-                addActionError(getText("errors.invalid", new String[]{inputTypeDisplay}));
-                valid = false;
-            }
-            if (!ectValidation.isValidBloodPressure(regExp, inputValue)) {
-                addActionError(getText("error.bloodPressure"));
-                valid = false;
-            }
-            if (!ectValidation.isDate(dateObserved) && inputValue.compareTo("") != 0) {
-                addActionError(getText("errors.invalidDate", new String[]{inputTypeDisplay}));
-                valid = false;
-            }
-            if (!ectValidation.isNumeric(numeric, inputValue)) {
-                addActionError(getText("errors.numeric", new String[]{inputTypeDisplay}));
-                valid = false;
-            }
+            case PROCEED, ABSENT -> { /* One group, including tokenless legacy callers. */ }
+            default -> { return refused(ajax, attempt.verdict()); }
         }
 
-        // Write to database and to encounter form if all the input values are valid
-        if (valid) {
-            for (int i = 0; i < iType; i++) {
-
-                inputValueName = "inputValue-" + i;
-                inputTypeName = "inputType-" + i;
-                mInstrcName = "inputMInstrc-" + i;
-                commentsName = "comments-" + i;
-                validationName = "validation-" + i;
-                dateName = "date-" + i;
-
-                inputValue = request.getParameter(inputValueName);
-                inputType = request.getParameter(inputTypeName);
-                mInstrc = request.getParameter(mInstrcName);
-                comments = request.getParameter(commentsName);
-                validation = request.getParameter(validationName);
-                dateObserved = request.getParameter(dateName);
-
-                org.apache.commons.validator.GenericValidator gValidator = new org.apache.commons.validator.GenericValidator();
-                if (!GenericValidator.isBlankOrNull(inputValue)) {
-
-                    // Find if the same data has already been entered into the system
+        try (var claim = attempt.claim()) {
+            Predicate<String> draftWriter = draft ? CaseManagementEntry2Action.measurementDraftWriter() : null;
+            if (draft && draftWriter == null) return NONE;
+            CaseManagementNote note = standalone ? chartNote(session, demographicNo, providerNo, encounterText) : null;
+            try {
+                new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
+                    if (claim != null) claim.storageStarted();
+                    if (draftWriter != null && !draftWriter.test(request.getParameter("note") + encounterText)) {
+                        throw new NoteLockLostException();
+                    }
                     MeasurementDao dao = SpringUtils.getBean(MeasurementDao.class);
-                    SearchCriteria sc = new SearchCriteria();
-                    sc.setDemographicNo(demographicNo);
-                    sc.setDataField(inputValue);
-                    sc.setMeasuringInstrc(mInstrc);
-                    sc.setComments(comments);
-                    sc.setDateObserved(ConversionUtils.fromDateString(dateObserved));
-                    sc.setType(inputType);
-                    List<Measurement> ms = dao.find(sc);
-
-                    if (ms.isEmpty()) {
-                        // Write to the Dababase if all input values are valid
-                        Measurement m = new Measurement();
-                        m.setType(inputType);
-                        m.setDemographicId(Integer.parseInt(demographicNo));
-                        m.setProviderNo(providerNo);
-                        m.setDataField(inputValue);
-                        m.setMeasuringInstruction(mInstrc);
-                        m.setComments(comments);
-                        m.setDateObserved(ConversionUtils.fromDateString(dateObserved));
-                        m.setAppointmentNo(0);
-                        dao.persist(m);
-                        // One audit row per reading stored, filed under the patient and named by the
-                        // reading's id. The value, its type and the comment are clinical content and
-                        // stay in the measurements table (this overload has no data column for them).
-                        LogAction.addLog(providerNo, LogConst.ADD, LogConst.CON_MEASUREMENT, String.valueOf(m.getId()),
-                                request.getRemoteAddr(), demographicNo);
-
-                        // prepare input values for writing to the encounter form
-                        if (mFlowsheet == null) {
-                            textOnEncounter = textOnEncounter + inputType + "    " + inputValue + " " + mInstrc + " "
-                                    + comments + "\n";
-                        } else {
-                            textOnEncounter += mFlowsheet.getFlowSheetItem(inputType).getDisplayName() + "    "
-                                    + inputValue + " " + comments + "\n";
-                        }
+                    for (Reading reading : readings) {
+                        Measurement measurement = new Measurement();
+                        measurement.setType(reading.type());
+                        measurement.setDemographicId(Integer.valueOf(demographicNo));
+                        measurement.setProviderNo(providerNo);
+                        measurement.setDataField(reading.value());
+                        measurement.setMeasuringInstruction(reading.instruction());
+                        measurement.setComments(reading.comment());
+                        measurement.setDateObserved(reading.observed());
+                        measurement.setAppointmentNo(0);
+                        dao.persist(measurement);
+                        LogAction.addLogStrict(providerNo, LogConst.ADD, LogConst.CON_MEASUREMENT,
+                                String.valueOf(measurement.getId()), request.getRemoteAddr(), demographicNo, null);
                     }
-                }
-
+                    if (note != null) SpringUtils.getBean(CaseManagementManager.class).saveNoteSimple(note);
+                });
+            } catch (NoteLockLostException conflict) {
+                return refused(ajax, FormSubmissionGuard.Verdict.STALE);
             }
-            // textOnEncounter = textOnEncounter +
-            // "**********************************************************************************\\n";
-
-        } else {
-            if (ajax) {
-                ObjectNode obj = objectMapper.createObjectNode();
-                ArrayNode errorObj = objectMapper.createArrayNode();
-                for (String error : getActionErrors()) {
-                    if (error != null && !error.trim().isEmpty()) {
-                        errorObj.add(error);
-                    }
-                }
-                obj.set("errors", errorObj);
-                response.setContentType("application/json");
-                response.setCharacterEncoding("UTF-8");
-                response.getWriter().write(obj.toString());
-                return NONE;
-            }
-
-            response.sendRedirect(request.getContextPath() + "/encounter/oscarMeasurements/ViewAddMeasurementData");
-            return NONE;
+            if (claim != null) claim.saved(digest);
         }
+        return success(ajax, demographicNo, encounterText, token, draft);
+    }
 
-        if (valid && !skipCreateNote) {
-            // create note
-            String prog_no = new EctProgram(session).getProgram(providerNo);
-            CaseManagementManager cmm = (CaseManagementManager) SpringUtils.getBean(CaseManagementManager.class);
+    private void validateReading(EctValidation checker, Reading row, String label) {
+        List<Validations> rules = checker.getValidationType(row.type(), row.instruction());
+        Validations rule = rules.isEmpty() ? new Validations() : rules.getFirst();
+        double min = rule.getMinValue() == null ? 0 : rule.getMinValue();
+        double max = rule.getMaxValue() == null ? 0 : rule.getMaxValue();
+        if (!checker.isInRange(max, min, row.value())) {
+            addActionError(getText("errors.range", new String[]{label, DoseText.of(min), DoseText.of(max)}));
+        }
+        if (!checker.maxLength(rule.getMaxLength(), row.value())) {
+            addActionError(getText("errors.maxlength", new String[]{label, String.valueOf(rule.getMaxLength())}));
+        }
+        if (!checker.minLength(rule.getMinLength(), row.value())) {
+            addActionError(getText("errors.minlength", new String[]{label, String.valueOf(rule.getMinLength())}));
+        }
+        if (!checker.matchRegExp(rule.getRegularExp(), row.value())) {
+            addActionError(getText("errors.invalid", new String[]{label}));
+        }
+        if (!checker.isValidBloodPressure(rule.getRegularExp(), row.value())) addActionError(getText("error.bloodPressure"));
+        if (row.observed() == null) {
+            addActionError(getText("errors.invalidDate", new String[]{label}));
+        }
+        if (!checker.isNumeric(rule.isNumeric(), row.value())) addActionError(getText("errors.numeric", new String[]{label}));
+    }
 
-            SecRoleDao secRoleDao = (SecRoleDao) SpringUtils.getBean(SecRoleDao.class);
-            SecRole doctorRole = secRoleDao.findByName("doctor");
-            String reporter_caisi_role = doctorRole.getId().toString();
+    private String describe(List<Reading> readings, String patient, String provider) {
+        String template = request.getParameter("template");
+        MeasurementFlowSheet sheet = null;
+        if (template != null) {
+            var custom = SpringUtils.getBean(FlowSheetCustomizationDao.class)
+                    .getFlowSheetCustomizations(template, provider, Integer.parseInt(patient));
+            sheet = MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(template, custom);
+        }
+        StringBuilder text = new StringBuilder();
+        for (Reading row : readings) {
+            if (sheet == null) {
+                text.append(row.type()).append("    ").append(row.value()).append(' ').append(row.instruction());
+            } else {
+                text.append(sheet.getFlowSheetItem(row.type()).getDisplayName()).append("    ").append(row.value());
+            }
+            text.append(' ').append(row.comment()).append('\n');
+        }
+        return text.toString();
+    }
 
-            SimpleDateFormat df = new SimpleDateFormat("dd-MMM-yyyy");
-            Date date = new Date();
-            String formattedDate = "[" + df.format(date) + " .: ]";
-            textOnEncounter = formattedDate + "\n" + textOnEncounter;
+    private CaseManagementNote chartNote(HttpSession session, String patient, String provider, String text) {
+        Date now = new Date();
+        String content = "[" + new SimpleDateFormat("dd-MMM-yyyy", Locale.ENGLISH).format(now) + " .: ]\n" + text;
+        CaseManagementNote note = new CaseManagementNote();
+        note.setUpdate_date(now);
+        note.setObservation_date(now);
+        note.setDemographic_no(patient);
+        note.setProviderNo(provider);
+        note.setNote(content);
+        note.setSigned(true);
+        note.setSigning_provider_no(provider);
+        note.setProgram_no(new EctProgram(session).getProgram(provider));
+        note.setReporter_caisi_role(SpringUtils.getBean(SecRoleDao.class).findByName("doctor").getId().toString());
+        note.setReporter_program_team("0");
+        note.setLocked(false);
+        note.setHistory(content + "-----hi story----");
+        note.setPosition(0);
+        note.setAppointmentNo(0);
+        return note;
+    }
 
-            CaseManagementNote cmn = new CaseManagementNote();
-            cmn.setUpdate_date(date);
-            cmn.setObservation_date(date);
-            cmn.setDemographic_no(demographicNo);
-            cmn.setProviderNo(providerNo);
-            cmn.setNote(textOnEncounter);
-            cmn.setSigned(true);
-            cmn.setSigning_provider_no(providerNo);
-            cmn.setProgram_no(prog_no);
-            cmn.setReporter_caisi_role(reporter_caisi_role);
+    private String refused(boolean ajax, FormSubmissionGuard.Verdict verdict) throws IOException {
+        String result = FormSubmissionGuard.refuse(request, response, verdict);
+        if (!ajax) return result;
+        addActionError(getText(FormSubmissionGuard.messageKey(verdict)));
+        return errors(true);
+    }
 
-            cmn.setReporter_program_team("0");
-            cmn.setLocked(false);
-            cmn.setHistory(textOnEncounter + "-----hi story----");
-            cmn.setPosition(0);
-            cmn.setAppointmentNo(0);
+    private String errors(boolean ajax) throws IOException {
+        if (!ajax) {
+            request.setAttribute("actionErrors", getActionErrors());
+            return "submissionErrors";
+        }
+        var json = objectMapper.createObjectNode();
+        json.set("errors", objectMapper.valueToTree(getActionErrors()));
+        writeJson(json);
+        return NONE;
+    }
 
-            cmm.saveNoteSimple(cmn);
-
-        } // create note
-
-        session.removeAttribute("textOnEncounter");
-        if (ajax) {
-            ObjectNode json = objectMapper.createObjectNode();
-            json.put("encounterText", textOnEncounter);
-            json.put("demographicNo", demographicNo);
-
-            response.setContentType("application/json");
-            response.setCharacterEncoding("UTF-8");
-
-            objectMapper.writeValue(response.getWriter(), json);
-            return NONE;
-        } else {
-            request.setAttribute("textOnEncounter", Encode.forJavaScript(textOnEncounter));
+    private String success(boolean ajax, String patient, String text, String token, boolean draft) throws IOException {
+        request.getSession().removeAttribute("textOnEncounter");
+        if (!ajax) {
+            request.setAttribute("textOnEncounter", Encode.forJavaScript(text));
             return SUCCESS;
         }
+        ObjectNode json = objectMapper.createObjectNode();
+        json.put("encounterText", text);
+        json.put("demographicNo", patient);
+        json.put("draftSaved", draft);
+        json.put("submission", token);
+        writeJson(json);
+        return NONE;
+    }
+
+    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "Jackson serializes a JSON response.")
+    private void writeJson(ObjectNode json) throws IOException {
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        response.setHeader("Cache-Control", "no-store");
+        objectMapper.writeValue(response.getWriter(), json);
     }
 }

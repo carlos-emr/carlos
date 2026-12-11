@@ -91,8 +91,8 @@ class EctMeasurements2ActionTest extends CarlosWebTestBase {
     }
 
     @Test
-    @DisplayName("should allow minimal POST and clear encounter text session stash")
-    void shouldAllowPost_whenMeasurementWriteGranted() throws Exception {
+    @DisplayName("should show a validation error for an empty POST and keep the previous encounter text")
+    void shouldKeepEncounterText_whenPostContainsNoReadings() throws Exception {
         allowPrivilege("_measurement", "w");
         mockSession.setAttribute("textOnEncounter", "stale");
         addRequestParameter("demographicNo", "1");
@@ -101,13 +101,13 @@ class EctMeasurements2ActionTest extends CarlosWebTestBase {
 
         String result = executeAction(new EctMeasurements2Action());
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-        assertThat(mockSession.getAttribute("textOnEncounter")).isNull();
+        assertThat(result).isEqualTo("submissionErrors");
+        assertThat(mockSession.getAttribute("textOnEncounter")).isEqualTo("stale");
     }
 
     @Test
-    @DisplayName("should allow ajax POST and clear encounter text session stash")
-    void shouldAllowAjaxPost_whenMeasurementWriteGranted() throws Exception {
+    @DisplayName("should return JSON validation for an empty AJAX POST and keep the previous encounter text")
+    void shouldKeepEncounterText_whenAjaxPostContainsNoReadings() throws Exception {
         allowPrivilege("_measurement", "w");
         mockSession.setAttribute("textOnEncounter", "stale");
         addRequestParameter("demographicNo", "1");
@@ -118,7 +118,7 @@ class EctMeasurements2ActionTest extends CarlosWebTestBase {
         String result = executeAction(new EctMeasurements2Action());
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
-        assertThat(mockSession.getAttribute("textOnEncounter")).isNull();
-        assertThat(mockResponse.getContentAsString()).contains("\"encounterText\"");
+        assertThat(mockSession.getAttribute("textOnEncounter")).isEqualTo("stale");
+        assertThat(mockResponse.getContentAsString()).contains("\"errors\"");
     }
 }

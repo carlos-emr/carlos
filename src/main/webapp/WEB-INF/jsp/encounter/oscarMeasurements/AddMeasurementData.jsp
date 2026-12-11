@@ -74,6 +74,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ValidationsDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDropdownOptions" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -180,28 +181,49 @@
         <script>
             function doSubmit() {
 
-                jQuery.post(jQuery("#measurementForm").attr('action') + '?ajax=true&skipCreateNote=true', jQuery('#measurementForm').serialize(), function (data) {
-
-                    if (data && data.errors && data.errors.length > 0) {
-                        jQuery("#errorList").empty();
-                        for (var x = 0; x < data.errors.length; x++) {
-                            var li = document.createElement('li');
-                            li.textContent = data.errors[x];
-                            document.getElementById('errorList').appendChild(li);
-                        }
-                        jQuery("#errorDiv").show();
-                        return false;
-
+                const form = document.getElementById('measurementForm');
+                const button = document.getElementById('saveMeasurement');
+                if (button.disabled) return false;
+                const params = new URLSearchParams(new FormData(form));
+                let draft;
+                function showErrors(errors) {
+                    const list = document.getElementById('errorList');
+                    list.textContent = '';
+                    errors.forEach(function (message) {
+                        const li = document.createElement('li');
+                        li.textContent = message;
+                        list.appendChild(li);
+                    });
+                    jQuery("#errorDiv").show();
+                }
+                try {
+                    const chart = opener && !opener.closed && (opener.beginMeasurementDraft ? opener : opener.opener);
+                    draft = chart && !chart.closed && chart.beginMeasurementDraft
+                        ? chart.beginMeasurementDraft(window, params) : null;
+                } catch (error) {
+                    showErrors([error.message]);
+                    return false;
+                }
+                button.disabled = true;
+                const url = form.action + '?ajax=true';
+                const options = {method: 'POST', credentials: 'same-origin',
+                    headers: {'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest',
+                        'CSRF-TOKEN': params.get('CSRF-TOKEN') || ''}, body: params.toString()};
+                (draft ? draft(url, options) : fetch(url, options)).then(async function (response) {
+                    const data = await response.json();
+                    if (data.errors && data.errors.length) {
+                        showErrors(data.errors);
+                        return;
                     }
-
+                    if (!response.ok || typeof data.encounterText !== 'string') throw new Error('Unconfirmed measurement save');
                     if (opener != null && opener.opener != null) {
                         opener.opener.postMessage(data, window.location.origin);
                     }
-                    if (opener != null) {
-                        opener.location.reload();
-                    }
+                    if (opener != null && !opener.beginMeasurementDraft) opener.location.reload();
                     window.close();
-                }, "json");
+                }).catch(function () {
+                    showErrors(['The measurement save could not be confirmed. Check the chart or retry this form.']);
+                }).finally(function () { button.disabled = false; });
 
                 return false;
 
@@ -450,6 +472,9 @@
                 <!-- END of Master Calendar Input -->
 
                 <form action="${pageContext.request.contextPath}/<%=saveAction%>" id="measurementForm" method="post">
+                    <% if (id == null) { %>
+                    <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, String.valueOf(Integer.parseInt(demographic_no))) %>' context="htmlAttribute"/>">
+                    <% } %>
                     <input type="hidden" name="numType" value="<%= (int) measurements.length %>"/> <%-- measurements.length is a server-side int — no XSS risk --%>
                     <input type="hidden" name="groupName" value=""/>
                     <input type="hidden" name="css" value=""/>
@@ -594,7 +619,7 @@
                     <% if (id != null) { %>
                     <input type="submit" name="delete" value="Delete" id="deleteButton"/>
                     <% } else { %>
-                    <input type="button" value="Save" onClick="doSubmit();">
+                    <input type="button" id="saveMeasurement" value="Save" onClick="doSubmit();">
                     <%}%>
                 </form>
             </td>

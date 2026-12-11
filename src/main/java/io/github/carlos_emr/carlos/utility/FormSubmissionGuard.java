@@ -130,7 +130,9 @@ public final class FormSubmissionGuard {
         /** Indicator Dashboard Manager create form. */
         DASHBOARD_CREATE,
         /** {@code FlowSheetCustomAction?method=createNewFlowSheet} from Create New Flowsheet. */
-        FLOWSHEET_CREATE
+        FLOWSHEET_CREATE,
+        /** One patient-bound encounter measurement group. */
+        ENCOUNTER_MEASUREMENTS
     }
 
     private enum State { ISSUED, SAVING, SAVED }

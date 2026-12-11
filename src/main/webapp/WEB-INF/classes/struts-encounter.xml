@@ -552,10 +552,14 @@
         <action name="encounter/Measurements" class="io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurements2Action">
             <result name="success">/WEB-INF/jsp/encounter/oscarMeasurements/ProcessMeasurementsSubmission.jsp</result>
             <result name="failure">/WEB-INF/jsp/encounter/oscarMeasurements/Measurements.jsp</result>
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
+            <result name="submissionErrors">/WEB-INF/jsp/encounter/oscarMeasurements/ProcessMeasurementsSubmission.jsp</result>
         </action>
         <action name="encounter/Measurements2" class="io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurements2Action">
             <result name="success">/WEB-INF/jsp/encounter/oscarMeasurements/close.jsp</result>
             <result name="failure">/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementData.jsp</result>
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
+            <result name="submissionErrors">/WEB-INF/jsp/encounter/oscarMeasurements/ProcessMeasurementsSubmission.jsp</result>
         </action>
         <action name="encounter/oscarMeasurements/SetupAddMeasurementType" class="io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctSetupAddMeasurementType2Action">
             <result name="continue">/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementType.jsp</result>

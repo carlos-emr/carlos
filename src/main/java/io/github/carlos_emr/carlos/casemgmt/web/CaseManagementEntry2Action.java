@@ -3750,6 +3750,31 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     public String autosave() {
         logger.debug("autosave");
 
+        var writer = authorizedDraftWriter();
+        if (writer == null) return null;
+        String note = request.getParameter("note");
+        try {
+            if (!writer.test(note)) return null;
+        } catch (RuntimeException failure) {
+            logger.warn("Encounter autosave failed ({})", failure.getClass().getSimpleName());
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return null;
+        }
+        getCaseNote().setNote(note);
+        response.setStatus(HttpServletResponse.SC_OK);
+        return null;
+    }
+
+    /**
+     * Uses the chart editor's autosave authorization and lease for an encounter measurement group.
+     * The caller invokes the writer inside the same transaction as the readings.
+     * A refusal sets the response status and must abort that transaction.
+     */
+    public static java.util.function.Predicate<String> measurementDraftWriter() {
+        return new CaseManagementEntry2Action().authorizedDraftWriter();
+    }
+
+    private java.util.function.Predicate<String> authorizedDraftWriter() {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -3780,10 +3805,9 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             return null;
         }
         if (!requireProgramNoteWriteAccess(loggedInInfo, demographicNo, programId)) return null;
-        String note = request.getParameter("note");
         String noteId = request.getParameter("note_id");
 
-        if (note == null) {
+        if (request.getParameter("note") == null) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return null;
         }
@@ -3791,28 +3815,17 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         Integer reference = authorizedAutosaveNoteReference(loggedInInfo, demographicNo, programId, noteId);
         if (reference == null) return null;
 
-        CaseManagementNote editor = getCaseNote();
         CasemgmtNoteLock lock = ownedNoteLock(demographicNo, reference, true);
         if (lock == null) return null;
 
-        try {
-            if (!caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, note)) {
-                if (matchesAutosaveSelection(demographicNo, reference, null)) {
-                    response.setHeader("X-Carlos-Note-Lock-Lost", "true");
-                }
-                response.setStatus(HttpServletResponse.SC_CONFLICT);
-                return null;
+        return text -> {
+            if (caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, text)) return true;
+            if (matchesAutosaveSelection(demographicNo, reference, null)) {
+                response.setHeader("X-Carlos-Note-Lock-Lost", "true");
             }
-        } catch (Exception e) {
-            logger.warn("Encounter autosave failed ({})", e.getClass().getSimpleName());
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            return null;
-        }
-
-        editor.setNote(note);
-
-        response.setStatus(HttpServletResponse.SC_OK);
-        return null;
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return false;
+        };
     }
 
     /** A draft may refer only to this chart's authorized, selected note; a new note uses zero. */

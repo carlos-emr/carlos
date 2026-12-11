@@ -4828,7 +4828,7 @@ function autosaveAcknowledged(response, requestUrl) {
 function autoSave() {
     // While a late release of the note's lock settles, a draft save could be refused as a lost lock: wait for the
     // next turn. The draft stays unsaved, so that turn sends it.
-    if (autoSaveOperation || lostNoteLock || noteLockIsSettling(editorNoteId())) return;
+    if ((typeof measurementDraftPending !== 'undefined' && measurementDraftPending) || autoSaveOperation || lostNoteLock || noteLockIsSettling(editorNoteId())) return;
     var lateWhenSent = noteLockReleaseLate(editorNoteId());
     sanitizeElementByPattern(document.getElementById(caseNote), CONTROL_CHAR_PATTERN_2);
     var url = chartActionUrl("/CaseManagementEntry");
@@ -5676,6 +5676,62 @@ function autoSave() {
         return false;
     }
 
+    // Save into the same recoverable draft the clinician is editing, leaving the standalone
+    // note path for windows without an active chart editor. Hold the editor until the group
+    // transaction completes so signing or an autosave cannot race the captured text.
+    var measurementDraftPending = false;
+    function beginMeasurementDraft(source, params) {
+        if (!isExpectedMeasurementSource(source) || String(params.get('demographicNo')) !== String(demographicNo)) {
+            return null;
+        }
+        var editor = document.getElementById(caseNote);
+        if (!editor || editor.readOnly) return null;
+        var reference = heldNoteReference();
+        if (reference === null || editor.disabled || measurementDraftPending || autoSaveOperation
+                || noteSwitchSavePending || noteSignPreflightPending || issueUpdatesPending || noteLockIsSettling(reference)) {
+            throw new Error(draftSaveConflictMessage);
+        }
+        var original = editor.value;
+        var token = params.get('carlosFormSubmission');
+        params.set('note', original);
+        params.set('note_id', reference);
+        if (chartContext) params.set('chartContext', chartContext);
+        var release = beginNoteSwitchSave(true);
+        measurementDraftPending = true;
+        // The opener owns the request and the editor lease even if the popup closes. A lost
+        // response can follow a commit, so retry the identical guarded POST before giving up.
+        return async function postGroup(url, options) {
+            try {
+                var target = new URL(url, window.location.href);
+                if (target.origin !== window.location.origin
+                        || (target.pathname !== ctx + '/encounter/Measurements' && target.pathname !== ctx + '/encounter/Measurements2')) {
+                    throw new Error(draftSaveFailedMessage);
+                }
+                async function send(sender) {
+                    var response = await sender.fetch(target.href, Object.assign({}, options, {signal: AbortSignal.timeout(30000)}));
+                    if (response.status >= 500) throw new Error(draftSaveFailedMessage);
+                    var data = await response.clone().json();
+                    if (response.ok && !data.errors) {
+                        if (!data.draftSaved || data.submission !== token || String(data.demographicNo) !== String(demographicNo)
+                                || typeof data.encounterText !== 'string') throw new Error(draftSaveFailedMessage);
+                        editor.value = original + data.encounterText;
+                        acknowledgedDrafts.set(editor, {noteId: String(reference), text: editor.value, needsRetry: false});
+                    }
+                    return response;
+                }
+                try {
+                    return await send(source);
+                } catch (uncertain) {
+                    return await send(window);
+                }
+            } finally {
+                measurementDraftPending = false;
+                release();
+                if (editor.isConnected) adjustCaseNote();
+            }
+        };
+    }
+
     function receiveMessage(event) {
         if (event.origin !== window.location.origin) {
             return;
@@ -5696,6 +5752,9 @@ function autoSave() {
                 || String(data.demographicNo) !== String(demographicNo)) {
             return;
         }
+        // Guarded forms have already stored their text in a standalone note or confirmed
+        // it against the held editor. Legacy popups still deliver text through this message.
+        if (typeof data.draftSaved === 'boolean') return;
         if (data.encounterText.length > 0) {
             var x = {};
             x.responseText = data.encounterText;

@@ -22,9 +22,15 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntry2Action;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
+import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
+import org.springframework.transaction.PlatformTransactionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.apache.struts2.ActionSupport;
@@ -62,6 +68,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
         MeasurementTypeDao measurementTypeDao = mock(MeasurementTypeDao.class);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
+        registerMock(PlatformTransactionManager.class, new RecordingTransactionManager());
         registerMock(MeasurementTypeDao.class, measurementTypeDao);
 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "w", null)).thenReturn(true);
@@ -113,8 +120,8 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should identify the patient in a successful AJAX response")
-    void shouldIdentifyPatient_inSuccessfulAjaxResponse() throws Exception {
+    @DisplayName("should report an empty measurement group as a validation failure")
+    void shouldReportEmptyGroup_asValidationFailure() throws Exception {
         request.getSession().setAttribute("user", "999998");
         request.setParameter("demographicNo", "123");
         request.setParameter("numType", "0");
@@ -125,8 +132,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getContentAsString())
-                .contains("\"encounterText\":\"\"")
-                .contains("\"demographicNo\":\"123\"");
+                .contains("oscarEncounter.measurements.enterReading").doesNotContain("encounterText");
     }
 
     /** One valid reading posted the way the Vitals group posts it. */
@@ -165,14 +171,60 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         // One row per reading stored (the empty HR box stores nothing), named by its id.
-        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLog("999998",
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogStrict("999998",
                 io.github.carlos_emr.carlos.log.LogConst.ADD, io.github.carlos_emr.carlos.log.LogConst.CON_MEASUREMENT,
-                "701", "192.0.2.7", "123"));
-        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLog("999998",
+                "701", "192.0.2.7", "123", null));
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogStrict("999998",
                 io.github.carlos_emr.carlos.log.LogConst.ADD, io.github.carlos_emr.carlos.log.LogConst.CON_MEASUREMENT,
-                "702", "192.0.2.7", "123"));
-        // Only that six-argument form: it has no data column for the value or the comment to land in.
+                "702", "192.0.2.7", "123", null));
+        // The clinical values are never copied into the audit data column.
         logActionMock.verifyNoMoreInteractions();
+    }
+
+    @Test
+    void shouldRetryARolledBackDraftGroup_andRejectChangesToAnAlreadyFiledForm() throws Exception {
+        var transactions = new RecordingTransactionManager();
+        registerMock(PlatformTransactionManager.class, transactions);
+        MeasurementDao readings = createAndRegisterMock(MeasurementDao.class);
+        request.getSession().setAttribute("user", "999998");
+        request.setParameter("demographicNo", "123");
+        request.setParameter("numType", "1");
+        request.setParameter("ajax", "true");
+        request.setParameter("note", "Original draft.\n");
+        request.setParameter("note_id", "0");
+        request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(request.getSession(),
+                FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, "123"));
+        postReading(0, "TEMP", "37.1", "");
+        var drafts = new java.util.ArrayList<String>();
+        try (var chart = mockStatic(CaseManagementEntry2Action.class)) {
+            chart.when(CaseManagementEntry2Action::measurementDraftWriter).thenReturn(text -> {
+                assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+                return false;
+            }).thenReturn(drafts::add);
+            action.execute();
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(transactions.rollbacks).isOne();
+            org.mockito.Mockito.verifyNoInteractions(readings);
+
+            submitAgain();
+            assertThat(drafts).containsExactly("Original draft.\nTEMP    37.1 NA \n");
+            assertThat(response.getContentAsString()).contains("\"draftSaved\":true");
+            submitAgain();
+            assertThat(transactions.commits).isOne();
+            org.mockito.Mockito.verify(readings).persist(any(Measurement.class));
+
+            postReading(0, "TEMP", "38.2", "");
+            submitAgain();
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(response.getContentAsString()).contains("oscarEncounter.measurements.previouslySaved");
+            assertThat(transactions.commits).isOne();
+        }
+    }
+
+    private void submitAgain() throws Exception {
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        new TestableEctMeasurements2Action().execute();
     }
 
     @Test
