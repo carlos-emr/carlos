@@ -1279,13 +1279,13 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                                     onclick="refreshServicesChecked(this);<c:if test='${formModel.visit.singleClickEnabled}'> if (this.checked) onClickServiceCode(this);</c:if>"
                                                     <c:if test="${param[xmlParamKey] eq 'checked'}">checked</c:if> />
                                             <span data-service-code="${carlos:forHtmlAttribute(entry.serviceCode)}"
-                                                  onclick="getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();"
-                                                  ondblclick="onDblClickServiceCode(this)"><carlos:encode value='${entry.serviceCode}' context='html'/></span>
+                                                  onclick="<c:if test='${formModel.visit.singleClickEnabled}'>if (event.detail > 1) return;</c:if>getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();"
+                                                  <c:if test="${not formModel.visit.singleClickEnabled}">ondblclick="onDblClickServiceCode(this)"</c:if>><carlos:encode value='${entry.serviceCode}' context='html'/></span>
                                         </td>
                                         <td style="${entry.displayStyle} ${bgcolor}"
                                                 title="${carlos:forHtmlAttribute(fn:length(entry.serviceDesc) gt 30 ? entry.serviceDesc : '')}"
                                                 class="${entry.displayStyle eq '' ? 'smallFont' : ''}">
-                                            <div onclick="getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();"><c:choose><c:when test="${fn:length(entry.serviceDesc) gt 30}"><carlos:encode value="${fn:substring(entry.serviceDesc, 0, 30)}"/>...</c:when><c:otherwise><carlos:encode value="${entry.serviceDesc}"/></c:otherwise></c:choose>
+                                            <div onclick="<c:if test='${formModel.visit.singleClickEnabled}'>if (event.detail > 1) return;</c:if>getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();"><c:choose><c:when test="${fn:length(entry.serviceDesc) gt 30}"><carlos:encode value="${fn:substring(entry.serviceDesc, 0, 30)}"/>...</c:when><c:otherwise><carlos:encode value="${entry.serviceDesc}"/></c:otherwise></c:choose>
                                             </div>
                                         </td>
                                         <td style="text-align: right; ${entry.displayStyle} ${bgcolor}">
@@ -1330,13 +1330,13 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                                     onclick="refreshServicesChecked(this);<c:if test='${formModel.visit.singleClickEnabled}'> if (this.checked) onClickServiceCode(this);</c:if>"
                                                     <c:if test="${param[xmlParamKey] eq 'checked'}">checked</c:if> />
                                             <span data-service-code="${carlos:forHtmlAttribute(entry.serviceCode)}"
-                                                  onclick="getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();"
-                                                  onDblClick="onDblClickServiceCode(this)"><carlos:encode value='${entry.serviceCode}' context='html'/></span>
+                                                  onclick="<c:if test='${formModel.visit.singleClickEnabled}'>if (event.detail > 1) return;</c:if>getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();"
+                                                  <c:if test="${not formModel.visit.singleClickEnabled}">ondblclick="onDblClickServiceCode(this)"</c:if>><carlos:encode value='${entry.serviceCode}' context='html'/></span>
                                         </td>
                                         <td style="${entry.displayStyle} ${bgcolor}"
                                                 title="${carlos:forHtmlAttribute(fn:length(entry.serviceDesc) gt 30 ? entry.serviceDesc : '')}"
                                                 class="${entry.displayStyle eq '' ? 'smallFont' : ''}">
-                                            <div onclick="getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();">
+                                            <div onclick="<c:if test='${formModel.visit.singleClickEnabled}'>if (event.detail > 1) return;</c:if>getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();">
                                                 <c:choose><c:when test="${fn:length(entry.serviceDesc) gt 30}"><carlos:encode value="${fn:substring(entry.serviceDesc, 0, 30)}"/>...</c:when><c:otherwise><carlos:encode value="${entry.serviceDesc}"/></c:otherwise></c:choose>
                                             </div>
                                         </td>
@@ -1382,13 +1382,13 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                                     onclick="refreshServicesChecked(this);<c:if test='${formModel.visit.singleClickEnabled}'> if (this.checked) onClickServiceCode(this);</c:if>"
                                                     <c:if test="${param[xmlParamKey] eq 'checked'}">checked</c:if> />
                                             <span data-service-code="${carlos:forHtmlAttribute(entry.serviceCode)}"
-                                                  onclick="getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();"
-                                                  onDblClick="onDblClickServiceCode(this)"><carlos:encode value='${entry.serviceCode}' context='html'/></span>
+                                                  onclick="<c:if test='${formModel.visit.singleClickEnabled}'>if (event.detail > 1) return;</c:if>getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();"
+                                                  <c:if test="${not formModel.visit.singleClickEnabled}">ondblclick="onDblClickServiceCode(this)"</c:if>><carlos:encode value='${entry.serviceCode}' context='html'/></span>
                                         </td>
                                         <td style="${entry.displayStyle} ${bgcolor} "
                                                 title="${carlos:forHtmlAttribute(fn:length(entry.serviceDesc) gt 30 ? entry.serviceDesc : '')}"
                                                 class="${entry.displayStyle eq '' ? 'smallFont' : ''}">
-                                            <div onclick="getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();">
+                                            <div onclick="<c:if test='${formModel.visit.singleClickEnabled}'>if (event.detail > 1) return;</c:if>getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();">
                                                 <c:choose><c:when test="${fn:length(entry.serviceDesc) gt 30}"><carlos:encode value="${fn:substring(entry.serviceDesc, 0, 30)}"/>...</c:when><c:otherwise><carlos:encode value="${entry.serviceDesc}"/></c:otherwise></c:choose>
                                             </div>
                                         </td>

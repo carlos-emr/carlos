@@ -24,7 +24,7 @@ function load(response) {
     Error,
     msgLoadBillTypeFailed: 'The bill type could not be loaded.',
     document: { getElementById: id => (id === 'manage_type' ? panel : null) },
-    fetch: (url, options) => { requests.push({ url, options }); return Promise.resolve(response); },
+    fetch: (url, options) => { requests.push({ url, options }); return Promise.resolve(typeof response === "function" ? response() : response); },
     showManageType: () => {},
   };
   vm.runInNewContext(source, context);
@@ -60,4 +60,18 @@ test('shouldPutTheReturnedHtmlInThePanel_whenTheResponseIsOk', async () => {
   await settle();
   assert.equal(page.panel.innerHTML, '<select>x</select>');
   assert.equal(page.panel.textContent, '');
+});
+
+test('a late failure leaves the newer bill type open', async () => {
+  let finishFirst;
+  const first = new Promise(resolve => { finishFirst = resolve; });
+  const responses = [first, { ok: true, text: async () => '<select>B</select>' }];
+  const page = load(() => responses.shift());
+  page.manageType('A', 'First');
+  page.manageType('B', 'Second');
+  await settle();
+  finishFirst({ ok: false, status: 500 });
+  await settle();
+  assert.equal(page.panel.textContent, '');
+  assert.equal(page.panel.innerHTML, '<select>B</select>');
 });

@@ -85,9 +85,7 @@ public class BillingInrReportViewModelAssembler {
 
     /**
      * Builds the report shown in place of a refused INR batch (#7154 A8): the same rows, a fresh
-     * token, and {@code refusalMessage} for the page's banner. The generate form posts
-     * {@code provider} (the jump menu's URL), not {@code provider_no}, so without a
-     * {@code provider_no} parameter every provider's rows are listed.
+     * token, and the operator's submitted provider, service date and location.
      *
      * @param request the refused generate request
      * @param loggedInInfo the signed-in user
@@ -128,6 +126,14 @@ public class BillingInrReportViewModelAssembler {
                 + now.get(Calendar.SECOND);
         String defaultServiceDate = curYear + "-" + curMonth + "-" + curDay;
 
+        if (refusalMessage != null) {
+            if (request.getParameter("xml_appointment_date") != null) {
+                defaultServiceDate = request.getParameter("xml_appointment_date");
+            }
+            if (request.getParameter("xml_location") != null) {
+                clinicView = request.getParameter("xml_location");
+            }
+        }
         List<BillingInrReportViewModel.ProviderOption> providers = buildProviderOptions();
         List<BillingInrReportViewModel.ClinicLocationOption> clinicLocations = buildClinicLocationOptions();
         List<BillingInrReportViewModel.BillRow> billRows = buildBillRows(providerView);

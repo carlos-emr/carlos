@@ -94,6 +94,8 @@
 
             function manageType(stype, stype_name) {
                 var url = "${pageContext.request.contextPath}/billing/CA/ON/ManageBillingformBilltype";
+                var selection = {};
+                manageType.selection = selection;
                 var params = new URLSearchParams({type_id: stype, type_name: stype_name});
                 fetch(url + "?" + params.toString(), {method: "get"})
                     .then(function (response) {
@@ -103,10 +105,10 @@
                         return response.text();
                     })
                     .then(function (html) {
-                        document.getElementById("manage_type").innerHTML = html;
+                        if (manageType.selection === selection) document.getElementById("manage_type").innerHTML = html;
                     })
                     .catch(function () {
-                        document.getElementById("manage_type").textContent = msgLoadBillTypeFailed;
+                        if (manageType.selection === selection) document.getElementById("manage_type").textContent = msgLoadBillTypeFailed;
                     });
                 showManageType(true);
             }

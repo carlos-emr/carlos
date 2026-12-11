@@ -271,10 +271,12 @@ test('single-click grid inputs carry exactly one onclick attribute', () => {
 });
 
 test('double-click grid labels use their encoded service code without a shared DOM ID', () => {
-  const labels = form.match(/<span\b[^>]*\bondblclick="onDblClickServiceCode\(this\)"[^>]*>/gi) || [];
+  const labels = form.match(/<span data-service-code=[\s\S]*?<\/span>/g) || [];
   assert.equal(labels.length, 3);
   for (const label of labels) {
     assert.doesNotMatch(label, /\bid\s*=/i);
+    assert.ok(label.includes("if (event.detail > 1) return;"));
+    assert.ok(label.includes('not formModel.visit.singleClickEnabled}">ondblclick="onDblClickServiceCode(this)"'));
     assert.match(label, /data-service-code="\$\{carlos:forHtmlAttribute\(entry\.serviceCode\)\}"/);
   }
 });

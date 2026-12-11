@@ -120,12 +120,16 @@ class BillingInrReportViewModelAssemblerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldKeepTheChosenProvider_whenAssemblingAfterARefusal() {
+        request.setParameter("xml_location", "4321");
+        request.setParameter("xml_appointment_date", "2026-05-07");
         request.setParameter("provider_no", "999998");
 
         BillingInrReportViewModel model = assembler.assembleAfterRefusal(request, loggedInInfo, REFUSAL);
 
         verify(billingInrDao).findCurrentByProviderNo("999998");
         assertThat(model.getProviderView()).isEqualTo("999998");
+        assertThat(model.getClinicView()).isEqualTo("4321");
+        assertThat(model.getDefaultServiceDate()).isEqualTo("2026-05-07");
         assertThat(model.getRefusalMessage()).isEqualTo(REFUSAL);
     }
 

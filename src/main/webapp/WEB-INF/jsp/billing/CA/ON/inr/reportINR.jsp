@@ -91,6 +91,7 @@
 
     <form name="serviceform" method="post"
           action="${carlos:forHtmlAttribute(reportInrModel.inrBillingActionUrl)}">
+        <input type="hidden" name="provider_no" value="${carlos:forHtmlAttribute(reportInrModel.providerView)}">
         Select provider
         <select name="provider" onChange="jumpMenu('parent',this,0)" class="form-select">
             <option value="#">Select Provider</option>
