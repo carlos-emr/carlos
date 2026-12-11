@@ -43,6 +43,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.springframework.stereotype.Service;
 
 /**
@@ -83,17 +84,32 @@ public class PortalOfferedSlotLoader {
      */
     public List<OpenTime> load(String providerNo, LocalDate from, LocalDate to, int count,
             Set<ZonedDateTime> exclude, PortalBookingSettings settings, ZonedDateTime now) {
-        if (count <= 0 || settings.offerableCodes().isEmpty() || to.isBefore(from)) {
+        ZonedDateTime earliest = now.plusHours(settings.leadHours());
+        return load(providerNo, from, to, count, settings.offerableCodes(), now.getZone(),
+                time -> !time.start().isBefore(earliest)
+                        && exclude.stream().noneMatch(taken -> taken.isEqual(time.start())));
+    }
+
+    /** Clinic self-booking uses an exact rolling window, including on the first and last day. */
+    List<OpenTime> loadAvailability(String providerNo, ZonedDateTime now, ZonedDateTime earliest,
+            ZonedDateTime endExclusive, int count, Set<Character> codes) {
+        if (!earliest.isBefore(endExclusive)) {
+            return List.of();
+        }
+        return load(providerNo, earliest.toLocalDate(), endExclusive.toLocalDate(), count, codes, now.getZone(),
+                time -> time.start().isAfter(now) && !time.start().isBefore(earliest)
+                        && time.start().isBefore(endExclusive));
+    }
+
+    private List<OpenTime> load(String providerNo, LocalDate from, LocalDate to, int count,
+            Set<Character> codes, ZoneId zone, Predicate<OpenTime> inWindow) {
+        if (count <= 0 || codes.isEmpty() || to.isBefore(from)) {
             return List.of();
         }
         LocalDate last = to.isAfter(from.plusDays(MAX_WINDOW_DAYS)) ? from.plusDays(MAX_WINDOW_DAYS) : to;
-        ZonedDateTime earliest = now.plusHours(settings.leadHours());
         List<Deque<OpenTime>> days = new ArrayList<>();
         for (LocalDate day = from; !day.isAfter(last); day = day.plusDays(1)) {
-            List<OpenTime> open = openTimes(providerNo, day, settings.offerableCodes(), now.getZone()).stream()
-                    .filter(time -> !time.start().isBefore(earliest))
-                    .filter(time -> exclude.stream().noneMatch(taken -> taken.isEqual(time.start())))
-                    .toList();
+            List<OpenTime> open = openTimes(providerNo, day, codes, zone).stream().filter(inWindow).toList();
             if (!open.isEmpty()) {
                 days.add(alternatingHalves(open));
             }
@@ -142,6 +158,7 @@ public class PortalOfferedSlotLoader {
         List<Appointment> booked = appointmentDao.findByProviderAndDayandNotStatus(
                 providerNo, Date.from(day.atStartOfDay(zone).toInstant()), CANCELLED);
         List<OpenTime> open = new ArrayList<>();
+        ZonedDateTime dayEnd = day.plusDays(1).atStartOfDay(zone);
         for (Map.Entry<Calendar, Character> slot : schedule.getTimeSlots().entrySet()) {
             Character code = slot.getValue();
             if (code == null || !codes.contains(code)) {
@@ -149,7 +166,10 @@ public class PortalOfferedSlotLoader {
             }
             ZonedDateTime start = slot.getKey().toInstant().atZone(zone);
             int duration = durations.computeIfAbsent(code, unknown -> durationOf(unknown, slotMinutes));
-            if (coveredByCodes(schedule, start, duration, slotMinutes, codes, zone)
+            // The template is elapsed time from midnight, so a spring-forward day can spill
+            // into the next day's calendar. The appointments loaded above cover only this day.
+            if (start.toLocalDate().equals(day) && !start.plusMinutes(duration).isAfter(dayEnd)
+                    && coveredByCodes(schedule, start, duration, slotMinutes, codes, zone)
                     && booked.stream().noneMatch(appointment -> overlaps(appointment, start, duration, zone))) {
                 open.add(new OpenTime(providerNo, start, duration, code));
             }

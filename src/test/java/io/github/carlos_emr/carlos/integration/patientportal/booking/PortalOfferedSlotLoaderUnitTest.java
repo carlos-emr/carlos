@@ -133,6 +133,23 @@ class PortalOfferedSlotLoaderUnitTest {
     }
 
     @Test
+    void shouldNeverOfferTimesFromTheNextDay_whenADstTemplateSpillsPastMidnight() {
+        LocalDate springForward = LocalDate.of(2026, 3, 8);
+        TreeMap<Calendar, Character> slots = new TreeMap<>();
+        slots.put(GregorianCalendar.from(springForward.atTime(23, 45).atZone(ZONE)), 'B');
+        slots.put(GregorianCalendar.from(springForward.plusDays(1).atStartOfDay(ZONE)), 'B');
+        DayWorkSchedule schedule = new DayWorkSchedule();
+        schedule.setTimeSlotDurationMin(15);
+        schedule.setTimeSlots(slots);
+        when(schedules.getDayWorkSchedule("101", GregorianCalendar.from(springForward.atStartOfDay(ZONE))))
+                .thenReturn(schedule);
+
+        var times = loader.load("101", springForward, springForward, 8, Set.of(), SETTINGS,
+                springForward.minusDays(2).atStartOfDay(ZONE));
+        assertThat(starts(times)).containsExactly("23:45");
+    }
+
+    @Test
     void shouldOfferNothing_whenTheClinicChoseNoCodes() {
         template(MONDAY, Map.of("09:00", 'B'));
         var none = new PortalBookingSettings(Set.of(), 24, "in_person", null, false, 60);
