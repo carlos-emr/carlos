@@ -31,7 +31,7 @@ const legacySource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WE
 const resourceSource = fs.readFileSync(path.join(__dirname, '../src/main/resources/oscarResources_en.properties'), 'utf8');
 const recoveryMessage = /^encounter\.draftSaveConflict\.msg=(.*)$/m.exec(resourceSource)[1];
 const labels = { draftSavingLabel: 'Saving draft...', draftSaveFailedLabel: 'Draft failed; retrying.',
-  draftSaveConflictLabel: recoveryMessage, draftSavedLabel: 'Draft saved' };
+  draftSaveConflictLabel: recoveryMessage, draftSavedLabel: 'Draft saved', draftUnsavedChangesLabel: 'Draft has unsaved changes.' };
 const renderLabels = source => source.replace(/\$\{carlos:forJavaScriptBlock\((\w+)\)\}/g,
   (_, key) => { assert.ok(labels[key]); return labels[key]; });
 
@@ -1106,7 +1106,7 @@ function chartMeasurement() {
   h.status.appendChild = function (button) { this.retryButton = button; };
   h.context.document.createElement = () => ({});
   const chart = {location: new URL('https://clinic.example/carlos/encounter')};
-  Object.assign(h.context, {window: chart, AbortSignal, ctx: '/carlos', chartContext: 'program-window',
+  Object.assign(h.context, {window: chart, AbortSignal, AbortController, ctx: '/carlos', chartContext: 'program-window',
     isExpectedMeasurementSource: candidate => candidate === source, heldNoteReference: () => '0',
     issueUpdatesPending: 0, noteSwitchSavePending: false, noteSavingMessage: 'Saving', alert() {},
     adjustCaseNote() {}, setCaretPosition() {}, noteSaveAwaitingConfirmation: false});
@@ -1131,9 +1131,12 @@ function chartMeasurement() {
 test('backup leaves an unchanged acknowledged measurement draft alone and still detects an observation date edit', async () => {
   const h = chartMeasurement();
   h.context.origCaseNote = h.editor.value;
+  h.context.showAutosaveStatus('failed', 'The previous draft save failed');
   h.source.fetch = async () => measurementReceipt();
   await h.post();
   assert.equal(h.context.acknowledgedDrafts.get(h.editor).text, h.editor.value);
+  assert.equal(h.status.attributes['data-autosave-state'], 'saved');
+  assert.match(h.status.textContent, /^Draft saved /);
   h.context.backup();
   assert.equal(h.requests.length, 0, 'the measurement transaction already saved this text');
   assert.equal(h.context.origCaseNote, 'Original draft', 'the explicit save/discard baseline stays intact');
@@ -1143,8 +1146,39 @@ test('backup leaves an unchanged acknowledged measurement draft alone and still 
   assert.equal(h.requests.length, 1, 'the observation date edit still schedules a backup');
 });
 
+test('a stalled measurement response body times out and recovers without AbortSignal.timeout', async () => {
+  const h = chartMeasurement();
+  h.context.AbortSignal = {};
+  h.status.textContent = '';
+  const timers = new Map();
+  let sequence = 0;
+  h.context.setTimeout = (fn, ms) => { timers.set(++sequence, {fn, ms}); return sequence; };
+  h.context.clearTimeout = id => timers.delete(id);
+  let started;
+  const readingBody = new Promise(resolve => { started = resolve; });
+  let firstSignal;
+  h.source.fetch = async (url, options) => {
+    firstSignal = options.signal;
+    return {ok: true, clone: () => ({json() { started(); return new Promise(() => {}); }})};
+  };
+  h.chart.fetch = async () => measurementReceipt();
+  const saving = h.post();
+  await Promise.race([readingBody, saving.then(() => assert.fail('the incomplete response body was accepted'))]);
+  assert.equal(timers.size, 1);
+  const deadline = [...timers.values()][0];
+  assert.equal(deadline.ms, 30000);
+  deadline.fn();
+  await saving;
+  assert.equal(firstSignal.aborted, true);
+  assert.equal(timers.size, 0);
+  assert.equal(h.editor.value, 'Original draft' + measurementText);
+  assert.equal(h.status.attributes['data-autosave-state'], 'saved');
+  assert.match(h.status.textContent, /^Draft saved /);
+});
+
 test('a lost measurement receipt retries the same request and keeps concurrent template text unsaved', async () => {
   const h = chartMeasurement();
+  h.context.showAutosaveStatus('saved', 'Earlier draft saved');
   const attempts = [];
   let loseFirst;
   h.source.fetch = (url, options) => { attempts.push(options); return new Promise((resolve, reject) => { loseFirst = reject; }); };
@@ -1160,6 +1194,8 @@ test('a lost measurement receipt retries the same request and keeps concurrent t
   assert.equal(new URLSearchParams(attempts[1].body).get('note'), 'Original draft');
   assert.equal(h.editor.value, 'Original draft local edit' + measurementText + '\nTemplate text');
   assert.equal(h.context.acknowledgedDrafts.get(h.editor).text, 'Original draft' + measurementText);
+  assert.equal(h.status.attributes['data-autosave-state'], 'unsaved');
+  assert.equal(h.status.textContent, 'Draft has unsaved changes.');
   h.context.backup();
   assert.equal(new URLSearchParams(h.requests[0].options.postBody).get('note'), h.editor.value);
 });

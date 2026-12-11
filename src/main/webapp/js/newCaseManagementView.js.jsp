@@ -53,6 +53,7 @@
 <fmt:message var="noteLoadErrorLabel" key="tickler.ticklerMain.errorNoteLoadFailed"/>
 <fmt:message var="invalidObservationDateLabel" key="encounter.observationDateInvalid.msg"/>
 <fmt:message var="draftSavingLabel" key="encounter.draftSaving.msg"/>
+<fmt:message var="draftUnsavedChangesLabel" key="encounter.draftUnsavedChanges.msg"/>
 <fmt:message var="draftSaveFailedLabel" key="encounter.draftSaveFailed.msg"/>
 <fmt:message var="draftSaveConflictLabel" key="encounter.draftSaveConflict.msg"/>
 <fmt:message var="measurementUnconfirmedLabel" key="oscarEncounter.measurements.confirmDraft"/>
@@ -4802,6 +4803,7 @@ var autoSaveOperation = null;
 // to its original (including empty) text also replaces an earlier nonempty draft.
 var acknowledgedDrafts = new WeakMap();
 var draftSavingMessage = "${carlos:forJavaScriptBlock(draftSavingLabel)}";
+var draftUnsavedChangesMessage = "${carlos:forJavaScriptBlock(draftUnsavedChangesLabel)}";
 var draftSaveFailedMessage = "${carlos:forJavaScriptBlock(draftSaveFailedLabel)}";
 var draftSaveConflictMessage = "${carlos:forJavaScriptBlock(draftSaveConflictLabel)}";
 
@@ -4810,6 +4812,16 @@ function showAutosaveStatus(state, text) {
     if (!statusEl) return;
     statusEl.setAttribute("data-autosave-state", state);
     statusEl.textContent = text;
+}
+
+function showDraftSavedTime() {
+    var d = new Date();
+    var min = d.getMinutes();
+    min = min < 10 ? "0" + min : min;
+    var seconds = d.getSeconds();
+    seconds = seconds < 10 ? "0" + seconds : seconds;
+    var fmtDate = msgDraftSaved + " " + d.getDate() + "-" + month[d.getMonth()] + "-" + d.getFullYear() + " " + d.getHours() + ":" + min + ":" + seconds;
+    showAutosaveStatus("saved", fmtDate);
 }
 
 function autosaveAcknowledged(response, requestUrl) {
@@ -4904,15 +4916,7 @@ function autoSave() {
                         return;
                     }
                     acknowledgedDrafts.set(editor, { noteId: String(nId), text: submittedText, needsRetry: false });
-                    var d = new Date();
-                    var min = d.getMinutes();
-                    min = min < 10 ? "0" + min : min;
-
-                    var seconds = d.getSeconds();
-                    seconds = seconds < 10 ? "0" + seconds : seconds;
-
-                    var fmtDate = msgDraftSaved + " " + d.getDate() + "-" + month[d.getMonth()] + "-" + d.getFullYear() + " " + d.getHours() + ":" + min + ":" + seconds;
-                    showAutosaveStatus("saved", fmtDate);
+                    showDraftSavedTime();
                 },
                 onFailure: function (req) {
                     autosaveFailed(req, false);
@@ -5731,23 +5735,43 @@ function autoSave() {
             }
             var request = Object.assign({}, options, {headers: Object.assign({}, options.headers), body: params.toString()});
             async function receipt(sender) {
-                var response = await sender.fetch(target.href, Object.assign({}, request, {signal: AbortSignal.timeout(30000)}));
-                if (!response.ok) {
-                    return {response: response, uncertain: response.status === 408 || response.status >= 500};
+                var controller = typeof AbortController === 'function' ? new AbortController() : null;
+                var timer;
+                var deadline = new Promise(function (resolve, reject) {
+                    timer = setTimeout(function () {
+                        if (controller) controller.abort();
+                        reject(new Error(measurementUnconfirmedMessage));
+                    }, 30000);
+                });
+                try {
+                    var response = await Promise.race([sender.fetch(target.href,
+                        Object.assign({}, request, {signal: controller ? controller.signal : undefined})), deadline]);
+                    if (!response.ok) {
+                        return {response: response, uncertain: response.status === 408 || response.status >= 500};
+                    }
+                    var data = await Promise.race([response.clone().json(), deadline]);
+                    if (Array.isArray(data.errors) && data.errors.length) return {response: response};
+                    if (!data.draftSaved || data.submission !== token || String(data.demographicNo) !== String(demographicNo)
+                            || typeof data.encounterText !== 'string') throw new Error(measurementUnconfirmedMessage);
+                    return {response: response, text: data.encounterText};
+                } finally {
+                    clearTimeout(timer);
                 }
-                var data = await response.clone().json();
-                if (Array.isArray(data.errors) && data.errors.length) return {response: response};
-                if (!data.draftSaved || data.submission !== token || String(data.demographicNo) !== String(demographicNo)
-                        || typeof data.encounterText !== 'string') throw new Error(measurementUnconfirmedMessage);
-                return {response: response, text: data.encounterText};
             }
             function apply(answer) {
+                var savedText;
                 if (answer.text !== undefined) {
+                    savedText = original + answer.text;
                     editor.value += answer.text;
-                    acknowledgedDrafts.set(editor, {noteId: String(reference), text: original + answer.text, needsRetry: false});
+                    acknowledgedDrafts.set(editor, {noteId: String(reference), text: savedText, needsRetry: false});
                     confirmedMeasurementForms.set(source, {form: form, response: answer.response.clone()});
                 }
                 releaseEditor();
+                if (savedText !== undefined && document.getElementById(caseNote) === editor
+                        && String(heldNoteReference()) === String(reference) && !autoSaveOperation) {
+                    if (editor.value === savedText) showDraftSavedTime();
+                    else showAutosaveStatus('unsaved', draftUnsavedChangesMessage);
+                }
                 return answer.response;
             }
             function offerRetry() {
