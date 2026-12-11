@@ -181,19 +181,19 @@ async function workflow(s) {
       && duration === '7' && unit === 'D' && quantity === '21'
       && special.includes('1000 mg po tid x 7 days'), 'Saved dose, instructions, or quantity is incorrect');
   });
-  await s.step('clarify an ambiguous eye direction and verify the issued drop order in print', async () => {
+  await s.step('clarify an ambiguous eye direction and reopen the issued drop order for reprint', async () => {
     const name = `${s.marker}-drops`;
     const card = await stageCustomDrugSettled(rx, name);
     const directions = '1 drop OD QID x 7 days';
     await enterInstructions(rx, card, '1 drop OS BID x 7 days');
-    h.assert(await rx.locator(`#quantity_${card}`).inputValue() === '14', 'The left-eye course did not calculate 14 drops');
+    await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '14', card);
     const ambiguous = '1 drop OD x 7 days';
     await enterInstructions(rx, card, ambiguous);
+    await rx.locator(`#rxCalculationStatus_${card}`).filter({ hasText: /site and frequency/ }).waitFor();
     h.assert(await rx.locator(`#instructions_${card}`).inputValue() === ambiguous, 'The entered directions changed');
     h.assert(await rx.locator(`#quantity_${card}`).inputValue() === '', 'The earlier calculated quantity is still displayed');
-    h.assert((await rx.locator(`#rxCalculationStatus_${card}`).innerText()).includes('site and frequency'),
-      'The card did not request clarification');
     await enterInstructions(rx, card, directions);
+    await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '28', card);
     for (const [field, expected] of Object.entries({route: 'OD', frequency: 'QID', duration: '7', quantity: '28'})) {
       h.assert(await rx.locator(`#${field}_${card}`).inputValue() === expected, `Incorrect ${field} on the prescription card`);
     }
@@ -201,10 +201,18 @@ async function workflow(s) {
     const preview = await previewText(rx, [name, directions]);
     h.assert(preview.includes(name) && preview.includes(directions) && /(?:Qty|Quantity)\s*:\s*28\b/i.test(preview),
       'The saved print preview must show the original directions and a quantity of 28');
-    const rows = s.sql.rows(`SELECT route,freqcode,duration,durunit,quantity FROM drugs
+    const rows = s.sql.rows(`SELECT route,freqcode,duration,durunit,quantity,script_no FROM drugs
       WHERE demographic_no=${s.patient} AND customName=${h.sqlString(name)}`);
-    h.assert(rows.length === 1 && rows[0].join('|') === 'OD|QID|7|D|28',
+    h.assert(rows.length === 1 && rows[0].slice(0, 5).join('|') === 'OD|QID|7|D|28',
       'The stored order does not match the right eye, QID seven-day course');
+    const scriptId = rows[0][5];
+    h.assert(/^[1-9]\d*$/.test(scriptId), 'The saved right-eye course has no prescription number');
+    await rx.reload({ waitUntil: 'domcontentloaded' });
+    await rx.locator('a').filter({ hasText: /^Reprint$/ }).first().click();
+    await rx.locator(`#reprint a[onclick*="reprint2('${scriptId}')"]`).first().click();
+    const reopened = await previewText(rx, [name, directions]);
+    h.assert(reopened.includes(name) && reopened.includes(directions) && /(?:Qty|Quantity)\s*:\s*28\b/i.test(reopened),
+      'Reprinting the stored prescription lost the original directions or the calculated quantity');
   });
 }
 

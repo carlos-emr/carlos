@@ -854,7 +854,8 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
 
         @ParameterizedTest
         @ValueSource(strings = {"1 drop OD x 7 days", "1 gtt O.D. x 7 days", "1 OD x 7 days",
-                "1 drop OD BID x 7 days then 1 drop OD x 3 days", "1 drop OD BID x 7 days then 1 OD x 3 days"})
+                "1 drop right eye (OD) x 7 days", "1 drop OD BID x 7 days then 1 drop OD x 3 days",
+                "1 drop OD BID x 7 days then 1 OD x 3 days"})
         void shouldRequestClarification_whenEyeDirectionsUseAmbiguousOd(String text) {
             var rx = prescriptionWithSpecial(text);
             rx.setDrugForm("OPHTHALMIC SOLUTION");
@@ -863,6 +864,20 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getFrequencyCode()).isEmpty();
             assertThat(rx.getQuantity()).isEqualTo("0");
             assertThat(rx.getPolicyViolations()).anyMatch(message -> message.contains("site and frequency"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1 BID x 3 days", "1 OD BID x 3 days", "1 in the left eye BID x 3 days"})
+        void shouldKeepOphthalmicContext_whenALaterTaperStepOmitsTheDosageForm(String laterStep) {
+            String text = "1 drop OD QID x 7 days then " + laterStep;
+            var rx = prescriptionWithSpecial(text);
+            RxUtil.instrucParser(rx);
+            assertThat(RxUtil.eyeDirectionClarification(text, null)).isNull();
+            assertThat(rx.getSpecial()).isEqualTo(text);
+            assertThat(rx.getRoute()).isEqualTo("OD");
+            assertThat(rx.getFrequencyCode()).isEqualTo("QID");
+            assertThat(rx.getDuration()).isEqualTo("10");
+            assertThat(rx.getQuantity()).isEqualTo("34");
         }
 
         @Test

@@ -967,7 +967,7 @@ public class RxUtil {
             parsed.setDosage(rx.getDosage());
             parsed.setDrugForm(rx.getDrugForm());
             parsed.setUnit(rx.getUnit());
-            DirectionAmounts amounts = parseDirections(parsed);
+            DirectionAmounts amounts = parseDirections(parsed, false);
             if (parsed.getTakeMin() == rx.getTakeMin() && parsed.getTakeMax() == rx.getTakeMax() && !amounts.maximumDose().isZero()) {
                 return durationCoveredBy(parsedQuantity.text(), amounts.maximumDose(), rx.getFrequencyCode(), durationUnit);
             }
@@ -1161,7 +1161,7 @@ public class RxUtil {
 
         MatchResult odToken = od.toMatchResult();
         if (!od.find()) {
-            if (frequency == null && (!route.isEmpty() || !eyeContext)) {
+            if (frequency == null && (!eyeContext || (!route.isEmpty() && !"OD".equals(route)))) {
                 return new DirectionSchedule(route, odToken, false);
             }
             if (frequency != null && (route.isEmpty() || "OD".equals(route)) && eyeContext) {
@@ -1225,7 +1225,7 @@ public class RxUtil {
      * @param rx prescription to update; null is ignored
      */
     public static void instrucParser(RxPrescriptionData.Prescription rx) {
-        parseDirections(rx);
+        parseDirections(rx, false);
     }
 
     /**
@@ -1236,7 +1236,7 @@ public class RxUtil {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @SuppressWarnings("java:S3776") // the legacy parser body of instrucParser, renamed here; its complexity predates this change and its decomposition is follow-up work
-    private static DirectionAmounts parseDirections(RxPrescriptionData.Prescription rx) {
+    private static DirectionAmounts parseDirections(RxPrescriptionData.Prescription rx, boolean inheritedEyeContext) {
         if (rx == null) {
             return DirectionAmounts.UNAVAILABLE;
         }
@@ -1244,6 +1244,7 @@ public class RxUtil {
         if (instructions == null) {
             instructions = "";
         }
+        boolean eyeContext = inheritedEyeContext || isEyeDirection(instructions, rx.getDrugForm());
 
         // A tapering course joins segments with "then"; each states its own dose, frequency and
         // duration, and the course dispenses their sum over their total days.
@@ -1257,7 +1258,7 @@ public class RxUtil {
                 rx.setPolicyViolations(problems);
                 return DirectionAmounts.UNAVAILABLE;
             }
-            if (sumTaperSegments(rx, instructions)) return DirectionAmounts.UNAVAILABLE;
+            if (sumTaperSegments(rx, instructions, eyeContext)) return DirectionAmounts.UNAVAILABLE;
         }
 
         // All values should be reset before each iteration as it is unknown if any previously entered
@@ -1312,7 +1313,7 @@ public class RxUtil {
         String[] durationUnits = {"(?<!\\s)\\s++(?i)days(?![a-z/])", "(?<!\\s)\\s++(?i)weeks(?![a-z/])", "(?<!\\s)\\s++(?i)months(?![a-z/])", "(?<!\\s)\\s++(?i)day(?![a-z/])", "(?<!\\s)\\s++(?i)week(?![a-z/])", "(?<!\\s)\\s++(?i)month(?![a-z/])", "(?<!\\s)\\s++(?i)d(?![a-z/])", "(?<!\\s)\\s++(?i)w(?![a-z/])", "(?<!\\s)\\s++(?i)m(?![a-z/])", "(?<!\\s)\\s++(?i)mo(?![a-z/])"};
         String[] durUnits2 = {"\\s[0-9]+(?i)days(?![a-z/])", "\\s[0-9]+(?i)weeks(?![a-z/])", "\\s[0-9]+(?i)months(?![a-z/])", "\\s[0-9]+(?i)day(?![a-z/])", "\\s[0-9]+(?i)week(?![a-z/])", "\\s[0-9]+(?i)month(?![a-z/])", "\\s[0-9]+(?i)d(?![a-z/])", "\\s[0-9]+(?i)w(?![a-z/])", "\\s[0-9]+(?i)m(?![a-z/])", "\\s[0-9]+(?i)mo(?![a-z/])"};
 
-        DirectionSchedule schedule = readSchedule(instructions, isEyeDirection(instructions, rx.getDrugForm()));
+        DirectionSchedule schedule = readSchedule(instructions, eyeContext);
         String route = schedule.route();
         if (schedule.clarifyOd()) policyViolations.add(CLARIFY_OD);
         String matchedFrequencyPhrase = "";
@@ -1693,7 +1694,7 @@ public class RxUtil {
      *
      * @return true when the prescription was filled from the segments
      */
-    private static boolean sumTaperSegments(RxPrescriptionData.Prescription rx, String instructions) {
+    private static boolean sumTaperSegments(RxPrescriptionData.Prescription rx, String instructions, boolean eyeContext) {
         if (hasQuantityUnit(rx)) {
             return false;
         }
@@ -1724,7 +1725,7 @@ public class RxUtil {
                 // as if written: "Apply 2 g bid x 2 weeks then 2 g daily x 2 weeks" stays grams of
                 // cream, and IU after "Take ... po" stays a strength.
                 rx.setSpecial(i == 0 ? segment : inheritContext(segment, firstMethod, firstRoute));
-                DirectionAmounts amounts = parseDirections(rx);
+                DirectionAmounts amounts = parseDirections(rx, eyeContext);
                 ExactAmount segmentTotal = amounts.courseTotal();
                 if (segmentTotal == null || !rx.isDurationSpecifiedByUser() || rx.getFrequencyCode().isEmpty()
                         || rx.getTakeMax() == 0f) {
@@ -1787,7 +1788,7 @@ public class RxUtil {
      * "to the skin"), or another written route ("rectally", "intranasally").
      */
     private static boolean namesRoute(String instructions) {
-        return matchesAny(ROUTE_PATTERNS, instructions) || hasNonOralWord(instructions)
+        return matchesAny(ROUTE_PATTERNS, instructions) || WRITTEN_EYE.matcher(instructions).find() || hasNonOralWord(instructions)
                 || ORAL_CONTEXT.matcher(instructions).find() || hasTopicalWording(instructions)
                 || wordsOf(instructions).stream().anyMatch(OTHER_ROUTE_WORDS::contains);
     }
