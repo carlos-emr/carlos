@@ -166,7 +166,6 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
         DemographicDao demographicDao = mock(DemographicDao.class);
         ProviderDao providerDao = mock(ProviderDao.class);
         SiteDao siteDao = mock(SiteDao.class);
-        BillingOnInvoiceTotalsService totalsService = mock(BillingOnInvoiceTotalsService.class);
         BillingThirdPartyRecordService thirdPartyRecordService = mock(BillingThirdPartyRecordService.class);
 
         BillingONCHeader1 header = mock(BillingONCHeader1.class);
@@ -192,7 +191,7 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
 
         return new BillingOnThirdPartyInvoiceViewModelAssembler(
                 headerDao, extDao, paymentDao, billingServiceDao, clinicDao, demographicDao,
-                providerDao, siteDao, totalsService, thirdPartyRecordService)
+                providerDao, siteDao, thirdPartyRecordService)
                 .assemble(invoiceRequest(), null);
     }
 
