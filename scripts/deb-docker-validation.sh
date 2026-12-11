@@ -78,8 +78,8 @@
 #
 # Environment:
 #   DEBS_DIR            directory holding carlos-emr_*_amd64.deb,
-#                       carlos-emr-drugref_*_all.deb and carlos-ctl_*_all.deb
-#                       (required by `up`; exactly one of each)
+#                       carlos-emr-drugref_*_all.deb, carlos-ctl_*_all.deb,
+#                       and the release's ModSecurity backport pair, if shipped
 #   CARLOS_PROVINCE     on | bc | other (default on)
 #   INSTALL_DEMO_DATA   true | false (default true; the suite needs it)
 #   RESET_PASSWORD      password installed by the first-login reset
@@ -266,6 +266,20 @@ find_one_deb() {
   basename "$matches"
 }
 
+modsecurity_debs() (
+  shopt -s nullglob
+  local library=("$DEBS_DIR"/libmodsecurity3t64_*_amd64.deb)
+  local headers=("$DEBS_DIR"/libmodsecurity-dev_*_amd64.deb)
+  if (( ${#library[@]} == 0 && ${#headers[@]} == 0 )); then
+    return 0 # Older releases used the Ubuntu archive packages.
+  fi
+  if (( ${#library[@]} != 1 || ${#headers[@]} != 1 )); then
+    die 'DEBS_DIR must contain both ModSecurity backport packages, exactly once'
+  fi
+  basename -- "${library[0]}"
+  basename -- "${headers[0]}"
+)
+
 cmd_up() {
   require_disposable
   if [ -n "$BUILD_CA_BUNDLE" ]; then
@@ -274,10 +288,15 @@ cmd_up() {
   fi
   [ -n "${DEBS_DIR:-}" ] && [ -d "$DEBS_DIR" ] || die "DEBS_DIR must name the directory holding the .debs"
   DEBS_DIR="$(cd "$DEBS_DIR" && pwd)"
-  local emr drugref ctl port
+  local emr drugref ctl port waf_debs
   emr=$(find_one_deb 'carlos-emr_*_amd64.deb')
   drugref=$(find_one_deb 'carlos-emr-drugref_*_all.deb')
   ctl=$(find_one_deb 'carlos-ctl_*_all.deb')
+  waf_debs=$(modsecurity_debs) || exit 1
+  local install_debs=("/debs/$emr" "/debs/$drugref" "/debs/$ctl")
+  if [ -n "$waf_debs" ]; then
+    while IFS= read -r package; do install_debs+=("/debs/$package"); done <<< "$waf_debs"
+  fi
   mkdir -p "$LOG_DIR"
   docker inspect "$CONTAINER" >/dev/null 2>&1 && die "container $CONTAINER already exists; run 'down' first"
   local extra=() cgroup_args
@@ -319,7 +338,7 @@ cmd_up() {
     bash /root/carlos/scripts/ci/prepare-container-securityfs.sh
 
   preseed | docker exec -i "$CONTAINER" debconf-set-selections
-  say "installing $emr, $drugref and $ctl (log: $LOG_DIR/install.log)"
+  say "installing ${install_debs[*]} (log: $LOG_DIR/install.log)"
   # The proxy is exported only for apt here; the running EMR never sees it.
   if ! docker exec -e DEBIAN_FRONTEND=noninteractive "$CONTAINER" bash -c "
       set -e
@@ -328,7 +347,7 @@ cmd_up() {
       fi
       printf 'Acquire::https::CaInfo \"/run/carlos-validation-ca.pem\";\\n' > /etc/apt/apt.conf.d/98carlos-validation-ca
       apt-get -o APT::Update::Error-Mode=any update
-      apt-get install -y --no-remove /debs/$emr /debs/$drugref /debs/$ctl" >"$LOG_DIR/install.log" 2>&1; then
+      apt-get install -y --no-remove \"\$@\"" bash "${install_debs[@]}" >"$LOG_DIR/install.log" 2>&1; then
     die "apt-get install failed; see $LOG_DIR/install.log"
   fi
   # A transaction can finish with exit 0 and still leave provisioning pending;
@@ -672,7 +691,7 @@ PYBUILD
 
 cmd_upgrade() {
   require_disposable
-  local from="${1:-}" target_dir target_emr target_drugref target_ctl previous rc=0
+  local from="${1:-}" target_dir target_emr target_drugref target_ctl previous waf_debs rc=0
   if ! [[ "$#" == 1 && "$from" =~ ^2026\.08\.[0-9]+(-[A-Za-z0-9.]+)?$ ]]; then
     printf '%s\n' 'upgrade requires exactly one from-version release tag (for example 2026.08.0-beta2)' >&2
     return 2
@@ -682,6 +701,11 @@ cmd_upgrade() {
   target_emr=$(find_one_deb 'carlos-emr_*_amd64.deb')
   target_drugref=$(find_one_deb 'carlos-emr-drugref_*_all.deb')
   target_ctl=$(find_one_deb 'carlos-ctl_*_all.deb')
+  waf_debs=$(modsecurity_debs) || exit 1
+  local target_debs=("$target_emr" "$target_drugref" "$target_ctl")
+  if [ -n "$waf_debs" ]; then
+    while IFS= read -r package; do target_debs+=("$package"); done <<< "$waf_debs"
+  fi
   mkdir -p "$LOG_DIR"
   previous="$LOG_DIR/from-$from"
   python3 "$REPO_ROOT/scripts/lib/deb-release-assets.py" "$from" "$previous"
@@ -691,7 +715,7 @@ cmd_upgrade() {
   fi
   docker exec "$CONTAINER" mkdir -m 0700 /root/upgrade-target
   local package
-  for package in "$target_emr" "$target_drugref" "$target_ctl"; do
+  for package in "${target_debs[@]}"; do
     docker cp "$target_dir/$package" "$CONTAINER:/root/upgrade-target/$package" >/dev/null
   done
   # This process owns the canaries from creation until final cleanup, including

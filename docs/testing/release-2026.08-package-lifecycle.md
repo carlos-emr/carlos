@@ -60,7 +60,9 @@ every entry, rather than trusting the package version or health endpoint.
     "target": {
       "emr": {"path": "/absolute/candidate-emr.deb", "sha256": "<sha256>"},
       "drugref": {"path": "/absolute/candidate-drugref.deb", "sha256": "<sha256>"},
-      "ctl": {"path": "/absolute/carlos-ctl_1.4.0_all.deb", "sha256": "<sha256>"}
+      "ctl": {"path": "/absolute/carlos-ctl_1.4.0_all.deb", "sha256": "<sha256>"},
+      "libmodsecurity3t64": {"path": "/absolute/backport-library.deb", "sha256": "<sha256>"},
+      "libmodsecurity-dev": {"path": "/absolute/backport-headers.deb", "sha256": "<sha256>"}
     },
     "2026.08.0-beta6": {
       "emr": {"path": "/absolute/main-emr.deb", "sha256": "<sha256>"},

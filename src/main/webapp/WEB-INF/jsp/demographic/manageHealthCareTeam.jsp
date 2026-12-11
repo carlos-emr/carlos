@@ -282,11 +282,11 @@
 
         }
 
-        window.onunload = function () {
-            if (popupWindow && !popupWindow.closed) {
+        window.addEventListener('pagehide', function (event) {
+            if (!event.persisted && popupWindow && !popupWindow.closed) {
                 popupWindow.close();
             }
-        };
+        });
 
         //--> Document Ready Methods
         jQuery(document).ready(function ($) {

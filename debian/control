@@ -70,6 +70,9 @@ Depends:
  tzdata,
  nginx (>= 1.25.1),
  libnginx-mod-http-modsecurity,
+# Ubuntu 26.04's 3.0.14 cannot satisfy the two multipart fixes in #7178.
+# The release ships a native backport until Ubuntu supplies a fixed version.
+ libmodsecurity3t64 (>= 3.0.17),
  modsecurity-crs,
  openssl,
  ca-certificates,

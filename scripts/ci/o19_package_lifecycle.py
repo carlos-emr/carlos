@@ -9,6 +9,7 @@ import subprocess
 
 from evidence_errors import EvidenceError
 from installed_package_state import query
+from modsecurity_packages import install_paths as modsecurity_paths
 
 OSCAR_COMMIT = 'a7900d569d3faf741993e5e1da8c14021bbefede'
 STATE = Path('/var/lib/carlos-emr/o19-import')
@@ -164,7 +165,8 @@ def qualify(context, directory, run, assertions, log_directory):
     target = context['target']
     version = subprocess.check_output(['dpkg-deb', '-f', target['emr']['path'], 'Version'],
                                       text=True, timeout=20).strip()
-    status = run(['apt-get', 'install', '-y', '--no-remove', *[target[n]['path'] for n in ('ctl', 'emr', 'drugref')]],
+    status = run(['apt-get', 'install', '-y', '--no-remove', *[target[n]['path'] for n in ('ctl', 'emr', 'drugref')],
+                  *modsecurity_paths(target)],
                  'o19-package-upgrade', environment={**os.environ, 'DEBIAN_FRONTEND': 'noninteractive', 'LC_ALL': 'C'},
                  check=False)
     require_drugref_deferral(status, log_directory / 'o19-package-upgrade.log')
