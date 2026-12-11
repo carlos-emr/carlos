@@ -392,8 +392,7 @@ public class CdsTargetReceiptService {
                         throw new CdsImportException("TARGET_COLUMN_COUNT_REQUIRES_REVIEW");
                     for (int i = 1; i <= metadata.getColumnCount(); i++) {
                         String name = metadata.getColumnName(i);
-                        if (table.equals("cds_import_file")
-                                && name.equalsIgnoreCase("verified_epoch")) continue;
+                        if (!CdsNativeRowDigest.usesColumn(table, name)) continue;
                         found.add(
                                 new Column(
                                         name,

@@ -138,11 +138,12 @@ class CdsTargetReceiptMariaDbIntegrationTest {
             statement.execute(
                     "CREATE TEMPORARY TABLE demographic (demographic_no INT PRIMARY KEY, content"
                             + " MEDIUMTEXT CHARACTER SET utf8mb4, absent VARCHAR(10), bytes"
-                            + " MEDIUMBLOB)");
+                            + " MEDIUMBLOB, program_id INT NOT NULL DEFAULT 0)");
             try {
                 try (var insert =
                         connection.prepareStatement(
-                                "INSERT INTO demographic VALUES (1,?,NULL,X'0001FF')")) {
+                                "INSERT INTO demographic (demographic_no,content,absent,bytes)"
+                                        + " VALUES (1,?,NULL,X'0001FF')")) {
                     insert.setString(1, "Private synthetic content café 😀");
                     insert.executeUpdate();
                 }
@@ -176,6 +177,7 @@ class CdsTargetReceiptMariaDbIntegrationTest {
                                 CdsTargetReceiptService.rowDigest(connection, "demographic", "1"));
                 assertThat(original.nativeBaseline())
                         .doesNotContain("Private synthetic content", "café");
+                statement.executeUpdate("UPDATE demographic SET program_id=17 WHERE demographic_no=1");
                 assertThat(service.verify(original)).isTrue();
                 statement.executeUpdate("UPDATE demographic SET absent='' WHERE demographic_no=1");
                 var changed = service.capture(java.util.Map.of("demographic", "1"));

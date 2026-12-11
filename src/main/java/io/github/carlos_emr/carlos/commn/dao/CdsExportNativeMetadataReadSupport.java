@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column;
 import jakarta.persistence.EntityManager;
 import java.util.ArrayList;
@@ -115,17 +116,11 @@ public final class CdsExportNativeMetadataReadSupport {
                             "CDS_EXPORT_RECEIPT_COLUMNS_REQUIRES_REVIEW");
                 }
                 for (int i = 1; i <= metadata.getColumnCount(); i++) {
-                    // Preserve the importer's exact historical receipt recipe:
-                    // verification
-                    // advances this operational epoch after the unit receipt is
-                    // sealed.
-                    if (table == Table.RETAINED_FILES
-                            && metadata.getColumnName(i)
-                                    .equalsIgnoreCase("verified_epoch"))
-                        continue;
+                    String name = metadata.getColumnName(i);
+                    if (!CdsNativeRowDigest.usesColumn(table.name, name)) continue;
                     columns.add(
                             new Column(
-                                    metadata.getColumnName(i),
+                                    name,
                                     metadata.getColumnTypeName(i),
                                     metadata.getPrecision(i),
                                     metadata.getScale(i)));

@@ -229,7 +229,7 @@ class SafeDiagnosticSinksUnitTest extends CarlosUnitTestBase {
                         assertThat(failure.getMessage()).doesNotContain(PRIVATE);
                         assertThat(failure.getCause()).isNull();
                     });
-            verify(manager).replaceTmpSave("999998", "23", "7", "0", PRIVATE);
+            verify(manager).replaceTmpSave("999998", "23", "0", "0", PRIVATE);
             assertThat(logs.messages()).anyMatch(message -> message.contains("AutoSave failed"))
                     .allSatisfy(message -> assertThat(message).doesNotContain(PRIVATE));
             assertThat(logs.events()).allSatisfy(event -> assertThat(event.getThrown()).isNull());

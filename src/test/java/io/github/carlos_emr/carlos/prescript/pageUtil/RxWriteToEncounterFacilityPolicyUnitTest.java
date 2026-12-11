@@ -99,7 +99,8 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
         properties = mockStatic(CarlosProperties.class);
         settings = mock(CarlosProperties.class);
         properties.when(CarlosProperties::getInstance).thenReturn(settings);
-        when(settings.getBooleanProperty("FILTER_ON_FACILITY", "true")).thenReturn(true);
+        when(settings.isProgramsEnabled()).thenReturn(true);
+        when(settings.isFacilityFilteringEnabled()).thenReturn(true);
 
         request = new MockHttpServletRequest("POST", "/rx/WriteToEncounter");
         response = new MockHttpServletResponse();
@@ -208,7 +209,7 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReuseAutomaticNote_whenFacilityFilteringIsDisabled() throws Exception {
-        when(settings.getBooleanProperty("FILTER_ON_FACILITY", "true")).thenReturn(false);
+        when(settings.isFacilityFilteringEnabled()).thenReturn(false);
         assertThat(manager.filterNotes(login, PROVIDER, List.of(original), "7")).containsExactly(original);
 
         new RxWriteToEncounter2Action().execute();
