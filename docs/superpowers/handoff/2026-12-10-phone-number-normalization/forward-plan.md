@@ -133,8 +133,10 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   and complete upgrade/import route tests are underway. B29's administration
   page passed 17 native tests per province at `edccfc51a4d`. For B30, the owner
   approved 5,000–15,000 synthetic patients. The ON database has 10,000 synthetic
-  charts. Conversion and startup checks ran against the packaged candidate.
-  The authenticated review-page timing is underway.
+  charts. Conversion took 62.103 s, authenticated review
+  page load took 1.322 s, and the startup state check
+  took 0.917 s. The follow-up CLI check found zero unreadable
+  values. The full release and browser matrix remains in progress.
   A real Podman guest ran a smoke container. The CARLOS image migration test
   and the whole-branch review remain. B15 onward await ordered sign-off.
 - **Earlier notes:** B8 (`76b3f3842`..`3df2b7f40`) built the converters, `PhoneColumn`, the
