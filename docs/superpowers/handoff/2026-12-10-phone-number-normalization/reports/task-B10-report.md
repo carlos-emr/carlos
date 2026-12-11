@@ -83,3 +83,21 @@ mvn -f /workspace/work/b10-jasper-pom.xml -U -B -ntp org.apache.maven.plugins:ma
 ```
 
 Final crosswalk verification and `git diff --cached --check` both passed. B10 commit `5a3eaee2439535112c7ca0ab9a7179497dee34cf` contains 16 production, test and policy files. The tracked working tree was clean after commit.
+
+## Fix round 1
+
+The review started from `5a3eaee2439`. A direct `setValue(null)` on an existing non-NULL demographic cell or separate extension now clears it to the empty string. An unchanged native SQL NULL remains NULL when loaded and passed back. Non-contact values and the general PhoneColumn setter protocol retain their own handling. An unnamed Property now holds what the caller supplied, including whitespace, until the first name classifies it and applies that writer's blank-to-NULL convention.
+
+The Struts POST action previously assigned the nullable request parameter directly to the row and merged it, or inserted an extra when no row existed. It now skips the write and audit for an omitted or equivalent contact value. No row plus a value that reads as empty returns an empty id in the existing JSON shape. An existing row returns its id, including for a no-op. An explicit empty posted over a populated contact clears it. The existing consent JavaScript supplies an actual value and checks for a positive id on a save. Write audit records retain the actor and row association. Recognized phone writes record the registered field name, other keys and values use a fixed field description, and exact `yes` and `no` under the established informedConsent key retain their consent audit data.
+
+RED on the pre-fix implementation; production classes had already been built at the reviewed B10 commit:
+
+```sh
+mvn -o -B -ntp -Dmaven.test.failure.ignore=false -Dtest.forkCount=1 '-Dtest=DemographicExtPhoneUnitTest#shouldClearToEmpty_whenANullReplacesAnExistingContactValue,PropertyPhoneUnitTest#shouldKeepEachPropertyWritersClearingConvention_forNewAndPopulatedValues,PhoneEntityMappingIntegrationTest#shouldPreserveNativeNullAndClearToEmpty_forExistingContactExtras,DemographicExtService2ActionUnitTest#shouldKeepExistingContactExtra_whenItsValueIsOmitted+shouldLeaveAbsentContactExtraAbsent_whenNothingIsEntered+shouldClearAnExistingContactExtra_whenAnEmptyValueIsSupplied' compiler:testCompile surefire:test
+```
+
+8 run, 5 failures, 3 errors, 0 skipped. The missing optional value cleared a populated contact, the AJAX path attempted to persist missing empty extras and failed on their absent id in the mock DAO, and the explicit clear logged a raw value. Unclassified Property whitespace was lost; native SQL reads found NULL after a clear in both storage states. The log is `/workspace/work/b10-fix1-red.log`.
+
+The GREEN run uses the same complete 26-class B10 regression command recorded above. Its revised integration coverage checks each of the three demographic contact keys in both passive and active storage states. It reads native bytes after a clear and after posting back a native NULL, counts Hibernate updates, and verifies the stored value for a newly classified Property. The action tests exercise omitted and equivalent contact inputs, empty and missing rows, clear, real response shape, and the audit detail for phone, free text and consent writes.
+
+GREEN result at fix commit `43c33cb615a5204740da10d92299086e6f3a6d57`: **814 tests run, 0 failures, 0 errors, 0 skipped** (4:09). The 483 Hibernate mapping cases and 18 endpoint-action cases passed. The final code was checked against the stored/null and audit contracts, `/workspace/work/phone-ci-python/bin/python scripts/cds-spec-crosswalk.py --check` passed, and `git diff --cached --check` passed before commit. Log: `/workspace/work/b10-fix1-green.log`. The fix commit contains only the three amended production classes and four test classes. The controller's intervening documentation-only checkpoint is `339897be6d6`. Working tree clean after commit. The prior fresh JSP verification stands; the fix changed Java internals and tests without changing any JSP or JSP-facing method signature.
