@@ -316,8 +316,8 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldRetainSourceFlagsAndInterpretations_whenClsResultsAreFiledAndReadByTheCumulativeView() {
-        List<String> flags = List.of("AA", "C", "H", "HH", "L", "LL", "<", ">", "N", "", "UNLISTED");
-        List<String> expected = List.of("A", "A", "A", "A", "L", "L", "L", "A", "N", "U", "U");
+        List<String> flags = List.of("AA", "C", "H", "HH", "L", "LL", "<", ">", "N", "", "UNLISTED", "low");
+        List<String> expected = List.of("A", "A", "A", "A", "L", "L", "L", "A", "N", "U", "U", "L");
         StringBuilder body = new StringBuilder("MSH|^~\\&|CLS|QALAB|CARLOS|TEST|20260310080000||ORU^R01|FLAGS|P|2.3\r"
                 + "PID||9999999999|" + accession + "||FAKE^RESULT||19800102|F\r"
                 + "OBR|1||" + accession + "|CHEM^Synthetic panel|||20260310080000\r");

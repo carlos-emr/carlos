@@ -157,12 +157,11 @@ public interface MessageHandler {
     /** Keep the legacy chart codes A (abnormal/high) and L (low). Only an explicit normal flag means N. */
     static String measurementFlag(MessageHandler handler, int order, int observation, String source) {
         String flag = com.google.common.base.Ascii.toUpperCase(org.apache.commons.lang3.StringUtils.trimToEmpty(source));
-        if (flag.isEmpty()) return "U";
-        if ("N".equals(flag)) return "N";
-        if (!isAbnormalFlag(flag) && !handler.isOBXAbnormal(order, observation)) return "U";
         return switch (flag) {
+            case "" -> "U";
+            case "N" -> "N";
             case "L", "LL", "<", "LOW" -> "L";
-            default -> "A";
+            default -> isAbnormalFlag(flag) || handler.isOBXAbnormal(order, observation) ? "A" : "U";
         };
     }
 
