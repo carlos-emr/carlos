@@ -64,6 +64,12 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   tests passed afterward. Both the original and corrected code passed tier B on
   MariaDB 11.8.8 for ON and BC, 7 schema and 5 storage-check tests per province,
   with zero failures, errors or skips. The four takeover rulings are in the ledger.
+- **B5 CI follow-up complete.** Commit `c35df752206` registers the CDS phone adapter
+  suite in the shared coordinated tier. All 5 inventory checks and 12 adapter cases
+  passed. Independent review confirmed the suite resolves to its real class exactly once.
+- **B10 in progress.** The implementation covers key/value rows, provider XML and
+  clinic lists. The expanded suite passed 797 tests. JSP compilation and independent
+  review are pending.
 - **Earlier notes:** B8 (`76b3f3842`..`3df2b7f40`) built the converters, `PhoneColumn`, the
   shape check and the loader. B7 (`b33ed2a5c`..`f28c15c5c`) took the OSCAR 19 source from
   the repository's pinned Bitbucket commit `a7900d56` (oscargalaxy.org was unreachable);
