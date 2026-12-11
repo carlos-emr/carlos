@@ -747,8 +747,7 @@ public class BillingClaimSubmissionService {
 
     // 1-default
     private String getDefaultUnit(String val) {
-        String ret = val == null || val.isBlank() ? "1" : val;
-        return ret;
+        return val == null || val.isBlank() ? "1" : val.trim();
     }
 
     private int parseRequiredIntParam(HttpServletRequest request, String fieldName) {

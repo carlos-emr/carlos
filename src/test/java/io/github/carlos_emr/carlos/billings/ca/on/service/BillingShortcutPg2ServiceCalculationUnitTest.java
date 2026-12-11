@@ -171,6 +171,10 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         }).when(billingDetailDao).persist(any());
 
         MockHttpServletRequest request = baseRequest("3");
+        when(billingServiceDao.findByServiceCodeAndLatestDate(eq("E410A"), any()))
+                .thenReturn(List.of(code("E410A", "", "0.1")));
+        request.setParameter("serviceDate2", "E410A");
+        request.setParameter("serviceUnit2", "1");
         confirm(request);
         request.setParameter("clinic_no", "1");
         request.setParameter("demographic_no", "123");
@@ -183,7 +187,9 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         service.assemble(request, mock(LoggedInInfo.class));
 
         ArgumentCaptor<BillingDetail> details = ArgumentCaptor.forClass(BillingDetail.class);
-        verify(billingDetailDao, org.mockito.Mockito.times(2)).persist(details.capture());
+        verify(billingDetailDao, org.mockito.Mockito.times(3)).persist(details.capture());
+        assertThat(details.getAllValues()).extracting(BillingDetail::getServiceCode, BillingDetail::getBillingUnit, BillingDetail::getBillingAmount)
+                .contains(org.assertj.core.groups.Tuple.tuple("E410A", "1", "300"));
         BillingDetail percentage = details.getAllValues().stream()
                 .filter(d -> "E409A".equals(d.getServiceCode())).findFirst().orElseThrow();
         assertThat(percentage.getBillingUnit()).isEqualTo("1");
@@ -228,7 +234,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
             "Error: service units for OHIP, WCB and bonus claims must be a whole number from 1 to 99.";
 
     @ParameterizedTest
-    @ValueSource(strings = {"0", "100", "-1", "1.5"})
+    @ValueSource(strings = {"0", "100", "-1", "1.5", "x"})
     void shouldShowUnitError_whenShortcutUnitIsOutOfRange(String unit) {
         MockHttpServletRequest request = baseRequest("1");
         request.setParameter("serviceUnit0", unit);

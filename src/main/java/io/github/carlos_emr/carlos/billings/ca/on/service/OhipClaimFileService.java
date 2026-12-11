@@ -227,6 +227,11 @@ public class OhipClaimFileService {
     private String clinicBgColor;
     private HashMap<String, String> clinicShortName;
     private boolean summaryView;
+    private boolean refiledClaims;
+
+    public boolean hasRefiledClaims() {
+        return refiledClaims;
+    }
     private String contextPath = "";
     private final List<String> pendingBilledClaimHeaderIds = new ArrayList<>();
     private String pendingBatchHeaderId;
@@ -619,7 +624,7 @@ public class OhipClaimFileService {
     }
 
     private String buildItem() {
-        String ret = currentItem.transactionId() + currentItem.recordId() + upperAscii(currentItem.serviceCode()) + space(2) + rightJustify("0", 6, currentItem.getFee().replaceAll("\\.", "")) + rightJustify("0", 2, currentItem.serviceNumber()) + currentItem.serviceDate().replaceAll("-", "") + leftJustify(" ", 4, upperAscii(currentItem.getDx())) + space(11) + space(5) + space(2) + space(6) + space(25);
+        String ret = currentItem.transactionId() + currentItem.recordId() + upperAscii(currentItem.serviceCode()) + space(2) + rightJustify("0", 6, currentItem.getFee().replaceAll("\\.", "")) + rightJustify("0", 2, currentItem.serviceNumber() == null ? null : currentItem.serviceNumber().trim()) + currentItem.serviceDate().replaceAll("-", "") + leftJustify(" ", 4, upperAscii(currentItem.getDx())) + space(11) + space(5) + space(2) + space(6) + space(25);
         if (ret.length() != 79) errorFatalMsg += "Item length wrong! - " + currentClaimHeader.getId() + "<br>";
         requireAscii(ret, "Item");
         return "\n" + ret + "\r";
@@ -820,6 +825,7 @@ public class OhipClaimFileService {
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public void createBillingFileStr(LoggedInInfo loggedInInfo, String bid, String[] status, boolean simulation, String mohOffice, boolean summaryView, boolean useProviderMOH) {
         this.summaryView = summaryView;
+        refiledClaims = false;
         resetGeneratedDiskFinalization();
         try {
             if (!"0".equals(bid)) { // for simulation only
@@ -870,6 +876,7 @@ public class OhipClaimFileService {
                     continue;
                 }
                 if (filedInAnotherBatch(h)) {
+                    refiledClaims = true;
                     reportClaimLeftOut(h.getId(), LEFT_OUT_FILED_IN_LATER_BATCH);
                     if (!simulation) {
                         htmlContentBuilder.append(printErrorPartMsg());

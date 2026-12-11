@@ -409,6 +409,18 @@ class BillingOnDiskServiceGroupDiskUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReplaceTheOriginalFile_whenAllMemberClaimsWereRefiled() {
+        OhipClaimFileService writer = memberWriter("empty-header-and-trailer", BigDecimal.ZERO, 0);
+        when(writer.hasRefiledClaims()).thenReturn(true);
+        when(diskCreationService.getProvider("20")).thenReturn(List.of(provider("101")));
+        when(claimFileFactory.getObject()).thenReturn(writer);
+        MockHttpServletRequest request = allProvidersRequest();
+        request.setParameter("diskId", "20");
+        service.regenerateDisk(request);
+        verify(writer).writeFile("");
+    }
+
+    @Test
     void shouldPreserveOriginalFile_whenRegenerationRenameFails() {
         OhipClaimFileService writer = memberWriter("new-body", BigDecimal.TEN, 1);
         when(diskCreationService.getProvider("20")).thenReturn(List.of(provider("101")));
@@ -795,6 +807,17 @@ class BillingOnDiskServiceGroupDiskUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> service.generateNewDisk(allProvidersRequest()))
                 .isInstanceOf(io.github.carlos_emr.carlos.billings.ca.on.validator.ClaimFileValidationException.class);
 
+        verify(transactionService).retireUnpublishedDisk(DISK_ID);
+    }
+
+    @Test
+    void shouldRetireNewGroupDisk_whenRenderingThrowsBeforeValidation() {
+        OhipClaimFileService broken = memberWriter("broken", BigDecimal.TEN, 2);
+        doThrow(new IllegalArgumentException("invalid stored fee")).when(broken)
+                .createBillingFileStr(any(), anyString(), any(), anyBoolean(), any(), anyBoolean(), anyBoolean());
+        givenGroupMembers(provider("101"));
+        when(claimFileFactory.getObject()).thenReturn(broken);
+        assertThatThrownBy(() -> service.generateNewDisk(allProvidersRequest())).hasMessage("invalid stored fee");
         verify(transactionService).retireUnpublishedDisk(DISK_ID);
     }
 

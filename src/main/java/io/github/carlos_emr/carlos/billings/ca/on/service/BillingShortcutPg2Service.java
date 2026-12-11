@@ -454,12 +454,15 @@ public class BillingShortcutPg2Service {
         }
 
         // A bad count on a Ministry claim is an error, not a warning: the save is refused.
-        String errorHtml = "";
         if (BillingReviewServiceParam.isMinistryBillType(request.getParameter(BILL_TYPE_PARAMETER))) {
             for (BillingServiceLine line : lines) {
                 if (!BillingReviewServiceParam.isMinistryServiceCount(line.unit())) {
-                    errorHtml = "<br><font color='red'>Error: service units for OHIP, WCB and bonus claims must be a whole number from 1 to 99.</font><br>";
-                    break;
+                    CalcResult refused = new CalcResult();
+                    refused.html = "";
+                    refused.total = "0.00";
+                    refused.warningHtml = warningHtml.toString();
+                    refused.errorHtml = "<br><font color='red'>Error: service units for OHIP, WCB and bonus claims must be a whole number from 1 to 99.</font><br>";
+                    return refused;
                 }
             }
         }
@@ -528,7 +531,6 @@ public class BillingShortcutPg2Service {
         result.lines = lines;
         result.percentageRows = percentageRows;
         result.warningHtml = warningHtml.toString();
-        result.errorHtml = errorHtml;
         result.bdPercs = bdPercs;
         result.size = size;
         return result;
@@ -603,22 +605,13 @@ public class BillingShortcutPg2Service {
 
         int nBillNo = b.getId();
 
-        // Append the percentage row into the per-line list (legacy did this
-        // once per date, accumulating one extra row per call — bill #2 saw
-        // one duplicated percentage, bill #3 two, …). Track whether we
-        // appended so the symmetric pop after the loop keeps the list
-        // stable for the next date in the outer persistBills() loop.
-        boolean appendedPercentageRow = false;
-        if (!calc.percentageRows.isEmpty()) {
-            PercentageCodeRow first = calc.percentageRows.get(0);
-            calc.lines.add(new BillingServiceLine(
-                    first.code(), first.description(), "1", "" + calc.bdPercs[0]));
-            appendedPercentageRow = true;
+        List<BillingServiceLine> detailLines = new ArrayList<>(calc.lines);
+        for (int i = 0; i < calc.percentageRows.size(); i++) {
+            PercentageCodeRow premium = calc.percentageRows.get(i);
+            detailLines.add(new BillingServiceLine(premium.code(), premium.description(), "1", calc.bdPercs[i].toPlainString()));
         }
-
-        try {
-        for (int i = 0; i < calc.lines.size(); i++) {
-            BillingServiceLine line = calc.lines.get(i);
+        for (int i = 0; i < detailLines.size(); i++) {
+            BillingServiceLine line = detailLines.get(i);
             BigDecimal bdEachPrice = BillingMoney.amount(line.price());
             BigDecimal bdEachUnit = BillingMoney.amount(line.unit());
             BigDecimal bdEachTotal = bdEachPrice.multiply(bdEachUnit).setScale(2, RoundingMode.HALF_UP);
@@ -642,14 +635,6 @@ public class BillingShortcutPg2Service {
                 throw new BillingValidationException(
                         "Bill save rolled back: detail persist failed at row " + i
                                 + " for bill " + nBillNo);
-            }
-        }
-        } finally {
-            // Pop the percentage row we appended so the next date in the
-            // outer persistBills() loop sees the original list size and
-            // doesn't double-bill the percentage.
-            if (appendedPercentageRow) {
-                calc.lines.remove(calc.lines.size() - 1);
             }
         }
     }

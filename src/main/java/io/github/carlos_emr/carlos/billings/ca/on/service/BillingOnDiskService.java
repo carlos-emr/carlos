@@ -333,9 +333,8 @@ public class BillingOnDiskService {
                     dataProvider.getProviderNo(),
                     prep.getOhipfilename(diskId),
                     prep.getHtmlfilename(diskId, dataProvider.getProviderNo()));
-            objFile.createBillingFileStr(loggedInInfo, "" + headerId, BILLING_STATUS_NEW, false,
-                    mohOffice, false, "on".equals(useProviderMOH));
-            requireValidNewDiskClaimFile(objFile, dataProvider.getProviderNo(), request, diskId);
+            renderNewDiskClaimFile(objFile, dataProvider.getProviderNo(), request, diskId,
+                    loggedInInfo, headerId, mohOffice, "on".equals(useProviderMOH));
             writeNewDiskFilesAndFinalize(objFile, diskId);
         }
     }
@@ -438,9 +437,8 @@ public class BillingOnDiskService {
                     prep.getHtmlfilename(diskId, dataProvider.getProviderNo()));
             int headerId = createSoloHeader(prep, dataProvider, diskId, oriBillCenter, mohOffice,
                     currentUser, "" + (i + 1));
-            objFile.createBillingFileStr(loggedInInfo, "" + headerId, BILLING_STATUS_NEW, false,
-                    mohOffice, false, "on".equals(useProviderMOH));
-            requireValidNewDiskClaimFile(objFile, dataProvider.getProviderNo(), request, diskId);
+            renderNewDiskClaimFile(objFile, dataProvider.getProviderNo(), request, diskId,
+                    loggedInInfo, headerId, mohOffice, "on".equals(useProviderMOH));
             // Membership in the group disk is decided by claim items, not by the
             // dollar total: $0 tracking codes and items that net to $0 are still
             // claims OHIP must receive, and skipping them left those claims
@@ -465,9 +463,8 @@ public class BillingOnDiskService {
                 dataProvider.getProviderNo(),
                 prep.getOhipfilename(diskId),
                 prep.getHtmlfilename(diskId, dataProvider.getProviderNo()));
-        objFile.createBillingFileStr(loggedInInfo, "" + headerId, BILLING_STATUS_NEW, false,
-                mohOffice, false, "on".equals(useProviderMOH));
-        requireValidNewDiskClaimFile(objFile, dataProvider.getProviderNo(), request, diskId);
+        renderNewDiskClaimFile(objFile, dataProvider.getProviderNo(), request, diskId,
+                    loggedInInfo, headerId, mohOffice, "on".equals(useProviderMOH));
         writeNewDiskFilesAndFinalize(objFile, diskId);
     }
 
@@ -493,9 +490,11 @@ public class BillingOnDiskService {
             objFile.createBillingFileStr(loggedInInfo, prepared.replacement().getId(), BILLING_STATUS_REGEN, false,
                     mohOffice, false, false);
             requireValidClaimFile(objFile, dataProvider.getProviderNo(), request);
-            if (!hasClaimRecords(objFile)) continue;
-            // Member bodies already end with CR; regeneration must write generation's bytes (#7154 A2).
-            value.append(objFile.getValue());
+            if (hasClaimRecords(objFile)) {
+                value.append(objFile.getValue());
+            } else if (!objFile.hasRefiledClaims()) {
+                continue;
+            }
             writers.add(objFile);
             lastWriter = objFile;
         }
@@ -538,11 +537,14 @@ public class BillingOnDiskService {
      * replace it. Regeneration must keep {@link #requireValidClaimFile}: a regenerated
      * disk is already published.
      */
-    private void requireValidNewDiskClaimFile(OhipClaimFileService writer, String providerNo,
-                                              HttpServletRequest request, int diskId) {
+    private void renderNewDiskClaimFile(OhipClaimFileService writer, String providerNo,
+                                              HttpServletRequest request, int diskId, LoggedInInfo loggedInInfo,
+                                        int headerId, String mohOffice, boolean useProviderMoh) {
         try {
+            writer.createBillingFileStr(loggedInInfo, String.valueOf(headerId), BILLING_STATUS_NEW, false,
+                    mohOffice, false, useProviderMoh);
             requireValidClaimFile(writer, providerNo, request);
-        } catch (ClaimFileValidationException invalid) {
+        } catch (RuntimeException invalid) {
             try {
                 transactionService.retireUnpublishedDisk(diskId);
             } catch (RuntimeException retirement) {
