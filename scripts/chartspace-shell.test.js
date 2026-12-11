@@ -205,6 +205,19 @@ test('opening the hidden panel focuses its title; Esc closes it and returns focu
   assert.equal(doc.activeElement, toggle);
 });
 
+test('opening or pointing at More boxes leaves the drawer where the layout put it', async () => {
+  const { doc, $ } = await startShell({ status: 'EMPTY', items: [] });
+  const drawer = $('cs-drawer');
+  const before = [drawer.parentNode, drawer.previousSibling];
+  drawer.dispatch('mouseenter');
+  $('cs-hidden-toggle').click();
+  assert.equal($('cs-hidden-panel').hidden, false);
+  assert.equal(drawer.parentNode, before[0]);
+  assert.equal(drawer.previousSibling, before[1], 'not moved above the notes');
+  assert.notEqual($('cs-top').nextSibling, drawer);
+  assert.ok(doc);
+});
+
 test('the Close button closes the panel and returns focus to the toggle', async () => {
   const { doc, $ } = await startShell({ status: 'EMPTY', items: [] });
   const toggle = $('cs-hidden-toggle');

@@ -896,9 +896,10 @@
 
     /**
      * "More boxes" opens over the page, below its title bar when there is room, otherwise above it,
-     * and never taller than the window allows (it scrolls inside).
+     * and never taller than the window allows (it scrolls inside). (Not placeDrawer, which moves
+     * the drawer between columns: two functions of one name in this scope, the later one wins.)
      */
-    function placeDrawer() {
+    function sizeDrawerPanel() {
       if (!drawer || !drawer.getBoundingClientRect || typeof root.innerHeight !== 'number' || !panel.style) {
         return;
       }
@@ -912,7 +913,7 @@
 
     function setOpen(open) {
       if (open) {
-        placeDrawer();
+        sizeDrawerPanel();
       }
       panel.hidden = !open;
       toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -1478,7 +1479,7 @@
     }
 
     if (drawer) {
-      drawer.addEventListener('mouseenter', placeDrawer);
+      drawer.addEventListener('mouseenter', sizeDrawerPanel);
     }
 
     toggle.addEventListener('click', function () {
