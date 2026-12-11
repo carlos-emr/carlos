@@ -81,8 +81,12 @@ out of the directory before running the command.
 
 Verify and install the release's packages in one transaction.
 
-  (for deb in ./*.deb; do sha256sum -c "$deb.sha256" || exit 1; done) &&
-    sudo apt install --no-remove ./*.deb
+  (
+    for deb in ./*.deb; do
+      read -r digest _ < "$deb.sha256" || exit 1
+      printf '%s  %s\n' "$digest" "$deb" | sha256sum --check --strict || exit 1
+    done
+  ) && sudo apt install --no-remove ./*.deb
 
 If nginx is still running with a stale library, Debian reports an unfinished
 package configuration. Fix any nginx configuration or service-policy error,
@@ -96,15 +100,8 @@ later releases do not build it.
 
 On releases up to and including 2026.08.0-alpha12 the .sha256 files name the
 package with the build-time '~' spelling (carlos-emr_2026.08.0~alpha12_all.deb)
-while GitHub stores the asset with a '.', so `sha256sum -c` reports "No such
-file or directory" on an intact download. For those older releases,
-translate the filename in each downloaded checksum before checking it (the
-digest is unchanged), for example:
-
-  sed 's/~/./g' carlos-emr_2026.08.0.alpha12_all.deb.sha256 | sha256sum -c -
-
-Repeat for drugref and the renderer and require an OK result for every package
-before installing. Later releases record the published name directly.
+while GitHub stores the asset with a '.'. The loop verifies each downloaded
+package by its local filename and uses the digest from its matching sidecar.
 
 carlos-emr is built for amd64 only: it carries the pinned Chromium that renders
 saved eForms to PDF (eForm print, fax and archive have no other path), run as

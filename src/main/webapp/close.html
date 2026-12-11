@@ -28,8 +28,22 @@
 <head>
     <script type="text/javascript">
         window.addEventListener('pagehide', function (event) {
-            if (!event.persisted && window.opener && !window.opener.closed) {
-                window.opener.popUpClosed();
+            const opener = window.opener;
+            if (event.persisted || !opener || opener.closed) {
+                return;
+            }
+            let notify;
+            try {
+                notify = opener.popUpClosed;
+            } catch (error) {
+                // The opener may have navigated to a different origin.
+                if (error.name === 'SecurityError') {
+                    return;
+                }
+                throw error;
+            }
+            if (typeof notify === 'function') {
+                notify.call(opener);
             }
         });
         window.close();

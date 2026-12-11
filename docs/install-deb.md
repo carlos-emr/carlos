@@ -110,8 +110,12 @@ files and their checksums out of the directory before running the command.
 
 ```bash
 sudo apt update
-(for deb in ./*.deb; do sha256sum -c "$deb.sha256" || exit 1; done) &&
-  sudo apt install --no-remove ./*.deb
+(
+  for deb in ./*.deb; do
+    read -r digest _ < "$deb.sha256" || exit 1
+    printf '%s  %s\n' "$digest" "$deb" | sha256sum --check --strict || exit 1
+  done
+) && sudo apt install --no-remove ./*.deb
 ```
 
 `<version>` is the release's Debian version as it appears in the asset name,
@@ -152,16 +156,8 @@ fails. Fix any nginx configuration or service-policy error and run
 > **Releases up to and including 2026.08.0-alpha12:** the `.sha256` files
 > record the build-time name, which spells the pre-release with a tilde
 > (`carlos-emr_2026.08.0~alpha12_all.deb`), while GitHub rewrites that tilde to
-> a dot when it stores the asset. `sha256sum -c` therefore fails with
-> `No such file or directory` even though the download is intact. Compare the
-> digests directly instead:
->
-> ```bash
-> sha256sum carlos-emr_<version>_all.deb
-> cat carlos-emr_<version>_all.deb.sha256
-> ```
->
-> Later releases record the published name and verify normally.
+> a dot when it stores the asset. The loop verifies each downloaded package
+> by its local filename and uses the digest from its matching sidecar.
 
 What each package is for:
 
