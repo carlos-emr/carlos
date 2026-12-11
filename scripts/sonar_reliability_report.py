@@ -16,7 +16,6 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 
 PROJECT = "carlos-emr_carlos"
-API = "https://sonarcloud.io/api/issues/search"
 MAX_ISSUES = 10000
 MAX_PAGE_BYTES = 8 * 1024 * 1024
 MAX_REPORT_BYTES = 32 * 1024 * 1024
@@ -223,6 +222,24 @@ def report_failure(category):
         print("::error title=Sonar diagnostic report incomplete::" + message)
 
 
+def fetch_sonar(path, params, auth):
+    # The callers supply fixed API paths. The fixed HTTPS peer validates its certificate and never follows redirects.
+    # nosemgrep: python.lang.security.audit.httpsconnection-detected.httpsconnection-detected
+    connection = HTTPSConnection("sonarcloud.io", timeout=30, context=ssl.create_default_context())
+    try:
+        connection.request("GET", path + "?" + urlencode(params), headers={
+            "Authorization": "Basic " + auth, "Accept": "application/json"})
+        response = connection.getresponse()
+        if response.status != 200:
+            raise HTTPError("https://sonarcloud.io" + path, response.status, "Sonar request failed", {}, None)
+        payload = response.read(MAX_PAGE_BYTES + 1)
+        if len(payload) > MAX_PAGE_BYTES:
+            raise ValueError("Sonar response capacity exceeded")
+        return json.loads(payload, object_pairs_hook=strict_object)
+    finally:
+        connection.close()
+
+
 def main():
     token = os.environ.get("SONAR_TOKEN", "")
     pull_request = os.environ.get("PR_NUMBER", "")
@@ -231,24 +248,7 @@ def main():
     auth = base64.b64encode((token + ":").encode()).decode()
 
     def fetch_page(params):
-        # A fixed HTTPS peer and path prevent file-scheme access and cross-host
-        # redirects from forwarding the Sonar token. Only query values are dynamic.
-        # The CI runtime is modern Python. Explicit default context requires both
-        # certificate-chain and hostname verification; the fixed peer cannot redirect.
-        # nosemgrep: python.lang.security.audit.httpsconnection-detected.httpsconnection-detected
-        connection = HTTPSConnection("sonarcloud.io", timeout=30, context=ssl.create_default_context())
-        try:
-            connection.request("GET", "/api/issues/search?" + urlencode(params), headers={
-                "Authorization": "Basic " + auth, "Accept": "application/json"})
-            response = connection.getresponse()
-            if response.status != 200:
-                raise HTTPError(API, response.status, "Sonar issue request failed", {}, None)
-            payload = response.read(MAX_PAGE_BYTES + 1)
-            if len(payload) > MAX_PAGE_BYTES:
-                raise ValueError("Sonar response capacity exceeded")
-            return json.loads(payload, object_pairs_hook=strict_object)
-        finally:
-            connection.close()
+        return fetch_sonar("/api/issues/search", params, auth)
 
     include_maintainability = os.environ.get("SONAR_INCLUDE_MAINTAINABILITY") == "true"
     scope = report_scope()
