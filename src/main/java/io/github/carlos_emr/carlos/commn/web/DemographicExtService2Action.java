@@ -90,15 +90,12 @@ public class DemographicExtService2Action extends ActionSupport {
         int demographicNo = Integer.parseInt(request.getParameter("demographicNo"));
         String requestedKey = request.getParameter("key");
         String value = request.getParameter("value");
-        DemographicExt row;
-        if (CELL.equalsIgnoreCase(requestedKey) && value != null) {
-            row = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).execute(status -> {
-                if (SpringUtils.getBean(DemographicDao.class).findForUpdate(demographicNo) == null) return null;
-                return writeExtension(demographicNo, requestedKey, value, providerNo);
-            });
-        } else {
-            row = writeExtension(demographicNo, requestedKey, value, providerNo);
-        }
+        // The database collation decides which stored key a request matches. Lock before
+        // looking it up so every spelling that resolves to the cell row uses the same transaction.
+        DemographicExt row = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).execute(status -> {
+            if (SpringUtils.getBean(DemographicDao.class).findForUpdate(demographicNo) == null) return null;
+            return writeExtension(demographicNo, requestedKey, value, providerNo);
+        });
 
         String id = row == null ? "" : row.getId().toString();
         String json = objectMapper.writeValueAsString(new LabelValueBean("id", id));

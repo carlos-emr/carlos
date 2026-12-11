@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.commn.web;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -46,6 +47,7 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
     private MockedStatic<ServletActionContext> context;
     private SecurityInfoManager security;
     private DemographicExtDao dao;
+    private DemographicDao demographics;
 
     @BeforeEach
     void setUp() {
@@ -59,7 +61,7 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
         var transactions = createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
         org.mockito.Mockito.lenient().when(transactions.getTransaction(org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(call -> new org.springframework.transaction.support.SimpleTransactionStatus());
-        var demographics = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
+        demographics = createAndRegisterMock(DemographicDao.class);
         org.mockito.Mockito.lenient().when(demographics.findForUpdate(42))
                 .thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
         when(security.hasPrivilege(info, "_demographic", "w", null)).thenReturn(true);
@@ -188,8 +190,19 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
         logActionMock.verifyNoMoreInteractions();
     }
 
+    @Test
+    void shouldSkipExtensionLookup_whenPatientNoLongerExists() throws Exception {
+        request.setMethod("POST");
+        when(demographics.findForUpdate(42)).thenReturn(null);
+
+        assertThat(new DemographicExtService2Action().execute()).isEqualTo(ActionSupport.NONE);
+        verifyNoInteractions(dao);
+        logActionMock.verifyNoInteractions();
+        assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("value").asText()).isEmpty();
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"demo_cell", "DEMO_CELL"})
+    @ValueSource(strings = {"demo_cell", "DEMO_CELL", "démo_cell", "demo_cell "})
     void shouldAuditOnlyTheRegisteredField_whenSavingAPhone(String requestedKey) throws Exception {
         request.setMethod("POST");
         request.setParameter("key", requestedKey);
@@ -199,7 +212,10 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(new DemographicExtService2Action().execute()).isEqualTo(ActionSupport.NONE);
         assertThat(existing.getValue()).isEqualTo("604-555-0129");
-        verify(dao).merge(existing);
+        var order = org.mockito.Mockito.inOrder(demographics, dao);
+        order.verify(demographics).findForUpdate(42);
+        order.verify(dao).getDemographicExt(42, requestedKey);
+        order.verify(dao).merge(existing);
         logActionMock.verify(() -> LogAction.addLog(PROVIDER, "write", "7", "demo_cell"));
         logActionMock.verifyNoMoreInteractions();
     }
