@@ -851,6 +851,30 @@ class OhipClaimFileServiceUnitTest {
         verify(itemDao, never()).findByCh1Id(12345678);
     }
 
+    @ParameterizedTest
+    @CsvSource(value = {"NULL, 00", "1A, 1A"}, nullValues = "NULL")
+    void shouldReportInvalidServiceQuantity_whenTheStoredCountIsMissingOrNonnumeric(String count,
+                                                                                      String exportedCount) throws Exception {
+        LoggedInInfo login = mock(LoggedInInfo.class);
+        BillingONItem item = hcpItem();
+        item.setServiceCount(count);
+        stubPatient123(login, chartWithProvince("ON"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(hcpHeader()));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678))).thenReturn(List.of(item));
+        service.stageRegeneratedBatchHeader(completeBatchHeader(), () -> { });
+        prepare(service);
+
+        service.createBillingFileStr(login, "42", new String[] {"O"}, false, "P", false);
+
+        String warning = "Item: Number of Services must be 01-99! - 12345678";
+        assertThat(service.getErrorMsg()).contains(warning);
+        assertThat(service.getHtmlCode()).contains(warning);
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+        assertThat(service.getValue().lines().filter(line -> line.startsWith("HET")).toList())
+                .singleElement().asString().hasSize(79).startsWith("HETA001A  001234" + exportedCount + "20260402");
+    }
+
     @Test
     void shouldLeaveClaimOutOfTheFileAndUnbilled_whenItHasNoItemToSend() throws Exception {
         // The Ministry rejects the whole batch when a claim header record is followed by no item
