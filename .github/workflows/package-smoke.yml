@@ -140,6 +140,7 @@ jobs:
       APT_FORCE_HTTPS: 'true'
       CARLOS_PROVINCE: ${{ matrix.province }}
       CONTAINER: carlos-pr-smoke
+      CONTAINER_NETWORK: bridge
       BASE_IMAGE: ubuntu:26.04@sha256:2260313b31c8c011cd2eebe728008efac1b3982be73eb71348ea2648d2c0e09b
       DEBS_DIR: ${{ github.workspace }}/target/pr-debs
       LOG_DIR: ${{ github.workspace }}/target/package-smoke-logs
