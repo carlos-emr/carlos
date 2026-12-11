@@ -456,6 +456,7 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('program_client_restriction', 'reportable', NULL, NULL),
 ('program_clientstatus', 'reportable', NULL, NULL),
 ('program_functional_user', 'reportable', NULL, NULL),
+('program_info', 'reportable', NULL, NULL),
 ('program_provider', 'reportable', NULL, NULL),
 ('program_provider_team', 'reportable', NULL, NULL),
 ('program_queue', 'reportable', NULL, NULL),
