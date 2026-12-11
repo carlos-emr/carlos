@@ -189,3 +189,65 @@ Result: **BUILD SUCCESS** in 4:37 min. Log: `/tmp/claude-0/s/554167326118/scratc
    `SecProvider` and `Billingreferral` field constructors have no callers in `src/main`, but a future
    caller passing typed text would store it as typed.
 8. **Deferred to B30:** floors and `pathBindings`.
+
+## Fix round 1 (Codex continuation)
+
+Status is DONE for the three Important findings. Local commit
+`e1ec0c54d78db201eb30b1b3514facfb5004971b` follows `2347b737247`. The controller
+owns the scoped re-review, the MariaDB ON and BC runs, and push.
+
+- A postback of a stored whitespace-only phone or extension keeps its original text and causes
+  zero Hibernate entity updates. A newly entered blank clears a populated field, and a placeholder
+  entered over stored whitespace clears it. The regression checks the getter, setter, flush,
+  native bytes and update count in both converter states across all 39 mapped entity-column pairs.
+  The existing tests verify the explicit null and empty setter rules, including Demographic.
+- Specialist phone and fax assignments keep all whitespace in unreadable text. A changed empty
+  value still stores SQL NULL. Direct setter tests and `BeanUtils` copies from native database
+  rows cover both fields.
+- The CDS crosswalk now describes the captured native `demographic.phone` and `phone2` values.
+  The mapper collapses whitespace for the 25-character `phoneNumber` element and carries exact
+  native values when the element cannot hold them or whitespace collapsing changes them. No
+  pinned implementation source changed, so the generated crosswalk updates the review digest.
+
+The red run used this selector:
+
+```sh
+mvn -B -ntp -Dmaven.test.failure.ignore=false -Dtest.forkCount=1 \
+  '-Dtest=PhoneColumnUnitTest#shouldKeepStoredWhitespace_whenTheShownValueIsPostedBack+shouldEmptyTheField_whenPlaceholderReplacesStoredWhitespace+shouldEmptyTheField_whenWhitespaceReplacesANumber,PhoneEntityMappingIntegrationTest#shouldWriteNothing_whenStoredWhitespaceIsPostedBack+shouldCopyUnreadableTextExactly_fromANativelySeededSpecialist,ProfessionalSpecialistProfessionalContactUnitTest#shouldKeepUnreadableTextExactly_whenPhoneAndFaxAreAssigned' test
+```
+
+The green run used these classes:
+
+```sh
+mvn -o -B -ntp -Dmaven.test.failure.ignore=false -Dtest.forkCount=1 \
+  '-Dtest=PhoneColumnUnitTest,PhoneEntityMappingIntegrationTest,DemographicNullableFieldsFlushIntegrationTest,ProfessionalSpecialistProfessionalContactUnitTest,ProfessionalSpecialistAddressUnitTest,ProfessionalSpecialistDaoIntegrationTest,ProfessionalSpecialistsManagerUnitTest,SpecialistContactEditPersisterIntegrationTest,PhoneMappingPolicyUnitTest,PhoneEntityBeanShapeUnitTest,CdsExportDemographicMapperUnitTest,CdsExportDemographicPhonesMapperUnitTest,CdsExportDemographicPhoneProjectionServiceUnitTest' test
+```
+
+The JDK 25 focused Maven run before the code changes reproduced 87 failures in 87 invocations,
+with zero errors and skips. The scoped run after the changes passed all 628 invocations, with
+zero failures, errors and skips.
+
+| Suite | Passed |
+|---|---:|
+| `PhoneColumnUnitTest` | 13 |
+| `PhoneEntityMappingIntegrationTest` | 473 |
+| `DemographicNullableFieldsFlushIntegrationTest` | 19 |
+| `PhoneMappingPolicyUnitTest` | 1 |
+| `PhoneEntityBeanShapeUnitTest` | 40 |
+| `ProfessionalSpecialistAddressUnitTest` | 14 |
+| `ProfessionalSpecialistProfessionalContactUnitTest` | 5 |
+| `ProfessionalSpecialistDaoIntegrationTest` | 6 |
+| `ProfessionalSpecialistsManagerUnitTest` | 6 |
+| `SpecialistContactEditPersisterIntegrationTest` | 4 |
+| `CdsExportDemographicMapperUnitTest` | 22 |
+| `CdsExportDemographicPhoneProjectionServiceUnitTest` | 10 |
+| `CdsExportDemographicPhonesMapperUnitTest` | 15 |
+
+The CDS crosswalk generator and `--check` both passed for 407 fields. Crosswalk SHA-256 is
+`fa68e31257fc2c60a904470575538d79bb8676f5dd445169f1806db7c72153f2`. Maven logs are in
+`/workspace/work/carlos-b9-red.log` and `/workspace/work/carlos-b9-green.log`.
+
+The constructor minor remains deferred to whole-branch review. B18 owns digit search, B23
+and B24 own CDS import provenance and export behavior, and B30 owns floors and path bindings.
+
+Independent re-review approved all three fixes. On the corrected commit, MariaDB 11.8.8 tier B passed on both ON and BC, with seven schema and five storage-check tests per province and zero skips, failures or errors.
