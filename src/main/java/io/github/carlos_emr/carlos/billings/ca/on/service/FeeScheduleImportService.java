@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.BufferedReader;
@@ -124,8 +125,11 @@ public class FeeScheduleImportService {
     }
 
     /** Persist every previewed change in order, returning the rows that were applied. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public FeeScheduleApplyResult applyAll(List<FeeScheduleChange> changes) {
+        if (!changes.isEmpty()) {
+            billingServiceDao.lockForDatedFeeWrite();
+        }
         LocalDate today = importDate();
         List<FeeScheduleAppliedChange> applied = new ArrayList<>();
         for (FeeScheduleChange change : changes) {
@@ -136,8 +140,11 @@ public class FeeScheduleImportService {
     }
 
     /** Persist only the subset of preview rows the operator selected on the review page. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public FeeScheduleApplyResult applySelected(List<FeeScheduleSelectedChange> changes) {
+        if (!changes.isEmpty()) {
+            billingServiceDao.lockForDatedFeeWrite();
+        }
         LocalDate today = importDate();
         List<FeeScheduleAppliedChange> applied = new ArrayList<>();
         for (FeeScheduleSelectedChange change : changes) {

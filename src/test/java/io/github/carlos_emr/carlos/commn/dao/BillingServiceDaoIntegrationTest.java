@@ -21,10 +21,17 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
-import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingPercLimit;
+import io.github.carlos_emr.carlos.billings.ca.on.BillingDates;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleChange;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleSelectedChange;
+import io.github.carlos_emr.carlos.billings.ca.on.service.FeeScheduleImportService;
+import io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodePersister;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
+import io.github.carlos_emr.carlos.commn.model.SecObjectName;
+import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
@@ -35,14 +42,31 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.math.BigDecimal;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.*;
@@ -71,7 +95,147 @@ public class BillingServiceDaoIntegrationTest extends CarlosTestBase {
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
     private final DateFormat dfm = new SimpleDateFormat("yyyyMMdd");
+
+    private enum FirstDatedWrite { MANUAL, FORCE_IMPORT, SELECTED_IMPORT }
+
+    @ParameterizedTest
+    @EnumSource(FirstDatedWrite.class)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("a Schedule Apply waits for a concurrent Ontario dated fee write")
+    void shouldPreserveOneFeeAndItsId_whenScheduleApplyWritersOverlap(FirstDatedWrite firstWrite) throws Exception {
+        String code = "W998A";
+        String date = "2092-06-15";
+        String scheduleDate = "20920615";
+        String scheduleEnd = "99999999";
+        String firstDescription = "FAKE first dated fee";
+        String secondDescription = "FAKE second dated fee";
+        BigDecimal firstPrice = new BigDecimal("21.25");
+        BigDecimal secondPrice = new BigDecimal("33.75");
+        Date serviceDate = BillingDates.serviceDate(date);
+        TransactionTemplate transactions = new TransactionTemplate(transactionManager);
+        transactions.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        boolean createdAnchor = Boolean.TRUE.equals(transactions.execute(status -> {
+            assertThat(dao.findByServiceCodeAndDate(code, serviceDate)).isEmpty();
+            if (entityManager.find(SecObjectName.class, "_admin.billing") != null) {
+                return false;
+            }
+            SecObjectName anchor = new SecObjectName();
+            anchor.setId("_admin.billing");
+            entityManager.persist(anchor);
+            return true;
+        }));
+
+        CountDownLatch firstRowWritten = new CountDownLatch(1);
+        CountDownLatch firstMayCommit = new CountDownLatch(1);
+        CountDownLatch contenderArrived = new CountDownLatch(1);
+        CountDownLatch contenderReadFees = new CountDownLatch(1);
+        AtomicBoolean contenderRequestedLock = new AtomicBoolean();
+        var workers = Executors.newFixedThreadPool(2);
+        try {
+            var first = workers.submit(() -> transactions.execute(status -> {
+                var importer = transactionalProxy(new FeeScheduleImportService(dao), FeeScheduleImportService.class);
+                switch (firstWrite) {
+                    case MANUAL -> {
+                        var limits = new BillingPercLimitDao();
+                        ReflectionTestUtils.setField(limits, "entityManager", entityManager);
+                        var manual = transactionalProxy(new ServiceCodePersister(dao, limits), ServiceCodePersister.class);
+                        assertThat(manual.saveOrAdd(new ServiceCodePersister.AddEditServiceCodeRequest(
+                                "Add Service Code", "add" + code, code, null, firstDescription, firstPrice.toPlainString(),
+                                "", date, "9999-12-31", false, "-1", null, null)).alert()).isEqualTo("success");
+                    }
+                    case FORCE_IMPORT -> assertThat(importer.applyAll(List.of(new FeeScheduleChange(
+                            code, null, firstPrice, null, "", scheduleDate, scheduleEnd, firstDescription, 1, true)))
+                            .changes()).hasSize(1);
+                    case SELECTED_IMPORT -> assertThat(importer.applySelected(List.of(new FeeScheduleSelectedChange(
+                            code, firstPrice, scheduleDate, scheduleEnd, firstDescription))).changes()).hasSize(1);
+                }
+                var rows = dao.findByServiceCodeAndDate(code, serviceDate);
+                assertThat(rows).hasSize(1);
+                firstRowWritten.countDown();
+                awaitFeeWriter(firstMayCommit);
+                return rows.getFirst().getId();
+            }));
+            awaitFeeWriter(firstRowWritten);
+            var second = workers.submit(() -> {
+                // Observe the lock attempt before the DAO call. Without the lock, wait for the
+                // contender to finish reading empty history before committing the first row.
+                BillingServiceDao contenderDao = (BillingServiceDao) Proxy.newProxyInstance(
+                        BillingServiceDao.class.getClassLoader(), new Class<?>[]{BillingServiceDao.class},
+                        (proxy, method, args) -> {
+                            if ("lockForDatedFeeWrite".equals(method.getName())) {
+                                contenderRequestedLock.set(true);
+                                contenderArrived.countDown();
+                            }
+                            try {
+                                Object result = method.invoke(dao, args);
+                                if ("findByServiceCode".equals(method.getName())) {
+                                    contenderReadFees.countDown();
+                                    contenderArrived.countDown();
+                                }
+                                return result;
+                            } catch (InvocationTargetException e) {
+                                throw e.getCause();
+                            }
+                        });
+                var importer = transactionalProxy(new FeeScheduleImportService(contenderDao), FeeScheduleImportService.class);
+                if (firstWrite == FirstDatedWrite.SELECTED_IMPORT) {
+                    return importer.applyAll(List.of(new FeeScheduleChange(
+                            code, firstPrice, secondPrice, secondPrice.subtract(firstPrice), "",
+                            scheduleDate, scheduleEnd, secondDescription, 1, false)));
+                }
+                return importer.applySelected(List.of(new FeeScheduleSelectedChange(
+                        code, secondPrice, scheduleDate, scheduleEnd, secondDescription)));
+            });
+            awaitFeeWriter(contenderArrived);
+            if (contenderRequestedLock.get()) {
+                assertThat(contenderReadFees.await(300, TimeUnit.MILLISECONDS))
+                        .as("the contender cannot read fee versions while the first writer holds the lock")
+                        .isFalse();
+            }
+            firstMayCommit.countDown();
+            int firstId = first.get(15, TimeUnit.SECONDS);
+            assertThat(second.get(15, TimeUnit.SECONDS).changes()).hasSize(1);
+            assertThat(dao.findByServiceCodeAndDate(code, serviceDate)).singleElement().satisfies(row -> {
+                assertThat(row.getId()).isEqualTo(firstId);
+                assertThat(row.getRegion()).isEqualTo("ON");
+                assertThat(row.getValue()).isEqualTo(secondPrice.toPlainString());
+                assertThat(row.getDescription()).isEqualTo(firstDescription);
+            });
+        } finally {
+            firstMayCommit.countDown();
+            workers.shutdown();
+            assertThat(workers.awaitTermination(20, TimeUnit.SECONDS)).isTrue();
+            transactions.executeWithoutResult(status -> {
+                entityManager.createQuery("delete from BillingService where serviceCode = :code "
+                                + "and billingserviceDate = :date and region = 'ON' and description in :descriptions")
+                        .setParameter("code", code).setParameter("date", serviceDate)
+                        .setParameter("descriptions", List.of(firstDescription, secondDescription)).executeUpdate();
+                if (createdAnchor) {
+                    entityManager.remove(entityManager.find(SecObjectName.class, "_admin.billing"));
+                }
+            });
+        }
+    }
+
+    private <T> T transactionalProxy(T target, Class<T> type) {
+        var proxy = new ProxyFactory(target);
+        proxy.setProxyTargetClass(true);
+        proxy.addAdvice(new TransactionInterceptor(transactionManager, new AnnotationTransactionAttributeSource()));
+        return type.cast(proxy.getProxy());
+    }
+
+    private static void awaitFeeWriter(CountDownLatch reached) {
+        try {
+            assertThat(reached.await(15, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError("Interrupted while coordinating fee transactions", e);
+        }
+    }
 
     /**
      * Creates a BillingService with code and date.

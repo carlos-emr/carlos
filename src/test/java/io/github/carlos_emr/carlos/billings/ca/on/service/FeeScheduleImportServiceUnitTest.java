@@ -59,10 +59,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /** Unit coverage for {@code FeeScheduleImportService} preview/apply parsing and validation rules. */
@@ -200,6 +202,43 @@ class FeeScheduleImportServiceUnitTest {
 
         Method method = FeeScheduleImportService.class.getMethod("applySelected", List.class);
         assertThat(method.getAnnotation(Transactional.class)).isNotNull();
+    }
+
+    @Test
+    void shouldAvoidDaoAccess_whenAnApplyBatchIsEmpty() {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        FeeScheduleImportService service = newService(billingServiceDao);
+
+        assertThat(service.applyAll(List.of())).isEqualTo(new FeeScheduleApplyResult(List.of(), List.of()));
+        assertThat(service.applySelected(List.of())).isEqualTo(new FeeScheduleApplyResult(List.of(), List.of()));
+        verifyNoInteractions(billingServiceDao);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldAcquireOneWriteLockBeforeAnyFeeRead_whenApplyingNonemptyBatch(boolean force) {
+        BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
+        FeeScheduleImportService service = newService(billingServiceDao);
+        List<FeeScheduleSelectedChange> selected = List.of(
+                new FeeScheduleSelectedChange("W998A", new BigDecimal("21.25"), "20260428", "99999999", "FAKE fee 1"),
+                new FeeScheduleSelectedChange("W999A", new BigDecimal("33.75"), "20260428", "99999999", "FAKE fee 2"));
+
+        FeeScheduleApplyResult result;
+        if (force) {
+            result = service.applyAll(selected.stream().map(change -> new FeeScheduleChange(
+                    change.feeCode(), null, change.newPrice(), null, "", change.effectiveDate(),
+                    change.terminationDate(), change.description(), 1, true)).toList());
+        } else {
+            result = service.applySelected(selected);
+        }
+
+        var ordered = inOrder(billingServiceDao);
+        ordered.verify(billingServiceDao).lockForDatedFeeWrite();
+        ordered.verify(billingServiceDao).findByServiceCode("W998A");
+        ordered.verify(billingServiceDao).findByServiceCode("W999A");
+        verify(billingServiceDao, times(1)).lockForDatedFeeWrite();
+        assertThat(result.changes()).hasSize(2);
+        assertThat(result.validationErrors()).isEmpty();
     }
 
     @Test
