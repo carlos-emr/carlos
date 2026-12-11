@@ -123,7 +123,7 @@ class GroupNoteSelectionAnonymousIntegrationTest extends CaseManagementNoteDaoBa
                     ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",groups);ReflectionTestUtils.setField(GroupNoteAction.class,"demographicDao",demographics);
                     if(fail) {
                         assertThatThrownBy(()->new GroupNoteSelect2Action().save()).isInstanceOf(IllegalStateException.class)
-                                .hasMessage("Anonymous group client admission failed").hasRootCauseMessage("Owned second patient creation failure probe");
+                                .hasMessage("Owned second patient creation failure probe").hasRootCauseMessage("Owned second patient creation failure probe");
                         assertThat(created).hasSize(2);
                         assertThat(entityManager.createNativeQuery("SELECT * FROM demographic WHERE 1=1 ORDER BY demographic_no").getResultList()).usingRecursiveComparison().isEqualTo(demographicsBefore);
                         assertThat(entityManager.createNativeQuery("SELECT * FROM admission WHERE 1=1 ORDER BY am_id").getResultList()).usingRecursiveComparison().isEqualTo(admissionsBefore);

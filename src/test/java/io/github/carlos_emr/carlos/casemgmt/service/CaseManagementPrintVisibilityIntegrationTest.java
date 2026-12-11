@@ -303,6 +303,7 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
     @NullSource
     @ValueSource(strings = {"0"})
     void shouldPreserveIssuedLegacyPrintVisibility_whenASignedContextCapturesNullOrZero(String program) throws Exception {
+        org.mockito.Mockito.when(CarlosProperties.getInstance().isProgramsEnabled()).thenReturn(false);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         MockHttpServletRequest request = request(program);
         if (program == null) ChartProgramContext.remember(request, null);
@@ -420,6 +421,7 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldRetainGenuinelyProgramlessPrintAccess_whenTheReaderHasNoAvailablePrograms() throws Exception {
+        org.mockito.Mockito.when(CarlosProperties.getInstance().isProgramsEnabled()).thenReturn(false);
         ProgramProviderDAO memberships = applicationContext.getBean("programProviderDAO", ProgramProviderDAO.class);
         for (ProgramProvider membership : memberships.getProgramProvidersByProvider(READER)) {
             memberships.deleteProgramProvider(membership.getId());
