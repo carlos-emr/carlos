@@ -253,14 +253,12 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   The never-converted run verified both fax providers, unchanged BC billing bytes,
   both REST routes, eForm preference and the stored value in encrypted CDS 5.2.
   The actual consultation blocked-reader flow passed. For B30, the owner
-  approved 5,000–15,000 synthetic patients. The ON database has 10,000 synthetic
-  charts. Conversion took 62.103 s, authenticated review
-  page load took 1.322 s, and the startup state check
-  took 0.917 s. The follow-up CLI check found zero unreadable
-  values. Maven built the later combined WAR with the approved parser and
-  verified 465 changed entries and 253 dependency JARs. The next uninstrumented
-  timing uses that WAR with 10,000 charts. The full release and browser matrix
-  remains in progress.
+  approved 5,000–15,000 synthetic patients. The final uninstrumented run used
+  the verified combined Maven WAR and 10,000 Ontario charts. Conversion took
+  23.999 s, authenticated review load took 2.051 s and the startup state check
+  took 0.196 s. The 7.090 s follow-up CLI check found zero unstored or skipped
+  values. The archive holds 18,533 changes, two unchanged observations and
+  the run marker. The full release and browser matrix remains in progress.
   The offline Podman guest ran a real smoke container, pulled the pinned Tomcat
   image and verified the CARLOS WAR checksum in its image build. The partial
   build was saved and verified when the two guests filled the workspace disk.
