@@ -104,9 +104,17 @@ public final class PhoneFields {
      * {@code property}). {@code phone_preference} and {@code phoneComment} are not contact keys.
      */
     public static boolean isContactKey(String table, String key) {
+        return contactKeyKind(table, key) != null;
+    }
+
+    /** The kind stored under this key, or null for free text, settings and unknown keys. */
+    static PhoneFieldKind contactKeyKind(String table, String key) {
+        if (key == null) {
+            return null;
+        }
         return find(table, key)
                 .filter(f -> f.store() == Store.KEY_VALUE && f.category() == Category.CONTACT)
-                .isPresent();
+                .map(PhoneField::kind).orElse(null);
     }
 
     private static List<PhoneField> build() {

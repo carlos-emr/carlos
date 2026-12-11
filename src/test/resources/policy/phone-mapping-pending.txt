@@ -7,9 +7,9 @@
 # [widths]  Record columns CARLOS fills with the readable form of a contact field that are
 #           still narrower than 40 in a schema contract (PhoneFieldsContractUnitTest).
 #           Emptied when the columns are widened.
-# [mapping] <table>.<column> | <entity class> pairs of contact columns not yet mapped by field
-#           with StoredPhoneNumberConverter (PhoneMappingPolicyUnitTest). Emptied by the
-#           entity mapping.
+# [mapping] <table>.<column, key or XML tag> | <entity class> pairs with an outstanding
+#           mapping. PhoneMappingPolicyUnitTest checks columns, key/value rows, XML tags
+#           and delimited lists. All registered contact fields now pass.
 
 [widths]
 

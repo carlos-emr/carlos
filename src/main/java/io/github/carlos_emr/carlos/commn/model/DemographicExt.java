@@ -28,11 +28,16 @@
 
 package io.github.carlos_emr.carlos.commn.model;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
 import java.io.Serializable;
 import java.util.Date;
+import java.util.Objects;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 
+import jakarta.persistence.Access;
+import jakarta.persistence.AccessType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -62,7 +67,9 @@ public class DemographicExt extends AbstractModel<Integer> implements Serializab
     @Column(name = "provider_no")
     private String providerNo;
     @Column(name = "key_val")
+    @Access(AccessType.FIELD)
     private String key;
+    @Access(AccessType.FIELD)
     private String value;
     @Column(name = "date_time")
     @Temporal(TemporalType.TIMESTAMP)
@@ -88,13 +95,14 @@ public class DemographicExt extends AbstractModel<Integer> implements Serializab
 
     // constructors
     public DemographicExt() {
-        // do nothing
+        assign(null, null);
     }
 
     /**
      * Constructor for primary key
      */
     public DemographicExt(Integer id) {
+        this();
         this.setId(id);
     }
 
@@ -104,8 +112,7 @@ public class DemographicExt extends AbstractModel<Integer> implements Serializab
     public DemographicExt(String providerNo, Integer demographicNo, String key, String value) {
         this.providerNo = providerNo;
         this.demographicNo = demographicNo;
-        this.key = key;
-        this.value = value;
+        assign(key, value);
     }
 
     /**
@@ -115,8 +122,7 @@ public class DemographicExt extends AbstractModel<Integer> implements Serializab
         this.id = id;
         this.providerNo = providerNo;
         this.demographicNo = demographicNo;
-        this.key = key;
-        this.value = value;
+        assign(key, value);
     }
 
     /**
@@ -130,8 +136,7 @@ public class DemographicExt extends AbstractModel<Integer> implements Serializab
         }
         this.providerNo = providerNo;
         this.demographicNo = demographicNo;
-        this.key = key;
-        this.value = value;
+        assign(key, value);
     }
 
     /**
@@ -199,14 +204,14 @@ public class DemographicExt extends AbstractModel<Integer> implements Serializab
      * @param key the key_val value
      */
     public void setKey(String key) {
-        this.key = key;
+        assign(key, value);
     }
 
     /**
      * Return the value associated with the column: value
      */
     public String getValue() {
-        return value;
+        return PhoneColumn.shownKeyValue("demographicExt", key, value);
     }
 
     /**
@@ -215,7 +220,18 @@ public class DemographicExt extends AbstractModel<Integer> implements Serializab
      * @param value the value value
      */
     public void setValue(String value) {
-        this.value = value;
+        assign(key, value);
+    }
+
+    /** The number under this key, or empty for extensions, settings and free text. */
+    public PhoneNumber valueAsNumber() {
+        return PhoneColumn.numberForKey("demographicExt", key, value);
+    }
+
+    private void assign(String key, String typed) {
+        String current = Objects.equals(this.key, key) ? this.value : null;
+        this.key = key;
+        this.value = PhoneColumn.assignKeyValue("demographicExt", key, current, typed);
     }
 
     /**

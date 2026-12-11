@@ -28,6 +28,10 @@
 
 package io.github.carlos_emr.carlos.commn.model;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
+import java.util.Objects;
+
 import jakarta.persistence.*;
 import java.io.Serializable;
 
@@ -183,7 +187,9 @@ public class UserProperty extends AbstractModel<Integer> implements Serializable
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
+    @Access(AccessType.FIELD)
     private String name;
+    @Access(AccessType.FIELD)
     private String value;
     @Column(name = "provider_no")
     private String providerNo;
@@ -219,11 +225,22 @@ public class UserProperty extends AbstractModel<Integer> implements Serializable
     }
 
     public String getValue() {
-        return this.value;
+        return PhoneColumn.shownKeyValue("property", name, value);
     }
 
     public void setValue(String value) {
-        this.value = value;
+        assign(name, value);
+    }
+
+    /** The number under this key, or empty for extensions, settings and free text. */
+    public PhoneNumber valueAsNumber() {
+        return PhoneColumn.numberForKey("property", name, value);
+    }
+
+    private void assign(String name, String typed) {
+        String current = Objects.equals(this.name, name) ? this.value : null;
+        this.name = name;
+        this.value = PhoneColumn.assignKeyValue("property", name, current, typed);
     }
 
     public String getName() {
@@ -231,7 +248,7 @@ public class UserProperty extends AbstractModel<Integer> implements Serializable
     }
 
     public void setName(String name) {
-        this.name = name;
+        assign(name, value);
     }
 
     public Integer getId() {
@@ -247,6 +264,7 @@ public class UserProperty extends AbstractModel<Integer> implements Serializable
      * Creates a new instance of UserProperty
      */
     public UserProperty() {
+        assign(null, null);
     }
 
 }

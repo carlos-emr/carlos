@@ -6,7 +6,7 @@ package io.github.carlos_emr.carlos.phone;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.carlos_emr.carlos.phone.PhoneField.Store;
+import io.github.carlos_emr.SxmlMisc;
 import jakarta.persistence.Access;
 import jakarta.persistence.AccessType;
 import jakarta.persistence.Column;
@@ -36,6 +36,10 @@ import org.junit.jupiter.api.Test;
  * {@code AsNumber()} of its own, because its number is the one of the column it extends
  * ({@code Contact.workPhoneAsNumber()} adds it through {@code withFieldExtension}).
  *
+ * <p>Key/value rows and lists instead map their shared fields without a converter. XML tags
+ * pass through the provider comments helper. For each registered key, tag and list, the policy
+ * exercises both the stored and readable forms.
+ *
  * <p>The pairs not mapped that way yet are listed in section {@code [mapping]} of
  * {@code phone-mapping-pending.txt} as {@code <table>.<column> | <entity class>}. A listed pair
  * that now passes fails the test, so the list can only shrink.
@@ -60,8 +64,8 @@ class PhoneMappingPolicyUnitTest {
     }
 
     @Test
-    @DisplayName("every contact column is mapped by field with the stored form converter")
-    void shouldMapEveryContactColumn_withTheConverterByField() throws IOException {
+    @DisplayName("every registered contact field has its storage-specific read and write boundary")
+    void shouldMapEveryContactField_throughItsStorageBoundary() throws ReflectiveOperationException, IOException {
         List<String> pendingLines = PhonePolicySupport.section(PhonePolicySupport.MAPPING_PENDING, "mapping");
         Set<String> pending = new LinkedHashSet<>(pendingLines);
         assertThat(pending).as("no duplicate lines in [mapping]").hasSameSizeAs(pendingLines);
@@ -71,17 +75,24 @@ class PhoneMappingPolicyUnitTest {
         Set<String> nowPassing = new TreeSet<>();
         int checked = 0;
         for (PhoneField field : PhoneFields.contact()) {
-            if (field.store() != Store.COLUMN) {
-                continue;
-            }
             assertThat(field.entityClasses()).as("entity classes of %s.%s", field.table(), field.column())
                     .isNotEmpty();
             for (String entity : field.entityClasses()) {
                 checked++;
-                String pair = field.table() + "." + field.column() + " | " + entity;
+                String name = switch (field.store()) {
+                    case KEY_VALUE -> field.key();
+                    case XML_TAG -> field.xmlTag();
+                    case COLUMN, DELIMITED_LIST -> field.column();
+                };
+                String pair = field.table() + "." + name + " | " + entity;
                 pairs.add(pair);
-                List<String> problems = problems(PhonePolicySupport.entityClass(entity), field.column(),
-                        field.kind());
+                Class<?> type = PhonePolicySupport.entityClass(entity);
+                List<String> problems = switch (field.store()) {
+                    case COLUMN -> problems(type, field.column(), field.kind());
+                    case KEY_VALUE -> keyValueProblems(type, field);
+                    case XML_TAG -> xmlProblems(type, field);
+                    case DELIMITED_LIST -> listProblems(type, field);
+                };
                 if (pending.contains(pair)) {
                     if (problems.isEmpty()) {
                         nowPassing.add(pair);
@@ -92,14 +103,92 @@ class PhoneMappingPolicyUnitTest {
             }
         }
         assertThat(checked).as("(column, entity) pairs checked").isGreaterThan(30);
-        assertThat(failing).as("contact columns not mapped by field with the converter of their kind").isEmpty();
+        assertThat(failing).as("contact fields missing their storage-specific mapping").isEmpty();
         assertThat(nowPassing)
                 .as("[mapping] lines of %s that pass now; remove them (the section only shrinks)",
                         PhonePolicySupport.MAPPING_PENDING)
                 .isEmpty();
         Set<String> unknown = new TreeSet<>(pending);
         unknown.removeAll(pairs);
-        assertThat(unknown).as("[mapping] lines that name no COLUMN contact field and entity class").isEmpty();
+        assertThat(unknown).as("[mapping] lines that name no contact field and entity class").isEmpty();
+        assertThat(pending).as("all mappings are complete; the empty allowance cannot grow").isEmpty();
+    }
+
+    /** Shared columns and lists must never carry a whole-number converter. */
+    private static Field checkedField(Class<?> type, String name, List<String> problems) {
+        var attr = PhonePolicySupport.locate(type, name);
+        if (attr.isEmpty() || attr.get().field() == null) {
+            problems.add("missing field mapping for " + name);
+            return null;
+        }
+        Field mapped = attr.get().field();
+        Access access = mapped.getAnnotation(Access.class);
+        if (access == null || access.value() != AccessType.FIELD || mapped.isAnnotationPresent(Convert.class)) {
+            problems.add("expected field access without a converter on " + name);
+        }
+        mapped.setAccessible(true);
+        return mapped;
+    }
+
+    private static List<String> keyValueProblems(Class<?> type, PhoneField field) throws ReflectiveOperationException {
+        List<String> problems = new ArrayList<>();
+        String keyColumn = field.table().equals("property") ? "name" : "key_val";
+        Field key = checkedField(type, keyColumn, problems);
+        Field value = checkedField(type, field.column(), problems);
+        Method number = publicMethod(type, "valueAsNumber");
+        if (number == null || number.getReturnType() != PhoneNumber.class) {
+            problems.add("missing public PhoneNumber valueAsNumber()");
+        }
+        try {
+            Method assign = type.getDeclaredMethod("assign", String.class, String.class);
+            if (!Modifier.isPrivate(assign.getModifiers())) {
+                problems.add("assign is not private");
+            }
+        } catch (NoSuchMethodException e) {
+            problems.add("missing assign(key, value)");
+        }
+        if (key != null && value != null) {
+            Object row = type.getConstructor().newInstance();
+            String setter = keyColumn.equals("name") ? "setName" : "setKey";
+            type.getMethod(setter, String.class).invoke(row, field.key());
+            boolean ext = field.kind() == PhoneFieldKind.EXTENSION;
+            type.getMethod("setValue", String.class).invoke(row, ext ? "x22" : "(604) 555-0126");
+            if (!(ext ? "22" : "+16045550126").equals(value.get(row))
+                    || !(ext ? "22" : "604-555-0126").equals(type.getMethod("getValue").invoke(row))) {
+                problems.add("key does not write and show its registered kind");
+            }
+        }
+        return problems;
+    }
+
+    private static List<String> xmlProblems(Class<?> type, PhoneField field) throws ReflectiveOperationException {
+        List<String> problems = new ArrayList<>();
+        Object row = type.getConstructor().newInstance();
+        String tag = field.xmlTag();
+        String xml = SxmlMisc.replaceXmlContent("", tag, "(604) 555-0126");
+        type.getMethod("setComments", String.class).invoke(row, xml);
+        String read = (String) type.getMethod("getComments").invoke(row);
+        if (!("<" + tag + ">+16045550126</" + tag + ">").equals(read)
+                || !"604-555-0126".equals(SxmlMisc.getXmlContent(read, tag))) {
+            problems.add("provider comments do not store and show the registered tag");
+        }
+        return problems;
+    }
+
+    private static List<String> listProblems(Class<?> type, PhoneField field) throws ReflectiveOperationException {
+        List<String> problems = new ArrayList<>();
+        Field mapped = checkedField(type, field.column(), problems);
+        if (mapped != null) {
+            String name = mapped.getName();
+            String suffix = Character.toUpperCase(name.charAt(0)) + name.substring(1);
+            Object row = type.getConstructor().newInstance();
+            type.getMethod("set" + suffix, String.class).invoke(row, "|(604) 555-0126||");
+            if (!"|+16045550126||".equals(mapped.get(row))
+                    || !"|604-555-0126||".equals(type.getMethod("get" + suffix).invoke(row))) {
+                problems.add("list does not store and show individual entries");
+            }
+        }
+        return problems;
     }
 
     /** What is wrong with how {@code type} maps {@code column}; empty when nothing is. */

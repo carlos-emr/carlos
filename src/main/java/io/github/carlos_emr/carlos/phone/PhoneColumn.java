@@ -89,6 +89,27 @@ public final class PhoneColumn {
         return assign(current, typed, PhoneFieldKind.EXTENSION);
     }
 
+    /** Assign a value under its row's key. A newly classified key has no previous contact value. */
+    public static String assignKeyValue(String table, String key, String current, String typed) {
+        PhoneFieldKind kind = PhoneFields.contactKeyKind(table, key);
+        if (kind == null) {
+            return typed;
+        }
+        return kind == PhoneFieldKind.EXTENSION ? assignExtension(current, typed) : assign(current, typed, kind);
+    }
+
+    /** Show only number keys in readable form. Extensions and unrelated values retain their spelling. */
+    public static String shownKeyValue(String table, String key, String stored) {
+        PhoneFieldKind kind = PhoneFields.contactKeyKind(table, key);
+        return kind == null || kind == PhoneFieldKind.EXTENSION ? stored : shown(stored);
+    }
+
+    /** A key holding an extension, setting or free text has no standalone phone number. */
+    public static PhoneNumber numberForKey(String table, String key, String stored) {
+        PhoneFieldKind kind = PhoneFields.contactKeyKind(table, key);
+        return kind == null || kind == PhoneFieldKind.EXTENSION ? PhoneNumber.empty() : number(stored);
+    }
+
     /**
      * The first rule of "Saving": a value the user did not change is not written. True when
      * {@code typed} equals what the getter showed for {@code current} once both are folded as

@@ -230,7 +230,7 @@
                     p.setBillingNo(request.getParameter("billing_no"));
                     p.setHsoNo(request.getParameter("hso_no"));
                     p.setStatus(request.getParameter("status"));
-                    p.setComments(SxmlMisc.createXmlDataString(request, "xml_p"));
+                    p.setComments(SxmlMisc.createXmlDataString(request, "xml_p", p.getComments()));
                     p.setProviderActivity(request.getParameter("provider_activity"));
                     p.setPractitionerNo(request.getParameter("practitionerNo"));
                     p.setPractitionerNoType(request.getParameter("practitionerNoType"));

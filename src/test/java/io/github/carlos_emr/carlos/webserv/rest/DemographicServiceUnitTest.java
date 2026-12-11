@@ -48,6 +48,9 @@ import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicContact;
+import io.github.carlos_emr.carlos.commn.model.DemographicExt;
+import org.springframework.test.util.ReflectionTestUtils;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -476,6 +479,33 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
                 assertThat(service.getDemographicData(42, includes).getDemographicNo()).isEqualTo(42);
             }
             verifyNoInteractions(records, measurements, allergies, notes, medications);
+        }
+
+        @Test
+        void shouldReturnTheExistingContactPhone_whenTheCellRowIsAbsentOrEmpty() throws Exception {
+            authorizeRecord();
+            DemographicContact relationship = new DemographicContact();
+            relationship.setType(DemographicContact.TYPE_DEMOGRAPHIC);
+            relationship.setCategory(DemographicContact.CATEGORY_PERSONAL);
+            relationship.setConsentToContact(true);
+            relationship.setContactId("43");
+            Demographic contact = new Demographic(43, "Test", "Contact");
+            ReflectionTestUtils.setField(contact, "phone", null);
+            ReflectionTestUtils.setField(contact, "phone2", null);
+            when(demographics.getDemographicContacts(loggedInInfo, 42)).thenReturn(List.of(relationship));
+            when(demographics.getDemographic(loggedInInfo, 43)).thenReturn(contact);
+
+            assertContactPhones("");
+            when(demographics.getDemographicExt(eq(loggedInInfo), anyInt(), eq("demo_cell")))
+                    .thenReturn(new DemographicExt("p", 43, "demo_cell", ""));
+            assertContactPhones("");
+        }
+
+        private void assertContactPhones(String expected) throws Exception {
+            assertThat(service.getDemographicData(42, List.of("contacts")).getDemoContacts())
+                    .singleElement().satisfies(contact -> assertThat(contact.getPhone()).isEqualTo(expected));
+            assertThat(service.getBasicDemographicData(42, List.of("contacts")).getDemoContacts())
+                    .singleElement().satisfies(contact -> assertThat(contact.getPhone()).isEqualTo(expected));
         }
 
         @Test

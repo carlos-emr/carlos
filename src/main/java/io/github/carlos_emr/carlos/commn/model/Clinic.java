@@ -79,8 +79,10 @@ public class Clinic extends AbstractModel<Integer> implements Serializable, Cont
     @Column(name = "clinic_province")
     private String clinicProvince;
     @Column(name = "clinic_delim_phone")
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
     private String clinicDelimPhone;
     @Column(name = "clinic_delim_fax")
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
     private String clinicDelimFax;
 
     @Transient
@@ -210,19 +212,42 @@ public class Clinic extends AbstractModel<Integer> implements Serializable, Cont
     }
 
     public String getClinicDelimPhone() {
-        return clinicDelimPhone;
+        return shownList(clinicDelimPhone);
     }
 
     public void setClinicDelimPhone(String clinicDelimPhone) {
-        this.clinicDelimPhone = clinicDelimPhone;
+        this.clinicDelimPhone = assignList(this.clinicDelimPhone, clinicDelimPhone, PhoneFieldKind.PHONE);
     }
 
     public String getClinicDelimFax() {
-        return clinicDelimFax;
+        return shownList(clinicDelimFax);
     }
 
     public void setClinicDelimFax(String clinicDelimFax) {
-        this.clinicDelimFax = clinicDelimFax;
+        this.clinicDelimFax = assignList(this.clinicDelimFax, clinicDelimFax, PhoneFieldKind.FAX);
+    }
+
+    private static String shownList(String stored) {
+        if (stored == null) {
+            return null;
+        }
+        String[] entries = stored.split("\\|", -1);
+        for (int i = 0; i < entries.length; i++) {
+            entries[i] = PhoneColumn.shown(entries[i]);
+        }
+        return String.join("|", entries);
+    }
+
+    private static String assignList(String current, String typed, PhoneFieldKind kind) {
+        if (typed == null) {
+            return null;
+        }
+        String[] previous = current == null ? new String[0] : current.split("\\|", -1);
+        String[] entries = typed.split("\\|", -1);
+        for (int i = 0; i < entries.length; i++) {
+            entries[i] = PhoneColumn.assign(i < previous.length ? previous[i] : null, entries[i], kind);
+        }
+        return String.join("|", entries);
     }
 
     @Override

@@ -13,6 +13,9 @@ import io.github.carlos_emr.carlos.commn.model.Billingreferral;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Contact;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicExt;
+import io.github.carlos_emr.carlos.commn.model.Property;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Institution;
 import io.github.carlos_emr.carlos.commn.model.PharmacyInfo;
@@ -275,6 +278,49 @@ class PhoneEntityMappingIntegrationTest extends CarlosTestBase {
     static Stream<Target> specialistPhoneAndFaxTargets() {
         return targets().filter(target -> target.type() == ProfessionalSpecialist.class
                 && Set.of("phone", "fax").contains(target.column()));
+    }
+
+    static Stream<Arguments> keyValueRows() {
+        return Stream.of(DemographicExt.class, Property.class, UserProperty.class)
+                .flatMap(type -> Stream.of(Arguments.of(type, false), Arguments.of(type, true)));
+    }
+
+    @ParameterizedTest(name = "{0}, active={1}")
+    @MethodSource("keyValueRows")
+    void shouldWriteNothing_whenAKeyValueRowIsLoadedAndCommitted(Class<?> type, boolean active) throws Exception {
+        if (active) {
+            PhoneStorageStateTestSupport.activate();
+        }
+        Object row;
+        String table;
+        if (type == DemographicExt.class) {
+            Demographic patient = (Demographic) FIXTURES.get(Demographic.class).create().apply(0);
+            persist(patient);
+            row = new DemographicExt("p", patient.getDemographicNo(), "demo_cell", "");
+            table = "demographicExt";
+        } else {
+            row = type.getConstructor().newInstance();
+            type.getMethod("setName", String.class).invoke(row, "rxPhone");
+            type.getMethod("setValue", String.class).invoke(row, "");
+            table = "property";
+        }
+        Object id = persist(row);
+        for (String legacy : List.of(" (604) 555-0126 ", " \t ", "")) {
+            entityManager.createNativeQuery("update " + table + " set value = ?1 where id = ?2")
+                    .setParameter(1, legacy).setParameter(2, id).executeUpdate();
+            entityManager.clear();
+            statistics.clear();
+
+            Object loaded = entityManager.find(type, id);
+            String shown = (String) type.getMethod("getValue").invoke(loaded);
+            assertThat(shown).isEqualTo(legacy.isBlank() ? "" : legacy);
+            type.getMethod("setValue", String.class).invoke(loaded, shown);
+            entityManager.flush();
+
+            assertThat(statistics.getEntityUpdateCount()).isZero();
+            assertThat(entityManager.createNativeQuery("select value from " + table + " where id = ?1")
+                    .setParameter(1, id).getSingleResult()).isEqualTo(legacy);
+        }
     }
 
     @BeforeEach
