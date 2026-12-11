@@ -347,30 +347,31 @@ function createSqlRunner(mysqlConfig, options = {}) {
   const quoted = String(password).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
   (options.writeFile || fs.writeFileSync)(optionFile, `[client]\npassword="${quoted}"\n`, { mode: 0o600 });
 
+  function boundStatement(query, parameters) {
+    assert(typeof query === 'string' && Array.isArray(parameters), 'Bound SQL requires a query string and a parameter array');
+    const text = value => `CONVERT(X'${Buffer.from(value, 'utf8').toString('hex')}' USING utf8mb4)`;
+    const values = parameters.map(value => {
+      if (value === null) return 'NULL';
+      if (typeof value === 'string') return text(value);
+      if (typeof value === 'boolean') return value ? '1' : '0';
+      if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+      throw new Error('Bound SQL values must be strings, finite numbers, booleans or null');
+    });
+    // Each CLI call owns a connection. PREPARE keeps placeholders in the SQL;
+    // EXECUTE binds separate session variables, without text substitution.
+    // Hex-encoded UTF-8 makes initialization independent of SQL escaping modes.
+    const variables = values.map((_, index) => `@carlos_pw_arg_${index}`);
+    return [
+      `SET @carlos_pw_query=${text(query)}`,
+      'PREPARE carlos_pw_statement FROM @carlos_pw_query',
+      ...values.map((value, index) => `SET ${variables[index]}=${value}`),
+      `EXECUTE carlos_pw_statement${variables.length ? ` USING ${variables.join(',')}` : ''}`,
+      'DEALLOCATE PREPARE carlos_pw_statement',
+    ].join('; ');
+  }
+
   function run(query, parameters, returnInsertId = false) {
-    let statement = query;
-    if (parameters !== undefined) {
-      assert(typeof query === 'string' && Array.isArray(parameters), 'Bound SQL requires a query string and a parameter array');
-      const text = value => `CONVERT(X'${Buffer.from(value, 'utf8').toString('hex')}' USING utf8mb4)`;
-      const values = parameters.map(value => {
-        if (value === null) return 'NULL';
-        if (typeof value === 'string') return text(value);
-        if (typeof value === 'boolean') return value ? '1' : '0';
-        if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-        throw new Error('Bound SQL values must be strings, finite numbers, booleans or null');
-      });
-      // Each CLI call owns a connection. PREPARE keeps placeholders in the SQL;
-      // EXECUTE binds separate session variables, without text substitution.
-      // Hex-encoded UTF-8 makes initialization independent of SQL escaping modes.
-      const variables = values.map((_, index) => `@carlos_pw_arg_${index}`);
-      statement = [
-        `SET @carlos_pw_query=${text(query)}`,
-        'PREPARE carlos_pw_statement FROM @carlos_pw_query',
-        ...values.map((value, index) => `SET ${variables[index]}=${value}`),
-        `EXECUTE carlos_pw_statement${variables.length ? ` USING ${variables.join(',')}` : ''}`,
-        'DEALLOCATE PREPARE carlos_pw_statement',
-      ].join('; ');
-    }
+    let statement = parameters === undefined ? query : boundStatement(query, parameters);
     if (returnInsertId) statement += '; SELECT LAST_INSERT_ID()';
     try {
       return exec('mysql', [
@@ -414,6 +415,11 @@ function createSqlRunner(mysqlConfig, options = {}) {
     /** For INSERT/UPDATE/DELETE, where the output is not interesting. */
     execute(query, parameters) {
       run(query, parameters);
+    },
+    /** Bind each fixture mutation separately, then commit them together on one client connection. */
+    transaction(statements) {
+      const commands = statements.map(({ query, parameters }) => boundStatement(query, parameters));
+      run(['START TRANSACTION', ...commands, 'COMMIT'].join('; '));
     },
     /** Generated key from a bound INSERT, read in the INSERT's own connection. */
     insertId(query, parameters) {
