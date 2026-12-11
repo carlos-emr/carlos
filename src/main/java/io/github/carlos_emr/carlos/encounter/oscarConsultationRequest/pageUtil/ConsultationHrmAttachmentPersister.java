@@ -11,10 +11,12 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.NoSuchElementException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Explicitly removes a stored HRM relationship, including when the report itself is gone. */
 @Service
+@Transactional(isolation = Isolation.READ_COMMITTED)
 public class ConsultationHrmAttachmentPersister {
     private final ConsultationRequestDao requests;
     private final ConsultDocsDao attachments;
@@ -40,9 +42,8 @@ public class ConsultationHrmAttachmentPersister {
      * @throws NoSuchElementException if the consultation or active HRM association cannot be found
      * @throws SecurityException if consultation-write, patient-record or HRM-read access is denied
      */
-    @Transactional
     public void detach(LoggedInInfo info, int requestId, int associationId) {
-        detach(info, requestId, associationId, null);
+        detachUnderLock(info, requestId, associationId, null);
     }
 
     /**
@@ -57,8 +58,11 @@ public class ConsultationHrmAttachmentPersister {
      * @throws NoSuchElementException if the consultation or the selected HRM relationship cannot be found
      * @throws SecurityException if consultation-write, patient-record or HRM-read access is denied
      */
-    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public String detach(LoggedInInfo info, int requestId, int associationId, String editVersion) {
+        return detachUnderLock(info, requestId, associationId, editVersion);
+    }
+
+    private String detachUnderLock(LoggedInInfo info, int requestId, int associationId, String editVersion) {
         Integer patient = requests.findAttachmentPatient(requestId);
         if (patient == null) throw new NoSuchElementException();
         if (!security.hasPrivilege(info, "_con", SecurityInfoManager.WRITE, patient.intValue())) {

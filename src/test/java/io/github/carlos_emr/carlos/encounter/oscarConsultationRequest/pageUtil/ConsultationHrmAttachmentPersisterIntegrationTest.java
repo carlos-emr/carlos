@@ -238,6 +238,26 @@ class ConsultationHrmAttachmentPersisterIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void overlappingUnversionedDetachesAuditTheCommittedRemovalOnlyOnce() {
+        var competing = new TransactionTemplate(transactions);
+        competing.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        // The outer caller has read the owner, but has not acquired the consultation lock yet.
+        // Let another transaction finish removing the same relationship before that lock is taken.
+        when(security.isAllowedAccessToPatientRecord(info, patient)).thenAnswer(call -> {
+            competing.executeWithoutResult(status -> service.detach(info, requestId, selectedId));
+            return true;
+        }).thenReturn(true);
+        try (var audit = mockStatic(LogAction.class)) {
+            service.detach(info, requestId, selectedId);
+            audit.verify(() -> LogAction.addLogStrict(info, "delete", "consultation HRM attachment",
+                    Integer.toString(selectedId), Integer.toString(patient), "explicit detach"), times(1));
+            assertThat(deletedFlags()).containsExactly("Y", "Y", "active");
+            assertThat(queuedDocuments(queueId)).containsExactly(129);
+            assertThat(queuedDocuments(foreignQueueId)).containsExactly(128, 129);
+        }
+    }
+
+    @Test
     void shouldCommitDuplicatesAndPatientScopedQueue_whenExplicitDetachSucceeds() {
         boolean recentQueueExists = tx.execute(status -> applicationContext.getBean(
                 io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDataDaoImpl.class)

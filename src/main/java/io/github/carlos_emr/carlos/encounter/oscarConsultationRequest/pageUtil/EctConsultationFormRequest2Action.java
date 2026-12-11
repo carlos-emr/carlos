@@ -1138,14 +1138,16 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
             var transaction = new org.springframework.transaction.support.TransactionTemplate(
                     SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
             transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
-            SignaturePreview preview = transaction.execute(status -> {
+            Optional<SignaturePreview> result = transaction.execute(status -> {
                 var requests = SpringUtils.getBean(ConsultationRequestDao.class);
                 ConsultationRequest current = requests.lockForEdit(consultationRequestId);
                 if (current == null || !demographicId.equals(current.getDemographicId())) {
                     throw new SecurityException(CONSULTATION_REQUEST_UNAVAILABLE);
                 }
                 String[] posted = request.getParameterValues(ConsultationEditVersion.PARAMETER);
-                if (posted == null || posted.length != 1 || !storedEditVersion(current).equals(posted[0])) return null;
+                if (posted == null || posted.length != 1 || !storedEditVersion(current).equals(posted[0])) {
+                    return Optional.empty();
+                }
                 var saved = consultationSignatureService.saveManualSignatureForPreview(loggedInInfo, consultationRequestId,
                         demographicId, submittedSignatureImg, manualSignatureRequestId, signatureProviderNo);
                 String version = null;
@@ -1154,14 +1156,15 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                     requests.flush();
                     version = storedEditVersion(requests.lockForEdit(consultationRequestId));
                 }
-                return new SignaturePreview(saved, version);
+                return Optional.of(new SignaturePreview(saved, version));
             });
-            if (preview == null) {
+            if (result.isEmpty()) {
                 response.setStatus(HttpServletResponse.SC_CONFLICT);
                 request.setAttribute(ATTR_ERROR_MESSAGE, ResourceBundle.getBundle("oscarResources", request.getLocale())
                         .getString("consultation.editConflict.message"));
                 return false;
             }
+            SignaturePreview preview = result.orElseThrow();
             outcome = preview.outcome();
             if (preview.refreshedVersion() != null) response.setHeader(EDIT_VERSION_HEADER, preview.refreshedVersion());
         } catch (DataAccessException | PersistenceException | TransactionException e) {
