@@ -91,6 +91,34 @@ class StrutsGlobalConfigUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    /**
+     * {@code UpdateBillingOnCorrection2Action} answers a refused bill correction with HTTP 409 and
+     * the result {@code correctionRefused} (#7154 A1). Without the mapping Struts cannot resolve the
+     * result, and the refusal reaches the user as a 500 instead of the page saying why.
+     */
+    @Test
+    void shouldMapTheCorrectionRefusal_toTheRefusalPage() throws Exception {
+        Document billing = parseXml(resolveProjectPath(STRUTS_XML.resolveSibling("struts-billing.xml")));
+        List<Element> actions = new ArrayList<>();
+        NodeList declared = billing.getElementsByTagName("action");
+        for (int i = 0; i < declared.getLength(); i++) {
+            Element action = (Element) declared.item(i);
+            if ("billing/CA/ON/UpdateBillingONCorrection".equals(action.getAttribute("name"))) {
+                actions.add(action);
+            }
+        }
+        assertThat(actions).hasSize(1);
+        Map<String, String> results = new LinkedHashMap<>();
+        NodeList resultNodes = actions.get(0).getElementsByTagName("result");
+        for (int r = 0; r < resultNodes.getLength(); r++) {
+            Element result = (Element) resultNodes.item(r);
+            results.put(result.getAttribute("name"), result.getTextContent().trim());
+        }
+        String page = "/WEB-INF/jsp/billing/CA/ON/billingCorrectionRefused.jsp";
+        assertThat(results).containsEntry("correctionRefused", page);
+        assertThat(resolveProjectPath(Path.of("src/main/webapp" + page))).isRegularFile();
+    }
+
     private static final String BASEDIR_PROPERTY = "basedir";
     private static final String EXPECTED_STRUTS_DOCTYPE =
             "<!DOCTYPE struts PUBLIC \"-//Apache Software Foundation//DTD Struts Configuration 6.5//EN\" "

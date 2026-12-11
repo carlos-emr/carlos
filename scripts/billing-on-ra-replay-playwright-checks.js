@@ -104,7 +104,7 @@ async function workflow(s) {
       const row=base.raRow(frame,marker).filter({has:frame.locator(`a[href*="rano=${id}"]`)});
       await row.waitFor({state:'visible',timeout:30000});
       h.assert(await row.count()===1,'RA list identity is missing or ambiguous');
-      const view=await s.popup(admin,row.locator('button',{hasText:'Summary'}),'RA-replay-summary');
+      const view=await s.popup(admin,row.locator('a, button',{hasText:/^Summary$/}),'RA-replay-summary');
       await view.waitForLoadState('networkidle');
       await view.locator('select[name="proNo"]').selectOption(owned.ohipNo);
       await ui.clickAndAwaitReload(view,view.locator('input[type="submit"][value="Generate"]'));
@@ -128,7 +128,7 @@ async function workflow(s) {
     await s.step('settled UI offers no Settle; replay of its actual protected POST has no second financial effect',async()=>{
       const frame=await frameFor(),row=base.raRow(frame,marker).filter({has:frame.locator(`a[href*="rano=${raNo}"]`)});
       await row.waitFor({state:'visible',timeout:30000});
-      h.assert(await row.locator('button',{hasText:'Settle'}).count()===0,'Settled RA still offers native Settle');
+      h.assert(await row.locator('a, button',{hasText:/^Settle$/}).count()===0,'Settled RA still offers native Settle');
       h.assert(settlementRequest.method==='POST'&&new URL(settlementRequest.url).pathname.endsWith('/billing/CA/ON/ViewOnGenRAsettle'),'No actual native settlement request was captured');
       const form=Object.fromEntries(new URLSearchParams(settlementRequest.body));h.assert(form.rano===String(raNo),'Captured settlement names another RA');delete form['CSRF-TOKEN'];
       const response=await authenticatedProbe(s,settlementRequest.url,{method:'POST',allowPost:true,mutatingPost:true,form});
@@ -148,7 +148,7 @@ async function workflow(s) {
       h.assert(sql.value(`SELECT CAST(SUM(CAST(amountpay AS DECIMAL(12,2))) AS DECIMAL(12,2)) FROM radetail WHERE raheader_no IN (${raNo},${adjustmentId}) AND billing_no=${paidClaim.id}`)===net,'Original plus adjustment net payment is double-counted');
       h.assert(sql.value(`SELECT CAST(${q(raClaims[0].fee)}-SUM(CAST(amountpay AS DECIMAL(12,2))) AS DECIMAL(12,2)) FROM radetail WHERE raheader_no IN (${raNo},${adjustmentId}) AND billing_no=${paidClaim.id}`)==='5.00','Adjusted paid-claim balance is not exactly 5.00');
       const row=base.raRow(imported.frame,marker).filter({has:imported.frame.locator(`a[href*="rano=${adjustmentId}"]`)});
-      const report=await s.popup(admin,row.locator('button',{hasText:'Report'}),'RA-adjustment-report');
+      const report=await s.popup(admin,row.locator('a, button',{hasText:/^Report$/}),'RA-adjustment-report');
       await report.waitForLoadState('networkidle');
       h.assert((await report.locator('body').innerText()).replace(/\s+/g,' ').includes('Cheque amount: -5.00'),'Actual adjustment report lost the signed cheque total');await report.close();
       await summary(imported.frame,adjustmentId,'-5.00',[{id:paidClaim.id,code:raClaims[0].code,fee:'0.00',paid:'-5.00'}]);control();
@@ -158,7 +158,7 @@ async function workflow(s) {
       const dialogs=await h.withExpectedDialogs(admin,async()=>{
         const [response]=await settleOperations([admin.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/billing/CA/ON/ViewOnGenRAsettle')),
           admin.waitForEvent('framenavigated',{predicate:f=>f===frame&&new URL(f.url()).pathname.endsWith('/billing/CA/ON/ViewGenRA')}).then(f=>f.waitForLoadState('networkidle')),
-          row.locator('button',{hasText:'Settle'}).click()]);h.assert(response.status()===200,'Native adjustment settlement failed');
+          row.locator('a, button',{hasText:/^Settle$/}).click()]);h.assert(response.status()===200,'Native adjustment settlement failed');
       });
       h.assert(dialogs.length===1&&dialogs[0].type==='confirm'&&dialogs[0].text==='You are about to reconcile the file, are you sure?','Adjustment settlement confirmation changed');
       h.assert(sql.value(`SELECT status FROM raheader WHERE raheader_no=${adjustmentId}`)==='S','Adjustment RA did not settle');

@@ -21,9 +21,14 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONDiskName;
+import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONHeader;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao.ClaimDiskLink;
 import io.github.carlos_emr.carlos.commn.model.BillingItemsNotLoadedException;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
+import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
+import io.github.carlos_emr.carlos.commn.model.RaDetail;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.DateRange;
 import org.junit.jupiter.api.BeforeEach;
@@ -150,6 +155,148 @@ public class BillingONCHeader1DaoIntegrationTest extends CarlosTestBase {
         entityManager.persist(item);
         entityManager.flush();
         return item;
+    }
+
+    @Test
+    void shouldFindOnlyOriginalClaimsRefiledOnAnotherDisk_whenProviderOrEligibilityChanged() {
+        int originalDisk = 67100;
+        BillingONHeader anotherOriginalMember = new BillingONHeader();
+        anotherOriginalMember.setDiskId(originalDisk);
+        entityManager.persist(anotherOriginalMember);
+        BillingONDiskName laterDisk = new BillingONDiskName();
+        laterDisk.setOhipFilename("HZ999999.002");
+        laterDisk.setTimestamp(today);
+        entityManager.persist(laterDisk);
+        BillingONHeader laterBatch = new BillingONHeader();
+        laterBatch.setDiskId(laterDisk.getId());
+        entityManager.persist(laterBatch);
+        BillingONHeader danglingBatch = new BillingONHeader();
+        danglingBatch.setDiskId(67101);
+        entityManager.persist(danglingBatch);
+        BillingONHeader disklessBatch = new BillingONHeader();
+        disklessBatch.setDiskId(0);
+        entityManager.persist(disklessBatch);
+
+        BillingONCHeader1 sameDisk = createAndPersist(DEMO_NO, "999002", "B", today);
+        sameDisk.setHeaderId(anotherOriginalMember.getId());
+        BillingONCHeader1 settled = createAndPersist(DEMO_NO, "999003", "S", today);
+        settled.setHeaderId(laterBatch.getId());
+        BillingONCHeader1 future = createAndPersist(DEMO_NO, PROVIDER_NO, "B", nextWeek);
+        future.setHeaderId(laterBatch.getId());
+        BillingONCHeader1 unrelated = createAndPersist(DEMO_NO, "999003", "S", today);
+        unrelated.setHeaderId(laterBatch.getId());
+        BillingONCHeader1 legacyZero = createAndPersist(DEMO_NO, PROVIDER_NO, "B", today);
+        BillingONCHeader1 diskless = createAndPersist(DEMO_NO, PROVIDER_NO, "B", today);
+        diskless.setHeaderId(disklessBatch.getId());
+        BillingONCHeader1 dangling = createAndPersist(DEMO_NO, "999003", "S", today);
+        dangling.setHeaderId(danglingBatch.getId());
+        entityManager.flush();
+
+        assertThat(billingONCHeader1Dao.findClaimLinksOutsideDisk(List.of(sameDisk.getId(), settled.getId(),
+                future.getId(), legacyZero.getId(), diskless.getId(), dangling.getId()), originalDisk))
+                .containsExactly(new ClaimDiskLink(settled.getId(), true), new ClaimDiskLink(future.getId(), true),
+                        new ClaimDiskLink(dangling.getId(), false));
+        assertThat(billingONCHeader1Dao.findClaimLinksOutsideDisk(List.of(), originalDisk)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should return only the bills of the visit location when findByMagic is given one")
+    void shouldReturnOnlyBillsOfTheLocation_whenFindByMagicGivenVisitLocation() {
+        BillingONCHeader1 first = createHeader(DEMO_NO, PROVIDER_NO, "B", today);
+        first.setFaciltyNum("1234");
+        entityManager.persist(first);
+        BillingONCHeader1 second = createHeader(DEMO_NO, PROVIDER_NO, "B", today);
+        second.setFaciltyNum("5678");
+        entityManager.persist(second);
+        entityManager.flush();
+        for (BillingONCHeader1 h : List.of(first, second)) {
+            BillingONPayment payment = new BillingONPayment();
+            payment.setBillingNo(h.getId());
+            payment.setPaymentDate(today);
+            payment.setCreator("testuser");
+            payment.setPaymentTypeId(1);
+            entityManager.persist(payment);
+        }
+        entityManager.flush();
+
+        List<BillingONCHeader1> found = billingONCHeader1Dao.findByMagic(List.of("HCP"), "B", PROVIDER_NO,
+                today, today, null, "1234", null, null);
+
+        assertThat(found).extracting(BillingONCHeader1::getFaciltyNum).containsExactly("1234");
+    }
+
+    private void persistPayment(Integer billingNo, Date paymentDate) {
+        BillingONPayment payment = new BillingONPayment();
+        payment.setBillingNo(billingNo);
+        payment.setPaymentDate(paymentDate);
+        payment.setCreator("testuser");
+        payment.setPaymentTypeId(1);
+        entityManager.persist(payment);
+    }
+
+    private void persistRaDetail(Integer billingNo, String serviceCode, String claimNo) {
+        RaDetail rd = new RaDetail();
+        rd.setRaHeaderNo(1);
+        rd.setProviderOhipNo("FAKE-OHIP");
+        rd.setBillingNo(billingNo);
+        rd.setServiceCode(serviceCode);
+        rd.setServiceCount("1");
+        rd.setHin("0000000000");
+        rd.setAmountClaim("5000");
+        rd.setAmountPay("5000");
+        rd.setServiceDate("20260304");
+        rd.setErrorCode("");
+        rd.setBillType("");
+        rd.setClaimNo(claimNo);
+        entityManager.persist(rd);
+    }
+
+    @Test
+    @Tag("query")
+    void shouldReturnEachItemOnce_whenSeveralPaymentsAndRaRowsMatch() {
+        BillingONCHeader1 h = createAndPersist(DEMO_NO, PROVIDER_NO, "B", today);
+        BillingONItem item = createAndPersistItem(h.getId(), "A007A", "250", today);
+        persistPayment(h.getId(), today);
+        persistPayment(h.getId(), today);
+        for (int i = 0; i < 3; i++) {
+            persistRaDetail(h.getId(), "A007A", "FAKE-C1");
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        List<Object[]> any = billingONCHeader1Dao.findByMagic2(List.of("HCP"), "B", PROVIDER_NO,
+                today, today, DEMO_NO, null, null, null, null, today, today, "%");
+        assertThat(any).extracting(row -> ((BillingONItem) row[1]).getId()).containsExactly(item.getId());
+
+        List<Object[]> same = billingONCHeader1Dao.findByMagic2(List.of("HCP"), "B", PROVIDER_NO,
+                today, today, DEMO_NO, null, null, null, null, today, today, "FAKE-C1");
+        assertThat(same).hasSize(1);
+
+        List<Object[]> other = billingONCHeader1Dao.findByMagic2(List.of("HCP"), "B", PROVIDER_NO,
+                today, today, DEMO_NO, null, null, null, null, today, today, "FAKE-C2");
+        assertThat(other).isEmpty();
+
+        List<Object[]> outside = billingONCHeader1Dao.findByMagic2(List.of("HCP"), "B", PROVIDER_NO,
+                today, today, DEMO_NO, null, null, null, null, lastWeek, yesterday, null);
+        assertThat(outside).isEmpty();
+    }
+
+    @Test
+    @Tag("query")
+    void shouldReturnEachHeaderOnce_whenBillHasSeveralPayments() {
+        BillingONCHeader1 h = createAndPersist(DEMO_NO, PROVIDER_NO, "B", today);
+        persistPayment(h.getId(), today);
+        persistPayment(h.getId(), today);
+        entityManager.flush();
+        entityManager.clear();
+
+        List<BillingONCHeader1> found = billingONCHeader1Dao.findByMagic(List.of("HCP"), "B", PROVIDER_NO,
+                today, today, null, null, today, today);
+        assertThat(found).extracting(BillingONCHeader1::getId).containsExactly(h.getId());
+
+        List<BillingONCHeader1> outside = billingONCHeader1Dao.findByMagic(List.of("HCP"), "B", PROVIDER_NO,
+                today, today, null, null, lastWeek, yesterday);
+        assertThat(outside).isEmpty();
     }
 
     @Test
@@ -766,6 +913,25 @@ public class BillingONCHeader1DaoIntegrationTest extends CarlosTestBase {
             // Then
             assertThat(result).isNotEmpty();
             assertThat(result.get(0)).isInstanceOf(Long.class);
+        }
+
+        @Test
+        @DisplayName("should count claim with null facility when counting other visits")
+        void shouldCountClaimWithNullFacility_whenCountingOtherVisits() {
+            BillingONCHeader1 noFacility = createHeader(DEMO_NO, PROVIDER_NO, "O", today);
+            noFacility.setVisitType("02");
+            noFacility.setFaciltyNum(null);
+            entityManager.persist(noFacility);
+            BillingONCHeader1 listedFacility = createHeader(DEMO_NO, PROVIDER_NO, "O", today);
+            listedFacility.setVisitType("02");
+            listedFacility.setFaciltyNum("F001");
+            entityManager.persist(listedFacility);
+            entityManager.flush();
+
+            List<Long> result = billingONCHeader1Dao.count_larrykain_other(
+                    "F001", "F002", "F003", "F004", "F005", yesterday, nextWeek);
+
+            assertThat(result.get(0)).isEqualTo(1L);
         }
     }
 

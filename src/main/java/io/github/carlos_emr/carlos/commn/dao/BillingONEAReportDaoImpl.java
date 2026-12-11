@@ -134,22 +134,25 @@ public class BillingONEAReportDaoImpl extends AbstractDaoImpl<BillingONEAReport>
     public List<BillingONEAReport> findByMagic(List<BillingProviderDto> list, Date fromDate, Date toDate, String reportName) {
         ParamAppender appender = getAppender("b");
 
-        boolean hasProviderData = !list.isEmpty();
-        if (hasProviderData) {
-            ParamAppender providerSubclauseAppender = new ParamAppender();
-            for (int i = 0; i < list.size(); i++) {
-                ParamAppender providerAppender = new ParamAppender();
-
-                BillingProviderDto d = list.get(i);
-                ParamAppender pa = new ParamAppender();
-                pa.and("b.providerOHIPNo = :ohipNo" + i, "ohipNo" + i, d.getOhipNo());
-                pa.and("b.groupNo = :billingGroupNo" + i, "billingGroupNo" + i, d.getBillingGroupNo());
-                pa.and("b.specialty = :specialtyCode" + i, "specialtyCode" + i, d.getSpecialtyCode());
-
-                providerSubclauseAppender.or(providerAppender);
+        // A provider without an OHIP number cannot own an EA row, and an unparameterised
+        // clause would widen the search to every row, so such a provider is skipped. When no
+        // provider is left the search is empty rather than "everything" (#7154 C6).
+        ParamAppender providerSubclauseAppender = new ParamAppender();
+        for (int i = 0; i < list.size(); i++) {
+            BillingProviderDto d = list.get(i);
+            if (d.getOhipNo() == null || d.getOhipNo().isBlank()) {
+                continue;
             }
-            appender.and(providerSubclauseAppender);
+            ParamAppender pa = new ParamAppender();
+            pa.and("b.providerOHIPNo = :ohipNo" + i, "ohipNo" + i, d.getOhipNo());
+            pa.and("b.groupNo = :billingGroupNo" + i, "billingGroupNo" + i, d.getBillingGroupNo());
+            pa.and("b.specialty = :specialtyCode" + i, "specialtyCode" + i, d.getSpecialtyCode());
+            providerSubclauseAppender.or(pa);
         }
+        if (providerSubclauseAppender.getWhereClause().isEmpty()) {
+            return new ArrayList<>();
+        }
+        appender.and(providerSubclauseAppender);
 
         appender.and("b.codeDate >= :fromDate", "fromDate", fromDate);
         appender.and("b.codeDate <= :toDate", "toDate", toDate);

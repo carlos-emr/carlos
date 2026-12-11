@@ -28,6 +28,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,7 +39,7 @@ import static org.assertj.core.api.Assertions.*;
 
 /**
  * Integration tests for {@link RaHeaderDao} covering
- * create, findCurrentByFilenamePaymentDate, findByFilenamePaymentDate,
+ * create, findCurrentByFilenamePaymentDate, findCurrentByPaymentDate, findByFilenamePaymentDate,
  * findAllExcludeStatus, findByHeaderDetailsAndProviderMagic,
  * and findByStatusAndProviderMagic.
  *
@@ -55,6 +57,10 @@ public class RaHeaderDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private RaHeaderDao dao;
+
+    /** RaHeaderDao is a JPA DAO (AbstractDaoImpl), so its writes are flushed through the EntityManager. */
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
 
     @Nested
     @DisplayName("CRUD operations")
@@ -120,6 +126,34 @@ public class RaHeaderDaoIntegrationTest extends CarlosTestBase {
             assertThat(result).hasSize(2);
             assertThat(result.get(0)).isEqualTo(rh1);
             assertThat(result.get(1)).isEqualTo(rh4);
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should return the current headers of a payment date, from any file, in id order")
+        void shouldReturnOnlyCurrentHeaders_byPaymentDate() throws Exception {
+            RaHeader newHeader = headerOn("20261115", "N", "PA0001.001");
+            RaHeader settled = headerOn("20261115", "S", "PA0002.001");
+            headerOn("20261115", "D", "PA0003.001");
+            headerOn("20261201", "N", "PA0001.001");
+            entityManager.flush();
+            entityManager.clear();
+
+            List<RaHeader> result = dao.findCurrentByPaymentDate("20261115");
+
+            assertThat(result).extracting(RaHeader::getId)
+                    .containsExactly(newHeader.getId(), settled.getId());
+            assertThat(newHeader.getId()).isLessThan(settled.getId());
+        }
+
+        private RaHeader headerOn(String paymentDate, String status, String filename) throws Exception {
+            RaHeader header = new RaHeader();
+            EntityDataGenerator.generateTestDataForModelClass(header);
+            header.setFilename(filename);
+            header.setPaymentDate(paymentDate);
+            header.setStatus(status);
+            dao.persist(header);
+            return header;
         }
 
         @Test

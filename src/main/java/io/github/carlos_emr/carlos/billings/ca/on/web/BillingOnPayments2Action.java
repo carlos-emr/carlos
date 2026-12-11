@@ -68,6 +68,8 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 /**
@@ -243,7 +245,8 @@ public class BillingOnPayments2Action extends ActionSupport {
                 billingONPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(billingNo));
         List<BillingPaymentLedger.Entry> paymentLists = ledger.entries();
 
-        BigDecimal balance = total.subtract(ledger.paid()).subtract(ledger.discounts()).add(ledger.credits());
+        // Net of refunds: a refunded payment is owed again (#7154 C1).
+        BigDecimal balance = ledger.balance(total);
         request.setAttribute("balance", balance);
 
         List<BillingONItem> items = billingONItemDao.getActiveBillingItemByCh1Id(billingNo);
@@ -278,7 +281,7 @@ public class BillingOnPayments2Action extends ActionSupport {
         request.setAttribute("paymentTypeList", paymentTypes);
 
         request.setAttribute("paymentsViewModel",
-                buildPaymentsViewModel(billingNo, itemDataList, paymentLists, unlistedPaid(ledger),
+                buildPaymentsViewModel(billingNo, itemDataList, paymentLists, unlistedNet(ledger),
                         total, balance, errors));
         request.setAttribute("formSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
                 FormSubmissionGuard.Scope.BILLING_ON_PAYMENT, String.valueOf(billingNo)));
@@ -292,8 +295,9 @@ public class BillingOnPayments2Action extends ActionSupport {
      * chain wasn't traversed.
      *
      * <p>Replicates the per-item arithmetic the legacy JSP scriptlet ran
-     * inline (fee/paid/discount/credit → balance, paid sign, balance sign)
-     * and the per-payment total/balance computation.</p>
+     * inline (fee/paid/refund/discount/credit → balance, paid sign, balance sign)
+     * and the per-payment total/balance computation. Balances are net of refunds,
+     * as {@link BillingPaymentLedger#balance} is.</p>
      *
      * @param billingNo billing-record id (echoed back in the form)
      * @param itemDataList per-item data (already loaded)
@@ -318,16 +322,16 @@ public class BillingOnPayments2Action extends ActionSupport {
      * {@link #buildPaymentsViewModel(Integer, List, List, BigDecimal, BigDecimal, List)} for an
      * invoice whose ledger could not confirm some OSCAR 19 amounts.
      *
-     * @param unlistedPaid what the payments listed with no amount add up to, as the page
-     *                     balance counts it ({@link #unlistedPaid}); zero when every amount is
-     *                     listed. The running balance takes it off at the last of those
-     *                     payments, so the last row agrees with the page balance.
+     * @param unlistedNet what the payments listed with no amount add up to, net of refunds, as
+     *                    the page balance counts it ({@link #unlistedNet}); zero when every amount
+     *                    is listed. The running balance takes it off at the last of those
+     *                    payments, so the last row agrees with the page balance.
      */
     public BillingOnThirdPartyPaymentsViewModel buildPaymentsViewModel(
             Integer billingNo,
             List<BillingClaimItemDto> itemDataList,
             List<BillingPaymentLedger.Entry> paymentLists,
-            BigDecimal unlistedPaid,
+            BigDecimal unlistedNet,
             BigDecimal total,
             BigDecimal balance,
             List<String> errors) {
@@ -340,13 +344,18 @@ public class BillingOnPayments2Action extends ActionSupport {
             for (BillingClaimItemDto billItemData : itemDataList) {
                 ParsedAmount itemTotalParsed = parseDec(billItemData.getFee());
                 ParsedAmount itemPaidParsed = parseDec(billItemData.getPaid());
+                // BillingClaimItemDto already refuses a malformed refund, so it never makes the
+                // amount unreadable.
+                ParsedAmount itemRefundParsed = parseDec(billItemData.getRefund());
                 ParsedAmount itemDiscountParsed = parseDec(billItemData.getDiscount());
                 ParsedAmount itemCreditParsed = parseDec(billItemData.getCredit());
                 BigDecimal itemTotal = itemTotalParsed.value().setScale(2, java.math.RoundingMode.HALF_UP);
                 BigDecimal itemPaid = itemPaidParsed.value().setScale(2, java.math.RoundingMode.HALF_UP);
+                BigDecimal itemRefund = itemRefundParsed.value().setScale(2, java.math.RoundingMode.HALF_UP);
                 BigDecimal itemDiscount = itemDiscountParsed.value().setScale(2, java.math.RoundingMode.HALF_UP);
                 BigDecimal itemCredit = itemCreditParsed.value().setScale(2, java.math.RoundingMode.HALF_UP);
-                BigDecimal itemBalance = itemTotal.subtract(itemPaid).subtract(itemDiscount).add(itemCredit);
+                BigDecimal itemBalance = itemTotal.subtract(itemPaid).add(itemRefund)
+                        .subtract(itemDiscount).add(itemCredit);
                 BigDecimal realPaid = itemPaid.subtract(itemCredit);
                 boolean amountUnreadable = itemTotalParsed.unreadable()
                         || itemPaidParsed.unreadable()
@@ -380,7 +389,7 @@ public class BillingOnPayments2Action extends ActionSupport {
         boolean amountsUnconfirmed = paymentLists != null && paymentLists.stream()
                 .anyMatch(e -> e.recordedByOscar19() && e.paid().signum() == 0 && e.refund().signum() == 0);
         int lastUnlisted = -1;
-        if (amountsUnconfirmed && unlistedPaid != null && unlistedPaid.signum() != 0) {
+        if (amountsUnconfirmed && unlistedNet != null && unlistedNet.signum() != 0) {
             for (int i = 0; i < paymentLists.size(); i++) {
                 if (paymentLists.get(i).recordedByOscar19()) {
                     lastUnlisted = i;
@@ -391,11 +400,12 @@ public class BillingOnPayments2Action extends ActionSupport {
             for (int i = 0; i < paymentLists.size(); i++) {
                 BillingPaymentLedger.Entry entry = paymentLists.get(i);
                 BillingONPayment pmt = entry.payment();
-                sumOfPay = sumOfPay.add(entry.paid());
+                // Net of refunds, so a refund row raises the running balance again.
+                sumOfPay = sumOfPay.add(entry.net());
                 if (i == lastUnlisted) {
                     // The unconfirmed payments are all in by now; which of them carries what is
                     // not known, so the rows before this one leave them out.
-                    sumOfPay = sumOfPay.add(unlistedPaid);
+                    sumOfPay = sumOfPay.add(unlistedNet);
                 }
                 sumOfDiscount = sumOfDiscount.add(entry.discount());
                 sumOfCredit = sumOfCredit.add(entry.credit());
@@ -446,15 +456,15 @@ public class BillingOnPayments2Action extends ActionSupport {
     }
 
     /**
-     * What the payments listed with no amount add up to, as the page balance counts them:
-     * {@link BillingPaymentLedger#paid()} less the listed payments. Zero when the ledger
-     * confirmed every amount.
+     * What the payments listed with no amount add up to, net of refunds, as the page balance
+     * counts them: {@link BillingPaymentLedger#netPaid()} less the listed payments' nets. Zero
+     * when the ledger confirmed every amount.
      */
-    static BigDecimal unlistedPaid(BillingPaymentLedger ledger) {
+    static BigDecimal unlistedNet(BillingPaymentLedger ledger) {
         BigDecimal listed = ledger.entries().stream()
-                .map(BillingPaymentLedger.Entry::paid)
+                .map(BillingPaymentLedger.Entry::net)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        return ledger.paid().subtract(listed);
+        return ledger.netPaid().subtract(listed);
     }
 
     /**
@@ -656,7 +666,13 @@ public class BillingOnPayments2Action extends ActionSupport {
             // the status change. Delegate to the transactional service so the
             // parent invoice row is locked before the header aggregate changes.
             if (statusChanges) {
-                inTransaction(claim, () -> billingPaymentSaveService.updateStatusOnly(billNo, status));
+                try {
+                    inTransaction(claim, () -> billingPaymentSaveService.updateStatusOnly(billNo, status));
+                } catch (io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException e) {
+                    // Rolled back: the claim frees the token, and the window shows the reason.
+                    logger.warn("savePayment status refused: {}", e.getMessage());
+                    return writeRejectionJson(e.getMessage());
+                }
                 if (claim != null) claim.saved(String.valueOf(billNo));
                 ret.put("ret", 0);
             } else {
@@ -730,9 +746,11 @@ public class BillingOnPayments2Action extends ActionSupport {
         // are bundled under @Transactional inside BillingPaymentDeletionService —
         // a mid-sequence failure rolls back, keeping the header `paid` total
         // and ext keys in sync with the underlying payment table.
+        int paymentId;
+        BillingPaymentDeletionService.DeletedPayment deleted;
         try {
-            int paymentId = Integer.parseInt(request.getParameter("id"));
-            billingPaymentDeletionService.deletePayment(paymentId);
+            paymentId = Integer.parseInt(request.getParameter("id"));
+            deleted = billingPaymentDeletionService.deletePayment(paymentId);
         } catch (NumberFormatException nfe) {
             logger.warn("deletePayment: invalid id parameter: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     io.github.carlos_emr.carlos.utility.LogSafe.sanitize(request.getParameter("id")), nfe);
@@ -757,8 +775,28 @@ public class BillingOnPayments2Action extends ActionSupport {
             return "failure";
         }
 
+        auditPaymentDeletion(deleted, paymentId);
         return listPayments();
 
+    }
+
+    /**
+     * Records who removed the payment from which invoice. It runs after the deletion has
+     * committed (the service's transaction ended when it returned), and names the payment only:
+     * no amounts. {@code LogAction.addLogSynchronous} swallows a persistence failure, but it
+     * throws when the session no longer has a signed-in user; either way the deletion stands, so
+     * the operator still sees the payments rather than an error page that reads as "not deleted".
+     */
+    private void auditPaymentDeletion(BillingPaymentDeletionService.DeletedPayment deleted, int paymentId) {
+        try {
+            LogAction.addLogSynchronous(LoggedInInfo.getLoggedInInfoFromSession(request), LogConst.DELETE,
+                    LogConst.CON_BILLING, String.valueOf(deleted.billingNo()),
+                    ViewBillingOnHistory2Action.auditPatientNumber(String.valueOf(deleted.demographicNo())),
+                    "paymentId=" + paymentId);
+        } catch (RuntimeException auditFailure) {
+            logger.warn("deletePayment: audit entry not written for paymentId {}", // NOSONAR javasecurity:S5145 - numeric id
+                    paymentId, auditFailure);
+        }
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.

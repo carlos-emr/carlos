@@ -43,7 +43,9 @@
         <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
         <!-- Bootstrap -->
 
+        <fmt:message var="msgLoadBillTypeFailed" key="billing.manageBillingform.msgLoadBillTypeFailed"/>
         <script>
+            var msgLoadBillTypeFailed = '${carlos:forJavaScript(msgLoadBillTypeFailed)}';
 
             function selectprovider(s) {
                 if (self.location.href.lastIndexOf("&providerview=") > 0) a = self.location.href.substring(0, self.location.href.lastIndexOf("&providerview="));
@@ -91,16 +93,31 @@
             }
 
             function manageType(stype, stype_name) {
-                url = "${pageContext.request.contextPath}/billing/CA/ON/ManageBillingformBilltype";
-                pars = "type_id=" + stype + "&type_name=" + stype_name;
-
-                fetch(url + "?" + pars, {method: "get"})
-                    .then(function (response) {
-                        return response.text();
-                    }).then(function (data) {
-                    document.getElementById("manage_type").innerHTML = data;
-                });
+                var url = "${pageContext.request.contextPath}/billing/CA/ON/ManageBillingformBilltype";
+                var selection = {};
+                var panel = document.getElementById("manage_type");
+                manageType.selection = selection;
+                // The previous fragment's buttons still target its form until the fragment is removed.
+                panel.textContent = "";
+                panel.setAttribute("aria-busy", "true");
                 showManageType(true);
+                var params = new URLSearchParams({type_id: stype, type_name: stype_name});
+                fetch(url + "?" + params.toString(), {method: "get"})
+                    .then(function (response) {
+                        if (!response.ok) {
+                            throw new Error(String(response.status));
+                        }
+                        return response.text();
+                    })
+                    .then(function (html) {
+                        if (manageType.selection === selection) panel.innerHTML = html;
+                    })
+                    .catch(function () {
+                        if (manageType.selection === selection) panel.textContent = msgLoadBillTypeFailed;
+                    })
+                    .finally(function () {
+                        if (manageType.selection === selection) panel.removeAttribute("aria-busy");
+                    });
             }
 
             function postToPopup(action, params, winName, w, h) {

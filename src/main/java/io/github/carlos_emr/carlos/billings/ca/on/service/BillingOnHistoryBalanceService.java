@@ -59,13 +59,11 @@ public final class BillingOnHistoryBalanceService {
                         LogSafe.sanitize(billingId));
                 return new BillingOnHistoryBalanceCalculator.Result(BigDecimal.ZERO.setScale(2), true);
             }
-            // The ledger counts payments OSCAR 19's correction page recorded with zero totals.
+            // The ledger counts payments OSCAR 19's correction page recorded with zero totals,
+            // and its balance is net of refunds (#7154 C1).
             BillingPaymentLedger ledger = BillingPaymentLedger.of(bCh1,
                     billingOnPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(billingNo));
-            return new BillingOnHistoryBalanceCalculator.Result(
-                    BillingOnHistoryBalanceCalculator.balance(
-                            bCh1.getTotal(), ledger.paid(), ledger.discounts(), ledger.credits()),
-                    false);
+            return new BillingOnHistoryBalanceCalculator.Result(ledger.balance(bCh1.getTotal()), false);
         } catch (NumberFormatException e) {
             MiscUtils.getLogger().warn(
                     "BillingOnHistory: bill id [{}] is not numeric; rendering balance=0.00",

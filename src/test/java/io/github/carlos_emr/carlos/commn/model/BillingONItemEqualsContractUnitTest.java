@@ -153,6 +153,38 @@ class BillingONItemEqualsContractUnitTest {
     }
 
     @Test
+    void shouldNotEqual_whenOnlyOneItemIsDeleted() {
+        // A deleted line must never match a live line with the same code (#7154 A6).
+        BillingONItem live = makeItem(null, 1, "A007A");
+        BillingONItem deleted = makeItem(null, 1, "A007A");
+        deleted.markDeleted();
+
+        assertThat(live).isNotEqualTo(deleted);
+        assertThat(deleted).isNotEqualTo(live);
+    }
+
+    @Test
+    void shouldEqual_whenBothItemsAreDeletedWithTheSameNaturalKey() {
+        BillingONItem a = makeItem(null, 1, "A007A");
+        BillingONItem b = makeItem(null, 1, "A007A");
+        a.markDeleted();
+        b.markDeleted();
+
+        assertThat(a).isEqualTo(b);
+        assertThat(a.hashCode()).isEqualTo(b.hashCode());
+    }
+
+    @Test
+    void shouldEqual_whenBothIdsMatchAndOnlyOneItemIsDeleted() {
+        // Persisted rows compare by id alone: the deleted flag only joins the natural-key fallback.
+        BillingONItem a = makeItem(7, 1, "A007A");
+        BillingONItem b = makeItem(7, 1, "A007A");
+        b.markDeleted();
+
+        assertThat(a).isEqualTo(b);
+    }
+
+    @Test
     void shouldEqual_whenAllNaturalKeyFieldsAreNull() {
         BillingONItem a = makeItem(null, null, null);
         BillingONItem b = makeItem(null, null, null);

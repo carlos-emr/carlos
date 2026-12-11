@@ -95,6 +95,37 @@ claims for Ontario-resident patients. It implements:
   With Ministry file management on, the upload is also copied to `ONEDT_INBOX`;
   when that copy fails (or no inbox is set) the import still runs and the RA
   page shows a separate warning (`raInboxCopyFailed`).
+  In RA Summary, the OB and colposcopy totals include payments for the
+  selected provider's matching service codes (for example, P006A and A004A).
+  Generating the summary stores both totals on the RA header; Report displays
+  both amounts. A blank HR4 accounting number is stored as 0. A value such as
+  `12-3` is stored as -1, leaving the item unlinked and allowing the import to
+  continue.
+  Before the RA importer checks for duplicates or writes a group, it takes a
+  database lock for each payment date in the file. If another RA import holds a
+  lock and the wait expires, the RA page asks the operator to retry. If CARLOS
+  cannot confirm a lock, the page also directs the operator to the administrator
+  if the problem continues. Either refusal leaves the RA database rows unchanged.
+  The import keys a header by file name and payment date. A re-import under a
+  known name reuses that header, even an empty one (a zero-claim RA), and
+  writes no detail twice. CARLOS recognises a copy under another name by the
+  saved source hash for each payment date. It hashes the original bytes of
+  each record, using one LF per record and skipping blank lines. For legacy
+  headers without a hash, matching payment date, payee, total, claim and record
+  counts identify a possible copy. CARLOS imports a distinct advice when the
+  original stored accounting transaction or balance-forward table proves a
+  different adjustment. When the available evidence leaves the match uncertain,
+  the page asks the operator to verify the files. Both refusals roll back every group
+  of the file and the page shows a "Remittance advice not imported" banner naming the
+  previous file (`raAlreadyImported`, #7154 B4).
+  The billing report upload stores the same way (`MohFileStore`, shared with
+  `DocumentUploadServlet`): an unsupported prefix or a missing folder writes
+  nothing, and an inbox name holding a different file is reported, never
+  overwritten.
+- **OBEC eligibility responses** — codes 90–99 describe the health-card
+  validation system; 9A–9M refer to the user's authorization. The apply report
+  counts skipped rows, gives their reasons and reports how many charts were
+  updated. These rows preserve the patient's version code and existing alert.
 - **Service-code admin** — manage the `billing_service` table, including the
   underscore-prefixed "private" billing codes.
 
@@ -114,6 +145,10 @@ src/main/java/io/github/carlos_emr/carlos/billings/
 │       ├── BillingAmounts.java              top-level utility (legacy BigDecimal money bridges)
 │       ├── BillingDates.java                top-level utility (date parsing / formatting)
 │       ├── BillingMoney.java                top-level utility (BigDecimal money helpers)
+│       ├── FeeCodeSuffixExceptions.java     top-level SOB §4.11 list: fee codes whose B/C suffixes are flat
+│       │                                    fees of their own, priced from the fee schedule file (#7154 D2)
+│       ├── MohFileStore.java                top-level utility (stores MOH return files in DOCUMENT_DIR and the
+│       │                                    MOH inbox without overwriting; shared with DocumentUploadServlet)
 │       ├── OhipDateTokens.java              top-level OHIP date-token utility
 │       ├── OhipScheduleDates.java           top-level Schedule of Benefits date normalizer
 │       ├── assembler/                       *ViewModelAssembler classes + composers/loaders
@@ -441,9 +476,17 @@ Calculations that need data beyond a single entity live in a service:
 ```java
 // service/BillingOnInvoiceTotalsService
 public BigDecimal calculateBalanceOwing(Integer invoiceNo);
-//   total - paidTotal + refundTotal, where paid/refund come from
-//   BillingONPaymentDao.find3rdPartyPayRecordsByBill(header).
+//   total - netPaid - discounts + credits (BillingPaymentLedger.balance), with the
+//   ledger read from BillingONPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems.
 ```
+
+`BillingPaymentLedger.balance(total)` is the one balance rule for a third-party
+invoice: total - netPaid - discounts + credits, rounded to cents, with a missing
+total counted as zero. Net paid is payments less refunds, so a refunded payment is
+owed again. The payments window (its page balance, running rows and item rows), the
+correction page, Billing History and the PDF `balance_owing` all use it (#7154 C1).
+The correction page's Payment figure is net paid less credits. The third-party
+invoice page shows the header's `paid`, which is already net.
 
 This stays in a service because it joins two aggregates (claim + payments).
 The single-aggregate sum-of-items recompute lives on the entity as
@@ -459,6 +502,11 @@ them when changing the code around them.
   `OhipClaimFileService` leaves such a claim (every item deleted or settled)
   out of the file, reports it, and leaves it unbilled. The per-provider file
   (real run and simulation) and the site-grouped file follow the same rule.
+- **A WCB claim for an out-of-province card, or an RMB claim whose health-card
+  type is not two letters, stays out of the claim file.** Sent as it is, the WCB
+  claim would go out as RMB, and the RMB claim would write a Header 2 of the
+  wrong length, which is fatal for the whole provider file. The claim is named
+  on the generation report and keeps its status; the rest of the file is written.
 - **A site that no longer exists does not stop the site-grouped file.** A
   claim stores its site by name, and a site can be renamed afterwards. The
   site-grouped file colours each claim's row from its site; a claim whose site
@@ -468,6 +516,10 @@ them when changing the code around them.
   `BillingCorrectionService.lineTotalForChangedUnits` prices the line as stored
   total ÷ stored units × new units, rounded half-up to cents. An amount the
   user typed is taken as given.
+- **Settling collects the corrected total.** A correction that also settles the
+  bill settles it after the items are repriced; if the payments already exceed
+  the corrected total, the save is refused (HTTP 409,
+  `billingCorrectionRefused.jsp`) and nothing is written.
 - **Payment totals live in the invoice-level `billing_on_ext` row of each key.** The
   account keys (`BillingONExtDao.ACCOUNT_KEYS`: `payment`, the header's paid
   amount, `refund`, `discount`, `credit`, `total`, `payDate`, `payMethod`) hold
@@ -500,7 +552,12 @@ them when changing the code around them.
     what those payments add up to, so balances stay right. Deleting such a payment
     is then refused, since its amount is unknown; deleting another payment keeps
     the invoice's own `refund` value less that payment's refund, never below zero
-    (`getAccountVal` refuses a negative value). The payment report
+    (`getAccountVal` refuses a negative value). Any deletion also takes the
+    payment's discount and credit off the invoice's `discount` and `credit` rows
+    (never below zero, and only when it carried one), and is refused, before
+    anything is written, when it would leave the invoice's net paid below zero
+    ("Delete the refunds recorded after this payment first.", listed on the payments
+    window). The payment report
     lists payments by date, so it cannot show those amounts; it reads every invoice
     that needs the whole ledger in one query
     (`find3rdPartyPaymentsByBillingNosWithExtItems`).
@@ -539,10 +596,30 @@ them when changing the code around them.
   - The third-party invoice and Edit Appointment show the header's `paid`, which
     CARLOS keeps equal to the `payment` row and which is current on OSCAR 19
     invoices too.
+- **The invoice PDF prints the stored Bill-To, and item text as typed** (#7154
+  C2). `BillingInvoiceTemplate.jrxml` prints the bill's stored `billTo`
+  (`billext_billto`) under "Bill To:" whenever it holds text, as the on-screen
+  invoice does, and then leaves out the patient's name, address, email, phone
+  and chart number. With no stored Bill-To it prints the patient block, unless
+  `useBillTo` (`use_billext`) is `on`: the user chose to leave the Bill-To blank,
+  so "Bill To:" prints empty. A missing parameter counts as not set. The six
+  item columns are styled text joined by `<br/>`;
+  `StyledReportText.escapeKeepingBreaks` escapes `&`, `<` and `>` and keeps only
+  those breaks, so "Forms & letters" prints as typed and a stored tag is
+  printed, never applied. A custom `billing_template_file` is not changed.
 - **A private bill saved from the review page records its typed payment.**
   The payment is recorded when `billingAction` is `SAVE`, `SAVE_ADD_ANOTHER` or
   `SAVE_PRINT`, or when the post carries a legacy submit label
   (`BillingClaimSubmissionService`).
+- **The payments window accepts payments on active third-party bills.** Saving
+  or deleting a payment on a Ministry or deleted bill returns a refusal.
+  Settle is the only status change offered by the payment endpoint, and it
+  requires an open (`O`), patient-billed (`P`) or blank starting status.
+  After a deletion commits, CARLOS writes a `delete` audit entry for
+  `billing` with the bill ID, patient number and `paymentId`. A refused or
+  missing payment produces no deletion entry. When the first payment carries
+  the invoice's Bill-To, Remit-To, total, physician or GST fields, deleting
+  that payment preserves those invoice fields and removes its receipt details.
 - **The payments window records each payment once.** `BillingOnPayments2Action`
   issues a `BILLING_ON_PAYMENT` submission token bound to the invoice and claims
   it on save, so a repeated Save (or Save then Save & settle) of one rendering
@@ -553,10 +630,64 @@ them when changing the code around them.
   a repeat finds nothing left to record. See
   [`form-submission-guard.md`](form-submission-guard.md).
 - **A fee schedule import changes fees, not code settings.** Updating a code
-  carries its current row's percentage, SLI flag, GST flag and anaesthesia
-  settings forward. Percentage premiums (fee `.00` or blank, and a rate in the
-  percentage column, such as E409A and E410A) are never priced from the file,
-  which lists them at a $0.01 placeholder (`FeeScheduleImportService.isPercentageCode`).
+  carries the local percentage, SLI, GST and anaesthesia settings from the
+  latest exact Ontario code on or before the file date. If all dated versions
+  start later, the latest exact version supplies the settings. Percentage premiums
+  (fee `.00` or blank and a rate in the percentage column, such as E409A and
+  E410A) are never priced from the file, which lists them at a $0.01 placeholder (`FeeScheduleImportService.isPercentageCode`).
+- **A fee schedule import keeps one row per code and effective date, and writes
+  terminations** (#7154 D3). A file line is compared with the row already stored
+  for its effective date when there is one (the newest by id if older imports
+  left two), so re-uploading the same file, or a future-dated file, proposes
+  nothing. A same-date fee correction, or a different end date on that row,
+  updates that row in place. A Ministry termination with an unchanged fee (for
+  example A765 ended `20260400`) is listed under "Show new codes", "Show codes
+  with changed fees" and "Force update" alike, and applying it writes the end
+  date onto the matching fee period; the result line says "terminates on".
+  The end date is exclusive: `20260400` ends billing on April 1, so March 31
+  is the last billable day. If the file starts a missing historical period,
+  the import inserts a dated row and preserves later rates. An undated row
+  cannot establish eligibility. A changed fee on a new date starts a new row.
+  Selected rows posted back with a date that is not a `yyyyMMdd` date are
+  refused before anything is applied, and the page names each refused change by
+  its fee code. A file line whose effective or termination date (or fee) cannot
+  be read is named on the upload page by its file line number and reason, and
+  nothing from that file is previewed or applied, "Force update" included.
+  Both Apply modes take the same write lock as manual Ontario fee maintenance
+  before reading dated fees. Concurrent imports or manual saves therefore see
+  the committed fee for that date before deciding which row to update.
+- **Manual service-code saves target the selected fee row** (#7154 D6).
+  Enter the issued date as `YYYY-MM-DD`. An invalid date retains the entered
+  values and selected row so it can be corrected without writing fee or limit
+  changes. An existing undated fee can be edited with its date blank if no
+  percentage limits are submitted. Adding a fee or moving one to an occupied
+  date shows the applicable refusal before saving. If Add finds an existing
+  fee for the requested date, its next Save updates that exact row.
+- **Schedule of Benefits §4.11 exception codes take their B and C fees from the
+  file** (#7154 D2). A B or C claim normally counts time units, so the import
+  proposes the operator's flat "Update assistant/anaesthetist fees" values for
+  B and C rows (R441B and R441C still do; the file's B/C columns for such a
+  code hold base units priced at the unit fee, e.g. R441 103.28 = 8 × $12.91
+  and 127.68 = 8 × $15.96). The codes §4.11 of the MOH technical specification
+  exempts from that rule (`FeeCodeSuffixExceptions`: every X code, J100-J399,
+  E450/E451, G176 B, P015 C and the rest of the list) bill B and C as flat
+  technical and professional fees, so their B row is priced from positions
+  32-42 of the Fee Schedule Master line and their C row from positions 65-75,
+  never from the flat values. Such rows are proposed even when the flat-fee
+  boxes are left unticked, and a code whose file amount for that suffix is zero
+  gets no row for it. The A row rule (first non-zero of the GP, specialist and
+  positions 32-42 fees) is unchanged. Basis: the published Fee Schedule Master
+  record layout could not be obtained, so the mapping is empirical. In the
+  2026-11-09 Fee Schedule Master text (lines effective 2026-04-01), positions
+  32-42 equal the Schedule of Facility Costs technical fee and positions 65-75
+  the Schedule of Benefits professional (P) fee for every exception code
+  sampled (J102 26.00/28.50, J103 51.00/38.05, X001 37.40/14.45, X091
+  27.40/11.70, J135 56.65/28.85, J894 80.10/49.90, E450 15.45/8.95; C998, a
+  special-visit premium, 96.80/60.00 as the Schedule of Benefits lists C998B
+  and C998C), from <https://www.ontario.ca/page/ohip-schedule-benefits-and-fees>:
+  the 2026-04-01 Schedule of Benefits and the 2026-08-14 Schedule of Facility
+  Costs PDFs. Positions 54-64 (anaesthetist) are empty for X codes, so they
+  cannot be the C source.
 
 ## 6 — Hibernate fetch policy
 
@@ -668,7 +799,7 @@ known operation.
 | `BillingFileImportException` | Exception | Typed import failure for transactional rollback and user-facing upload errors |
 | `BillingFileWriteException` | Exception | Typed OHIP/MOH file write failure with sanitized filename context |
 | `BillingFormConfigurationService` | Service | Billing form/service/diagnosis/location configuration writes |
-| `BillingObecOutputApplyService` | Service | Applies parsed OBEC output records to batch eligibility state |
+| `BillingObecOutputApplyService` | Service | Applies parsed OBEC output records to charts; skips 50-59 (no update needed), 90-99 (system information) and 9A-9M (unauthorized user) with a reason |
 | `BillingOnAuditLogService` | Service | Audit log writes |
 | `BillingOnClaimLoader` | Loader | Bulk + filtered claim queries, history, code/fee lookups |
 | `BillingOnClaimPersister` | Persister | Header/item/ext record inserts and updates |
@@ -710,6 +841,7 @@ known operation.
 | `OnRaSettlementService` | Service | RA settlement workflow |
 | `OnRaSummaryTotalsService` | Service | RA summary local/pay total merge workflow |
 | `PatientEndYearStatementService` | Service | Year-end statement generation |
+| `RaAlreadyImportedException` | Exception | Renamed copy of an imported RA; rolls the import back |
 | `RaDescriptionFileParser` | Parser | Fixed-width OHIP RA description file parsing and RA content XML fragment generation |
 | `RaHeaderTotalsPersister` | Persister | RA header totals/content writes and lazy RA premium population for RA description/summary pages |
 | `ServiceCodeLoader` | Loader | `billing_service` table reads (code attrs, dropdown desc) |
@@ -845,6 +977,9 @@ All Ontario billing action mappings live in
   `NONE` rather than a bare `null`. Prefer separate page and download action
   routes when touching legacy mixed actions; broader cleanup is tracked in
   GitHub issue #2064.
+- Single and list invoice printing require POST. GET and HEAD return HTTP 405
+  with `Allow: POST`. The status page accepts up to 100 selected invoices;
+  the server refuses a larger list with HTTP 400 before generating PDFs.
 - Invoice PDF actions should generate and validate PDF bytes before setting
   response headers. Post-download bookkeeping, such as writing the "printed"
   billing comment, is non-critical to the browser response; run it before the
@@ -1145,14 +1280,27 @@ Things this module would benefit from but which are not yet done:
 - **JSP guardrail.** `scripts/lint/check-jsp-size.sh` fails CI on any JSP
   under `WEB-INF/jsp/billing/**` that exceeds the byte/scriptlet/getBean
   thresholds. Cheap insurance against the page-buffer workaround returning.
-- **Regeneration claim selection (issue #4475).** Regenerating a disk
+- **Regeneration claim selection (issue #4475, #7154 A20).** Regenerating a disk
   selects every `B` claim for the provider dated on or before the disk and
-  narrows it by the claim ids found in the existing `.txt` file, instead of
-  selecting the claims whose `billing_on_cheader1.headerId` belongs to that
-  disk. A claim that was un-billed and re-billed on a later disk is re-emitted
-  by the older disk's regeneration and its batch link rewritten. OSCAR 19
-  parity; the fix is to select by batch header and keep the file intersection
-  as a warning-only cross-check.
+  narrows it by the claim ids found in the existing `.txt` file. It writes
+  only claims still linked to this batch (`billing_on_cheader1.header_id`
+  equals the batch id) or never linked (`header_id` 0 or null). A claim that
+  was corrected and filed again in a later batch is named on the report and
+  left out, so the old file does not re-send it. Finalizing refuses to move a
+  billed claim from one batch to another. Group regeneration checks the
+  original claim numbers for a batch on a different disk even if the claim
+  is now settled, outside the original date range, or assigned to a different
+  provider. Regeneration replaces the old download when the last claim was
+  refiled to a disk still recorded in the database and keeps the current claim
+  links. If that disk record is missing and there are no claims to regenerate,
+  the existing download is kept and the report names the unverified claims.
+  If every original claim was refiled or explicitly left out by claim
+  validation, regeneration replaces the download with an empty file and
+  refreshes the billable members' previews. An unaccounted original claim
+  prevents that empty replacement.
+  When the two-member group and its
+  claims are unchanged, regeneration preserves the generated bytes, including
+  the separator between the members' batches and the end of the file.
 - **Privacy roles on generation (issue #4476).** The OHIP simulation page
   filters "all providers" by `_team_billing_only`, `_team_access_privacy` and
   `_site_access_privacy`; Generate OHIP File filters only its dropdown and
@@ -1165,9 +1313,6 @@ Things this module would benefit from but which are not yet done:
   that also carries another billing system's claims, or in the first months
   after switching from another EMR, an accounting number can name a different
   CARLOS claim. This is OSCAR 19 behaviour, kept until that issue is investigated.
-- **Payments window balance.** `BillingOnPayments2Action` works out the balance
-  without refunds, while `BillingOnInvoiceTotalsService.calculateBalanceOwing`
-  adds them back. Make the window use the service.
 
 ## 13 — Cross-references
 

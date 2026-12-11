@@ -119,6 +119,38 @@ invoice: the entry page records a digest of the invoice header and its detail ro
 made to a row in place counts too), and the submit locks the invoice row and refuses the
 correction if the digest has changed. `update_date` holds only a day, so it cannot show this.
 
+The Ontario bill correction (`billing/CA/ON/UpdateBillingONCorrection`, #7154 A18) checks the
+stored bill the same way, without a submission token. The correction page posts
+`correctionVersion`, a digest computed by `BillingOnCorrectionVersion` when the page renders:
+the header fields the save writes, every line of the bill (deleted lines included, in id order)
+and its bill-to, due-date and use-bill-to rows. `BillingCorrectionService.updateInvoice` computes
+it again under the bill's row lock, right after it finds the bill, and when the two differ it
+refuses the save with HTTP 409 on `billingCorrectionRefused.jsp` (reason `STALE`) before anything
+is read from the posted rows or written. A second click of Save is answered the same way, because
+the first save changed the bill. `paid` is left out of the digest, as are payment rows and the
+payment extension rows, so a payment recorded in the Payments window while the page is open is
+not a conflict. A post with no `correctionVersion` (a page opened before the check existed) is
+saved unchecked. The legacy `BillingCorrectionSubmit` route is not covered.
+
+INR Batch Billing (`billing/CA/ON/ViewInrGenINRbilling` and `billing/CA/ON/ViewInrOnGenINRbilling`,
+#7154 A8) uses `INR_BATCH`, with no binding. `BillingInrReportViewModelAssembler` issues the token
+for every rendering of `reportINR.jsp`, including the one shown after a refusal. Both generate
+actions refuse `GET`/`HEAD` before they claim it, and refuse `ABSENT` as `STALE` (HTTP 409), since
+every rendering carries a token. A repeat of a billed rendering bills nothing and ends as the first
+post did: the legacy action closes the window, the Ontario claim action redirects to the report.
+The run is now one `TransactionTemplate` that calls `claim.storageStarted()` first; it used to
+commit each row on its own. Inside it the selected rows are locked (`BillingInrDao.findForUpdate`)
+in ascending id order, so two runs over the same rows queue rather than deadlock.
+Each successful run records the INR source row and service date in the same transaction as the bills. Both generation routes check these receipts and the
+row's recorded Last Bill Date. If any row was already billed for the requested date, the
+whole batch is refused: nothing is written, the response is HTTP 409,
+and the page is shown again with a banner (`billing.inr.alreadyBilledRows`) that counts the rows.
+A post without a readable service date is refused the same way (`billing.inr.serviceDateMissing`).
+A confirmed rollback frees the submission token. A source can be billed on a different,
+previously unbilled day, including an earlier service day. Billing another day preserves
+the recorded days. For pre-existing rows, only the Last Bill Date of an already-billed row
+can be carried forward from the legacy data.
+
 BC Save Bill (`billing/CA/BC/SaveBilling`, issue #7115) uses `BILLING_BC_SAVE`, bound to the
 bill's `BcBillStaging` key. The review page (`billingCreated.jsp`) issues the token. A repeat of a
 saved review ends where the first save ended, without writing: the saved page, the bill form for

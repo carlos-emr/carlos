@@ -105,6 +105,7 @@ public final class BillingOnThirdPartyInvoiceViewModel {
     private final String refundAmount;
     private final String balanceAmount;
     private final String paymentMethodLabel;
+    private final boolean paymentMethodRemoved;
     /**
      * True when at least one of {@code payment / discount / refund / credit}
      * could not be parsed and was zero-coalesced. The JSP must render an
@@ -160,6 +161,7 @@ public final class BillingOnThirdPartyInvoiceViewModel {
         this.refundAmount = nullToZero(b.refundAmount);
         this.balanceAmount = nullToZero(b.balanceAmount);
         this.paymentMethodLabel = BillingViewStrings.nullToEmpty(b.paymentMethodLabel);
+        this.paymentMethodRemoved = b.paymentMethodRemoved;
         this.amountsUnreadable = b.amountsUnreadable;
     }
     private static String nullToZero(String s) { return s == null ? "0.00" : s; }
@@ -210,6 +212,9 @@ public final class BillingOnThirdPartyInvoiceViewModel {
     public boolean isAmountsUnreadable() { return amountsUnreadable; }
     public String getPaymentMethodLabel() { return paymentMethodLabel; }
 
+    /** True when the invoice's payMethod names a payment type that has since been removed. */
+    public boolean isPaymentMethodRemoved() { return paymentMethodRemoved; }
+
     public static final class Builder {
         private String invoiceNoStr;
         private boolean invoiceLoaded;
@@ -254,6 +259,7 @@ public final class BillingOnThirdPartyInvoiceViewModel {
         private String balanceAmount;
         private boolean amountsUnreadable;
         private String paymentMethodLabel;
+        private boolean paymentMethodRemoved;
 
         public Builder invoiceNoStr(String v) { this.invoiceNoStr = v; return this; }
         public Builder invoiceLoaded(boolean v) { this.invoiceLoaded = v; return this; }
@@ -299,6 +305,7 @@ public final class BillingOnThirdPartyInvoiceViewModel {
         public Builder balanceAmount(String v) { this.balanceAmount = v; return this; }
         public Builder amountsUnreadable(boolean v) { this.amountsUnreadable = v; return this; }
         public Builder paymentMethodLabel(String v) { this.paymentMethodLabel = v; return this; }
+        public Builder paymentMethodRemoved(boolean v) { this.paymentMethodRemoved = v; return this; }
 
         public BillingOnThirdPartyInvoiceViewModel build() { return new BillingOnThirdPartyInvoiceViewModel(this); }
     }
