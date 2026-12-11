@@ -492,10 +492,19 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
             if (source.equals("missing")) {
                 assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
                 assertThat(response.getErrorMessage()).contains("original document file is missing");
+            } else if (source.equals("storedHtml")) {
+                assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+                assertThat(response.getContentType()).startsWith("text/html");
+                String viewer = response.getContentAsString();
+                assertThat(viewer).doesNotContain("<p>Stored original</p>");
+                assertThat(org.jsoup.Jsoup.parse(viewer).select("iframe#storedDocument"))
+                        .singleElement().satisfies(frame -> {
+                            assertThat(frame.attr("sandbox")).isEqualTo("allow-same-origin");
+                            assertThat(frame.attr("srcdoc")).isEqualTo("<p>Stored original</p>");
+                        });
             } else {
                 assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-                assertThat(response.getContentAsString()).contains(source.equals("file")
-                        ? "Readable original" : "<p>Stored original</p>");
+                assertThat(response.getContentAsString()).isEqualTo("Readable original");
             }
         }
     }
@@ -1030,8 +1039,9 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", tempDir.toString());
         Files.delete(tempDir.resolve("stored.pdf"));
 
-        assertThatThrownBy(action::display).isInstanceOf(IllegalStateException.class)
-                .hasMessage("Local document file is missing");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        assertThat(response.getErrorMessage()).contains("original document file is missing");
         assertThat(response.getHeader("Content-Disposition")).isNull();
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
@@ -2770,13 +2780,14 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should throw IllegalStateException when local eDoc file is missing and docxml is empty")
-    void shouldThrowIllegalStateException_whenLocalFileIsMissingAndDocxmlEmpty() {
+    void shouldReturnNotFound_whenLocalFileIsMissingAndDocxmlEmpty() throws Exception {
         prepareDisplayDocument("missing.pdf", "application/pdf", "");
 
-        assertThatThrownBy(() -> action.display())
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Local document file is missing");
+        action.display();
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        assertThat(response.getErrorMessage()).contains("original document file is missing");
+        assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
     @Test
