@@ -905,14 +905,16 @@ legacyHarness.runLegacyCheck('o19-migrated-smoke',async context=>{
         const page = await adminPage.context().newPage();
         wirePage(page, 'schedule day');
         await gotoApp(page, '/provider/providercontrol', {
-          year, month, day, view: 0, displaymode: 'day',
+          year, month, day, view: 1, displaymode: 'day',
+          curProvider: fixtures.appointment.providerNo,
           dboperation: 'searchappointmentday', viewall: 1,
         });
         await scanBody(page, 'schedule day');
-        const text = await bodyText(page);
-        assert(text.toUpperCase().includes(fixtures.patient.lastName.toUpperCase()),
-          'the day schedule did not show the migrated appointment '
-          + '(patient and date withheld: PHI)');
+        const appointmentLink = page.locator(
+          `a[onclick*="editappointment"][onclick*="appointment_no=${fixtures.appointment.appointmentNo}&"]`);
+        assert(await appointmentLink.count() > 0,
+          'the provider day schedule did not show the imported appointment '
+          + `with historical program index ${fixtures.appointment.programId}`);
         await screenshot(page, 'o19-smoke-schedule-day');
         await page.close();
       });
