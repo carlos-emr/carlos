@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -136,7 +137,7 @@ class RecordBlockLoadersUnitTest {
         @DisplayName("should list linked messages newest first, each opening the message")
         void shouldListMessages_newestFirst() {
             MessagingManager messaging = mock(MessagingManager.class);
-            when(security.hasPrivilege(info, "_msg", "r", null)).thenReturn(true);
+            when(security.hasPrivilege(info, "_msg", "r", "2")).thenReturn(true);
             when(messaging.getMessagesLinkedToDemographic(info, 2)).thenReturn(List.of(
                     message(1, "Older", new Date(1_000_000_000_000L)), message(2, "Newer", new Date(1_700_000_000_000L))));
 
@@ -173,7 +174,7 @@ class RecordBlockLoadersUnitTest {
         @Test
         @DisplayName("should list active entries newest update first, with the start date in the tooltip")
         void shouldListActiveEntries_newestFirst() {
-            when(security.hasPrivilege(info, "_dxresearch", "r", null)).thenReturn(true);
+            when(security.hasPrivilege(info, "_dxresearch", "r", "2")).thenReturn(true);
             DiseaseRegistryBlockLoader loader = new DiseaseRegistryBlockLoader(security, patient -> List.of(
                     entry("Hypertension", "2019", "2024-05-08 10:00:00.0", "A"),
                     entry("Asthma", "2010-03-04", "2025-01-02", "A"),
@@ -212,6 +213,22 @@ class RecordBlockLoadersUnitTest {
     @DisplayName("Health Care Team")
     class HealthCareTeam {
 
+        @BeforeEach
+        void grantDemographic() {
+            when(security.hasPrivilege(info, "_demographic", "r", "2")).thenReturn(true);
+        }
+
+        @Test
+        @DisplayName("should answer no access without read of the patient's demographic record, reading nothing")
+        void shouldAnswerNoAccess_withoutDemographicRead() {
+            when(security.hasPrivilege(info, "_demographic", "r", "2")).thenReturn(false);
+            DemographicContactDao links = mock(DemographicContactDao.class);
+
+            assertThat(new HealthCareTeamBlockLoader(links, mock(ContactDao.class), mock(ProviderDao.class),
+                    mock(ProfessionalSpecialistDao.class), security).load(info, 2).status()).isEqualTo(BlockStatus.NO_ACCESS);
+            org.mockito.Mockito.verifyNoInteractions(links);
+        }
+
         @Test
         @DisplayName("should list professional contacts, starring those without consent, leaving personal ones out")
         void shouldListContacts_whenProfessional() {
@@ -227,7 +244,7 @@ class RecordBlockLoadersUnitTest {
                     link(11, DemographicContact.TYPE_CONTACT, "6", DemographicContact.CATEGORY_PERSONAL, true)));
 
             RowBlockDto dto = new HealthCareTeamBlockLoader(links, contacts, mock(ProviderDao.class),
-                    mock(ProfessionalSpecialistDao.class)).load(info, 2);
+                    mock(ProfessionalSpecialistDao.class), security).load(info, 2);
 
             assertThat(titles(dto)).containsExactly("* FAKE-Pharm,FAKE-Ann  555-0100");
             assertThat(dto.items().get(0).hint()).isEqualTo("FAKE-Pharm,FAKE-Ann 555-0100 Do not contact");
@@ -266,6 +283,7 @@ class RecordBlockLoadersUnitTest {
         @BeforeEach
         void setUp() {
             manager = mock(CaseManagementManager.class);
+            when(security.hasPrivilege(info, "_casemgmt.issues", "r", "2")).thenReturn(true);
             List<CaseManagementIssue> all = List.of(issue(1, "Diabetes", false), issue(1, "Diabetes", false),
                     issue(2, "Fracture", true), issue(3, "Smoker", false, "SocHistory"));
             when(manager.getIssues(2)).thenReturn(all);
@@ -279,15 +297,25 @@ class RecordBlockLoadersUnitTest {
             ChartSpaceIssueBlocks config = new ChartSpaceIssueBlocks();
             ChartSpaceBlockContext context = new ChartSpaceBlockContext(info, 2, "", "10016");
 
-            assertThat(titles((RowBlockDto) config.unresolvedIssuesBlock(manager).load(context))).containsExactly("Diabetes");
-            assertThat(titles((RowBlockDto) config.resolvedIssuesBlock(manager).load(context))).containsExactly("Fracture");
-            assertThat(config.unresolvedIssuesBlock(manager).needsProgram()).isTrue();
+            assertThat(titles((RowBlockDto) config.unresolvedIssuesBlock(manager, security).load(context))).containsExactly("Diabetes");
+            assertThat(titles((RowBlockDto) config.resolvedIssuesBlock(manager, security).load(context))).containsExactly("Fracture");
+            assertThat(config.unresolvedIssuesBlock(manager, security).needsProgram()).isTrue();
+        }
+
+        @Test
+        @DisplayName("should answer no access without read of the patient's issues, reading nothing")
+        void shouldAnswerNoAccess_withoutIssuesRead() {
+            when(security.hasPrivilege(info, "_casemgmt.issues", "r", "2")).thenReturn(false);
+            IssueListBlockLoader loader = new IssueListBlockLoader("unresolvedIssues", false, manager, security);
+
+            assertThat(loader.load(new ChartSpaceBlockContext(info, 2, "", "10016")).status()).isEqualTo(BlockStatus.NO_ACCESS);
+            verify(manager, never()).getIssues(anyInt());
         }
 
         @Test
         @DisplayName("should show nothing without the chart's program, as the legacy filter")
         void shouldShowNothing_withoutProgram() {
-            IssueListBlockLoader loader = new IssueListBlockLoader("unresolvedIssues", false, manager);
+            IssueListBlockLoader loader = new IssueListBlockLoader("unresolvedIssues", false, manager, security);
 
             assertThat(loader.load(new ChartSpaceBlockContext(info, 2, "", null)).status()).isEqualTo(BlockStatus.EMPTY);
         }
@@ -315,7 +343,7 @@ class RecordBlockLoadersUnitTest {
         @Test
         @DisplayName("should list reports newest first, marking unread ones, each opening the report")
         void shouldListReports_markingUnread() {
-            when(security.hasPrivilege(info, "_hrm", "r", null)).thenReturn(true);
+            when(security.hasPrivilege(info, "_hrm", "r", "2")).thenReturn(true);
             HrmBlockLoader loader = new HrmBlockLoader(security, new HrmBlockLoader.HrmReads() {
                 @Override
                 public List<? extends Map<String, ?>> reports(LoggedInInfo who, String patient) {
@@ -369,16 +397,14 @@ class RecordBlockLoadersUnitTest {
         }
 
         @Test
-        @DisplayName("should list each guideline's warnings, marking strong ones, and skip a guideline that fails")
-        void shouldListWarnings_skippingFailures() throws Exception {
+        @DisplayName("should list each guideline's warnings, marking strong ones")
+        void shouldListWarnings_markingStrongOnes() throws Exception {
             when(dsSecurity.hasPrivilege(info, "_newCasemgmt.decisionSupportAlerts", "r", "2")).thenReturn(true);
             DSGuideline diabetes = guideline(7, "Diabetes follow-up");
             when(diabetes.evaluate(info, "2")).thenReturn(List.of(
                     consequence(DSConsequence.ConsequenceType.warning, DSConsequence.ConsequenceStrength.warning, "A1C overdue"),
                     consequence(DSConsequence.ConsequenceType.java, null, "not shown")));
-            DSGuideline broken = guideline(8, "Broken");
-            when(broken.evaluate(info, "2")).thenThrow(new IllegalStateException("bad guideline"));
-            when(dsService.getDsGuidelinesByProvider("999998")).thenReturn(List.of(broken, diabetes));
+            when(dsService.getDsGuidelinesByProvider("999998")).thenReturn(List.of(diabetes));
 
             RowBlockDto dto = new DecisionSupportBlockLoader(dsService, dsSecurity)
                     .load(new ChartSpaceBlockContext(info, 2, "doctor,999998"));
@@ -388,6 +414,21 @@ class RecordBlockLoadersUnitTest {
             assertThat(dto.items().get(0).flags()).containsExactly(RowFlag.HIGH_PRIORITY);
             assertThat(dto.items().get(0).path()).isEqualTo("/encounter/decisionSupport/guidelineAction?method=detail"
                     + "&guidelineId=7&provider_no=999998&demographic_no=2&parentAjaxId=Guidelines");
+        }
+
+        @Test
+        @DisplayName("should answer ERROR, not a partial list or no alerts, when a guideline cannot be evaluated")
+        void shouldAnswerError_whenGuidelineFails() throws Exception {
+            when(dsSecurity.hasPrivilege(info, "_newCasemgmt.decisionSupportAlerts", "r", "2")).thenReturn(true);
+            DSGuideline diabetes = guideline(7, "Diabetes follow-up");
+            when(diabetes.evaluate(info, "2")).thenReturn(List.of(consequence(DSConsequence.ConsequenceType.warning,
+                    DSConsequence.ConsequenceStrength.warning, "A1C overdue")));
+            DSGuideline broken = guideline(8, "Broken");
+            when(broken.evaluate(info, "2")).thenThrow(new IllegalStateException("FAKE-Patient detail"));
+            when(dsService.getDsGuidelinesByProvider("999998")).thenReturn(List.of(diabetes, broken));
+
+            assertThat(new DecisionSupportBlockLoader(dsService, dsSecurity)
+                    .load(new ChartSpaceBlockContext(info, 2, "")).status()).isEqualTo(BlockStatus.ERROR);
         }
 
         @Test

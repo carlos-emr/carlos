@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.CppUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -50,16 +51,20 @@ public class IssueListBlockLoader implements ChartSpaceBlockLoader {
     private final String blockId;
     private final boolean resolved;
     private final CaseManagementManager caseManagementManager;
+    private final SecurityInfoManager securityInfoManager;
 
     /**
      * @param blockId               the block id in layouts and on the page
      * @param resolved              {@code true} for the resolved issues, {@code false} for the unresolved
      * @param caseManagementManager the issues
+     * @param securityInfoManager   the box's own check: read of the patient's issues
      */
-    IssueListBlockLoader(String blockId, boolean resolved, CaseManagementManager caseManagementManager) {
+    IssueListBlockLoader(String blockId, boolean resolved, CaseManagementManager caseManagementManager,
+                         SecurityInfoManager securityInfoManager) {
         this.blockId = blockId;
         this.resolved = resolved;
         this.caseManagementManager = caseManagementManager;
+        this.securityInfoManager = securityInfoManager;
     }
 
     @Override
@@ -86,6 +91,12 @@ public class IssueListBlockLoader implements ChartSpaceBlockLoader {
     @Override
     public RowBlockDto load(ChartSpaceBlockContext context) {
         LoggedInInfo info = context.loggedInInfo();
+        // The issues are diagnoses: the box checks their own object for the patient, beyond the
+        // endpoint's chart checks and the legacy navbar gate (the legacy box has no check of its own).
+        if (!securityInfoManager.hasPrivilege(info, "_casemgmt.issues", SecurityInfoManager.READ,
+                String.valueOf(context.demographicNo()))) {
+            return new RowBlockDto(BlockStatus.NO_ACCESS, List.of());
+        }
         List<CaseManagementIssue> issues = caseManagementManager.getIssues(context.demographicNo());
         String program = context.programId() == null ? "" : context.programId();
         issues = caseManagementManager.filterIssues(info, info.getLoggedInProviderNo(),

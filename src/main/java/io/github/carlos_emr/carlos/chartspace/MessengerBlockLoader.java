@@ -62,7 +62,7 @@ public class MessengerBlockLoader implements ChartSpaceBlockLoader {
 
     @Override
     public RowBlockDto load(LoggedInInfo info, int demographicNo) {
-        if (!securityInfoManager.hasPrivilege(info, "_msg", "r", null)) {
+        if (!securityInfoManager.hasPrivilege(info, "_msg", "r", String.valueOf(demographicNo))) {
             return new RowBlockDto(BlockStatus.NO_ACCESS, List.of());
         }
         List<MessageTbl> messages = new ArrayList<>(messagingManager.getMessagesLinkedToDemographic(info, demographicNo));

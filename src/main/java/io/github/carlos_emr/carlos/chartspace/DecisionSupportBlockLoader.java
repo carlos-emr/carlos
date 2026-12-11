@@ -41,8 +41,9 @@ import java.util.List;
  * The ChartSpace Decision Support Alerts box (#4349): the warnings of the decision support
  * guidelines mapped to the signed-in provider, evaluated for the patient, as the legacy box shows
  * them ({@code EctDisplayDecisionSupportAlerts2Action}). A guideline switched off with the property
- * {@code dsa.skip.<title with underscores>} is skipped; one that fails to evaluate is logged and
- * skipped. A row is the guideline's title, marked when the warning is strong; the tooltip is the
+ * {@code dsa.skip.<title with underscores>} is skipped. If one fails to evaluate the box answers
+ * {@link BlockStatus#ERROR}: an alert it would have raised may be missing, so neither a partial list
+ * nor "no alerts" is shown. A row is the guideline's title, marked when the warning is strong; the tooltip is the
  * warning's text, and the row opens the guideline's detail. Requires read of
  * {@code _newCasemgmt.decisionSupportAlerts} for the patient, as on the legacy box.
  *
@@ -95,9 +96,12 @@ public class DecisionSupportBlockLoader implements ChartSpaceBlockLoader {
             try {
                 consequences = guideline.evaluate(info, patient);
             } catch (Exception e) {
-                // The guideline, not the patient: its id only.
-                logger.error("Unable to evaluate decision support guideline {}", guideline.getId(), e);
-                continue;
+                // A guideline that cannot be evaluated may hide an alert, so the box answers ERROR
+                // ("could not be loaded") rather than a list that looks complete, or "no alerts".
+                // Logged by guideline id and exception type only: the message may name the patient.
+                logger.error("Unable to evaluate decision support guideline {} ({})", guideline.getId(),
+                        e.getClass().getSimpleName());
+                return new RowBlockDto(BlockStatus.ERROR, List.of());
             }
             if (consequences == null) {
                 continue;

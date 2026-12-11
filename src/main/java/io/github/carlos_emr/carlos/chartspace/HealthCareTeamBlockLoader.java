@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -59,10 +60,12 @@ public class HealthCareTeamBlockLoader implements ChartSpaceBlockLoader {
     private final ContactDao contacts;
     private final ProviderDao providers;
     private final ProfessionalSpecialistDao specialists;
+    private final SecurityInfoManager securityInfoManager;
 
     @Autowired
     public HealthCareTeamBlockLoader(DemographicContactDao demographicContacts, ContactDao contacts, ProviderDao providers,
-                                     ProfessionalSpecialistDao specialists) {
+                                     ProfessionalSpecialistDao specialists, SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
         this.demographicContacts = demographicContacts;
         this.contacts = contacts;
         this.providers = providers;
@@ -76,6 +79,11 @@ public class HealthCareTeamBlockLoader implements ChartSpaceBlockLoader {
 
     @Override
     public RowBlockDto load(LoggedInInfo info, int demographicNo) {
+        // The patient's contacts are part of their demographic record: the box checks it for the
+        // patient itself, beyond the endpoint's checks and the legacy navbar gate.
+        if (!securityInfoManager.hasPrivilege(info, "_demographic", SecurityInfoManager.READ, String.valueOf(demographicNo))) {
+            return new RowBlockDto(BlockStatus.NO_ACCESS, List.of());
+        }
         // The legacy box switches its links on this flag (default on): the health care team editor.
         boolean careTeam = !"false".equalsIgnoreCase(
                 CarlosProperties.getInstance().getProperty("DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM", "true").trim());

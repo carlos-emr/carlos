@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.chartspace;
 
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -39,12 +40,12 @@ public class ChartSpaceIssueBlocks {
     public static final String RESOLVED = "resolvedIssues";
 
     @Bean
-    public ChartSpaceBlockLoader unresolvedIssuesBlock(CaseManagementManager issues) {
-        return new IssueListBlockLoader(UNRESOLVED, false, issues);
+    public ChartSpaceBlockLoader unresolvedIssuesBlock(CaseManagementManager issues, SecurityInfoManager security) {
+        return new IssueListBlockLoader(UNRESOLVED, false, issues, security);
     }
 
     @Bean
-    public ChartSpaceBlockLoader resolvedIssuesBlock(CaseManagementManager issues) {
-        return new IssueListBlockLoader(RESOLVED, true, issues);
+    public ChartSpaceBlockLoader resolvedIssuesBlock(CaseManagementManager issues, SecurityInfoManager security) {
+        return new IssueListBlockLoader(RESOLVED, true, issues, security);
     }
 }
