@@ -311,9 +311,12 @@ public class Demographic extends AbstractModel<Integer> implements Serializable 
                     "known CARLOS types; no user-controlled property name reaches the sink")
     public Demographic(Demographic d) {
         try {
-            BeanUtils.copyProperties(d, this, "prefName");
-            // The getter displays the alias first. Preserve the separately mapped column.
-            prefName = org.hibernate.Hibernate.unproxy(d, Demographic.class).prefName;
+            BeanUtils.copyProperties(d, this, "prefName", "phone", "phone2");
+            // These getters return display values. Whole-record copies retain the native columns.
+            Demographic stored = org.hibernate.Hibernate.unproxy(d, Demographic.class);
+            prefName = stored.prefName;
+            phone = stored.phone;
+            phone2 = stored.phone2;
         } catch (Exception e) {
             throw new RuntimeException(e);
         }

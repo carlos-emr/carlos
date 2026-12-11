@@ -286,6 +286,21 @@ class PhoneEntityMappingIntegrationTest extends CarlosTestBase {
                 .flatMap(type -> Stream.of(Arguments.of(type, false), Arguments.of(type, true)));
     }
 
+    @Test
+    void shouldKeepNativePhones_whenAWholeChartIsCopiedFromAHibernateReference() {
+        Demographic patient = (Demographic) FIXTURES.get(Demographic.class).create().apply(0);
+        Object id = persist(patient);
+        String olderPhone = " (604) 555-0126 ";
+        entityManager.createNativeQuery("update demographic set phone = ?1, phone2 = null where demographic_no = ?2")
+                .setParameter(1, olderPhone).setParameter(2, id).executeUpdate();
+        entityManager.clear();
+        Demographic reference = entityManager.getReference(Demographic.class, id);
+        assertThat(org.hibernate.Hibernate.isInitialized(reference)).isFalse();
+        Demographic copy = new Demographic(reference);
+        assertThat(org.springframework.test.util.ReflectionTestUtils.getField(copy, "phone")).isEqualTo(olderPhone);
+        assertThat(org.springframework.test.util.ReflectionTestUtils.getField(copy, "phone2")).isNull();
+    }
+
     @ParameterizedTest(name = "{0}, active={1}")
     @MethodSource("keyValueRows")
     void shouldWriteNothing_whenAKeyValueRowIsLoadedAndCommitted(Class<?> type, boolean active) throws Exception {
