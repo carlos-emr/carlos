@@ -81,8 +81,13 @@ public class ChartSpaceNoteSearchLoader {
     private static final int ALL_NOTES = Integer.MAX_VALUE;
     /** How long the searchable notes of one chart are kept for the next search. */
     public static final int CACHE_SECONDS = 30;
-    // Charts kept at once; each is one provider's view of one patient.
-    private static final int CACHE_CHARTS = 200;
+    /**
+     * The most characters of notes kept at once, all charts together: each chart's notes are held
+     * twice (their text and their searchable form), and a long-standing chart has thousands, so the
+     * cache is bounded by size, not by count. 20 million characters is about 40 MB of patient text
+     * on the heap at most, for 30 seconds.
+     */
+    static final long CACHE_CHARACTERS = 20_000_000L;
     // Anything that is not a letter or a digit separates words.
     private static final Pattern NOT_WORD = Pattern.compile("[^\\p{L}\\p{N}]+");
 
@@ -99,7 +104,19 @@ public class ChartSpaceNoteSearchLoader {
     ChartSpaceNoteSearchLoader(NoteService noteService, EmailComposeManager emailComposeManager, Duration keep) {
         this.noteService = noteService;
         this.emailComposeManager = emailComposeManager;
-        this.charts = Caffeine.newBuilder().expireAfterWrite(keep).maximumSize(CACHE_CHARTS).build();
+        this.charts = Caffeine.newBuilder().expireAfterWrite(keep)
+                .maximumWeight(CACHE_CHARACTERS)
+                .weigher((String key, List<Searchable> notes) -> weight(notes))
+                .build();
+    }
+
+    /** A chart's weight in the cache: the characters it holds, at least one. */
+    static int weight(List<Searchable> notes) {
+        long characters = 1;
+        for (Searchable note : notes) {
+            characters += note.text().length() + (long) note.words().length();
+        }
+        return (int) Math.min(Integer.MAX_VALUE, characters);
     }
 
     /** One note the provider may search, already in searchable form. */
