@@ -273,6 +273,7 @@ class ChartSpaceBlock2ActionUnitTest {
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
         verify(type).load(new ChartSpaceBlockContext(info, 2, null), settings);
+        assertThat(JSON.readTree(response.getContentAsString()).at("/widget/settings/mtype").asText()).isEqualTo("ECG");
         assertThat(JSON.readTree(response.getContentAsString()).get("items").get(0).get("title").asText())
                 .isEqualTo("Sinus rhythm");
     }
@@ -319,6 +320,8 @@ class ChartSpaceBlock2ActionUnitTest {
 
         verify(widgets, org.mockito.Mockito.times(1)).finder("999998");
         verify(widgets, never()).find(anyString(), anyString());
+        assertThat(JSON.readTree(response.getContentAsString()).at("/blocks/w1/widget/title").asText()).isEqualTo("A");
+        assertThat(JSON.readTree(response.getContentAsString()).at("/blocks/w2/widget/title").asText()).isEqualTo("B");
         assertThat(JSON.readTree(response.getContentAsString()).get("blocks").fieldNames())
                 .toIterable().containsExactly("w1", "w2");
     }

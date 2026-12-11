@@ -350,8 +350,8 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"POST", "splitchart"})
-        @DisplayName("should keep the legacy eChart for a posted or split-chart open")
+        @ValueSource(strings = {"POST", "splitchart", "demographicSearch", "source"})
+        @DisplayName("should keep the legacy eChart for entries with special setup")
         void shouldOpenLegacyEchart_whenOpenNeedsTheLegacyEditor(String scenario) throws Exception {
             try (var props = mockStatic(CarlosProperties.class);
                  var patients = mockStatic(RxPatientData.class);
@@ -361,7 +361,7 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
                 if ("POST".equals(scenario)) {
                     request.setMethod("POST");
                 } else {
-                    request.setParameter("splitchart", "true");
+                    request.setParameter(scenario, "source".equals(scenario) ? "messenger" : "true");
                 }
                 MockHttpServletResponse response = new MockHttpServletResponse();
 

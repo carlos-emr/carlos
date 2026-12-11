@@ -156,6 +156,9 @@ public class EctIncomingEncounter2Action extends ActionSupport {
                 || ChartViewRoute.legacyRequested(request)
                 || "yes".equals(request.getParameter("PEAttach"))
                 || messageId != null
+                // These entries have their own setup (no appointment, or no billing).
+                || request.getParameter("demographicSearch") != null
+                || VALID_SOURCES.contains(java.util.Objects.toString(request.getParameter("source"), ""))
                 || request.getParameter("splitchart") != null) {
             return false;
         }

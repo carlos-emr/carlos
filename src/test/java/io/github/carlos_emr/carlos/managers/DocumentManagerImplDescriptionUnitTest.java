@@ -22,6 +22,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 
@@ -109,5 +112,23 @@ class DocumentManagerImplDescriptionUnitTest extends CarlosUnitTestBase {
         Document created = create("", "scan.pdf");
 
         assertThat(created.getDocdesc()).isEqualTo(created.getDocfilename()).matches("\\d{14}_\\d{5}_scan\\.pdf");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {TransactionSynchronization.STATUS_ROLLED_BACK, TransactionSynchronization.STATUS_COMMITTED,
+            TransactionSynchronization.STATUS_UNKNOWN})
+    void shouldRemoveOnlyTheNewFile_whenDocumentFilingRollsBack(int status) throws Exception {
+        java.nio.file.Files.writeString(tempDir.resolve("photo.jpg"), "existing");
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            Document created = create("Photo", "photo.jpg");
+            Path filed = tempDir.resolve(created.getDocfilename());
+            assertThat(filed).exists();
+            TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCompletion(status));
+            assertThat(java.nio.file.Files.exists(filed)).isEqualTo(status != TransactionSynchronization.STATUS_ROLLED_BACK);
+            assertThat(tempDir.resolve("photo.jpg")).hasContent("existing");
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 }

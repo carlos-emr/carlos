@@ -45,7 +45,7 @@ class NoteMarkdownUnitTest {
 
         assertThat(html).contains("[10-Jun-2024 .: Tel-Progress Note]<br>")
                 .contains("<strong>called</strong>").contains("<em>meds</em>")
-                .contains("<h2>Plan</h2>").contains("<ul>\n<li>one</li>").contains("<ol>\n<li>first</li>");
+                .contains("<h2>Plan</h2>").contains("<ul class=\"note-signed-list\">\n<li>- one</li>").contains("<ol>\n<li>first</li>");
     }
 
     @Test
@@ -96,6 +96,8 @@ class NoteMarkdownUnitTest {
     @DisplayName("should answer empty for no note")
     void shouldAnswerEmpty_forNoNote() {
         assertThat(NoteMarkdown.toHtml(null)).isEmpty();
+        assertThat(NoteMarkdown.toHtml("")).isEmpty();
+        assertThat(NoteMarkdown.toPlainText(null)).isEmpty();
         assertThat(NoteMarkdown.toPlainText("")).isEmpty();
     }
 
@@ -104,9 +106,9 @@ class NoteMarkdownUnitTest {
     void shouldEndList_atNextPlainLine() {
         String html = NoteMarkdown.toHtml("## Plan\n- rest\n- fluids\n[Signed on 07-Dec-2026 12:32 by FAKE]");
 
-        assertThat(html).contains("<li>fluids</li>\n</ul>").contains("<p>[Signed on 07-Dec-2026 12:32 by FAKE]</p>");
+        assertThat(html).contains("<li>- fluids</li>\n</ul>").contains("<p>[Signed on 07-Dec-2026 12:32 by FAKE]</p>");
         assertThat(NoteMarkdown.toHtml("- one\n  more of one\n- two")).as("an indented line stays in its item")
-                .contains("<li>one<br>\nmore of one</li>");
+                .contains("<li>- one<br>\nmore of one</li>");
     }
 
     @Test
@@ -152,5 +154,26 @@ class NoteMarkdownUnitTest {
     void shouldKeepInlineCode_inLinkAndImageText() {
         assertThat(NoteMarkdown.toPlainText("[take `5 mg`](https://example.org)")).isEqualTo("take 5 mg (https://example.org)");
         assertThat(NoteMarkdown.toHtml("![dose `5 mg`](x)")).contains("dose 5 mg").doesNotContain("<img");
+    }
+
+    @Test
+    void shouldDistinguishFindings_whenSignsAreParsedAsBullets() {
+        assertThat(NoteMarkdown.toHtml("+ fever\n- cough")).contains("<li>+ fever</li>", "<li>- cough</li>");
+        assertThat(NoteMarkdown.toHtml("- fever\n+ cough")).contains("<li>- fever</li>", "<li>+ cough</li>");
+        assertThat(NoteMarkdown.toHtml("* one\n* two")).contains("<ul>\n<li>one</li>");
+        assertThat(NoteMarkdown.toPlainText("- fever\n+ cough")).contains("- fever", "+ cough");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Lump 2*5*7 mm", "2*5mg*bid", "[INR](2.4)", "[K](+3.2)", "[change](-1)", "[value](12)"})
+    void shouldPreserveNumbers_whenClinicalTextResemblesMarkdown(String input) {
+        assertThat(NoteMarkdown.toHtml(input)).contains(input).doesNotContain("<a ", "<em>");
+        assertThat(NoteMarkdown.toPlainText(input)).isEqualTo(input);
+    }
+
+    @Test
+    void shouldRetainOrdinaryFormatting_whenEmphasisIsNotNumeric() {
+        assertThat(NoteMarkdown.toHtml("x*5*y 2*word* *dose* [text]()"))
+                .contains("x<em>5</em>y", "2<em>word</em>", "<em>dose</em>");
     }
 }

@@ -112,7 +112,7 @@ public class ChartSpaceBlock2Action extends ActionSupport {
         if (request.getParameter("ids") != null) {
             return writeBatch(request, response, validated.get());
         }
-        Optional<ChartSpaceBlockData> data = load(request, validated.get(), request.getParameter("id"));
+        Optional<Object> data = load(request, validated.get(), request.getParameter("id"));
         if (data.isEmpty()) {
             // The requested id is not echoed: it is caller-controlled text.
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -159,7 +159,7 @@ public class ChartSpaceBlock2Action extends ActionSupport {
      * One box's data, as the single request answers it: a block, else a widget of the provider's own
      * layout; empty for an id that is neither.
      */
-    private Optional<ChartSpaceBlockData> load(HttpServletRequest request, ChartSpaceRequestValidator.Validated validated,
+    private Optional<Object> load(HttpServletRequest request, ChartSpaceRequestValidator.Validated validated,
                                                String id) {
         Optional<ChartSpaceBlockLoader> loader = blocks.find(id);
         if (loader.isEmpty()) {
@@ -181,8 +181,11 @@ public class ChartSpaceBlock2Action extends ActionSupport {
             }
             String program = widget.get().type().needsProgram()
                     ? ChartProgramContext.resolveForPrint(request, validated.loggedInInfo()) : null;
-            return Optional.of(widget.get().type().load(new ChartSpaceBlockContext(validated.loggedInInfo(),
-                    validated.demographicNo(), program), widget.get().widget().settings()));
+            // IDs are reusable. Return the very definition used for this read, even when
+            // another window replaces the saved layout during the request.
+            return Optional.of(new WidgetAnswer(widget.get().widget(),
+                    widget.get().type().load(new ChartSpaceBlockContext(validated.loggedInInfo(),
+                            validated.demographicNo(), program), widget.get().widget().settings())));
         }
 
         // The legacy page's gate on every navbar box (LegacyNavbarCommands): a role denied the box's
@@ -202,7 +205,11 @@ public class ChartSpaceBlock2Action extends ActionSupport {
                 validated.demographicNo(), programId)));
     }
 
-    private String write(HttpServletResponse response, ChartSpaceBlockData data) throws IOException {
+    private record WidgetAnswer(ChartSpaceWidget widget,
+                                @com.fasterxml.jackson.annotation.JsonUnwrapped ChartSpaceBlockData data) {
+    }
+
+    private String write(HttpServletResponse response, Object data) throws IOException {
         // Serialize before touching the response so a failure still yields a clean error, not half a body.
         byte[] body = JSON.writeValueAsBytes(data);
         response.setContentType("application/json;charset=UTF-8");

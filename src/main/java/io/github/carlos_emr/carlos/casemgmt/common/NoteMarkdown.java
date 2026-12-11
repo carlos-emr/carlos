@@ -22,7 +22,11 @@
 package io.github.carlos_emr.carlos.casemgmt.common;
 
 import org.commonmark.node.AbstractVisitor;
+import org.commonmark.node.BulletList;
 import org.commonmark.node.Code;
+import org.commonmark.node.Emphasis;
+import org.commonmark.node.ListItem;
+import org.commonmark.node.Paragraph;
 import org.commonmark.node.Heading;
 import org.commonmark.node.HtmlInline;
 import org.commonmark.node.Image;
@@ -91,6 +95,9 @@ public final class NoteMarkdown {
             })
             .softbreak("<br>\n")
             .attributeProviderFactory(context -> (node, tag, attributes) -> {
+                if (node instanceof BulletList list && !"*".equals(list.getMarker())) {
+                    attributes.put("class", "note-signed-list");
+                }
                 if (node instanceof Link) {
                     attributes.put("target", "_blank");
                     attributes.put("rel", "noopener noreferrer nofollow");
@@ -152,7 +159,7 @@ public final class NoteMarkdown {
      * @return the note as HTML, every text escaped
      */
     public static String toHtml(String note) {
-        return note == null || note.isEmpty() ? "" : HTML.render(PARSER.parse(prepare(note)));
+        return note == null || note.isEmpty() ? "" : HTML.render(parse(note, true));
     }
 
     /**
@@ -160,10 +167,61 @@ public final class NoteMarkdown {
      * @return the note without its marks: plain text, line breaks kept, a link as "text (address)"
      */
     public static String toPlainText(String note) {
-        return note == null || note.isEmpty() ? "" : TEXT.render(PARSER.parse(prepare(note))).strip();
+        return note == null || note.isEmpty() ? "" : TEXT.render(parse(note, false)).strip();
     }
 
     /** The note as it is parsed; the stored note is not changed. */
+    /**
+     * Existing notes have no authoring-mode flag. Keep clinical notation visible in both
+     * representations without rewriting code spans, link targets or the stored source.
+     */
+    private static Node parse(String note, boolean html) {
+        Node document = PARSER.parse(prepare(note));
+        document.accept(new AbstractVisitor() {
+            @Override
+            public void visit(Emphasis emphasis) {
+                // 2*5mg*bid and 2*5*7 mm are not emphasis. Preserve the literal separators.
+                if (emphasis.getPrevious() instanceof Text before && emphasis.getFirstChild() instanceof Text first
+                        && !before.getLiteral().isEmpty()
+                        && Character.isDigit(before.getLiteral().codePointBefore(before.getLiteral().length()))
+                        && startsWithDigit(first.getLiteral())) {
+                    emphasis.insertBefore(new Text(emphasis.getOpeningDelimiter() + textOf(emphasis)
+                            + emphasis.getClosingDelimiter()));
+                    emphasis.unlink();
+                } else {
+                    super.visit(emphasis);
+                }
+            }
+
+            @Override
+            public void visit(Link link) {
+                String value = link.getDestination();
+                if (startsWithDigit(value) || value.startsWith("+") || value.startsWith("-")) {
+                    // [INR](2.4) would otherwise become a link whose only visible text is INR.
+                    link.insertBefore(new Text("[" + textOf(link) + "](" + value + ")"));
+                    link.unlink();
+                } else {
+                    super.visit(link);
+                }
+            }
+
+            @Override
+            public void visit(ListItem item) {
+                // TextContentRenderer already writes the source marker. HTML loses its polarity.
+                if (html && item.getParent() instanceof BulletList list && !"*".equals(list.getMarker())
+                        && item.getFirstChild() instanceof Paragraph paragraph) {
+                    paragraph.prependChild(new Text(list.getMarker() + " "));
+                }
+                super.visit(item);
+            }
+        });
+        return document;
+    }
+
+    private static boolean startsWithDigit(String text) {
+        return !text.isEmpty() && Character.isDigit(text.codePointAt(0));
+    }
+
     private static String prepare(String note) {
         return REFERENCE_DEFINITION.matcher(endListsAtPlainLines(note)).replaceAll("$1\\\\[");
     }
