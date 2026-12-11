@@ -1021,19 +1021,21 @@ public class OscarAppointmentDaoFindIntegrationTest extends CarlosTestBase {
     class SearchAppointmentDay {
 
         @Test
-        @DisplayName("should return non-deleted appointments for provider, date, and program")
-        void shouldReturnNonDeletedAppointments_whenProviderDateProgramMatch() {
-            // Given
-            Appointment active = createAndPersist(today, PROVIDER_NO, 150, "A");
-            createAndPersist(today, PROVIDER_NO, 151, "D"); // deleted
+        @DisplayName("Programs off includes older program-tagged appointments on the day schedule")
+        void shouldReturnActiveAppointmentsRegardlessOfLegacyProgram() {
+            Appointment ordinary = createTestAppointment(today, PROVIDER_NO, 150, "A");
+            ordinary.setProgramId(0);
+            entityManager.persist(ordinary);
+            Appointment historical = createTestAppointment(today, PROVIDER_NO, 151, "A");
+            historical.setProgramId(57);
+            entityManager.persist(historical);
+            createAndPersist(today, PROVIDER_NO, 152, "D");
+            entityManager.flush();
 
-            // When
-            List<Appointment> result = oscarAppointmentDao.searchappointmentday(
-                    PROVIDER_NO, today, PROGRAM_ID);
+            List<Appointment> result = oscarAppointmentDao.searchappointmentday(PROVIDER_NO, today, 0);
 
-            // Then
-            assertThat(result).extracting(Appointment::getId).contains(active.getId());
-            assertThat(result).noneMatch(a -> "D".equals(a.getStatus()));
+            assertThat(result).extracting(Appointment::getId)
+                    .containsExactlyInAnyOrder(ordinary.getId(), historical.getId());
         }
     }
 
