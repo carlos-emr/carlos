@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/service/DemographicRelationshipService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 88.65979381443299,
+    "instructions": 90.18612521150592,
+    "branches": 60.638297872340424,
+    "missedLines": [
+      63,
+      87,
+      133,
+      135,
+      136,
+      137,
+      138,
+      146,
+      147,
+      153,
+      154
+    ],
+    "missedBranchLines": [
+      51,
+      57,
+      61,
+      62,
+      78,
+      83,
+      86,
+      92,
+      94,
+      108,
+      109,
+      117,
+      119,
+      120,
+      126,
+      129,
+      132,
+      144,
+      152,
+      160,
+      164,
+      169,
+      170
+    ],
+    "executableLines": 97,
+    "sourceBlob": "8331776f4b55685670595872067c99e7f7b27e7c"
+  },
+  "evidenceSha256": "6fca304c4189daa38fe8768ebfa659f7d49c3e891a7b9a8b151ae2551ba58900"
+}

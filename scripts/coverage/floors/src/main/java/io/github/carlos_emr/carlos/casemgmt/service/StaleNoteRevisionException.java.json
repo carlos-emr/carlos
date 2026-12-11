@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/StaleNoteRevisionException.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 50.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      41,
+      42
+    ],
+    "executableLines": 5,
+    "sourceBlob": "f172b9c5b62bee57b2067e78f9a25e54525f0da1"
+  },
+  "evidenceSha256": "6fca304c4189daa38fe8768ebfa659f7d49c3e891a7b9a8b151ae2551ba58900"
+}

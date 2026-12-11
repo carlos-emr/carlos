@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/AddDemographicRelationship2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 94.28571428571429,
+    "branches": 60.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      91,
+      141,
+      146
+    ],
+    "executableLines": 15,
+    "sourceBlob": "9a19f42d7e5990e7bd1222db3c07832ed45fb33f"
+  },
+  "evidenceSha256": "6fca304c4189daa38fe8768ebfa659f7d49c3e891a7b9a8b151ae2551ba58900"
+}
