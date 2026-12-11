@@ -308,14 +308,14 @@ public class ProgramManager2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_pmm_management)");
         }
 
-        if (!io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled()) {
-            response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Programs is under development.");
-            return NONE;
-        }
-
         if (method != null && POST_ONLY_METHODS.contains(method) && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+
+        if (!io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled()) {
+            response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Programs is under development.");
             return NONE;
         }
 

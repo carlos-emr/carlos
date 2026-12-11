@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.VacancyDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.VacancyTemplateDao;
-import io.github.carlos_emr.carlos.PMmodule.exception.AlreadyAdmittedException;
 import io.github.carlos_emr.carlos.PMmodule.exception.AlreadyQueuedException;
 import io.github.carlos_emr.carlos.PMmodule.exception.ClientAlreadyRestrictedException;
 import io.github.carlos_emr.carlos.PMmodule.exception.ServiceRestrictionException;
@@ -289,9 +288,6 @@ public class ClientManager2Action extends ActionSupport {
         boolean success = true;
         try {
             clientManager.processReferral(referral);
-        } catch (AlreadyAdmittedException e) {
-            addActionMessage(getText("refer.already_admitted"));
-            success = false;
         } catch (AlreadyQueuedException e) {
             addActionMessage(getText("refer.already_referred"));
             success = false;
@@ -303,6 +299,7 @@ public class ClientManager2Action extends ActionSupport {
 
             // going to need this in case of override
             this.setReferral(referral);
+            success = false;
 
             // store permission
             request.setAttribute("hasOverridePermission", caseManagementManager.hasAccessRight("Service restriction override on referral", "access", loggedInInfo.getLoggedInProviderNo(), String.valueOf(referral.getClientId()), "" + program.getId()));
@@ -464,9 +461,6 @@ public class ClientManager2Action extends ActionSupport {
         boolean success = true;
         try {
             clientManager.processReferral(referral, true);
-        } catch (AlreadyAdmittedException e) {
-            addActionMessage(getText("refer.already_admitted"));
-            success = false;
         } catch (AlreadyQueuedException e) {
             addActionMessage(getText("refer.already_referred"));
             success = false;
@@ -685,22 +679,6 @@ public class ClientManager2Action extends ActionSupport {
             allResults.add(new ReferralHistoryDisplay(clientReferral));
 
         return (allResults);
-    }
-
-    public static String getEscapedAdmissionSelectionDisplay(int admissionId) {
-        Admission admission = admissionDao.getAdmission((long) admissionId);
-
-        StringBuilder sb = new StringBuilder();
-        if (admission != null) {
-            sb.append(admission.getProgramName());
-            sb.append(" ( ");
-            sb.append(DateFormatUtils.ISO_DATE_FORMAT.format(admission.getAdmissionDate()));
-            sb.append(" - ");
-            if (admission.getDischargeDate() == null) sb.append("current");
-            else sb.append(DateFormatUtils.ISO_DATE_FORMAT.format(admission.getDischargeDate()));
-            sb.append(" )");
-        }
-        return (Encode.forHtml(sb.toString()));
     }
 
     public static String getEscapedProviderDisplay(String providerNo) {
