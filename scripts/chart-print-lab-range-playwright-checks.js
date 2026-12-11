@@ -108,6 +108,27 @@ async function workflow(s) {
       h.assert(content.includes(token) === expected.includes(key), `Printed lab ${key}: expected ${expected.includes(key) ? 'included' : 'excluded'}`);
     }
   };
+  await s.step('the print section buttons support keyboard selection and Clear resets the dialog', async () => {
+    await print.openPrintDialog(chart);
+    for (const [flag, selector] of Object.entries(print.FLAG_ICONS)) {
+      const button = chart.getByRole('button').and(chart.locator(selector));
+      await button.press('Space');
+      h.assert((await print.flagState(chart))[flag] === 'true'
+        && await button.getAttribute('aria-pressed') === 'true', `${flag} did not select with Space`);
+    }
+    const labs = chart.locator(print.FLAG_ICONS.printLabs);
+    await labs.press('Enter');
+    h.assert((await print.flagState(chart)).printLabs === 'false'
+      && await labs.getAttribute('aria-pressed') === 'false', 'Labs did not deselect with Enter');
+    await chart.locator('#clearprintOp').click();
+    await chart.locator('#printOps').waitFor({ state: 'hidden' });
+    h.assert(Object.values(await print.flagState(chart)).every(value => value === 'false'),
+      'Clear left sections selected for printing');
+    for (const selector of Object.values(print.FLAG_ICONS)) {
+      h.assert(await chart.locator(selector).getAttribute('aria-pressed') === 'false',
+        'Clear left a section button pressed');
+    }
+  });
   await s.step('unrestricted chart print includes all dates and only the latest accession version', async () => {
     await print.openPrintDialog(chart);
     await chart.locator('#printopAll').check();
