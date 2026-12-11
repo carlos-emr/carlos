@@ -997,37 +997,53 @@
         //-------------------------------------------------------------------
 
         //-----------------disableDateFields() disables date fields if "Patient Will Book" selected
-        document.addEventListener('click', async function (event) {
+        let hrmDetachPending = false;
+        // Individual and bulk removals update the same hidden version after the server commits.
+        async function withHrmDetachControls(operation) {
+            if (hrmDetachPending) return;
+            hrmDetachPending = true;
+            const controls = Array.from(document.querySelectorAll('.remove-unavailable-hrm, #removeUnavailableHrm'))
+                .filter(control => !control.disabled);
+            controls.forEach(control => { control.disabled = true; });
+            try {
+                await operation();
+            } finally {
+                controls.forEach(control => { control.disabled = false; });
+                hrmDetachPending = false;
+            }
+        }
+
+        document.addEventListener('click', function (event) {
             const button = event.target.closest('.remove-unavailable-hrm');
             if (!button || button.disabled) return;
             event.preventDefault();
-            const result = button.parentElement.querySelector('.hrm-detach-result');
-            const token = document.querySelector('#EctConsultationFormRequest2Form input[name="CSRF-TOKEN"]');
-            const version = document.querySelector('#EctConsultationFormRequest2Form input[name="consultationVersion"]');
-            button.disabled = true;
-            try {
-                if (!token || !token.value) throw new Error('Missing CSRF token');
-                const response = await fetch('<carlos:encode value='<%= request.getContextPath() + "/encounter/DetachConsultationHrm" %>' context="javaScript"/>', {
-                    method: 'POST', credentials: 'same-origin',
-                    headers: {'Content-Type': 'application/x-www-form-urlencoded',
-                        'X-Requested-With': 'XMLHttpRequest', 'CSRF-TOKEN': token.value},
-                    body: new URLSearchParams({requestId: button.dataset.request, associationId: button.dataset.association,
-                        consultationVersion: version.value})
-                });
-                if (response.status !== 204) throw new Error('Detach refused');
-                await response.text();
-                const updated = response.headers.get('X-Consultation-Version');
-                if (updated) version.value = updated;
-                button.closest('tr').remove();
-                if (!document.querySelector('.remove-unavailable-hrm')) {
-                    document.querySelectorAll('#consultAttachmentsNotIncluded li[data-hrm-omission="true"]').forEach(row => row.remove());
-                    const notice = document.getElementById('consultAttachmentsNotIncluded');
-                    if (notice && !notice.querySelector('li')) notice.remove();
+            return withHrmDetachControls(async function () {
+                const result = button.parentElement.querySelector('.hrm-detach-result');
+                const token = document.querySelector('#EctConsultationFormRequest2Form input[name="CSRF-TOKEN"]');
+                const version = document.querySelector('#EctConsultationFormRequest2Form input[name="consultationVersion"]');
+                try {
+                    if (!token || !token.value) throw new Error('Missing CSRF token');
+                    const response = await fetch('<carlos:encode value='<%= request.getContextPath() + "/encounter/DetachConsultationHrm" %>' context="javaScript"/>', {
+                        method: 'POST', credentials: 'same-origin',
+                        headers: {'Content-Type': 'application/x-www-form-urlencoded',
+                            'X-Requested-With': 'XMLHttpRequest', 'CSRF-TOKEN': token.value},
+                        body: new URLSearchParams({requestId: button.dataset.request, associationId: button.dataset.association,
+                            consultationVersion: version.value})
+                    });
+                    if (response.status !== 204) throw new Error('Detach refused');
+                    await response.text();
+                    const updated = response.headers.get('X-Consultation-Version');
+                    if (updated) version.value = updated;
+                    button.closest('tr').remove();
+                    if (!document.querySelector('.remove-unavailable-hrm')) {
+                        document.querySelectorAll('#consultAttachmentsNotIncluded li[data-hrm-omission="true"]').forEach(row => row.remove());
+                        const notice = document.getElementById('consultAttachmentsNotIncluded');
+                        if (notice && !notice.querySelector('li')) notice.remove();
+                    }
+                } catch (error) {
+                    result.textContent = '<carlos:encode value="${hrmDetachFailureText}" context="javaScript"/>';
                 }
-            } catch (error) {
-                result.textContent = '<carlos:encode value="${hrmDetachFailureText}" context="javaScript"/>';
-                button.disabled = false;
-            }
+            });
         });
 
         var readOnlyConsult = <%= canWriteConsult ? "false" : "true" %>;
@@ -3823,22 +3839,29 @@ if (userAgent != null) {
 <fmt:message key="consult.removeUnavailableFailed" var="removeHrmFailed"/>
 <script>
 function removeUnavailableHrmAttachments(button) {
-    var csrf = document.querySelector('input[name="CSRF-TOKEN"]');
+    if (button.disabled || hrmDetachPending) return;
+    const form = document.getElementById('EctConsultationFormRequest2Form');
+    const csrf = form.querySelector('input[name="CSRF-TOKEN"]');
     if (!csrf || !csrf.value) { window.alert('<carlos:encode value="${removeHrmFailed}" context="javaScript"/>'); return; }
-    if (!window.confirm('<carlos:encode value="${removeHrmConfirm}" context="javaScript"/>')) { return; }
-    button.disabled = true;
-    var data = new URLSearchParams({selection: button.dataset.selection, 'CSRF-TOKEN': csrf.value});
-    fetch('${carlos:forJavaScript(pageContext.request.contextPath)}/documentManager/removeUnavailableHrm', {
-        method:'POST', body:data, credentials:'same-origin', headers:{'CSRF-TOKEN':csrf.value}
-    })
-        .then(function(response) { if (!response.ok) throw new Error('unconfirmed'); return response.json(); })
-        .then(function(result) {
-            if (!result.success) throw new Error('unconfirmed');
+    if (!window.confirm('<carlos:encode value="${removeHrmConfirm}" context="javaScript"/>')) return;
+    return withHrmDetachControls(async function () {
+        const status = document.getElementById('removeUnavailableHrmStatus');
+        try {
+            const version = form.querySelector('input[name="consultationVersion"]');
+            const data = new URLSearchParams({selection: button.dataset.selection, 'CSRF-TOKEN': csrf.value,
+                consultationVersion: version.value});
+            const response = await fetch('${carlos:forJavaScript(pageContext.request.contextPath)}/documentManager/removeUnavailableHrm', {
+                method: 'POST', body: data, credentials: 'same-origin', headers: {'CSRF-TOKEN': csrf.value}
+            });
+            if (!response.ok || !(await response.json()).success) throw new Error('Unconfirmed detach');
+            const refreshed = response.headers.get('X-Consultation-Version');
+            if (refreshed) version.value = refreshed;
             button.hidden = true;
-            document.getElementById('removeUnavailableHrmStatus').textContent = '<carlos:encode value="${removeHrmDone}" context="javaScript"/>';
-        }).catch(function() {
-            document.getElementById('removeUnavailableHrmStatus').textContent = '<carlos:encode value="${removeHrmFailed}" context="javaScript"/>';
-        });
+            status.textContent = '<carlos:encode value="${removeHrmDone}" context="javaScript"/>';
+        } catch (error) {
+            status.textContent = '<carlos:encode value="${removeHrmFailed}" context="javaScript"/>';
+        }
+    });
 }
 </script>
 </body>
