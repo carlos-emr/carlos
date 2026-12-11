@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "b349898ffea1319ac4a7303a646aab7c75b3792658f9c1ea85bbf630984fecd0",
+ "migration_sha256": "8d4073ee239b6899a22f9166c51408ab22b30224630644ce4d88af9d3df4c0eb",
  "province": "bc",
  "schema": {
   "checks": [
