@@ -19,6 +19,7 @@ const { runWorkflow } = require('./lib/workflow-session');
 const { throwawayLoginFixture } = require('./lib/throwaway-login-fixture');
 const { openOntarioBillForm } = require('./lib/billing-on-bill-form');
 const { chooseBillingPhysician, removeBill, seedAppointment } = require('./lib/gap-billing-support');
+const { retainFixtures, hasUncertainWrites } = require('./lib/uncertain-server-writes');
 const { CheckFailure, stepRunner, check } = require('./lib/billing-on-step-runner');
 const { openAdmin, adminFrame, navigates } = require('./billing-on-admin-config-playwright-checks');
 const { seedOwnedBill } = require('./billing-on-invoice-third-party-playwright-checks');
@@ -92,8 +93,7 @@ function* feeCandidates(prefix = 'Y') {
   }
 }
 
-function throwaway(s) {
-  const marker = 'FAKE-PW' + randomBytes(8).toString('hex');
+function throwaway(s, marker = 'FAKE-PW' + randomBytes(8).toString('hex')) {
   const fixture = throwawayLoginFixture({
     sql: s.sql, marker, provider: s.provider, testUser: s.config.testUser,
   });
@@ -145,28 +145,95 @@ async function reportEA(page, provider) {
 
 async function stepC6(s) {
   const { sql } = s;
-  const { providerNo: provider } = throwaway(s);
+  const marker = 'FAKE-PW' + randomBytes(8).toString('hex');
+  const { providerNo: provider } = throwaway(s, marker);
   function* unknownNumbers() {
     for (let attempt = 0; attempt < 30; attempt++) yield String(randomInt(600000, 800000));
   }
   const ohip = unused(sql, 'SELECT COUNT(*) FROM provider WHERE ohip_no=?', unknownNumbers(), 'No unused EA OHIP number');
-  sql.execute("UPDATE provider SET ohip_no=?, comments='' WHERE provider_no=?", [ohip, provider]);
-  const unknown = unused(sql, 'SELECT COUNT(*) FROM provider WHERE ohip_no=?', unknownNumbers(), 'No unused EA OHIP number');
-  const reportName = s.marker.slice(-16);
-  const [ownBill, unknownBill] = [1, 2].map(() => seedOwnedBill(s, {
-    payProgram: 'HCP', status: 'B', date: '2026-02-12', code: 'A007A', fee: '21.00',
-  }));
-  const [ownId, unknownId] = [[ownBill.headerId, ohip], [unknownBill.headerId, unknown]].map(([id, number]) =>
-    fixtureId(sql.insertId(`INSERT INTO billing_on_eareport
-      (providerohip_no, group_no, specialty, process_date, billing_no, code, fee, unit, code_date, report_name, status)
-      VALUES (?, '0000', '00', '2026-02-12', ?, 'A007A', '21.00', '1', '2026-02-12', ?, 'N')`, [number, id, reportName])));
-  const page = await pageAt(s, STATUS);
-  const rowCount = id => page.locator(`#rejectTbl #BillingErrorRow_${id}`).count();
+  const unknown = unused(sql, 'SELECT COUNT(*) FROM provider WHERE ohip_no=?',
+    Array.from(unknownNumbers()).filter(candidate => candidate !== ohip), 'No unused EA OHIP number');
+  const archiveRows = () => sql.rows('SELECT id FROM providerArchive WHERE provider_no=? AND last_name=? ORDER BY id',
+    [provider, marker]).map(([id]) => fixtureId(id));
+  const auditWhere = "provider_no=? AND action='AccountAccess.revoke' AND content='PROVIDER_DEACTIVATED' AND contentId=?";
+  const auditArgs = [s.provider, `providerNo=${provider} sessions=0 soap=0 oauth=0`];
+  const auditRows = () => sql.rows('SELECT id FROM log WHERE ' + auditWhere, auditArgs).map(([id]) => fixtureId(id));
+  check(sql.value('SELECT COUNT(*) FROM providerArchive WHERE provider_no=?', [provider]) === '0'
+    && auditRows().length === 0, 'EA fixture provider number already has a provider history or revocation audit');
+  const archives = new Set();
+  let audit;
+  s.cleanup(() => {
+    check(sql.value('SELECT COUNT(*) FROM provider WHERE provider_no=? AND last_name=?', [provider, marker]) === '1',
+      'EA provider ownership changed before history cleanup');
+    check(exactRows(archiveRows(), [...archives]) && exactRows(auditRows(), audit ? [audit] : []),
+      'EA provider history or revocation audit changed before cleanup');
+    for (const id of archives) sql.execute('DELETE FROM providerArchive WHERE id=? AND provider_no=? AND last_name=?',
+      [id, provider, marker]);
+    if (audit) sql.execute('DELETE FROM log WHERE id=? AND ' + auditWhere, [audit, ...auditArgs]);
+    check(archiveRows().length === 0 && auditRows().length === 0, 'EA provider history or revocation audit remained');
+  });
 
-  await reportEA(page, 'all');
-  const all = [await rowCount(ownId), await rowCount(unknownId)];
-  await reportEA(page, provider);
-  const single = [await rowCount(ownId), await rowCount(unknownId)];
+  // Both native writes invalidate the active-provider cache. A direct SQL change leaves All
+  // Providers stale for up to five minutes, even when the single-provider query sees the row.
+  async function saveOwnedProvider(retire) {
+    const editor = await pageAt(s, '/admin/ViewProviderUpdateProvider?keyword=' + encodeURIComponent(provider));
+    const form = editor.locator('form[name="updatearecord"]');
+    check(await form.locator('[name="provider_no"]').inputValue() === provider
+      && await form.locator('[name="last_name"]').inputValue() === marker
+      && await form.locator('#statusActive').isChecked(), 'EA provider editor did not load the owned active provider');
+    await form.locator('[name="ohip_no"]').fill(retire ? '' : ohip);
+    await form.locator('[name="xml_p_specialty_code"]').fill('00');
+    await form.locator('[name="xml_p_billinggroup_no"]').fill('0000');
+    if (retire) await form.locator('#statusInactive').check();
+    try {
+      const response = await nativePost(editor, '/admin/ProviderUpdate', () => form.locator('input[type="submit"]').click());
+      check(await response.finished() === null && response.ok(), 'EA provider update did not acknowledge the submitted form');
+      check(/Update a Provider Record Successfully/i.test(await editor.locator('h2').innerText()),
+        'EA provider update did not display its success confirmation');
+      check(sql.value("SELECT COUNT(*) FROM provider WHERE provider_no=? AND last_name=? AND status=? AND COALESCE(ohip_no,'')=?",
+        [provider, marker, retire ? '0' : '1', retire ? '' : ohip]) === '1', 'EA provider update did not persist its exact state');
+      const created = archiveRows().filter(id => !archives.has(id));
+      check(created.length === 1, 'EA provider update did not archive exactly the owned previous state');
+      archives.add(created[0]);
+      if (retire) {
+        const ids = auditRows();
+        check(ids.length === 1, 'EA provider deactivation did not record the owned revocation');
+        [audit] = ids;
+      }
+    } catch (error) {
+      retainFixtures(s.context);
+      throw error;
+    } finally {
+      await editor.close();
+    }
+  }
+  let all;
+  let single;
+  await saveOwnedProvider(false);
+  try {
+    const reportName = s.marker.slice(-16);
+    const [ownBill, unknownBill] = [1, 2].map(() => seedOwnedBill(s, {
+      payProgram: 'HCP', status: 'B', date: '2026-02-12', code: 'A007A', fee: '21.00',
+    }));
+    const [ownId, unknownId] = [[ownBill.headerId, ohip], [unknownBill.headerId, unknown]].map(([id, number]) =>
+      fixtureId(sql.insertId(`INSERT INTO billing_on_eareport
+        (providerohip_no, group_no, specialty, process_date, billing_no, code, fee, unit, code_date, report_name, status)
+        VALUES (?, '0000', '00', '2026-02-12', ?, 'A007A', '21.00', '1', '2026-02-12', ?, 'N')`, [number, id, reportName])));
+    const page = await pageAt(s, STATUS);
+    const rowCount = id => page.locator(`#rejectTbl #BillingErrorRow_${id}`).count();
+
+    await reportEA(page, 'all');
+    all = [await rowCount(ownId), await rowCount(unknownId)];
+    await reportEA(page, provider);
+    single = [await rowCount(ownId), await rowCount(unknownId)];
+  } finally {
+    try {
+      if (!hasUncertainWrites(s.context)) await saveOwnedProvider(true);
+    } catch (error) {
+      retainFixtures(s.context);
+      throw error;
+    }
+  }
   check(exactRows(single, [1, 0]), 'The unchanged single-provider EA search did not show its own report alone');
   check(exactRows(all, [1, 0]),
     'All Providers EA search returned ' + all[0] + ' active-provider rows and ' + all[1] + ' unknown-provider rows');

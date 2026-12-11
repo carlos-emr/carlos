@@ -19,7 +19,7 @@
  * Implements the gap-billing "INR calendar popup" workflow.
  */
 const h = require('./lib/playwright-harness');
-const { trackInrBillingReceipts } = require('./lib/inr-billing-receipts');
+const { trackInrBillingReceipts, registerInrCleanup, INR_SOURCE_WITHOUT_RECEIPTS } = require('./lib/inr-billing-receipts');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { createBillingFixture, openAdministration, openAdminFrame } = require('./billing-on-ohip-simulation-report-playwright-checks');
 const g = require('./lib/gap-billing-support');
@@ -34,8 +34,9 @@ async function workflow(s) {
   g.registerOwnedBillCleanup(s);
   const fee = g.money(g.scheduleFee(sql, INR_CODE));
   let inrNo;
-  s.cleanup(() => {
-    sql.execute(`DELETE FROM billinginr WHERE demographic_no=${patient} AND demographic_name=${q(`${marker},Workflow`)}`);
+  registerInrCleanup(s, () => {
+    sql.execute(`DELETE FROM billinginr WHERE demographic_no=${patient} AND BINARY demographic_name=BINARY ${q(`${marker},Workflow`)}
+      AND provider_no=${q(owned.providerNo)} AND ${INR_SOURCE_WITHOUT_RECEIPTS}`);
     h.assert(sql.value(`SELECT COUNT(*) FROM billinginr WHERE demographic_no=${patient}`) === '0', 'The owned INR row was not removed');
   });
   inrNo = sql.value(`INSERT INTO billinginr (demographic_no, demographic_name, hin, dob, provider_no, provider_ohip_no, provider_rma_no,

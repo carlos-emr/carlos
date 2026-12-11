@@ -178,14 +178,15 @@ async function b1(s) {
     && number(await textOf(summary.locator('#amountPay'))) === 42, 'RA Summary did not display both payments totalling 42.00');
   const summaryOb = number(await textOf(summary.locator('#OBPay')));
   const saved = s.sql.value('SELECT content FROM raheader WHERE raheader_no=?', [id]);
-  const xml = key => number(new RegExp('<xml_' + key + '_total>([0-9.]+)</xml_' + key + '_total>').exec(saved)?.[1]);
+  const storedOb = number(/<xml_ob_total>([0-9.]+)<\/xml_ob_total>/.exec(saved)?.[1]);
+  const storedCo = number(/<xml_co_total>([0-9.]+)<\/xml_co_total>/.exec(saved)?.[1]);
   await summary.close();
   const report = await observePost(s.context, '/ViewGenRADesc', () => s.popup(frame.page(), row.getByRole('link', { name: 'Report', exact: true }), 'B1-report'));
   const body = await textOf(report.locator('body'));
   const reportOb = number(/OB Total\s*:\s*([0-9.]+)/i.exec(body)?.[1]);
   const reportCo = number(/Colposcopy Total\s*:\s*([0-9.]+)/i.exec(body)?.[1]);
-  check(summaryOb === 30 && xml('ob') === 30 && xml('co') === 12 && reportOb === 30 && reportCo === 12,
-    'Expected OB 30.00 and colposcopy 12.00; summary OB ' + summaryOb + ', stored ' + xml('ob') + '/' + xml('co')
+  check(summaryOb === 30 && storedOb === 30 && storedCo === 12 && reportOb === 30 && reportCo === 12,
+    'Expected OB 30.00 and colposcopy 12.00; summary OB ' + summaryOb + ', stored ' + storedOb + '/' + storedCo
     + ', Report ' + reportOb + '/' + reportCo);
   if (s.config.screenshotDir) {
     // Crop to the two validated lines. The Report also contains clinic and accounting details.
