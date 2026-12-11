@@ -16,7 +16,7 @@ class WcbContactPhoneUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"+442079460100", "unknown", ""})
-    void shouldLeaveUnusableTeleplanNumbersBlank(String value) {
+    void shouldLeaveTeleplanNumberBlank_whenUnsupported(String value) {
         assertThat(WcbContactPhone.read(value)).isEqualTo(new WcbContactPhone("", ""));
     }
 }
