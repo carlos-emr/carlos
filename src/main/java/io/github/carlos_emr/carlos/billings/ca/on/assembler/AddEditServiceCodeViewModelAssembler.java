@@ -151,12 +151,7 @@ public class AddEditServiceCodeViewModelAssembler {
                 state.message = MSG_EDIT_PROMPT;
                 state.action = "edit" + serviceCode;
                 state.action2 = "add" + serviceCode;
-                BillingPercLimit bpl = billingPercLimitDao.findByServiceCodeAndEffectiveDate(serviceCode,
-                        MyDateFormat.getSysDate(state.prop.getProperty("billingservice_date")));
-                if (bpl != null) {
-                    state.prop.setProperty("min", bpl.getMin());
-                    state.prop.setProperty("max", bpl.getMax());
-                }
+                loadPercentageLimits(state.prop, serviceCode);
             }
         }
         state.cssStyles = loadCssStyles();
@@ -197,16 +192,20 @@ public class AddEditServiceCodeViewModelAssembler {
             state.message = MSG_EDIT_PROMPT;
             state.action = "edit" + serviceCode;
             state.action2 = "add" + serviceCode;
-            BillingPercLimit bpl = billingPercLimitDao.findByServiceCodeAndEffectiveDate(serviceCode,
-                    MyDateFormat.getSysDate(state.prop.getProperty("billingservice_date")));
-            if (bpl != null) {
-                state.prop.setProperty("min", bpl.getMin());
-                state.prop.setProperty("max", bpl.getMax());
-            }
+            loadPercentageLimits(state.prop, serviceCode);
         } else {
             refuseEntryChoice(state, serviceCode);
         }
         state.cssStyles = loadCssStyles();
+    }
+
+    private void loadPercentageLimits(Properties prop, String serviceCode) {
+        BillingPercLimit limit = billingPercLimitDao.findByServiceCodeAndEffectiveDate(serviceCode,
+                MyDateFormat.getSysDate(prop.getProperty("billingservice_date")));
+        if (limit != null) {
+            prop.setProperty("min", StringUtils.noNull(limit.getMin()));
+            prop.setProperty("max", StringUtils.noNull(limit.getMax()));
+        }
     }
 
     /**

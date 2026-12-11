@@ -170,6 +170,43 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
     }
 
     @Test
+    void shouldRenderUsableBounds_whenReadingDatedPercentageLimits() {
+        BillingService older = row(1, "A001A", "2025-01-01");
+        BillingService newer = row(2, "A001A", "2026-01-01");
+        when(billingServiceDao.findByServiceCode("A001A")).thenReturn(List.of(newer, older));
+        when(billingServiceDao.find(1)).thenReturn(older);
+        BillingPercLimit oldLimit = new BillingPercLimit();
+        oldLimit.setMin("5");
+        oldLimit.setMax("9");
+        BillingPercLimit legacyLimit = new BillingPercLimit();
+        legacyLimit.setMin(null);
+        legacyLimit.setMax(null);
+        when(billingPercLimitDao.findByServiceCodeAndEffectiveDate("A001A", older.getBillingserviceDate()))
+                .thenReturn(oldLimit);
+        when(billingPercLimitDao.findByServiceCodeAndEffectiveDate("A001A", newer.getBillingserviceDate()))
+                .thenReturn(legacyLimit);
+
+        MockHttpServletRequest search = new MockHttpServletRequest();
+        search.setParameter("submitFrm", "Search");
+        search.setParameter("service_code", "A001A");
+        AddEditServiceCodeViewModel mostRecent = assembler.assemble(search, null);
+
+        assertThat(mostRecent.getProp()).containsEntry("billingservice_date", "2026-01-01")
+                .containsEntry("min", "").containsEntry("max", "");
+
+        MockHttpServletRequest select = new MockHttpServletRequest();
+        select.setParameter("action", "single1");
+        select.setParameter("service_code", "A001A");
+        select.setParameter("billingservice_no", "1");
+        AddEditServiceCodeViewModel prior = assembler.assemble(select, null);
+
+        assertThat(prior.getProp()).containsEntry("billingservice_date", "2025-01-01")
+                .containsEntry("min", "5").containsEntry("max", "9");
+        assertThat(prior.getCodes()).containsEntry("2025-01-01", "1").containsEntry("2026-01-01", "2");
+        verify(billingPercLimitDao, never()).merge(any(BillingPercLimit.class));
+    }
+
+    @Test
     void shouldRenderNoRow_whenChosenRowBelongsToAnotherCode() {
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.setParameter("action", "single1");

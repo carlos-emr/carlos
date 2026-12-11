@@ -21,10 +21,13 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
+import java.math.BigDecimal;
+import java.sql.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -54,8 +57,21 @@ public class ServiceCodePersister {
 
     private static final String MSG_SAME_DATE_EXISTS =
             "The selected Service Code has an entry for this Issue Date. <br> Select new issue date, or use 'Save' to update the existing entry.";
+    private static final String MSG_EDIT_DATE_EXISTS =
+            "Another entry for this service code already uses that Issue Date. Choose a different date. Nothing was saved.";
+    private static final String MSG_EDIT_LIMITS_DATE_EXISTS =
+            "This service code already has percentage limits on that Issue Date. Choose a different date. Nothing was saved.";
     private static final String MSG_SEARCH_FIRST =
             "You can not save the service code. Please search the service code first.";
+    private static final String MSG_INVALID_PERCENTAGE =
+            "Enter the percentage as a nonnegative decimal of at most eight characters. Nothing was saved.";
+    private static final String MSG_INVALID_PERCENTAGE_LIMITS =
+            "Enter a percentage and both the minimum and maximum, or leave both limits blank. "
+                    + "Each limit must be a nonnegative decimal of at most eight characters. Nothing was saved.";
+    private static final String MSG_INVERTED_PERCENTAGE_LIMITS =
+            "The minimum percentage limit cannot exceed the maximum. Nothing was saved.";
+    private static final Pattern DECIMAL_FIELD = Pattern.compile("(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)");
+    private static final int DECIMAL_FIELD_LENGTH = 8;
     private static final String PRIVATE_CODE_SEARCH_PROMPT =
             "Type in a service code and search first to see if it is available.";
     private static final String FONT_RED_NOT = "<font color='red'>NOT</font>";
@@ -80,41 +96,20 @@ public class ServiceCodePersister {
     public boolean updateCodeByName(String serviceCode, String description, String value,
                                     String percentage, String billingservice_date, String gstFlag) {
         List<BillingService> bs = dao.findByServiceCode(serviceCode);
+        String postedFlag = StringUtils.noNull(gstFlag).trim();
         for (BillingService b : bs) {
             b.setDescription(description);
             b.setValue(value);
             b.setPercentage(percentage);
-            // A flag the form did not post in a form we understand leaves the stored flag alone.
-            Boolean flag = parseGstFlag(gstFlag);
-            if (flag != null) {
-                b.setGstFlag(flag);
+            switch (postedFlag) {
+                case "1", "true" -> b.setGstFlag(true);
+                case "0", "false" -> b.setGstFlag(false);
+                default -> { /* Keep the stored flag when absent or unusable. */ }
             }
             b.setBillingserviceDate(ConversionUtils.fromDateString(billingservice_date));
             dao.merge(b);
         }
         return true;
-    }
-
-    /**
-     * Reads the posted GST flag of a private code edit.
-     *
-     * @param raw posted value; the page posts "1" or "0"
-     * @return TRUE for "1"/"true", FALSE for "0"/"false", null when absent or unusable (keep the stored flag)
-     */
-    private static Boolean parseGstFlag(String raw) {
-        if (raw == null) {
-            return null;
-        }
-        switch (raw.trim()) {
-            case "1":
-            case "true":
-                return Boolean.TRUE;
-            case "0":
-            case "false":
-                return Boolean.FALSE;
-            default:
-                return null;
-        }
     }
 
     public int addCodeByStr(String serviceCode, String description, String value,
@@ -289,8 +284,7 @@ public class ServiceCodePersister {
 
     public AddEditServiceCodeResult saveOrAdd(AddEditServiceCodeRequest request) {
         String value = request.value();
-        if (request.percentage() != null
-                && request.percentage().length() > 0
+        if (!StringUtils.noNull(request.percentage()).isBlank()
                 && (value == null || value.trim().isEmpty())) {
             value = ".00";
         }
@@ -330,16 +324,27 @@ public class ServiceCodePersister {
                     SafeEncode.forHtml(serviceCode) + " is not updated. Action failed! Try edit it again.",
                     "edit" + serviceCode, "", prop, Map.of());
         }
+        Date issueDate = MyDateFormat.getSysDate(request.billingserviceDate());
+        String selectedIssueDate = MyDateFormat.getMyStandardDate(bs.getBillingserviceDate());
+        boolean movingDate = issueDate != null && !MyDateFormat.getMyStandardDate(issueDate).equals(selectedIssueDate);
+        String refusal = percentageValidationMessage(request);
+        if (refusal.isEmpty() && movingDate) {
+            refusal = issueDateMoveRefusal(serviceCode, issueDate);
+        }
+        if (!refusal.isEmpty()) {
+            return refuseServiceCodeChange(request, serviceCode, refusal,
+                    Map.of(selectedIssueDate, bs.getId().toString()), "add" + serviceCode);
+        }
 
         bs.setDescription(request.description());
         bs.setValue(value);
         bs.setPercentage(request.percentage());
-        bs.setBillingserviceDate(MyDateFormat.getSysDate(request.billingserviceDate()));
+        bs.setBillingserviceDate(issueDate);
         bs.setSliFlag(request.sliFlag());
         bs.setTerminationDate(MyDateFormat.getSysDate(request.terminationDate()));
         applyDisplayStyle(bs, request.servicecodeStyle());
 
-        upsertPercLimit(request, serviceCode);
+        upsertPercLimit(request, serviceCode, issueDate, movingDate);
 
         dao.merge(bs);
         Properties prop = new Properties();
@@ -386,6 +391,10 @@ public class ServiceCodePersister {
                             + ". Please search the service code first.",
                     "search", "", prop, Map.of());
         }
+        String invalidLimits = percentageValidationMessage(request);
+        if (!invalidLimits.isEmpty()) {
+            return refuseServiceCodeChange(request, serviceCode, invalidLimits, Map.of(), "");
+        }
 
         BillingService bs = new BillingService();
         bs.setServiceCompositecode("");
@@ -419,7 +428,7 @@ public class ServiceCodePersister {
                             existing.getId().toString()));
         }
 
-        if (hasPercWithLimits(request)) {
+        if (hasPercentageLimits(request)) {
             BillingPercLimit bpl = new BillingPercLimit();
             bpl.setService_code(serviceCode);
             bpl.setMin(request.min());
@@ -437,8 +446,17 @@ public class ServiceCodePersister {
                 "search", "", prop, Map.of());
     }
 
-    private void upsertPercLimit(AddEditServiceCodeRequest request, String serviceCode) {
-        if (!hasPercWithLimits(request)) {
+    private String issueDateMoveRefusal(String serviceCode, Date issueDate) {
+        if (!dao.findByServiceCodeAndDate(serviceCode, issueDate).isEmpty()) {
+            return MSG_EDIT_DATE_EXISTS;
+        }
+        // Historical limits can exist without a matching fee row. A move must not adopt or overwrite them.
+        return billingPercLimitDao.findByServiceCodeAndEffectiveDate(serviceCode, issueDate) == null
+                ? "" : MSG_EDIT_LIMITS_DATE_EXISTS;
+    }
+
+    private void upsertPercLimit(AddEditServiceCodeRequest request, String serviceCode, Date effectiveDate, boolean movingDate) {
+        if (!hasPercentageLimits(request)) {
             return;
         }
         // Limits are kept per code and effective date, one row per fee row's
@@ -446,8 +464,7 @@ public class ServiceCodePersister {
         // them back by date). Update that date's limits, or create them when
         // the code has none for that date; dropping them while reporting
         // "is updated" lost what the user typed.
-        java.sql.Date effectiveDate = MyDateFormat.getSysDate(request.billingserviceDate());
-        BillingPercLimit pl = billingPercLimitDao.findByServiceCodeAndEffectiveDate(serviceCode, effectiveDate);
+        BillingPercLimit pl = movingDate ? null : billingPercLimitDao.findByServiceCodeAndEffectiveDate(serviceCode, effectiveDate);
         if (pl == null) {
             pl = new BillingPercLimit();
             pl.setService_code(serviceCode);
@@ -462,13 +479,36 @@ public class ServiceCodePersister {
         billingPercLimitDao.merge(pl);
     }
 
-    private static boolean hasPercWithLimits(AddEditServiceCodeRequest request) {
-        String percentage = request.percentage();
-        String min = request.min();
-        String max = request.max();
-        return percentage != null && percentage.length() > 1
-                && min != null && min.length() > 1
-                && max != null && max.length() > 1;
+    private static String percentageValidationMessage(AddEditServiceCodeRequest request) {
+        String percentage = StringUtils.noNull(request.percentage());
+        String min = StringUtils.noNull(request.min());
+        String max = StringUtils.noNull(request.max());
+        if (!percentage.isBlank() && !isDecimalField(percentage)) {
+            return MSG_INVALID_PERCENTAGE;
+        }
+        if (min.isBlank() && max.isBlank()) {
+            return "";
+        }
+        if (percentage.isBlank() || !isDecimalField(min) || !isDecimalField(max)) {
+            return MSG_INVALID_PERCENTAGE_LIMITS;
+        }
+        return new BigDecimal(min).compareTo(new BigDecimal(max)) > 0 ? MSG_INVERTED_PERCENTAGE_LIMITS : "";
+    }
+
+    private static boolean isDecimalField(String value) {
+        return value.length() <= DECIMAL_FIELD_LENGTH && DECIMAL_FIELD.matcher(value).matches();
+    }
+
+    // Call only after validation, which requires both bounds when either was supplied.
+    private static boolean hasPercentageLimits(AddEditServiceCodeRequest request) {
+        return !StringUtils.noNull(request.min()).isBlank();
+    }
+
+    private static AddEditServiceCodeResult refuseServiceCodeChange(AddEditServiceCodeRequest request,
+            String serviceCode, String message, Map<String, String> codes, String addAction) {
+        Properties prop = new Properties();
+        populatePropFromRequest(prop, request, serviceCode);
+        return new AddEditServiceCodeResult("danger", message, request.action(), addAction, prop, codes);
     }
 
     private static void applyDisplayStyle(BillingService bs, String servicecodeStyle) {
@@ -489,7 +529,10 @@ public class ServiceCodePersister {
         setIfPresent(prop, "description", request.description());
         setIfPresent(prop, "value", request.value());
         setIfPresent(prop, "percentage", request.percentage());
+        setIfPresent(prop, "min", request.min());
+        setIfPresent(prop, "max", request.max());
         setIfPresent(prop, "billingservice_date", request.billingserviceDate());
+        setIfPresent(prop, "termination_date", request.terminationDate());
         prop.setProperty("sliFlag", String.valueOf(request.sliFlag()));
         // Keep the posted style selected on the refusal page; without it the
         // style list falls back to "None" and the next Save clears the style.
