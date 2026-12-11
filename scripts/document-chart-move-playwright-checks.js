@@ -4,7 +4,8 @@
 
 const h = require('./lib/playwright-harness');
 const {runWorkflow} = require('./lib/workflow-session');
-const {createRecoverablePatientFixture, newOwnedMarker} = require('./lib/owned-patient');
+const {createRecoverablePatientFixture, newOwnedMarker, removeOwnedPatient} = require('./lib/owned-patient');
+const {failureMark, consumeExpectedFailure} = require('./lib/concurrency-support');
 const {viewerDocuments} = require('./document-viewer-review-actions-playwright-checks');
 const {openMasterRecord} = require('./master-record-tabs-playwright-checks');
 const {openChart, waitForNavbars} = require('./echart-navbar-modules-playwright-checks');
@@ -47,16 +48,50 @@ async function workflow(s) {
     return page;
   }
 
-  await s.step('move through the filed viewer, repeat the accepted submission, and verify attributable history', async () => {
-    const viewer = await openViewer(doc);
+  async function selectPatient(viewer, surname, id) {
     await viewer.locator(`#changeFiledPatient${doc.id} summary`).click();
-    await viewer.locator(`#autocompletedemo${doc.id}`).fill(destinationMarker);
-    await viewer.locator(`#autocomplete_choices${doc.id} .ac-item`).filter({hasText: destinationMarker}).click();
-    h.assert(await viewer.locator(`#demofind${doc.id}`).inputValue() === destination, 'The selected chart differs from the destination');
+    await viewer.locator(`#autocompletedemo${doc.id}`).fill(surname);
+    await viewer.locator(`#autocomplete_choices${doc.id} .ac-item`).filter({hasText: surname}).click();
+    h.assert(await viewer.locator(`#demofind${doc.id}`).inputValue() === id, 'The selected chart differs from the destination');
+  }
+  async function submit(viewer) {
     const [reply] = await Promise.all([
       viewer.waitForResponse(r => r.request().method() === 'POST' && new URLSearchParams(r.request().postData()).get('method') === 'documentUpdateAjax'),
       viewer.locator(`#save${doc.id}`).click(),
     ]);
+    return reply;
+  }
+  await s.step('a destination removed after selection leaves all clinical rows on the former chart', async () => {
+    const withdrawnMarker = newOwnedMarker();
+    const withdrawnFixture = createRecoverablePatientFixture({sql, marker: withdrawnMarker, provider});
+    let removed = false;
+    s.cleanup(() => { if (!removed) withdrawnFixture.cleanup({browserClosed: true}); });
+    const withdrawn = withdrawnFixture.create();
+    const viewer = await openViewer(doc);
+    await selectPatient(viewer, withdrawnMarker, withdrawn);
+    removeOwnedPatient(sql, withdrawn, withdrawnMarker);
+    removed = true;
+    const state = () => JSON.stringify([
+      sql.rows('SELECT * FROM document WHERE document_no=?', [doc.id]),
+      sql.rows('SELECT * FROM ctl_document WHERE document_no=? ORDER BY module,module_id', [doc.id]),
+      sql.rows("SELECT * FROM patientLabRouting WHERE lab_type='DOC' AND lab_no=? ORDER BY id", [doc.id]),
+      sql.rows('SELECT * FROM casemgmt_note WHERE demographic_no IN (?,?) ORDER BY note_id', [patient, withdrawn]),
+      sql.rows('SELECT * FROM casemgmt_note_link WHERE table_name=5 AND table_id=? ORDER BY id', [doc.id]),
+    ]);
+    const before = state();
+    const mark = failureMark(recorder);
+    const reply = await submit(viewer);
+    h.assert(reply.status() === 400 && (await reply.json()).accepted === false, 'The missing destination was not refused');
+    await viewer.waitForFunction(id => document.getElementById('document-metadata-status-' + id)?.textContent
+      === window.CarlosDocumentMutationMessages.rejected, doc.id);
+    consumeExpectedFailure(recorder, mark, {status: 400, path: /\/documentManager\/ManageDocument$/});
+    h.assert(state() === before, 'The refused move changed the stored document, ownership, route, notes or links');
+    await viewer.close();
+  });
+  await s.step('move through the filed viewer, repeat the accepted submission, and verify attributable history', async () => {
+    const viewer = await openViewer(doc);
+    await selectPatient(viewer, destinationMarker, destination);
+    const reply = await submit(viewer);
     h.assert(reply.ok() && String((await reply.json()).patientId) === destination, 'The document move was refused');
     await viewer.locator('input[name="filedPatient"][value="' + destination + '"]').waitFor({state: 'attached'});
     const replay = await context.request.post(reply.url(), {data: reply.request().postData(), headers: {
