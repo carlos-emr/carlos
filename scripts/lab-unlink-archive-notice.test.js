@@ -29,6 +29,13 @@ function element(tag) {
     parent: null, isConnected: false,
     setAttribute(name, value) { this.attributes[name] = String(value); },
     appendChild(child) { this.children.push(child); child.parent = this; return child; },
+    insertBefore(child) {
+      this.children.unshift(child);
+      child.parent = this;
+      child.isConnected = true;
+      return child;
+    },
+    scrollIntoView() { this.scrolledIntoView = true; },
     addEventListener(type, handler) { (listeners[type] = listeners[type] || []).push(handler); },
     click() { (listeners.click || []).forEach(handler => handler()); },
     remove() {
@@ -39,7 +46,7 @@ function element(tag) {
   };
 }
 
-function fixture({kept, storage = 'working', focused = true, bootstrap = false, answer} = {}) {
+function fixture({kept, storage = 'working', focused = true, bootstrap = false, answer, reportNumbers = [17]} = {}) {
   const store = new Map();
   if (kept !== undefined) store.set(KEY, typeof kept === 'string' ? kept : JSON.stringify(kept));
   const timers = new Map();
@@ -47,12 +54,7 @@ function fixture({kept, storage = 'working', focused = true, bootstrap = false, 
   const windowListeners = {focus: [], blur: []};
   const body = element('body');
   body.isConnected = true;
-  body.insertBefore = function (child) {
-    this.children.unshift(child);
-    child.parent = this;
-    child.isConnected = true;
-    return child;
-  };
+  const reports = new Map(reportNumbers.map(number => [`lab_${number}`, body.appendChild(element('div'))]));
   const closedByBootstrap = [];
   const alerts = [];
   let reloads = 0;
@@ -84,7 +86,7 @@ function fixture({kept, storage = 'working', focused = true, bootstrap = false, 
   }
   const context = {
     window,
-    document: {body, createElement: element, hasFocus: () => focused},
+    document: {body, createElement: element, hasFocus: () => focused, getElementById: id => reports.get(id)},
     top: {opener: null},
     prompt() { return 'synthetic reason'; },
     alert(message) { alerts.push(message); },
@@ -94,9 +96,10 @@ function fixture({kept, storage = 'working', focused = true, bootstrap = false, 
   };
   vm.runInNewContext(source, context);
   return {
-    context, store, timers, body, alerts, closedByBootstrap, windowListeners,
+    context, store, timers, reports, alerts, closedByBootstrap, windowListeners,
     reloads() { return reloads; },
-    notices() { return body.children.filter(child => 'data-carlos-lab-unlink-notice' in child.attributes); },
+    notices() { return [...reports.values()].flatMap(report => report.children)
+      .filter(child => 'data-carlos-lab-unlink-notice' in child.attributes); },
     async unlink(labNo) { context.unlinkDemographic(labNo, `revision-${labNo}`); await new Promise(setImmediate); },
     fire(type) { windowListeners[type].slice().forEach(handler => handler()); },
     runTimers() { const due = [...timers.values()]; timers.clear(); due.forEach(timer => timer.handler()); }
@@ -133,7 +136,7 @@ test('storage that refuses the notice does not undo a confirmed unlink', async (
 
 test('the reloaded report shows the notice once as a Bootstrap status alert', () => {
   const f = fixture({kept: {labNo: '17', archived: 3, at: Date.now()}});
-  f.context.showUnlinkNotice('17');
+  f.context.showUnlinkNotice();
   const notices = f.notices();
   assert.equal(notices.length, 1);
   const box = notices[0];
@@ -147,14 +150,26 @@ test('the reloaded report shows the notice once as a Bootstrap status alert', ()
   assert.equal(box.children[1].type, 'button');
   assert.equal(box.children[1].attributes['aria-label'], CLOSE_LABEL);
   assert.equal(f.store.has(KEY), false);
-  f.context.showUnlinkNotice('17');
+  f.context.showUnlinkNotice();
   assert.equal(f.notices().length, 1);
+});
+
+test('an unlink of a secondary report in All view shows the archived count on that report', async () => {
+  const f = fixture({reportNumbers: [17, 23], answer: {success: true, archivedMeasurementCount: 2}});
+  await f.unlink(23);
+  f.context.showUnlinkNotice();
+  assert.equal(f.reports.get('lab_17').children.length, 0);
+  const [notice] = f.notices();
+  assert.equal(notice?.parent, f.reports.get('lab_23'));
+  assert.equal(notice.children[0].textContent, 'Synthetic unlink notice. Readings archived: 2');
+  assert.equal(notice.scrolledIntoView, true);
+  assert.equal(f.store.has(KEY), false);
 });
 
 test('the notice closes itself once the focused window has shown it long enough', () => {
   for (const bootstrap of [false, true]) {
     const f = fixture({kept: {labNo: '17', archived: 2, at: Date.now()}, bootstrap});
-    f.context.showUnlinkNotice('17');
+    f.context.showUnlinkNotice();
     assert.deepEqual([...f.timers.values()].map(timer => timer.delay), [10000]);
     f.runTimers();
     assert.equal(f.notices().length, 0);
@@ -165,7 +180,7 @@ test('the notice closes itself once the focused window has shown it long enough'
 
 test('the notice waits while another window has the focus', () => {
   const f = fixture({kept: {labNo: '17', archived: 2, at: Date.now()}, focused: false});
-  f.context.showUnlinkNotice('17');
+  f.context.showUnlinkNotice();
   assert.equal(f.timers.size, 0);
   f.fire('focus');
   assert.equal(f.timers.size, 1);
@@ -179,7 +194,7 @@ test('the notice waits while another window has the focus', () => {
 
 test('the close button dismisses the notice once and stops its timer', () => {
   const f = fixture({kept: {labNo: '17', archived: 2, at: Date.now()}, bootstrap: true});
-  f.context.showUnlinkNotice('17');
+  f.context.showUnlinkNotice();
   const box = f.notices()[0];
   box.children[1].click();
   box.children[1].click();
@@ -204,7 +219,7 @@ test('a notice for another report, an old notice or a malformed one is dropped u
   ];
   for (const value of kept) {
     const f = fixture({kept: value});
-    f.context.showUnlinkNotice('17');
+    f.context.showUnlinkNotice();
     assert.equal(f.notices().length, 0, JSON.stringify(value));
     assert.equal(f.store.has(KEY), false, JSON.stringify(value));
     assert.equal(f.timers.size, 0);
@@ -213,14 +228,14 @@ test('a notice for another report, an old notice or a malformed one is dropped u
 
 test('unavailable storage shows nothing and raises nothing on load', () => {
   const f = fixture({storage: 'unavailable'});
-  assert.doesNotThrow(() => f.context.showUnlinkNotice('17'));
+  assert.doesNotThrow(() => f.context.showUnlinkNotice());
   assert.equal(f.notices().length, 0);
 });
 
 test('the lab page shows a kept notice after its other load handlers', () => {
   const body = jsp.match(/<body onLoad="([^"]+)"/);
   assert.ok(body, 'labDisplay.jsp body onLoad missing');
-  assert.match(body[1], /loadHL7hx\(\); showUnlinkNotice\(labNo\);$/);
+  assert.match(body[1], /loadHL7hx\(\); showUnlinkNotice\(\);$/);
   assert.match(jsp, /<fmt:message key="oscarMDS\.segmentDisplay\.msgUnlinkArchived" var="msgUnlinkArchived"\/>/);
   assert.match(jsp, /<fmt:message key="global\.btnClose" var="msgUnlinkNoticeClose"\/>/);
 });

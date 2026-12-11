@@ -944,9 +944,9 @@ input[id^='acklabel_']{
          * Shows once, as a Bootstrap alert, the notice a confirmed unlink of this report left for the
          * reloaded page. It closes itself once this window has had focus for a while (the patient
          * search that opens for an unmatched lab can take the focus first) or on its close button. A
-         * notice for another report, or one too old to belong to this reload, is dropped unseen.
+         * notice appears in the matching report's section, including secondary reports in All view.
          */
-        function showUnlinkNotice(labNo) {
+        function showUnlinkNotice() {
             var notice;
             try {
                 var kept = window.sessionStorage.getItem(UNLINK_NOTICE_KEY);
@@ -956,10 +956,12 @@ input[id^='acklabel_']{
                 return;
             }
             var age = notice ? Date.now() - notice.at : NaN;
-            if (!notice || notice.labNo !== String(labNo) || !Number.isInteger(notice.archived)
-                    || notice.archived < 1 || !(age >= 0 && age <= UNLINK_NOTICE_MAX_AGE_MS)) {
+            if (!notice || typeof notice.labNo !== 'string' || !/^[1-9]\d*$/.test(notice.labNo)
+                    || !Number.isInteger(notice.archived) || notice.archived < 1 || !(age >= 0 && age <= UNLINK_NOTICE_MAX_AGE_MS)) {
                 return;
             }
+            var report = document.getElementById('lab_' + notice.labNo);
+            if (!report) return;
 
             var box = document.createElement('div');
             box.className = 'alert alert-info alert-dismissible fade show shadow position-fixed top-0 start-50 translate-middle-x mt-2 DoNotPrint';
@@ -1004,7 +1006,8 @@ input[id^='acklabel_']{
             close.addEventListener('click', dismiss);
             window.addEventListener('focus', arm);
             window.addEventListener('blur', disarm);
-            document.body.insertBefore(box, document.body.firstChild);
+            report.insertBefore(box, report.firstChild);
+            box.scrollIntoView({block: 'nearest'});
             if (document.hasFocus()) arm();
         }
 
@@ -1234,7 +1237,7 @@ input[id^='acklabel_']{
     <script src="${pageContext.request.contextPath}/share/javascript/labFiling.js"></script>
 </head>
 
-<body onLoad="javascript:matchMe(); loadHL7hx(); showUnlinkNotice(labNo);">
+<body onLoad="javascript:matchMe(); loadHL7hx(); showUnlinkNotice();">
 <% if (!versionChainReliable) { %>
 <div class="alert alert-warning" role="alert" data-carlos-hl7-chain-warning="unavailable"><fmt:message key="cml.versionChain.unavailable"/></div>
 <% } %>
