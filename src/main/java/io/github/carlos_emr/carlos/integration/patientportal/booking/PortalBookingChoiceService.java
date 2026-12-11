@@ -128,7 +128,9 @@ public class PortalBookingChoiceService {
                 return new Result(Outcome.UNKNOWN, seen);
             }
             PortalBookingOffer offer = offers.findFreshForUpdate(choice.slotId());
-            if (offer == null || !providerNo.equals(offer.getProviderNo())) {
+            if (offer == null || !providerNo.equals(offer.getProviderNo())
+                    || offer.getDemographicNo() != choice.demographicNo()
+                    || offer.getPromptId() != null && offer.getPromptId() != choice.promptId()) {
                 return new Result(Outcome.UNKNOWN, offer);
             }
             if (PortalBookingOffer.CLOSED.equals(offer.getStatus()) && offer.getAppointmentNo() != null

@@ -112,6 +112,7 @@ public class PortalBookingCancellationService {
         var existing = audit.findByActionAndData(AUDIT_ACTION, auditKey);
         if (!existing.isEmpty()) {
             return existing.size() == 1 && Objects.equals(existing.get(0).getContentId(), String.valueOf(appointment.getId()))
+                    && Objects.equals(existing.get(0).getDemographicId(), offer.getDemographicNo())
                     && PortalBookingOffer.CLOSED.equals(offer.getStatus())
                     && CANCELLED.equals(appointment.getStatus()) ? Outcome.ALREADY_CANCELLED : Outcome.REFUSED;
         }

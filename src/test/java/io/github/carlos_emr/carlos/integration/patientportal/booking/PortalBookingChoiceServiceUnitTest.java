@@ -111,6 +111,19 @@ class PortalBookingChoiceServiceUnitTest {
     }
 
     @Test
+    void shouldRefuse_whenPromptBindingChangesBeforeTheLock() {
+        offer.setPromptId(null);
+        PortalBookingOffer refreshed = new PortalBookingOffer();
+        refreshed.setProviderNo("101");
+        refreshed.setDemographicNo(123);
+        refreshed.setPromptId(8L);
+        when(offers.findFreshForUpdate("slot-a")).thenReturn(refreshed);
+        assertThat(service.book(CHOICE, KID, SETTINGS).outcome())
+                .isEqualTo(PortalBookingChoiceService.Outcome.UNKNOWN);
+        verify(appointments, never()).persist(any());
+    }
+
+    @Test
     void shouldNotRebook_whenAConfirmedChoiceWasClosed() {
         offer.setStatus(PortalBookingOffer.CLOSED);
         offer.setChoiceId(11L);

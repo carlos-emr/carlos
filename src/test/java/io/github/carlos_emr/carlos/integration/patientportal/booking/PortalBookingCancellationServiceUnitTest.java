@@ -81,6 +81,18 @@ class PortalBookingCancellationServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseAuditedRetry_whenReceiptNamesAnotherPatient() {
+        appointment.setStatus("C");
+        offer.setStatus(PortalBookingOffer.CLOSED);
+        OscarLog prior = new OscarLog();
+        prior.setContentId("55");
+        prior.setDemographicId(124);
+        when(audit.findByActionAndData(PortalBookingCancellationService.AUDIT_ACTION, "slot=FAKE-slot-1 choice=11"))
+                .thenReturn(List.of(prior));
+        assertThat(service.cancel(REQUEST, Duration.ZERO)).isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);
+    }
+
+    @Test
     void shouldRefuse_whenAppointmentLockHasStaleRead() {
         when(appointments.findForUpdate(55)).thenThrow(new IllegalStateException(new SQLException("changed", "HY000", 1020)));
         assertThat(service.cancel(REQUEST, Duration.ZERO)).isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);
@@ -130,6 +142,7 @@ class PortalBookingCancellationServiceUnitTest extends CarlosUnitTestBase {
         offer.setStatus(PortalBookingOffer.CLOSED);
         OscarLog prior = new OscarLog();
         prior.setContentId("55");
+        prior.setDemographicId(123);
         when(audit.findByActionAndData(PortalBookingCancellationService.AUDIT_ACTION, "slot=FAKE-slot-1 choice=11"))
                 .thenReturn(List.of(prior));
         assertThat(service.cancel(REQUEST, Duration.ofHours(100)))
@@ -149,6 +162,7 @@ class PortalBookingCancellationServiceUnitTest extends CarlosUnitTestBase {
     void shouldRefuse_whenAuditedAppointmentWasReopened() {
         OscarLog prior = new OscarLog();
         prior.setContentId("55");
+        prior.setDemographicId(123);
         when(audit.findByActionAndData(PortalBookingCancellationService.AUDIT_ACTION, "slot=FAKE-slot-1 choice=11"))
                 .thenReturn(List.of(prior));
         assertThat(service.cancel(REQUEST, Duration.ZERO)).isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);
