@@ -831,6 +831,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         @ParameterizedTest
         @CsvSource(delimiter = '|', value = {
                 "1 drop OD QID x 7 days | OD | QID | 28",
+                "1 drop OD QID x 7 days; check pressure daily | OD | QID | 28",
                 "1 drop QID OD x 7 days | OD | QID | 28",
                 "1 drop O.D. twice daily x 7 days | OD | BID | 14",
                 "1 drop OD 3 times a day x 7 days | OD | TID | 21",
@@ -839,9 +840,20 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
                 "1 drop in each eye BID x 7 days | OU | BID | 28",
                 "2 gtts per eye BID x 7 days | OU | BID | 56",
                 "2 drops total (1 in each eye) BID x 7 days | OU | BID | 28",
+                "Instill a total of 2 drops (1 in each eye) BID x 7 days | OU | BID | 28",
+                "Instill a total of two drops (1 in each eye) BID x 7 days | OU | BID | 28",
+                "1 drop (dispense 28 drops total) in each eye BID x 7 days | OU | BID | 28",
+                "1 drop in each eye BID x 7 days; dispense 28 drops total | OU | BID | 28",
+                "2 gtts per eye BID x 7 days, dispense a total of 56 gtts | OU | BID | 56",
+                "1 drop per eye (2 drops total per dose) BID x 7 days | OU | BID | 28",
                 "1 drop right eye once daily x 7 days | OD | OD | 7",
                 "1 drop in the left eye OD x 7 days | OS | OD | 7",
-                "1 tablet PO OD x 7 days | PO | OD | 7"
+                "1 tablet PO OD x 7 days | PO | OD | 7",
+                "Take 1 tablet PO OD once daily x 7 days | PO | OD | 7",
+                "Take 1 tablet PO OD once daily x 7 days, monitor blood pressure BID | PO | OD | 7",
+                "Take 1 tablet PO once a day O.D. x 7 days | PO | OD | 7",
+                "Take 1 drop by mouth OD once daily x 7 days | PO | OD | 7",
+                "Take 1 drop per os O.D. daily x 7 days | PO | OD | 7"
         })
         void shouldKeepSiteAndFrequency_whenDirectionsStateBoth(String text, String route, String frequency, String quantity) {
             var rx = prescriptionWithSpecial(text);
@@ -850,6 +862,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getFullOutLine()).contains(text);
             assertThat(rx.getRoute()).isEqualTo(route);
             assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
+            assertThat(RxUtil.eyeDirectionClarification(text, rx.getDrugForm())).isNull();
             assertThat(rx.getDuration()).isEqualTo("7");
             assertThat(rx.getDurationUnit()).isEqualTo("D");
             assertThat(rx.getQuantity()).isEqualTo(quantity);
@@ -857,6 +870,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
 
         @ParameterizedTest
         @ValueSource(strings = {"1 drop OD x 7 days", "1 gtt O.D. x 7 days", "1 OD x 7 days",
+                "1 drop OD x 7 days; check pressure daily",
                 "1 drop right eye (OD) x 7 days", "1 drop OD BID x 7 days then 1 drop OD x 3 days",
                 "1 drop OD BID x 7 days then 1 OD x 3 days"})
         void shouldRequestClarification_whenEyeDirectionsUseAmbiguousOd(String text) {
@@ -885,7 +899,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldKeepThePerEyeDoseAndUseBothSites_whenCalculatingDispenseOrDuration() {
-            var rx = prescriptionWithSpecial("1 drop per eye BID x 7 days");
+            var rx = prescriptionWithSpecial("1 drop per eye BID x 7 days; dispense 28 drops total");
             RxUtil.instrucParser(rx);
             assertThat(rx.getTakeMin()).isEqualTo(1f);
             assertThat(rx.getTakeMax()).isEqualTo(1f);

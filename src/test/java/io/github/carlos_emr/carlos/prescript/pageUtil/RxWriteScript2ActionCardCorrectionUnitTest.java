@@ -325,17 +325,28 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getSpecial()).isEqualTo("1 drop OD x 7 days");
     }
 
-    @Test
-    void shouldRefuseUnclearEyeDirections_beforeSavingAnyPrescription() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"1 drop OD x 7 days", "Take 1 tablet PO OD BID x 7 days",
+            "Take 1 tablet PO OD once daily BID x 7 days", "1 drop OD BID QID x 7 days",
+            "1 OS OD once daily x 7 days", "1 drop in the left eye PO OD once daily x 7 days"})
+    void shouldRefuseUnclearOdDirections_beforeSavingAnyPrescription(String directions) throws Exception {
         request.setParameter("draftRevision_1", card.getDraftRevision());
         request.setParameter("drugName_1", "SYNTHETIC DRUG");
-        request.setParameter("instructions_1", "1 drop OD x 7 days");
+        request.setParameter("instructions_1", directions);
         action = spy(action);
 
         assertThat(action.updateSaveAllDrugs()).isEqualTo(RxWriteScript2Action.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString()).contains("AMBIGUOUS_RX_DIRECTIONS", "site and frequency");
         verify(action, never()).persistStash(any(), any());
+    }
+
+    @Test
+    void shouldSaveEquivalentOralDirections_whenTheCardHasNotYetParsedThem() throws Exception {
+        String directions = "Take 1 tablet PO OD once daily x 7 days";
+        request.setParameter("instructions_1", directions);
+        saveStagedQuantity("7");
+        assertThat(card.getSpecial()).contains(directions);
     }
 
     @Nested

@@ -126,6 +126,7 @@ async function workflow(s) {
     ['100units/mL SC 0.5mL BID x 7 days', 0.5, 0.5, '7', 'BID'],
     ['20units SC BID x 7 days', 20, 20, '280', 'BID'],
     ['Take 0.5mL po OD x 7 days', 0.5, 0.5, '4', 'OD'],
+    ['Take 1 tablet PO OD once daily x 7 days', 1, 1, '7', 'OD'],
     ['0.5IU SC OD x 7 days', 0.5, 0.5, '4', 'OD'],
     ['5/6 tab PO daily x 6 days', 5 / 6, 5 / 6, '5', 'OD', '6'],
     ['5/3 tab PO TID x 1 days', 5 / 3, 5 / 3, '5', 'TID', '1'],
@@ -211,7 +212,7 @@ async function workflow(s) {
     const directions = '1 drop OD QID x 7 days';
     await enterInstructions(rx, card, '1 drop OS BID x 7 days');
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '14', card);
-    await enterInstructions(rx, card, '1 drop in each eye BID x 7 days');
+    await enterInstructions(rx, card, '1 drop in each eye BID x 7 days; dispense 28 drops total');
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '28', card);
     h.assert(await rx.locator(`#route_${card}`).inputValue() === 'OU', 'The bilateral course lost its site');
     const ambiguous = '1 drop OD x 7 days';

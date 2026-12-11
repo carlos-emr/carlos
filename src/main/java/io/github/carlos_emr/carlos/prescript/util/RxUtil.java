@@ -84,7 +84,7 @@ public class RxUtil {
     private static final Pattern AMOUNT_TOKEN = Pattern.compile("(?<![\\w.#/-])(\\d+(?:\\.\\d+)?(?:/\\d+)?)");
     /** Wording that gives a product by mouth when no route token was parsed ("by mouth", "orally"). */
     private static final Pattern ORAL_CONTEXT = Pattern.compile(
-            "\\b(?:by\\s+mouth|orally|per\\s+os|p\\.o\\.)", Pattern.CASE_INSENSITIVE);
+            "\\b(?:by\\s+mouth|orally|per\\s+os|p\\.o\\.)(?!\\w)", Pattern.CASE_INSENSITIVE);
     /** Route words the route list does not parse that give the product other than by mouth ("IV", "sq"). */
     private static final Set<String> NON_ORAL_WORDS = Set.of("iv", "im", "sc", "sq", "subq");
     /** Beginnings of words for routes other than by mouth ("subcutaneously", "injection", "inhaled"). */
@@ -178,6 +178,9 @@ public class RxUtil {
     private static final Pattern EXPLICIT_FREQUENCY = Pattern.compile("(?i)" + String.join("|", TIMES_A_DAY_PHRASES)
             + "|(?:^|\\s)(?:BID|TID|QID|Q(?:1|2|1-2|3-4|4|4-6|6|8|12)H|QAM|QPM|QHS|Q[12]Week|Q[13]Month"
             + "|weekly|monthly|(?:once |twice |[34]x )?daily|[34]x day)(?=$|[\\s,.;:])");
+    /** A separate monitoring or supply instruction can have its own frequency, e.g. "; check pressure daily". */
+    private static final Pattern NON_DOSING_CLAUSE = Pattern.compile(
+            "(?i)[,;.\\r\\n]\\h*+(?:check|monitor|measure|record|dispense|disp|qty|quantity|supply|mitte)\\b");
     /** The count word or figure that opens a written daily count, with the day word it ends with. */
     private static final Pattern DAILY_COUNT_PHRASE = Pattern.compile(
             "^(once|one|twice|two|thrice|three|four|[1-4])(?:(?=x(?![a-z]))|(?![a-z0-9])).*(?:daily|day)$",
@@ -202,15 +205,18 @@ public class RxUtil {
     /** The route tokens the parser recognises, each as a whole token ending the text or followed by a space. */
     private static final String[] ROUTE_PATTERNS = {"\\s(?i)PO$", "\\s(?i)SL$", "\\s(?i)IM$", "\\s(?i)SC$", "\\s(?i)PATCH$", "\\s(?i)TOP\\.$", "\\s(?i)INH$", "\\s(?i)SUPP$", "\\s(?i)O\\.D\\.$", "\\s(?i)O\\.S\\.$", "\\s(?i)O\\.U\\.$", "\\s(?i)OD$", "\\s(?i)OS$", "\\s(?i)OU$", "\\s(?i)PO\\s", "\\s(?i)SL\\s", "\\s(?i)IM\\s", "\\s(?i)SC\\s", "\\s(?i)PATCH\\s", "\\s(?i)TOP\\.\\s", "\\s(?i)INH\\s", "\\s(?i)SUPP\\s", "\\s(?i)O\\.D\\.\\s", "\\s(?i)O\\.S\\.\\s", "\\s(?i)O\\.U\\.\\s", "\\s(?i)OD\\s", "\\s(?i)OS\\s", "\\s(?i)OU\\s"};
     private static final Pattern OD_ABBREVIATION = Pattern.compile("(?i)(?<![\\w.])O\\.?D\\.?(?![\\w.])");
+    private static final Pattern OTHER_EYE_ABBREVIATION = Pattern.compile("(?i)(?<![\\w.])O\\.?[SU]\\.?(?![\\w.])");
     private static final Pattern EYE_DIRECTION = Pattern.compile("(?i)\\b(?:eyes?|ophthalmic|ocular|drops?|gtts?|instill)\\b");
     private static final Pattern WRITTEN_EYE = Pattern.compile("(?i)\\b(right|left|both|each|per)\\s+eyes?\\b");
     private static final Pattern PER_EYE = Pattern.compile("(?i)\\b(?:each|per)\\s+eye\\b");
-    private static final Pattern TOTAL_DROPS = Pattern.compile("(?i)\\b(?:drops?|gtts?)\\s+(?:in\\s+)?total\\b"
-            + "|\\btotal(?:\\s+of)?\\s+(?:[\\d./-]+|one|two|three|four|five|six|seven|eight|nine|ten)\\s*(?:drops?|gtts?)\\b");
+    private static final String DROP_COUNT = "(?:[\\d./-]++|one|two|three|four|five|six|seven|eight|nine|ten)\\s*(?:drops?|gtts?)\\b";
+    private static final Pattern LEADING_DROP_TOTAL = Pattern.compile("(?i)(?:a\\s+)?total(?:\\s+of)?\\s+(?=" + DROP_COUNT + ")");
+    private static final Pattern TOTAL_DROPS = Pattern.compile("(?i)(?<![\\w./-])(?:" + DROP_COUNT
+            + "\\s+(?:in\\s+)?total\\b|total(?:\\s+of)?\\s+" + DROP_COUNT + ")");
     private static final String CLARIFY_OD = "OD can mean right eye or once daily. Write the intended site and frequency before calculating the quantity.";
     /** The method words, as whole words ("intake" and "mistake" are not "take"; "Take1" still is). */
     private static final String[] METHOD_PATTERNS = {"(?i)\\btake(?![a-z])", "(?i)\\b" + METHOD_APPLY + "(?![a-z])",
-            "(?i)\\b" + METHOD_RUB_WELL_IN + "\\b"};
+            "(?i)\\b" + METHOD_RUB_WELL_IN + "\\b", "(?i)\\binstill(?![a-z])"};
     /** Words before an n/7, n/52 or n/12 token or a fraction that make it a date, not a duration or a dose ("until 11/12", "starting 3/15"). */
     private static final Set<String> DATE_WORDS = Set.of("until", "till", "on", "by", "from", "starting", "after",
             "before", "since");
@@ -1143,9 +1149,13 @@ public class RxUtil {
 
     /** Resolve OD only after looking for an independently stated route and frequency. */
     private static DirectionSchedule readSchedule(String instructions, boolean eyeContext) {
+        Matcher od = OD_ABBREVIATION.matcher(instructions);
+        boolean hasOd = od.find();
+        // For OD, "by mouth" is an explicit route and the OS in "per os" is part of that route.
+        String routeText = hasOd ? ORAL_CONTEXT.matcher(instructions).replaceAll(" PO ") : instructions;
         String route = "";
         for (String pattern : ROUTE_PATTERNS) {
-            Matcher candidate = Pattern.compile(pattern).matcher(instructions);
+            Matcher candidate = Pattern.compile(pattern).matcher(routeText);
             if (candidate.find() && !OD_ABBREVIATION.matcher(candidate.group().trim()).matches()) {
                 route = candidate.group().trim();
                 break;
@@ -1160,17 +1170,30 @@ public class RxUtil {
             };
         }
         Matcher schedule = EXPLICIT_FREQUENCY.matcher(instructions);
+        if (hasOd) {
+            Matcher otherInstruction = NON_DOSING_CLAUSE.matcher(instructions);
+            if (otherInstruction.find()) schedule.region(0, otherInstruction.start());
+        }
         MatchResult frequency = schedule.find() ? schedule.toMatchResult() : null;
-        Matcher od = OD_ABBREVIATION.matcher(instructions);
-        if (!od.find()) return new DirectionSchedule(route, frequency, false);
+        if (!hasOd) return new DirectionSchedule(route, frequency, false);
 
         MatchResult odToken = od.toMatchResult();
         if (!od.find()) {
             if (frequency == null && (!eyeContext || (!route.isEmpty() && !"OD".equals(route)))) {
                 return new DirectionSchedule(route, odToken, false);
             }
-            if (frequency != null && (route.isEmpty() || "OD".equals(route)) && eyeContext) {
-                return new DirectionSchedule("OD", frequency, false);
+            if (frequency != null) {
+                String code = frequencyCodeForPhrase(frequency.group().trim());
+                while (schedule.find()) {
+                    if (!code.equalsIgnoreCase(frequencyCodeForPhrase(schedule.group().trim()))) {
+                        return new DirectionSchedule(route, null, true);
+                    }
+                }
+                boolean namedEye = writtenEye.reset().find() || OTHER_EYE_ABBREVIATION.matcher(routeText).find();
+                if ("OD".equals(code) && !namedEye && (!eyeContext || "PO".equalsIgnoreCase(route))) {
+                    return new DirectionSchedule(route, frequency, false);
+                }
+                if (eyeContext && (route.isEmpty() || "OD".equals(route))) return new DirectionSchedule("OD", frequency, false);
             }
         }
         return new DirectionSchedule(route, null, true);
@@ -1188,7 +1211,15 @@ public class RxUtil {
         if (directions == null) return 1;
         Matcher nextStep = TAPER_SEPARATOR.matcher(directions);
         int end = nextStep.find() ? nextStep.start() : directions.length();
-        return PER_EYE.matcher(directions).region(0, end).find() && !TOTAL_DROPS.matcher(directions).region(0, end).find() ? 2 : 1;
+        Matcher perEye = PER_EYE.matcher(directions).region(0, end);
+        if (!perEye.find()) return 1;
+        // An administered total can introduce the allocation, e.g. "2 drops total (1 in each eye)".
+        // A subsequent total explains the per-eye count or describes the pharmacy supply.
+        Matcher total = TOTAL_DROPS.matcher(directions).region(0, perEye.start());
+        while (total.find()) {
+            if (!isLabelledNotADose(directions, total.start())) return 1;
+        }
+        return 2;
     }
 
     /**
@@ -2858,6 +2889,12 @@ public class RxUtil {
 
     private static void scanForFrequencyAndUpdateInstructionSegment(InstructionSegment segment, String instructions, String method, int methodEnd) {
         int amountStart = skipWhitespaceForward(instructions, methodEnd);
+        Matcher total = LEADING_DROP_TOTAL.matcher(instructions).region(amountStart, instructions.length());
+        if (total.lookingAt()) {
+            // "Instill a total of two drops" states the administered amount immediately after the method.
+            method = total.group().stripTrailing();
+            amountStart = total.end();
+        }
         // "Take 3 times daily", "3 times daily x 7 days": the number is the count of the frequency,
         // and no dose is written here.
         if (segment.inDailyCount(amountStart - segment.textOffset)) {
