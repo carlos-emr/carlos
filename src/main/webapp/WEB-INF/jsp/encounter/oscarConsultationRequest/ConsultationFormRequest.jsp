@@ -2107,7 +2107,8 @@ for (Provider providerItem: prList) {
         providerData['<%=prov_no%>'].address = "<carlos:encode value='<%= providerItem.getFullAddress() %>' context="javaScriptBlock"/>";
         providerData['<%=prov_no%>'].phone = "<carlos:encode value='<%= providerItem.getClinicPhone() %>' context="javaScriptBlock"/>";
         providerData['<%=prov_no%>'].fax = "<carlos:encode value='<%= providerItem.getClinicFax() %>' context="javaScriptBlock"/>";
-        providerData['<%=prov_no%>'].faxAccount = '<carlos:encode value='<%= FaxDestination.selectSenderNumber(faxConfigs, faxAccountNumbers, providerItem.getClinicFax()) %>' context="javaScriptBlock"/>';
+        providerData['<carlos:encode value='<%= prov_no %>' context="javaScriptBlock"/>'].faxAccount =
+            '<carlos:encode value='<%= FaxDestination.selectSenderNumber(faxConfigs, faxAccountNumbers, providerItem.getClinicFax()) %>' context="javaScriptBlock"/>';
 
         <%	}
 }
@@ -2125,7 +2126,8 @@ if (CarlosProperties.getInstance().getBooleanProperty("consultation_program_lett
         providerData['<%=progNo %>'].address = '<%=(program.getAddress() != null && !program.getAddress().trim().isEmpty()) ? SafeEncode.forJavaScript(program.getAddress()) : (SafeEncode.forJavaScript(clinic.getClinicAddress()) + " " + SafeEncode.forJavaScript(clinic.getClinicCity()) + " " + SafeEncode.forJavaScript(clinic.getClinicProvince()) + " " + SafeEncode.forJavaScript(clinic.getClinicPostal())) %>';
         providerData['<%=progNo %>'].phone = '<%=(program.getPhone() != null && !program.getPhone().trim().isEmpty()) ? SafeEncode.forJavaScript(program.getPhone()) : SafeEncode.forJavaScript(clinic.getClinicPhone()) %>';
         providerData['<%=progNo %>'].fax = '<carlos:encode value='<%= programFax %>' context="javaScriptBlock"/>';
-        providerData['<%=progNo %>'].faxAccount = '<carlos:encode value='<%= FaxDestination.selectSenderNumber(faxConfigs, faxAccountNumbers, programFax) %>' context="javaScriptBlock"/>';
+        providerData['<carlos:encode value='<%= progNo %>' context="javaScriptBlock"/>'].faxAccount =
+            '<carlos:encode value='<%= FaxDestination.selectSenderNumber(faxConfigs, faxAccountNumbers, programFax) %>' context="javaScriptBlock"/>';
         <%
 		}
 	}
