@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "43e099157883571ad8358e9c9151b9d08f881706",
+  "comparisonSha256": "ebe18a46d4f1ad20bcc6b931034eca8b6d82a78c48de0890d4acf5d65f5d0fd1",
+  "baselineCommit": "16d2ccf1660478c31ee21cf1498e1aabfad93939",
+  "baselineSourceTree": "43e099157883571ad8358e9c9151b9d08f881706",
+  "baselineReportSha256": "34d06972e83dc814ba6724cbf7254f12093735ef3ad44829bbe4b8d09e8bc6d6",
+  "baselineLane": "Local JaCoCo run at 16d2ccf1660 (OpenJDK 25), focused on the two Java sources the merge of the branch's review fixes changed: mvn test jacoco:report -Dtest=<every test class that names one of them, listed in baselineSelectedTestClasses> -Dgroups= (default fork count 4, JaCoCo appending to one jacoco.exec). No zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 83,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceBlock2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.chartspace.ChartSpaceBlock2ActionUnitTest",
+    "io.github.carlos_emr.carlos.chartspace.ViewChartSpace2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.chartspace.ViewChartSpace2ActionUnitTest"
+  ],
+  "baselineTestReportsSha256": "43e6931926069e118cccc4e558bafe2c16e1cf2899f6251c445636fd5ad8a3ce",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceBlock2Action.java": {
+      "lines": 100.0,
+      "instructions": 98.94291754756871,
+      "branches": 95.45454545454545,
+      "sourceBlob": "b54950e6a80c8049d268c51d5920ada1e415c186"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ViewChartSpace2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.15384615384616,
+      "sourceBlob": "716948f46fc7bf71ee51c55a7df96a841d183802"
+    }
+  }
+}
