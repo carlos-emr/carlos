@@ -96,6 +96,10 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   unchanged inheritance, explicit clear, reload, repeat submission and canonical
   replacement on `a3b74336482`. The reviewed JSP encoding guard fix is on
   the topic at `6ade6d51215`. All 51 tests and four Jasper pages passed.
+  The independently reviewed directory alias fix `33e4f9aa02a` preserves
+  professional contact names and keeps residence-phone writes within the
+  checked form. The five new cases reproduced the defect and all 134 cases
+  passed after correction. The authenticated replay follows the package build.
 - **B13 complete.** The shared browser input is on the topic at `5f087c7923b`.
   Independent re-review verified the four original findings and the follow-up
   international trunk-zero case. The final fix passed 106 Chromium fixture
@@ -276,9 +280,8 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   the run marker. The authenticated browser pass found an inherited bean alias
   that appends a professional contact's last name to its first name on Save.
   MariaDB recorded the change on the first save and rejected repeated saves
-  after the first name exceeded the column limit. A B12 corrective round will
-  preserve first and last names and put residence-phone writes through the
-  existing phone field check. The full release and browser matrix continues.
+  after the first name exceeded the column limit. The reviewed B12 change
+  is included in the next package. The full release and browser matrix continues.
   The offline Podman guest ran a real smoke container, pulled the pinned Tomcat
   image and verified the CARLOS WAR checksum in its image build. The partial
   build was saved and verified when the two guests filled the workspace disk.
