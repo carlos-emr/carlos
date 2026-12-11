@@ -2441,8 +2441,10 @@ if (userAgent != null) {
                 url: "${ pageContext.request.contextPath }/encounter/RequestConsultation",
                 data: jQuery(form).serialize(),
                 dataType: "json",
-                success: function (data) {
+                success: function (data, status, xhr) {
                     HideSpin();
+                    const updated = xhr.getResponseHeader('X-Consultation-Version');
+                    if (updated && form.elements.consultationVersion) form.elements.consultationVersion.value = updated;
                     if (data.errorMessage) {
                         alert(data.errorMessage.replace(/\\n/g, '\n'));
                         return;
@@ -2465,7 +2467,7 @@ if (userAgent != null) {
                 },
                 error: function (xhr, status, error) {
                     HideSpin();
-                    alert("Preview request failed: " + status + ", " + error);
+                    alert(xhr.responseJSON?.errorMessage || ("Preview request failed: " + status + ", " + error));
                 }
             });
         }

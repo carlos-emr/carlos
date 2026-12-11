@@ -213,6 +213,8 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("persists a captured manual signature before direct print preview")
     void shouldPersistManualSignature_beforeDirectPrintPreview() throws Exception {
+        var current = consultationRequest(1);
+        openEditForm(current);
         action.setSignatureImg("9999981000");
         request.setParameter("newSignature", "true");
         request.setParameter("newSignatureImg", "9999981000");
@@ -220,11 +222,17 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn("9999981000");
         when(consultationSignatureService.saveManualSignatureForPreview(
                 loggedInInfo, 9, 1, "9999981000", "9999981000", "999998"))
-                .thenReturn(new ConsultationPreviewSignatureOutcome(ConsultationPreviewSignatureOutcome.Status.SAVED, "77"));
+                .thenAnswer(call -> {
+                    current.setSignatureImg("77");
+                    return new ConsultationPreviewSignatureOutcome(ConsultationPreviewSignatureOutcome.Status.SAVED, "77");
+                });
 
         String result = action.execute();
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getHeader("X-Consultation-Version"))
+                .isEqualTo(ConsultationEditVersion.of(current, List.of(), List.of()))
+                .isNotEqualTo(request.getParameter(ConsultationEditVersion.PARAMETER));
         assertThat(response.getContentType()).isEqualTo("application/json;charset=UTF-8");
         assertThat(response.getContentAsString()).contains("\"consultPDF\":\"" + PDF_BASE64 + "\"");
         assertThat(response.getContentAsString()).contains("\"errorMessage\":null");
@@ -233,6 +241,20 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         verify(consultationSignatureService).saveManualSignatureForPreview(
                 loggedInInfo, 9, 1, "9999981000", "9999981000", "999998");
         verify(documentAttachmentManager).renderConsultationFormWithAttachments(request, response);
+    }
+
+    @Test
+    void stalePrintPreviewCannotReplaceTheCurrentConsultationSignature() throws Exception {
+        var current = consultationRequest(1);
+        openEditForm(current);
+        current.setStatus("4");
+        request.setParameter("newSignature", "true");
+        action.execute();
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("errorMessage").asText())
+                .contains("consultation has changed");
+        verify(consultationSignatureService, never()).saveManualSignatureForPreview(any(), anyInt(), anyInt(), any(), any(), any());
+        verify(documentAttachmentManager, never()).renderConsultationFormWithAttachments(any(), any());
     }
 
     @Test

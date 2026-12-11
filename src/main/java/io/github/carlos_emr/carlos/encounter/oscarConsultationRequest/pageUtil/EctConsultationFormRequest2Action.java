@@ -120,6 +120,7 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
     private static final String ATTR_SIGNATURE_IMG = "signatureImg";
     // Preview-only request attribute used to substitute a just-persisted signature id while rendering the PDF.
     private static final String ATTR_PREVIEW_SIGNATURE_IMG = "consultPreviewSignatureImg";
+    private static final String EDIT_VERSION_HEADER = "X-Consultation-Version";
     private static final String SIGNATURE_NOT_APPLIED_WARNING = "The captured signature could not be saved and will not appear on the PDF.";
     private static final String INVALID_DEMOGRAPHIC_NUMBER = "Invalid demographic number";
     private static final String INVALID_CONSULTATION_REQUEST_ID = "Invalid consultation request id";
@@ -392,6 +393,11 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
 
         request.setAttribute(ATTR_ERROR_MESSAGE, CONSULT_PREVIEW_UNAVAILABLE_MESSAGE);
         return null;
+    }
+
+    private String storedEditVersion(ConsultationRequest current) {
+        return ConsultationEditVersion.current(current, SpringUtils.getBean(ConsultationRequestExtDao.class),
+                SpringUtils.getBean(ConsultDocsDao.class));
     }
 
     /** Called only with the current consultation locked and its form version verified. */
@@ -797,8 +803,7 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                         throw new SecurityException(CONSULTATION_REQUEST_UNAVAILABLE);
                     }
                     String[] posted = request.getParameterValues(ConsultationEditVersion.PARAMETER);
-                    if (posted == null || posted.length != 1 || !ConsultationEditVersion.current(current,
-                            SpringUtils.getBean(ConsultationRequestExtDao.class), SpringUtils.getBean(ConsultDocsDao.class)).equals(posted[0])) {
+                    if (posted == null || posted.length != 1 || !storedEditVersion(current).equals(posted[0])) {
                         return false;
                     }
                     try {
@@ -1099,11 +1104,40 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         }
         int consultationRequestId = parsedConsultationRequestId;
 
+        // The signature pad's Print Preview can itself update the parent row. Serialize it with
+        // ordinary saves and return a fresh token only for this form's own successful mutation.
+        record SignaturePreview(ConsultationPreviewSignatureOutcome outcome, String refreshedVersion) { }
         ConsultationPreviewSignatureOutcome outcome;
         try {
-            outcome = consultationSignatureService.saveManualSignatureForPreview(
-                    loggedInInfo, consultationRequestId, demographicId, submittedSignatureImg,
-                    manualSignatureRequestId, signatureProviderNo);
+            var transaction = new org.springframework.transaction.support.TransactionTemplate(
+                    SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+            transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+            SignaturePreview preview = transaction.execute(status -> {
+                var requests = SpringUtils.getBean(ConsultationRequestDao.class);
+                ConsultationRequest current = requests.lockForEdit(consultationRequestId);
+                if (current == null || !demographicId.equals(current.getDemographicId())) {
+                    throw new SecurityException(CONSULTATION_REQUEST_UNAVAILABLE);
+                }
+                String[] posted = request.getParameterValues(ConsultationEditVersion.PARAMETER);
+                if (posted != null && (posted.length != 1 || !storedEditVersion(current).equals(posted[0]))) return null;
+                var saved = consultationSignatureService.saveManualSignatureForPreview(loggedInInfo, consultationRequestId,
+                        demographicId, submittedSignatureImg, manualSignatureRequestId, signatureProviderNo);
+                String version = null;
+                if (posted != null && saved.isSaved()) {
+                    // lastUpdateDate is assigned during flush and stored with the database's precision.
+                    requests.flush();
+                    version = storedEditVersion(requests.lockForEdit(consultationRequestId));
+                }
+                return new SignaturePreview(saved, version);
+            });
+            if (preview == null) {
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                request.setAttribute(ATTR_ERROR_MESSAGE, ResourceBundle.getBundle("oscarResources", request.getLocale())
+                        .getString("consultation.editConflict.message"));
+                return false;
+            }
+            outcome = preview.outcome();
+            if (preview.refreshedVersion() != null) response.setHeader(EDIT_VERSION_HEADER, preview.refreshedVersion());
         } catch (DataAccessException | PersistenceException | TransactionException e) {
             logger.error("Unable to persist captured consultation signature before print preview (requestId={}, provider={})",
                     consultationRequestId, LogSafe.sanitize(signatureProviderNo), e);
