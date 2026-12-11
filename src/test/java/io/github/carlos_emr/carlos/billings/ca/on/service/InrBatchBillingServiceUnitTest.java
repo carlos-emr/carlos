@@ -297,7 +297,7 @@ class InrBatchBillingServiceUnitTest extends CarlosUnitTestBase {
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(request.getAttribute("reportInrModel")).isSameAs(page);
         assertThat(refusalMessage()).isEqualTo("1 of the 2 selected INR rows were already billed on this service"
-                + " date (their Last Bill Date is this date). Nothing was billed. Select the rows still to bill and"
+                + " date. Nothing was billed. Select the rows still to bill and"
                 + " generate again.");
         assertThat(billed).isEmpty();
         assertThat(finishes).isEmpty();
