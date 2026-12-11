@@ -213,8 +213,8 @@
                         <td colspan="2"></td>
                     </tr>
                     <tr>
-                        <td><fmt:message key="provider.pref.general.fax"/>:</td>
-                        <td><input data-carlos-phone="fax" type="text"
+                        <td><label for="providerPreferenceFax"><fmt:message key="provider.pref.general.fax"/></label>:</td>
+                        <td><input data-carlos-phone="fax" type="text" id="providerPreferenceFax"
                                    size="25" <%=UserPreference2Action.getTextData(prefs, "pref." + UserProperty.FAX)%>/>
                         </td>
                     </tr>

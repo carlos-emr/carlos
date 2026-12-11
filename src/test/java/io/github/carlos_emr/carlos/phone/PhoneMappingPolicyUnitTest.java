@@ -236,7 +236,7 @@ class PhoneMappingPolicyUnitTest {
             }
             return problems;
         }
-        if (number == null || !number.getReturnType().getName().equals(PhoneNumber.class.getName())) {
+        if (number == null || number.getReturnType() != PhoneNumber.class) {
             problems.add("no public PhoneNumber " + asNumber + "()");
         }
         if (asNumber.startsWith("get") || asNumber.startsWith("is")) {

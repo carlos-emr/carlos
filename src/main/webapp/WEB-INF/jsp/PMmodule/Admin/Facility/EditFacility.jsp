@@ -107,7 +107,7 @@
             <td><input type="text" name="facility.contactEmail" id="facility.contactEmail" value="${carlos:forHtmlAttribute(facility.contactEmail)}"/></td>
         </tr>
         <tr class="b">
-            <td width="20%">Primary Contact Phone:</td>
+            <td width="20%"><label for="facility.contactPhone">Primary Contact Phone:</label></td>
             <td><input data-carlos-phone="phone" type="text" name="facility.contactPhone" id="facility.contactPhone" value="${carlos:forHtmlAttribute(facility.contactPhone)}"/></td>
         </tr>
         <%

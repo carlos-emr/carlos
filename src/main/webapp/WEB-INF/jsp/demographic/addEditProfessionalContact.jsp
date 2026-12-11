@@ -352,31 +352,31 @@
                 </td>
             </tr>
             <tr>
-                <td align="right"><b><fmt:message key="demographic.contactForm.resPhone"/></b></td>
+                <td align="right"><b><label for="pcontact.residencePhone"><fmt:message key="demographic.contactForm.resPhone"/></label></b></td>
                 <td>
                     <input data-carlos-phone="phone" data-carlos-phone-notes="contactNotes" type="text" name="pcontact.residencePhone" id="pcontact.residencePhone"
                            value="${carlos:forHtmlAttribute(pcontact.residencePhone)}" size="30">
                 </td>
             </tr>
             <tr>
-                <td align="right"><b><fmt:message key="demographic.contactForm.cellPhone"/></b></td>
+                <td align="right"><b><label for="pcontact.cellPhone"><fmt:message key="demographic.contactForm.cellPhone"/></label></b></td>
                 <td>
                     <input data-carlos-phone="phone" data-carlos-phone-notes="contactNotes" type="text" name="pcontact.cellPhone" id="pcontact.cellPhone"
                            value="${carlos:forHtmlAttribute(pcontact.cellPhone)}" size="30">
                 </td>
             </tr>
             <tr>
-                <td align="right"><b><fmt:message key="demographic.contactForm.workPhone"/></b></td>
+                <td align="right"><b><label for="pcontact.workPhone"><fmt:message key="demographic.contactForm.workPhone"/></label></b></td>
                 <td>
                     <input data-carlos-phone="phone" data-carlos-phone-ext="pcontact.workPhoneExtension" data-carlos-phone-notes="contactNotes" type="text" name="pcontact.workPhone" id="pcontact.workPhone"
                            value="${carlos:forHtmlAttribute(pcontact.workPhone)}" size="15"/>
-                    <fmt:message key="demographic.contactForm.ext"/> <input data-carlos-phone="ext" data-carlos-phone-notes="contactNotes" type="text" name="pcontact.workPhoneExtension"
+                    <label for="pcontact.workPhoneExtension"><fmt:message key="demographic.contactForm.ext"/></label> <input data-carlos-phone="ext" data-carlos-phone-notes="contactNotes" type="text" name="pcontact.workPhoneExtension" id="pcontact.workPhoneExtension"
                                 data-carlos-phone-joined-base="${phoneContactType eq 3 ? 'pcontact.workPhone' : ''}"
                                 value="${carlos:forHtmlAttribute(pcontact.workPhoneExtension)}" size="10"/>
                 </td>
             </tr>
             <tr>
-                <td align="right"><b><fmt:message key="demographic.contactForm.fax"/></b></td>
+                <td align="right"><b><label for="pcontact.fax"><fmt:message key="demographic.contactForm.fax"/></label></b></td>
                 <td>
                     <input data-carlos-phone="fax" data-carlos-phone-notes="contactNotes" type="text" name="pcontact.fax" id="pcontact.fax" value="${carlos:forHtmlAttribute(pcontact.fax)}"
                            size="30">

@@ -693,34 +693,34 @@
 
                         <div class="row mb-2 align-items-center">
                             <div class="col-sm-2 text-end" id="phoneLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneHome"/>:</label>
+                                <label for="phone" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneHome"/>:</label>
                             </div>
                             <div class="col-sm-4" id="phoneCell">
                                 <div class="d-flex gap-1 align-items-center">
                                     <input data-carlos-phone="patient" data-carlos-phone-ext="hPhoneExt" data-carlos-phone-preferred="homePreferred" data-carlos-phone-notes="patientNotes" type="text" id="phone" name="phone" class="form-control"
                                            value="<carlos:encode value='<%= (String) request.getAttribute("shownHomePhone") %>' context="htmlAttribute"/>">
-                                    <span class="text-nowrap"><fmt:message key="demographic.demographicaddrecordhtm.Ext"/>:</span>
+                                    <label for="hPhoneExt" class="text-nowrap"><fmt:message key="demographic.demographicaddrecordhtm.Ext"/>:</label>
                                     <input data-carlos-phone="ext" data-carlos-phone-notes="patientNotes" type="text" id="hPhoneExt" name="hPhoneExt" value="" class="form-control" style="width:4em"/>
                                 </div>
                             </div>
                             <div class="col-sm-2 text-end" id="phoneWorkLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneWork"/>:</label>
+                                <label for="phone2" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneWork"/>:</label>
                             </div>
                             <div class="col-sm-4" id="phoneWorkCell">
                                 <div class="d-flex gap-1 align-items-center">
-                                    <input data-carlos-phone="patient" data-carlos-phone-ext="wPhoneExt" data-carlos-phone-preferred="workPreferred" data-carlos-phone-notes="patientNotes" type="text" name="phone2" class="form-control" value="">
-                                    <span class="text-nowrap"><fmt:message key="demographic.demographicaddrecordhtm.Ext"/>:</span>
-                                    <input data-carlos-phone="ext" data-carlos-phone-notes="patientNotes" type="text" name="wPhoneExt" value="" class="form-control" style="width:4em"/>
+                                    <input data-carlos-phone="patient" data-carlos-phone-ext="wPhoneExt" data-carlos-phone-preferred="workPreferred" data-carlos-phone-notes="patientNotes" type="text" name="phone2" id="phone2" class="form-control" value="">
+                                    <label for="wPhoneExt" class="text-nowrap"><fmt:message key="demographic.demographicaddrecordhtm.Ext"/>:</label>
+                                    <input data-carlos-phone="ext" data-carlos-phone-notes="patientNotes" type="text" name="wPhoneExt" id="wPhoneExt" value="" class="form-control" style="width:4em"/>
                                 </div>
                             </div>
                         </div>
 
                         <div class="row mb-2 align-items-center">
                             <div class="col-sm-2 text-end" id="phoneCellLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneCell"/>:</label>
+                                <label for="demo_cell" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneCell"/>:</label>
                             </div>
                             <div class="col-sm-4" id="phoneCellCell">
-                                <input data-carlos-phone="patient" data-carlos-phone-preferred="cellPreferred" data-carlos-phone-notes="patientNotes" type="text" name="demo_cell" class="form-control">
+                                <input data-carlos-phone="patient" data-carlos-phone-preferred="cellPreferred" data-carlos-phone-notes="patientNotes" type="text" name="demo_cell" id="demo_cell" class="form-control">
                             </div>
                             <div class="col-sm-2 text-end">
                                 <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneComment"/>:</label>

@@ -3475,7 +3475,7 @@ if (userAgent != null) {
                                                         placeholder="last, first"/>
                                         </td>
                                         <td class="consult-form-label">
-                                            Fax <input data-carlos-phone="fax" type="text" id="copytoSpecialistFax" placeholder="${carlos:forHtmlAttribute(phFaxNumber)}"
+                                            <label for="copytoSpecialistFax">Fax</label> <input data-carlos-phone="fax" type="text" id="copytoSpecialistFax" placeholder="${carlos:forHtmlAttribute(phFaxNumber)}"
                                                        value=""/>
                                             <small class="form-text"><fmt:message key="phone.faxExtensionNotDialled"/></small>
                                         </td>

@@ -274,21 +274,21 @@
                                         <td><input type="text" id="pharmacyPostalCode" name="pharmacyPostalCode"/></td>
                                     </tr>
                                     <tr>
-                                        <td><fmt:message key="ManagePharmacy.txtfld.label.phone1"/>
+                                        <td><label for="pharmacyPhone1"><fmt:message key="ManagePharmacy.txtfld.label.phone1"/></label>
                                             :
                                         </td>
                                         <td><input data-carlos-phone="phone" data-carlos-phone-notes="pharmacyNotes" type="text" id="pharmacyPhone1" name="pharmacyPhone1" aria-describedby="pharmacyPhone1Error"/>
                                             <span id="pharmacyPhone1Error" role="alert"></span></td>
                                     </tr>
                                     <tr>
-                                        <td><fmt:message key="ManagePharmacy.txtfld.label.phone2"/>
+                                        <td><label for="pharmacyPhone2"><fmt:message key="ManagePharmacy.txtfld.label.phone2"/></label>
                                             :
                                         </td>
                                         <td><input data-carlos-phone="phone" data-carlos-phone-notes="pharmacyNotes" type="text" id="pharmacyPhone2" name="pharmacyPhone2" aria-describedby="pharmacyPhone2Error"/>
                                             <span id="pharmacyPhone2Error" role="alert"></span></td>
                                     </tr>
                                     <tr>
-                                        <td><fmt:message key="ManagePharmacy.txtfld.label.fax"/> :
+                                        <td><label for="pharmacyFax"><fmt:message key="ManagePharmacy.txtfld.label.fax"/></label> :
                                         </td>
                                         <td><input data-carlos-phone="fax" data-carlos-phone-notes="pharmacyNotes" type="text" id="pharmacyFax" name="pharmacyFax" aria-describedby="pharmacyFaxError"/>
                                             <span id="pharmacyFaxError" role="alert"></span></td>

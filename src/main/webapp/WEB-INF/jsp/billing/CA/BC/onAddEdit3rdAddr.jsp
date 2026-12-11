@@ -113,7 +113,7 @@
     <center>
         <table BORDER="1" CELLPADDING="0" CELLSPACING="0" WIDTH="100%">
             <tr class="myDarkGreen">
-                <th><font color="white"><carlos:encode value="${addrModel.message}" context="html"/></font></th>
+                <th style="color:white"><carlos:encode value="${addrModel.message}" context="html"/></th>
             </tr>
         </table>
     </center>
@@ -175,14 +175,14 @@
                            maxlength='10'/></td>
             </tr>
             <tr class="myGreen">
-                <td align="right"><b>Tel.</b></td>
-                <td><input data-carlos-phone="phone" type="text" name="telephone"
+                <td align="right"><b><label for="telephone">Tel.</label></b></td>
+                <td><input data-carlos-phone="phone" type="text" name="telephone" id="telephone"
                            value="<carlos:encode value='${addrModel.telephone}' context='htmlAttribute'/>" size='40'
                            maxlength='50'/><c:if test="${not empty phoneMessagesByInput.telephone}"><span role="alert"><c:out value="${phoneMessagesByInput.telephone}"/></span></c:if></td>
             </tr>
             <tr class="myIvory">
-                <td align="right"><b>Fax</b></td>
-                <td><input data-carlos-phone="fax" type="text" name="fax"
+                <td align="right"><b><label for="fax">Fax</label></b></td>
+                <td><input data-carlos-phone="fax" type="text" name="fax" id="fax"
                            value="<carlos:encode value='${addrModel.fax}' context='htmlAttribute'/>" size='40' maxlength='50'/>
                 <c:if test="${not empty phoneMessagesByInput.fax}"><span role="alert"><c:out value="${phoneMessagesByInput.fax}"/></span></c:if></td>
             </tr>

@@ -414,11 +414,11 @@
                             </c:forEach>
                             <%-- Only show existing recipients if not displaying submission results --%>
                             <c:if test="${ empty faxCorrection and (empty faxSuccessful or not faxSuccessful) }">
-						  		<c:forEach items="${ copyToRecipients }" var="recipient" >
+                                        <c:forEach items="${ copyToRecipients }" var="recipient" varStatus="recipientStatus">
 							  			<div class="row">
 								  			<div class="col-sm-12 input-group recipientGroup">
-								  				<label></label>
-											      <input type="text" class="form-control" value="<carlos:encode value='${ recipient.name }' context="htmlAttribute"/> <carlos:encode value='${ recipient.rawFax }' context="htmlAttribute"/>" disabled/>
+                                        <label for="existingCopyRecipient${recipientStatus.index}" class="visually-hidden"><fmt:message key="coverPage.card.copies"/></label>
+											      <input type="text" id="existingCopyRecipient${recipientStatus.index}" class="form-control" value="<carlos:encode value='${ recipient.name }' context="htmlAttribute"/> <carlos:encode value='${ recipient.rawFax }' context="htmlAttribute"/>" disabled/>
 											      <button class="btn btn-danger" type="button">
 											        <i class="fa-solid fa-xmark"></i>
 											      </button>

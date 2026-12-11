@@ -5,7 +5,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <!doctype html>
-<html><head><title><fmt:message key="global.error"/></title></head>
+<html lang="${pageContext.request.locale.language}"><head><title><fmt:message key="global.error"/></title></head>
 <body>
 <ul role="alert">
     <c:forEach items="${phoneFormMessages}" var="message">
