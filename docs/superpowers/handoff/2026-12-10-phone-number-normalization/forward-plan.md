@@ -109,7 +109,10 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   It passed 53 focused Node tests, six JSP output policy checks and four Jasper
   pages in the combined build. All four original handler probes passed. The
   topic commit `9ccf039539b` carries all 8,845 passing Node cases and the generated
-  inventory for 617 test files. B30 owns the authenticated browser rerun.
+  inventory for 617 test files. All three authenticated blocked-reader fax
+  workflows passed on the isolated browser clone. The ordinary cover's loaded
+  reader refused invalid input and exposed a conflict in its accessible error
+  state. B15's third fix round is underway.
   B16 fax handling (`5215982d5ac`) passed
   1,162 Maven tests with zero skips. Both PDF paths retain a displayed
   extension and send only the base. B16's independent review reproduced a directory
@@ -172,7 +175,8 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   collector passed independent review. Full B24 review found a patient-scoping
   risk in legacy export and three round-trip or wire-format defects. Fix
   `ad09d66869b` passed all 256 scoped tests. Independent re-review approved
-  three findings. Round 2 exercises the real carrier-only import and re-export.
+  the carrier-only follow-up at `96ba3185df0`. All 257 scoped tests passed,
+  including two actual import preparations across the export round trip.
   The isolated UID-0 policy test
   passed, and UID 1000 correctly refused the same fixture. A complete
   441-class package run is still due.
@@ -185,7 +189,9 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   note argument with the corrected local count. Ordered integration remains. B26 `e5069c7d20d` passed all 42 tests on each province, including the
   50,000-input check, with measured JaCoCo. Independent review identified five
   issues involving patient history, large clinic SQL inventories, staged note
-  destinations and native character encoding. The first fix round is underway.
+  destinations and native character encoding. Scoped re-review approved
+  `70a8c37ed18`. Final local ON and BC each passed 43 tracked native cases
+  plus the generated-input case at 10,000 synthetic patients.
   B27 CLI `7780251df62` passed all 30 unchanged
   Part A tests and all 30 against the real launcher with B26. Independent review
   approved B27. The provincial Maven run passed seven checks each on ON and BC
@@ -206,9 +212,11 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   fixture passed its standalone assessment. Import-route verification and the
   log audit follow-up continue.
   B29's administration page passed 17 native tests per province at `edccfc51a4d`.
-  Its first fix round covers chart authorization, archive rendering and correct
-  links. B30's isolated 3,000-chart clone is serving the authenticated browser
-  tests. For B30, the owner
+  Scoped re-review verified chart authorization and four other fixes. The
+  exact Clinic navigation works for positive row IDs. The third fix round
+  covers valid zero and negative IDs in adopted databases. B30's isolated 3,000-chart
+  clone is serving the authenticated browser tests. The actual consultation
+  blocked-reader flow passed. For B30, the owner
   approved 5,000–15,000 synthetic patients. The ON database has 10,000 synthetic
   charts. Conversion took 62.103 s, authenticated review
   page load took 1.322 s, and the startup state check
