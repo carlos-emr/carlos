@@ -105,8 +105,11 @@
     box.focus();
     box.setSelectionRange(result.start, result.end);
     // What typing would send: the legacy editor tracks changes and autosaves on these.
+    var EventType = root.Event || (typeof Event === 'function' ? Event : null);
     ['input', 'keyup', 'change'].forEach(function (type) {
-      box.dispatchEvent(new root.Event(type, { bubbles: true }));
+      if (EventType) {
+        box.dispatchEvent(new EventType(type, { bubbles: true }));
+      }
     });
   }
 
@@ -155,15 +158,17 @@
       if (!isNoteBox(event.target) || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) {
         return;
       }
-      var key = String(event.key || '').toLowerCase();
-      if (key === 'b' || key === 'i') {
+      // Ctrl+I only. Ctrl+B is the encounter page's own "sign, save and bill" shortcut
+      // (newCaseManagementView.js.jsp); taking it too would add bold marks to the note and then
+      // sign and bill it, so bold is the toolbar button alone.
+      if (String(event.key || '').toLowerCase() === 'i') {
         event.preventDefault();
-        apply(event.target, key === 'b' ? 'bold' : 'italic');
+        apply(event.target, 'italic');
       }
     });
   }
 
-  var api = { wrap: wrap, prefixLines: prefixLines, link: link, ACTIONS: ACTIONS };
+  var api = { wrap: wrap, prefixLines: prefixLines, link: link, attach: attach, ACTIONS: ACTIONS };
 
   if (typeof module === 'object' && module.exports) {
     module.exports = api;

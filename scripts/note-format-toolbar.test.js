@@ -31,3 +31,25 @@ test('link makes the selection its words and selects the address to type over', 
   assert.equal(r.value.slice(r.start, r.end), 'https://');
   assert.equal(fmt.ACTIONS.link('', 0, 0, { linkText: 'FAKE link' }).value, '[FAKE link](https://)');
 });
+
+test('Ctrl+B is left to the encounter page (sign, save and bill); Ctrl+I makes italic', () => {
+  const listeners = {};
+  fmt.attach({ addEventListener: (type, fn) => { listeners[type] = fn; } });
+  const box = { tagName: 'TEXTAREA', name: 'caseNote_note', value: 'cough', selectionStart: 0, selectionEnd: 5,
+    setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; }, focus() {},
+    dispatchEvent() { return true; } };
+  const press = (key) => {
+    const event = { target: box, key, ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, prevented: false,
+      preventDefault() { this.prevented = true; } };
+    listeners.keydown(event);
+    return event;
+  };
+
+  const bold = press('b');
+  assert.equal(bold.prevented, false, 'the page\'s Ctrl+B still runs');
+  assert.equal(box.value, 'cough', 'no bold marks are added to the note being signed');
+
+  const italic = press('i');
+  assert.equal(italic.prevented, true);
+  assert.equal(box.value, '*cough*');
+});
