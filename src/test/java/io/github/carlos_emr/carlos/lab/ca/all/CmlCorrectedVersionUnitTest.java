@@ -3,8 +3,10 @@ package io.github.carlos_emr.carlos.lab.ca.all;
 
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -133,12 +135,24 @@ class CmlCorrectedVersionUnitTest extends CarlosUnitTestBase {
         when(messages.find(12)).thenReturn(selected);
         Hl7TextInfo older = info(11, "2026-03-10 08:00:00", 1);
         Hl7TextInfo current = info(12, "2026-03-10 12:00:00", 1);
+        var routings = (PatientLabRoutingDao) mockedBeans.get(PatientLabRoutingDao.class);
+        for (var part : List.of(older, current)) {
+            part.setAccessionNumber("QA-GDML-ORDER");
+            part.setSendingFacility("QA-DYNACARE");
+            part.setHealthNumber("9999999999");
+            int id = part.getLabNumber();
+            when(routings.findByLabNoAndLabType(id, PatientLabRoutingDao.HL7))
+                    .thenReturn(List.of(new PatientLabRouting(id, PatientLabRoutingDao.HL7, 101)));
+        }
         var infos = (Hl7TextInfoDao) mockedBeans.get(Hl7TextInfoDao.class);
         when(infos.findByLabIdViaMagic(12)).thenReturn(reversed
                 ? List.of(new Object[]{current, current}, new Object[]{older, current})
                 : List.of(new Object[]{older, current}, new Object[]{current, current}));
         try (var parsers = mockStatic(Factory.class)) {
             assertThat(Hl7textResultsData.getMatchingLabs("12")).isEqualTo(reversed ? "12,11" : "11,12");
+            when(routings.findByLabNoAndLabType(11, PatientLabRoutingDao.HL7))
+                    .thenReturn(List.of(new PatientLabRouting(11, PatientLabRoutingDao.HL7, 102)));
+            assertThat(Hl7textResultsData.getMatchingLabs("12")).isEqualTo("12");
             parsers.verifyNoInteractions();
         }
     }
