@@ -60,6 +60,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -176,7 +178,8 @@ public class EctMeasurements2Action extends ActionSupport {
                 demographicNo, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         switch (attempt.verdict()) {
             case ALREADY_SAVED -> {
-                if (!digest.equals(attempt.result())) {
+                if (!MessageDigest.isEqual(digest.getBytes(StandardCharsets.US_ASCII),
+                        StringUtils.defaultString(attempt.result()).getBytes(StandardCharsets.US_ASCII))) {
                     response.setStatus(HttpServletResponse.SC_CONFLICT);
                     addActionError(getText("oscarEncounter.measurements.previouslySaved"));
                     return errors(ajax);

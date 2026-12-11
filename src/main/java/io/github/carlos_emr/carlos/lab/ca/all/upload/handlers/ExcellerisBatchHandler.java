@@ -5,6 +5,8 @@
 package io.github.carlos_emr.carlos.lab.ca.all.upload.handlers;
 
 import java.io.File;
+import java.io.InputStream;
+import java.nio.file.Files;
 
 import org.apache.logging.log4j.Logger;
 import org.w3c.dom.Element;
@@ -56,8 +58,10 @@ abstract class ExcellerisBatchHandler implements MessageHandler {
             if (fileName == null || fileName.isBlank() || directory == null || directory.isBlank()) return null;
             File file = PathValidationUtils.validateExistingPath(fileName, new File(directory));
             if (!file.isFile() || !file.canRead()) return null;
-            Element envelope = XmlUtils.createSecureDocumentBuilderFactory().newDocumentBuilder()
-                    .parse(file).getDocumentElement();
+            Element envelope;
+            try (InputStream input = Files.newInputStream(file.toPath())) {
+                envelope = XmlUtils.toDocument(input).getDocumentElement();
+            }
             if (envelope == null || !"HL7Messages".equals(envelope.getTagName())) return null;
 
             Integer last = null;
