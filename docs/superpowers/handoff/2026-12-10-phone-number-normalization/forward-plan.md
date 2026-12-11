@@ -110,9 +110,11 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   pages in the combined build. All four original handler probes passed. The
   topic commit `9ccf039539b` carries all 8,845 passing Node cases and the generated
   inventory for 617 test files. All three authenticated blocked-reader fax
-  workflows passed on the isolated browser clone. The ordinary cover's loaded
-  reader refused invalid input and exposed a conflict in its accessible error
-  state. B15's third fix round is underway.
+  workflows passed on the isolated browser clone. Independent review approved
+  the ordinary cover's accessible refusal fix in `c5c859f5276`. The pinned
+  Chromium 149 run passed all 134 assertions for primary and pending-copy
+  fields, including focus, error messages and native fallback. The signed-in
+  replay on the final combined deployment remains part of B30.
   B16 fax handling (`5215982d5ac`) passed
   1,162 Maven tests with zero skips. Both PDF paths retain a displayed
   extension and send only the base. B16's independent review reproduced a directory
@@ -177,7 +179,8 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   `ad09d66869b` passed all 256 scoped tests. Independent re-review approved
   the carrier-only follow-up at `96ba3185df0`. All 257 scoped tests passed,
   including two actual import preparations across the export round trip.
-  The isolated UID-0 policy test
+  The three combined native checks passed again on both ON and BC using the
+  final CDS source at `bba630a94a0`. The isolated UID-0 policy test
   passed, and UID 1000 correctly refused the same fixture. A complete
   441-class package run is still due.
 - **Conversion and release routes (B25–B30 and C1).** B25 passed all 32
@@ -212,9 +215,11 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   fixture passed its standalone assessment. Import-route verification and the
   log audit follow-up continue.
   B29's administration page passed 17 native tests per province at `edccfc51a4d`.
-  Scoped re-review verified chart authorization and four other fixes. The
-  exact Clinic navigation works for positive row IDs. The third fix round
-  covers valid zero and negative IDs in adopted databases. B30's isolated 3,000-chart
+  Scoped re-review approved the final signed-ID Clinic fix at `9fe89846126`.
+  It passed 31 focused JVM tests and 313 authorization and mutation tests.
+  MariaDB verified exact links for adopted Clinic rows with IDs −1, 0, 9 and 10.
+  The normal Clinic editor opens for the server-managed positive row. The
+  exact read-only view opens for the other physical rows. B30's isolated 3,000-chart
   clone is serving the authenticated browser tests. The actual consultation
   blocked-reader flow passed. For B30, the owner
   approved 5,000–15,000 synthetic patients. The ON database has 10,000 synthetic
