@@ -85,6 +85,7 @@ public class RxUtil {
     /** Wording that gives a product by mouth when no route token was parsed ("by mouth", "orally"). */
     private static final Pattern ORAL_CONTEXT = Pattern.compile(
             "\\b(?:by\\s+mouth|orally|per\\s+os|p\\.o\\.)(?!\\w)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PER_OS_ROUTE = Pattern.compile("\\bper\\s+os\\b", Pattern.CASE_INSENSITIVE);
     /** Route words the route list does not parse that give the product other than by mouth ("IV", "sq"). */
     private static final Set<String> NON_ORAL_WORDS = Set.of("iv", "im", "sc", "sq", "subq");
     /** Beginnings of words for routes other than by mouth ("subcutaneously", "injection", "inhaled"). */
@@ -95,7 +96,7 @@ public class RxUtil {
      */
     private static final Set<String> OTHER_ROUTE_WORDS = Set.of("pr", "rectal", "rectally", "rectum", "vagina",
             "nasal", "nasally", "intranasal", "intranasally", "buccal", "buccally", "sublingual", "sublingually",
-            "ophthalmic", "otic", "transdermal", "transdermally");
+            "ophthalmic", "otic", "ear", "ears", "nostril", "nostrils", "transdermal", "transdermally");
     /**
      * Words after which an amount is not the dose: a vehicle or diluent ("in 100 mL", "with 250 mL"),
      * a ceiling ("max 8 tabs") or an amount to dispense ("dispense 30", "qty 30").
@@ -214,9 +215,10 @@ public class RxUtil {
     private static final Pattern TOTAL_DROPS = Pattern.compile("(?i)(?<![\\w./-])(?:" + DROP_COUNT
             + "\\s+(?:in\\s+)?total\\b|total(?:\\s+of)?\\s+" + DROP_COUNT + ")");
     private static final String CLARIFY_OD = "OD can mean right eye or once daily. Write the intended site and frequency before calculating the quantity.";
+    private static final Pattern INSTILL_METHOD = Pattern.compile("(?i)\\binstill(?![a-z])");
     /** The method words, as whole words ("intake" and "mistake" are not "take"; "Take1" still is). */
     private static final String[] METHOD_PATTERNS = {"(?i)\\btake(?![a-z])", "(?i)\\b" + METHOD_APPLY + "(?![a-z])",
-            "(?i)\\b" + METHOD_RUB_WELL_IN + "\\b", "(?i)\\binstill(?![a-z])"};
+            "(?i)\\b" + METHOD_RUB_WELL_IN + "\\b", INSTILL_METHOD.pattern()};
     /** Words before an n/7, n/52 or n/12 token or a fraction that make it a date, not a duration or a dose ("until 11/12", "starting 3/15"). */
     private static final Set<String> DATE_WORDS = Set.of("until", "till", "on", "by", "from", "starting", "after",
             "before", "since");
@@ -1147,60 +1149,71 @@ public class RxUtil {
 
     private record DirectionSchedule(String route, MatchResult frequency, boolean clarifyOd) {}
 
-    /** Resolve OD only after looking for an independently stated route and frequency. */
-    private static DirectionSchedule readSchedule(String instructions, boolean eyeContext) {
-        Matcher od = OD_ABBREVIATION.matcher(instructions);
-        boolean hasOd = od.find();
-        // For OD, "by mouth" is an explicit route and the OS in "per os" is part of that route.
-        String routeText = hasOd ? ORAL_CONTEXT.matcher(instructions).replaceAll(" PO ") : instructions;
-        String route = "";
+    private static String readRoute(String routeText) {
         for (String pattern : ROUTE_PATTERNS) {
             Matcher candidate = Pattern.compile(pattern).matcher(routeText);
             if (candidate.find() && !OD_ABBREVIATION.matcher(candidate.group().trim()).matches()) {
-                route = candidate.group().trim();
-                break;
+                return candidate.group().trim();
             }
         }
-        Matcher writtenEye = WRITTEN_EYE.matcher(instructions);
-        if (route.isEmpty() && writtenEye.find()) {
-            route = switch (lowerCase(writtenEye.group(1))) {
+        Matcher writtenEye = WRITTEN_EYE.matcher(routeText);
+        if (writtenEye.find()) {
+            return switch (lowerCase(writtenEye.group(1))) {
                 case "right" -> "OD";
                 case "left" -> "OS";
                 default -> "OU";
             };
         }
-        Matcher schedule = EXPLICIT_FREQUENCY.matcher(instructions);
-        if (hasOd) {
-            Matcher otherInstruction = NON_DOSING_CLAUSE.matcher(instructions);
-            if (otherInstruction.find()) schedule.region(0, otherInstruction.start());
+        // A site followed by punctuation ("OS, BID") is still part of the administered dose.
+        Matcher site = OTHER_EYE_ABBREVIATION.matcher(routeText);
+        if (!site.find()) return "";
+        String route = site.group();
+        return site.find() ? "" : route;
+    }
+
+    /** Resolve OD only from the administered direction, independently of monitoring and dispensing prose. */
+    private static DirectionSchedule readSchedule(String instructions, boolean eyeContext) {
+        String dosing = instructions;
+        if (eyeContext || OD_ABBREVIATION.matcher(instructions).find() || OTHER_EYE_ABBREVIATION.matcher(instructions).find()) {
+            // Retain the original character offsets that the dose parser uses for a parenthesized schedule.
+            dosing = dosingClause(instructions).replace('(', ' ').replace(')', ' ');
         }
+        Matcher od = OD_ABBREVIATION.matcher(dosing);
+        boolean hasOd = od.find();
+        // Explicit oral wording resolves OD. The OS in "per os" always belongs to the oral route.
+        String routeText = (hasOd ? ORAL_CONTEXT : PER_OS_ROUTE).matcher(dosing).replaceAll(" PO ");
+        String route = readRoute(routeText);
+        Matcher schedule = EXPLICIT_FREQUENCY.matcher(dosing);
         MatchResult frequency = schedule.find() ? schedule.toMatchResult() : null;
         if (!hasOd) return new DirectionSchedule(route, frequency, false);
 
         MatchResult odToken = od.toMatchResult();
-        if (!od.find()) {
-            if (frequency == null && (!eyeContext || (!route.isEmpty() && !"OD".equals(route)))) {
-                return new DirectionSchedule(route, odToken, false);
-            }
-            if (frequency != null) {
-                String code = frequencyCodeForPhrase(frequency.group().trim());
-                while (schedule.find()) {
-                    if (!code.equalsIgnoreCase(frequencyCodeForPhrase(schedule.group().trim()))) {
-                        return new DirectionSchedule(route, null, true);
-                    }
-                }
-                boolean namedEye = writtenEye.reset().find() || OTHER_EYE_ABBREVIATION.matcher(routeText).find();
-                if ("OD".equals(code) && !namedEye && (!eyeContext || "PO".equalsIgnoreCase(route))) {
-                    return new DirectionSchedule(route, frequency, false);
-                }
-                if (eyeContext && (route.isEmpty() || "OD".equals(route))) return new DirectionSchedule("OD", frequency, false);
+        if (od.find()) return new DirectionSchedule(route, null, true);
+        boolean canMeanRightEye = eyeContext && (route.isEmpty() || "OD".equals(route));
+        if (frequency == null) return new DirectionSchedule(route, canMeanRightEye ? null : odToken, canMeanRightEye);
+        String code = frequencyCodeForPhrase(frequency.group().trim());
+        while (schedule.find()) {
+            if (!code.equalsIgnoreCase(frequencyCodeForPhrase(schedule.group().trim()))) {
+                return new DirectionSchedule(route, null, true);
             }
         }
+        boolean namedEye = WRITTEN_EYE.matcher(dosing).find() || OTHER_EYE_ABBREVIATION.matcher(routeText).find();
+        if ("OD".equals(code) && !namedEye && (!eyeContext || "PO".equalsIgnoreCase(route))) {
+            return new DirectionSchedule(route, frequency, false);
+        }
+        if (canMeanRightEye) return new DirectionSchedule("OD", frequency, false);
         return new DirectionSchedule(route, null, true);
     }
 
     private static boolean isEyeDirection(String instructions, String drugForm) {
-        return EYE_DIRECTION.matcher(instructions).find() || EYE_DIRECTION.matcher(StringUtils.defaultString(drugForm)).find();
+        if (EYE_DIRECTION.matcher(StringUtils.defaultString(drugForm)).find()) return true;
+        if (!EYE_DIRECTION.matcher(instructions).find()) return false;
+        return Arrays.stream(TAPER_SEPARATOR.split(instructions)).anyMatch(step -> EYE_DIRECTION.matcher(dosingClause(step)).find());
+    }
+
+    private static String dosingClause(String instructions) {
+        Matcher otherInstruction = NON_DOSING_CLAUSE.matcher(instructions);
+        return otherInstruction.find() ? instructions.substring(0, otherInstruction.start()) : instructions;
     }
 
     /**
@@ -1210,14 +1223,14 @@ public class RxUtil {
     private static int dispensingSites(String directions) {
         if (directions == null) return 1;
         Matcher nextStep = TAPER_SEPARATOR.matcher(directions);
-        int end = nextStep.find() ? nextStep.start() : directions.length();
-        Matcher perEye = PER_EYE.matcher(directions).region(0, end);
+        String dosing = dosingClause(nextStep.find() ? directions.substring(0, nextStep.start()) : directions);
+        Matcher perEye = PER_EYE.matcher(dosing);
         if (!perEye.find()) return 1;
         // An administered total can introduce the allocation, e.g. "2 drops total (1 in each eye)".
         // A subsequent total explains the per-eye count or describes the pharmacy supply.
-        Matcher total = TOTAL_DROPS.matcher(directions).region(0, perEye.start());
+        Matcher total = TOTAL_DROPS.matcher(dosing).region(0, perEye.start());
         while (total.find()) {
-            if (!isLabelledNotADose(directions, total.start())) return 1;
+            if (!isLabelledNotADose(dosing, total.start())) return 1;
         }
         return 2;
     }
@@ -1770,7 +1783,7 @@ public class RxUtil {
                 if (segment.isEmpty()) {
                     return false;
                 }
-                // A later segment that names no method or route is read with the first segment's,
+                // A later segment that names no method or route retains the method and route,
                 // as if written: "Apply 2 g bid x 2 weeks then 2 g daily x 2 weeks" stays grams of
                 // cream, and IU after "Take ... po" stays a strength.
                 rx.setSpecial(i == 0 ? segment : inheritContext(segment, firstMethod, inheritedRoute));
@@ -1793,7 +1806,9 @@ public class RxUtil {
                     firstFrequency = rx.getFrequencyCode();
                     firstMethod = rx.getMethod();
                     firstRoute = rx.getRoute();
-                    inheritedRoute = dispensingSites(segment) == 2 ? "each eye" : firstRoute;
+                }
+                if (i == 0 || isEyeSite(inheritedRoute) || isEyeSite(rx.getRoute())) {
+                    inheritedRoute = dispensingSites(rx.getSpecial()) == 2 ? "each eye" : rx.getRoute();
                 }
             }
         } finally {
@@ -1819,17 +1834,28 @@ public class RxUtil {
     }
 
     /**
-     * Reads a later taper segment with the first segment's method and route when it names neither.
+     * Reads a later taper segment with the preceding eye site or the original non-ophthalmic route.
      * A segment that names a method or a route of its own, as a route token or in words ("IV",
      * "subcut", "by mouth", "vaginally", "rectally"), is read as written: appending the first
-     * segment's "po" to "20 IU IV daily" made the IV amount an oral strength.
+     * segment's "po" to "20 IU IV daily" made the IV amount an oral strength. Repeating the
+     * instillation method alone retains an established eye site.
      */
     private static String inheritContext(String segment, String method, String route) {
-        if (matchesAny(METHOD_PATTERNS, segment) || namesRoute(segment)) {
+        boolean eyeSite = isEyeSite(route);
+        String dosing = eyeSite ? dosingClause(segment) : segment;
+        if (namesRoute(dosing)) {
             return segment;
         }
-        String text = method.isEmpty() ? segment : method + " " + segment;
-        return route.isEmpty() ? text : text + " " + route;
+        boolean hasMethod = matchesAny(METHOD_PATTERNS, dosing);
+        // Repeating "instill" changes neither the site nor the number of eyes in a taper.
+        if (hasMethod && !(eyeSite && INSTILL_METHOD.matcher(dosing).find())) return segment;
+        String text = hasMethod || method.isEmpty() ? dosing : method + " " + dosing;
+        if (!route.isEmpty()) text += " " + route;
+        return text + segment.substring(dosing.length());
+    }
+
+    private static boolean isEyeSite(String route) {
+        return "each eye".equals(route) || OD_ABBREVIATION.matcher(route).matches() || OTHER_EYE_ABBREVIATION.matcher(route).matches();
     }
 
     /**
@@ -1838,7 +1864,8 @@ public class RxUtil {
      * "to the skin"), or another written route ("rectally", "intranasally").
      */
     private static boolean namesRoute(String instructions) {
-        return matchesAny(ROUTE_PATTERNS, instructions) || WRITTEN_EYE.matcher(instructions).find() || hasNonOralWord(instructions)
+        return matchesAny(ROUTE_PATTERNS, instructions) || WRITTEN_EYE.matcher(instructions).find()
+                || OD_ABBREVIATION.matcher(instructions).find() || OTHER_EYE_ABBREVIATION.matcher(instructions).find() || hasNonOralWord(instructions)
                 || ORAL_CONTEXT.matcher(instructions).find() || hasTopicalWording(instructions)
                 || wordsOf(instructions).stream().anyMatch(OTHER_ROUTE_WORDS::contains);
     }

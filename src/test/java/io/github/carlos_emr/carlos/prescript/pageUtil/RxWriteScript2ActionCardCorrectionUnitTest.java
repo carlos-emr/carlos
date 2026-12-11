@@ -341,11 +341,12 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         verify(action, never()).persistStash(any(), any());
     }
 
-    @Test
-    void shouldSaveEquivalentOralDirections_whenTheCardHasNotYetParsedThem() throws Exception {
-        String directions = "Take 1 tablet PO OD once daily x 7 days";
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"Take 1 tablet PO OD once daily x 7 days | 7",
+            "Instill 1 drop OS BID x 7 days. Monitor glucose OD | 14"})
+    void shouldSaveUnambiguousDirections_whenTheCardHasNotYetParsedThem(String directions, String quantity) throws Exception {
         request.setParameter("instructions_1", directions);
-        saveStagedQuantity("7");
+        saveStagedQuantity(quantity);
         assertThat(card.getSpecial()).contains(directions);
     }
 

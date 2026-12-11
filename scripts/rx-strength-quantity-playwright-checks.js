@@ -210,8 +210,11 @@ async function workflow(s) {
     const name = `${s.marker}-drops`;
     const card = await stageCustomDrugSettled(rx, name);
     const directions = '1 drop OD QID x 7 days';
-    await enterInstructions(rx, card, '1 drop OS BID x 7 days');
+    await enterInstructions(rx, card, '1 drop OS, BID x 7 days. Monitor glucose OD');
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '14', card);
+    h.assert(await rx.locator(`#route_${card}`).inputValue() === 'OS', 'The left-eye course lost its site');
+    await enterInstructions(rx, card, 'Instill 1 drop in each eye BID x 7 days then instill 1 drop daily x 3 days');
+    await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '34', card);
     await enterInstructions(rx, card, '1 drop in each eye BID x 7 days; dispense 28 drops total');
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '28', card);
     h.assert(await rx.locator(`#route_${card}`).inputValue() === 'OU', 'The bilateral course lost its site');

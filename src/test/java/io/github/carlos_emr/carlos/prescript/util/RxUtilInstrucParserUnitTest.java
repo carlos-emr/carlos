@@ -834,8 +834,16 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
                 "1 drop OD QID x 7 days; check pressure daily | OD | QID | 28",
                 "1 drop QID OD x 7 days | OD | QID | 28",
                 "1 drop O.D. twice daily x 7 days | OD | BID | 14",
+                "1 drop OD (BID) x 7 days | OD | BID | 14",
                 "1 drop OD 3 times a day x 7 days | OD | TID | 21",
                 "1 drop OS BID x 7 days | OS | BID | 14",
+                "1 drop OS, BID x 7 days | OS | BID | 14",
+                "1 OS, (BID) x 7 days | OS | BID | 14",
+                "1 drop OU, BID x 7 days | OU | BID | 14",
+                "Take 1 tablet per os, BID x 7 days | PO | BID | 14",
+                "Instill 1 drop OS BID x 7 days. Monitor glucose OD | OS | BID | 14",
+                "1 drop OS BID x 7 days; dispense a labeled bottle for each eye | OS | BID | 14",
+                "Take 1 tablet OD x 7 days; monitor eye pressure daily | '' | OD | 7",
                 "2 drops total OU daily x 7 days | OU | OD | 14",
                 "1 drop in each eye BID x 7 days | OU | BID | 28",
                 "2 gtts per eye BID x 7 days | OU | BID | 56",
@@ -909,6 +917,24 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             RxUtil.instrucParser(rx);
             assertThat(rx.getDuration()).isEqualTo("10");
             assertThat(rx.getQuantity()).isEqualTo("34");
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+                "Instill 1 drop in each eye BID x 7 days then instill 1 drop daily x 3 days | OU | 10 | 34",
+                "1 drop per eye BID x 7 days then instill 1 drop daily x 3 days; check the left eye daily | OU | 10 | 34",
+                "1 drop in each eye BID x 7 days then instill 1 drop OS, daily x 3 days then 1 drop daily x 2 days | OU | 12 | 33",
+                "1 drop OD BID x 7 days then 1 drop per eye QID x 3 days then instill 1 drop QID x 2 days | OD | 12 | 54",
+                "1 drop in each eye BID x 7 days then instill 1 drop in the left ear daily x 3 days | OU | 10 | 31"
+        })
+        void shouldCarryTheMostRecentEyeSite_whenCalculatingEachTaperStep(String directions, String firstSite,
+                String duration, String quantity) {
+            var rx = prescriptionWithSpecial(directions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(directions);
+            assertThat(rx.getRoute()).isEqualTo(firstSite);
+            assertThat(rx.getDuration()).isEqualTo(duration);
+            assertThat(rx.getQuantity()).isEqualTo(quantity);
         }
 
         @Test
