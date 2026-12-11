@@ -143,12 +143,12 @@ public class PortalBookingCancellationService {
         LocalDate actualDate = appointment.getAppointmentDate() instanceof java.sql.Date date
                 ? date.toLocalDate() : Instant.ofEpochMilli(appointment.getAppointmentDate().getTime()).atZone(zone).toLocalDate();
         return actualDate.equals(original.toLocalDate())
-                && timeOf(appointment.getStartTime(), zone).equals(original.toLocalTime().withSecond(0).withNano(0))
-                && timeOf(appointment.getEndTime(), zone).equals(originalEnd.toLocalTime().withSecond(0).withNano(0));
+                && timeOf(appointment.getStartTime(), zone).equals(original.toLocalTime())
+                && timeOf(appointment.getEndTime(), zone).equals(originalEnd.toLocalTime());
     }
 
     private static LocalTime timeOf(Date value, ZoneId zone) {
         return (value instanceof java.sql.Time time ? time.toLocalTime()
-                : Instant.ofEpochMilli(value.getTime()).atZone(zone).toLocalTime()).withSecond(0).withNano(0);
+                : Instant.ofEpochMilli(value.getTime()).atZone(zone).toLocalTime());
     }
 }

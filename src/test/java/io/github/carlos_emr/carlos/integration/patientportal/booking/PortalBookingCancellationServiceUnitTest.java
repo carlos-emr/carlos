@@ -157,6 +157,13 @@ class PortalBookingCancellationServiceUnitTest {
     }
 
     @Test
+    void shouldRefuseWhenStaffChangedSecondsWithinTheSameMinute() {
+        appointment.setStartTime(java.sql.Time.valueOf("09:00:30"));
+        assertThat(service.cancel(REQUEST, Duration.ZERO)).isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);
+        verify(appointments, never()).merge(any());
+    }
+
+    @Test
     void shouldRefuseMissingPolicyAndUntrustedIdentifiersBeforeReading() {
         assertThat(service.cancel(REQUEST, null)).isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);
         assertThat(service.cancel(REQUEST, Duration.ofSeconds(-1))).isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);

@@ -16,6 +16,7 @@ import java.time.ZoneId;
 import java.util.Date;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -34,7 +35,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mock;
 
 /** Real transaction, audit rollback and concurrent retry checks on an owned Flyway schema. */
@@ -155,6 +158,46 @@ class PortalBookingCancellationMariaDbIntegrationTest extends CarlosTestBase {
         tx().executeWithoutResult(status -> {
             assertThat(appointments.find(appointmentId).getStatus()).isEqualTo("C");
             assertThat(audit.findByActionAndData(PortalBookingCancellationService.AUDIT_ACTION, AUDIT_KEY)).hasSize(1);
+        });
+    }
+
+    @Test
+    void shouldRefuseAfterAConcurrentStaffTimeChange() throws Exception {
+        var staffHasLock = new CountDownLatch(1);
+        var cancellationReachedLock = new CountDownLatch(1);
+        OscarAppointmentDao observedAppointments = mock(OscarAppointmentDao.class);
+        when(observedAppointments.findForUpdate(appointmentId)).thenAnswer(call -> {
+            cancellationReachedLock.countDown();
+            return appointments.findForUpdate(appointmentId);
+        });
+        doAnswer(call -> {
+            appointments.merge(call.getArgument(0));
+            return null;
+        }).when(observedAppointments).merge(any());
+        var candidate = new PortalBookingCancellationService(offers, observedAppointments, audit, tx(), CLOCK);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var staff = pool.submit(() -> tx().executeWithoutResult(status -> {
+                Appointment locked = appointments.findForUpdate(appointmentId);
+                locked.setStartTime(java.sql.Time.valueOf("09:01:00"));
+                appointments.merge(locked);
+                staffHasLock.countDown();
+                try {
+                    if (!cancellationReachedLock.await(30, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("FAKE cancellation did not reach the appointment lock");
+                    }
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(interrupted);
+                }
+            }));
+            assertThat(staffHasLock.await(30, TimeUnit.SECONDS)).isTrue();
+            var patient = pool.submit(() -> candidate.cancel(REQUEST, Duration.ofHours(24)));
+            staff.get(60, TimeUnit.SECONDS);
+            assertThat(patient.get(60, TimeUnit.SECONDS)).isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);
+        }
+        tx().executeWithoutResult(status -> {
+            assertThat(appointments.find(appointmentId).getStatus()).isEqualTo("t");
+            assertThat(audit.findByActionAndData(PortalBookingCancellationService.AUDIT_ACTION, AUDIT_KEY)).isEmpty();
         });
     }
 
