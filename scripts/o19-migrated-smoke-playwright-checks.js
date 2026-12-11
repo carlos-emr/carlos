@@ -881,15 +881,6 @@ legacyHarness.runLegacyCheck('o19-migrated-smoke',async context=>{
         'the patient has no appointment');
     } else {
       await record('the migrated appointment appears in the patient\'s appointment history', async () => {
-        // The appointment HISTORY, not the day schedule, and deliberately:
-        // both CARLOS and OSCAR 19 hardcode the day view's programId to 0
-        // (`appointmentprovideradminday.jsp`, "Disable schedule view
-        // associated with the program"), so an appointment carrying any
-        // other program id is invisible there -- in CARLOS exactly as it
-        // was in OSCAR 19. The history lists every appointment whatever
-        // its program, which is what "the appointment migrated" means.
-        // The import's own report names any appointment that carries a
-        // non-zero program id.
         const page = await adminPage.context().newPage();
         wirePage(page, 'appointment history');
         await gotoApp(page, '/demographic/DemographicApptHistory', {
@@ -909,29 +900,23 @@ legacyHarness.runLegacyCheck('o19-migrated-smoke',async context=>{
       });
     cancellation?.throwIfCancelled();
 
-      if (fixtures.appointment.programId !== '0') {
-        skip('the migrated appointment appears on its provider\'s day schedule',
-          `it carries program id ${fixtures.appointment.programId}, and the day view of both `
-          + 'CARLOS and OSCAR 19 shows program 0 only');
-      } else {
-        await record('the migrated appointment appears on its provider\'s day schedule', async () => {
-          const [year, month, day] = fixtures.appointment.date.split('-');
-          const page = await adminPage.context().newPage();
-          wirePage(page, 'schedule day');
-          await gotoApp(page, '/provider/providercontrol', {
-            year, month, day, view: 0, displaymode: 'day',
-            dboperation: 'searchappointmentday', viewall: 1,
-          });
-          await scanBody(page, 'schedule day');
-          const text = await bodyText(page);
-          assert(text.toUpperCase().includes(fixtures.patient.lastName.toUpperCase()),
-            'the day schedule did not show the migrated appointment '
-            + '(patient and date withheld: PHI)');
-          await screenshot(page, 'o19-smoke-schedule-day');
-          await page.close();
+      await record('the migrated appointment appears on its provider\'s day schedule', async () => {
+        const [year, month, day] = fixtures.appointment.date.split('-');
+        const page = await adminPage.context().newPage();
+        wirePage(page, 'schedule day');
+        await gotoApp(page, '/provider/providercontrol', {
+          year, month, day, view: 0, displaymode: 'day',
+          dboperation: 'searchappointmentday', viewall: 1,
         });
-    cancellation?.throwIfCancelled();
-      }
+        await scanBody(page, 'schedule day');
+        const text = await bodyText(page);
+        assert(text.toUpperCase().includes(fixtures.patient.lastName.toUpperCase()),
+          'the day schedule did not show the migrated appointment '
+          + '(patient and date withheld: PHI)');
+        await screenshot(page, 'o19-smoke-schedule-day');
+        await page.close();
+      });
+      cancellation?.throwIfCancelled();
     }
 
     if (!fixtures.drug) {

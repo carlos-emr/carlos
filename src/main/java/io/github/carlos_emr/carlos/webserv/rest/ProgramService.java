@@ -36,7 +36,6 @@ import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.MediaType;
 
@@ -71,11 +70,12 @@ public class ProgramService extends AbstractServiceImpl {
     /** Returns an explicit removal status for integrations using the retired CAISI roster. */
     @GET
     @Path("/patientList")
-    public void retiredPatientList() {
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response retiredPatientList() {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECURITY_OBJECT, "r", null)) {
             throw new AccessDeniedException(SECURITY_OBJECT, "r");
         }
-        throw new WebApplicationException("Legacy CAISI admissions have been retired", Response.Status.GONE);
+        return Response.status(Response.Status.GONE).build();
     }
 
     @GET
