@@ -41,6 +41,7 @@ import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.function.BiFunction;
 
@@ -165,10 +166,6 @@ public class ViewChartSpace2Action extends ActionSupport {
         // built-in default. The page receives it as JSON and re-validates it.
         ChartSpaceLayoutService.Resolved layout = layoutService.resolve(validated.get().loggedInInfo().getLoggedInProviderNo());
         request.setAttribute("csLayoutJson", ChartSpaceLayoutValidator.toJson(layout.layout()));
-        // Each widget's key, which the page sends back with the widget's reads, so a box reads the
-        // widget it was built from even after another window saves a change (ChartSpaceIssuedWidgets).
-        request.setAttribute("csWidgetKeysJson", HEADER_JSON.writeValueAsString(
-                ChartSpaceIssuedWidgets.issue(request.getSession(), layout.layout())));
         request.setAttribute("csLayoutLabelKey", layout.preset().labelKey());
         // The presets the layout editor offers, and the one this layout started from.
         request.setAttribute("csLayoutPresets", ChartSpacePreset.values());
@@ -177,12 +174,37 @@ public class ViewChartSpace2Action extends ActionSupport {
         request.setAttribute("csLayoutCustomised", layout.customised());
         // Which layout controls the page offers; the save endpoint checks the same privileges again.
         LoggedInInfo loggedIn = validated.get().loggedInInfo();
-        request.setAttribute("csCanEditLayout", securityInfoManager.hasPrivilege(loggedIn, "_pref", "w", null));
+        boolean canEdit = securityInfoManager.hasPrivilege(loggedIn, "_pref", "w", null);
+        request.setAttribute("csCanEditLayout", canEdit);
         request.setAttribute("csCanSaveClinicLayout", securityInfoManager.hasPrivilege(loggedIn, "_admin", "w", null));
         // The Photos widget files photos as documents; the upload endpoint checks the same again.
         request.setAttribute("csCanAddPhoto", securityInfoManager.hasPrivilege(loggedIn, "_edoc", "w",
                 String.valueOf(validated.get().demographicNo())));
         EchartDisplayPreferences preferences = displayPreferences.resolve(validated.get().loggedInInfo().getLoggedInProviderNo());
+        // A layout edit may add a detail that was deliberately omitted at page load.
+        // Keep the normal patient and program checks above and the same item allowlist.
+        String requested = request.getParameter("headerItems");
+        if (requested != null) {
+            if (!canEdit) {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                return NONE;
+            }
+            List<String> fields = java.util.Arrays.stream(requested.split(","))
+                    .map(ChartSpaceHeaderItem::fromId).flatMap(Optional::stream)
+                    .filter(item -> item.kind() == ChartSpaceHeaderItem.Kind.PATIENT)
+                    .map(ChartSpaceHeaderItem::id).distinct().toList();
+            var values = headerValues.assemble(loggedIn.getLoggedInProviderNo(), patient, preferences,
+                    request.getLocale(), List.of(fields));
+            response.setHeader("Cache-Control", "no-store");
+            response.setContentType("application/json;charset=UTF-8");
+            response.getOutputStream().write(HEADER_JSON.writeValueAsBytes(ChartSpaceHeaderViewModelAssembler.asJson(values)));
+            return NONE;
+        }
+        // Each widget's key, which the page sends back with the widget's reads, so a box reads the
+        // widget it was built from even after another window saves a change (ChartSpaceIssuedWidgets).
+        // Issued for the page only: the header request above builds no boxes.
+        request.setAttribute("csWidgetKeysJson", HEADER_JSON.writeValueAsString(
+                ChartSpaceIssuedWidgets.issue(request.getSession(), layout.layout())));
         request.setAttribute("csExpandOnHover", preferences.chartSpaceExpandOnHover());
         // Ocean (#4349), with the legacy eChart's switches: cme_js=ocean loads the toolbar's loader
         // script; the clinic's Show Ocean setting and the provider's Display OCEAN UI preference decide

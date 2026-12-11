@@ -531,7 +531,10 @@ function refreshWindow() {
     channels,
     flush() {
       while (timers.some(Boolean)) {
-        timers.splice(0).filter(Boolean).forEach((fn) => fn());
+        // Keep IDs unique so clearing a previous refresh cannot cancel a sibling.
+        const pending = timers.filter(Boolean);
+        timers.fill(null);
+        pending.forEach((fn) => fn());
       }
     },
     props: {
@@ -839,9 +842,12 @@ const BP = { type: 'latestResult', title: 'Blood pressure', settings: { types: [
 const WT = { type: 'latestResult', title: 'Weight', settings: { types: ['WT'] } };
 const SAVED_BP = Object.assign({}, OWN, { left: ['w1'], widgets: { w1: BP } });
 const KEPT_WT = Object.assign({}, OWN, { left: ['w1'], widgets: { w1: WT } });
+// As the server answers: each names the type and settings it was read for, never the title.
 const ROWS = {
-  [KEY_BP]: { status: 'OK', items: [{ title: 'FAKE-BP', value: '120/80', date: '2026-12-01', flags: [] }] },
-  [KEY_WT]: { status: 'OK', items: [{ title: 'FAKE-WT', value: '74', date: '2026-12-02', flags: [] }] }
+  [KEY_BP]: { status: 'OK', widget: { type: BP.type, settings: BP.settings },
+    items: [{ title: 'FAKE-BP', value: '120/80', date: '2026-12-01', flags: [] }] },
+  [KEY_WT]: { status: 'OK', widget: { type: WT.type, settings: WT.settings },
+    items: [{ title: 'FAKE-WT', value: '74', date: '2026-12-02', flags: [] }] }
 };
 
 /** A block endpoint that answers each widget box from the definition its key names, never by id alone. */
@@ -1010,4 +1016,85 @@ test('the template editor opened from a chart starts from what that chart shows'
   const alone = await startShell(OK_JSON, undefined,
     { layout: OWN, canEdit: true, template: { sample: 'some', from: 'echart' } }, { opener: { closed: true }, sessionStorage: fakeStorage() });
   assert.equal(alone.card.parentNode, alone.$('cs-right'), 'the chart has closed: the saved layout');
+});
+
+test('a chart-only widget replacement refuses a saved result under the wrong heading after reload and refresh', async () => {
+  const bp = { type: 'latestResult', title: 'Blood pressure', settings: { mtype: 'BP' } };
+  const weight = { type: 'latestResult', title: 'Weight', settings: { mtype: 'WT' } };
+  const layoutWith = widget => ({ version: 2, right: ['w1'], widgets: { w1: widget } });
+  const storage = fakeStorage({ [TEMPORARY_KEY]: JSON.stringify({ demographicNo: '2', layout: layoutWith(weight) }) });
+  const timers = refreshWindow();
+  let payload = { status: 'OK', items: ['120/80'], widget: bp };
+  const rowBlock = () => ({
+    batchable: true, load: () => Promise.resolve(payload),
+    toViewModel: json => ({ state: json.status, items: json.items }),
+    render(body, vm) { body.textContent = vm.items[0]; }
+  });
+  const shell = await startShell(OK_JSON, undefined,
+    { layout: layoutWith(bp), legacyBoxes: { measurements: 'measurements' } },
+    { ...timers.props, sessionStorage: storage, chartSpace: { rowBlock, fetchBlocks: async () => ({ w1: payload }) } });
+  const card = byClass(shell.doc.body, 'cs-block').find(el => el.getAttribute('data-block') === 'w1');
+  assert.equal(byClass(card, 'cs-block-title')[0].textContent, 'Weight');
+  assert.equal(card.getAttribute('data-state'), 'ERROR');
+  assert.ok(!card.textContent.includes('120/80'));
+  const refresh = async () => { shell.window.reloadNav('measurements'); timers.flush(); await settleAll(); };
+  payload = { status: 'OK', items: ['74'], widget: weight };
+  await refresh();
+  assert.ok(card.textContent.includes('74'));
+  payload = { status: 'OK', items: ['120/80'], widget: bp };
+  await refresh();
+  assert.equal(card.getAttribute('data-state'), 'ERROR');
+  assert.ok(!card.textContent.includes('120/80') && !card.textContent.includes('74'));
+});
+
+test('returning from measurement history refreshes the box, latest result and findings together', async () => {
+  const timers = refreshWindow();
+  const calls = [];
+  const listeners = {};
+  const block = id => ({
+    load: async () => { calls.push(id); return { status: 'OK', items: [id], widget: widgets[id] }; },
+    toViewModel: json => ({ state: json.status, items: json.items }),
+    render(body) { make(body.ownerDocument, body, 'a', { target: '_blank', className: 'history-' + id }); }
+  });
+  const widgets = {
+    w1: { type: 'latestResult', title: 'FAKE BP' },
+    w2: { type: 'findings', title: 'FAKE Findings' }
+  };
+  const shell = await startShell(OK_JSON, undefined, { layout: { version: 2, right: ['measurements', 'w1', 'w2'], widgets } },
+    { ...timers.props, addEventListener(type, fn) { listeners[type] = fn; },
+      chartSpace: { blocks: { measurements: block('measurements') }, rowBlock: block } });
+  for (const origin of ['measurements', 'w1', 'w2']) {
+    calls.length = 0;
+    const link = byClass(shell.doc.body, 'history-' + origin)[0];
+    assert.ok(link);
+    shell.doc.dispatch('click', { target: link });
+    listeners.focus();
+    timers.flush();
+    await settleAll();
+    assert.deepEqual(calls.sort(), ['measurements', 'w1', 'w2']);
+  }
+});
+
+test('a saved or temporary new header field loads on demand and a late answer cannot restore a removed field', async () => {
+  const header = require(path.join(JS_DIR, 'chartspace-header.js'));
+  const requests = [];
+  let drawn = [];
+  const shell = await startShell(OK_JSON, undefined, { layout: OWN, canEdit: true }, {
+    sessionStorage: fakeStorage(), chartSpace: {
+      header: { ...header, apply({ rows, values }) { drawn = rows.flat().filter(id => values && values[id]); } },
+      fetchHeader(ctx, ids) { return new Promise(resolve => requests.push({ ids, resolve })); }
+    }
+  });
+  const withCell = { ...OWN, header: [['name', 'dob', 'cellPhone', 'editLayout']] };
+  const apply = (layout, saved) => shell.window.ChartSpace.applyLayout(JSON.stringify(layout), saved);
+  apply(withCell, false);
+  assert.deepEqual(requests[0].ids, ['cellPhone']);
+  apply(OWN, false);
+  requests[0].resolve({ cellPhone: { text: 'FAKE' } });
+  await settleAll();
+  assert.deepEqual(drawn, []);
+  apply(withCell, true);
+  requests[1].resolve({ cellPhone: { text: 'FAKE' } });
+  await settleAll();
+  assert.deepEqual(drawn, ['cellPhone']);
 });

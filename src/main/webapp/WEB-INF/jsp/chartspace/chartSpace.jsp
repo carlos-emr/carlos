@@ -300,6 +300,7 @@
 <fmt:message key="chartspace.photo.cancel" var="csPhoto_cancel"/>
 <fmt:message key="chartspace.photo.saving" var="csPhoto_saving"/>
 <fmt:message key="chartspace.photo.saved" var="csPhoto_saved"/>
+<fmt:message key="chartspace.photo.unknown" var="csPhoto_unknown"/>
 <fmt:message key="chartspace.photo.failed" var="csPhoto_failed"/>
 <fmt:message key="chartspace.photo.wrongType" var="csPhoto_wrongType"/>
 <fmt:message key="chartspace.photo.open" var="csPhoto_open"/>
@@ -483,6 +484,7 @@
         <%-- A layout from the template editor with a widget this page has no box for yet
              (chartspace.js applyLayout): the page offers a reload rather than doing it, so a note
              being written in the notes frame is never lost. --%>
+        <p id="cs-header-error" class="cs-layout-reload" role="alert" hidden><carlos:encode value="${csMsgError}"/></p>
         <p id="cs-layout-reload" class="cs-layout-reload" role="status" hidden><carlos:encode value="${csLayoutReloadNotice}"/>
             <button type="button" id="cs-layout-reload-button" class="btn btn-outline-secondary btn-sm"><carlos:encode value="${csLayoutReload}"/></button></p>
         <c:if test="${csCanEditLayout}">
@@ -681,6 +683,7 @@
                     retake: '${carlos:forJavaScript(csPhoto_retake)}',
                     cancel: '${carlos:forJavaScript(csPhoto_cancel)}',
                     saving: '${carlos:forJavaScript(csPhoto_saving)}',
+                    unknown: '${carlos:forJavaScript(csPhoto_unknown)}',
                     savingContinues: '${carlos:forJavaScript(csPhoto_savingContinues)}',
                     close: '${carlos:forJavaScript(csBtnClose)}',
                     saved: '${carlos:forJavaScript(csPhoto_saved)}',

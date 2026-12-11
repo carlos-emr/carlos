@@ -518,7 +518,9 @@ body.cs-resizing, body.cs-resizing * { cursor: inherit; }
 }
 
 /* Row detail: the whole row, its date and what the box knows about the item (chartspace-tip.js). */
+[data-tip][tabindex]:focus-visible { outline: 3px solid currentColor; outline-offset: -3px; }
 .cs-tip {
+  box-sizing: border-box; max-height: calc(100vh - 8px); overflow-y: auto; overscroll-behavior: contain;
   position: fixed; z-index: 70; max-width: min(28rem, calc(100vw - 8px)); padding: .1875rem .375rem; border-radius: 3px;
   background: #1f1f1f; color: #fff; font: .75rem/1.4 var(--cs-font-family); white-space: pre-line;
   overflow-wrap: anywhere; pointer-events: none; box-shadow: 0 .25rem .75rem var(--cs-shadow);

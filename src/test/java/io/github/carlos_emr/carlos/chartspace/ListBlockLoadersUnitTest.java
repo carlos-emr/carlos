@@ -46,6 +46,7 @@ import org.mockito.MockedStatic;
 
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -324,6 +325,24 @@ class ListBlockLoadersUnitTest {
         }
 
         @Test
+        void shouldMatchXmlFormsByName_whenSeveralShareTheSameTable() {
+            allow("_form");
+            EncounterFormDao dao = mock(EncounterFormDao.class);
+            when(dao.findAll()).thenReturn(List.of(form("First", "form"), form("Second", "form"),
+                    form("AR1", "form"), form("AR2", "form")));
+            when(dao.findLatestPatientFormId("form", "2", "First", false)).thenReturn("7");
+            when(dao.findLatestPatientFormId("form", "2", "Second", false)).thenReturn("0");
+            when(dao.findLatestPatientFormId("form", "2", "ar1_99_12", false)).thenReturn("8");
+            when(dao.findLatestPatientFormId("form", "2", "ar2_99_08", false)).thenReturn("0");
+            when(dao.findPatientHistory("form", "2", false)).thenReturn(List.of(
+                    new EncounterFormDao.HistoryRow(8, 2, day(2025, 1, 1), day(2025, 1, 1)),
+                    new EncounterFormDao.HistoryRow(7, 2, day(2024, 1, 1), day(2024, 1, 1))));
+            RowBlockDto dto = new FormBlockLoader(security, dao).load(info, 2);
+            assertThat(dto.items()).extracting(RowBlockDto.Row::title).containsExactly("AR1", "First");
+            assertThat(dto.items()).extracting(RowBlockDto.Row::date).containsExactly("2025-01-01", "2024-01-01");
+        }
+
+        @Test
         @DisplayName("should list each started form by its latest row, most recent first, flagging a requisition without a report")
         void shouldListStartedForms_mostRecentFirst() {
             allow("_form");
@@ -339,7 +358,7 @@ class ListBlockLoadersUnitTest {
                 }
 
                 @Override
-                public EctFormData.PatientForm latestPatientForm(String demographicNo, String table) {
+                public EctFormData.PatientForm latestPatientForm(String demographicNo, String table, String formName) {
                     assertThat(demographicNo).isEqualTo("2");
                     return latest.get(table);
                 }

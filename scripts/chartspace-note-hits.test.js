@@ -121,7 +121,7 @@ test('a failed search says so and reports no total', async () => {
   page.requests[0].resolve({ ok: false, headers: { get: () => 'text/html' } });
   await settle();
   assert.equal(byClass(page.host, 'cs-note-hits-msg')[0].textContent, 'The notes could not be searched.');
-  assert.equal(page.results[page.results.length - 1], null);
+  assert.equal(page.results[page.results.length - 1], 'failed');
 });
 
 test('no matches says so', async () => {
@@ -214,4 +214,19 @@ test('a note the frame does not draw is reported as not shown, not scrolled to',
   hit.dispatch('click');
   assert.deepEqual(scrolled, []);
   assert.equal(byClass(page.host, 'cs-note-hits-msg')[0].textContent, I18N.notesNotShown);
+});
+
+test('a new query immediately removes the previous hits before fetching', async () => {
+  const page = setUp();
+  await listed(page, ['11']);
+  page.search.search('diet');
+  assert.equal(page.host.hidden, true);
+  assert.equal(byClass(page.host, 'cs-note-hit').length, 0);
+});
+
+test('note matches use original offsets after an expanding lowercase conversion', () => {
+  const doc = new FakeDocument();
+  const span = require(MODULE).marked(doc, doc.createElement('span'), 'İ 10 mg', '10');
+  assert.equal(byClass(span, 'cs-hit')[0].textContent, '10');
+  assert.equal(span.textContent, 'İ 10 mg');
 });

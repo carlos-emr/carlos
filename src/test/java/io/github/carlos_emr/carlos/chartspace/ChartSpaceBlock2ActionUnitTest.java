@@ -278,6 +278,7 @@ class ChartSpaceBlock2ActionUnitTest {
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
         verify(type).load(new ChartSpaceBlockContext(info, 2, null), settings);
+        assertThat(JSON.readTree(response.getContentAsString()).at("/widget/settings/mtype").asText()).isEqualTo("ECG");
         assertThat(JSON.readTree(response.getContentAsString()).get("items").get(0).get("title").asText())
                 .isEqualTo("Sinus rhythm");
     }
@@ -384,8 +385,10 @@ class ChartSpaceBlock2ActionUnitTest {
         ChartSpaceWidgetType type = mock(ChartSpaceWidgetType.class);
         when(type.load(any(), any())).thenReturn(new RowBlockDto(BlockStatus.EMPTY, List.of()));
         java.util.Map<String, ChartSpaceWidgetResolver.Found> byKey = java.util.Map.of(
-                KEY_ECG, new ChartSpaceWidgetResolver.Found(new ChartSpaceWidget("latestResult", "A", java.util.Map.of()), type),
-                KEY_HOLT, new ChartSpaceWidgetResolver.Found(new ChartSpaceWidget("latestResult", "B", java.util.Map.of()), type));
+                KEY_ECG, new ChartSpaceWidgetResolver.Found(
+                        new ChartSpaceWidget("latestResult", "A", java.util.Map.of("mtype", "ECG")), type),
+                KEY_HOLT, new ChartSpaceWidgetResolver.Found(
+                        new ChartSpaceWidget("latestResult", "B", java.util.Map.of("mtype", "HOLT")), type));
         when(widgets.finder(eq("999998"), any())).thenReturn((id, key) -> java.util.Optional.ofNullable(key == null ? null : byKey.get(key)));
         request.setParameter("demographicNo", "2");
         request.removeParameter("id");
@@ -400,7 +403,13 @@ class ChartSpaceBlock2ActionUnitTest {
         assertThat(blocks.fieldNames()).toIterable().containsExactly("w1", "w2", "w9");
         assertThat(blocks.get("w1").get("status").asText()).isEqualTo("EMPTY");
         assertThat(blocks.get("w2").get("status").asText()).isEqualTo("EMPTY");
+        // Each answer names the type and settings it was read for, which the page checks; no title.
+        assertThat(blocks.at("/w1/widget/settings/mtype").asText()).isEqualTo("ECG");
+        assertThat(blocks.at("/w2/widget/settings/mtype").asText()).isEqualTo("HOLT");
+        assertThat(blocks.at("/w1/widget/type").asText()).isEqualTo("latestResult");
+        assertThat(blocks.get("w1").get("widget").has("title")).isFalse();
         assertThat(blocks.get("w9").get("status").asText()).as("a widget sent without a key").isEqualTo("CHANGED");
+        assertThat(blocks.get("w9").has("widget")).as("nothing read, nothing named").isFalse();
     }
 
     @Test

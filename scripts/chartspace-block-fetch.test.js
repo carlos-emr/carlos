@@ -81,3 +81,14 @@ test('a widget box\'s request names the key of the widget it was built from, and
     '/carlos/encounter/chartspace/block?id=w1&demographicNo=2'
   ], 'and none once they are cleared');
 });
+
+test('a header update requests only the added fields and carries the chart context', async () => {
+  const { fetchHeader } = require('../src/main/webapp/js/chartspace/chartspace-block-fetch.js');
+  setChartContext('FAKE');
+  try {
+    const values = await fetchHeader('/carlos', ['cellPhone'], 2, url => answer({ url }));
+    assert.equal(values.url, '/carlos/encounter/chartspace?demographicNo=2&headerItems=cellPhone&chartContext=FAKE');
+  } finally {
+    setChartContext(null);
+  }
+});

@@ -106,6 +106,50 @@
     }
   }
 
+  // Work in folded text for matching, but always return offsets in the original
+  // string. For example, U+0130 expands to two code points on lowercasing.
+  function spans(text, words) {
+    var lower = text.toLowerCase();
+    var offsets = [];
+    if (text.length !== lower.length) {
+      var original = 0;
+      Array.from(text).forEach(function (ch) {
+        var size = ch.toLowerCase().length;
+        for (var i = 0; i < size; i++) {
+          offsets.push(original);
+        }
+        original += ch.length;
+      });
+      offsets.push(original);
+    }
+    var matches = [];
+    var from = 0;
+    while (from < lower.length) {
+      var best = -1;
+      var size = 0;
+      words.forEach(function (word) {
+        var at = word ? lower.indexOf(word, from) : -1;
+        if (at !== -1 && (best === -1 || at < best || (at === best && word.length > size))) {
+          best = at;
+          size = word.length;
+        }
+      });
+      if (best === -1) {
+        break;
+      }
+      from = best + size;
+      if (offsets.length) {
+        while (from < lower.length && offsets[from] === offsets[from - 1]) {
+          from++;
+        }
+        matches.push([offsets[best], offsets[from]]);
+      } else {
+        matches.push([best, from]);
+      }
+    }
+    return matches;
+  }
+
   /**
    * Wraps every occurrence of q (lower case) in the text under node in a mark.
    *
@@ -126,24 +170,22 @@
         return;
       }
       var text = kid.data;
-      var lower = text.toLowerCase();
-      var at = lower.indexOf(q);
-      if (at === -1) {
+      var matches = spans(text, [q]);
+      if (!matches.length) {
         return;
       }
       var from = 0;
-      while (at !== -1) {
-        if (at > from) {
-          node.insertBefore(doc.createTextNode(text.slice(from, at)), kid);
+      matches.forEach(function (span) {
+        if (span[0] > from) {
+          node.insertBefore(doc.createTextNode(text.slice(from, span[0])), kid);
         }
         var hit = doc.createElement('mark');
         hit.className = HIT;
-        hit.appendChild(doc.createTextNode(text.slice(at, at + q.length)));
+        hit.appendChild(doc.createTextNode(text.slice(span[0], span[1])));
         node.insertBefore(hit, kid);
         made++;
-        from = at + q.length;
-        at = lower.indexOf(q, from);
-      }
+        from = span[1];
+      });
       if (from < text.length) {
         node.insertBefore(doc.createTextNode(text.slice(from)), kid);
       }
@@ -185,6 +227,7 @@
   var api = {
     MIN_LENGTH: MIN_LENGTH,
     queryOf: queryOf,
+    spans: spans,
     filter: filter
   };
 

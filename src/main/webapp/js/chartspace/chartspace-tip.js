@@ -73,6 +73,22 @@
     return row && row.getAttribute('data-tip') ? row : null;
   }
 
+  // Linked rows already have a native focus target. For the rest, one tab stop
+  // per box followed by arrow navigation avoids hundreds of stops before Notes.
+  function prepare(body, active) {
+    if (!body.querySelectorAll) {
+      return [];
+    }
+    var rows = Array.from(body.querySelectorAll('[data-tip]')).filter(function (row) {
+      return !row.hidden && !row.querySelector('a, button') && row.getAttribute('data-tip');
+    });
+    var selected = rows.indexOf(active) === -1 ? rows[0] : active;
+    rows.forEach(function (row) {
+      row.tabIndex = row === selected ? 0 : -1;
+    });
+    return rows;
+  }
+
   /** Shows row detail on the page; one card for every box. */
   function attach() {
     var doc = root.document;
@@ -84,10 +100,12 @@
     doc.body.appendChild(tip);
     var timer = null;
     var described = null;
+    var activeRow = null;
 
     function hide() {
       root.clearTimeout(timer);
       tip.hidden = true;
+      activeRow = null;
       if (described) {
         described.removeAttribute('aria-describedby');
         described = null;
@@ -98,8 +116,11 @@
       if (!row.isConnected) {
         return;
       }
+      activeRow = row;
       tip.textContent = row.getAttribute('data-tip');
       tip.hidden = false;
+      tip.scrollTop = 0;
+      tip.style.pointerEvents = tip.scrollHeight > tip.clientHeight ? 'auto' : 'none';
       var at = place(row.getBoundingClientRect(), tip.offsetWidth, tip.offsetHeight, root.innerWidth, root.innerHeight);
       tip.style.left = at.left + 'px';
       tip.style.top = at.top + 'px';
@@ -111,6 +132,10 @@
     }
 
     doc.addEventListener('mouseover', function (event) {
+      if (event.target === tip) {
+        root.clearTimeout(timer);
+        return;
+      }
       var row = rowOf(event.target);
       if (!row || (event.relatedTarget && row.contains(event.relatedTarget))) {
         return;
@@ -122,8 +147,9 @@
     });
     doc.addEventListener('mouseout', function (event) {
       var row = rowOf(event.target);
-      if (row && !(event.relatedTarget && row.contains(event.relatedTarget))) {
-        hide();
+      if (event.target === tip || (row && !(event.relatedTarget && row.contains(event.relatedTarget)))) {
+        root.clearTimeout(timer);
+        timer = root.setTimeout(hide, 200);
       }
     });
     doc.addEventListener('focusin', function (event) {
@@ -137,15 +163,39 @@
     ['click', 'dragstart'].forEach(function (type) {
       doc.addEventListener(type, hide);
     });
-    root.addEventListener('scroll', hide, true);
+    root.addEventListener('scroll', function (event) {
+      if (event.target !== tip) {
+        hide();
+      }
+    }, true);
     doc.addEventListener('keydown', function (event) {
       if (event.key === 'Escape') {
         hide();
+        return;
+      }
+      var row = rowOf(event.target);
+      if (!row || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) {
+        return;
+      }
+      if (row === activeRow && (event.key === 'PageDown' || event.key === 'PageUp')
+          && tip.scrollHeight > tip.clientHeight) {
+        event.preventDefault();
+        tip.scrollTop += (event.key === 'PageDown' ? 1 : -1) * Math.max(1, tip.clientHeight - 20);
+      }
+      if (row === event.target && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+        var rows = prepare(row.parentNode, row);
+        var next = rows[rows.indexOf(row) + (event.key === 'ArrowDown' ? 1 : -1)];
+        if (next) {
+          event.preventDefault();
+          row.tabIndex = -1;
+          next.tabIndex = 0;
+          next.focus();
+        }
       }
     });
   }
 
-  var api = { DELAY_MS: DELAY_MS, tipText: tipText, place: place, attach: attach };
+  var api = { DELAY_MS: DELAY_MS, tipText: tipText, place: place, attach: attach, prepare: prepare };
 
   if (typeof module === 'object' && module.exports) {
     module.exports = api;

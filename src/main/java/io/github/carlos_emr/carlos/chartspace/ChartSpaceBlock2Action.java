@@ -58,8 +58,9 @@ import java.util.function.BiFunction;
  * <p>A widget box ({@code w1}, {@code w2}...) also sends {@code keys=w1:<key>,w2:<key>}: the
  * {@link ChartSpaceWidgetKey} the page was given with the definition it built the box from. The box
  * is answered from that definition ({@link ChartSpaceWidgetResolver}), never from whatever widget
- * now has its id; a widget box whose key names no definition this session or the provider's saved
- * layout has is answered {@link BlockStatus#CHANGED}, and nothing is read.</p>
+ * now has its id, and the answer carries the type and settings it was read for ({@code "widget"}),
+ * which the page checks against the box. A widget box whose key names no definition this session or
+ * the provider's saved layout has is answered {@link BlockStatus#CHANGED}, and nothing is read.</p>
  *
  * <p>GET/HEAD only: the endpoint is a pure read, so it is not a mutator and needs no CSRF token. The
  * body carries PHI, hence {@code Cache-Control: no-store}. Failures before the body is written use
@@ -122,7 +123,7 @@ public class ChartSpaceBlock2Action extends ActionSupport {
         if (request.getParameter("ids") != null) {
             return writeBatch(request, response, validated.get());
         }
-        Optional<ChartSpaceBlockData> data = load(request, validated.get(), request.getParameter("id"));
+        Optional<Object> data = load(request, validated.get(), request.getParameter("id"));
         if (data.isEmpty()) {
             // The requested id is not echoed: it is caller-controlled text.
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -169,8 +170,8 @@ public class ChartSpaceBlock2Action extends ActionSupport {
      * One box's data, as the single request answers it: a block, else the widget its box was built
      * from; empty for an id that is neither a block nor a widget id.
      */
-    private Optional<ChartSpaceBlockData> load(HttpServletRequest request, ChartSpaceRequestValidator.Validated validated,
-                                               String id) {
+    private Optional<Object> load(HttpServletRequest request, ChartSpaceRequestValidator.Validated validated,
+                                  String id) {
         Optional<ChartSpaceBlockLoader> loader = blocks.find(id);
         if (loader.isEmpty()) {
             if (!ChartSpaceWidgetResolver.isWidgetId(id)) {
@@ -198,8 +199,12 @@ public class ChartSpaceBlock2Action extends ActionSupport {
             }
             String program = widget.get().type().needsProgram()
                     ? ChartProgramContext.resolveForPrint(request, validated.loggedInInfo()) : null;
-            return Optional.of(widget.get().type().load(new ChartSpaceBlockContext(validated.loggedInInfo(),
-                    validated.demographicNo(), program), widget.get().widget().settings()));
+            // The answer names the type and settings this read used, and the page checks them against
+            // the box before it shows anything: a second guard behind the key.
+            ChartSpaceWidget read = widget.get().widget();
+            return Optional.of(new WidgetAnswer(new ReadWidget(read.type(), read.settings()),
+                    widget.get().type().load(new ChartSpaceBlockContext(validated.loggedInInfo(),
+                            validated.demographicNo(), program), widget.get().widget().settings())));
         }
 
         // The legacy page's gate on every navbar box (LegacyNavbarCommands): a role denied the box's
@@ -242,7 +247,28 @@ public class ChartSpaceBlock2Action extends ActionSupport {
         return keys;
     }
 
-    private String write(HttpServletResponse response, ChartSpaceBlockData data) throws IOException {
+    /**
+     * A widget box's answer: its data, with the type and settings the read used, so the page can
+     * check them against the widget the box shows before it shows anything (chartspace.js).
+     *
+     * @param widget the definition the data was read for: its type and settings, which its key covers
+     * @param data   the data, written at the top level as for any other box
+     */
+    private record WidgetAnswer(ReadWidget widget,
+                                @com.fasterxml.jackson.annotation.JsonUnwrapped ChartSpaceBlockData data) {
+    }
+
+    /**
+     * What a widget read was for. The title is left out: it does not change what is read, and a
+     * definition kept in the session carries its type's default title, not the box's own.
+     *
+     * @param type     the widget type
+     * @param settings its settings
+     */
+    private record ReadWidget(String type, Map<String, Object> settings) {
+    }
+
+    private String write(HttpServletResponse response, Object data) throws IOException {
         // Serialize before touching the response so a failure still yields a clean error, not half a body.
         byte[] body = JSON.writeValueAsBytes(data);
         response.setContentType("application/json;charset=UTF-8");

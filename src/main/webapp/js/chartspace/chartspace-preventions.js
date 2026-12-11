@@ -47,7 +47,7 @@
   // The legacy box's symbols, by row state; an unknown state reads as not documented.
   var SYMBOL = {
     DUE: '⚠',
-    TIMING_REVIEW: '⚠',
+    TIMING_REVIEW: '◷',
     UP_TO_DATE: '✓',
     DECLINED: '✗',
     INELIGIBLE: '–',

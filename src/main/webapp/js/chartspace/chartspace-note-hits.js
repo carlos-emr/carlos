@@ -65,32 +65,17 @@
     return out;
   }
 
-  /** The next place one of the words starts at or after from: {at, length}, or at -1. */
-  function nextWord(lower, list, from) {
-    var best = { at: -1, length: 0 };
-    list.forEach(function (w) {
-      var at = lower.indexOf(w, from);
-      if (at !== -1 && (best.at === -1 || at < best.at || (at === best.at && w.length > best.length))) {
-        best = { at: at, length: w.length };
-      }
-    });
-    return best;
-  }
-
   /** Appends text to parent with every occurrence of the query's words in a mark. */
   function marked(doc, parent, text, q) {
-    var lower = text.toLowerCase();
-    var list = words(q);
+    var search = typeof module === 'object' && module.exports ? require('./chartspace-search.js') : root.ChartSpace.search;
     var from = 0;
-    var next = nextWord(lower, list, 0);
-    while (next.at !== -1) {
-      if (next.at > from) {
-        parent.appendChild(doc.createTextNode(text.slice(from, next.at)));
+    search.spans(text, words(q)).forEach(function (span) {
+      if (span[0] > from) {
+        parent.appendChild(doc.createTextNode(text.slice(from, span[0])));
       }
-      parent.appendChild(el(doc, 'mark', 'cs-hit', text.slice(next.at, next.at + next.length)));
-      from = next.at + next.length;
-      next = nextWord(lower, list, from);
-    }
+      parent.appendChild(el(doc, 'mark', 'cs-hit', text.slice(span[0], span[1])));
+      from = span[1];
+    });
     if (from < text.length) {
       parent.appendChild(doc.createTextNode(text.slice(from)));
     }
@@ -302,10 +287,10 @@
       root.clearTimeout(timer);
       var mine = ++seq;
       navigation++;
+      show([]);
       if (!q) {
         fresh = true;
         onResult(null);
-        show([]);
         return;
       }
       onResult(null);
@@ -318,7 +303,7 @@
           }
         }).catch(function () {
           if (mine === seq) {
-            onResult(null);
+            onResult('failed');
             show([el(doc, 'p', 'cs-note-hits-msg', i18n.notesFailed || '')]);
           }
         });

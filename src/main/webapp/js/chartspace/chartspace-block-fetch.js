@@ -180,13 +180,20 @@
     });
   }
 
-  var api = { fetchBlock: fetchBlock, fetchBlocks: fetchBlocks, setChartContext: setChartContext,
+  function fetchHeader(contextPath, ids, demographicNo, fetchImpl) {
+    var url = contextPath + '/encounter/chartspace?demographicNo=' + encodeURIComponent(demographicNo)
+      + '&headerItems=' + ids.map(encodeURIComponent).join(',') + contextQuery();
+    return getJson(url, fetchImpl);
+  }
+
+  var api = { fetchHeader: fetchHeader, fetchBlock: fetchBlock, fetchBlocks: fetchBlocks, setChartContext: setChartContext,
     setWidgetKeys: setWidgetKeys, LOAD_TIMEOUT_MS: LOAD_TIMEOUT_MS, BATCH_TIMEOUT_MS: BATCH_TIMEOUT_MS };
 
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
   } else {
     root.ChartSpace = root.ChartSpace || {};
+    root.ChartSpace.fetchHeader = fetchHeader;
     root.ChartSpace.fetchBlock = fetchBlock;
     root.ChartSpace.fetchBlocks = fetchBlocks;
     root.ChartSpace.setChartContext = setChartContext;

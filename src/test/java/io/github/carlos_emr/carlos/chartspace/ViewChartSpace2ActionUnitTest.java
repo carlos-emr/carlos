@@ -47,6 +47,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -492,5 +493,32 @@ class ViewChartSpace2ActionUnitTest {
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         verifyNoInteractions(demographicManager);
+    }
+
+    @Test
+    void shouldLoadOnlySelectedPatientFields_whenTheLayoutEditorAddsDetails() throws Exception {
+        request.setParameter("demographicNo", "2");
+        request.setParameter("headerItems", "name,name,editLayout,unknown");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_pref"), eq("w"), isNull())).thenReturn(true);
+        // A layout with widgets, which a page render would issue to the session.
+        when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
+                ChartSpacePreset.CARDIOLOGY.layout(), ChartSpaceLayoutService.Source.PROVIDER, false));
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        verify(headerValues).assemble(eq("999998"), any(), any(), any(), eq(java.util.List.of(java.util.List.of("name"))));
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(response.getContentAsString()).contains("FAKE-Given").doesNotContain("editLayout");
+        // It builds no boxes, so no widget definition is issued to the session for it.
+        assertThat(request.getSession().getAttribute(ChartSpaceIssuedWidgets.SESSION_ATTRIBUTE)).isNull();
+    }
+
+    @Test
+    void shouldDeclineAdditionalHeaderFields_whenEditingIsUnavailable() throws Exception {
+        request.setParameter("demographicNo", "2");
+        request.setParameter("headerItems", "cellPhone");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(403);
+        verifyNoInteractions(headerValues);
     }
 }

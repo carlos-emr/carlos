@@ -10,7 +10,7 @@ const I18N = {
   msgNoAccess: 'You do not have access to this section',
   msgError: 'This section could not be loaded',
   msgChanged: 'This box has changed. Reload the chart to show it.',
-  photo: { take: 'Take a photo', upload: 'Upload a photo', saving: 'Saving', savingContinues: 'Saving; closing keeps saving', cancel: 'Cancel', close: 'Close', saved: 'Saved', failed: 'Failed', wrongType: 'Wrong type', open: 'Open the photo' }
+  photo: { take: 'Take a photo', upload: 'Upload a photo', saving: 'Saving', unknown: 'Check Documents', savingContinues: 'Saving; closing keeps saving', cancel: 'Cancel', close: 'Close', saved: 'Saved', failed: 'Failed', wrongType: 'Wrong type', open: 'Open the photo' }
 };
 const NONE = { status: 'EMPTY', items: [] };
 const photo = (n) => ({ title: 'FAKE photo ' + n, date: '2026-12-0' + n, path: '/documentManager/ManageDocument?method=display&doc_no=' + n + '&providerNo=999998' });
@@ -143,6 +143,8 @@ test('a second photo is not sent while the first is saving; the buttons wait and
     picker.dispatch('change');
     await settle();
     assert.equal(page.requests.length, 2, 'once it has settled, another may be added');
+    page.requests[1].resolve(SAVED);
+    await settle();
   } finally {
     page.done();
   }
@@ -166,6 +168,8 @@ test('a page whose first token request failed asks for one again before sending,
       if (sent) {
         assert.equal(page.requests.length, 1);
         assert.equal(page.requests[0].init.headers['CSRF-TOKEN'], sent);
+        page.requests[0].resolve(SAVED);
+        await settle();
       } else {
         assert.equal(page.requests.length, 0, 'not sent to be refused');
         assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Failed');
@@ -218,6 +222,12 @@ test('a camera still is not filed when Cancel came before it was ready', async (
     assert.equal(byClass(second.dialog, 'cs-camera-msg')[0].textContent, 'Saving; closing keeps saving',
       'once sent, the dialog says closing it does not stop the save');
     assert.equal(second.cancel.textContent, 'Close', 'and its Cancel becomes Close');
+    const [retake] = byClass(second.dialog, 'btn-outline-secondary');
+    assert.equal(retake.disabled, true);
+    page.requests[0].resolve({ status: 415 });
+    await settle();
+    assert.equal(retake.disabled, false);
+    assert.equal(second.keep.disabled, false);
   } finally {
     page.done();
   }
@@ -377,6 +387,56 @@ test('the template editor shows where the photo would be, with no image and no b
     assert.equal(byClass(body, 'cs-photo-img').length, 0);
     assert.equal(byClass(body, 'cs-photo-add').length, 0);
     assert.equal(block.wantRows(body, 18), 0);
+  } finally {
+    page.done();
+  }
+});
+
+test('a redraw during an upload reports the error on the mounted status', async () => {
+  const page = setUp();
+  try {
+    const block = page.api.photoBlock('w1', { canWrite: true, contextPath: '', demographicNo: '2' });
+    const body = page.doc.createElement('div');
+    block.render(body, block.toViewModel(NONE), I18N);
+    const picker = byClass(body, 'cs-photo-file')[0];
+    picker.files = [{ name: 'FAKE.jpg' }];
+    picker.dispatch('change');
+    await settle();
+    block.render(body, block.toViewModel(NONE), I18N);
+    page.requests[0].resolve({ status: 415 });
+    await settle();
+    assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Wrong type');
+  } finally {
+    page.done();
+  }
+});
+
+test('a stalled photo response reports uncertainty, refreshes and prevents a blind retry', async () => {
+  let expire, finish;
+  const page = setUp({ setTimeout: (fn) => { expire = fn; }, clearTimeout() {} });
+  try {
+    let refreshes = 0;
+    const block = page.api.photoBlock('w1', { canWrite: true, contextPath: '', demographicNo: '2',
+      onUncertain: () => refreshes++, onSaved: () => refreshes++ });
+    const body = page.doc.createElement('div');
+    block.render(body, block.toViewModel(NONE), I18N);
+    const picker = byClass(body, 'cs-photo-file')[0];
+    picker.files = [{ name: 'FAKE.jpg' }];
+    picker.dispatch('change');
+    await settle();
+    page.requests[0].resolve({ ...SAVED, json: () => new Promise(resolve => { finish = resolve; }) });
+    await settle();
+    expire();
+    await settle();
+    assert.equal(refreshes, 1);
+    block.render(body, block.toViewModel(NONE), I18N);
+    assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Check Documents');
+    assert.equal(byClass(body, 'cs-photo-add')[0].disabled, true);
+    finish({ id: 7 });
+    await settle();
+    assert.equal(refreshes, 2);
+    assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Saved');
+    assert.equal(byClass(body, 'cs-photo-add')[0].disabled, false);
   } finally {
     page.done();
   }

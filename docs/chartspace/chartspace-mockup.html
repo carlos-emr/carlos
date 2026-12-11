@@ -130,7 +130,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   #cs-layout, #cs-layout[data-empty-left], #cs-layout[data-empty-right] {
     grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "left" "right";
   }
-  #cs-root { --cs-expanded-w: 100%; }
+  #cs-root { --cs-expanded-w: 100% !important; }
   .cs-patient-bar { position: static; }
 }
 
@@ -259,6 +259,9 @@ button.cs-count .cs-when-closed::after { content: " \25BE"; }
 .cs-dragging-src { opacity: .4; }
 .cs-drop-before { box-shadow: 0 -2px 0 0 var(--cs-focus); }
 .cs-drop-after { box-shadow: 0 2px 0 0 var(--cs-focus); }
+#cs-layout.is-dragging > aside:empty, #cs-layout.is-dragging #cs-region-cpp:empty {
+  min-height: 3rem; outline: 2px dashed var(--cs-border); outline-offset: -2px;
+}
 .cs-drop-zone { outline: 2px dashed var(--cs-focus); outline-offset: -2px; }
 .cs-mini.is-empty .cs-head { opacity: .55; }
 .cs-drawer-boxes {
@@ -1050,11 +1053,12 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
   }
 
   function renderBox(def, rows, opts) {
-    var visible = fit[def.id] || state.config.rows[def.id] || state.config.settings.sizes.visibleRows;
+    var visible = Object.hasOwn(fit, def.id) ? fit[def.id]
+      : state.config.rows[def.id] || state.config.settings.sizes.visibleRows;
     opts = opts || {};
     var empty = rows.length === 0;
     var collapsed = opts.nomatch || (empty && state.config.settings.emptyBoxes === 'collapse' && state.config.modes[def.id] !== 'always');
-    var shownRows = collapsed ? 0 : Math.max(1, Math.min(rows.length, visible));
+    var shownRows = collapsed || visible === 0 ? 0 : Math.max(1, Math.min(rows.length, visible));
     var more = !collapsed && rows.length > visible;
     var items = itemCount(rows);
     var shownItems = itemCount(rows.slice(0, shownRows));
@@ -1205,7 +1209,7 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     });
     panel.appendChild(chips);
     var boxes = el('div', 'cs-drawer-boxes');
-    defs.forEach(function (d) { boxes.appendChild(renderMini(d, arrangedRows(d.id))); });
+    defs.forEach(function (d) { boxes.appendChild(renderMini(d, rowsFor(d.id))); });
     panel.appendChild(boxes);
     return drawer;
   }
@@ -1220,9 +1224,11 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
       var def = defOf(id);
       var mode = cfg.modes[id];
       var raw = rawRows(id);
-      /* Off hides a box only while it is empty: one with data waits in "More boxes". */
-      if (mode === 'off') { if (hasData(id)) tucked.push(def); return; }
       var rows = rowsFor(id);
+      if (mode === 'off' && !(state.query && rows.length)) {
+        if (hasData(id)) tucked.push(def);
+        return;
+      }
       /* While searching, a box with matches is shown in its column even if it is tucked away,
          and a box with data but no match shrinks to a dimmed title bar. */
       if (state.query && raw.length) {
@@ -1311,8 +1317,10 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
   var fit = {};
 
   function allocateRows(totals, budget) {
-    var rows = totals.map(function (t) { return t > 0 ? 1 : 0; });
-    var left = budget - rows.reduce(function (a, b) { return a + b; }, 0);
+    // Spend only available rows. A box with no remaining space still has
+    // its heading and a count button to reveal all its results.
+    var rows = totals.map(function () { return 0; });
+    var left = Math.max(0, budget);
     var grew = true;
     while (left > 0 && grew) {
       grew = false;
@@ -1468,6 +1476,10 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
        panel) during dragstart makes the browser cancel the drag. */
     var src = e.target.closest('.cs-slot, .cs-mini, .cs-chip');
     setTimeout(function () {
+      if (!dragId) return;
+      layoutEl.classList.add('is-dragging');
+      layoutEl.removeAttribute('data-empty-left');
+      layoutEl.removeAttribute('data-empty-right');
       root.classList.remove('cs-hover-expand');
       document.querySelectorAll('.cs-slot.is-hover, .cs-drawer.is-open, .cs-drawer.is-held').forEach(function (x) { x.classList.remove('is-hover', 'is-open', 'is-held'); });
       if (src) src.classList.add('cs-dragging-src');
@@ -1509,11 +1521,16 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
       toast(defOf(id).title + ' moved to the ' + REGION_LABELS[t.region].toLowerCase() + (t.region === 'cpp' ? ' boxes.' : ' column.'));
     }
     dragId = null;
+    layoutEl.classList.remove('is-dragging');
     clearDropMarks();
     commit();
   });
   layoutEl.addEventListener('dragend', function () {
     dragId = null;
+    layoutEl.classList.remove('is-dragging');
+    ['left', 'right'].forEach(function (region) {
+      layoutEl.toggleAttribute('data-empty-' + region, !document.getElementById('cs-region-' + region).children.length);
+    });
     clearDropMarks();
     document.querySelectorAll('.cs-dragging-src').forEach(function (n) { n.classList.remove('cs-dragging-src'); });
     applySizes();
@@ -1649,7 +1666,8 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
   }
 
   function commit(keepPanel) {
-    state.config = normalise(state.config);
+    // Preserved panel handlers close over this object.
+    Object.assign(state.config, normalise(state.config));
     save();
     render();
     if (keepPanel) document.getElementById('cs-json').value = JSON.stringify(state.config, null, 2);
@@ -1813,24 +1831,52 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
   }
   function slotOf(id) { return document.querySelector('.cs-slot[data-box="' + id + '"]'); }
   function refreshBlock(id) {
+    var patient = state.patient;
     var slot = slotOf(id);
     if (slot) slot.classList.add('is-refreshing');
-    /* In the real chart: one request, encounter/chartspace/block?id=<id>, then redraw that box. */
     setTimeout(function () {
-      render();
+      var def = defOf(id);
+      if (patient !== state.patient || !def) return;
+      var current = slotOf(id);
+      var rows = rowsFor(id);
+      if (current && rows.length) {
+        var next = renderBox(def, rows);
+        current.replaceWith(next);
+        enableDrag();
+        if (next.classList.contains('is-open')) placeOpen(next);
+        renderSearchSummary();
+      } else {
+        // A newly populated box can leave the drawer or change search placement.
+        // Preserve the focused control in any other box through that reflow.
+        var focused = document.activeElement;
+        var owner = focused.closest('[data-box]');
+        var selector = owner && owner.dataset.box;
+        var index = owner && Array.from(owner.querySelectorAll('a,button,input')).indexOf(focused);
+        var notes = document.getElementById('cs-notes');
+        var noteChildren = Array.from(notes.childNodes);
+        render();
+        notes.replaceChildren.apply(notes, noteChildren);
+        var replacement = selector && slotOf(selector);
+        var target = replacement && replacement.querySelectorAll('a,button,input')[index];
+        if (target) target.focus({ preventScroll: true });
+        else if (focused.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
+      }
       var s = slotOf(id);
       if (s) { s.classList.add('is-refreshed'); setTimeout(function () { s.classList.remove('is-refreshed'); }, 1800); }
-      toast(defOf(id).title + ' reloaded by itself. The rest of the chart and the page did not reload.');
-      setTimeout(function () { clearNew(id); }, 2800);
+      toast(def.title + ' refreshed.');
     }, 400);
   }
-  function clearNew(id) {
-    var p = PATIENTS[state.patient];
-    [p.data[id] || []].concat(Object.keys(p.tests).map(function (k) { return p.tests[k]; })).forEach(function (list) {
-      list.forEach(function (r) {
-        (r.rows || [r]).forEach(function (x) { x.f = x.f.filter(function (f) { return f !== 'new'; }); });
-      });
-    });
+
+  function clearNew(rows) {
+    rows.forEach(function (row) { row.f = row.f.filter(function (f) { return f !== 'new'; }); });
+  }
+
+  function validTestDate(text) {
+    if (!/^\d{2}-[A-Z][a-z]{2}-\d{4}$/.test(text)) return false;
+    var parts = text.split('-');
+    var day = Number(parts[0]), month = MONTHS.indexOf(parts[1]), year = Number(parts[2]);
+    var date = new Date(year, month, day);
+    return date.getFullYear() === year && date.getMonth() === month && date.getDate() === day;
   }
 
   function today() {
@@ -1865,7 +1911,8 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
         tw.appendChild(selectOf('cs-a-mtype', def.mtypes.reduce(function (o, m) { o[m] = MTYPES[m]; return o; }, {}), def.mtypes[0]));
         f.appendChild(tw);
       }
-      f.appendChild(input('cs-a-date', 'Test date', { value: today(), required: true }));
+      f.appendChild(input('cs-a-date', 'Test date (DD-Mon-YYYY)', { value: today(), required: true }));
+      document.getElementById('cs-a-date').addEventListener('input', function () { this.setCustomValidity(''); });
       f.appendChild(input('cs-a-text', 'Findings, one per line', { area: true, required: true }));
     } else {
       f.appendChild(input('cs-a-text', def.plain ? 'Text' : 'Description', { required: true }));
@@ -1897,16 +1944,27 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
     var store = isTest ? PATIENTS[state.patient].tests : PATIENTS[state.patient].data;
     var key = isTest ? (def.kind === 'latest' ? def.mtype : val('cs-a-mtype')) : def.id;
     var list = store[key] = Array.isArray(store[key]) ? store[key] : [];
+    var added;
     if (isTest) {
+      if (!validTestDate(val('cs-a-date'))) {
+        var date = document.getElementById('cs-a-date');
+        date.setCustomValidity('Enter a valid date, for example 03-Nov-2026.');
+        date.reportValidity();
+        return;
+      }
       var lines = val('cs-a-text').split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
       if (!lines.length) return;
-      list.unshift({ d: val('cs-a-date'), rows: lines.map(function (t, i) { return R(t, '', i === 0 ? flags : ['new']); }) });
+      added = lines.map(function (t, i) { return R(t, '', i === 0 ? flags : ['new']); });
+      list.unshift({ d: val('cs-a-date'), rows: added });
+      list.sort(function (a, b) { return dateKey(b.d) - dateKey(a.d); });
     } else {
       if (!val('cs-a-text')) return;
       var r = R(val('cs-a-text'), def.plain ? '' : val('cs-a-date'), flags, val('cs-a-value'));
       if (def.sorts) r.c = val('cs-a-type');
       list.unshift(r);
+      added = [r];
     }
+    setTimeout(function () { clearNew(added); }, 3200);
     if (window.bootstrap) window.bootstrap.Modal.getOrCreateInstance(addModalEl).hide();
     /* The mockup's data stands in for the server; the popup only says which box changed. */
     announce(def.id);

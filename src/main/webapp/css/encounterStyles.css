@@ -1756,6 +1756,7 @@ div.leftBox button.nav-folder-toggle[aria-expanded="true"]::before {
 .note-md h1, .note-md h2, .note-md h3, .note-md h4, .note-md h5, .note-md h6 { font-size: 1.05em; font-weight: bold; margin: .4em 0 .2em; }
 .note-md h1 { font-size: 1.2em; }
 .note-md ul, .note-md ol { margin: 0 0 .5em; padding-left: 1.6em; }
+.note-md .note-signed-list { list-style: none; }
 .note-md code { font-family: monospace; background: rgba(0, 0, 0, .05); padding: 0 .2em; }
 .note-md a { text-decoration: underline; }
 /* The editor's formatting bar (noteFormatToolbar.js). */

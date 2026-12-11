@@ -91,7 +91,7 @@ public class FormBlockLoader implements ChartSpaceBlockLoader {
             if (EctFormData.isRemovedCaisiForm(form.getFormName()) || table == null || table.isEmpty()) {
                 continue;
             }
-            EctFormData.PatientForm latest = reads.latestPatientForm(String.valueOf(demographicNo), table);
+            EctFormData.PatientForm latest = reads.latestPatientForm(String.valueOf(demographicNo), table, form.getFormName());
             if (latest == null) {
                 continue;
             }
@@ -129,7 +129,7 @@ public class FormBlockLoader implements ChartSpaceBlockLoader {
         /** Every encounter form, in the legacy box's order. */
         List<EncounterForm> encounterForms();
 
-        EctFormData.PatientForm latestPatientForm(String demographicNo, String table);
+        EctFormData.PatientForm latestPatientForm(String demographicNo, String table, String formName);
 
         /** Whether a lab report is linked to the lab requisition with this form id. */
         boolean hasLabReport(String requisitionFormId);
@@ -152,7 +152,25 @@ public class FormBlockLoader implements ChartSpaceBlockLoader {
         }
 
         @Override
-        public EctFormData.PatientForm latestPatientForm(String demographicNo, String table) {
+        public EctFormData.PatientForm latestPatientForm(String demographicNo, String table, String formName) {
+            if ("form".equals(table)) {
+                // Shared XML table. Match FrmData.getShortcutFormValue by name and row ID,
+                // including the two names used before the antenatal forms were migrated.
+                String legacyName = switch (formName) {
+                    case "AR1" -> "ar1_99_12";
+                    case "AR2" -> "ar2_99_08";
+                    default -> formName;
+                };
+                String id = encounterFormDao.findLatestPatientFormId(table, demographicNo, legacyName, false);
+                if ("0".equals(id)) {
+                    return null;
+                }
+                return encounterFormDao.findPatientHistory(table, demographicNo, false).stream()
+                        .filter(row -> Integer.toString(row.id()).equals(id))
+                        .map(row -> new EctFormData.PatientForm(formName, row.id(), row.demographicNo(),
+                                row.created(), row.edited()))
+                        .findFirst().orElse(null);
+            }
             return EctFormData.getShortcutLatestPatientForm(demographicNo, table);
         }
 

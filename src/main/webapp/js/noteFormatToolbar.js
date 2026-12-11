@@ -105,11 +105,20 @@
   function apply(box, action) {
     var labels = root.noteFormatLabels || {};
     var result = ACTIONS[action](box.value, box.selectionStart, box.selectionEnd, labels);
-    box.value = result.value;
     box.focus();
+    // A native editing command keeps the undo stack. Replacing textarea.value
+    // directly discards the edits made before the toolbar action.
+    var inserted = false;
+    if (box.ownerDocument && typeof box.ownerDocument.execCommand === 'function') {
+      box.setSelectionRange(0, box.value.length);
+      inserted = box.ownerDocument.execCommand('insertText', false, result.value);
+    }
+    if (!inserted) {
+      box.value = result.value;
+    }
     box.setSelectionRange(result.start, result.end);
     // What typing would send: the legacy editor tracks changes and autosaves on these.
-    ['input', 'keyup', 'change'].forEach(function (type) {
+    (inserted ? ['keyup', 'change'] : ['input', 'keyup', 'change']).forEach(function (type) {
       box.dispatchEvent(new root.Event(type, { bubbles: true }));
     });
   }

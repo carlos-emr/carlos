@@ -71,7 +71,7 @@ test('render gives each row its legacy symbol, its state as text and a state cla
     }), I18N);
     const rows = byTag(body, 'li');
     assert.deepEqual(rows.map((r) => byClass(r, 'cs-prev-symbol')[0].textContent),
-      ['⚠', '⚠', '✓', '✗', '–', '⏳', '○']);
+      ['⚠', '◷', '✓', '✗', '–', '⏳', '○']);
     assert.deepEqual(rows.map((r) => byClass(r, 'visually-hidden')[0].textContent),
       ['Due', 'Timing needs review', 'Up to date', 'Declined', 'Ineligible', 'Pending', 'Not documented']);
     assert.ok(rows[2].className.split(' ').includes('cs-prev-up-to-date'), rows[2].className);

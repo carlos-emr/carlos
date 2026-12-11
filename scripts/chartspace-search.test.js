@@ -84,3 +84,10 @@ test('filter shows the hover edge when the only marks are in screen-reader-only 
   assert.equal(rows[0].hidden, false);
   assert.match(rows[0].className, /\bcs-hit-tip\b/);
 });
+
+test('row highlights stay on the digits after a case expansion', () => {
+  const { body } = box([['İ 10 mg']]);
+  search.filter(body, '10');
+  assert.equal(byClass(body, 'cs-hit')[0].textContent, '10');
+  assert.equal(body.textContent, 'İ 10 mg');
+});

@@ -244,28 +244,40 @@
     return !!object && typeof key === 'string' && Object.prototype.hasOwnProperty.call(object, key);
   }
 
+  /** A value as JSON text that does not depend on the order of its objects' keys. */
+  function canonical(value) {
+    if (Array.isArray(value)) {
+      return '[' + value.map(canonical).join(',') + ']';
+    }
+    if (value && typeof value === 'object') {
+      // Code-unit order, not localeCompare: the key order must not depend on the browser's
+      // locale, and no two different keys may compare equal.
+      return '{' + Object.keys(value).sort(function (a, b) {
+        return a < b ? -1 : (a > b ? 1 : 0);
+      }).map(function (key) {
+        return JSON.stringify(key) + ':' + canonical(value[key]);
+      }).join(',') + '}';
+    }
+    return JSON.stringify(value === undefined ? null : value);
+  }
+
   /**
    * A widget's definition (type, title, settings) as text that does not depend on key order, so a
    * layout the server sent back and one the editor built compare equal when they say the same.
    */
   function widgetKey(widget) {
-    function canonical(value) {
-      if (Array.isArray(value)) {
-        return '[' + value.map(canonical).join(',') + ']';
-      }
-      if (value && typeof value === 'object') {
-        // Code-unit order, not localeCompare: the key order must not depend on the browser's
-        // locale, and no two different keys may compare equal.
-        return '{' + Object.keys(value).sort(function (a, b) {
-          return a < b ? -1 : (a > b ? 1 : 0);
-        }).map(function (key) {
-          return JSON.stringify(key) + ':' + canonical(value[key]);
-        }).join(',') + '}';
-      }
-      return JSON.stringify(value === undefined ? null : value);
-    }
     var w = widget && typeof widget === 'object' ? widget : {};
     return canonical({ type: w.type, title: w.title, settings: w.settings || {} });
+  }
+
+  /**
+   * What a widget's data is read for: its type and settings, as text that does not depend on key
+   * order. A block answer names the ones it was read for (ChartSpaceBlock2Action); the title is
+   * not part of it, since it changes only the box's heading.
+   */
+  function readKey(widget) {
+    var w = widget && typeof widget === 'object' ? widget : {};
+    return canonical({ type: w.type, settings: w.settings || {} });
   }
 
   /** This window's unsaved layout for a chart, or null. */
@@ -356,6 +368,9 @@
     // What each widget box was built from: a later layout that gives the same id another type,
     // title or settings needs a reload, because a box is never rebuilt in place.
     var builtWidgets = {};
+    // What each widget box's data must have been read for (readKey): an answer read for anything
+    // else is not shown.
+    var builtReads = {};
     // The server's key for each widget box's definition, which its reads send (chartspace-block-fetch.js).
     var builtKeys = {};
     var layoutKeys = serverKeys && typeof serverKeys === 'object' ? serverKeys : {};
@@ -364,6 +379,7 @@
       var widget = layoutWidgets[id];
       if (widget && typeof widget === 'object' && !Object.prototype.hasOwnProperty.call(blocks, id)) {
         builtWidgets[id] = widgetKey(widget);
+        builtReads[id] = readKey(widget);
         if (own(layoutKeys, id) && typeof layoutKeys[id] === 'string') {
           builtKeys[id] = layoutKeys[id];
         }
@@ -391,6 +407,10 @@
           canWrite: !!(options.photo && options.photo.canWrite),
           onResize: function () {
             refit();
+          },
+          onUncertain: function () {
+            refresh(id);
+            refresh('documents');
           },
           onSaved: function () {
             // The new photo shows first in the widget, and in Documents.
@@ -815,17 +835,47 @@
       });
     }
 
+    var headerRequest = 0;
+    var loadedFields = cs.header ? cs.header.normalize((options.layout || {}).header).flat() : [];
+
     /** Places the patient bar's items in their rows (chartspace-header.js), from the layout's header. */
     function applyHeader() {
       if (!cs.header) {
         return;
       }
-      cs.header.apply({
-        doc: doc,
-        rows: cs.header.normalize(serverLayout.header),
-        values: options.headerValues,
-        i18n: i18n.header || {}
+      var rows = cs.header.normalize(serverLayout.header);
+      var mine = ++headerRequest;
+      var error = doc.getElementById('cs-header-error');
+      if (error) {
+        error.hidden = true;
+      }
+      function draw() {
+        cs.header.apply({ doc: doc, rows: rows, values: options.headerValues, i18n: i18n.header || {} });
+      }
+      draw();
+      if (template || !options.canEdit || !cs.fetchHeader) {
+        return;
+      }
+      var needed = rows.flat().filter(function (id) {
+        return cs.header.ITEMS[id] === 'patient' && loadedFields.indexOf(id) === -1;
       });
+      if (needed.length) {
+        cs.fetchHeader(options.contextPath, needed, options.demographicNo).then(function (values) {
+          if (mine !== headerRequest) {
+            return;
+          }
+          if (!values || values.status === 'ERROR') {
+            if (error) {
+              error.hidden = false;
+            }
+            return;
+          }
+          loadedFields = loadedFields.concat(needed);
+          options.headerValues = Object.assign({}, options.headerValues, values);
+          draw();
+          fit();
+        });
+      }
     }
 
     /**
@@ -1032,6 +1082,9 @@
     function updateToggle(parts) {
       var count = parts.hidden.length;
       var hasData = parts.hiddenHasData;
+      var unavailable = parts.hidden.some(function (id) {
+        return statuses[id] === 'ERROR' || statuses[id] === 'NO_ACCESS';
+      });
       toggle.setAttribute('data-has-data', hasData ? 'true' : 'false');
       toggle.textContent = (i18n.btnHidden || '') + ' (' + count + ')';
       if (hasData) {
@@ -1043,6 +1096,9 @@
         flag.appendChild(el('span', 'cs-warn-mark', '\u25B2'));
         flag.appendChild(el('span', '', ' ' + fmt(i18n.msgHiddenHasData, [withData])));
         toggle.appendChild(flag);
+      }
+      if (unavailable) {
+        toggle.appendChild(el('span', 'cs-hidden-flag', ' ⚠ ' + (i18n.msgError || '')));
       }
       if (count === 0) {
         toggle.disabled = true;
@@ -1206,10 +1262,13 @@
      */
     function searchBox(id) {
       delete matched[id];
-      if (!cs.search || statuses[id] !== 'OK') {
+      if (statuses[id] !== 'OK') {
         return;
       }
-      var result = cs.search.filter(bodies[id], query);
+      var result = cs.search && cs.search.filter(bodies[id], query);
+      if (cs.tip && cs.tip.prepare) {
+        cs.tip.prepare(bodies[id], doc.activeElement);
+      }
       if (result && query) {
         matched[id] = result.matched;
       }
@@ -1229,6 +1288,10 @@
       Object.keys(matched).forEach(function (id) {
         rows += matched[id];
       });
+      if (notesFound === 'failed') {
+        searchSum.textContent = (rows ? fmt(i18n.searchFound, [rows]) + ' ' : '') + (i18n.notesFailed || '');
+        return;
+      }
       if (notesFound === null) {
         // The notes' answer is still on its way: say what the boxes found, or that it is searching.
         searchSum.textContent = rows ? fmt(i18n.searchFound, [rows])
@@ -1458,6 +1521,15 @@
         return;
       }
       try {
+        // A chart-only edit or another window can reuse w1 for a different result. The read is
+        // bound to the box's key on the server; this checks again that the answer was read for
+        // the box's own type and settings, for the first batch and every refresh alike.
+        if (!template && own(builtReads, id) && widgetTypes[id] !== 'ocean'
+            && (json.status === 'OK' || json.status === 'EMPTY')
+            && (!json.widget || readKey(json.widget) !== builtReads[id])) {
+          failed(id, seq);
+          return;
+        }
         var vm = blocks[id].toViewModel(json);
         blocks[id].render(bodies[id], vm, i18n, { contextPath: options.contextPath });
         settle(id, vm.state, vm.items.length);
@@ -1573,14 +1645,20 @@
       if (!own(legacyBoxes, command)) {
         return;
       }
-      var id = legacyBoxes[command];
-      refresh(id);
-      if (id === 'measurements') {
+      refreshRelated(legacyBoxes[command]);
+    }
+
+    // All measurement links open the same editable history, whichever box sent us.
+    function refreshRelated(id) {
+      if (id === 'measurements' || MEASUREMENT_WIDGETS.indexOf(widgetTypes[id]) !== -1) {
+        refresh('measurements');
         Object.keys(widgetTypes).forEach(function (widget) {
           if (MEASUREMENT_WIDGETS.indexOf(widgetTypes[widget]) !== -1) {
             refresh(widget);
           }
         });
+      } else {
+        refresh(id);
       }
     }
 
@@ -1626,7 +1704,7 @@
       root.addEventListener('focus', function () {
         var followed = Object.keys(followedFrom);
         followedFrom = {};
-        followed.forEach(refresh);
+        followed.forEach(refreshRelated);
       });
     }
 
@@ -1637,7 +1715,7 @@
           return;
         }
         if (typeof data.block === 'string') {
-          refresh(data.block);
+          refreshRelated(data.block);
         }
         if (typeof data.nav === 'string') {
           refreshLegacy(data.nav);

@@ -25,3 +25,17 @@ test('the card goes above a row near the bottom of the window, never above the t
 test('a card wider than the window starts at its left margin', () => {
   assert.deepEqual(tip.place({ left: 10, top: 10, bottom: 28 }, 1200, 40, 1000, 800), { left: 4, top: 30 });
 });
+
+test('each box has one non-link tab stop, skipping filtered and linked rows', () => {
+  const rows = [false, true, false, false].map((hidden, i) => ({
+    hidden, getAttribute: () => 'FAKE', querySelector: () => i === 2 ? {} : null
+  }));
+  const body = { querySelectorAll: () => rows };
+  assert.deepEqual(tip.prepare(body), [rows[0], rows[3]]);
+  assert.deepEqual(rows.map(row => row.tabIndex), [0, undefined, undefined, -1]);
+  tip.prepare(body, rows[3]);
+  assert.deepEqual(rows.map(row => row.tabIndex), [-1, undefined, undefined, 0]);
+  rows[3].hidden = true;
+  tip.prepare(body);
+  assert.equal(rows[0].tabIndex, 0);
+});
