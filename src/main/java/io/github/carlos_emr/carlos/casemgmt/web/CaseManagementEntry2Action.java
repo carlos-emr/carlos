@@ -379,7 +379,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
         int programId = currentIssueProgram(user);
         if (current == null || !Integer.valueOf(patient).equals(current.getDemographic_no())
-                || !current.isWriteAccess(user.getLoggedInProviderNo(), programId)) {
+                || !caseManagementMgr.canWriteIssue(user, current, programId)) {
             throw new SecurityException("missing required sec object (_casemgmt.issues)");
         }
         return current;
@@ -430,7 +430,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         CaseManagementIssue candidate = new CaseManagementIssue(current);
         candidate.setIssue(replacement);
         LoggedInInfo user = requireLoggedInInfo();
-        if (!candidate.isWriteAccess(user.getLoggedInProviderNo(), currentIssueProgram(user))) {
+        if (!caseManagementMgr.canWriteIssue(user, candidate, currentIssueProgram(user))) {
             throw new SecurityException("missing required sec object (_casemgmt.issues)");
         }
     }

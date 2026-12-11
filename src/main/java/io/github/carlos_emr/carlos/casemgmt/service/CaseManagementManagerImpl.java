@@ -1939,6 +1939,24 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         return filteredIssues;
     }
 
+    @Override
+    public boolean canWriteIssue(LoggedInInfo actor, CaseManagementIssue issue, Integer programId) {
+        if (actor == null || StringUtils.isBlank(actor.getLoggedInProviderNo())) return false;
+        var settings = CarlosProperties.getInstance();
+        if (settings.isProgramsEnabled()) {
+            return programId != null && issue.isWriteAccess(actor.getLoggedInProviderNo(), programId);
+        }
+        Integer issueProgram = issue.getProgram_id();
+        if (settings.isFacilityFilteringEnabled() && issueProgram != null && issueProgram != 0
+                && (actor.getCurrentFacility() == null
+                    || !programManager.hasAccessBasedOnCurrentFacility(actor, issueProgram))) {
+            return false;
+        }
+        String roleName = issue.getIssue() == null ? null : issue.getIssue().getRole();
+        return !StringUtils.isBlank(roleName) && clinicIssueRoles(actor.getLoggedInProviderNo(), false)
+                .stream().anyMatch(role -> role.getName().equalsIgnoreCase(roleName));
+    }
+
     private List<Secrole> clinicIssueRoles(String providerNo, boolean includeRead) {
         var assignments = secUserRoleDao.getUserRoles(providerNo);
         List<Secrole> roles = roleManager.getRoles();

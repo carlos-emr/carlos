@@ -143,6 +143,8 @@ public interface CaseManagementManager {
 
     public List<CaseManagementIssue> getIssues(int demographic_no, Boolean resolved);
 
+    boolean canWriteIssue(LoggedInInfo actor, CaseManagementIssue issue, Integer programId);
+
     public List<CaseManagementIssue> getIssues(String demographic_no, List accessRight);
 
     public boolean inAccessRight(String right, String issueAccessType, List accessRight);

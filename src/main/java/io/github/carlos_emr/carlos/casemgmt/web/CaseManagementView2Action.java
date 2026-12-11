@@ -1037,7 +1037,9 @@ public class CaseManagementView2Action extends ActionSupport {
     protected IssueDisplay getIssueDisplay(String providerNo, Integer programId, CaseManagementIssue cmi) {
         IssueDisplay issueDisplay = new IssueDisplay();
 
-        if (programId != null) issueDisplay.writeAccess = cmi.isWriteAccess(providerNo, programId);
+        var actor = request == null ? null : LoggedInInfo.getLoggedInInfoFromSession(request);
+        issueDisplay.writeAccess = actor != null && providerNo.equals(actor.getLoggedInProviderNo())
+                && caseManagementMgr.canWriteIssue(actor, cmi, programId);
 
         issueDisplay.acute = cmi.isAcute() ? "acute" : "chronic";
         issueDisplay.certain = cmi.isCertain() ? "certain" : "uncertain";
