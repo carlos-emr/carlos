@@ -95,6 +95,33 @@ public class EFormDaoIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        void shouldPreserveEachSortOrder_whenListingCurrentAndRetiredTemplates() {
+            EForm active = dao.find(activeFormId);
+            EForm inactive = dao.find(inactiveFormId);
+            active.setFileName("z.html");
+            inactive.setFileName("a.html");
+            active.setSubject("A subject");
+            inactive.setSubject("Z subject");
+            active.setFormDate(java.sql.Date.valueOf("2026-08-12"));
+            inactive.setFormDate(java.sql.Date.valueOf("2026-08-12"));
+            active.setFormTime(java.sql.Time.valueOf("09:00:00"));
+            inactive.setFormTime(java.sql.Time.valueOf("10:00:00"));
+            hibernateTemplate.flush();
+
+            assertThat(dao.findAll(null, EFormSortOrder.FILE_NAME)).extracting(EForm::getId)
+                    .containsSubsequence(inactiveFormId, activeFormId);
+            assertThat(dao.findAll(null, EFormSortOrder.SUBJECT)).extracting(EForm::getId)
+                    .containsSubsequence(activeFormId, inactiveFormId);
+            assertThat(dao.findAll(null, EFormSortOrder.DATE)).extracting(EForm::getId)
+                    .containsSubsequence(inactiveFormId, activeFormId);
+
+            active.setFormDate(java.sql.Date.valueOf("2026-08-13"));
+            hibernateTemplate.flush();
+            assertThat(dao.findAll(null, EFormSortOrder.DATE)).extracting(EForm::getId)
+                    .containsSubsequence(activeFormId, inactiveFormId);
+        }
+
+        @Test
         @DisplayName("should return only active forms when status is true")
         void shouldReturnActiveForms_whenStatusTrue() throws Exception {
             List<EForm> activeForms = dao.findByStatus(true, EFormSortOrder.NAME);

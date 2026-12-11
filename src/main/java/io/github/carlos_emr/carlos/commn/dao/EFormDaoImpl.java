@@ -108,13 +108,22 @@ public class EFormDaoImpl extends AbstractDaoImpl<EForm> implements EFormDao {
 
     @Override
     public List<EForm> findAll(Boolean current, EFormSortOrder sortOrder) {
-        String filter = current == null ? "" : " WHERE ef.current = ?1";
-        var query = entityManager.createQuery("FROM " + modelClass.getSimpleName() + " ef"
-                + filter + getSortOrderClause(sortOrder), EForm.class);
+        var builder = entityManager.getCriteriaBuilder();
+        var criteria = builder.createQuery(EForm.class);
+        var form = criteria.from(EForm.class);
+        criteria.select(form);
         if (current != null) {
-            query.setParameter(1, current);
+            criteria.where(builder.equal(form.get("current"), current));
         }
-        return query.getResultList();
+        if (sortOrder != null) {
+            criteria.orderBy(switch (sortOrder) {
+                case DATE -> List.of(builder.desc(form.get("formDate")), builder.desc(form.get("formTime")));
+                case NAME -> List.of(builder.asc(form.get("formName")));
+                case FILE_NAME -> List.of(builder.asc(form.get("fileName")));
+                case SUBJECT -> List.of(builder.asc(form.get("subject")));
+            });
+        }
+        return entityManager.createQuery(criteria).getResultList();
     }
 
     /**
@@ -140,26 +149,6 @@ public class EFormDaoImpl extends AbstractDaoImpl<EForm> implements EFormDao {
     @Override
     public List<EForm> findByStatus(boolean status, EFormSortOrder sortOrder) {
         return findAll(status, sortOrder);
-    }
-
-    private String getSortOrderClause(EFormSortOrder sortOrder) {
-        if (sortOrder == null)
-            return "";
-
-        switch (sortOrder) {
-            case DATE:
-                return " ORDER BY ef.formDate DESC, ef.formTime DESC";
-            case NAME:
-                return " ORDER BY ef.formName";
-            case FILE_NAME:
-                return " ORDER BY ef.fileName";
-            case SUBJECT:
-                return " ORDER BY ef.subject";
-            default:
-                break;
-        }
-
-        return "";
     }
 
     /**
