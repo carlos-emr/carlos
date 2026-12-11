@@ -8,18 +8,30 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.carlos_emr.carlos.commn.model.Consent;
 import io.github.carlos_emr.carlos.commn.model.ConsentType;
-import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.commn.model.CtlDocument;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.managers.DocumentManager;
+import io.github.carlos_emr.carlos.managers.DocumentManagerImpl;
+import io.github.carlos_emr.carlos.managers.MeasurementManager;
+import io.github.carlos_emr.carlos.managers.MeasurementManagerImpl;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.PatientConsentManagerImpl;
+import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.util.Date;
+import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Imported consent histories retain retired rows alongside the deciding record. */
+/** Checks imported consent histories and provider-specific access to patient clinical records. */
 @Tag("integration")
 @Tag("dao")
 @Transactional
@@ -28,6 +40,8 @@ class ConsentDaoImportHistoryIntegrationTest extends CarlosTestBase {
     private ConsentDao consentDao;
     @Autowired
     private ConsentTypeDao consentTypeDao;
+    @PersistenceContext
+    private EntityManager entityManager;
 
     @Test
     void shouldIgnoreDeletedHistoryInBothActiveLookups() {
@@ -58,11 +72,7 @@ class ConsentDaoImportHistoryIntegrationTest extends CarlosTestBase {
         var first = caller("719501");
         var second = caller("719502");
         var unfiltered = caller("719503");
-        ConsentType firstFilter = providerFilter(first);
-        ConsentType secondFilter = providerFilter(second);
-        consent(550301, firstFilter, false, false, 1000L);
-        consent(550302, firstFilter, true, false, 1000L);
-        consent(550302, secondFilter, false, false, 1000L);
+        configureConsent(first, second, 550301, 550302);
 
         assertThat(policy.permitsPatientRead(first, 550301)).isTrue();
         assertThat(policy.permitsPatientRead(first, 550302)).isFalse();
@@ -72,9 +82,99 @@ class ConsentDaoImportHistoryIntegrationTest extends CarlosTestBase {
         assertThat(policy.permitsPatientRead(unfiltered, 550302)).isTrue();
     }
 
+    @Test
+    void shouldReturnOnlyConsentedClinicalRowsThroughBothPatientReadManagers() {
+        var first = caller("719501");
+        var second = caller("719502");
+        var unfiltered = caller("719503");
+        int patientA = patientWithClinicalRows(first, "Document A", "70", "76");
+        int patientB = patientWithClinicalRows(second, "Document B", "82");
+        configureConsent(first, second, patientA, patientB);
+        entityManager.flush();
+        entityManager.clear();
+
+        // The DAO test context supplies the database repositories. Wire the same managers used
+        // by DocumentWs and MeasurementService so each read includes the provider's actual policy.
+        try (var services = new AnnotationConfigApplicationContext()) {
+            services.setParent(applicationContext);
+            services.register(PatientConsentManagerImpl.class, DocumentManagerImpl.class, MeasurementManagerImpl.class);
+            services.refresh();
+            assertClinicalRows(services, first, patientA, List.of("Document A"), List.of("70", "76"));
+            assertClinicalRows(services, first, patientB, List.of(), List.of());
+            assertClinicalRows(services, second, patientA, List.of(), List.of());
+            assertClinicalRows(services, second, patientB, List.of("Document B"), List.of("82"));
+            assertClinicalRows(services, unfiltered, patientA, List.of("Document A"), List.of("70", "76"));
+            assertClinicalRows(services, unfiltered, patientB, List.of("Document B"), List.of("82"));
+        }
+    }
+
+    private void assertClinicalRows(AnnotationConfigApplicationContext services, LoggedInInfo caller, int patient,
+            List<String> documents, List<String> readings) {
+        assertThat(services.getBean(DocumentManager.class).getDocumentsByDemographicIdUpdateAfterDate(caller, patient, new Date(0)))
+                .as("documents returned to %s for patient %s", caller.getLoggedInProviderNo(), patient)
+                .extracting(Document::getDocdesc).containsExactlyInAnyOrderElementsOf(documents);
+        assertThat(services.getBean(MeasurementManager.class).getMeasurementByType(caller, patient, List.of("HR")))
+                .as("measurements returned to %s for patient %s", caller.getLoggedInProviderNo(), patient)
+                .extracting(Measurement::getDataField).containsExactlyInAnyOrderElementsOf(readings);
+    }
+
+    private int patientWithClinicalRows(LoggedInInfo owner, String description, String... values) {
+        String provider = owner.getLoggedInProviderNo();
+        Demographic patient = new Demographic();
+        patient.setLastName("Synthetic consent test");
+        patient.setFirstName(description);
+        patient.setSex("U");
+        patient.setProviderNo(provider);
+        entityManager.persist(patient);
+        int id = patient.getDemographicNo();
+
+        Document document = new Document();
+        document.setDoctype("consult");
+        document.setDocdesc(description);
+        document.setDocfilename("consent-" + id + ".pdf");
+        document.setDoccreator(provider);
+        document.setResponsible(provider);
+        document.setContenttype("application/pdf");
+        document.setStatus('A');
+        entityManager.persist(document);
+        CtlDocument link = new CtlDocument();
+        link.getId().setModule("demographic");
+        link.getId().setModuleId(id);
+        link.getId().setDocumentNo(document.getDocumentNo());
+        link.setStatus("A");
+        entityManager.persist(link);
+        for (String value : values) {
+            Measurement measurement = new Measurement();
+            measurement.setDemographicId(id);
+            measurement.setProviderNo(provider);
+            measurement.setType("HR");
+            measurement.setDataField(value);
+            measurement.setDateObserved(new Date());
+            measurement.setMeasuringInstruction("bpm");
+            entityManager.persist(measurement);
+        }
+        return id;
+    }
+
+    private void configureConsent(LoggedInInfo first, LoggedInInfo second, int patientA, int patientB) {
+        ConsentType firstFilter = providerFilter(first);
+        ConsentType secondFilter = providerFilter(second);
+        consent(patientA, firstFilter, false, false, 1000L);
+        consent(patientB, firstFilter, true, false, 1000L);
+        consent(patientB, secondFilter, false, false, 1000L);
+    }
+
     private LoggedInInfo caller(String providerNo) {
+        Provider provider = new Provider(providerNo);
+        provider.setFirstName("Synthetic");
+        provider.setLastName("Consent " + providerNo);
+        provider.setProviderType("doctor");
+        provider.setSex("U");
+        provider.setSpecialty("GP");
+        provider.setStatus("1");
+        entityManager.persist(provider);
         LoggedInInfo login = new LoggedInInfo();
-        login.setLoggedInProvider(new Provider(providerNo));
+        login.setLoggedInProvider(provider);
         return login;
     }
 
