@@ -45,7 +45,18 @@ public class ConsultationHrmAttachmentPersister {
         detach(info, requestId, associationId, null);
     }
 
-    /** Update a current edit form after its own explicit detach without blessing an already stale form. */
+    /**
+     * Detaches the requested HRM relationship and its duplicates under the owning consultation's lock.
+     *
+     * @param info LoggedInInfo the current user
+     * @param requestId int the owning consultation ID
+     * @param associationId int the stored HRM association ID
+     * @param editVersion String the version shown by the calling form, or null if it supplied none
+     * @return String the resulting version if the form was current before the detach, otherwise null.
+     *         A stale or absent version still permits the detach and a null result can indicate success.
+     * @throws NoSuchElementException if the consultation or the selected HRM relationship cannot be found
+     * @throws SecurityException if consultation-write, patient-record or HRM-read access is denied
+     */
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public String detach(LoggedInInfo info, int requestId, int associationId, String editVersion) {
         Integer patient = requests.findAttachmentPatient(requestId);

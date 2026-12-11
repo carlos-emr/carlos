@@ -1145,11 +1145,11 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                     throw new SecurityException(CONSULTATION_REQUEST_UNAVAILABLE);
                 }
                 String[] posted = request.getParameterValues(ConsultationEditVersion.PARAMETER);
-                if (posted != null && (posted.length != 1 || !storedEditVersion(current).equals(posted[0]))) return null;
+                if (posted == null || posted.length != 1 || !storedEditVersion(current).equals(posted[0])) return null;
                 var saved = consultationSignatureService.saveManualSignatureForPreview(loggedInInfo, consultationRequestId,
                         demographicId, submittedSignatureImg, manualSignatureRequestId, signatureProviderNo);
                 String version = null;
-                if (posted != null && saved.isSaved()) {
+                if (saved.isSaved()) {
                     // lastUpdateDate is assigned during flush and stored with the database's precision.
                     requests.flush();
                     version = storedEditVersion(requests.lockForEdit(consultationRequestId));

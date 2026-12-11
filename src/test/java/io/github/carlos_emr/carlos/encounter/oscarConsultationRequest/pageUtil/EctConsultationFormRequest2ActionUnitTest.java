@@ -244,11 +244,14 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         verify(documentAttachmentManager).renderConsultationFormWithAttachments(request, response);
     }
 
-    @Test
-    void stalePrintPreviewCannotReplaceTheCurrentConsultationSignature() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "stale", "duplicate"})
+    void unverifiedPrintPreviewCannotReplaceTheCurrentConsultationSignature(String version) throws Exception {
         var current = consultationRequest(1);
         openEditForm(current);
-        current.setStatus("4");
+        if ("missing".equals(version)) request.removeParameter(ConsultationEditVersion.PARAMETER);
+        if ("duplicate".equals(version)) request.addParameter(ConsultationEditVersion.PARAMETER, "second");
+        if ("stale".equals(version)) current.setSignatureImg("newer-signature");
         request.setParameter("newSignature", "true");
         action.execute();
         assertThat(response.getStatus()).isEqualTo(409);
@@ -261,6 +264,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("returns the base64 PDF JSON without creating a duplicate signature for direct print preview")
     void shouldReturnJsonPdfWithoutDuplicateSignature_forDirectPrintPreview() throws Exception {
+        request.removeParameter(ConsultationEditVersion.PARAMETER);
         action.setSignatureImg("123");
         request.setParameter("newSignature", "false");
 
