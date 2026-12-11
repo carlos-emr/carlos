@@ -67,11 +67,12 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
 - **B5 CI follow-up complete.** Commit `c35df752206` registers the CDS phone adapter
   suite in the shared coordinated tier. All 5 inventory checks and 12 adapter cases
   passed. Independent review confirmed the suite resolves to its real class exactly once.
-- **B10 fix round 1 in progress.** Code `5a3eaee2439` covers key/value rows, provider
-  XML and clinic lists. All 797 scoped tests passed. Jasper compiled 1,001 pages and
-  eight fragments. Independent review found two Important issues. An AJAX edit can
-  write SQL NULL to an existing contact extra, and a blank property value can lose
-  its bytes before its first key arrives. The fix also protects the AJAX write audit.
+- **B10 fix round 2 in progress.** Implementation `5a3eaee2439` passed all 797
+  scoped tests and a fresh compile of 1,001 JSPs and eight fragments. The first
+  fix, `43c33cb615a`, passed all 814 scoped tests. Independent re-review confirmed
+  both original fixes. It found that MariaDB can match a contact key with different
+  capitalization from the request. The AJAX writer must classify the existing
+  row by its stored key to preserve an omitted phone and avoid a write audit.
 - **Earlier notes:** B8 (`76b3f3842`..`3df2b7f40`) built the converters, `PhoneColumn`, the
   shape check and the loader. B7 (`b33ed2a5c`..`f28c15c5c`) took the OSCAR 19 source from
   the repository's pinned Bitbucket commit `a7900d56` (oscargalaxy.org was unreachable);
@@ -202,6 +203,9 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   - B28 must update every tool listed in B0 step 3 (in the plan's "Verified before
     building" section). It also adds the `db-schema-verify.yml` path filter and pins the
     carlos-ctl release.
+- **B30 (release evidence):** the Release Verification Tooling job on
+  `5a3eaee2439` reports stale coverage source hashes and unreviewed zero floors.
+  Refresh the release records from measured evidence and run that gate again.
 - **eformbox:** 923 preset fax numbers (264 distinct). Two are not one whole number
   (`705-` EDITH and `833-9588-3539` Ruxience), and 5 are empty. List them in the PR.
 
