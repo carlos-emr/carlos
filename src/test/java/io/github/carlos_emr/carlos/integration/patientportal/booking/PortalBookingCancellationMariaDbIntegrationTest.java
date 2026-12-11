@@ -36,7 +36,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mock;
 
@@ -204,7 +203,10 @@ class PortalBookingCancellationMariaDbIntegrationTest extends CarlosTestBase {
     @Test
     void shouldRollBackAppointmentWhenAuditInsertionFails() {
         OscarLogDao failingAudit = mock(OscarLogDao.class);
-        doThrow(new IllegalStateException("FAKE audit unavailable")).when(failingAudit).persist(any());
+        doAnswer(call -> {
+            em.flush();
+            throw new IllegalStateException("FAKE audit unavailable");
+        }).when(failingAudit).persist(any());
         var failing = new PortalBookingCancellationService(offers, appointments, failingAudit, tx(), CLOCK);
         assertThatThrownBy(() -> failing.cancel(REQUEST, Duration.ofHours(24))).isInstanceOf(IllegalStateException.class);
         tx().executeWithoutResult(status -> {
