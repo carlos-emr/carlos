@@ -74,7 +74,7 @@ public final class DemographicPhonePostback extends SimpleTagSupport {
             page.popBody();
         }
         var messages = (Map<String, String>) request.getAttribute("phoneMessagesByInput");
-        page.getOut().write(restore(html, request, edit ? "updatedelete" : "adddemographic",
+        page.getOut().write(restore(html, request, edit ? "updatedelete" : "adddemographic", // nosemgrep: java.jsp.jsp-jspwriter-xss-taint.jsp-jspwriter-xss-taint -- fixed server-rendered form; jsoup serializes attributes and SafeEncode encodes text
                 CsrfGuard.getInstance().getTokenName(), messages));
     }
 

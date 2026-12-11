@@ -219,7 +219,7 @@ public final class PhoneStorageCheck {
             }
             query.setString(index++, anchored(BLANK));
             query.setString(index, anchored(shape));
-            try (ResultSet row = query.executeQuery()) {
+            try (ResultSet row = query.executeQuery()) { // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- quoted catalogue identifiers; all comparison values are bound
                 return row.next() ? row.getLong(1) : 0;
             }
         }
@@ -235,7 +235,7 @@ public final class PhoneStorageCheck {
         long count = 0;
         try (PreparedStatement query = connection.prepareStatement(
                 "SELECT " + column + " FROM " + from + " WHERE " + column + " IS NOT NULL");
-             ResultSet row = query.executeQuery()) {
+             ResultSet row = query.executeQuery()) { // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- quoted catalogue identifiers from the fixed registry
             while (row.next()) {
                 String text = row.getString(1);
                 if (field.store() == Store.XML_TAG) {
