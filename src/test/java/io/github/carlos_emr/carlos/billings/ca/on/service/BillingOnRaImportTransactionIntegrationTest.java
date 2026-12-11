@@ -125,6 +125,7 @@ public class BillingOnRaImportTransactionIntegrationTest extends CarlosTestBase 
     @Test
     void shouldCommitNothingFromTheFirstGroup_whenALaterGroupIsARenamedCopy() throws Exception {
         storeImportedHeader("123.45");
+        Files.write(documentDir.resolve(STORED_FILE), List.of(h1("20261115", "000012345"), h4("00000002"), h5()));
         Path file = documentDir.resolve(RENAMED_COPY);
         Files.write(file, List.of(
                 h1("20261101", "000099999"), h4("00000001"), h5(),
@@ -193,7 +194,7 @@ public class BillingOnRaImportTransactionIntegrationTest extends CarlosTestBase 
             Files.write(second, switch (scenario) {
                 case OVERLAPPING_DATES -> List.of(h1("20261101", "000019999"), h4("00000002"), h5(),
                                                   h1("20261120", "000005000"), h4("00000003"), h5());
-                case DISTINCT_ADVICE_ON_SAME_DATE -> List.of(h1("20261115", "000012300"), h4("00000002"), h5());
+                case DISTINCT_ADVICE_ON_SAME_DATE -> List.of(h1("20261115", "000012345"), h4("00000002"), h5());
                 case DISJOINT_DATES -> List.of(h1("20261120", "000012345"), h4("00000002"), h5());
                 default -> List.of(h1("20261115", "000012345"), h4("00000001"), h5());
             });

@@ -69,26 +69,30 @@ class BillingRaReportServiceUnitTest {
     }
 
     @Test
-    void shouldAddToTheObTotal_whenTheAccountIsInTheObList() {
+    void shouldSeparateSpecialtyPayments_whenOneClaimHasBothServiceCodes() {
         BillingOnRaService remittanceAdviceService = mock(BillingOnRaService.class);
         Properties row = new Properties();
         row.setProperty("servicedate", "20260428");
         row.setProperty("explain", "");
+        row.setProperty("servicecode", "P006A");
         row.setProperty("amountsubmit", "30.00");
         row.setProperty("amountpay", "30.00");
         row.setProperty("location", "00");
         row.setProperty("localServiceDate", "2026-04-28");
         row.setProperty("demo_hin", "1234567890");
         row.setProperty("account", "11");
-        when(remittanceAdviceService.getRASummary("1", "123456")).thenReturn(List.of(row));
+        Properties colposcopy = (Properties) row.clone();
+        colposcopy.setProperty("servicecode", "A004A");
+        colposcopy.setProperty("amountpay", "12.00");
+        when(remittanceAdviceService.getRASummary("1", "123456")).thenReturn(List.of(row, colposcopy));
 
         BillingRaReportService service = new BillingRaReportService(remittanceAdviceService);
         Map<String, Object> totals = new HashMap<>();
 
-        service.getRASummary("1", "123456", List.of("11"), List.of(), totals);
+        service.getRASummary("1", "123456", List.of("11"), List.of("11"), totals);
 
         assertThat((BigDecimal) totals.get("xml_ob_total")).isEqualByComparingTo("30.00");
-        assertThat((BigDecimal) totals.get("xml_co_total")).isEqualByComparingTo("0");
+        assertThat((BigDecimal) totals.get("xml_co_total")).isEqualByComparingTo("12.00");
     }
 
     @Test

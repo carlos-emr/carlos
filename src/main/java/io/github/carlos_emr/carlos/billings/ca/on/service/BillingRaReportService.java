@@ -42,6 +42,10 @@ import org.apache.logging.log4j.Logger;
 @org.springframework.stereotype.Service
 @org.springframework.transaction.annotation.Transactional(readOnly = true)
 public class BillingRaReportService {
+    public static final List<String> OB_CODES = List.of("P006A", "P020A", "P022A", "P028A", "P023A", "P007A", "P009A",
+            "P011A", "P008B", "P018B", "E502A", "C989A", "E409A", "E410A", "E411A", "H001A");
+    public static final List<String> COLPOSCOPY_CODES = List.of("A004A", "A005A", "Z731A", "Z666A", "Z730A", "Z720A");
+
     private static final Logger _logger = MiscUtils.getLogger();
     private final BillingOnRaService raService;
 
@@ -216,29 +220,14 @@ public class BillingRaReportService {
             // grand total isn't silently low by N x $0.00.
             BigDecimal bdPFee = rowAmountUnreadable ? BigDecimal.ZERO : BillingMoney.amount(amountpay);
             BigPTotal = BigPTotal.add(bdPFee);
-            String COflag = "0";
-            String OBflag = "0";
-
-            // set flag
-            for (int i = 0; i < OBbilling_no.size(); i++) {
-                String sqlRAOB = (String) OBbilling_no.get(i);
-                if (sqlRAOB.compareTo(account) == 0) {
-                    OBflag = "1";
-                    break;
-                }
-            }
-            for (int i = 0; i < CObilling_no.size(); i++) {
-                String sqlRACO = (String) CObilling_no.get(i);
-                if (sqlRACO.compareTo(account) == 0) {
-                    COflag = "1";
-                    break;
-                }
-            }
+            String serviceCode = prop.getProperty("servicecode", "");
+            boolean ob = OBbilling_no.contains(account) && OB_CODES.contains(serviceCode);
+            boolean colposcopy = CObilling_no.contains(account) && COLPOSCOPY_CODES.contains(serviceCode);
 
             // Same exclusion rationale as bdPFee above — every per-bucket
             // accumulator below skips an unreadable row's amountpay so the
             // bucketed totals don't silently undercount by zero-coalesce.
-            if (OBflag.equals("1")) {
+            if (ob) {
                 BigDecimal bdOBFee = rowAmountUnreadable ? BigDecimal.ZERO : BillingMoney.amount(amountpay);
                 BigOBTotal = BigOBTotal.add(bdOBFee);
                 obPay = amountpay;
@@ -247,7 +236,7 @@ public class BillingRaReportService {
                 // amountOB = "N/A";
             }
 
-            if (COflag.equals("1")) {
+            if (colposcopy) {
                 BigDecimal bdCOFee = rowAmountUnreadable ? BigDecimal.ZERO : BillingMoney.amount(amountpay);
                 BigCOTotal = BigCOTotal.add(bdCOFee);
             } else {

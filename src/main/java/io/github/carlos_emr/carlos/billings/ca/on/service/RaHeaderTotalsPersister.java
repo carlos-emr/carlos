@@ -109,7 +109,7 @@ public class RaHeaderTotalsPersister {
         String balanceFwd = nullToEmpty(SxmlMisc.getXmlContent(existing,
                 "<xml_balancefwd>", "</xml_balancefwd>"));
 
-        String content = "<xml_transaction>" + transaction + "</xml_transaction>"
+        String content = BillingOnRaService.sourceHashFragment(existing) + "<xml_transaction>" + transaction + "</xml_transaction>"
                 + "<xml_balancefwd>" + balanceFwd + "</xml_balancefwd>"
                 + "<xml_local>" + model.getRaHeaderLocalTotal() + "</xml_local>"
                 + "<xml_total>" + model.getPaidTotal() + "</xml_total>"

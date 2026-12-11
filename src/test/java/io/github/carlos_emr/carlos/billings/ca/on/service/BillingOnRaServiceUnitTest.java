@@ -501,6 +501,7 @@ class BillingOnRaServiceUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReuseTheEmptyHeader_whenTheSameZeroClaimFileIsImportedAgain() throws Exception {
         RaHeader empty = storedHeader(7, "zero.ra", "20260401", "10.00");
+        empty.setPayable(null);
         empty.setRecords("0");
         empty.setClaims("0");
         when(raHeaderDao.findCurrentByFilenamePaymentDate(any(), any())).thenReturn(List.of(empty));
@@ -515,6 +516,7 @@ class BillingOnRaServiceUnitTest extends CarlosUnitTestBase {
         ArgumentCaptor<RaHeader> merged = ArgumentCaptor.forClass(RaHeader.class);
         verify(raHeaderDao, org.mockito.Mockito.times(1)).merge(merged.capture());
         assertThat(merged.getValue()).isSameAs(empty);
+        assertThat(empty.getPayable().trim()).isEqualTo("PAYABLE");
         assertThat(merged.getValue().getRecords()).isEqualTo("0");
         assertThat(merged.getValue().getClaims()).isEqualTo("0");
         assertThat(merged.getValue().getContent()).contains("PAYMENT");
@@ -561,6 +563,7 @@ class BillingOnRaServiceUnitTest extends CarlosUnitTestBase {
         Path file = tempDir.resolve("PA0001.001-2");
         Files.write(file, List.of(h1("20261115", "000012345", "0"), h4("00000001"), h5()));
 
+        Files.copy(file, tempDir.resolve("PA0001.001"));
         assertThatThrownBy(() -> service.importRAFile(file.toString()))
                 .isInstanceOfSatisfying(RaAlreadyImportedException.class, refused -> {
                     assertThat(refused.getStoredFilename()).isEqualTo("PA0001.001");
@@ -581,6 +584,7 @@ class BillingOnRaServiceUnitTest extends CarlosUnitTestBase {
                 h1("20261101", "000099999", "0"), h4("00000001"), h5(),
                 h1("20261115", "000012345", "0"), h4("00000002"), h5()));
 
+        Files.copy(file, tempDir.resolve("PA0001.001"));
         assertThatThrownBy(() -> service.importRAFile(file.toString()))
                 .isInstanceOfSatisfying(RaAlreadyImportedException.class, refused -> {
                     assertThat(refused.getStoredFilename()).isEqualTo("PA0001.001");
@@ -602,6 +606,7 @@ class BillingOnRaServiceUnitTest extends CarlosUnitTestBase {
                 h1("20261120", "000050000", "0"), h4("00000002"), h5(),
                 h1("20261115", "000012345", "0"), h4("00000003"), h5()));
 
+        Files.copy(file, tempDir.resolve("PA0001.001"));
         assertThatThrownBy(() -> service.importRAFile(file.toString()))
                 .isInstanceOfSatisfying(RaAlreadyImportedException.class, refused -> {
                     assertThat(refused.getPaymentDate()).isEqualTo("20261115");
@@ -630,6 +635,7 @@ class BillingOnRaServiceUnitTest extends CarlosUnitTestBase {
         stubCurrentByPaymentDate(stored);
         Path file = twoClaimsThreeItemsFile();
 
+        Files.copy(file, tempDir.resolve("PA0001.001"));
         assertThatThrownBy(() -> service.importRAFile(file.toString()))
                 .isInstanceOf(RaAlreadyImportedException.class);
         assertThat(persistedHeaders).singleElement().satisfies(header -> {
@@ -660,6 +666,7 @@ class BillingOnRaServiceUnitTest extends CarlosUnitTestBase {
         Path file = tempDir.resolve("PA0001.001-2");
         Files.write(file, List.of(h1("20261115", "000123450", "0"), h4("00000001"), h5()));
 
+        Files.copy(file, tempDir.resolve("PA0001.001"));
         assertThatThrownBy(() -> service.importRAFile(file.toString()))
                 .isInstanceOfSatisfying(RaAlreadyImportedException.class,
                         refused -> assertThat(refused.getTotal()).isEqualTo("1234.50"));
