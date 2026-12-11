@@ -95,6 +95,17 @@ claims for Ontario-resident patients. It implements:
   With Ministry file management on, the upload is also copied to `ONEDT_INBOX`;
   when that copy fails (or no inbox is set) the import still runs and the RA
   page shows a separate warning (`raInboxCopyFailed`).
+  In RA Summary, the OB and colposcopy totals include payments for the
+  selected provider's matching service codes (for example, P006A and A004A).
+  Generating the summary stores both totals on the RA header; Report displays
+  both amounts. A blank HR4 accounting number is stored as 0. A value such as
+  `12-3` is stored as -1, leaving the item unlinked and allowing the import to
+  continue.
+  Before the RA importer checks for duplicates or writes a group, it takes a
+  database lock for each payment date in the file. If another RA import holds a
+  lock and the wait expires, the RA page asks the operator to retry. If CARLOS
+  cannot confirm a lock, the page also directs the operator to the administrator
+  if the problem continues. Either refusal leaves the RA database rows unchanged.
   The import keys a header by file name and payment date. A re-import under a
   known name reuses that header, even an empty one (a zero-claim RA), and
   writes no detail twice. A copy under another name (`name-2`, or a renamed
@@ -107,6 +118,10 @@ claims for Ontario-resident patients. It implements:
   `DocumentUploadServlet`): an unsupported prefix or a missing folder writes
   nothing, and an inbox name holding a different file is reported, never
   overwritten.
+- **OBEC eligibility responses** — codes 90–99 describe the health-card
+  validation system; 9A–9M refer to the user's authorization. The apply report
+  counts skipped rows, gives their reasons and reports how many charts were
+  updated. These rows preserve the patient's version code and existing alert.
 - **Service-code admin** — manage the `billing_service` table, including the
   underscore-prefixed "private" billing codes.
 
@@ -466,7 +481,8 @@ invoice: total - netPaid - discounts + credits, rounded to cents, with a missing
 total counted as zero. Net paid is payments less refunds, so a refunded payment is
 owed again. The payments window (its page balance, running rows and item rows), the
 correction page, Billing History and the PDF `balance_owing` all use it (#7154 C1).
-The third-party invoice page shows the header's `paid`, which is already net.
+The correction page's Payment figure is net paid less credits. The third-party
+invoice page shows the header's `paid`, which is already net.
 
 This stays in a service because it joins two aggregates (claim + payments).
 The single-aggregate sum-of-items recompute lives on the entity as
@@ -591,6 +607,15 @@ them when changing the code around them.
   The payment is recorded when `billingAction` is `SAVE`, `SAVE_ADD_ANOTHER` or
   `SAVE_PRINT`, or when the post carries a legacy submit label
   (`BillingClaimSubmissionService`).
+- **The payments window accepts payments on active third-party bills.** Saving
+  or deleting a payment on a Ministry or deleted bill returns a refusal.
+  Settle is the only status change offered by the payment endpoint, and it
+  requires an open (`O`), patient-billed (`P`) or blank starting status.
+  After a deletion commits, CARLOS writes a `delete` audit entry for
+  `billing` with the bill ID, patient number and `paymentId`. A refused or
+  missing payment produces no deletion entry. When the first payment carries
+  the invoice's Bill-To, Remit-To, total, physician or GST fields, deleting
+  that payment preserves those invoice fields and removes its receipt details.
 - **The payments window records each payment once.** `BillingOnPayments2Action`
   issues a `BILLING_ON_PAYMENT` submission token bound to the invoice and claims
   it on save, so a repeated Save (or Save then Save & settle) of one rendering
@@ -601,10 +626,11 @@ them when changing the code around them.
   a repeat finds nothing left to record. See
   [`form-submission-guard.md`](form-submission-guard.md).
 - **A fee schedule import changes fees, not code settings.** Updating a code
-  carries its current row's percentage, SLI flag, GST flag and anaesthesia
-  settings forward. Percentage premiums (fee `.00` or blank, and a rate in the
-  percentage column, such as E409A and E410A) are never priced from the file,
-  which lists them at a $0.01 placeholder (`FeeScheduleImportService.isPercentageCode`).
+  carries the local percentage, SLI, GST and anaesthesia settings from the
+  latest exact Ontario code on or before the file date. If all dated versions
+  start later, the latest exact version supplies the settings. Percentage premiums
+  (fee `.00` or blank and a rate in the percentage column, such as E409A and
+  E410A) are never priced from the file, which lists them at a $0.01 placeholder (`FeeScheduleImportService.isPercentageCode`).
 - **A fee schedule import keeps one row per code and effective date, and writes
   terminations** (#7154 D3). A file line is compared with the row already stored
   for its effective date when there is one (the newest by id if older imports
@@ -613,8 +639,11 @@ them when changing the code around them.
   updates that row in place. A Ministry termination with an unchanged fee (for
   example A765 ended `20260400`) is listed under "Show new codes", "Show codes
   with changed fees" and "Force update" alike, and applying it writes the end
-  date onto the stored row instead of adding a row; the result line says
-  "terminates on". A changed fee on a new date still inserts a new row.
+  date onto the matching fee period; the result line says "terminates on".
+  The end date is exclusive: `20260400` ends billing on April 1, so March 31
+  is the last billable day. If the file starts a missing historical period,
+  the import inserts a dated row and preserves later rates. An undated row
+  cannot establish eligibility. A changed fee on a new date starts a new row.
   Selected rows posted back with a date that is not a `yyyyMMdd` date are
   refused before anything is applied, and the page names each refused change by
   its fee code. A file line whose effective or termination date (or fee) cannot
@@ -934,6 +963,9 @@ All Ontario billing action mappings live in
   `NONE` rather than a bare `null`. Prefer separate page and download action
   routes when touching legacy mixed actions; broader cleanup is tracked in
   GitHub issue #2064.
+- Single and list invoice printing require POST. GET and HEAD return HTTP 405
+  with `Allow: POST`. The status page accepts up to 100 selected invoices;
+  the server refuses a larger list with HTTP 400 before generating PDFs.
 - Invoice PDF actions should generate and validate PDF bytes before setting
   response headers. Post-download bookkeeping, such as writing the "printed"
   billing comment, is non-critical to the browser response; run it before the
@@ -1241,7 +1273,9 @@ Things this module would benefit from but which are not yet done:
   equals the batch id) or never linked (`header_id` 0 or null). A claim that
   was corrected and filed again in a later batch is named on the report and
   left out, so the old file does not re-send it. Finalizing refuses to move a
-  billed claim from one batch to another.
+  billed claim from one batch to another. When the two-member group and its
+  claims are unchanged, regeneration preserves the generated bytes, including
+  the separator between the members' batches and the end of the file.
 - **Privacy roles on generation (issue #4476).** The OHIP simulation page
   filters "all providers" by `_team_billing_only`, `_team_access_privacy` and
   `_site_access_privacy`; Generate OHIP File filters only its dropdown and

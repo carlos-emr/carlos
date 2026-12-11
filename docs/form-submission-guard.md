@@ -140,13 +140,16 @@ every rendering carries a token. A repeat of a billed rendering bills nothing an
 post did: the legacy action closes the window, the Ontario claim action redirects to the report.
 The run is now one `TransactionTemplate` that calls `claim.storageStarted()` first; it used to
 commit each row on its own. Inside it the selected rows are locked (`BillingInrDao.findForUpdate`)
-in ascending id order, so two runs over the same rows queue rather than deadlock. If any locked row
-has status `A` and a Last Bill Date (`createdatetime`) on the posted service date, it was already
-billed for that date, and the whole batch is refused: nothing is written, the response is HTTP 409,
+in ascending id order, so two runs over the same rows queue rather than deadlock.
+Each successful run records the INR source row and service date in the same transaction as the bills. Both generation routes check these receipts and the
+row's recorded Last Bill Date. If any row was already billed for the requested date, the
+whole batch is refused: nothing is written, the response is HTTP 409,
 and the page is shown again with a banner (`billing.inr.alreadyBilledRows`) that counts the rows.
 A post without a readable service date is refused the same way (`billing.inr.serviceDateMissing`).
-A refusal or a failure on any row rolls back every row and frees the token. A row last billed on an
-earlier date is billed again, as before.
+A confirmed rollback frees the submission token. A source can be billed on a different,
+previously unbilled day, including an earlier service day. Billing another day preserves
+the recorded days. For pre-existing rows, only the Last Bill Date of an already-billed row
+can be carried forward from the legacy data.
 
 BC Save Bill (`billing/CA/BC/SaveBilling`, issue #7115) uses `BILLING_BC_SAVE`, bound to the
 bill's `BcBillStaging` key. The review page (`billingCreated.jsp`) issues the token. A repeat of a
