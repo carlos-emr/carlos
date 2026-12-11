@@ -328,25 +328,34 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
     }
 
     @Test
-    @DisplayName("should keep the spooled part readable while asynchronous work owns the request")
-    void shouldKeepSpooledPart_whileRequestIsAsync() throws Exception {
+    void shouldLeaveSpooledPartReadable_whenAsyncProcessingHasStarted() throws Exception {
         RecordingRequest request = spooledUpload();
-        AtomicReference<Part> holder = new AtomicReference<>();
+        request.setAsyncSupported(true);
+        AtomicReference<MultiReadHttpServletRequest> wrapper = new AtomicReference<>();
+        AtomicReference<Part> part = new AtomicReference<>();
+
         try {
             Outcome outcome = run(request, req -> {
-                holder.set(spooledPartOf(req));
-                request.setAsyncStarted(true);
+                wrapper.set((MultiReadHttpServletRequest) req);
+                part.set(spooledPartOf(req));
+                req.startAsync();
             });
 
             assertThat(outcome.reached()).isTrue();
-            try (var input = holder.get().getInputStream()) {
+            assertThat(request.isAsyncStarted()).isTrue();
+            try (var input = part.get().getInputStream()) {
                 assertThat(input.read()).isZero();
             }
         } finally {
-            if (holder.get() != null) {
-                holder.get().delete();
+            if (request.isAsyncStarted()) {
+                request.getAsyncContext().complete();
+            }
+            if (wrapper.get() != null) {
+                wrapper.get().deleteParts();
             }
         }
+
+        assertThatThrownBy(() -> part.get().getInputStream()).isInstanceOf(IOException.class);
     }
 
     /** An authenticated multipart POST with a valid token and a file part of 1 MB + 1 byte. */

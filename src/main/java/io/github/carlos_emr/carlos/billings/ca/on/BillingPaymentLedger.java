@@ -77,8 +77,10 @@ public final class BillingPaymentLedger {
      * @param discount        amount written off
      * @param refund          amount refunded
      * @param credit          amount credited
-     * @param recordedByOscar19 true when the row is one of OSCAR 19's zero-total payments whose
-     *                        amount is held in a linked {@code billing_on_ext} row
+     * @param recordedByOscar19 true when the row has no amount of its own that can be confirmed:
+     *                        one of OSCAR 19's zero-total payments, whose amount is held in a
+     *                        linked {@code billing_on_ext} row, or the creation payment of a
+     *                        CARLOS invoice paid before the ledger existed
      */
     public record Entry(BillingONPayment payment, BigDecimal paid, BigDecimal discount,
                         BigDecimal refund, BigDecimal credit, boolean recordedByOscar19) {
@@ -201,6 +203,24 @@ public final class BillingPaymentLedger {
     /** Total of the listed credits. */
     public BigDecimal credits() {
         return entries.stream().map(Entry::credit).reduce(ZERO, BigDecimal::add);
+    }
+
+    /**
+     * What is still owed on the invoice: {@code total - netPaid() - discounts() + credits()},
+     * rounded to cents. This is the one balance rule for a third-party invoice: the payments
+     * window, the correction page, Billing History and the PDF {@code balance_owing} all use it,
+     * so a refunded payment counts as owed again everywhere. It uses {@link #netPaid()}, so it is
+     * right when {@link #amountsConfirmed()} is false too.
+     *
+     * @param total the invoice total; {@code null} counts as zero
+     * @return the balance, scale 2; negative when the invoice is overpaid
+     */
+    public BigDecimal balance(BigDecimal total) {
+        return (total == null ? BigDecimal.ZERO : total)
+                .subtract(netPaid)
+                .subtract(discounts())
+                .add(credits())
+                .setScale(2, RoundingMode.HALF_UP);
     }
 
     /**

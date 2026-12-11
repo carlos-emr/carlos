@@ -26,15 +26,25 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStreamReader;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -82,6 +92,9 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
 public class BillingOnRaService {
     private static final Logger _logger = MiscUtils.getLogger();
+    private static final String SOURCE_HASH_OPEN = "<xml_source_sha256>";
+    private static final String SOURCE_HASH_CLOSE = "</xml_source_sha256>";
+    private static final Pattern SOURCE_HASH = Pattern.compile(SOURCE_HASH_OPEN + "([a-f0-9]{64})" + SOURCE_HASH_CLOSE);
 
     private final RaDetailDao raDetailDao;
     private final RaHeaderDao raHeaderDao;
@@ -125,6 +138,7 @@ public class BillingOnRaService {
         return retval;
     }
 
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public boolean importRAFile(String filePathName) throws Exception {
         String filename = "", header = "", headerCount = "", total = "", paymentdate = "", payable = "", totalStatus = "";
         String providerno = "", account = "", newhin = "", hin = "", ver = "", billtype = "";
@@ -138,6 +152,8 @@ public class BillingOnRaService {
         int accountno = 0, totalsum = 0, recFlag = 0, count = 0, tCount = 0, amountPaySum = 0, amountSubmitSum = 0;
         String raNo = "";
         boolean currentHeaderStarted = false;
+        Map<String, RaGroupState> groupsByPaymentDate = new HashMap<>();
+        Map<String, RaSignature> signatures = new LinkedHashMap<>();
         String documentDir = CarlosProperties.getInstance()
                 .getProperty("DOCUMENT_DIR", "").trim();
         if (documentDir.isEmpty()) {
@@ -157,9 +173,16 @@ public class BillingOnRaService {
         // (or any RuntimeException downstream) leaks the FD AND with the
         // class-level rollbackFor=Exception.class above, the transaction
         // rolls back so partial RaHeader/RaDetail rows are not committed.
+        Map<String, String> groupHashes;
         try (FileInputStream file = new FileInputStream(filePathName);
-             InputStreamReader reader = new InputStreamReader(file);
-             BufferedReader input = new BufferedReader(reader)) {
+             BufferedReader probe = new BufferedReader(new InputStreamReader(file, StandardCharsets.ISO_8859_1))) {
+        groupHashes = readGroupHashes(probe);
+        Set<String> paymentDates = groupHashes.keySet();
+        if (!paymentDates.isEmpty()) {
+            raHeaderDao.lockImportPaymentDates(paymentDates);
+        }
+        file.getChannel().position(0);
+        try (BufferedReader input = new BufferedReader(new InputStreamReader(file))) {
         String nextline;
 
         while ((nextline = input.readLine()) != null) {
@@ -178,9 +201,42 @@ public class BillingOnRaService {
 
                 if (headerCount.compareTo("1") == 0) {
                     if (currentHeaderStarted) {
-                        mergeRaHeaderSummary(filename, paymentdate, total, transaction,
+                        if (recFlag == 1) mergeRaHeaderSummary(filename, paymentdate, raNo, groupHashes.get(paymentdate), total, transaction,
                                 abf_ca, abf_ad, abf_re, abf_de, count, tCount);
+                        recordSignature(signatures, recFlag, paymentdate, payable, total, count, tCount, transaction,
+                                RaLegacyAdjustments.balanceCells(abf_ca, abf_ad, abf_re, abf_de));
+                        groupsByPaymentDate.put(paymentdate, new RaGroupState(raNo, recFlag, count, tCount,
+                                transaction, message_txt, abf_ca, abf_ad, abf_re, abf_de));
                     }
+                    currentHeaderStarted = true;
+
+                    paymentdate = nextline.substring(21, 29);
+                    if (!paymentDates.contains(paymentdate)) {
+                        throw new BillingValidationException("RA payment dates changed during import.");
+                    }
+                    payable = nextline.substring(29, 59);
+                    total = nextline.substring(59, 68);
+                    totalStatus = nextline.substring(68, 69);
+
+                    total = formatRaSignedAmount(total, totalStatus, 2, true);
+
+                    RaGroupState earlier = groupsByPaymentDate.get(paymentdate);
+                    if (earlier != null) {
+                        // A second HR1 on a payment date this import already opened continues that
+                        // group: same header, running counts, appended transactions and messages.
+                        raNo = earlier.raNo();
+                        recFlag = earlier.recFlag();
+                        count = earlier.count();
+                        tCount = earlier.tCount();
+                        transaction = earlier.transaction();
+                        message_txt = earlier.messageTxt();
+                        abf_ca = earlier.abfCa();
+                        abf_ad = earlier.abfAd();
+                        abf_re = earlier.abfRe();
+                        abf_de = earlier.abfDe();
+                        continue;
+                    }
+
                     transaction = "";
                     message_txt = "";
                     abf_ca = "";
@@ -191,32 +247,32 @@ public class BillingOnRaService {
                     tCount = 0;
                     recFlag = 0;
                     raNo = "";
-                    currentHeaderStarted = true;
 
-                    paymentdate = nextline.substring(21, 29);
-                    payable = nextline.substring(29, 59);
-                    total = nextline.substring(59, 68);
-                    totalStatus = nextline.substring(68, 69);
-
-                    total = formatRaSignedAmount(total, totalStatus, 2, true);
-
+                    // A header this file already has on this payment date is never duplicated.
+                    // One holding details means the file was imported: write nothing more
+                    // (recFlag 0). An empty one (a zero-claim RA, or a run that stored no
+                    // claims) is reused, so a re-import does not add one more empty header.
+                    // The lowest id wins, so repeated imports always land on the same row.
                     List<RaHeader> headers = raHeaderDao.findCurrentByFilenamePaymentDate(filename, paymentdate);
+                    Integer withDetails = null;
+                    RaHeader empty = null;
                     for (RaHeader h : headers) {
-                        raNo = "" + h.getId();
+                        Integer id = h.getId();
+                        if (!raDetailDao.findByRaHeaderNo(id).isEmpty()) {
+                            withDetails = lowerId(withDetails, id);
+                        } else {
+                            if (empty == null || id < empty.getId()) empty = h;
+                        }
                     }
 
-                    // judge if it is empty in table radt
-                    int radtNum = 0;
-                    if (raNo != null && raNo.length() > 0) {
-                        // can't make sure the record has only one result here
-                        radtNum = raDetailDao.findByRaHeaderNo(Integer.parseInt(raNo)).size();
-
-                        // if there is no radt record for the rahd, update the
-                        // rahd status to "D"
-                        // if (radtNum == 0) update rahd
-                    }
-
-                    if (raNo.compareTo("") == 0 || raNo == null || radtNum == 0) {
+                    if (withDetails != null) {
+                        raNo = withDetails.toString();
+                        recFlag = 0;
+                    } else if (empty != null) {
+                        empty.setPayable(payable);
+                        raNo = empty.getId().toString();
+                        recFlag = 1;
+                    } else {
                         recFlag = 1;
 
                         RaHeader h = new RaHeader();
@@ -246,28 +302,8 @@ public class BillingOnRaService {
 
                     count = count + 1;
 
-                    String validnum = "0123456789- ";
-                    boolean valid = true;
-                    for (int i = 0; i < account.length(); i++) {
-                        char c = account.charAt(i);
-                        if (validnum.indexOf(c) == -1) {
-                            valid = false;
-                            break;
-                        }
-                    }
-
-                    if (valid) {
-                        if ("".equals(account.trim())) {
-                            accountno = 0;
-                            account = "0";
-                        } else {
-                            accountno = Integer.parseInt(account.trim());
-                            account = String.valueOf(accountno);
-                        }
-                    } else {
-                        accountno = -1;
-                        account = "-1";
-                    }
+                    accountno = claimIdFromAccountingNumber(account);
+                    account = String.valueOf(accountno);
                 }
 
                 if (headerCount.compareTo("5") == 0) {
@@ -378,29 +414,177 @@ public class BillingOnRaService {
 
             } // ends with header "H"
         }
-        } // try-with-resources closes file/reader/input
+        } // closes the import reader
+        } // closes the preflight reader and file
 
         if (currentHeaderStarted) {
-            mergeRaHeaderSummary(filename, paymentdate, total, transaction,
+            if (recFlag == 1) mergeRaHeaderSummary(filename, paymentdate, raNo, groupHashes.get(paymentdate), total, transaction,
                     abf_ca, abf_ad, abf_re, abf_de, count, tCount);
+            recordSignature(signatures, recFlag, paymentdate, payable, total, count, tCount, transaction,
+                    RaLegacyAdjustments.balanceCells(abf_ca, abf_ad, abf_re, abf_de));
+        }
+
+        for (RaSignature signature : signatures.values()) {
+            refuseRenamedGroup(filename, signature, groupHashes.get(signature.paymentDate()));
         }
 
         return true;
     }
 
-    private void mergeRaHeaderSummary(String filename, String paymentdate, String total,
+    /**
+     * Discover every payment date before any header read, insert, or merge. Both passes
+     * use the same open file so replacing the directory entry cannot change the lock scope.
+     * The probe uses ISO-8859-1 as a reversible byte mapping. Each record contributes its
+     * original bytes followed by one LF, including the final record. Whitespace-only lines
+     * carry no records and are skipped. The import pass decodes the display text separately.
+     */
+    private static Map<String, String> readGroupHashes(BufferedReader input) throws IOException {
+        Map<String, MessageDigest> digests = new java.util.TreeMap<>();
+        MessageDigest group = null;
+        String line;
+        while ((line = input.readLine()) != null) {
+            if (line.length() >= 3 && line.charAt(0) == 'H' && line.charAt(2) == '1') {
+                if (line.length() < 29) {
+                    throw new BillingValidationException("RA file contains an incomplete payment date.");
+                }
+                String date = line.substring(21, 29);
+                if (!date.chars().allMatch(character -> character >= '0' && character <= '9')) {
+                    throw new BillingValidationException("RA file contains an invalid payment date.");
+                }
+                group = digests.computeIfAbsent(date, ignored -> org.apache.commons.codec.digest.DigestUtils.getSha256Digest());
+            }
+            if (group != null && !line.isBlank()) {
+                group.update(line.getBytes(StandardCharsets.ISO_8859_1));
+                group.update((byte) '\n');
+            }
+        }
+        Map<String, String> hashes = new java.util.TreeMap<>();
+        digests.forEach((date, digest) -> hashes.put(date, HexFormat.of().formatHex(digest.digest())));
+        return hashes;
+    }
+
+    /** Parse state of one HR1 group, kept so a later HR1 on the same payment date can continue it. */
+    private record RaGroupState(String raNo, int recFlag, int count, int tCount, String transaction,
+                                String messageTxt, String abfCa, String abfAd, String abfRe, String abfDe) {
+    }
+
+    /**
+     * What a payment-date group this import wrote says about its remittance advice: the values
+     * {@link #mergeRaHeaderSummary} stores on its header. Kept only for groups the import wrote
+     * ({@code recFlag == 1}); a group already imported under this file's own name wrote nothing.
+     */
+    private record RaSignature(String paymentDate, String payable, String total, int records, int claims,
+                               String transactionRows, String balanceCells) {
+    }
+
+    private static Integer lowerId(Integer current, Integer candidate) {
+        return current == null || candidate < current ? candidate : current;
+    }
+
+    /**
+     * Records a written group's signature at its end. A payment date that repeats in the file
+     * continues one header, so its entry keeps the first group's payee and takes the latest total
+     * and the running counts, as {@link #mergeRaHeaderSummary} stores them.
+     */
+    private static void recordSignature(Map<String, RaSignature> signatures, int recFlag, String paymentDate,
+                                        String payable, String total, int records, int claims,
+                                        String transactionRows, String balanceCells) {
+        if (recFlag != 1) {
+            return;
+        }
+        RaSignature earlier = signatures.get(paymentDate);
+        String firstPayable = earlier == null ? payable : earlier.payable();
+        signatures.put(paymentDate, new RaSignature(paymentDate, firstPayable, total, records, claims,
+                transactionRows, balanceCells));
+    }
+
+    /**
+     * Refuses the file when it is a copy, under another name, of a remittance advice already
+     * imported (#7154 B4). The Ministry's file names repeat, and {@code DocumentUploadServlet}
+     * stores a second upload of the same RA as {@code name-2}, so the file-name-and-payment-date
+     * key cannot see it. The saved source hash proves a copy even when a later report refresh
+     * rewrites the header totals. A legacy header with the same payee, total, record and claim
+     * counts indicates a possible copy unless its original accounting tables identify a distinct
+     * adjustment. The file at its old name may have been overwritten.
+     *
+     * <p>Runs after every group was written, so the exception is what undoes them: the class's
+     * {@code rollbackFor = Exception.class} rolls the whole file back.</p>
+     */
+    private void refuseRenamedGroup(String filename, RaSignature signature, String hash)
+            throws RaAlreadyImportedException {
+        byte[] incomingDigest = HexFormat.of().parseHex(hash);
+        RaHeader possibleCopy = null;
+        for (RaHeader stored : raHeaderDao.findCurrentByPaymentDate(signature.paymentDate())) {
+            if (filename.equals(stored.getFilename())) {
+                continue;
+            }
+            String storedHash = sourceHash(stored.getContent());
+            if (storedHash != null) {
+                if (MessageDigest.isEqual(incomingDigest, HexFormat.of().parseHex(storedHash))) {
+                    throw new RaAlreadyImportedException(stored.getFilename(), signature.paymentDate(), signature.total());
+                }
+            } else if (possibleCopy == null && matchesLegacyHeader(stored, signature)) {
+                possibleCopy = stored;
+            }
+        }
+        if (possibleCopy != null) {
+            throw new RaAlreadyImportedException(possibleCopy.getFilename(), signature.paymentDate(), signature.total(), false);
+        }
+    }
+
+    private static String sourceHash(String content) {
+        if (content == null) {
+            return null;
+        }
+        var matcher = SOURCE_HASH.matcher(content);
+        return matcher.find() ? matcher.group(1) : null;
+    }
+
+    static String sourceHashFragment(String content) {
+        String hash = sourceHash(content);
+        return hash == null ? "" : SOURCE_HASH_OPEN + hash + SOURCE_HASH_CLOSE;
+    }
+
+    private static boolean matchesLegacyHeader(RaHeader stored, RaSignature signature) {
+        return stored.getPayable() != null
+                && stored.getPayable().trim().equals(signature.payable().trim())
+                && sameAmount(stored.getTotalAmount(), signature.total())
+                && stored.getRecords() != null
+                && stored.getRecords().trim().equals(String.valueOf(signature.records()))
+                && stored.getClaims() != null
+                && stored.getClaims().trim().equals(String.valueOf(signature.claims()))
+                && !RaLegacyAdjustments.provesDistinct(stored.getContent(), signature.transactionRows(), signature.balanceCells());
+    }
+
+    /** Numeric equality of two stored totals; a total that does not parse equals nothing. */
+    private static boolean sameAmount(String storedTotal, String fileTotal) {
+        if (storedTotal == null) {
+            return false;
+        }
+        try {
+            return new java.math.BigDecimal(storedTotal.replace(",", "").trim())
+                    .compareTo(new java.math.BigDecimal(fileTotal)) == 0;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    private void mergeRaHeaderSummary(String filename, String paymentdate, String raNo, String hash, String total,
                                       String transaction, String abfCa, String abfAd,
                                       String abfRe, String abfDe, int count, int tCount) {
         String transactionXml = "";
         if (transaction.compareTo("") != 0) {
-            transactionXml = "<xml_transaction><table width='100%' border='0' cellspacing='0' cellpadding='0'><tr><td colspan='5'>Accounting Transaction Record</td></tr><tr><td width='14%'>Transaction</td><td width='12%'>Transaction Date</td><td width='17%'>Cheque Issued</td><td width='13%'>Amount</td><td width='44%'>Message</td></tr>" + transaction + "</table></xml_transaction>";
+            transactionXml = RaLegacyAdjustments.TRANSACTION_OPEN + transaction + RaLegacyAdjustments.TRANSACTION_CLOSE;
         }
 
-        String balancefwd = "<xml_balancefwd><table width='100%' border='0' cellspacing='0' cellpadding='0'><tr><td colspan='4'>Balance Forward Record - Amount Brought Forward (ABF)</td></tr><tr><td>Claims Adjustment</td><td>Advances</td><td>Reductions</td><td>Deductions</td></tr><tr><td>" + abfCa + "</td><td>" + abfAd + "</td><td>" + abfRe + "</td><td>" + abfDe + "</td></tr></table></xml_balancefwd>";
-        String xmlRa = transactionXml + balancefwd + "<xml_cheque>" + total + "</xml_cheque>";
+        String balancefwd = RaLegacyAdjustments.BALANCE_OPEN + RaLegacyAdjustments.balanceCells(abfCa, abfAd, abfRe, abfDe)
+                + RaLegacyAdjustments.BALANCE_CLOSE;
+        String xmlRa = transactionXml + balancefwd + "<xml_cheque>" + total + "</xml_cheque>"
+                + SOURCE_HASH_OPEN + hash + SOURCE_HASH_CLOSE;
 
         List<RaHeader> headers = raHeaderDao.findByFilenamePaymentDate(filename, paymentdate);
         for (RaHeader h : headers) {
+            if (!raNo.equals(h.getId().toString())) continue;
             h.setTotalAmount(total);
             h.setRecords(String.valueOf(count));
             h.setClaims(String.valueOf(tCount));
@@ -602,14 +786,50 @@ public class BillingOnRaService {
         return claim_no;
     }
 
-    public List<String> getRABillingNo4Code(String id, String codes) {
+    /**
+     * Claim ids of the RA details whose service code is in {@code codes}. Claims that never
+     * linked to a CARLOS claim (billing number zero or {@code -1}) are left out.
+     *
+     * @param id    RA header number
+     * @param codes service codes, one per element; null or empty yields no billing numbers
+     */
+    public List<String> getRABillingNo4Code(String id, List<String> codes) {
+        if (codes == null || codes.isEmpty()) {
+            // An empty JPQL "in" list is invalid, and no codes can match anything.
+            return new ArrayList<String>();
+        }
         Set<String> ret = new HashSet<String>();
 
-        for (RaDetail r : raDetailDao.findByRaHeaderNoAndServiceCodes(ConversionUtils.fromIntString(id), Arrays.asList(codes))) {
-            ret.add("" + r.getBillingNo());
+        for (RaDetail r : raDetailDao.findByRaHeaderNoAndServiceCodes(ConversionUtils.fromIntString(id), codes)) {
+            if (r.getBillingNo() > 0) {
+                ret.add("" + r.getBillingNo());
+            }
         }
 
         return new ArrayList<String>(ret);
+    }
+
+    /**
+     * Maps an HR4 accounting number to a claim id. The field is 8 characters and alphanumeric in
+     * the MOH specification; CARLOS writes the claim id zero-padded. Blank is 0 (no claim
+     * reference); anything that is not all ASCII digits is {@code -1} (unlinked).
+     */
+    static int claimIdFromAccountingNumber(String accountingNumber) {
+        String trimmed = accountingNumber == null ? "" : accountingNumber.trim();
+        if (trimmed.isEmpty()) {
+            return 0;
+        }
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            if (c < '0' || c > '9') {
+                return -1;
+            }
+        }
+        try {
+            return Integer.parseInt(trimmed);
+        } catch (NumberFormatException tooLong) {
+            return -1;
+        }
     }
 
     public List<Properties> getRASummary(String id, String providerOhipNo) {

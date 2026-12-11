@@ -491,8 +491,15 @@ public class BillingOnPaymentViewModelAssembler {
         Map<Integer, List<BillingONItem>> activeItemsByBillingNo =
                 bCh1Dao.findActiveItemsByInvoiceNos(billingNos).stream()
                         .collect(Collectors.groupingBy(BillingONItem::getCh1Id));
+        // An item's paid and refunded columns show only what the window's payments put on it, so
+        // an earlier payment on the same item is not reported again.
+        Set<Integer> windowPaymentIds = paymentsByBillingNo.values().stream()
+                .flatMap(List::stream)
+                .map(BillingONPayment::getId)
+                .collect(Collectors.toSet());
         Map<String, List<BillingOnItemPayment>> itemPaymentsByInvoiceAndItem =
                 bItemPaymentDao.findByBillingNos(billingNos).stream()
+                        .filter(payment -> windowPaymentIds.contains(payment.getBillingOnPaymentId()))
                         .collect(Collectors.groupingBy(payment ->
                                 invoiceItemKey(payment.getCh1Id(), payment.getBillingOnItemId())));
         Set<Integer> demographicNos = ptList.stream()
@@ -508,8 +515,13 @@ public class BillingOnPaymentViewModelAssembler {
 
         String rowColor = "myWhite";
         for (BillingONCHeader1 bCh1 : ptList) {
+            BillingPaymentLedger fullLedger = fullLedgers.get(bCh1.getId());
+            if (fullLedger == null) {
+                // No payment in the window: the row would be skipped as having no activity.
+                continue;
+            }
             List<BillingPaymentLedger.Entry> bPayList = paymentsInWindow(bCh1,
-                    paymentsByBillingNo.getOrDefault(bCh1.getId(), List.of()), fullLedgers.get(bCh1.getId()));
+                    paymentsByBillingNo.getOrDefault(bCh1.getId(), List.of()), fullLedger);
             BigDecimal totalPaid = bPayList.stream().map(BillingPaymentLedger.Entry::paid).reduce(ZERO, BigDecimal::add);
             BigDecimal totalRefunded = bPayList.stream().map(BillingPaymentLedger.Entry::refund).reduce(ZERO, BigDecimal::add);
 
@@ -585,7 +597,8 @@ public class BillingOnPaymentViewModelAssembler {
             String outstandingAmt = "";
             boolean outstandingBold = false;
             if (hasOutstanding) {
-                BigDecimal outstanding = totalBilled.subtract(totalPaid).add(totalRefunded);
+                // Bill-wide, not limited to the window: every payment, refund, discount and credit.
+                BigDecimal outstanding = fullLedger.balance(totalBilled);
                 outstandingAmt = outstanding.toPlainString();
                 outstandingBold = outstanding.compareTo(ZERO) != 0;
             }
@@ -619,19 +632,17 @@ public class BillingOnPaymentViewModelAssembler {
     }
 
     /**
-     * The ledger of every invoice whose payments in the window include a zero-total row, read in
-     * one query. Such a row may be a payment OSCAR 19's correction page recorded, with its amount
-     * on a linked ext row, and the ledger needs all of the invoice's payments to check that
-     * amount. Every CARLOS invoice created unpaid has one too (its creation payment), so these
-     * invoices are common and must not cost a query each.
+     * The ledger of every invoice with at least one payment in the window, read in one query.
+     * The ledger holds all of the invoice's payments, so the window's amounts (a payment OSCAR
+     * 19's correction page recorded keeps its amount on a linked ext row, and the ledger needs
+     * every payment to check it) and the bill-wide outstanding balance come from one rule.
      */
     private Map<Integer, BillingPaymentLedger> fullLedgers(List<BillingONCHeader1> invoices,
                                                            Map<Integer, List<BillingONPayment>> paymentsByBillingNo) {
         Map<Integer, BillingONCHeader1> needFullLedger = new LinkedHashMap<>();
         for (BillingONCHeader1 invoice : invoices) {
             Integer id = invoice.getId();
-            if (id != null && paymentsByBillingNo.getOrDefault(id, List.of()).stream()
-                    .anyMatch(BillingPaymentLedger::hasNoTotals)) {
+            if (id != null && !paymentsByBillingNo.getOrDefault(id, List.of()).isEmpty()) {
                 needFullLedger.putIfAbsent(id, invoice);
             }
         }
@@ -648,19 +659,14 @@ public class BillingOnPaymentViewModelAssembler {
         return ledgers;
     }
 
-    /**
-     * The amounts of an invoice's payments in the report window: from {@code fullLedger} when
-     * {@link #fullLedgers} read the invoice in full, otherwise from the rows' own totals.
-     */
+    /** The amounts of an invoice's payments in the report window, read from its full ledger. */
     private static List<BillingPaymentLedger.Entry> paymentsInWindow(BillingONCHeader1 bCh1,
                                                                      List<BillingONPayment> inWindow,
                                                                      BillingPaymentLedger fullLedger) {
-        if (fullLedger == null) {
-            return BillingPaymentLedger.of(bCh1, inWindow).entries();
-        }
         List<BillingPaymentLedger.Entry> entries = new ArrayList<>(inWindow.size());
         for (BillingONPayment row : inWindow) {
             BillingPaymentLedger.Entry entry = fullLedger.entry(row.getId());
+            // A window row the full read lacks (deleted between the two queries) counts alone.
             entries.add(entry != null ? entry : BillingPaymentLedger.of(bCh1, List.of(row)).entries().get(0));
         }
         return entries;

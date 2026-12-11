@@ -46,9 +46,6 @@ class BillingTestNamingArchitectureTest {
     private static final int MINIMUM_SCOPED_TEST_FILES = 100;
     private static final Pattern TEST_ANNOTATION = Pattern.compile(
             "@(Test|ParameterizedTest|RepeatedTest|TestFactory|TestTemplate)\\b");
-    private static final Pattern METHOD = Pattern.compile(
-            "\\b(?:public|protected|private)?\\s*(?:static\\s+)?"
-                    + "(?:void|[\\w<>?,\\s\\[\\]]+)\\s+(\\w+)\\s*\\(");
     private static final Pattern BDD_NAME =
             Pattern.compile("should[A-Z][A-Za-z0-9]*_[a-z][A-Za-z0-9]*");
     private static final Set<String> SHARED_BILLING_TESTS = Set.of(
@@ -59,6 +56,7 @@ class BillingTestNamingArchitectureTest {
             "BillingONPaymentDaoImplUnitTest.java",
             "BillingONPaymentDaoIntegrationTest.java",
             "BillingOnItemPaymentDaoImplUnitTest.java",
+            "BillingOnItemPaymentDaoIntegrationTest.java",
             "BillingOnTransactionDaoImplUnitTest.java",
             "CtlBillingServiceDaoIntegrationTest.java",
             "DiagnosticCodeDaoIntegrationTest.java",
@@ -88,7 +86,7 @@ class BillingTestNamingArchitectureTest {
     }
 
     @Test
-    void shouldReportBddViolation_whenCommentSeparatesTestAnnotationFromMethod(@TempDir Path tempDir)
+    void shouldReportBddViolations_whenTestAnnotationIsInlineOrFollowedByAComment(@TempDir Path tempDir)
             throws IOException {
         Path path = tempDir.resolve("CommentedMethodUnitTest.java");
         Files.write(path, List.of(
@@ -97,12 +95,20 @@ class BillingTestNamingArchitectureTest {
                 "    // This comment must not clear the pending test-method state.",
                 "    void bad" + "Name() {",
                 "    }",
+                "    @" + "Test void inline" + "Name() {}",
                 "}"));
         List<String> violations = new ArrayList<>();
 
         collectFileViolations(path, violations);
 
-        assertThat(violations).containsExactly(path + ":4 badName");
+        assertThat(violations).containsExactly(path + ":4 badName", path + ":6 inlineName");
+    }
+
+    @Test
+    void shouldReadMethodName_whenDeclarationUsesGenericReturnType() {
+        assertThat(methodName("public static java.util.List<String> badName (String[] input) {"))
+                .isEqualTo("badName");
+        assertThat(methodName("badName(input);")).isNull();
     }
 
     private static int collectViolations(Path root, List<String> violations) throws IOException {
@@ -133,21 +139,42 @@ class BillingTestNamingArchitectureTest {
         List<String> lines = Files.readAllLines(path);
         boolean pendingTestMethod = false;
         for (int i = 0; i < lines.size(); i++) {
-            String line = lines.get(i);
-            if (TEST_ANNOTATION.matcher(line).find()) {
+            String stripped = lines.get(i).stripLeading();
+            Matcher annotation = TEST_ANNOTATION.matcher(stripped);
+            if (annotation.lookingAt()) {
                 pendingTestMethod = true;
-                continue;
+                stripped = stripped.substring(annotation.end()).stripLeading();
+                if (stripped.startsWith("(")) {
+                    continue;
+                }
             }
-            String stripped = line.stripLeading();
-            if (!pendingTestMethod || line.isBlank() || stripped.startsWith("@") || isCommentLine(stripped)) {
+            if (!pendingTestMethod || stripped.isBlank() || stripped.startsWith("@") || isCommentLine(stripped)) {
                 continue;
             }
             pendingTestMethod = false;
-            Matcher matcher = METHOD.matcher(line);
-            if (matcher.find() && !BDD_NAME.matcher(matcher.group(1)).matches()) {
-                violations.add(path + ":" + (i + 1) + " " + matcher.group(1));
+            String methodName = methodName(stripped);
+            if (methodName != null && !BDD_NAME.matcher(methodName).matches()) {
+                violations.add(path + ":" + (i + 1) + " " + methodName);
             }
         }
+    }
+
+    private static String methodName(String declaration) {
+        int argumentsStart = declaration.indexOf('(');
+        if (argumentsStart < 0) {
+            return null;
+        }
+        String beforeArguments = declaration.substring(0, argumentsStart).stripTrailing();
+        int nameStart = beforeArguments.length();
+        while (nameStart > 0 && Character.isJavaIdentifierPart(beforeArguments.charAt(nameStart - 1))) {
+            nameStart--;
+        }
+        if (nameStart == 0 || nameStart == beforeArguments.length()
+                || !Character.isWhitespace(beforeArguments.charAt(nameStart - 1))
+                || !Character.isJavaIdentifierStart(beforeArguments.charAt(nameStart))) {
+            return null;
+        }
+        return beforeArguments.substring(nameStart);
     }
 
     private static boolean isCommentLine(String stripped) {

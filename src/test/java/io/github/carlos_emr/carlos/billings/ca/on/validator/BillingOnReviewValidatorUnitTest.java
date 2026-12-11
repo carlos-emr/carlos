@@ -35,6 +35,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpServletRequest;
 
@@ -382,6 +385,65 @@ class BillingOnReviewValidatorUnitTest {
             request.setParameter("serviceAt0", valid);
             assertThat(newValidator().validate(request, "1", "2026-04-26").codeValid()).as(valid).isTrue();
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "1", "01", "99", " 5 "})
+    void shouldAcceptUnit_whenMinistryCountIsOneToNinetyNine(String unit) {
+        request.setParameter("serviceCode0", "A007A");
+        request.setParameter("serviceUnit0", unit);
+        request.setParameter("xml_billtype", "ODP | Bill OHIP");
+        when(billingServiceDao.findBillingCodesByCodeAndTerminationDate(anyString(), any(Date.class)))
+                .thenReturn(List.of("A007A"));
+
+        assertThat(newValidator().validate(request, "1", "2026-04-26").codeValid()).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "ODP | Bill OHIP,0", "ODP | Bill OHIP,100", "ODP | Bill OHIP,00", "ODP | Bill OHIP,-1",
+        "ODP | Bill OHIP,1.5", "ODP | Bill OHIP,9999",
+        "WCB | WSIB,0", "WCB | WSIB,100", "WCB | WSIB,00", "WCB | WSIB,-1",
+        "WCB | WSIB,1.5", "WCB | WSIB,9999",
+        "BON | Bonus Codes,0", "BON | Bonus Codes,100", "BON | Bonus Codes,00", "BON | Bonus Codes,-1",
+        "BON | Bonus Codes,1.5", "BON | Bonus Codes,9999"})
+    void shouldRejectUnit_whenMinistryCountIsOutsideOneToNinetyNine(String billType, String unit) {
+        request.setParameter("serviceCode0", "A007A");
+        request.setParameter("serviceUnit0", unit);
+        request.setParameter("xml_billtype", billType);
+        when(billingServiceDao.findBillingCodesByCodeAndTerminationDate(anyString(), any(Date.class)))
+                .thenReturn(List.of("A007A"));
+
+        var result = newValidator().validate(request, "1", "2026-04-26");
+
+        assertThat(result.codeValid()).isFalse();
+        assertThat(result.messages()).filteredOn(m -> m.text().contains("whole number from 1 to 99")).hasSize(1);
+    }
+
+    @Test
+    void shouldReportMinistryUnitOnce_whenSeveralRowsAreOutOfRange() {
+        request.setParameter("serviceCode0", "A007A");
+        request.setParameter("serviceUnit0", "0");
+        request.setParameter("serviceCode1", "A001A");
+        request.setParameter("serviceUnit1", "100");
+        request.setParameter("xml_billtype", "ODP | Bill OHIP");
+        when(billingServiceDao.findBillingCodesByCodeAndTerminationDate(anyString(), any(Date.class)))
+                .thenReturn(List.of("A007A"));
+
+        var result = newValidator().validate(request, "1", "2026-04-26");
+
+        assertThat(result.messages()).filteredOn(m -> m.text().contains("whole number from 1 to 99")).hasSize(1);
+    }
+
+    @Test
+    void shouldAcceptFractionalUnits_forThirdPartyBillTypes() {
+        request.setParameter("serviceCode0", "A007A");
+        request.setParameter("serviceUnit0", "1.5");
+        request.setParameter("xml_billtype", "PAT | Bill Patient");
+        when(billingServiceDao.findBillingCodesByCodeAndTerminationDate(anyString(), any(Date.class)))
+                .thenReturn(List.of("A007A"));
+
+        assertThat(newValidator().validate(request, "1", "2026-04-26").codeValid()).isTrue();
     }
 
 }

@@ -111,6 +111,11 @@ public interface BillingONCHeader1Dao extends AbstractDao<BillingONCHeader1> {
 
     public List<BillingONCHeader1> getInvoicesByIds(List<Integer> ids);
 
+    record ClaimDiskLink(int claimId, boolean destinationExists) { }
+
+    /** Reports which original-file claims link to other disks and whether the disk rows exist. */
+    List<ClaimDiskLink> findClaimLinksOutsideDisk(List<Integer> originalClaimIds, int originalDiskId);
+
     public List<Map<String, Object>> getInvoicesMeta(Integer demographicNo);
 
     // public GstControlDao getGstControlDao();

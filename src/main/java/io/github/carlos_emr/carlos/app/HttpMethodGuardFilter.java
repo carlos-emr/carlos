@@ -144,7 +144,13 @@ public class HttpMethodGuardFilter implements Filter {
             "mergerecords",
             "unlinkdemographic",
             "clientimage",
-            "seteligibility"
+            "seteligibility",
+            // Ontario invoice prints (#7154 F8): every print appends a "Printed" note to the bill's
+            // comment, so a link, prefetch or crawler GET must not reach them. BillingInvoice2Action
+            // refuses non-POST itself as well.
+            "billinginvoiceprint",
+            "billinginvoicelistprint",
+            "billinginvoice"
     );
 
     /**
