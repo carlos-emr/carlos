@@ -125,3 +125,26 @@ checks an in-memory copy with standard framing, and requires that copy to pass.
 The check accepts future fixes to either difference. No live writer behaviour
 is changed by this test. There is no clinic input, transmission, database
 migration or historical replay in this workflow.
+
+## Comparing the fixture with OSCAR 19
+
+An isolated comparison used [OSCAR 19 build 5040](https://bitbucket.org/oscaremr/oscar/src/b425be066fa17f7dff0a4e0ee58e41bf89b83d81/)
+and CARLOS `release/2026.08` at `e4ffd7c628`. It exercised each version's
+claim writer and billing DAOs on H2 using the same fictional fixture plan.
+This was a headless experiment outside CI. It did not exercise the browser,
+a production installation, finalizing billed statuses or any transmission.
+
+Keep the requested date range separate from the set of claims selected.
+With both dates set to the same day, CARLOS selected the 1,000 eligible
+claims for that day. OSCAR 19 wrote only a batch header and trailer.
+The OSCAR 19 query used an exclusive lower bound when both dates were present.
+In a second run, moving only the OSCAR start back one day selected the
+same accounts. All ten corresponding outgoing files then matched byte for
+byte, including the two framing differences described above. No line endings
+or identifiers were rewritten for this comparison.
+
+[Investigation #7204](https://github.com/carlos-emr/carlos/issues/7204)
+tracks confirmation of the intended date convention at the UI boundary.
+Do not silently shift dates in a replay. File equivalence also does not imply
+identical validation messages. A smaller control run showed OSCAR 19 reporting
+health number warnings on the synthetic incentive claims with blank identities.
