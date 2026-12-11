@@ -168,7 +168,7 @@ async function workflow(s) {
     h.assert(await frame.getByRole('link', {name: ownedTitle, exact: true}).count() === 0, 'Deleted template is still listed');
   }
 
-  // resultReport.jsp's body onunload sends navigator.sendBeacon(ViewClearSession). Chromium
+  // resultReport.jsp's pagehide handler sends navigator.sendBeacon(ViewClearSession). Chromium
   // abandons a ping from an unloading frame before its response reaches the page (requestfailed
   // ERR_ABORTED, and page/context routes never see it), so the server's answer is not observable
   // here: each exit asserts the beacon was sent and consumes exactly that ping failure.

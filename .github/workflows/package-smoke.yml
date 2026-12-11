@@ -6,6 +6,7 @@ on:
     branches: [main, 'release/**']
     paths:
       - '.github/workflows/package-smoke.yml'
+      - 'scripts/ci/modsecurity_packages.py'
       - 'debian/**'
       - 'src/main/**'
       - 'database/**'
@@ -18,6 +19,7 @@ on:
     branches: [main, 'release/**']
     paths:
       - '.github/workflows/package-smoke.yml'
+      - 'scripts/ci/modsecurity_packages.py'
       - 'debian/**'
       - 'src/main/**'
       - 'database/**'
@@ -74,7 +76,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build both complete packages from source
+      - name: Build the complete CARLOS install set from source
         # checkout's temporary HOME does not configure Maven's later git child.
         # Trust exactly this CI checkout through inherited command-scope config.
         env:
@@ -96,6 +98,9 @@ jobs:
           lintian --fail-on error ../carlos-emr_*.changes
           mkdir -p target/pr-debs
           cp ../carlos-emr_*_amd64.deb ../carlos-emr-drugref_*_all.deb target/pr-debs/
+          apt-get install -y --no-install-recommends pkgconf libyajl-dev libgeoip-dev \
+            libxml2-dev libpcre2-dev libcurl4-gnutls-dev liblua5.3-dev libmaxminddb-dev libfuzzy-dev
+          debian/build-modsecurity.sh target/pr-debs
           cd target/pr-debs
           sha256sum ./*.deb > SHA256SUMS
       - name: Read the independent companion candidate
@@ -169,6 +174,26 @@ jobs:
           fi
       - name: Install complete packages and reset the initial account
         run: bash scripts/deb-docker-validation.sh up
+      - name: Verify the live CARLOS renderer and firewall versions
+        run: |
+          docker exec "$CONTAINER" bash -euc '
+            . /root/carlos/debian/chromium.pin
+            binaries=/usr/lib/carlos-emr/chromium
+            browser_version=$("$binaries/chrome" --version)
+            driver_version=$("$binaries/chromedriver" --version)
+            printf "%s\n%s\n" "$browser_version" "$driver_version"
+            [[ $browser_version == "Chromium $version" || $browser_version == "Chromium $version "* ]]
+            [[ $driver_version == "ChromeDriver $version "* ]]
+            systemctl show --property=Environment --value carlos-emr.service | tr " " "\n" | grep -Fx EFORM_RENDER_SANDBOX=true
+            . /root/carlos/debian/modsecurity.pin
+            for package in libmodsecurity3t64 libmodsecurity-dev; do
+              installed=$(dpkg-query -W -f="\${Version}" "$package")
+              printf "%s %s\n" "$package" "$installed"
+              [[ $installed == "$deb_version" ]]
+            done
+            nginx -t
+            /usr/lib/carlos-emr/carlos-emr-nginx-modsecurity-current
+          '
       - name: Verify the installed report lease upgrade
         run: docker exec -i "$CONTAINER" python3 - < scripts/ci/test-installed-report-lease-upgrade.py
       - name: Verify migration diagnostics on fresh install
@@ -185,7 +210,8 @@ jobs:
         run: |
           docker exec "$CONTAINER" bash -eu -c '
             install -d -m 0700 /root/package-smoke-faults
-            printf "%s\n" "export CARLOS_PACKAGE_FAULT_RECEIPTS=/root/package-smoke-faults" >> /root/suite-env.sh
+            printf "%s\n" "export CARLOS_PACKAGE_FAULT_RECEIPTS=/root/package-smoke-faults" \
+              "export EFORM_FAX_PREVIEW_CHECK=true" >> /root/suite-env.sh
           '
           cpp_checks=(--only cpp-note-extension-archive)
           if [[ "$CARLOS_PROVINCE" == on ]]; then
@@ -201,6 +227,8 @@ jobs:
             --only rx-preview-drug-info --only rx-original-version \
             --only rx-medication-preservation --only bpmh-form \
             --only eform-visual-widgets --only audit-log-chart-read --only echart-notes-pagination-retry \
+            --only eform-saved-render --only eform-toolbar-fax-recipient \
+            --only gap-encounter-eform-save-as-edoc --only document-upload \
             --only lab-version-ingestion --only lab-qualified-results \
             --only native-cast-inbox-lab-dates --only measurement-map-admin \
             --only double-submit-chart-note --only report-cdm --only cdm-measurement-report \

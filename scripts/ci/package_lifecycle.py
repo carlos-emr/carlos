@@ -104,14 +104,17 @@ def require_checkout_playwright(root, read_json):
         raise EvidenceError('Checkout Playwright cannot load; run npm ci before qualification')
 
 
-def validate_config(document):
+def validate_config(document, *, target_backports=()):
     if (not isinstance(document, dict) or set(document) != {'runtimeImage', 'caFile', 'browserDirectory', 'packages'}
             or not re.fullmatch('sha256:[0-9a-f]{64}', document.get('runtimeImage', ''))
             or not isinstance(document.get('packages'), dict)
             or set(document['packages']) != {'target', *BASELINE_TAGS.values()}):
         raise EvidenceError('Lifecycle needs an immutable runtime, trust/browser paths and all package baselines')
-    for packages in document['packages'].values():
-        if not isinstance(packages, dict) or set(packages) != {'emr', 'drugref', 'ctl'}:
+    for tag, packages in document['packages'].items():
+        required = {'emr', 'drugref', 'ctl'}
+        if tag == 'target':
+            required.update(target_backports)
+        if not isinstance(packages, dict) or set(packages) != required:
             raise EvidenceError('Lifecycle package set is incomplete')
         for row in packages.values():
             if (not isinstance(row, dict) or set(row) != {'path', 'sha256'}

@@ -33,6 +33,7 @@ const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
 const { requirePoppler, pdfTextBuffer } = require('./lib/export-content-helpers');
 const { eformPdfRenders } = require('./double-submit-eform-playwright-checks');
+const { stageRxFaxAccount, cleanupRxFaxAccount } = require('./rx-fax-account-fixture');
 
 const NAME = 'eform-toolbar-fax-recipient';
 const TIMEOUT = 90000;
@@ -64,6 +65,10 @@ async function workflow(s) {
   fid = h.insertId(sql, `INSERT INTO eform(form_name,file_name,subject,form_date,form_time,form_creator,status,form_html,
     showLatestFormOnly,patient_independent,roleType,restrictToProgram,stable)
     VALUES(${q(formName)},'','fax fixture',CURDATE(),CURTIME(),${q(provider)},1,${q(html)},0,0,'',0,1)`, 'eForm template');
+  if (process.env.CARLOS_DISPOSABLE_HOST === 'true' && process.env.EFORM_FAX_PREVIEW_CHECK === 'true') {
+    const sender = stageRxFaxAccount(sql, '2025550179');
+    s.cleanup(() => cleanupRxFaxAccount(sql, sender));
+  }
   const accounts = sql.value('SELECT COUNT(*) FROM fax_config WHERE active=1');
 
   const chart = await s.chart();
@@ -74,6 +79,7 @@ async function workflow(s) {
   await faxButton.waitFor({ state: 'visible', timeout: TIMEOUT });
 
   if (accounts === '0') {
+    h.assert(process.env.EFORM_FAX_PREVIEW_CHECK !== 'true', 'Fax qualification requires an active sender');
     await s.step('with no active fax account, the toolbar\'s Fax is disabled and nothing is saved or queued', async () => {
       h.assert(await faxButton.isDisabled() && /No active fax senders/.test(await faxButton.getAttribute('title') || ''),
         'The toolbar\'s Fax is offered with no active fax account');
