@@ -214,7 +214,7 @@ class PATHHL7HandlerIntegrationTest extends CarlosTestBase {
         return String.join("\r",
                 "MSH|^~\\&|PATHL7|TEST|CARLOS|TEST|20260310080000||ORU^R01|" + accession + "|P|2.3",
                 "PID||" + hin + "|" + accession + "||FAKE-BATCH^SYNTHETIC||19800102|F",
-                "ORC|RE||" + accession,
+                "ORC|RE||" + accession + "-01-00",
                 "OBR|1||" + accession + "|CHEM^Synthetic panel||20260310080000|20260310080000",
                 "OBX|1|NM|QT^Synthetic result||5|mmol/L|3-8|N|||F|||20260310080000", "");
     }
