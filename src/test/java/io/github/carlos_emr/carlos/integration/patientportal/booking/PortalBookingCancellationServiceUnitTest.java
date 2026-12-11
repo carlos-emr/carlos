@@ -81,6 +81,14 @@ class PortalBookingCancellationServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuse_whenClosedOfferHasNoCancellationReceipt() {
+        offer.setStatus(PortalBookingOffer.CLOSED);
+        appointment.setStatus("C");
+        assertThat(service.cancel(REQUEST, Duration.ZERO)).isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);
+        verify(audit, never()).persist(any());
+    }
+
+    @Test
     void shouldRefuseAuditedRetry_whenReceiptNamesAnotherPatient() {
         appointment.setStatus("C");
         offer.setStatus(PortalBookingOffer.CLOSED);
@@ -160,6 +168,7 @@ class PortalBookingCancellationServiceUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuse_whenAuditedAppointmentWasReopened() {
+        offer.setStatus(PortalBookingOffer.CLOSED);
         OscarLog prior = new OscarLog();
         prior.setContentId("55");
         prior.setDemographicId(123);
