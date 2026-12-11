@@ -522,20 +522,19 @@ async function retryExistingFee(s) {
   const newDescription = marker + ' corrected premium';
   await frame.locator('textarea[name="description"]').fill(newDescription);
   await frame.locator('input[name="value"]').fill('');
-  await frame.locator('input[name="percentage"]').fill('0.45');
-  await frame.locator('input[name="min"]').fill('5.00');
-  await frame.locator('input[name="max"]').fill('9.00');
+  await frame.locator('input[name="percentage"]').fill('1');
+  await frame.locator('input[name="min"]').fill('5');
+  await frame.locator('input[name="max"]').fill('9');
   const date = frame.locator('#billingservice_date');
-  await date.fill(oldDate);
-  await date.press('Tab');
+  await ui.pickDate(frame, date, oldDate);
   check(await date.inputValue() === oldDate, 'The service fee form did not keep the selected existing issue date');
   await saveFee(admin, frame, 'Add Service Code');
   const warning = tidy(await frame.locator('body').innerText()).includes('The selected Service Code has an entry for this Issue Date.');
   const selected = frame.locator('select[name="billingservice_no"]');
   const retryReady = await selected.count() === 1 && await selected.inputValue() === percOld
-    && await frame.locator('input[name="min"]').inputValue() === '5.00'
-    && await frame.locator('input[name="max"]').inputValue() === '9.00'
-    && await frame.locator('input[name="percentage"]').inputValue() === '0.45';
+    && await frame.locator('input[name="min"]').inputValue() === '5'
+    && await frame.locator('input[name="max"]').inputValue() === '9'
+    && await frame.locator('input[name="percentage"]').inputValue() === '1';
   if (!warning || !retryReady || !exactRows(sql.rows(feeRows, [percCode]), percBefore) || limits().length) {
     failures.push('same-date refusal did not retain the chosen row and typed percentage limits without a write');
   }
@@ -546,27 +545,102 @@ async function retryExistingFee(s) {
     await saveFee(admin, frame, 'Save');
     const editedRows = sql.rows(feeRows, [percCode]);
     const expectedRows = percBefore.map(row => row[0] === percOld
-      ? [percOld, newDescription, '.00', '0.45', oldDate, row[5]] : row);
-    if (!exactRows(editedRows, expectedRows) || !exactRows(limits(), [[oldDate, '5.00', '9.00']])) {
+      ? [percOld, newDescription, '.00', '1', oldDate, row[5]] : row);
+    if (!exactRows(editedRows, expectedRows) || !exactRows(limits(), [[oldDate, '5', '9']])) {
       failures.push('same-date retry did not save only the chosen fee and its typed limits');
+    }
+    await searchFee(admin, frame, percCode);
+    await navigates(admin, frame, {
+      click: () => frame.locator('select[name="billingservice_no"]').selectOption(percOld),
+    });
+    const reopened = await Promise.all([
+      frame.locator('select[name="billingservice_no"]').inputValue(),
+      frame.locator('#billingservice_date').inputValue(),
+      frame.locator('input[name="percentage"]').inputValue(),
+      frame.locator('input[name="min"]').inputValue(),
+      frame.locator('input[name="max"]').inputValue(),
+    ]);
+    if (!exactRows(reopened, [percOld, oldDate, '1', '5', '9'])) {
+      failures.push('the older fee selection did not reload its single-character percentage and limits');
+    }
+    await frame.locator('input[name="value"]').fill('');
+    await frame.locator('input[name="max"]').fill('');
+    await saveFee(admin, frame, 'Save');
+    const error = frame.locator('.alert-danger');
+    const explanation = await error.count() === 1 && tidy(await error.innerText()).includes(
+      'Enter a percentage and both the minimum and maximum, or leave both limits blank.');
+    if (!explanation || !exactRows(sql.rows(feeRows, [percCode]), expectedRows)
+      || !exactRows(limits(), [[oldDate, '5', '9']])) {
+      failures.push('the partial limit save did not explain the refusal and preserve both fee dates');
+    }
+    if (explanation) {
+      const newerLimit = fixtureId(sql.insertId(
+        'INSERT INTO billingperclimit (service_code, min, max, effective_date) VALUES (?, ?, ?, ?)',
+        [percCode, '2', '10', newDate]));
+      s.cleanup(() => {
+        sql.execute('DELETE FROM billingperclimit WHERE id=? AND service_code=? AND effective_date=?', [newerLimit, percCode, newDate]);
+        check(sql.value('SELECT COUNT(*) FROM billingperclimit WHERE id=?', [newerLimit]) === '0', 'The newer limit fixture remained');
+      });
+      await frame.locator('input[name="value"]').fill('');
+      await frame.locator('input[name="min"]').fill('6');
+      await frame.locator('input[name="max"]').fill('8');
+      await ui.pickDate(frame, date, newDate);
+      await saveFee(admin, frame, 'Save');
+      const refusal = await error.count() === 1 && tidy(await error.innerText()).includes(
+        'Another entry for this service code already uses that Issue Date. Choose a different date. Nothing was saved.');
+      const retained = refusal && await selected.count() === 1 && await selected.inputValue() === percOld
+        && await date.inputValue() === newDate && await frame.locator('input[name="min"]').inputValue() === '6'
+        && await frame.locator('input[name="max"]').inputValue() === '8';
+      if (!retained || !exactRows(sql.rows(feeRows, [percCode]), expectedRows)
+        || !exactRows(limits(), [[oldDate, '5', '9'], [newDate, '2', '10']])) {
+        failures.push('moving the selected fee to an occupied issue date did not refuse with both rows and their limits unchanged');
+      } else {
+        await ui.pickDate(frame, date, oldDate);
+        await saveFee(admin, frame, 'Save');
+        if (!exactRows(sql.rows(feeRows, [percCode]), expectedRows)
+          || !exactRows(limits(), [[oldDate, '6', '8'], [newDate, '2', '10']])) {
+          failures.push('the issue-date retry did not update only the selected row limits');
+        }
+      }
     }
   }
   check(failures.length === 0, failures.join(' / '));
 }
 
+function* premiumTailCandidates() {
+  for (let index = 1999; index >= 0; index--) {
+    yield 'Z' + String(Math.floor(index / 2)).padStart(3, '0') + (index % 2 ? 'B' : 'A');
+  }
+}
+
 async function stepD7(s) {
   const { sql, marker } = s;
   const codes = [];
-  for (const candidate of feeCandidates('Z')) {
+  for (const candidate of premiumTailCandidates()) {
+    if (sql.value("SELECT COUNT(*) FROM ctl_billingservice_premium WHERE status='A' AND service_code>=?", [candidate]) !== '0') break;
     if (sql.value('SELECT COUNT(*) FROM billingservice WHERE service_code=?', [candidate]) === '0'
       && sql.value('SELECT COUNT(*) FROM ctl_billingservice_premium WHERE service_code=?', [candidate]) === '0') codes.push(candidate);
     if (codes.length === 7) break;
   }
-  check(codes.length === 7, 'Seven unused codes are required for the premium list fixture');
+  check(codes.length === 7, 'Seven unused codes after the configured premium list are required for the tail fixture');
+  const active = Number(sql.value("SELECT COUNT(*) FROM ctl_billingservice_premium WHERE status='A'"));
+  const joined = Number(sql.value("SELECT COUNT(*) FROM ctl_billingservice_premium p JOIN billingservice f ON f.service_code=p.service_code WHERE p.status='A'"));
+  // The frozen grid truncates to the last complete group of three before the active-row count.
+  const frozenSlots = Math.floor((active + codes.length - 1) / 3) * 3 - joined;
+  check(Number.isSafeInteger(frozenSlots) && frozenSlots >= 2,
+    'The frozen premium grid has too few slots to show an owned duplicate and omit a later code');
+  // Existing premium settings without fee rows leave unused slots in the old grid.
+  // Fill them with dated versions of the first owned code so at least one final owned code is omitted.
+  const extraVersions = Math.max(1, frozenSlots - codes.length + 1);
   codes.sort();
   for (const [index, code] of codes.entries()) {
     seedFee(s, { code, date: '2025-01-10', description: 'premium list' });
-    if (index === 0) seedFee(s, { code, date: '2026-02-20', description: 'newer premium list' });
+    if (index === 0) {
+      for (let version = 0; version < extraVersions; version++) {
+        const date = new Date(Date.UTC(2026, 1, 20 + version)).toISOString().slice(0, 10);
+        seedFee(s, { code, date, description: 'newer premium list' });
+      }
+    }
     const id = fixtureId(sql.insertId(`INSERT INTO ctl_billingservice_premium
       (servicetype_name, service_code, status, update_date) VALUES (?, ?, 'A', '2026-02-20')`, [marker, code]));
     s.cleanup(() => {
@@ -579,8 +653,9 @@ async function stepD7(s) {
   await manageForm(admin, frame, '***');
   const selected = await frame.locator('input[type="checkbox"][name^="service"]').evaluateAll((boxes, own) =>
     boxes.map(box => box.value).filter(code => own.includes(code)).sort(), codes);
-  check(exactRows(selected, codes), 'The premium chooser showed ' + new Set(selected).size
-    + ' of seven owned codes and ' + (selected.length - new Set(selected).size) + ' duplicates');
+  const distinct = new Set(selected).size;
+  check(exactRows(selected, codes), 'The premium chooser showed ' + selected.length + ' options for seven owned codes, '
+    + (codes.length - distinct) + ' missing codes and ' + (selected.length - distinct) + ' duplicate options');
 }
 
 async function stepF4(s) {
