@@ -165,10 +165,17 @@ class PortalBookingCancellationMariaDbIntegrationTest extends CarlosTestBase {
     void shouldRefuseAfterAConcurrentStaffTimeChange() throws Exception {
         var staffHasLock = new CountDownLatch(1);
         var cancellationReachedLock = new CountDownLatch(1);
+        var staffCommitted = new CountDownLatch(1);
         var conflict = new java.util.concurrent.atomic.AtomicReference<SQLException>();
         OscarAppointmentDao observedAppointments = mock(OscarAppointmentDao.class);
         when(observedAppointments.findForUpdate(appointmentId)).thenAnswer(call -> {
+            // Establish a repeatable-read snapshot before the staff transaction commits.
+            em.createNativeQuery("SELECT appointment_no FROM appointment WHERE appointment_no = ?1")
+                    .setParameter(1, appointmentId).getSingleResult();
             cancellationReachedLock.countDown();
+            if (!staffCommitted.await(30, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("FAKE staff edit did not commit");
+            }
             try {
                 return appointments.findForUpdate(appointmentId);
             } catch (RuntimeException failure) {
@@ -184,20 +191,26 @@ class PortalBookingCancellationMariaDbIntegrationTest extends CarlosTestBase {
         }).when(observedAppointments).merge(any());
         var candidate = new PortalBookingCancellationService(offers, observedAppointments, audit, tx(), CLOCK);
         try (var pool = Executors.newFixedThreadPool(2)) {
-            var staff = pool.submit(() -> tx().executeWithoutResult(status -> {
-                Appointment locked = appointments.findForUpdate(appointmentId);
-                locked.setStartTime(java.sql.Time.valueOf("09:01:00"));
-                appointments.merge(locked);
-                staffHasLock.countDown();
+            var staff = pool.submit(() -> {
                 try {
-                    if (!cancellationReachedLock.await(30, TimeUnit.SECONDS)) {
-                        throw new IllegalStateException("FAKE cancellation did not reach the appointment lock");
-                    }
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException(interrupted);
+                    tx().executeWithoutResult(status -> {
+                        Appointment locked = appointments.findForUpdate(appointmentId);
+                        locked.setStartTime(java.sql.Time.valueOf("09:01:00"));
+                        appointments.merge(locked);
+                        staffHasLock.countDown();
+                        try {
+                            if (!cancellationReachedLock.await(30, TimeUnit.SECONDS)) {
+                                throw new IllegalStateException("FAKE cancellation did not reach the appointment lock");
+                            }
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            throw new IllegalStateException(interrupted);
+                        }
+                    });
+                } finally {
+                    staffCommitted.countDown();
                 }
-            }));
+            });
             assertThat(staffHasLock.await(30, TimeUnit.SECONDS)).isTrue();
             var patient = pool.submit(() -> candidate.cancel(REQUEST, Duration.ofHours(24)));
             staff.get(60, TimeUnit.SECONDS);
