@@ -53,6 +53,7 @@ import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.AgeMonthsParser;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -88,9 +89,6 @@ public class ReportBuilder {
         searchConfig.setProviderNo(providerNo);
         searchConfig.setProviderName(providerDao.getProviderName(providerNo));
         List<Integer> demographicList = getDemographicDenominator(loggedInInfo, searchConfig, providerNo);
-
-        demographicList = PreventionReportAccess.readableCandidates(loggedInInfo,
-                SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), demographicList);
 
         Report report = new Report();
         report.setSearchConfig(searchConfig);
@@ -583,8 +581,6 @@ public class ReportBuilder {
     }
 
     private List<Integer> getDemographicDenominator(LoggedInInfo loggedInInfo, PreventionSearchTo1 frm, String provider) {
-        List<Integer> list = new ArrayList<Integer>();
-
         logger.debug("Building prevention report patient criteria");
 
         // Initialize parameters map for parameterized query
@@ -771,19 +767,21 @@ public class ReportBuilder {
 
         FormsDao dao = SpringUtils.getBean(FormsDao.class);
         List<Object[]> candidates = dao.runParameterizedNativeQuery(stringBuffer.toString(), params);
-        Date rosteredDate = frm.getRosterAsOf() == null ? new Date() : frm.getRosterAsOf();
+        List<Integer> candidateIds = new ArrayList<>();
         for (Object[] candidate : candidates) {
-            if (candidate == null || candidate[0] == null) {
-                continue;
-            }
-            Integer demographic = (Integer) candidate[0];
-            if (frm.getRosterStat() == null || (provider != null && PreventionReportUtil.wasEnrolledToThisProvider(
-                    loggedInInfo, demographic, rosteredDate, provider))) {
-                list.add(demographic);
+            if (candidate != null && candidate[0] != null) {
+                candidateIds.add((Integer) candidate[0]);
             }
         }
-        // A query or roster-read failure reaches ReportingService as an error, never as a partial cohort.
-        return list;
+        List<Integer> readable = PreventionReportAccess.readableCandidates(loggedInInfo,
+                SpringUtils.getBean(SecurityInfoManager.class), candidateIds);
+        if (frm.getRosterStat() == null) {
+            return readable;
+        }
+        Date rosteredDate = frm.getRosterAsOf() == null ? new Date() : frm.getRosterAsOf();
+        // Roster history is clinical chart data. A read failure for a permitted chart must reach the caller.
+        return readable.stream().filter(patient -> PreventionReportUtil.wasEnrolledToThisProvider(
+                loggedInInfo, patient, rosteredDate, provider)).toList();
     }
 
     private boolean whereClause(StringBuilder stringBuffer, boolean theWhereFlag) {

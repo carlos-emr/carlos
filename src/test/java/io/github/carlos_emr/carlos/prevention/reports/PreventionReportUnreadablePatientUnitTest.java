@@ -30,6 +30,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
@@ -328,6 +330,44 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
             assertThat(declined.lastDate).isEqualTo("2026-08-08");
             assertThat(report).containsEntry("up2date", "0").containsEntry(PreventionReport.ELIGIBILITY_REVIEW_COUNT, "2")
                     .doesNotContainKey("percent");
+        }
+    }
+
+    @Test
+    void shouldCheckChartReadAccessBeforeRosterHistory_andPropagateFailuresForPermittedCharts() throws Exception {
+        var forms = mock(FormsDao.class);
+        registerMock(FormsDao.class, forms);
+        registerMock(ProviderDao.class, mock(ProviderDao.class));
+        registerMock(OscarAppointmentDao.class, mock(OscarAppointmentDao.class));
+        registerMock(BillingONCHeader1Dao.class, mock(BillingONCHeader1Dao.class));
+        var permissions = mock(SecurityInfoManager.class);
+        registerMock(SecurityInfoManager.class, permissions);
+        when(forms.runParameterizedNativeQuery(anyString(), anyMap()))
+                .thenReturn(List.of(new Object[]{UNREADABLE}, new Object[]{UP_TO_DATE}));
+        when(permissions.getReadableDemographicIds(eq(user), any())).thenReturn(Set.of(UP_TO_DATE));
+        when(permissions.hasPrivilegeReadOnly(user, "_prevention", "r", String.valueOf(UP_TO_DATE))).thenReturn(true);
+        when(permissions.isAllowedAccessToPatientRecord(user, UP_TO_DATE)).thenReturn(true);
+        when(demographicManager.getDemographic(user, UNREADABLE)).thenThrow(new SecurityException("chart denied"));
+        senior.setRosterDate(day("2026-01-01"));
+        senior.setRosterEnrolledTo("1001");
+        var search = new PreventionSearchTo1();
+        search.setRosterStat("RO");
+        search.setRosterAsOf(day("2026-11-01"));
+
+        var previousManager = ReportBuilder.demographicManager;
+        try {
+            ReportBuilder.demographicManager = demographicManager;
+            var builder = new ReportBuilder();
+            var report = builder.runReport(user, "1001", search);
+            assertThat(report.getItems()).extracting(i -> i.getDemographicNo()).containsExactly(UP_TO_DATE);
+            assertThat(report.getTotalPatients()).isEqualTo(1);
+            verify(demographicManager, never()).getDemographic(user, UNREADABLE);
+
+            var unavailable = new DataAccessResourceFailureException("permitted roster unavailable");
+            when(demographicManager.getDemographic(user, UP_TO_DATE)).thenThrow(unavailable);
+            assertThatThrownBy(() -> builder.runReport(user, "1001", search)).isSameAs(unavailable);
+        } finally {
+            ReportBuilder.demographicManager = previousManager;
         }
     }
 
