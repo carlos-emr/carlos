@@ -455,6 +455,41 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         assertThat(reloaded.getTotal()).isEqualByComparingTo("30.00");
     }
 
+    @Test
+    void shouldUseOneUnit_whenTheCorrectionQuantityIsBlank() {
+        persistItem("A007A", "1", "30.00");
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        renderRow(0, "A007A", "1", "30.00");
+        postRow(0, "A007A", "", "30.00");
+
+        service.updateInvoice(loggedInInfo, request);
+
+        assertThat(reloadWithItems().getBillingItems()).singleElement().satisfies(item -> {
+            assertThat(item.getServiceCount()).isEqualTo("1");
+            assertThat(item.getFee()).isEqualTo("30.00");
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"123456", "two"})
+    void shouldRefuseInvalidPrivateQuantity_whenCorrectingAnInvoice(String units) {
+        persistedHeader.setPayProgram("PAT");
+        persistedHeader.setTotal(new BigDecimal("30.00"));
+        persistItem("A007A", "1.5", "30.00");
+        prepareCorrection("PAT");
+        request.setParameter("status", "O");
+        request.setParameter("oldStatus", "thirdParty");
+        renderRow(0, "A007A", "1.5", "30.00");
+        postRow(0, "A007A", units, "30.00");
+
+        assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, request))
+                .isInstanceOfSatisfying(BillingCorrectionRefusedException.class,
+                        refused -> assertThat(refused.reason()).isEqualTo(BillingCorrectionRefusedException.Reason.INVALID_UNITS));
+        assertThat(reloadWithItems().getBillingItems()).singleElement()
+                .satisfies(item -> assertThat(item.getServiceCount()).isEqualTo("1.5"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"0", "1.5", "100"})
     void shouldRefuseMinistryUnits_whenCorrectingAClaim(String units) {
@@ -559,27 +594,25 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldPreserveOneUnitAtItsExistingPrice_whenALegacyCorrectionPostsNonnumericUnits() {
+    void shouldPreserveStoredUnitsAndFee_whenALegacyCorrectionPostsNonnumericUnits() {
         BillingONItem original = persistItem("A007A", "2", "20.00", "O");
         prepareCorrection("HCP");
         request.setParameter("status", "O");
         request.setParameter("xml_diagnostic_detail", "250");
         renderRow(0, "A007A", "2", "20.00");
-        request.setParameter("servicecode0", "A007A");
         request.setParameter("billingunit0", "two");
-        request.setParameter("billingamount0", "20.00");
 
-        service.updateInvoice(loggedInInfo, request);
-        entityManager.flush();
-        entityManager.clear();
+        // Invalid input must not silently change the quantity or reduce the bill.
+        assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, request))
+                .isInstanceOfSatisfying(BillingCorrectionRefusedException.class,
+                        refused -> assertThat(refused.reason()).isEqualTo(BillingCorrectionRefusedException.Reason.INVALID_UNITS));
 
-        BillingONCHeader1 reloaded = bCh1Dao.findWithItems(persistedHeader.getId());
-        assertThat(reloaded.getBillingItems()).singleElement().satisfies(item -> {
+        assertThat(reloadWithItems().getBillingItems()).singleElement().satisfies(item -> {
             assertThat(item.getId()).isEqualTo(original.getId());
-            assertThat(item.getServiceCount()).isEqualTo("1");
-            assertThat(item.getFee()).isEqualTo("10.00");
+            assertThat(item.getServiceCount()).isEqualTo("2");
+            assertThat(item.getFee()).isEqualTo("20.00");
         });
-        assertThat(reloaded.getTotal()).isEqualByComparingTo("10.00");
+        assertThat(auditedItemIds()).isEmpty();
     }
 
     @Test

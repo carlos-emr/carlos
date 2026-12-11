@@ -60,7 +60,7 @@
 					d.demographic_no AS patient,
 					IFNULL(MAM.id, 0) AS mam,
 					IFNULL(MAM.refused, -1) AS refused,
-					IFNULL(TRACK.service_code,-1) AS bexclusion,
+					IFNULL(TRACK.service_code,'') AS bexclusion,
 					IF(dxr.dxresearch_code IS NULL, 0, 1) AS dxexclusion
 			
 				FROM demographic d
@@ -143,7 +143,7 @@
 			<column id="status" name="CASE
 					WHEN IFNULL(MAM.refused, -1) = 2
 						OR dxr.dxresearch_code IS NOT NULL
-						OR IFNULL(TRACK.service_code, -1) LIKE ${exclusionCode}
+						OR IFNULL(TRACK.service_code, '') LIKE ${exclusionCode}
 					THEN 'Ineligible'
 					WHEN IFNULL(MAM.refused, -1) = -1
 					THEN 'No Test'			
@@ -178,7 +178,7 @@
 				CASE
 					WHEN IFNULL(MAM.refused, -1) = 2
 						OR dxr.dxresearch_code IS NOT NULL
-						OR IFNULL(TRACK.service_code, -1) LIKE ${exclusionCode}
+						OR IFNULL(TRACK.service_code, '') LIKE ${exclusionCode}
 					THEN 'Ineligible'
 					WHEN IFNULL(MAM.refused, -1) = -1
 					THEN 'No Test'

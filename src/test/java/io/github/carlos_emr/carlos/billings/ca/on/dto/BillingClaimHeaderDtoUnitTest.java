@@ -40,6 +40,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class BillingClaimHeaderDtoUnitTest {
 
     @Test
+    void shouldDefaultQuantityToZero_whenNoItemQuantityIsSupplied() {
+        assertThat(new BillingClaimHeaderDto().withNumItems(null).getNumItems())
+                .isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
     void shouldCoalesceNullCashAndDebit_totalsToScaleTwoZero() {
         BillingClaimHeaderDto dto = new BillingClaimHeaderDto()
                 .withCashTotal(null)
