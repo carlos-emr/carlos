@@ -2,10 +2,10 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "06752d4048bd0e094100831b3f802344254b66c3cf9a9bf4bcbe0f63693ef41a"
+      "physicalContractSha256": "c320b97d2de059d0de0ca0cf46e009d53e21956ab9f73f5b2baec54e7f0a8f00"
     },
     "bc": {
-      "physicalContractSha256": "4e90d99c12acf58bbd969310bf8dc36751ceb76dfca2230a6d72cefa6b23381d"
+      "physicalContractSha256": "c51d98bb9970a8575f8fc37850e1b1be76ad31b4699f38bede4bf0a5bc1285b4"
     }
   },
   "tables": {
@@ -418,6 +418,7 @@
     "preventionsExt": "MAPPED_SOURCE",
     "professionalSpecialists": "REFERENCE",
     "program": "REFERENCE",
+    "program_info": "REFERENCE",
     "programSignature": "OPERATIONAL",
     "program_access": "OPERATIONAL",
     "program_access_roles": "OPERATIONAL",
