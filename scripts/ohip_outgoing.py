@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Read-only, offline Ontario V03 outgoing claim checks for solo physicians.
 
@@ -213,6 +214,7 @@ def check_header(line, issue, info):
         field = line[start-1:end]
         if field.strip() and not field.isdigit():
             issue(code, start, end)
+    # Ministry v6.2 p. 24 specifies X/N for the four-position master number.
     if line[41:45].strip() and not line[41:45].isalnum():
         issue('master_number', 42, 45)
     if line[45:53].strip() and not valid_day(line[45:53]):
@@ -288,7 +290,11 @@ def check_service(item, header, batch_day, start, issue):
 
 
 def inspect_claims(raw, spec=False, *, details=None, filename=None):
-    """Return unique review codes, counts and cents. Discard totals on any error.
+    """Return unique review codes, counts and raw cents, even for rejected files.
+
+    Raw amounts can be partial. Only use totals from files without findings
+    for reporting, as inventory() does. The synthetic test also compares raw
+    cents before and after correcting the two known framing differences.
 
     spec=False retains the legacy structural inventory API. The CLI defaults
     to the physician profile. Optional details contain positions only.

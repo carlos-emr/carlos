@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Cross-check only OhipOutgoingSyntheticIntegrationTest's disposable H2 output."""
 from collections import Counter

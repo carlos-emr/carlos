@@ -209,7 +209,7 @@ jobs:
             make install --run-tests
           '
 
-      - name: Validate Ontario outgoing files from 10,000 fictional H2 claims
+      - name: Validate CARLOS EMR Ontario outgoing files from 10,000 fictional H2 claims
         # Reuse compiled tests. Never cache or upload these files or the large SQL logs.
         run: |
           docker exec -e OHIP_SYNTHETIC_LARGE=true carlos-tomcat-dev bash -euc '

@@ -85,7 +85,7 @@ class OhipOutgoingSyntheticIntegrationTest extends CarlosTestBase {
     @Autowired private BillingONHeaderDao batchDao;
     @Autowired private BillingONDiskNameDao diskNameDao;
     @Autowired private BillingONFilenameDao filenameDao;
-    @PersistenceContext(unitName = "entityManagerFactory")
+    @PersistenceContext
     private EntityManager em;
 
     private final LoggedInInfo login = new LoggedInInfo();
@@ -200,12 +200,21 @@ class OhipOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         em.flush();
         em.clear();
 
+        // Verify the negative controls exist in this same window. For a new disk
+        // BillingOnDiskService requests O/W/I and relies on the DAO for filtering.
+        DateRange window = new DateRange(whenBilled, whenBilled);
+        List<BillingONCHeader1> controls = headerDao.findByProviderStatusAndDateRange(
+                PROVIDER, List.of("B", "D"), window);
+        assertThat(controls).hasSize(count / 10);
+        assertThat(controls).extracting(BillingONCHeader1::getStatus).containsOnly("B", "D");
+        em.clear();
+
         SiteDao sites = mock(SiteDao.class);
         when(sites.getAllSites()).thenReturn(List.of());
         OhipClaimFileService writer = new OhipClaimFileService(charts, headerDao, batchDao,
                 filenameDao, sites, itemDao, mock(BillingServiceDao.class), diskNameDao, lookup);
         writer.setProviderNo(PROVIDER);
-        writer.setDateRange(new DateRange(whenBilled, whenBilled));
+        writer.setDateRange(window);
         writer.setContextPath("");
         writer.setEFlag("0");
         writer.createBillingFileStr(login, batch.getId().toString(), new String[]{"O", "W", "I"}, false, "P", false);

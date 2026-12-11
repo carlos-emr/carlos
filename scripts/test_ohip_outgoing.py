@@ -1,3 +1,4 @@
+# Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Run from the repository with python3 scripts/test_ohip_outgoing.py."""
 import json
@@ -145,6 +146,29 @@ def strict(claim=CLAIM, item=ITEM):
 
 
 class PhysicianProfileTest(unittest.TestCase):
+    def test_file_totals_span_batches_with_different_counts(self):
+        first = framed(SOLO, RMB, EXTRA, ITEM, R_END)
+        second = framed(put(SOLO, 16, '0002'), CLAIM, ITEM, CLAIM, ITEM, record('HEE0002000000002'))
+        errors, counts, cents = inspect_claims(first[:-1] + second, spec=True)
+        self.assertFalse(errors)
+        self.assertEqual((counts['batches'], counts['claims'], counts['reciprocal_headers'],
+                          counts['item_records'], counts['service_lines'], cents), (2, 3, 1, 3, 3, 6006))
+
+    def test_master_number_accepts_ministry_alphanumeric_format(self):
+        self.assertFalse(strict(put(CLAIM, 42, 'AB12')))
+        self.assertIn('master_number', strict(put(CLAIM, 42, 'AB-2')))
+
+    def test_rejected_file_amount_stays_out_of_report(self):
+        data = framed(SOLO, CLAIM, ITEM, put(END, 4, '9'))
+        errors, _, cents = inspect_claims(data, spec=True)
+        self.assertEqual(errors, {'trailer_counts'})
+        self.assertEqual(cents, 2002)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'sample'
+            path.write_bytes(data)
+            result = inventory(path, local_totals=True, spec=True)
+            self.assertEqual(result['local_only_submitted_cents'], 0)
+
     def test_reference_card_and_transcription_errors(self):
         self.assertTrue(valid_card(b'9876543217'))
         for index in range(10):
