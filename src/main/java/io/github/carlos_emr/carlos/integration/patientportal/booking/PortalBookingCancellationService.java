@@ -36,7 +36,15 @@ public class PortalBookingCancellationService {
     private static final String SCHEDULED = "t";
     private static final String CANCELLED = "C";
 
-    public enum Outcome { CANCELLED, ALREADY_CANCELLED, REFUSED }
+    /** Result of a cancellation attempt. */
+    public enum Outcome {
+        /** The appointment and audit were committed as cancelled. */
+        CANCELLED,
+        /** A previous cancellation and its audit still agree. */
+        ALREADY_CANCELLED,
+        /** The request could not safely be applied. */
+        REFUSED
+    }
 
     /** Original portal booking identifiers, validated upstream against the authenticated patient. */
     public record Request(String slotId, long promptId, long choiceId, int demographicNo) { }
@@ -72,55 +80,64 @@ public class PortalBookingCancellationService {
         // The pre-read and the provider-lock operation must be separate transactions. Joining an
         // outer transaction could retain an old persistence snapshot while waiting for the lock.
         if (TransactionSynchronizationManager.isActualTransactionActive()) return Outcome.REFUSED;
-        if (request == null || request.slotId() == null || !request.slotId().matches("[A-Za-z0-9_-]{1,64}")
-                || request.promptId() <= 0 || request.choiceId() <= 0 || request.demographicNo() <= 0
-                || minimumNotice == null || minimumNotice.isNegative()) {
-            return Outcome.REFUSED;
-        }
+        if (!validRequest(request, minimumNotice)) return Outcome.REFUSED;
         // As in booking, take no consistent read before the provider lock in the write transaction.
         PortalBookingOffer seen = transactions.execute(status -> offers.find(request.slotId()));
         if (!matchesOffer(seen, request) || seen.getProviderNo() == null) return Outcome.REFUSED;
         String provider = seen.getProviderNo();
-        Outcome outcome;
         try {
-            outcome = transactions.execute(status -> {
-                if (!offers.lockProvider(provider) || !offers.supportsAtomicCancellation()) return Outcome.REFUSED;
-                PortalBookingOffer offer = offers.findFreshForUpdate(request.slotId());
-                if (!matchesOffer(offer, request) || !provider.equals(offer.getProviderNo()) || offer.getAppointmentNo() == null) {
-                    return Outcome.REFUSED;
-                }
-                Appointment appointment = lockAppointment(offer.getAppointmentNo());
-                if (!matchesAppointment(appointment, offer)) return Outcome.REFUSED;
-                String auditKey = "slot=" + request.slotId() + " choice=" + request.choiceId();
-                var existing = audit.findByActionAndData(AUDIT_ACTION, auditKey);
-                if (!existing.isEmpty()) {
-                    return existing.size() == 1 && Objects.equals(existing.get(0).getContentId(), String.valueOf(appointment.getId()))
-                            && CANCELLED.equals(appointment.getStatus()) ? Outcome.ALREADY_CANCELLED : Outcome.REFUSED;
-                }
-                if (!SCHEDULED.equals(appointment.getStatus())) return Outcome.REFUSED;
-                Instant now = clock.instant();
-                Instant starts = offer.getStartTime().toInstant();
-                if (!starts.isAfter(now) || Duration.between(now, starts).compareTo(minimumNotice) < 0) return Outcome.REFUSED;
-                appointment.setStatus(CANCELLED);
-                appointment.setLastUpdateUser(Provider.SYSTEM_PROVIDER_NO);
-                appointment.setUpdateDateTime(Date.from(now));
-                appointments.merge(appointment);
-                // Persist directly in this transaction: an audit failure must roll the cancellation back.
-                OscarLog row = new OscarLog();
-                row.setProviderNo(Provider.SYSTEM_PROVIDER_NO);
-                row.setAction(AUDIT_ACTION);
-                row.setContent("appointment");
-                row.setContentId(String.valueOf(appointment.getId()));
-                row.setData(auditKey);
-                audit.persist(row);
-                return Outcome.CANCELLED;
-            });
-        } catch (AppointmentChanged ignored) {
+            return transactions.execute(status -> cancelLocked(request, minimumNotice, provider));
+        } catch (AppointmentChanged _) {
             // The exception escaped the transaction callback, so rollback has completed before
             // returning a refusal. All other database failures must remain visible to the caller.
             return Outcome.REFUSED;
         }
-        return outcome == null ? Outcome.REFUSED : outcome;
+    }
+
+    private static boolean validRequest(Request request, Duration minimumNotice) {
+        return request != null && request.slotId() != null && request.slotId().matches("[A-Za-z0-9_-]{1,64}")
+                && request.promptId() > 0 && request.choiceId() > 0 && request.demographicNo() > 0
+                && minimumNotice != null && !minimumNotice.isNegative();
+    }
+
+    private Outcome cancelLocked(Request request, Duration minimumNotice, String provider) {
+        if (!offers.lockProvider(provider) || !offers.supportsAtomicCancellation()) return Outcome.REFUSED;
+        PortalBookingOffer offer = offers.findFreshForUpdate(request.slotId());
+        if (!matchesOffer(offer, request) || !provider.equals(offer.getProviderNo()) || offer.getAppointmentNo() == null) {
+            return Outcome.REFUSED;
+        }
+        Appointment appointment = lockAppointment(offer.getAppointmentNo());
+        if (!matchesAppointment(appointment, offer)) return Outcome.REFUSED;
+        String auditKey = "slot=" + request.slotId() + " choice=" + request.choiceId();
+        var existing = audit.findByActionAndData(AUDIT_ACTION, auditKey);
+        if (!existing.isEmpty()) {
+            return existing.size() == 1 && Objects.equals(existing.get(0).getContentId(), String.valueOf(appointment.getId()))
+                    && PortalBookingOffer.CLOSED.equals(offer.getStatus())
+                    && CANCELLED.equals(appointment.getStatus()) ? Outcome.ALREADY_CANCELLED : Outcome.REFUSED;
+        }
+        if (!PortalBookingOffer.CONFIRMED.equals(offer.getStatus()) || !SCHEDULED.equals(appointment.getStatus())) {
+            return Outcome.REFUSED;
+        }
+        Instant now = clock.instant();
+        Instant starts = offer.getStartTime().toInstant();
+        if (!starts.isAfter(now) || Duration.between(now, starts).compareTo(minimumNotice) < 0) return Outcome.REFUSED;
+        appointment.setStatus(CANCELLED);
+        appointment.setLastUpdateUser(Provider.SYSTEM_PROVIDER_NO);
+        appointment.setUpdateDateTime(Date.from(now));
+        appointments.merge(appointment);
+        // Prevent a stale pending-choice poll from reporting this cancellation as booked.
+        offer.setStatus(PortalBookingOffer.CLOSED);
+        offer.setUpdatedAt(Date.from(now));
+        // Persist directly in this transaction: an audit failure must roll the cancellation back.
+        OscarLog row = new OscarLog();
+        row.setProviderNo(Provider.SYSTEM_PROVIDER_NO);
+        row.setAction(AUDIT_ACTION);
+        row.setContent("appointment");
+        row.setContentId(String.valueOf(appointment.getId()));
+        row.setDemographicId(offer.getDemographicNo());
+        row.setData(auditKey);
+        audit.persist(row);
+        return Outcome.CANCELLED;
     }
 
     private Appointment lockAppointment(Integer appointmentNo) {
@@ -143,7 +160,8 @@ public class PortalBookingCancellationService {
     }
 
     private static boolean matchesOffer(PortalBookingOffer offer, Request request) {
-        return offer != null && PortalBookingOffer.CONFIRMED.equals(offer.getStatus())
+        return offer != null && (PortalBookingOffer.CONFIRMED.equals(offer.getStatus())
+                || PortalBookingOffer.CLOSED.equals(offer.getStatus()))
                 && Objects.equals(offer.getSlotId(), request.slotId())
                 && Objects.equals(offer.getPromptId(), request.promptId())
                 && Objects.equals(offer.getChoiceId(), request.choiceId())

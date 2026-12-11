@@ -6,6 +6,7 @@ import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.PortalBookingOffer;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
@@ -34,7 +35,7 @@ import static org.mockito.Mockito.when;
 
 @Tag("unit")
 @Tag("patient-portal")
-class PortalBookingCancellationServiceUnitTest {
+class PortalBookingCancellationServiceUnitTest extends CarlosUnitTestBase {
     private static final ZoneId ZONE = ZoneId.of("America/Toronto");
     private static final Instant START = Instant.parse("2027-01-15T14:00:00Z");
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2027-01-13T14:00:00Z"), ZONE);
@@ -80,7 +81,7 @@ class PortalBookingCancellationServiceUnitTest {
     }
 
     @Test
-    void shouldRefuseOnlyTheSpecificStaleAppointmentLockFailure() {
+    void shouldRefuse_whenAppointmentLockHasStaleRead() {
         when(appointments.findForUpdate(55)).thenThrow(new IllegalStateException(new SQLException("changed", "HY000", 1020)));
         assertThat(service.cancel(REQUEST, Duration.ZERO)).isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);
         verify(appointments, never()).merge(any());
@@ -88,24 +89,25 @@ class PortalBookingCancellationServiceUnitTest {
     }
 
     @Test
-    void shouldPropagateOtherAppointmentLockFailures() {
+    void shouldPropagate_whenOtherAppointmentLockFailuresOccur() {
         var failure = new IllegalStateException(new SQLException("other", "HY000", 1205));
         when(appointments.findForUpdate(55)).thenThrow(failure);
         assertThatThrownBy(() -> service.cancel(REQUEST, Duration.ZERO)).isSameAs(failure);
     }
 
     @Test
-    void shouldPropagateTheSameErrorFromAnAuditWrite() {
+    void shouldPropagate_whenAuditWriteHasSameError() {
         var failure = new IllegalStateException(new SQLException("audit", "HY000", 1020));
         doThrow(failure).when(audit).persist(any());
         assertThatThrownBy(() -> service.cancel(REQUEST, Duration.ZERO)).isSameAs(failure);
     }
 
     @Test
-    void shouldCancelMatchingBookingAndRequestAuditAfterAcquiringLocks() {
+    void shouldCancelAndAudit_whenBookingMatchesAfterLocks() {
         assertThat(service.cancel(REQUEST, Duration.ofHours(24)))
                 .isEqualTo(PortalBookingCancellationService.Outcome.CANCELLED);
         assertThat(appointment.getStatus()).isEqualTo("C");
+        assertThat(offer.getStatus()).isEqualTo(PortalBookingOffer.CLOSED);
         assertThat(appointment.getLastUpdateUser()).isEqualTo("-1");
         var order = inOrder(offers, appointments, audit);
         order.verify(offers).lockProvider("101");
@@ -118,12 +120,14 @@ class PortalBookingCancellationServiceUnitTest {
         order.verify(audit).persist(row.capture());
         assertThat(row.getValue().getProviderNo()).isEqualTo("-1");
         assertThat(row.getValue().getContentId()).isEqualTo("55");
+        assertThat(row.getValue().getDemographicId()).isEqualTo(123);
         assertThat(row.getValue().getData()).isEqualTo("slot=FAKE-slot-1 choice=11");
     }
 
     @Test
-    void shouldRecognizeOnlyAnAuditedRetryWithoutWritingAgain() {
+    void shouldRecognizeAuditedRetry_withoutWritingAgain() {
         appointment.setStatus("C");
+        offer.setStatus(PortalBookingOffer.CLOSED);
         OscarLog prior = new OscarLog();
         prior.setContentId("55");
         when(audit.findByActionAndData(PortalBookingCancellationService.AUDIT_ACTION, "slot=FAKE-slot-1 choice=11"))
@@ -135,14 +139,14 @@ class PortalBookingCancellationServiceUnitTest {
     }
 
     @Test
-    void shouldRefuseAStaffCancelledAppointmentWithoutOurAudit() {
+    void shouldRefuseStaffCancellation_withoutOurAudit() {
         appointment.setStatus("C");
         assertThat(service.cancel(REQUEST, Duration.ZERO)).isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);
         verify(appointments, never()).merge(any());
     }
 
     @Test
-    void shouldNotCancelAgainIfAnAuditedAppointmentWasReopened() {
+    void shouldRefuse_whenAuditedAppointmentWasReopened() {
         OscarLog prior = new OscarLog();
         prior.setContentId("55");
         when(audit.findByActionAndData(PortalBookingCancellationService.AUDIT_ACTION, "slot=FAKE-slot-1 choice=11"))
@@ -152,13 +156,13 @@ class PortalBookingCancellationServiceUnitTest {
     }
 
     @Test
-    void shouldRefuseWithinNoticeAndAcceptTheExactBoundary() {
+    void shouldEnforceNotice_atItsExactBoundary() {
         assertThat(service.cancel(REQUEST, Duration.ofHours(49))).isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);
         assertThat(service.cancel(REQUEST, Duration.ofHours(48))).isEqualTo(PortalBookingCancellationService.Outcome.CANCELLED);
     }
 
     @Test
-    void shouldRefuseWrongPatientPromptChoiceOrUnconfirmedOffer() {
+    void shouldRefuse_whenBindingOrOfferIsInvalid() {
         for (var request : List.of(new PortalBookingCancellationService.Request("FAKE-slot-1", 8, 11, 123),
                 new PortalBookingCancellationService.Request("FAKE-slot-1", 7, 12, 123),
                 new PortalBookingCancellationService.Request("FAKE-slot-1", 7, 11, 124))) {
@@ -170,7 +174,7 @@ class PortalBookingCancellationServiceUnitTest {
     }
 
     @Test
-    void shouldRefuseChangedAppointmentOrNonPortalBooking() {
+    void shouldRefuse_whenAppointmentChangedOrIsNotPortalBooking() {
         appointment.setStartTime(java.sql.Time.valueOf("09:01:00"));
         assertThat(service.cancel(REQUEST, Duration.ZERO)).isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);
         appointment.setStartTime(java.sql.Time.valueOf("09:00:00"));
@@ -180,14 +184,14 @@ class PortalBookingCancellationServiceUnitTest {
     }
 
     @Test
-    void shouldRefuseWhenStaffChangedSecondsWithinTheSameMinute() {
+    void shouldRefuse_whenStaffChangedSecondsWithinMinute() {
         appointment.setStartTime(java.sql.Time.valueOf("09:00:30"));
         assertThat(service.cancel(REQUEST, Duration.ZERO)).isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);
         verify(appointments, never()).merge(any());
     }
 
     @Test
-    void shouldRefuseMissingPolicyAndUntrustedIdentifiersBeforeReading() {
+    void shouldRefuseInvalidRequest_beforeReading() {
         assertThat(service.cancel(REQUEST, null)).isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);
         assertThat(service.cancel(REQUEST, Duration.ofSeconds(-1))).isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);
         assertThat(service.cancel(new PortalBookingCancellationService.Request("FAKE invalid", 7, 11, 123), Duration.ZERO))
@@ -196,7 +200,7 @@ class PortalBookingCancellationServiceUnitTest {
     }
 
     @Test
-    void shouldRefuseAnAmbientTransactionBeforeReading() {
+    void shouldRefuseAmbientTransaction_beforeReading() {
         TransactionSynchronizationManager.setActualTransactionActive(true);
         try {
             assertThat(service.cancel(REQUEST, Duration.ZERO)).isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);
@@ -207,7 +211,7 @@ class PortalBookingCancellationServiceUnitTest {
     }
 
     @Test
-    void shouldRefuseARepeatedLocalClockTime() {
+    void shouldRefuse_whenLocalClockTimeIsRepeated() {
         offer.setStartTime(Date.from(Instant.parse("2027-11-07T05:30:00Z")));
         appointment.setAppointmentDate(java.sql.Date.valueOf("2027-11-07"));
         appointment.setStartTime(java.sql.Time.valueOf("01:30:00"));
@@ -217,7 +221,7 @@ class PortalBookingCancellationServiceUnitTest {
     }
 
     @Test
-    void shouldRefuseWhenStorageCannotGuaranteeAtomicAudit() {
+    void shouldRefuse_whenStorageCannotGuaranteeAtomicAudit() {
         when(offers.supportsAtomicCancellation()).thenReturn(false);
         assertThat(service.cancel(REQUEST, Duration.ZERO)).isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);
         verify(appointments, never()).findForUpdate(any());
@@ -225,7 +229,7 @@ class PortalBookingCancellationServiceUnitTest {
     }
 
     @Test
-    void shouldPropagateAuditFailureRatherThanReportSuccess() {
+    void shouldPropagateAuditFailure_withoutReportingSuccess() {
         doThrow(new IllegalStateException("FAKE audit failure")).when(audit).persist(any());
         assertThatThrownBy(() -> service.cancel(REQUEST, Duration.ZERO)).isInstanceOf(IllegalStateException.class);
     }

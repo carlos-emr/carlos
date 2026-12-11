@@ -215,6 +215,10 @@ public class PortalBookingSyncService {
     boolean answer(PatientPortalService client, PatientPortalBookingChoiceDto choice,
             PortalJobAssertionSigner job, PortalBookingSettings settings) {
         var result = bookings.book(choice, job.keyId(), settings);
+        if (result.outcome() == PortalBookingChoiceService.Outcome.CLOSED) {
+            // A stale poll must not re-report a booking which was subsequently closed.
+            return true;
+        }
         boolean booked = result.outcome() == PortalBookingChoiceService.Outcome.BOOKED
                 || result.outcome() == PortalBookingChoiceService.Outcome.ALREADY_BOOKED;
         List<PatientPortalOfferedSlot> replacements = List.of();

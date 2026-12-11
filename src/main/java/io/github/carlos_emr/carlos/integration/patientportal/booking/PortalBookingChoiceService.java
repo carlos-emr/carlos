@@ -77,7 +77,9 @@ public class PortalBookingChoiceService {
         /** Gone, or no longer on the template: report slot_unavailable. */
         UNAVAILABLE,
         /** Not a time CARLOS offered this patient: never book it. */
-        UNKNOWN
+        UNKNOWN,
+        /** A prior booking for this choice has since been closed; do not report it again. */
+        CLOSED
     }
 
     public record Result(Outcome outcome, PortalBookingOffer offer) {}
@@ -125,9 +127,13 @@ public class PortalBookingChoiceService {
             if (!offers.lockProvider(providerNo)) {
                 return new Result(Outcome.UNKNOWN, seen);
             }
-            PortalBookingOffer offer = offers.findForUpdate(choice.slotId());
+            PortalBookingOffer offer = offers.findFreshForUpdate(choice.slotId());
             if (offer == null || !providerNo.equals(offer.getProviderNo())) {
                 return new Result(Outcome.UNKNOWN, offer);
+            }
+            if (PortalBookingOffer.CLOSED.equals(offer.getStatus()) && offer.getAppointmentNo() != null
+                    && Objects.equals(offer.getChoiceId(), choice.choiceId())) {
+                return new Result(Outcome.CLOSED, offer);
             }
             if (booked(offer)) {
                 return new Result(Objects.equals(offer.getChoiceId(), choice.choiceId())

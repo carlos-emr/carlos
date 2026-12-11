@@ -64,7 +64,6 @@ class PortalBookingCancellationMariaDbIntegrationTest extends CarlosTestBase {
     @Autowired private PlatformTransactionManager manager;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
     private Integer appointmentId;
-    private PortalBookingCancellationService service;
 
     private TransactionTemplate tx() { return new TransactionTemplate(manager); }
 
@@ -108,7 +107,6 @@ class PortalBookingCancellationMariaDbIntegrationTest extends CarlosTestBase {
             em.flush();
             return appointment.getId();
         });
-        service = new PortalBookingCancellationService(offers, appointments, audit, tx(), CLOCK);
     }
 
     @AfterEach
@@ -127,7 +125,7 @@ class PortalBookingCancellationMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldCommitOneCancellationAndRecognizeConcurrentRetry() throws Exception {
+    void shouldCommitOneCancellation_whenConcurrentRequestsRetry() throws Exception {
         var together = new CyclicBarrier(2);
         var atProviderLock = new CyclicBarrier(2);
         var connectionIds = ConcurrentHashMap.<Long>newKeySet();
@@ -163,12 +161,13 @@ class PortalBookingCancellationMariaDbIntegrationTest extends CarlosTestBase {
         assertThat(connectionIds).hasSize(2);
         tx().executeWithoutResult(status -> {
             assertThat(appointments.find(appointmentId).getStatus()).isEqualTo("C");
+            assertThat(offers.find(SLOT).getStatus()).isEqualTo(PortalBookingOffer.CLOSED);
             assertThat(audit.findByActionAndData(PortalBookingCancellationService.AUDIT_ACTION, AUDIT_KEY)).hasSize(1);
         });
     }
 
     @Test
-    void shouldRefuseAfterAConcurrentStaffTimeChange() throws Exception {
+    void shouldRefuse_whenStaffChangesTimeConcurrently() throws Exception {
         var staffHasLock = new CountDownLatch(1);
         var cancellationReachedLock = new CountDownLatch(1);
         var staffCommitted = new CountDownLatch(1);
@@ -234,16 +233,18 @@ class PortalBookingCancellationMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldRollBackAppointmentWhenAuditInsertionFails() {
+    void shouldRollBackAppointment_whenAuditInsertionFails() {
         OscarLogDao failingAudit = mock(OscarLogDao.class);
         doAnswer(call -> {
             em.flush();
             throw new IllegalStateException("FAKE audit unavailable");
         }).when(failingAudit).persist(any());
         var failing = new PortalBookingCancellationService(offers, appointments, failingAudit, tx(), CLOCK);
-        assertThatThrownBy(() -> failing.cancel(REQUEST, Duration.ofHours(24))).isInstanceOf(IllegalStateException.class);
+        Duration notice = Duration.ofHours(24);
+        assertThatThrownBy(() -> failing.cancel(REQUEST, notice)).isInstanceOf(IllegalStateException.class);
         tx().executeWithoutResult(status -> {
             assertThat(appointments.find(appointmentId).getStatus()).isEqualTo("t");
+            assertThat(offers.find(SLOT).getStatus()).isEqualTo(PortalBookingOffer.CONFIRMED);
             assertThat(audit.findByActionAndData(PortalBookingCancellationService.AUDIT_ACTION, AUDIT_KEY)).isEmpty();
         });
     }
