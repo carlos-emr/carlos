@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteLinkDAOImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 80.0,
+    "instructions": 73.8255033557047,
+    "branches": 100.0,
+    "missedLines": [
+      50,
+      56,
+      62,
+      68,
+      74
+    ],
+    "missedBranchLines": [
+      164,
+      168,
+      169,
+      170,
+      171,
+      172
+    ],
+    "executableLines": 24,
+    "sourceBlob": "fb4c45f2013768c1f5e99eef518fb5b917db3290"
+  },
+  "evidenceSha256": "e0df85f8a0151508c6a87856ec37170fba17c8761740256a2fa53c5a5a12a1aa"
+}

@@ -3,10 +3,17 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prevention/reports/ChildImmunizationReport.java",
   "kind": "floor",
   "floor": {
-    "lines": 93.33333333333333,
-    "instructions": 87.3015873015873,
+    "lines": 100.0,
+    "instructions": 97.00374531835206,
     "branches": 100.0,
-    "sourceBlob": "fcf883229b00d751170649b7e83b15d4171f2b07"
+    "missedLines": [],
+    "missedBranchLines": [
+      139,
+      164,
+      196
+    ],
+    "executableLines": 48,
+    "sourceBlob": "9e314562a407eca4933e079cda6babc21bcae38d"
   },
-  "evidenceSha256": "1fd4cd91797df4303bb4dd2429b65c8f69d0dd7a790a927d809e000fcf28341d"
+  "evidenceSha256": "e0df85f8a0151508c6a87856ec37170fba17c8761740256a2fa53c5a5a12a1aa"
 }

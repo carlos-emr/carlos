@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prevention/reports/PreventionReport.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 0,
+    "sourceBlob": "f20e79f94880de6719e8e42b313c3e710c18fd32"
+  },
+  "evidenceSha256": "e0df85f8a0151508c6a87856ec37170fba17c8761740256a2fa53c5a5a12a1aa"
+}

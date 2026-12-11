@@ -3,10 +3,28 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java",
   "kind": "floor",
   "floor": {
-    "lines": 77.35,
-    "sourceBlob": "b366029d35b1c96b3f87bf63e6b6ae747072d8b4",
-    "instructions": 77.81,
-    "branches": 93.75
+    "lines": 77.77777777777777,
+    "instructions": 77.94561933534743,
+    "branches": 93.75,
+    "missedLines": [
+      74,
+      75,
+      76,
+      82,
+      87,
+      92,
+      98,
+      108,
+      113,
+      118,
+      123,
+      128
+    ],
+    "missedBranchLines": [
+      74
+    ],
+    "executableLines": 54,
+    "sourceBlob": "5429a999e3ea1ca9e7932f146e6b93a2fd1d3246"
   },
-  "evidenceSha256": "99f028d983917d155fcac48e38ab41cd5a361a59a87847680e466f5a1b8f406c"
+  "evidenceSha256": "e0df85f8a0151508c6a87856ec37170fba17c8761740256a2fa53c5a5a12a1aa"
 }

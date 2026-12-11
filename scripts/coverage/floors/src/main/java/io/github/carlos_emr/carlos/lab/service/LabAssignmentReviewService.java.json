@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/service/LabAssignmentReviewService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 86.95652173913044,
+    "instructions": 83.9607201309329,
+    "branches": 60.810810810810814,
+    "missedLines": [
+      92,
+      93,
+      104,
+      105,
+      106,
+      107,
+      149,
+      150,
+      151,
+      152,
+      153,
+      154
+    ],
+    "missedBranchLines": [
+      53,
+      55,
+      60,
+      72,
+      76,
+      86,
+      90,
+      92,
+      96,
+      105,
+      107,
+      112,
+      136,
+      148,
+      149,
+      151,
+      156,
+      165,
+      177
+    ],
+    "executableLines": 92,
+    "sourceBlob": "1a0075af37abccc235730dbbdcd4e9c26547fcdd"
+  },
+  "evidenceSha256": "e0df85f8a0151508c6a87856ec37170fba17c8761740256a2fa53c5a5a12a1aa"
+}
