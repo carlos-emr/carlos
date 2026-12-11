@@ -85,8 +85,10 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   `35ee98ac159` redisplays the submitted patient editor with inline field errors
   and retains its original version or registration claim. All 384 lifecycle tests
   and three focused redisplay tests passed, and 1,003 JSPs and eight fragments
-  compiled fresh. The real-browser corrected retry is being rerun. Contacts and
-  specialists are in progress.
+  compiled fresh. Real Chromium and MariaDB confirmed both patient refusals
+  preserved the typed phone and city and saved nothing. The corrected add created
+  one chart; the corrected edit created one history row. Contacts and specialists
+  are in progress.
 - **Parallel work in progress.** At the owner's request, B13 (browser input), B17
   (BC billing and history), B18 (mixed-format search) and B25 (conversion core)
   each have their own implementer and local worktree based on `2c8cd7b360d`.
@@ -242,6 +244,9 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   holds. B25 retains ordinary JSON and losslessly encodes only oversized entry
   detail, with exact expansion tested. B29 uses that decoder for per-entry
   display. Dry-run and conversion apply the same limits.
+  Count incomplete seven-digit local numbers and successful local completions
+  in sevenDigit. Completed 310 service numbers and separate extensions are
+  excluded. All-zero and all-x placeholders belong to zerosOrX.
 - **B27 / B28:**
   - After an OSCAR 19 import replaces contact rows, the archive rows of `V1.0.59.72` could
     point at the wrong rows: key or order the archive against the import.
