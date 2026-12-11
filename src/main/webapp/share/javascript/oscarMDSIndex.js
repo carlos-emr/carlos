@@ -2076,7 +2076,14 @@ function confirmedDocumentMetadata(json, num, next) {
     const patientId = json.patientId;
     const filedPatient = document.getElementById('forms_' + num)?.elements.filedPatient;
     const inWindow = typeof _in_window !== 'undefined' && _in_window;
-    if (inWindow && self.opener && typeof self.opener.removeReport === 'function') self.opener.removeReport(num, 'DOC');
+    if (inWindow) {
+        try {
+            if (self.opener && typeof self.opener.removeReport === 'function') self.opener.removeReport(num, 'DOC');
+        } catch {
+            // The opener may have navigated away while this document was being saved.
+            console.warn('The document was saved, but its originating inbox could not be refreshed.');
+        }
+    }
     if (!next && filedPatient && patientId !== null && filedPatient.value !== String(patientId)) {
         // The viewer's chart actions, notes and ticklers were rendered for the prior patient.
         window.location.reload();
