@@ -141,7 +141,7 @@ public class BillingOnRaImportTransactionIntegrationTest extends CarlosTestBase 
     }
 
     @Test
-    void shouldRollBackTheReplay_whenTheDescriptionRefreshesAnotherDateFromTheSameFile() throws Exception {
+    void shouldKeepEachPaymentDatesCountsAndHash_whenRefreshingOneDescription() throws Exception {
         Path original = documentDir.resolve(STORED_FILE);
         List<String> lastGroup = List.of(h1("20261115", "000012345"), h4("00000002"), h5());
         List<String> groups = new java.util.ArrayList<>(List.of(h1("20261101", "000099999"), h4("00000001"), h5()));
@@ -159,9 +159,16 @@ public class BillingOnRaImportTransactionIntegrationTest extends CarlosTestBase 
         RaHeaderTotalsPersister persister = new RaHeaderTotalsPersister(raHeaderDao, null, new RaDescriptionFileParser());
         new TransactionTemplate(transactions).executeWithoutResult(status ->
                 persister.refreshDescriptionHeaderAndPremiums(null, firstHeaderId, java.util.Locale.CANADA));
-        assertThat(headersOf(STORED_FILE)).filteredOn(header -> lastHeader.getId().equals(header.getId()))
-                .singleElement().satisfies(header ->
-                        assertThat(BillingOnRaService.sourceHashFragment(header.getContent())).isEqualTo(lastGroupHash));
+        assertThat(headersOf(STORED_FILE)).allSatisfy(header -> {
+            assertThat(header.getRecords()).isEqualTo("1");
+            assertThat(header.getClaims()).isEqualTo("1");
+            if (lastHeader.getId().equals(header.getId())) {
+                assertThat(header.getTotalAmount()).isEqualTo("123.45");
+                assertThat(BillingOnRaService.sourceHashFragment(header.getContent())).isEqualTo(lastGroupHash);
+            } else {
+                assertThat(header.getTotalAmount()).isEqualTo("999.99");
+            }
+        });
 
         Path replay = documentDir.resolve(RENAMED_COPY);
         Files.write(replay, lastGroup);

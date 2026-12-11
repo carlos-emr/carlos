@@ -30,6 +30,7 @@ import java.util.Enumeration;
 import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.Arrays;
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -157,7 +158,9 @@ public class BillingShortcutPg2Service {
         // check that gates persistence, so a calculate-without-Confirm
         // exit was never observable. Kept here so the assembler stays
         // usable for a future preview-only caller.
-        CalcResult calc = calculate(request);
+        List<String> billDates = Arrays.stream(nullToEmpty(request.getParameter("billDate")).split("\\s+"))
+                .filter(date -> date.length() == 10).toList();
+        CalcResult calc = calculate(request, billDates.isEmpty() ? "" : billDates.getFirst());
         b.calculationHtml(calc.html).totalAmount(calc.total);
         b.warningMsg(demo.warningMsg + calc.warningHtml);
         b.errorMsg(demo.errorMsg + calc.errorHtml);
@@ -170,7 +173,7 @@ public class BillingShortcutPg2Service {
             throw new BillingValidationException(BillingClaimSubmissionService.MINISTRY_UNIT_SAVE_REJECTED);
         }
 
-        persistBills(request, calc, demo, provider, userNo);
+        persistBills(request, billDates, calc, demo, provider, userNo);
 
         BillingShortcutPg2ViewModel.PostSaveAction action = postSaveAction(request);
         String redirectUrl = action == BillingShortcutPg2ViewModel.PostSaveAction.REDIRECT_TO_PG1
@@ -377,7 +380,7 @@ public class BillingShortcutPg2Service {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private CalcResult calculate(HttpServletRequest request) {
+    private CalcResult calculate(HttpServletRequest request, String serviceDate) {
         // Resolve the per-row service codes pulled out of `serviceDate{i}` /
         // `serviceUnit{i}` request params. Same loop unrolled the legacy JSP
         // ran. Layered on top: form-based codes from `code_xml_*` etc.
@@ -401,7 +404,7 @@ public class BillingShortcutPg2Service {
             recordCount++;
         }
 
-        java.util.Date billDate = ConversionUtils.fromDateString(request.getParameter("billDate"));
+        java.util.Date billDate = ConversionUtils.fromDateString(serviceDate);
         for (int i = 0; i < recordCount; i++) {
             for (BillingService bs : billingServiceDao.findByServiceCodeAndLatestDate(billrec[i], billDate)) {
                 String desc = bs.getDescription();
@@ -473,7 +476,7 @@ public class BillingShortcutPg2Service {
         boolean[] aLimits = new boolean[size];
         for (int idx2 = 0; idx2 < size; idx2++) {
             PercentageCodeRow row = percentageRows.get(idx2);
-            for (BillingPercLimit bpl : billingPercLimitDao.findByServiceCode(row.code())) {
+            for (BillingPercLimit bpl : billingPercLimitDao.findByServiceCodeAndLatestDate(row.code(), billDate)) {
                 aLimits[idx2] = true;
                 aMinFee[idx2] = bpl.getMin();
                 aMaxFee[idx2] = bpl.getMax();
@@ -536,30 +539,26 @@ public class BillingShortcutPg2Service {
         return result;
     }
 
-    private void persistBills(HttpServletRequest request, CalcResult calc, DemoContext demo,
-                              Provider provider, String userNo) {
-        String billingDate = request.getParameter("billDate");
-        if (billingDate == null) return;
-        String[] tempDate = billingDate.split("\\s");
-
+    private void persistBills(HttpServletRequest request, List<String> billDates, CalcResult first,
+                              DemoContext demo, Provider provider, String userNo) {
         boolean isNewBilling = CarlosProperties.getInstance().getProperty("isNewONbilling", "")
                 .equals("true");
 
-        boolean bServicePerc = false;
-        for (String dateStr : tempDate) {
-            if (dateStr == null || dateStr.trim().length() != 10) continue;
-
+        for (int i = 0; i < billDates.size(); i++) {
+            String dateStr = billDates.get(i);
+            CalcResult calc = i == 0 ? first : calculate(request, dateStr);
+            if (!calc.errorHtml.isEmpty()) {
+                throw new BillingValidationException(BillingClaimSubmissionService.MINISTRY_UNIT_SAVE_REJECTED);
+            }
             if (isNewBilling) {
-                if (!bServicePerc && !calc.percentageRows.isEmpty()) {
-                    bServicePerc = true;
-                    for (int idx4 = 0; idx4 < calc.size; idx4++) {
-                        PercentageCodeRow row = calc.percentageRows.get(idx4);
-                        calc.lines.add(new BillingServiceLine(
-                                row.code(), row.description(), "1", "" + calc.bdPercs[idx4]));
-                    }
+                List<BillingServiceLine> claimLines = new ArrayList<>(calc.lines);
+                for (int index = 0; index < calc.size; index++) {
+                    PercentageCodeRow row = calc.percentageRows.get(index);
+                    claimLines.add(new BillingServiceLine(
+                            row.code(), row.description(), "1", calc.bdPercs[index].toPlainString()));
                 }
                 BillingClaimSubmissionService.BillingClaimSubmission submission =
-                        saveObj.getHospitalSubmission(request, dateStr, calc.total, calc.lines);
+                        saveObj.getHospitalSubmission(request, dateStr, calc.total, claimLines);
                 saveObj.addBillingRecord(submission);
             } else {
                 persistLegacyBillingRecord(request, dateStr, calc, demo, provider, userNo);

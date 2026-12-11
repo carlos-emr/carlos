@@ -26,6 +26,7 @@ import java.util.List;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
+import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingPercLimit;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingServiceLine;
@@ -77,6 +78,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
     private BillingDao billingDao;
     private BillingDetailDao billingDetailDao;
     private BillingServiceDao billingServiceDao;
+    private BillingPercLimitDao billingPercLimitDao;
     private BillingClaimSubmissionService submissionService;
     private BillingShortcutPg2Service service;
     private String previousNewBilling;
@@ -88,8 +90,9 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         billingDetailDao = mock(BillingDetailDao.class);
         billingServiceDao = mock(BillingServiceDao.class);
         submissionService = mock(BillingClaimSubmissionService.class);
+        billingPercLimitDao = mock(BillingPercLimitDao.class);
         service = new BillingShortcutPg2Service(billingDao, billingDetailDao, mock(ProviderDao.class),
-                mock(DemographicDao.class), billingServiceDao, mock(BillingPercLimitDao.class),
+                mock(DemographicDao.class), billingServiceDao, billingPercLimitDao,
                 submissionService);
         when(billingServiceDao.findByServiceCodeAndLatestDate(eq("A007A"), any()))
                 .thenReturn(List.of(code("A007A", "30.00", "")));
@@ -147,6 +150,37 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple("A007A", "1", "30.00"),
                         org.assertj.core.groups.Tuple.tuple("E409A", "1", "15.00"));
+    }
+
+    @Test
+    void shouldPriceEachPremiumAtItsDatedCap_whenConfirmingSeveralServiceDates() {
+        CarlosProperties.getInstance().setProperty("isNewONbilling", "true");
+        MockHttpServletRequest request = baseRequest("1");
+        request.setParameter("billDate", "2026-06-15\n2026-07-15");
+        confirm(request);
+
+        BillingPercLimit june = new BillingPercLimit();
+        june.setMin("0.00");
+        june.setMax("20.00");
+        BillingPercLimit july = new BillingPercLimit();
+        july.setMin("0.00");
+        july.setMax("50.00");
+        when(billingServiceDao.findByServiceCodeAndLatestDate(eq("A007A"), any()))
+                .thenReturn(List.of(code("A007A", "100.00", "")));
+        when(billingPercLimitDao.findByServiceCodeAndLatestDate("E409A",
+                io.github.carlos_emr.carlos.util.ConversionUtils.fromDateString("2026-06-15")))
+                .thenReturn(List.of(june));
+        when(billingPercLimitDao.findByServiceCodeAndLatestDate("E409A",
+                io.github.carlos_emr.carlos.util.ConversionUtils.fromDateString("2026-07-15")))
+                .thenReturn(List.of(july));
+
+        service.assemble(request, mock(LoggedInInfo.class));
+
+        ArgumentCaptor<List<BillingServiceLine>> lines = ArgumentCaptor.forClass(List.class);
+        verify(submissionService).getHospitalSubmission(any(), eq("2026-06-15"), eq("120.00"), lines.capture());
+        verify(submissionService).getHospitalSubmission(any(), eq("2026-07-15"), eq("150.00"), lines.capture());
+        assertThat(lines.getAllValues()).extracting(claim -> claim.getLast().price())
+                .containsExactly("20.00", "50.00");
     }
 
     @Test

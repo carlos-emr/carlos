@@ -54,6 +54,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -1278,6 +1279,30 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, request))
                 .isInstanceOfSatisfying(BillingCorrectionRefusedException.class,
                         refused -> assertThat(refused.reason()).isEqualTo(BillingCorrectionRefusedException.Reason.ITEM_FEE_UNAVAILABLE));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2026-03-31,true", "2026-04-01,false"})
+    void shouldUseExclusiveScheduleTermination_whenPricingBlankCorrectionAmount(String date, boolean billable) {
+        persistItem("A007A", "1", "30.00");
+        BillingService fee = datedCode("A007A", "ON", "2026-02-01", "40.00");
+        fee.setTerminationDate(java.sql.Date.valueOf("2026-04-01"));
+        when(billingServiceDao.findByServiceCodes(List.of("A007A"))).thenReturn(List.of(fee));
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        request.setParameter("xml_appointment_date", date);
+        renderRow(0, "A007A", "1", "30.00");
+        postRow(0, "A007A", "1", "");
+
+        if (billable) {
+            service.updateInvoice(loggedInInfo, request);
+        } else {
+            assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, request))
+                    .isInstanceOfSatisfying(BillingCorrectionRefusedException.class,
+                            refused -> assertThat(refused.reason()).isEqualTo(BillingCorrectionRefusedException.Reason.ITEM_FEE_UNAVAILABLE));
+        }
+        assertThat(reloadWithItems().getBillingItems()).singleElement()
+                .satisfies(item -> assertThat(item.getFee()).isEqualTo(billable ? "40.00" : "30.00"));
     }
 
     @Test

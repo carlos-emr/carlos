@@ -171,7 +171,7 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
             }
             String joins = " FROM (SELECT 1 AS demographic_no) d LEFT JOIN dxresearch dxr ON " + on
                     + " CROSS JOIN (SELECT " + refused + " AS refused, DATE '2025-03-01' AS prevention_date) " + alias
-                    + " CROSS JOIN (SELECT CAST(NULL AS VARCHAR) AS service_code) TRACK";
+                    + " CROSS JOIN (SELECT CAST(NULL AS VARCHAR) AS service_code, CAST(NULL AS DATE) AS exclusion_date) TRACK";
             if (colorectal) {
                 joins += " CROSS JOIN (SELECT CAST(NULL AS INT) AS refused, CAST(NULL AS DATE) AS prevention_date) FOBT"
                         + " CROSS JOIN (SELECT CAST(NULL AS INT) AS id, CAST(NULL AS DATE) AS dateObserved) FOBTM";
@@ -189,6 +189,48 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
                 assertThat(rows.getInt(1)).isEqualTo(expected.equals("Eligible") ? 1 : 0);
             }
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "breast_cancer_bonus.xml, Q141A, Q131A",
+            "cervical_cancer_bonus.xml, Q140A, Q130A"
+    })
+    void shouldUseTheExclusionRowsOwnDate_whenAnotherTrackingCodeIsLater(
+            String template, String exclusion, String tracking) throws Exception {
+        IndicatorTemplateXML xml = load(template);
+        String query = collapse(xml.getDrilldownQuery());
+        var projection = Pattern.compile(
+                "LEFT JOIN \\( (SELECT boc\\.demographic_no, [^;]+?) \\) TRACK").matcher(query);
+        assertThat(projection.find()).isTrue();
+        String derived = projection.group(1)
+                .replace("${trackingCode}", "('" + exclusion + "', '" + tracking + "')")
+                .replace("${exclusionCode}", "'" + exclusion + "'");
+
+        try (var connection = java.sql.DriverManager.getConnection("jdbc:h2:mem:;MODE=MySQL", "sa", "");
+             var statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE billing_on_cheader1 (id INT, demographic_no INT)");
+            statement.execute("CREATE TABLE billing_on_item (ch1_id INT, service_code VARCHAR(6), service_date DATE)");
+            statement.execute("INSERT INTO billing_on_cheader1 VALUES (1, 1), (2, 1)");
+            try (var insert = connection.prepareStatement("INSERT INTO billing_on_item VALUES (?, ?, ?)")) {
+                insert.setInt(1, 1);
+                insert.setString(2, exclusion);
+                insert.setDate(3, java.sql.Date.valueOf("2026-01-01"));
+                insert.executeUpdate();
+                insert.setInt(1, 2);
+                insert.setString(2, tracking);
+                insert.setDate(3, java.sql.Date.valueOf("2026-03-01"));
+                insert.executeUpdate();
+            }
+            try (var rows = statement.executeQuery("SELECT service_date, exclusion_date FROM (" + derived + ") TRACK")) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getDate("service_date")).isEqualTo(java.sql.Date.valueOf("2026-03-01"));
+                assertThat(rows.getDate("exclusion_date")).isEqualTo(java.sql.Date.valueOf("2026-01-01"));
+            }
+        }
+        String testAlias = template.startsWith("breast") ? "MAM" : "PAP";
+        assertThat(count(collapse(read(TEMPLATE_DIR.resolve(template))),
+                "DATE(TRACK.exclusion_date) >= DATE(" + testAlias + ".prevention_date)")).isEqualTo(2);
     }
 
     @Test

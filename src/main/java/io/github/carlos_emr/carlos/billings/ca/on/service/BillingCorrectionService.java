@@ -780,7 +780,7 @@ public class BillingCorrectionService {
                 // has no fee to take, so the correction is refused and the page names the code.
                 BillingService bService = findCorrectionFee(serviceCodeId, serviceDate);
                 if (bService == null || (bService.getTerminationDate() != null
-                        && bService.getTerminationDate().before(serviceDate))
+                        && !bService.getTerminationDate().after(serviceDate))
                         || (!nullToEmpty(bService.getPercentage()).isBlank()
                         && FeeScheduleImportService.isPercentageCode(bService))) {
                     throw new BillingCorrectionRefusedException(Reason.ITEM_FEE_UNAVAILABLE,
