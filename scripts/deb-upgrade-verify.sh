@@ -263,6 +263,22 @@ elif { [ -z "$rp_user_pre" ] || [ "$rp_user_pre" = db_reporting_username= ]; } \
     && [ -n "$rp_pw_post" ] && [ "$rp_pw_post" != none ]; then
   rp_ok=1; rp_changed=added
 fi
+# Exempt only the packaged defaults block from the preservation hash. Verify
+# the marker and effective settings separately so a missing or repeated reset fails.
+if [ -r "$CARLOS_SHARE_DIR/disable-legacy-chart-filters.py" ]; then
+  chart_pre=$(g "$PRE" cfg.chartFilterDefaults 2>/dev/null || true)
+  chart_post=$(g "$POST" cfg.chartFilterDefaults 2>/dev/null || true)
+  chart_marker_pre=$(g "$PRE" sentinel..legacy-chart-filters-disabled 2>/dev/null || true)
+  chart_marker_post=$(g "$POST" sentinel..legacy-chart-filters-disabled 2>/dev/null || true)
+  if [[ $chart_marker_pre == yes && $chart_marker_post == yes && $chart_pre =~ ^(0|[1-9][0-9]*):(off|other)$ && $chart_pre == "$chart_post" ]]; then
+    ok "previously applied chart defaults preserved"
+  elif [[ $chart_marker_pre == no && $chart_marker_post == yes && $chart_pre =~ ^(0|[1-9][0-9]*):(off|other)$ && $chart_post =~ ^[1-9][0-9]*:off$ ]] &&
+       { [[ ${chart_post%%:*} -eq $((${chart_pre%%:*} + 1)) ]] || [[ $chart_pre == "$chart_post" ]]; }; then
+    ok "Programs and facility record filtering turned off on upgrade"
+  else
+    bad "chart filter defaults or one-time marker could not be verified"
+  fi
+fi
 cutover_normalized_pre=$(g "$PRE" cfg.carlos.properties.withoutCutover.sha 2>/dev/null || true)
 cutover_normalized_post=$(g "$POST" cfg.carlos.properties.withoutCutover.sha 2>/dev/null || true)
 lease_migrated_hash=$(g "$PRE" cfg.carlos.properties.afterLeaseMigration.sha 2>/dev/null || true)
@@ -275,7 +291,7 @@ elif [ -n "$cutover_normalized_post" ] && {
   }; then
   # Exact whole-file equality after removing only known cutover entries. The
   # first comparison also supports a receipt made before this metadata existed.
-  ok "cfg.carlos.properties.sha preserved apart from mandatory modern-chart cutover"
+  ok "cfg.carlos.properties.sha preserved apart from the packaged chart defaults"
 elif [ "$ht_ok" = 1 ] && [ "$od_ok" = 1 ] && [ "$oa_ok" = 1 ] && [ "$lf_ok" = 1 ] && [ "$hu_ok" = 1 ] && [ "$rp_ok" = 1 ] \
     && [ -n "$(g "$PRE" cfg.carlos.properties.otherKeys.sha 2>/dev/null || true)" ] \
     && [ "$(g "$PRE" cfg.carlos.properties.otherKeys.sha)" = "$(g "$POST" cfg.carlos.properties.otherKeys.sha)" ]; then

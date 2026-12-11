@@ -686,6 +686,9 @@ cmd_upgrade() {
   previous="$LOG_DIR/from-$from"
   python3 "$REPO_ROOT/scripts/lib/deb-release-assets.py" "$from" "$previous"
   DEBS_DIR="$previous" cmd_up
+  if [ "${VERIFY_CHART_FILTER_UPGRADE:-0}" = 1 ]; then
+    in_container 'printf "%s\n" "export VERIFY_CHART_FILTER_UPGRADE=1" >> /root/suite-env.sh'
+  fi
   docker exec "$CONTAINER" mkdir -m 0700 /root/upgrade-target
   local package
   for package in "$target_emr" "$target_drugref" "$target_ctl"; do

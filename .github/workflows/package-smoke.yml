@@ -27,6 +27,12 @@ on:
       - 'dependencies-lock.json'
       - 'package*.json'
   workflow_dispatch:
+    inputs:
+      beta10_upgrade:
+        description: Exercise an in-place upgrade from the published Beta 10 packages
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -108,7 +114,7 @@ jobs:
           repository: carlos-emr/carlos-ctl
           # Manual/default-branch jobs must not execute a runtime-selected external ref.
           # The package verifier independently requires this reviewed commit and its exact bytes.
-          ref: ecc6ba1bd54efa8c228022f4ac7b7ec8a2bed705
+          ref: 09368acbe6eebed0c6eb85d6636dbd9d3e15b62f
           path: target/companion-cli/source
           persist-credentials: false
       - name: Build and verify the companion package from source
@@ -126,10 +132,10 @@ jobs:
           retention-days: 7
 
   installed:
-    name: Ubuntu 26.04 installed smoke (${{ matrix.province }})
+    name: Ubuntu 26.04 ${{ inputs.beta10_upgrade && 'Beta 10 upgrade' || 'installed smoke' }} (${{ matrix.province }})
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.beta10_upgrade && 60 || 45 }}
     strategy:
       fail-fast: false
       matrix:
@@ -168,11 +174,19 @@ jobs:
             debian/fetch-carlos-ctl.sh "$DEBS_DIR"
             python3 scripts/ci/candidate_cli_package.py verify --destination "$DEBS_DIR"
           fi
+      - name: Upgrade a published Beta 10 installation with both chart filters enabled
+        if: ${{ inputs.beta10_upgrade }}
+        env:
+          VERIFY_CHART_FILTER_UPGRADE: '1'
+        run: bash scripts/deb-docker-validation.sh upgrade 2026.08.0-beta10
       - name: Install complete packages and reset the initial account
+        if: ${{ !inputs.beta10_upgrade }}
         run: bash scripts/deb-docker-validation.sh up
       - name: Verify the installed report lease upgrade
+        if: ${{ !inputs.beta10_upgrade }}
         run: docker exec -i "$CONTAINER" python3 - < scripts/ci/test-installed-report-lease-upgrade.py
       - name: Verify migration diagnostics on fresh install
+        if: ${{ !inputs.beta10_upgrade }}
         run: |
           set -euo pipefail
           log="$LOG_DIR/install.log"
@@ -182,6 +196,7 @@ jobs:
           grep -E 'schema setup: [0-9]+ index\(es\) and [0-9]+ column\(s\) were already present' "$log"
           grep -E 'schema setup: [0-9]+ temporary procedure\(s\) were already absent' "$log"
       - name: Exercise installed HTTPS and database contracts
+        if: ${{ !inputs.beta10_upgrade }}
         id: installed_browser
         run: |
           docker exec "$CONTAINER" bash -eu -c '
