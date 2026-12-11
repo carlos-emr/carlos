@@ -35,10 +35,11 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
-import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -110,15 +111,14 @@ public class DefaultNoteService implements NoteService {
         // Gets some of the note data, no relationships, not the note/history..just
         // enough
         List<Map<String, Object>> notes = caseManagementNoteDao.getRawNoteInfoMapByDemographic(demoNo);
-        Map<String, Object> filteredNotes = new LinkedHashMap<String, Object>();
+        Set<String> revisionUuids = new HashSet<>();
 
-        // This gets rid of old revisions (better than left join on a computed subset of
-        // itself
+        // Rows are newest revision first. Each migrated row without a UUID is its own note.
         for (Map<String, Object> note : notes) {
-            if (filteredNotes.get(note.get("uuid")) != null) {
+            String uuid = (String) note.get("uuid");
+            if (uuid != null && !uuid.isBlank() && !revisionUuids.add(uuid)) {
                 continue;
             }
-            filteredNotes.put((String) note.get("uuid"), true);
 
             EChartNoteEntry e = new EChartNoteEntry();
             e.setId(note.get("id"));
