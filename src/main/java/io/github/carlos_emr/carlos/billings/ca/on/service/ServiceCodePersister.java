@@ -31,6 +31,7 @@ import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.MyDateFormat;
@@ -282,6 +283,7 @@ public class ServiceCodePersister {
         return updated;
     }
 
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AddEditServiceCodeResult saveOrAdd(AddEditServiceCodeRequest request) {
         String value = request.value();
         if (!StringUtils.noNull(request.percentage()).isBlank()
@@ -316,6 +318,7 @@ public class ServiceCodePersister {
                     "search", "", prop, Map.of());
         }
 
+        dao.lockForDatedFeeWrite();
         BillingService bs = findSubmittedBillingService(request);
         if (bs == null) {
             Properties prop = new Properties();
@@ -396,6 +399,7 @@ public class ServiceCodePersister {
             return refuseServiceCodeChange(request, serviceCode, invalidLimits, Map.of(), "");
         }
 
+        dao.lockForDatedFeeWrite();
         Date issueDate = MyDateFormat.getSysDate(request.billingserviceDate());
         BillingService bs = new BillingService();
         bs.setServiceCompositecode("");
