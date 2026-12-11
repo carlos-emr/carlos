@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxDestination.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "1255573a9658a4d82e3c24c4fa8bc6a883323221"
+  },
+  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportContactFieldReconciler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.94843462246777,
+    "instructions": 96.24463519313305,
+    "branches": 74.6606334841629,
+    "sourceBlob": "032fc6edfa259b588eb055a3c11c533c48371885"
+  },
+  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+}

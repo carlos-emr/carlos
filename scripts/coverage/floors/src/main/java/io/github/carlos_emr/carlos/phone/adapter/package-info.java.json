@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/phone/adapter/package-info.java",
+  "kind": "exclusion",
+  "exclusion": {
+    "reason": "Documentation-only package declaration; no executable lines to measure in JaCoCo.",
+    "tests": [
+      "CdsPhoneUnitTest",
+      "XtnPhoneUnitTest",
+      "ContactPointPhoneUnitTest"
+    ]
+  },
+  "sourceBlob": "f725287070d8c01df499ea469579e2f5d241f501",
+  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+}

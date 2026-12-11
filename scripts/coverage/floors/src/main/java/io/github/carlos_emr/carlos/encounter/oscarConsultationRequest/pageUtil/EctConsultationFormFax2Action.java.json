@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 92.3076923076923,
+    "instructions": 91.61290322580645,
+    "branches": 75.0,
+    "sourceBlob": "2220810eadc4ba32eed7c1d9f0646ee78e238ff5"
+  },
+  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+}

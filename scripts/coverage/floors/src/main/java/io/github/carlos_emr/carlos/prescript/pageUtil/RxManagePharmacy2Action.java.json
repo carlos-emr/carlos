@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacy2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 83.6734693877551,
+    "instructions": 82.00589970501476,
+    "branches": 67.3913043478261,
+    "sourceBlob": "cbc13bd1ee27371613f5308229064a1e0ec47fab"
+  },
+  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+}

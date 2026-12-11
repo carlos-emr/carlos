@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordPhoneForm.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 93.02325581395348,
+    "instructions": 91.06796116504854,
+    "branches": 85.18518518518519,
+    "sourceBlob": "ebcb22ecce4ce1e9879f6e35de831c07c4b8dd82"
+  },
+  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/SxmlMisc.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 91.07142857142857,
+    "instructions": 92.36111111111111,
+    "branches": 78.57142857142857,
+    "sourceBlob": "44f8947799be2fa050f48808c98a2d08c231b421"
+  },
+  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+}

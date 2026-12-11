@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/phone/archive/PhoneOriginalWriter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.29629629629629,
+    "instructions": 95.6140350877193,
+    "branches": 75.0,
+    "sourceBlob": "8e12bd9a112c740a4deda8dd2e70601cc3c6fb56"
+  },
+  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+}

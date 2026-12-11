@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/phone/archive/PhoneOriginalDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.83333333333333,
+    "instructions": 99.16666666666667,
+    "branches": 80.0,
+    "sourceBlob": "705ba95db934949b063aeecd1c2eb8a68d757c9a"
+  },
+  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+}
