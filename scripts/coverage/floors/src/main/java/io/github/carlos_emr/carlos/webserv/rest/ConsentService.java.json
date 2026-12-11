@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ConsentService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 75.0,
+    "instructions": 76.66666666666667,
+    "branches": 50.0,
+    "missedLines": [
+      242
+    ],
+    "missedBranchLines": [
+      145,
+      192,
+      241
+    ],
+    "executableLines": 4,
+    "sourceBlob": "de18cc0209a2d841726d81d5dae804f373607754"
+  },
+  "evidenceSha256": "81be8712a62fd9703017e6590d0beb3d5e134ee5f8f3144796e26755d7f223d1"
+}

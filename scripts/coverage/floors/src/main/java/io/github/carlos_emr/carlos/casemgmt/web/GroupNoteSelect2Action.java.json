@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/GroupNoteSelect2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 66.66666666666667,
+    "instructions": 67.05882352941177,
+    "branches": 46.42857142857143,
+    "missedLines": [
+      155,
+      156,
+      157,
+      158,
+      159,
+      162,
+      163
+    ],
+    "missedBranchLines": [
+      80,
+      158,
+      159,
+      163,
+      226,
+      238
+    ],
+    "executableLines": 21,
+    "sourceBlob": "1ca4d977bf97391299ebec4c3f4995280d4c682b"
+  },
+  "evidenceSha256": "81be8712a62fd9703017e6590d0beb3d5e134ee5f8f3144796e26755d7f223d1"
+}

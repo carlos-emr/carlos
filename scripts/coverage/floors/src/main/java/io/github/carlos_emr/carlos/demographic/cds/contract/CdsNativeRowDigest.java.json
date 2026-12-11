@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeRowDigest.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 94.54545454545455,
+    "instructions": 96.36363636363636,
+    "branches": 75.0,
+    "missedLines": [
+      59,
+      114,
+      120
+    ],
+    "missedBranchLines": [
+      46,
+      51,
+      52,
+      53,
+      55,
+      56,
+      73,
+      97,
+      111,
+      115,
+      118
+    ],
+    "executableLines": 55,
+    "sourceBlob": "f7a5dc06b93c92b3c6105e61f1347d48a9b03bad"
+  },
+  "evidenceSha256": "81be8712a62fd9703017e6590d0beb3d5e134ee5f8f3144796e26755d7f223d1"
+}
