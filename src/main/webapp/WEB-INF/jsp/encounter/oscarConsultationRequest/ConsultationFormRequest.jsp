@@ -213,6 +213,7 @@
 
         if (requestId != null) {
             consultUtil.estRequestFromId(loggedInInfo, requestId, true);
+            if (!StringUtils.isNullOrEmpty(consultUtil.appointmentNo)) appNo = consultUtil.appointmentNo;
             if (!StringUtils.isNullOrEmpty(consultUtil.demoNo)) {
                 demo = consultUtil.demoNo;
             }
@@ -2623,7 +2624,7 @@ if (userAgent != null) {
         <input type="hidden" name="consultationVersion" value="<carlos:encode value='<%= request.getAttribute("consultationSubmittedValues") == null ? consultUtil.editVersion : request.getParameter("consultationVersion") %>' context="htmlAttribute"/>">
         <% } %>
         <input type="hidden" name="requestId" id="requestId" value="<carlos:encode value='<%= requestId %>' context="htmlAttribute"/>">
-        <input type="hidden" name="ext_appNo" value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("appNo")) %>' context="htmlAttribute"/>">
+        <input type="hidden" name="ext_appNo" value="<carlos:encode value='<%= appNo %>' context="htmlAttribute"/>">
         <input type="hidden" name="source"
                value="<carlos:encode value='<%= (requestId!=null)?thisForm.getSource():StringUtils.noNull(request.getParameter("source")) %>' context="htmlAttribute"/>">
         <input type="hidden" name="submission" value="">
@@ -3390,6 +3391,7 @@ if (userAgent != null) {
                                             </select>
                                             <%if (canFaxConsult) {%>
                                             <div>
+                                                <input type="hidden" name="letterheadTitleShown" value="true">
                                                 <input type="checkbox" id="ext_letterheadTitle"
                                                        name="ext_letterheadTitle"
                                                        value="Dr" <%=(consultUtil.letterheadTitle != null && consultUtil.letterheadTitle.equals("Dr") ? "checked"  : "") %>>

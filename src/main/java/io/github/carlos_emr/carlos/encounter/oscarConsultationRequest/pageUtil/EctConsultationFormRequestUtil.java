@@ -68,6 +68,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class EctConsultationFormRequestUtil {
 
     public String editVersion;
+    public String appointmentNo;
     public String patientName;
     public String patientFirstName;
     public String patientLastName;
@@ -328,6 +329,7 @@ public class EctConsultationFormRequestUtil {
 			setAppointmentInstructionsLabel( cr.getAppointmentInstructionsLabel() );
 			letterheadName = cr.getLetterheadName();
 			letterheadTitle = extensions.get("letterheadTitle");
+            appointmentNo = extensions.get("appNo");
 			letterheadAddress = cr.getLetterheadAddress();
 			letterheadPhone = cr.getLetterheadPhone();
 			letterheadFax = cr.getLetterheadFax();

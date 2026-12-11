@@ -52,6 +52,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao;
+import io.github.carlos_emr.carlos.commn.model.ConsultationRequestExt;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
@@ -800,6 +801,44 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         when(consultationRequestDao.find(9)).thenReturn(stored);
         when(consultationRequestDao.lockForEdit(9)).thenReturn(stored);
         request.setParameter(ConsultationEditVersion.PARAMETER, ConsultationEditVersion.of(stored, List.of(), List.of()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void currentFormPreservesUnrenderedExtensionsAndOnlyClearsAnExplicitlyUncheckedTitle(boolean titleShown) throws Exception {
+        var current = updateWithStoredFollowUp();
+        var responseStatus = storedExtension(1, "referralResponse", "Received");
+        var appointment = storedExtension(2, "appNo", "123");
+        var title = storedExtension(3, "letterheadTitle", "Dr");
+        var changed = storedExtension(4, "custom", "before");
+        var records = List.of(responseStatus, appointment, title, changed);
+        var extras = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ConsultationRequestExtDao.class);
+        when(extras.getConsultationRequestExts(9)).thenReturn(records);
+        request.setParameter(ConsultationEditVersion.PARAMETER, ConsultationEditVersion.of(current, records, List.of()));
+        request.setParameter("ext_appNo", "");
+        request.setParameter("ext_custom", "after");
+        if (titleShown) request.setParameter("letterheadTitleShown", "true");
+
+        action.execute();
+
+        verify(consultationRequestDao).merge(current);
+        verify(extras, never()).clear(9);
+        verify(extras, never()).remove(responseStatus);
+        verify(extras, never()).remove(appointment);
+        verify(extras, titleShown ? org.mockito.Mockito.times(1) : never()).remove(title);
+        verify(extras).merge(changed);
+        assertThat(changed.getValue()).isEqualTo("after");
+        assertThat(appointment.getValue()).isEqualTo("123");
+        assertThat(responseStatus.getValue()).isEqualTo("Received");
+    }
+
+    private ConsultationRequestExt storedExtension(int id, String name, String value) {
+        var extension = new ConsultationRequestExt();
+        ReflectionTestUtils.setField(extension, "id", id);
+        extension.setRequestId(9);
+        extension.setKey(name);
+        extension.setValue(value);
+        return extension;
     }
 
     @ParameterizedTest

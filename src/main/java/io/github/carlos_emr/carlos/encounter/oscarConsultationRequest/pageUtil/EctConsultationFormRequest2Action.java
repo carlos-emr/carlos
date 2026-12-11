@@ -530,12 +530,7 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
             if (create) requests.persist(consult);
             else requests.merge(consult);
             int id = consult.getId();
-            if (!create) extras.clear(id);
-            Enumeration<String> names = request.getParameterNames();
-            while (names.hasMoreElements()) {
-                String name = names.nextElement();
-                if (name.startsWith("ext_")) extras.persist(createExtEntry(id, name.substring(4), request.getParameter(name)));
-            }
+            saveFormExtensions(extras, id, create);
             int patient = consult.getDemographicId();
             String provider = consult.getProviderNo();
             documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.DOC, getDocNo(), provider, id, patient);
@@ -544,6 +539,37 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
             documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.EFORM, geteFormNo(), provider, id, patient);
             documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.HRM, getHrmNo(), provider, id, patient);
             return id;
+        });
+    }
+
+    private void saveFormExtensions(ConsultationRequestExtDao extras, int id, boolean create) {
+        Map<String, String> posted = new LinkedHashMap<>();
+        // An unchecked box is omitted from a POST. Some clinicians do not see this box at all.
+        if (request.getParameter("letterheadTitleShown") != null) posted.put("letterheadTitle", null);
+        for (String name : Collections.list(request.getParameterNames())) {
+            if (!name.startsWith("ext_")) continue;
+            String key = name.substring(4);
+            String value = request.getParameter(name);
+            // An existing appointment link isn't editable in the consultation form.
+            if (!create && "appNo".equals(key) && StringUtils.isBlank(value)) continue;
+            posted.put(key, value);
+        }
+        Set<String> retained = new HashSet<>();
+        if (!create && !posted.isEmpty()) {
+            for (ConsultationRequestExt stored : extras.getConsultationRequestExts(id)) {
+                String key = stored.getKey();
+                if (!posted.containsKey(key)) continue;
+                String value = posted.get(key);
+                if (value == null || !retained.add(key)) {
+                    extras.remove(stored);
+                } else if (!Objects.equals(stored.getValue(), value)) {
+                    stored.setValue(value);
+                    extras.merge(stored);
+                }
+            }
+        }
+        posted.forEach((key, value) -> {
+            if (value != null && !retained.contains(key)) extras.persist(createExtEntry(id, key, value));
         });
     }
 

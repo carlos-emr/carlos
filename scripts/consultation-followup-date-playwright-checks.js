@@ -67,6 +67,10 @@ async function workflow(s) {
   const controlReason = `${marker} control referral`;
   const controlDate = serverDate(sql, 3);
   const requestId = referrals.seed({ reason });
+  const appointmentLink = sql.value('SELECT COALESCE(MAX(appointment_no),0)+1 FROM appointment');
+  sql.execute(`INSERT INTO consultationRequestExt (requestId,name,value,dateCreated) VALUES
+    (${requestId},'appNo',${h.sqlString(appointmentLink)},CURDATE()),
+    (${requestId},'referralResponse','Received',CURDATE())`);
   const controlId = referrals.seed({ reason: controlReason, followUpDate: controlDate, status: '2' });
   const followUp = () => referrals.field(requestId, 'followUpDate');
   const archivedFollowUps = () => referrals.archived(requestId, ['followUpDate']).map(([date]) => date);
@@ -91,6 +95,10 @@ async function workflow(s) {
   /** The date the reopened referral shows. */
   async function reopenedValue(label) {
     const form = await open(label);
+    h.assert(await form.locator('[name="ext_appNo"]').inputValue() === appointmentLink,
+      'The reopened consultation did not retain its saved appointment link');
+    h.assert(referrals.ext(requestId).referralResponse === 'Received',
+      'An ordinary consultation edit removed the response extension');
     const value = await form.locator('#followUpDate').inputValue();
     await form.close();
     return value;
