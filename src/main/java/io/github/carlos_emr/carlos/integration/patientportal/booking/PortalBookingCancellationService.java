@@ -1,0 +1,143 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+package io.github.carlos_emr.carlos.integration.patientportal.booking;
+
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
+import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
+import io.github.carlos_emr.carlos.commn.model.PortalBookingOffer;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.Date;
+import java.util.Objects;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Transactional CARLOS-side cancellation for a confirmed portal booking (#4471).
+ *
+ * <p>There is deliberately no endpoint or polling job here. A future authenticated portal
+ * protocol must supply the patient and original prompt/choice/slot binding and the clinic's
+ * configured minimum notice. This primitive never interprets an unauthenticated request as proof
+ * of patient identity. It does not implement rescheduling or report a result to the portal.
+ */
+@Service
+public class PortalBookingCancellationService {
+    static final String AUDIT_ACTION = "PortalJob.booking-sync.cancelledByPatient";
+    private static final String SCHEDULED = "t";
+    private static final String CANCELLED = "C";
+
+    public enum Outcome { CANCELLED, ALREADY_CANCELLED, REFUSED }
+
+    /** Original portal booking identifiers, validated upstream against the authenticated patient. */
+    public record Request(String slotId, long promptId, long choiceId, int demographicNo) { }
+
+    private final PortalBookingOfferDao offers;
+    private final OscarAppointmentDao appointments;
+    private final OscarLogDao audit;
+    private final TransactionTemplate transactions;
+    private final Clock clock;
+
+    @Autowired
+    public PortalBookingCancellationService(PortalBookingOfferDao offers, OscarAppointmentDao appointments,
+            OscarLogDao audit, PlatformTransactionManager transactionManager) {
+        this(offers, appointments, audit, new TransactionTemplate(transactionManager), Clock.systemDefaultZone());
+    }
+
+    PortalBookingCancellationService(PortalBookingOfferDao offers, OscarAppointmentDao appointments,
+            OscarLogDao audit, TransactionTemplate transactions, Clock clock) {
+        this.offers = offers;
+        this.appointments = appointments;
+        this.audit = audit;
+        this.transactions = transactions;
+        this.clock = clock;
+    }
+
+    /**
+     * Cancel only the exact, unchanged confirmed booking. The notice must be supplied by the
+     * clinic's caller; an absent or invalid policy is refused. A retry is acknowledged only when
+     * the original cancellation audit and cancelled appointment still agree.
+     */
+    public Outcome cancel(Request request, Duration minimumNotice) {
+        if (request == null || request.slotId() == null || !request.slotId().matches("[A-Za-z0-9_-]{1,64}")
+                || request.promptId() <= 0 || request.choiceId() <= 0 || request.demographicNo() <= 0
+                || minimumNotice == null || minimumNotice.isNegative()) {
+            return Outcome.REFUSED;
+        }
+        // As in booking, take no consistent read before the provider lock in the write transaction.
+        PortalBookingOffer seen = transactions.execute(status -> offers.find(request.slotId()));
+        if (!matchesOffer(seen, request) || seen.getProviderNo() == null) return Outcome.REFUSED;
+        String provider = seen.getProviderNo();
+        Outcome outcome = transactions.execute(status -> {
+            if (!offers.lockProvider(provider) || !offers.supportsAtomicCancellation()) return Outcome.REFUSED;
+            PortalBookingOffer offer = offers.findForUpdate(request.slotId());
+            if (!matchesOffer(offer, request) || !provider.equals(offer.getProviderNo()) || offer.getAppointmentNo() == null) {
+                return Outcome.REFUSED;
+            }
+            Appointment appointment = appointments.findForUpdate(offer.getAppointmentNo());
+            if (!matchesAppointment(appointment, offer)) return Outcome.REFUSED;
+            String auditKey = "slot=" + request.slotId() + " choice=" + request.choiceId();
+            var existing = audit.findByActionAndData(AUDIT_ACTION, auditKey);
+            if (!existing.isEmpty()) {
+                return existing.size() == 1 && Objects.equals(existing.get(0).getContentId(), String.valueOf(appointment.getId()))
+                        && CANCELLED.equals(appointment.getStatus()) ? Outcome.ALREADY_CANCELLED : Outcome.REFUSED;
+            }
+            if (!SCHEDULED.equals(appointment.getStatus())) return Outcome.REFUSED;
+            Instant now = clock.instant();
+            Instant starts = offer.getStartTime().toInstant();
+            if (!starts.isAfter(now) || Duration.between(now, starts).compareTo(minimumNotice) < 0) return Outcome.REFUSED;
+            appointment.setStatus(CANCELLED);
+            appointment.setLastUpdateUser(Provider.SYSTEM_PROVIDER_NO);
+            appointment.setUpdateDateTime(Date.from(now));
+            appointments.merge(appointment);
+            // Persist directly in this transaction: an audit failure must roll the cancellation back.
+            OscarLog row = new OscarLog();
+            row.setProviderNo(Provider.SYSTEM_PROVIDER_NO);
+            row.setAction(AUDIT_ACTION);
+            row.setContent("appointment");
+            row.setContentId(String.valueOf(appointment.getId()));
+            row.setData(auditKey);
+            audit.persist(row);
+            return Outcome.CANCELLED;
+        });
+        return outcome == null ? Outcome.REFUSED : outcome;
+    }
+
+    private static boolean matchesOffer(PortalBookingOffer offer, Request request) {
+        return offer != null && PortalBookingOffer.CONFIRMED.equals(offer.getStatus())
+                && Objects.equals(offer.getSlotId(), request.slotId())
+                && Objects.equals(offer.getPromptId(), request.promptId())
+                && Objects.equals(offer.getChoiceId(), request.choiceId())
+                && offer.getDemographicNo() == request.demographicNo()
+                && offer.getStartTime() != null && offer.getDurationMinutes() > 0;
+    }
+
+    private boolean matchesAppointment(Appointment appointment, PortalBookingOffer offer) {
+        if (appointment == null || !Objects.equals(appointment.getId(), offer.getAppointmentNo())
+                || appointment.getBookingSource() != Appointment.BookingSource.PORTAL
+                || appointment.getDemographicNo() != offer.getDemographicNo()
+                || !Objects.equals(appointment.getProviderNo(), offer.getProviderNo())
+                || appointment.getAppointmentDate() == null || appointment.getStartTime() == null
+                || appointment.getEndTime() == null) return false;
+        ZoneId zone = clock.getZone();
+        var original = offer.getStartTime().toInstant().atZone(zone);
+        LocalDate actualDate = appointment.getAppointmentDate() instanceof java.sql.Date date
+                ? date.toLocalDate() : Instant.ofEpochMilli(appointment.getAppointmentDate().getTime()).atZone(zone).toLocalDate();
+        return actualDate.equals(original.toLocalDate())
+                && timeOf(appointment.getStartTime(), zone).equals(original.toLocalTime().withSecond(0).withNano(0))
+                && timeOf(appointment.getEndTime(), zone).equals(original.plusMinutes(offer.getDurationMinutes() - 1L)
+                        .toLocalTime().withSecond(0).withNano(0));
+    }
+
+    private static LocalTime timeOf(Date value, ZoneId zone) {
+        return (value instanceof java.sql.Time time ? time.toLocalTime()
+                : Instant.ofEpochMilli(value.getTime()).atZone(zone).toLocalTime()).withSecond(0).withNano(0);
+    }
+}

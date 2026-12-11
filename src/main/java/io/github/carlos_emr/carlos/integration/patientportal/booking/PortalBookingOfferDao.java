@@ -47,6 +47,14 @@ public class PortalBookingOfferDao {
                 .setParameter(1, providerNo).getResultList().isEmpty();
     }
 
+    /** All rows involved in a patient cancellation and its audit must roll back together. */
+    public boolean supportsAtomicCancellation() {
+        Number count = (Number) entityManager.createNativeQuery("SELECT COUNT(*) FROM information_schema.tables "
+                        + "WHERE table_schema = DATABASE() AND table_name IN ('provider', 'portal_booking_offer', 'appointment', 'log') "
+                        + "AND UPPER(engine) = 'INNODB'").getSingleResult();
+        return count.intValue() == 4;
+    }
+
     public PortalBookingOffer find(String slotId) {
         return entityManager.find(PortalBookingOffer.class, slotId);
     }
