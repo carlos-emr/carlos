@@ -5,7 +5,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const {read} = require('../src/main/webapp/share/javascript/carlosPhoneInput');
+const {read, searchTerm} = require('../src/main/webapp/share/javascript/carlosPhoneInput');
 const {generate} = require('./generate-phone-entries');
 const generated = require('./fixtures/phone/phone-entry-generated.json');
 const cases = require('./fixtures/phone/phone-number-cases.json').cases;
@@ -53,4 +53,13 @@ test('moves a matching inline extension and preserves a conflicting box', () => 
     const conflict = read('6045550123 x022', 'phone', {extValue: '22'});
     assert.equal(conflict.messageKey, 'phone.error.extensionConflict');
     assert.equal(conflict.shown, '6045550123 x022');
+});
+
+
+test('should route explicit international search terms without their access prefix', () => {
+    assert.equal(searchTerm('+44 20 7946 0100'), '+442079460100');
+    assert.equal(searchTerm('011 44 20 7946 0100'), '+442079460100');
+    assert.equal(searchTerm('0044 20 7946 0100 ext. 22'), '+442079460100');
+    assert.equal(searchTerm('416-555-0100 ext. 22'), '416-555-0100');
+    assert.equal(searchTerm('Jones'), null);
 });

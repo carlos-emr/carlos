@@ -692,6 +692,7 @@
                         </div>
 
                         <div class="row mb-2 align-items-center">
+                            <input type="hidden" name="phonePreferenceControls" value="true"/>
                             <div class="col-sm-2 text-end" id="phoneLbl">
                                 <label for="phone" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneHome"/>:</label>
                             </div>
@@ -701,6 +702,7 @@
                                            value="<carlos:encode value='<%= (String) request.getAttribute("shownHomePhone") %>' context="htmlAttribute"/>">
                                     <label for="hPhoneExt" class="text-nowrap"><fmt:message key="demographic.demographicaddrecordhtm.Ext"/>:</label>
                                     <input data-carlos-phone="ext" data-carlos-phone-notes="patientNotes" type="text" id="hPhoneExt" name="hPhoneExt" value="" class="form-control" style="width:4em"/>
+                                    <label class="text-nowrap"><input type="checkbox" name="homePreferred"/> <fmt:message key="phone.preferred"/></label>
                                 </div>
                             </div>
                             <div class="col-sm-2 text-end" id="phoneWorkLbl">
@@ -711,6 +713,7 @@
                                     <input data-carlos-phone="patient" data-carlos-phone-ext="wPhoneExt" data-carlos-phone-preferred="workPreferred" data-carlos-phone-notes="patientNotes" type="text" name="phone2" id="phone2" class="form-control" value="">
                                     <label for="wPhoneExt" class="text-nowrap"><fmt:message key="demographic.demographicaddrecordhtm.Ext"/>:</label>
                                     <input data-carlos-phone="ext" data-carlos-phone-notes="patientNotes" type="text" name="wPhoneExt" id="wPhoneExt" value="" class="form-control" style="width:4em"/>
+                                    <label class="text-nowrap"><input type="checkbox" name="workPreferred"/> <fmt:message key="phone.preferred"/></label>
                                 </div>
                             </div>
                         </div>
@@ -721,6 +724,7 @@
                             </div>
                             <div class="col-sm-4" id="phoneCellCell">
                                 <input data-carlos-phone="patient" data-carlos-phone-preferred="cellPreferred" data-carlos-phone-notes="patientNotes" type="text" name="demo_cell" id="demo_cell" class="form-control">
+                                    <label class="text-nowrap"><input type="checkbox" name="cellPreferred"/> <fmt:message key="phone.preferred"/></label>
                             </div>
                             <div class="col-sm-2 text-end">
                                 <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneComment"/>:</label>

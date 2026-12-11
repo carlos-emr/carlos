@@ -933,10 +933,10 @@
 
 
                                                     <tr valign="top">
-                                                        <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formPhoneH"/>: </b>
+                                                        <td align="right"><b><label for="phone"><fmt:message key="demographic.demographiceditdemographic.formPhoneH"/>:</label></b>
                                                         </td>
                                                         <td align="left">
-                                                            <input data-carlos-phone="patient" data-carlos-phone-ext="hPhoneExt" data-carlos-phone-preferred="homePreferred" data-carlos-phone-notes="patientNotes" type="text" name="phone" <%=getDisabled("phone")%>
+                                                            <input data-carlos-phone="patient" data-carlos-phone-ext="hPhoneExt" data-carlos-phone-preferred="homePreferred" data-carlos-phone-notes="patientNotes" type="text" name="phone" id="phone" <%=getDisabled("phone")%>
                                                                    style="display: inline; width: auto;"
                                                                    value="<carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.trimToEmpty(demographic.getPhone())) %>' context="htmlAttribute"/>">
                                                             <label for="hPhoneExt"><fmt:message key="demographic.demographiceditdemographic.msgExt"/>:</label>
@@ -946,7 +946,9 @@
                                                                    value="<carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get("hPhoneExt"))) %>' context="htmlAttribute"/>"
                                                                    size="4"/>
                                                             <input type="hidden" name="hPhoneExtOrig"
-                                                                   value="<carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get("hPhoneExt"))) %>' context="htmlAttribute"/>"/>
+                                                                   value="<carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get("hPhoneExt"))) %>' context="htmlAttribute"/>
+                                                            <input type="hidden" name="phonePreferenceControls" value="true"/>
+                                                            <label><input type="checkbox" name="homePreferred" <%=getDisabled("phone")%> <%= "home".equals(demoExt.get("phone_preference")) ? "checked" : "" %>/> <fmt:message key="phone.preferred"/></label>"/>
                                                         </td>
                                                         <td align="right"><b><label for="phone2"><fmt:message key="demographic.demographiceditdemographic.formPhoneW"/>:</label></b>
                                                         </td>
@@ -961,7 +963,8 @@
                                                                    value="<carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get("wPhoneExt"))) %>' context="htmlAttribute"/>"
                                                                    size="4"/> <input type="hidden"
                                                                                      name="wPhoneExtOrig"
-                                                                                     value="<carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get("wPhoneExt"))) %>' context="htmlAttribute"/>"/>
+                                                                                     value="<carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get("wPhoneExt"))) %>' context="htmlAttribute"/>
+                                                            <label><input type="checkbox" name="workPreferred" <%=getDisabled("phone2")%> <%= "work".equals(demoExt.get("phone_preference")) ? "checked" : "" %>/> <fmt:message key="phone.preferred"/></label>"/>
                                                         </td>
                                                     </tr>
                                                     <tr valign="top">
@@ -972,7 +975,8 @@
                                                                    style="display: inline; width: auto;" <%=getDisabled("demo_cell")%>
                                                                    value="<carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("demo_cell")) %>' context="htmlAttribute"/>">
                                                             <input type="hidden" name="demo_cellOrig"
-                                                                   value="<carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("demo_cell")) %>' context="htmlAttribute"/>"/>
+                                                                   value="<carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("demo_cell")) %>' context="htmlAttribute"/>
+                                                            <label><input type="checkbox" name="cellPreferred" <%=getDisabled("demo_cell")%> <%= "cell".equals(demoExt.get("phone_preference")) ? "checked" : "" %>/> <fmt:message key="phone.preferred"/></label>"/>
                                                         </td>
                                                         <td align="right"><b><fmt:message key="demographic.demographicaddrecordhtm.formPhoneComment"/>: </b>
                                                         </td>

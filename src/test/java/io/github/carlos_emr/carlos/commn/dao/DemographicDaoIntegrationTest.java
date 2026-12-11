@@ -1467,6 +1467,15 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
                     .extracting(Demographic::getDemographicNo)
                     .contains(first.getDemographicNo(), second.getDemographicNo());
             assertThat(search("search_phone", "unknown", null, false, 0, 10)).isEmpty();
+            assertThat(demographicDao.searchDemographicByPhoneAndStatus("416-555-0100", null, 10, 0,
+                    null, null, true, false, false)).extracting(Demographic::getDemographicNo)
+                    .contains(first.getDemographicNo(), second.getDemographicNo());
+            assertThat(demographicDao.findLabPatientChoices("search_phone", "416-555", "last_name", 0, 10))
+                    .extracting(DemographicDao.LabPatientChoice::id)
+                    .contains(first.getDemographicNo().toString(), second.getDemographicNo().toString());
+            assertThat(demographicDao.findLabPatientChoices("search_phone", "555-0100", "last_name", 0, 10))
+                    .extracting(DemographicDao.LabPatientChoice::id)
+                    .doesNotContain(first.getDemographicNo().toString(), second.getDemographicNo().toString());
         }
 
         @Test

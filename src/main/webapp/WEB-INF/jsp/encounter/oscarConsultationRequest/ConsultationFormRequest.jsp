@@ -543,7 +543,7 @@
                 var contact = {};
                 contact.contactId = "${ carlos:forJavaScript(demographicContact.details.id) }";
                 contact.specNbr = "${ carlos:forJavaScript(demographicContact.details.cpso) }";
-                contact.phoneNum = "${ carlos:forJavaScript(demographicContact.details.workPhone) }";
+                contact.phoneNum = "${ carlos:forJavaScript(demographicContact.details.workPhoneForDisplay()) }";
                 contact.specName = "${ carlos:forJavaScript(demographicContact.details.formattedName) }";
                 contact.service = "${ carlos:forJavaScript(demographicContact.role) }";
                 contact.specFax = "${ carlos:forJavaScript(demographicContact.details.fax) }";

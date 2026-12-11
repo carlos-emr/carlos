@@ -196,7 +196,16 @@ public class UserPreference2Action extends ActionSupport {
                     siteDefaults.getOrDefault("pref.fax", defaults.get("pref.fax")));
         }
         var phoneResult = phones.check();
-        if (phoneResult.refused()) return phones.refuse(request, response, phoneResult);
+        if (phoneResult.refused()) {
+            phones.refuse(request, response, phoneResult);
+            @SuppressWarnings("unchecked")
+            List<String> messages = (List<String>) request.getAttribute("phoneFormMessages");
+            String page = refuseSave(String.join(" ", messages));
+            @SuppressWarnings("unchecked")
+            Map<String, String> prefs = (Map<String, String>) request.getAttribute("prefs");
+            prefs.put("pref.fax", String.join(",", faxValues));
+            return page;
+        }
 
         //Is there a password change?
         if (!getParameter(request, "new_password").isEmpty()) {

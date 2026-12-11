@@ -312,18 +312,18 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>phone</ap-name>
-		<ap-sql>SELECT phone FROM demographic WHERE demographic_no=${demographic}</ap-sql>
-		<ap-output>${phone}</ap-output>
+		<ap-sql>SELECT phone AS carlos_patient_phone FROM demographic WHERE demographic_no=${demographic}</ap-sql>
+		<ap-output>${carlos_patient_phone}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>phone2</ap-name>
-		<ap-sql>SELECT phone2 FROM demographic WHERE demographic_no=${demographic}</ap-sql>
-		<ap-output>${phone2}</ap-output>
+		<ap-sql>SELECT phone2 AS carlos_patient_phone FROM demographic WHERE demographic_no=${demographic}</ap-sql>
+		<ap-output>${carlos_patient_phone}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>cell</ap-name>
-		<ap-sql>SELECT value FROM demographicExt WHERE demographic_no=${demographic} and key_val ='demo_cell';</ap-sql>
-		<ap-output>${value}</ap-output>
+		<ap-sql>SELECT value AS carlos_patient_phone FROM demographicExt WHERE demographic_no=${demographic} and key_val ='demo_cell';</ap-sql>
+		<ap-output>${carlos_patient_phone}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>phone_extension</ap-name>
@@ -338,21 +338,26 @@
 	<databaseap>
 		<ap-name>preferredPhone</ap-name>
 		<ap-sql>
-			SELECT
-			(CASE
-			WHEN LOCATE("*", d.phone) > 0 THEN d.phone
-			WHEN LOCATE("*", COALESCE(de.value, '')) > 0 THEN de.value
-			WHEN LOCATE("*", d.phone2) > 0 THEN d.phone
+			SELECT CASE
+			WHEN pref.value = 'home' AND TRIM(d.phone) &lt;> '' THEN d.phone
+			WHEN pref.value = 'work' AND TRIM(d.phone2) &lt;> '' THEN d.phone2
+			WHEN pref.value = 'cell' AND TRIM(de.value) &lt;> '' THEN de.value
+			WHEN pref.id IS NULL AND RIGHT(TRIM(d.phone), 1) = '*' THEN d.phone
+			WHEN pref.id IS NULL AND RIGHT(TRIM(de.value), 1) = '*' THEN de.value
+			WHEN pref.id IS NULL AND RIGHT(TRIM(d.phone2), 1) = '*' THEN d.phone2
 			WHEN TRIM(d.phone) &lt;> '' THEN d.phone
-			WHEN TRIM(COALESCE(de.value, '')) &lt;> '' THEN de.value
+			WHEN TRIM(de.value) &lt;> '' THEN de.value
 			WHEN TRIM(d.phone2) &lt;> '' THEN d.phone2
 			ELSE ''
-			END) AS preferredPhone
+			END AS carlos_patient_phone
 			FROM demographic d
-			LEFT JOIN demographicExt de ON d.demographic_no = de.demographic_no AND de.key_val = 'demo_cell'
+			LEFT JOIN demographicExt de ON de.id = (SELECT MAX(cell.id) FROM demographicExt cell
+				WHERE cell.demographic_no = d.demographic_no AND BINARY cell.key_val = 'demo_cell')
+			LEFT JOIN demographicExt pref ON pref.id = (SELECT MAX(p.id) FROM demographicExt p
+				WHERE p.demographic_no = d.demographic_no AND BINARY p.key_val = 'phone_preference')
 			WHERE d.demographic_no=${demographic}
 		</ap-sql>
-		<ap-output>${preferredPhone}</ap-output>
+		<ap-output>${carlos_patient_phone}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>age</ap-name>
@@ -1038,13 +1043,13 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>referral_phone</ap-name>
-		<ap-sql>SELECT professionalSpecialists.phone
+		<ap-sql>SELECT professionalSpecialists.phone AS carlos_contact_phone
 			FROM professionalSpecialists, demographic
 			WHERE demographic.demographic_no=${demographic} AND LENGTH(professionalSpecialists.referralNo) > 0
 			AND
 			SUBSTRING(demographic.family_doctor,9,(LENGTH(professionalSpecialists.referralNo)))=professionalSpecialists.referralNo
 		</ap-sql>
-		<ap-output>${phone}</ap-output>
+		<ap-output>${carlos_contact_phone}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>referral_fax</ap-name>
@@ -1091,13 +1096,13 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>bc_referral_phone</ap-name>
-		<ap-sql>SELECT b.phone
+		<ap-sql>SELECT b.phone AS carlos_contact_phone
 			FROM billingreferral b, demographic d
 			WHERE d.demographic_no=${demographic}
 			AND LENGTH(b.referral_no) > 0
 			AND SUBSTRING(d.family_doctor,9,(LENGTH(b.referral_no)))=b.referral_no
 		</ap-sql>
-		<ap-output>${phone}</ap-output>
+		<ap-output>${carlos_contact_phone}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>bc_referral_fax</ap-name>

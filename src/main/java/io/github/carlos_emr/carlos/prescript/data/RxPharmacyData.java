@@ -144,16 +144,24 @@ public class RxPharmacyData {
      * @param ID pharmacy id
      * @return the pharmacy, or null when the id is not numeric or is unknown
      */
-    public PharmacyInfo getPharmacy(String ID) {
-        // [0-9] spelled out rather than \d for explicitness: without
-        // UNICODE_CHARACTER_CLASS the two are equivalent (ASCII-only), and
-        // the guard must stay narrower than Integer.parseInt, which DOES
-        // accept Unicode digits.
-        if (ID == null || !ID.matches("[0-9]{1,9}")) {
+    public PharmacyInfo getPharmacy(String id) {
+        Integer number = parsePharmacyId(id);
+        return number == null ? null : getPharmacy(number);
+    }
+
+    public PharmacyInfo getPharmacy(int id) {
+        return pharmacyInfoDao.getPharmacy(id);
+    }
+
+    /** Parse the positive MariaDB INT identifier without accepting signs or non-ASCII digits. */
+    public static Integer parsePharmacyId(String id) {
+        if (id == null || !id.matches("[0-9]{1,10}")) return null;
+        try {
+            int candidate = Integer.parseInt(id);
+            return candidate > 0 ? candidate : null;
+        } catch (NumberFormatException outOfRange) {
             return null;
         }
-        PharmacyInfo pharmacyInfo = pharmacyInfoDao.getPharmacy(Integer.parseInt(ID));
-        return pharmacyInfo;
     }
 
     /**

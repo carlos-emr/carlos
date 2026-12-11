@@ -185,6 +185,17 @@
         return name && input.form ? fields(input.form, 'input').find(el => el.name === name) : null;
     }
 
+    function clearServerMessage(input) {
+        const id = input.dataset.carlosPhoneServerError;
+        if (!id) return;
+        input.ownerDocument.getElementById(id)?.remove();
+        const ids = (input.getAttribute('aria-describedby') || '').split(/\s+/).filter(value => value && value !== id);
+        if (ids.length) input.setAttribute('aria-describedby', ids.join(' '));
+        else input.removeAttribute('aria-describedby');
+        input.removeAttribute('aria-invalid');
+        delete input.dataset.carlosPhoneServerError;
+    }
+
     function clearMessage(input, entry) {
         if (!entry.message) return;
         const ids = (input.getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && id !== entry.message.id);
@@ -314,13 +325,15 @@
     }
 
     function setValue(input, value) {
-        if (!editable(input)) return;
+        if (!editable(input)) return false;
         const prior = state.get(input);
         if (prior) clearMessage(input, prior);
+        clearServerMessage(input);
         input.value = value ?? '';
         const answer = evaluate(input);
         apply(input, answer);
         state.set(input, {original: input.value, dirty: false});
+        return true;
     }
 
     function check(scope) {
@@ -346,6 +359,7 @@
             if (!event.isTrusted || !editable(input)) return;
             const entry = state.get(input) || {original: input.defaultValue};
             clearMessage(input, entry);
+            clearServerMessage(input);
             entry.dirty = true;
             entry.typed = input.value;
             delete entry.last;
@@ -380,7 +394,16 @@
             if (check(this)) return submit.apply(this, arguments);
         };
     }
-    const api = {read, tidy, setValue, check, messageText};
+    function searchTerm(value) {
+        const reading = read(value, 'phone');
+        if (reading.outcome === 'number') return split(reading.shown).body;
+        if (reading.outcome !== 'asTyped') return null;
+        const body = split(fold(String(value))).body;
+        const number = digits(body);
+        return '+' + (/^011/.test(body) ? number.slice(3) : body.startsWith('00') ? number.slice(2) : number);
+    }
+
+    const api = {read, tidy, setValue, check, messageText, searchTerm};
     if (root) root.carlosPhoneInput = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : null);

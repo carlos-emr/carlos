@@ -264,7 +264,7 @@ for (const [jsp, formName] of [['addappointment.jsp', 'ADDAPPT'], ['editappointm
         ['  Example Patient  ', 'search_name', 'Example Patient'],
         ['1980 Main Street', 'search_address', '1980 Main Street'],
         ['604-555-0100', 'search_phone', '604-555-0100'],
-        ['(604) 555-0100 ext. 22', 'search_phone', '604-555-0100 ext. 22'],
+        ['(604) 555-0100 ext. 22', 'search_phone', '604-555-0100'],
         ['6045550100', 'search_hin', '6045550100'], ['1234567890', 'search_hin', '1234567890'],
       ]) {
         const result = parse(typed, helper);
@@ -279,6 +279,11 @@ for (const [jsp, formName] of [['addappointment.jsp', 'ADDAPPT'], ['editappointm
         assert.equal(result.alerts.length, 1);
         assert.equal(result.keyword, typed);
       }
+    }
+    for (const typed of ['+44 20 7946 0100', '011 44 20 7946 0100']) {
+      const result = parse(typed, phone);
+      assert.equal(result.mode, 'search_phone');
+      assert.equal(result.keyword, '+442079460100');
     }
     assert.match(source, /onclick="if \(!parseSearch\(\)\) return false;/);
   });

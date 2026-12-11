@@ -328,6 +328,10 @@ public class FaxManagerImpl implements FaxManager {
             attemptFiles.add(nioFileManager.getOscarDocument(Path.of(faxJob.getFile_name())));
         }
 
+        // Keep the validated display values only for cover rendering; the queued jobs hold dial destinations.
+        if (faxJobMap.get("recipientFaxNumber") instanceof PhoneNumber typed) {
+            faxJob.rememberCoverRecipient(FaxRecipient.typed(faxJob.getRecipient(), typed));
+        }
         // Duplicate the fax job for each copy-to recipient; the original receiver is already in the list.
         if (!parsedRecipients.isEmpty()) {
             List<FaxJob> faxJobRecipients = addRecipients(loggedInInfo, faxJob, parsedRecipients);
@@ -347,7 +351,7 @@ public class FaxManagerImpl implements FaxManager {
                 Path faxDocument = Paths.get(faxJobObject.getFile_name());
                 try {
                     Path coveredDocument = addCoverPage(
-                            loggedInInfo, comments, faxJobObject.getFaxRecipient(),
+                            loggedInInfo, comments, faxJobObject.coverRecipient(),
                             faxJobObject.getFaxAccount(), faxDocument);
                     Path coveredFileName = coveredDocument.getFileName();
                     if (coveredFileName == null) {
@@ -644,7 +648,6 @@ public class FaxManagerImpl implements FaxManager {
      */
     @Override
     public List<FaxJob> addRecipients(LoggedInInfo loggedInInfo, FaxJob faxJob, List<FaxRecipient> faxRecipients) {
-
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_fax", SecurityInfoManager.WRITE, null)) {
             throw new RuntimeException("missing required sec object (_fax)");
         }
@@ -677,7 +680,9 @@ public class FaxManagerImpl implements FaxManager {
             FaxJob faxJobCopy = new FaxJob(faxJob);
             faxJobCopy.setDestination(destination);
             faxJobCopy.setRecipient(faxRecipient.getName());
-
+            if (faxRecipient.getTypedNumber() != null) {
+                faxJobCopy.rememberCoverRecipient(faxRecipient);
+            }
             faxJobList.add(faxJobCopy);
         }
         return faxJobList;

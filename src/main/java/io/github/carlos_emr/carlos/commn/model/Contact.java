@@ -280,6 +280,12 @@ public class Contact extends AbstractModel<Integer> implements ContactInterface 
         return PhoneColumn.number(workPhone).withFieldExtension(workPhoneExtension);
     }
 
+    /** A single display value for lists and pickers; the editor uses the separate properties. */
+    public String workPhoneForDisplay() {
+        PhoneNumber number = workPhoneAsNumber();
+        return number.isNumber() ? number.toString() : getWorkPhone();
+    }
+
     /** The physical workPhone column, without the separate extension, for an original saved with the row. */
     public String storedWorkPhone() {
         return workPhone;

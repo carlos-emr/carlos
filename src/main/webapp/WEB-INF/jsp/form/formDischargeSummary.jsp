@@ -511,7 +511,7 @@
                                         style="width: 100%" size="30" maxlength="30"
                                         value="<%= props.getProperty("doctor1", "") %>"/></td>
                 <td align="left"><input type="text" name="phoneNumber1"
-                                        style="width: 100%" size="25" maxlength="40"
+                                        style="width: 100%" size="25" maxlength="30"
                                         value="<%= props.getProperty("phoneNumber1", "") %>"/></td>
                 <td align="left"><input type="text" name="date1"
                                         style="width: 100%" size="20" maxlength="20"
@@ -525,7 +525,7 @@
                                         style="width: 100%" size="30" maxlength="30"
                                         value="<%= props.getProperty("doctor2", "") %>"/></td>
                 <td align="left"><input type="text" name="phoneNumber2"
-                                        style="width: 100%" size="25" maxlength="40"
+                                        style="width: 100%" size="25" maxlength="30"
                                         value="<%= props.getProperty("phoneNumber2", "") %>"/></td>
                 <td align="left"><input type="text" name="date2"
                                         style="width: 100%" size="20" maxlength="20"
@@ -539,7 +539,7 @@
                                         style="width: 100%" size="30" maxlength="30"
                                         value="<%= props.getProperty("doctor3", "") %>"/></td>
                 <td align="left"><input type="text" name="phoneNumber3"
-                                        style="width: 100%" size="25" maxlength="40"
+                                        style="width: 100%" size="25" maxlength="30"
                                         value="<%= props.getProperty("phoneNumber3", "") %>"/></td>
                 <td align="left"><input type="text" name="date3"
                                         style="width: 100%" size="20" maxlength="20"
@@ -553,7 +553,7 @@
                                         style="width: 100%" size="30" maxlength="30"
                                         value="<%= props.getProperty("doctor4", "") %>"/></td>
                 <td align="left"><input type="text" name="phoneNumber4"
-                                        style="width: 100%" size="25" maxlength="40"
+                                        style="width: 100%" size="25" maxlength="30"
                                         value="<%= props.getProperty("phoneNumber4", "") %>"/></td>
                 <td align="left"><input type="text" name="date4"
                                         style="width: 100%" size="20" maxlength="20"

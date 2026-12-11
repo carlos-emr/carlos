@@ -78,7 +78,10 @@ public final class ProviderRecordPhoneForm {
         return checked;
     }
 
+    private final boolean creating;
+
     private ProviderRecordPhoneForm(HttpServletRequest request, Provider prior, boolean creating) {
+        this.creating = creating;
         provider = creating ? new Provider() : prior;
         String xml = prior == null ? null : prior.getComments();
         List<PhoneFormValue> fields = new ArrayList<>();
@@ -123,7 +126,17 @@ public final class ProviderRecordPhoneForm {
 
     /** Null on success; otherwise the localized phone error page, with all posted parameters intact. */
     public String refusal(HttpServletRequest request, HttpServletResponse response) {
-        return result.refused() ? PhoneFormErrors.refuse(request, response, result, LABELS) : null;
+        if (!result.refused()) return null;
+        PhoneFormErrors.retry(request, creating ? "/admin/ProviderAddARecord" : "/admin/ProviderUpdate", LABELS,
+                List.of("address", "billcenter", "billing_no", "dob", "email", "first_name", "hso_no", "last_name",
+                        "officialFirstName", "officialLastName", "officialSecondName", "ohip_no", "practitionerNo",
+                        "practitionerNoType", "provider_activity", "provider_no", "provider_type", "rma_no", "sex",
+                        "signed_confidentiality", "sites", "specialty", "status", "supervisor", "team",
+                        "xml_p_billinggroup_no", "xml_p_slpusername", "xml_p_specialty_code"), Map.of());
+        // Never put a submitted credential into the response; let the operator re-enter it.
+        String password = request.getParameter("xml_p_slppassword");
+        if (password != null && !password.isBlank()) request.setAttribute("phoneRetryProviderPassword", true);
+        return PhoneFormErrors.refuse(request, response, result, LABELS);
     }
 
     /** The caller binds the ordinary fields and chooses a provider identifier before calling this method. */

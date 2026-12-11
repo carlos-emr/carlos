@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.phone;
 
 import java.text.MessageFormat;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
@@ -32,6 +33,26 @@ import jakarta.servlet.http.HttpServletResponse;
 /** The error-page response to an interactive save. Back returns to the submitted form. */
 public final class PhoneFormErrors {
     private PhoneFormErrors() {
+    }
+
+    /** A server-selected continuation for a refused write; request keys are explicitly allowlisted. */
+    public static void retry(HttpServletRequest request, String action, Map<String, String> editableLabels,
+                             java.util.Collection<String> preserved, Map<String, String> fixed) {
+        Map<String, String> values = new LinkedHashMap<>();
+        for (String field : editableLabels.keySet()) {
+            String value = request.getParameter(field);
+            values.put(field, value == null ? "" : value);
+        }
+        Map<String, java.util.List<String>> hidden = new LinkedHashMap<>();
+        for (String field : preserved) {
+            String[] submitted = request.getParameterValues(field);
+            if (submitted != null) hidden.put(field, java.util.List.of(submitted));
+        }
+        fixed.forEach((field, value) -> hidden.put(field, java.util.List.of(value)));
+        request.setAttribute("phoneRetryAction", action);
+        request.setAttribute("phoneRetryValues", values);
+        request.setAttribute("phoneRetryLabels", editableLabels);
+        request.setAttribute("phoneRetryHidden", hidden);
     }
 
     public static String refuse(HttpServletRequest request, HttpServletResponse response, PhoneFormResult result,

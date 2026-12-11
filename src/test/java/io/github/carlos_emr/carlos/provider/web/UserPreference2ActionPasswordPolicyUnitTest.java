@@ -284,7 +284,7 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
     void shouldRefuseAndSaveNothing_whenAChangedValueIsNotANumber() {
         request.setParameter("pref.fax", "604-555-0123 (mom)");
         request.setParameter("new_password", COMPLIANT);
-        assertThat(save()).isEqualTo("phoneError");
+        assertThat(save()).isEqualTo("form");
         assertThat(request.getAttribute("phoneFormErrors")).isNotNull();
         assertThat(request.getParameter("pref.colour")).isEqualTo("blue");
         Mockito.verifyNoInteractions(securityManager, securityDao);
@@ -328,7 +328,7 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
         when(userPropertyDao.getProp("999998", "pref.fax")).thenReturn(row);
         request.setParameter("pref.FAX", "604-555-0124 (mom)");
         request.setParameter("new_password", COMPLIANT);
-        assertThat(save()).isEqualTo("phoneError");
+        assertThat(save()).isEqualTo("form");
         verify(userPropertyDao, never()).saveProp(any(UserProperty.class));
         Mockito.verifyNoInteractions(securityManager, securityDao);
     }

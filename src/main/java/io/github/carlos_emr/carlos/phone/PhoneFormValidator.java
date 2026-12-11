@@ -73,9 +73,19 @@ public final class PhoneFormValidator {
         }
 
         boolean hasExt = value.extensionInputName() != null;
-        if (hasExt && value.extensionPosted() != null
-                && !PhoneColumn.unchanged(value.extensionShown(), value.extensionPosted(), PhoneFieldKind.EXTENSION)) {
+        boolean extensionChanged = hasExt && value.extensionPosted() != null
+                && !PhoneColumn.unchanged(value.extensionShown(), value.extensionPosted(), PhoneFieldKind.EXTENSION);
+        if (extensionChanged) {
             checkExtension(companionField(field), value.extensionInputName(), value.extensionShown(), value.extensionPosted());
+            // Even when an edit only changes the companion, an embedded extension remains authoritative.
+            if (!value.present() || PhoneColumn.unchanged(value.shown(), value.posted(), field.kind())) {
+                String separate = toStore.get(value.extensionInputName());
+                String inline = PhoneNumberParser.read(value.shown(),
+                        PhoneReadContext.of(field.kind(), PhoneRoute.FORM)).number().extension();
+                if (separate != null && !separate.isEmpty() && !inline.isEmpty() && !inline.equals(separate)) {
+                    errors.put(value.extensionInputName(), PhoneRefusal.EXTENSION_CONFLICT.messageKey());
+                }
+            }
         }
         if (!value.present()) {
             return;

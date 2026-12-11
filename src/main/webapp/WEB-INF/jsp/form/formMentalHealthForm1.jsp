@@ -380,7 +380,7 @@
                 </td>
                 <td>
                     <label>
-                        <input name="telephoneNumber" type="text" id="telephoneNumber" size="60" maxlength="40"
+                        <input name="telephoneNumber" type="text" id="telephoneNumber" size="60" maxlength="20"
                                value="<carlos:encode value='<%= props.getProperty("telephoneNumber", "") %>' context="htmlAttribute"/>"/>
                     </label>
                 </td>
@@ -391,7 +391,7 @@
                 </td>
                 <td>
                     <label>
-                        <input name="faxNumber" type="text" id="faxNumber" size="60" maxlength="40"
+                        <input name="faxNumber" type="text" id="faxNumber" size="60" maxlength="20"
                                value="<carlos:encode value='<%= props.getProperty("faxNumber", "") %>' context="htmlAttribute"/>"/>
                     </label>
                 </td>

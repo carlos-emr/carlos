@@ -296,13 +296,14 @@ public final class RxManagePharmacy2Action extends ActionSupport {
 
     private String writePharmacy(boolean editing, boolean ajax) {
         String id = ajax ? request.getParameter("pharmacyId") : getID();
-        if (editing && (id == null || !id.trim().matches("[0-9]{1,9}"))) {
+        Integer pharmacyId = editing && id != null ? RxPharmacyData.parsePharmacyId(id.trim()) : null;
+        if (editing && pharmacyId == null) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         RxPharmacyData data = new RxPharmacyData();
         try {
-            PharmacyInfo row = editing ? data.getPharmacy(id.trim()) : new PharmacyInfo();
+            PharmacyInfo row = editing ? data.getPharmacy(pharmacyId.intValue()) : new PharmacyInfo();
             if (row == null) {
                 response.setStatus(HttpServletResponse.SC_NOT_FOUND);
                 return NONE;
@@ -318,7 +319,15 @@ public final class RxManagePharmacy2Action extends ActionSupport {
             var checked = phones.check();
             if (checked.refused()) {
                 String error = phones.refuse(checked, response);
-                if (!ajax) return error;
+                if (!ajax) {
+                    io.github.carlos_emr.carlos.phone.PhoneFormErrors.retry(request, "/rx/managePharmacy",
+                            java.util.Map.of("phone1", label + "phone1", "phone2", label + "phone2", "fax", label + "fax"),
+                            java.util.List.of("name", "address", "city", "province", "postalCode", "email",
+                                    "serviceLocationIdentifier", "notes"),
+                            editing ? java.util.Map.of("pharmacyAction", "Edit", "ID", pharmacyId.toString())
+                                    : java.util.Map.of("pharmacyAction", "Add"));
+                    return error;
+                }
                 response.setContentType("application/json");
                 objectMapper.writeValue(response.getWriter(), java.util.Map.of(
                         "success", false, "errors", request.getAttribute("phoneMessagesByInput")));

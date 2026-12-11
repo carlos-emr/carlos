@@ -76,6 +76,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -430,6 +431,45 @@ class FaxManagerImplUnitTest extends CarlosUnitTestBase {
             assertThat(Files.exists(copy)).isEqualTo(!promoted);
             verify(manager, never()).saveFaxJob(any(), anyList());
         }
+    }
+
+    @Test
+    void shouldKeepExtensionsOnEachCover_withoutChangingQueueDigits(@org.junit.jupiter.api.io.TempDir Path directory)
+            throws Exception {
+        var primaryNumber = io.github.carlos_emr.carlos.fax.provider.FaxDestination.readTyped("416-555-0100 ext. 22");
+        var copyNumber = io.github.carlos_emr.carlos.fax.provider.FaxDestination.readTyped("416-555-0101 ext. 33");
+        var copyTo = io.github.carlos_emr.carlos.fax.core.FaxRecipient.typed("Copy", copyNumber);
+        FaxJob primary = new FaxJob();
+        primary.setStatus(FaxJob.STATUS.WAITING);
+        primary.setFile_name("body.pdf");
+        primary.setRecipient("Primary");
+        primary.setDestination(primaryNumber.dialDigits());
+        doReturn(primary).when(manager).createFaxJob(eq(loggedInInfo), anyMap());
+        var texts = new java.util.ArrayList<String>();
+        doAnswer(call -> {
+            io.github.carlos_emr.carlos.fax.core.FaxRecipient recipient = call.getArgument(2);
+            var account = new io.github.carlos_emr.carlos.fax.core.FaxAccount();
+            account.setFaxNumberOwner("Fixture Clinic");
+            account.setLetterheadName("Fixture Sender");
+            var creator = new io.github.carlos_emr.carlos.fax.util.PdfCoverPageCreator("", 1, recipient, account);
+            byte[] bytes = creator.createCoverPage();
+            try (var reader = org.apache.pdfbox.Loader.loadPDF(bytes)) {
+                texts.add(new org.apache.pdfbox.text.PDFTextStripper().getText(reader));
+            }
+            Path path = Files.write(directory.resolve("cover-" + texts.size() + ".pdf"), bytes);
+            eDocUtilMock.when(() -> io.github.carlos_emr.carlos.documentManager.EDocUtil.getPDFPageCount(path.toString()))
+                    .thenReturn(1);
+            return path;
+        }).when(manager).addCoverPage(eq(loggedInInfo), any(), any(), any(), any(Path.class));
+        doAnswer(call -> call.getArgument(1)).when(manager).saveFaxJob(eq(loggedInInfo), anyList());
+
+        var saved = manager.createAndSaveFaxJob(loggedInInfo, Map.of("coverpage", "true",
+                "comments", "", "recipientFaxNumber", primaryNumber,
+                "copyToRecipients", new io.github.carlos_emr.carlos.fax.core.FaxRecipient[]{copyTo}));
+        assertThat(saved).extracting(FaxJob::getDestination).containsExactly("4165550100", "4165550101");
+        assertThat(texts).hasSize(2);
+        assertThat(texts.get(0)).contains("416-555-0100 ext. 22");
+        assertThat(texts.get(1)).contains("416-555-0101 ext. 33");
     }
 
     @Test

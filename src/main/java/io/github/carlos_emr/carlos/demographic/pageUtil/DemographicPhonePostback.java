@@ -103,8 +103,6 @@ public final class DemographicPhonePostback extends SimpleTagSupport {
                 continue;
             }
             String message = errors.get(name);
-            String error = message == null ? "" : "<span role=\"alert\" class=\"text-danger\">"
-                    + SafeEncode.forHtmlContent(message) + "</span>";
             if (control.normalName().equals("textarea") && values != null) {
                 // In jsoup the textarea end range spans the whole RCDATA element.
                 edits.add(new Edit(control.sourceRange().endPos(), control.endSourceRange().endPos(),
@@ -120,7 +118,16 @@ public final class DemographicPhonePostback extends SimpleTagSupport {
                         control.val(values[0]);
                     }
                 }
-                if (message != null) control.attr("aria-invalid", "true");
+                String error = "";
+                if (message != null) {
+                    String id = "patient-phone-postback-" + control.sourceRange().startPos();
+                    String described = control.attr("aria-describedby");
+                    control.attr("aria-describedby", described.isBlank() ? id : described + " " + id);
+                    control.attr("data-carlos-phone-server-error", id);
+                    control.attr("aria-invalid", "true");
+                    error = "<span id=\"" + id + "\" role=\"alert\" class=\"text-danger\">"
+                            + SafeEncode.forHtmlContent(message) + "</span>";
+                }
                 replaceOpening(edits, control, error);
             }
         }

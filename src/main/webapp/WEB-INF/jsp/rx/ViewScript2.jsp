@@ -1070,9 +1070,11 @@
                 if (account.getFaxNumber() == null || account.getFaxNumber().isBlank()) continue;
                 try {
                     io.github.carlos_emr.carlos.fax.provider.FaxDestination.forQueue(
-                            pharmacy == null ? null : pharmacy.getFax(), account.getProviderType());
+                            io.github.carlos_emr.carlos.fax.provider.FaxDestination.readTyped(
+                                    pharmacy == null ? null : pharmacy.getFax()), account.getProviderType());
                     usableFaxSenderNumbers.add(account.getFaxNumber());
-                } catch (io.github.carlos_emr.carlos.fax.provider.FaxProviderException invalidDestination) {
+                } catch (io.github.carlos_emr.carlos.fax.provider.FaxProviderException
+                         | io.github.carlos_emr.carlos.fax.provider.FaxNumberRefusedException invalidDestination) {
                     // Leave this account disabled; the server repeats validation at submission.
                 }
             }

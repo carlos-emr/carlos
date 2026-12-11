@@ -497,6 +497,7 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
 
             org.mockito.Mockito.lenient().when(demographics.getDemographicExt(loggedInInfo, 42, "demo_cell"))
                     .thenReturn(new DemographicExt("p", 42, "demo_cell", "416-555-0101"));
+            when(demographics.getDemographicExt(loggedInInfo, 43, "phone_preference")).thenReturn(null);
             when(demographics.getDemographicExt(loggedInInfo, 43, "demo_cell")).thenReturn(null);
             assertContactPhones("");
             when(demographics.getDemographicExt(loggedInInfo, 43, "demo_cell"))
@@ -507,6 +508,32 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             assertContactPhones("416-555-0102");
         }
 
+
+        @Test
+        void shouldUseTheContactsSavedPreference_beforeLegacyHomeFallback() throws Exception {
+            authorizeRecord();
+            DemographicContact link = new DemographicContact();
+            link.setType(DemographicContact.TYPE_DEMOGRAPHIC);
+            link.setCategory(DemographicContact.CATEGORY_PERSONAL);
+            link.setConsentToContact(true);
+            link.setContactId("43");
+            Demographic contact = new Demographic(43, "Test", "Contact");
+            contact.setPhone("416-555-0100");
+            contact.setPhone2("416-555-0101");
+            when(demographics.getDemographicContacts(loggedInInfo, 42)).thenReturn(List.of(link));
+            when(demographics.getDemographic(loggedInInfo, 43)).thenReturn(contact);
+            var validated = io.github.carlos_emr.carlos.phone.PhoneFormValidator.check(List.of(
+                    new io.github.carlos_emr.carlos.phone.PhoneFormValue(
+                            io.github.carlos_emr.carlos.phone.PhoneFields.find("demographic", "phone2").orElseThrow(),
+                            "phone2", true, null, "416-555-0101*", null, null, null, "work", false)),
+                    io.github.carlos_emr.carlos.phone.PhoneRoute.FORM, null);
+            assertThat(validated.preferred()).isEqualTo("work");
+            when(demographics.getDemographicExt(loggedInInfo, 43, "phone_preference"))
+                    .thenReturn(new DemographicExt("p", 43, "phone_preference", validated.preferred()));
+            when(demographics.getDemographicExt(loggedInInfo, 43, "demo_cell"))
+                    .thenReturn(new DemographicExt("p", 43, "demo_cell", "416-555-0102"));
+            assertContactPhones("416-555-0101");
+        }
         private void assertContactPhones(String expected) throws Exception {
             assertThat(service.getDemographicData(42, List.of("contacts")).getDemoContacts())
                     .singleElement().satisfies(contact -> assertThat(contact.getPhone()).isEqualTo(expected));

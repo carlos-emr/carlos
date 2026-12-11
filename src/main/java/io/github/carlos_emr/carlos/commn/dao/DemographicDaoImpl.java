@@ -238,14 +238,24 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         if (sort != null && sort.matches("(?:last_name|first_name|demographic_no|chart_no|hin|phone|sex|year_of_birth|month_of_birth|date_of_birth|roster_status|patient_status|provider_no)(?: (?i:ASC|DESC))?")) order = sort;
         String field = switch (mode) {
             case "search_address" -> "address";
-            case "search_phone" -> "phone";
             case "search_hin" -> "hin";
             case "search_chart_no" -> "chart_no";
             default -> "last_name";
         };
         java.util.List<String> parameters = new java.util.ArrayList<>();
         String where;
-        if ("search_dob".equals(mode)) {
+        if ("search_phone".equals(mode)) {
+            String digits = phoneSearchDigits(keyword);
+            if (digits.isEmpty()) return java.util.List.of();
+            // The lab picker has always searched the home phone by prefix. Keep that mode
+            // while allowing the access/country prefix on canonical and legacy values.
+            where = "(REGEXP_REPLACE(phone,'[^0-9]','') LIKE ?1"
+                    + " OR REGEXP_REPLACE(phone,'[^0-9]','') LIKE ?2"
+                    + " OR REGEXP_REPLACE(phone,'[^0-9]','') LIKE ?3)";
+            parameters.add(digits + "%");
+            parameters.add("1" + digits + "%");
+            parameters.add("011" + digits + "%");
+        } else if ("search_dob".equals(mode)) {
             where = "year_of_birth LIKE ?1 AND month_of_birth LIKE ?2 AND date_of_birth LIKE ?3";
             parameters.add(io.github.carlos_emr.MyDateFormat.getYearFromStandardDate(keyword) + "%");
             String month = io.github.carlos_emr.MyDateFormat.getMonthFromStandardDate(keyword) + "%";
@@ -275,6 +285,15 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
                     io.github.carlos_emr.carlos.util.NativeQueryValues.asString(row[i]));
             return new LabPatientChoice(text[0], text[1], text[2], text[3], text[4], text[5], text[6], text[7], text[8], text[9], text[10]);
         }).toList();
+    }
+
+    private static String phoneSearchDigits(String keyword) {
+        if (keyword == null) return "";
+        String term = keyword.strip();
+        String digits = term.replaceAll("[^0-9]", "");
+        if (term.startsWith("011") && digits.length() > 3) digits = digits.substring(3);
+        if (digits.length() == 11 && digits.charAt(0) == '1') digits = digits.substring(1);
+        return digits;
     }
 
     private static final int MAX_SELECT_SIZE = DemographicDao.MAX_SEARCH_RESULT_SIZE;
@@ -791,9 +810,8 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
                 yield "d.yearOfBirth LIKE :year AND d.monthOfBirth LIKE :month AND d.dateOfBirth LIKE :day";
             }
             case "search_phone" -> {
-                String digits = keyword.replaceAll("[^0-9]", "");
+                String digits = phoneSearchDigits(keyword);
                 if (digits.isEmpty()) yield null;
-                if (digits.length() == 11 && digits.charAt(0) == '1') digits = digits.substring(1);
                 parameters.put("phone", "%" + digits + "%");
                 yield "(cast(function('regexp_replace', d.phone, '[^0-9]', '') as String) LIKE :phone OR cast(function('regexp_replace', d.phone2, '[^0-9]', '') as String) LIKE :phone OR EXISTS"
                         + " (SELECT e.id FROM DemographicExt e WHERE e.demographicNo=d.demographicNo"
@@ -877,9 +895,8 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
                 yield "d.yearOfBirth LIKE :year AND d.monthOfBirth LIKE :month AND d.dateOfBirth LIKE :day";
             }
             case "search_phone" -> {
-                String digits = keyword.replaceAll("[^0-9]", "");
+                String digits = phoneSearchDigits(keyword);
                 if (digits.isEmpty()) yield null;
-                if (digits.length() == 11 && digits.charAt(0) == '1') digits = digits.substring(1);
                 parameters.put("phone", "%" + digits + "%");
                 // One query avoids duplicate patients and page overflow when both phone and cell match.
                 yield "(cast(function('regexp_replace', d.phone, '[^0-9]', '') as String) LIKE :phone OR cast(function('regexp_replace', d.phone2, '[^0-9]', '') as String) LIKE :phone OR EXISTS "
@@ -1168,7 +1185,10 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
                                                                int offset, String orderBy, String providerNo, boolean outOfDomain, boolean ignoreStatuses,
                                                                boolean ignoreMerged) {
         List<Demographic> list = new ArrayList<Demographic>();
-        String queryString = "From Demographic d where (d.phone like :phone OR d.phone2 LIKE :phone)";
+        String digits = phoneSearchDigits(phoneStr);
+        if (digits.isEmpty()) return list;
+        String queryString = "From Demographic d where (cast(function('regexp_replace', d.phone, '[^0-9]', '') as String) LIKE :phone"
+                + " OR cast(function('regexp_replace', d.phone2, '[^0-9]', '') as String) LIKE :phone)";
 
         if (statuses != null) {
             queryString += " and d.patientStatus " + ((ignoreStatuses) ? "not" : "") + "  in (:statuses)";
@@ -1186,7 +1206,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             q.setFirstResult(offset);
             q.setMaxResults(limit);
 
-            q.setParameter("phone", "%" + phoneStr.trim() + "%");
+            q.setParameter("phone", "%" + digits + "%");
 
             if (statuses != null) {
                 q.setParameter("statuses", statuses);

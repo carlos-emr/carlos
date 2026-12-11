@@ -150,8 +150,7 @@
         function selectItem(item) {
             if (abortCtrl) { abortCtrl.abort(); abortCtrl = null; }
             nameEl.value = item.name;
-            if (window.carlosPhoneInput) window.carlosPhoneInput.setValue(faxEl, item.fax);
-            else faxEl.value = item.fax ?? '';
+            if (!window.carlosPhoneInput?.setValue(faxEl, item.fax)) faxEl.value = item.fax ?? '';
             hideDropdown();
             // Dispatch change so any surrounding form listeners can react
             nameEl.dispatchEvent(new Event('change', { bubbles: true }));

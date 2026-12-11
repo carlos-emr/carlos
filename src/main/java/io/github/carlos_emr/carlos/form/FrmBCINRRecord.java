@@ -31,6 +31,7 @@ import java.util.Properties;
 import java.util.Vector;
 
 import io.github.carlos_emr.Misc;
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.login.DBHelp;
@@ -113,8 +114,8 @@ public class FrmBCINRRecord extends FrmRecord {
                     props.setProperty("c_postal", Misc.getString(rs, "postal"));
                     props.setProperty("c_phn", Misc.getString(rs, "hin"));
                     props.setProperty("c_dateOfBirth", UtilDateUtilities.DateToString(date, _dateFormat));
-                    props.setProperty("c_phone1", Misc.getString(rs, "phone"));
-                    props.setProperty("c_phone2", Misc.getString(rs, "phone2"));
+                    props.setProperty("c_phone1", PhoneColumn.shown(Misc.getString(rs, "phone")));
+                    props.setProperty("c_phone2", PhoneColumn.shown(Misc.getString(rs, "phone2")));
                 }
             }
         } else {
@@ -133,8 +134,8 @@ public class FrmBCINRRecord extends FrmRecord {
                     props.setProperty("c_province_cur", Misc.getString(rs, "province"));
                     props.setProperty("c_postal_cur", Misc.getString(rs, "postal"));
                     props.setProperty("c_phn_cur", Misc.getString(rs, "hin"));
-                    props.setProperty("c_phone1_cur", Misc.getString(rs, "phone"));
-                    props.setProperty("c_phone2_cur", Misc.getString(rs, "phone2"));
+                    props.setProperty("c_phone1_cur", PhoneColumn.shown(Misc.getString(rs, "phone")));
+                    props.setProperty("c_phone2_cur", PhoneColumn.shown(Misc.getString(rs, "phone2")));
                 }
             }
         }

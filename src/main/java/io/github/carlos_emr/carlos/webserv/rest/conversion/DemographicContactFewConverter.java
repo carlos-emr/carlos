@@ -40,6 +40,11 @@ import org.springframework.stereotype.Component;
 public class DemographicContactFewConverter {
 
     public DemographicContactFewTo1 getAsTransferObject(DemographicContact d, Object obj) throws ConversionException {
+        return getAsTransferObject(d, obj, null, null);
+    }
+
+    public DemographicContactFewTo1 getAsTransferObject(DemographicContact d, Object obj,
+                                                        String preferred, String cell) throws ConversionException {
         DemographicContactFewTo1 t = new DemographicContactFewTo1();
 
         t.setRole(d.getRole());
@@ -52,14 +57,21 @@ public class DemographicContactFewConverter {
             t.setFirstName(demographic.getFirstName());
             t.setLastName(demographic.getLastName());
 
-            if (isPreferredPhone(demographic.getPhone())) {
-                t.setPhone(demographic.getPhone());
-            } else if (isPreferredPhone(demographic.getPhone2())) {
-                t.setPhone(demographic.getPhone2());
-            } else {
-                if (demographic.getPhone() != null) t.setPhone(demographic.getPhone());
-                else if (demographic.getPhone2() != null) t.setPhone(demographic.getPhone2());
+            String home = demographic.getPhone();
+            String work = demographic.getPhone2();
+            String selected = switch (preferred == null ? "" : preferred) {
+                case "home" -> home;
+                case "work" -> work;
+                case "cell" -> cell;
+                default -> null;
+            };
+            if (!hasPhone(selected)) {
+                if (preferred == null && isPreferredPhone(home)) selected = home;
+                else if (preferred == null && isPreferredPhone(work)) selected = work;
+                else if (preferred == null && isPreferredPhone(cell)) selected = cell;
+                else selected = hasPhone(home) ? home : hasPhone(work) ? work : cell;
             }
+            t.setPhone(selected == null ? "" : selected);
         } else if (d.getType() == DemographicContact.TYPE_PROVIDER) {
             Provider provider = (Provider) obj;
             t.setFirstName(provider.getFirstName());
@@ -81,12 +93,11 @@ public class DemographicContactFewConverter {
         return t;
     }
 
-    private boolean isPreferredPhone(String phone) {
-        if (phone != null) {
-            if (phone.length() > 0) {
-                if (phone.charAt(phone.length() - 1) == '*') return true;
-            }
-        }
-        return false;
+    private static boolean hasPhone(String phone) {
+        return phone != null && !phone.isBlank();
+    }
+
+    private static boolean isPreferredPhone(String phone) {
+        return hasPhone(phone) && phone.strip().endsWith("*");
     }
 }

@@ -2559,7 +2559,14 @@ public class ProviderProperty2Action extends ActionSupport {
             phones.add(key, input, request.getParameter(input), null);
         }
         var checked = phones.check();
-        if (checked.refused()) return phones.refuse(request, response, checked);
+        if (checked.refused()) {
+            io.github.carlos_emr.carlos.phone.PhoneFormErrors.retry(request, "/setProviderStaleDate",
+                    java.util.Map.of("appointmentCardPhone.value", "provider.appointmentCardPrefs.labelPhone",
+                            "appointmentCardFax.value", "provider.appointmentCardPrefs.labelFax"),
+                    java.util.List.of("appointmentCardName.value"),
+                    java.util.Map.of("method", "saveAppointmentCardPrefs"));
+            return phones.refuse(request, response, checked);
+        }
         phones.save(checked);
 
         UserProperty wProperty = this.userPropertyDAO.getProp(provider, "appointmentCardName");

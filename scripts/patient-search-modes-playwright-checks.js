@@ -162,7 +162,9 @@ const MODES = [
     columns: ['phone'],
     seedValue: (row) => row[0],
     predicate: (alias, value) => {
-      let digits = String(value).replace(/[^0-9]/g, '');
+      const term = String(value).trim();
+      let digits = term.replace(/[^0-9]/g, '');
+      if (term.startsWith('011') && digits.length > 3) digits = digits.slice(3);
       if (!digits) return '1 = 0';
       if (digits.length === 11 && digits.startsWith('1')) digits = digits.slice(1);
       const pattern = sqlString(`%${digits}%`);

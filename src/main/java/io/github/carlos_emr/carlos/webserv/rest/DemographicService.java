@@ -87,6 +87,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjec
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.webserv.rest.conversion.AllergyConverter;
+import io.github.carlos_emr.carlos.webserv.rest.conversion.ConversionException;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicContactFewConverter;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicConverter;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.MeasurementConverter;
@@ -217,6 +218,15 @@ public class DemographicService extends AbstractServiceImpl {
 
     private DemographicConverter demoConverter = new DemographicConverter();
     private DemographicContactFewConverter demoContactFewConverter = new DemographicContactFewConverter();
+
+    private DemographicContactFewTo1 patientContact(LoggedInInfo info, DemographicContact relation, int contactId)
+            throws ConversionException {
+        Demographic contact = demographicManager.getDemographic(info, contactId);
+        DemographicExt preference = demographicManager.getDemographicExt(info, contactId, "phone_preference");
+        DemographicExt cell = demographicManager.getDemographicExt(info, contactId, "demo_cell");
+        return demoContactFewConverter.getAsTransferObject(relation, contact,
+                preference == null ? null : preference.getValue(), cell == null ? null : cell.getValue());
+    }
     private WaitingListNameConverter waitingListNameConverter = new WaitingListNameConverter();
     private ProviderConverter providerConverter = new ProviderConverter();
     private ProfessionalSpecialistConverter specialistConverter = new ProfessionalSpecialistConverter();
@@ -418,12 +428,7 @@ public class DemographicService extends AbstractServiceImpl {
 
                 if (demoContact.getCategory().equals(DemographicContact.CATEGORY_PERSONAL)) {
                     if (demoContact.getType() == DemographicContact.TYPE_DEMOGRAPHIC) {
-                        Demographic contactD = demographicManager.getDemographic(loggedInInfo, contactId);
-                        demoContactTo1 = demoContactFewConverter.getAsTransferObject(demoContact, contactD);
-                        if (demoContactTo1.getPhone() == null || demoContactTo1.getPhone().equals("")) {
-                            DemographicExt ext = demographicManager.getDemographicExt(loggedInInfo, contactId, "demo_cell");
-                            if (ext != null) demoContactTo1.setPhone(ext.getValue());
-                        }
+                        demoContactTo1 = patientContact(loggedInInfo, demoContact, contactId);
                     } else if (demoContact.getType() == DemographicContact.TYPE_CONTACT) {
                         Contact contactC = contactDao.find(contactId);
                         demoContactTo1 = demoContactFewConverter.getAsTransferObject(demoContact, contactC);
@@ -585,12 +590,7 @@ public class DemographicService extends AbstractServiceImpl {
 
                     if (demoContact.getCategory().equals(DemographicContact.CATEGORY_PERSONAL)) {
                         if (demoContact.getType() == DemographicContact.TYPE_DEMOGRAPHIC) {
-                            Demographic contactD = demographicManager.getDemographic(loggedInInfo, contactId);
-                            demoContactTo1 = demoContactFewConverter.getAsTransferObject(demoContact, contactD);
-                            if (demoContactTo1.getPhone() == null || demoContactTo1.getPhone().equals("")) {
-                                DemographicExt ext = demographicManager.getDemographicExt(loggedInInfo, contactId, "demo_cell");
-                                if (ext != null) demoContactTo1.setPhone(ext.getValue());
-                            }
+                            demoContactTo1 = patientContact(loggedInInfo, demoContact, contactId);
                         } else if (demoContact.getType() == DemographicContact.TYPE_CONTACT) {
                             Contact contactC = contactDao.find(contactId);
                             demoContactTo1 = demoContactFewConverter.getAsTransferObject(demoContact, contactC);

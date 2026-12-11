@@ -1764,11 +1764,16 @@ function initializeFaxRecipient() {
     const fax = document.getElementById('remoteFaxNumber');
     const name = document.getElementById('remoteFaxRecipient');
     if (!fax) return;
+    let chosenOptionValue = '';
     // Edit tracking for the number does not depend on the name field: without it a replacement
     // number typed here was never marked edited, and Fax sent the eForm's own recipient instead.
     ['input', 'change'].forEach(event => {
         // Any number entered or chosen in the field itself replaces the pending cleared state.
-        fax.addEventListener(event, () => { fax.dataset.edited = 'true'; delete fax.dataset.cleared; });
+        fax.addEventListener(event, () => {
+            chosenOptionValue = '';
+            fax.dataset.edited = 'true';
+            delete fax.dataset.cleared;
+        });
     });
     // A number the clinician typed is theirs; one filled in from the directory, the eForm or the
     // list belongs to the recipient it was chosen for. Directory selection assigns both fields and
@@ -1779,8 +1784,7 @@ function initializeFaxRecipient() {
     // displayed number must keep following the eForm's list and designer choices, because that
     // is where Fax sends when the number has not been edited here.
     function setFaxValue(value) {
-        if (window.carlosPhoneInput) window.carlosPhoneInput.setValue(fax, value);
-        else fax.value = value;
+        if (!window.carlosPhoneInput?.setValue(fax, value)) fax.value = value;
     }
     function refresh() {
         if (fax.dataset.edited === 'true') return;
@@ -1810,10 +1814,11 @@ function initializeFaxRecipient() {
                 fromForm.add(item);
             });
         });
-        if (fax.dataset.edited === 'true') fromForm.value = fax.value;
+        fromForm.value = seen.has(chosenOptionValue) ? chosenOptionValue : '';
     }
     if (fromForm) fromForm.addEventListener('change', () => {
         const option = fromForm.options[fromForm.selectedIndex];
+        chosenOptionValue = option?.value || '';
         delete fax.dataset.cleared;
         if (option && option.value) {
             setFaxValue(option.value);
@@ -1845,6 +1850,7 @@ function initializeFaxRecipient() {
         name.addEventListener('input', event => {
             if (!event.isTrusted || fax.dataset.typed === 'true') return;
             setFaxValue('');
+            chosenOptionValue = '';
             fax.dataset.edited = 'true';
             fax.dataset.cleared = 'true';
             if (fromForm) fromForm.value = '';
@@ -1857,6 +1863,7 @@ function initializeFaxRecipient() {
         if (event.isTrusted) {
             // The clinician chose a number on the eForm itself after a toolbar or directory choice:
             // the latest explicit choice wins. Programmatic copies (untrusted) never lift an override.
+            chosenOptionValue = '';
             delete fax.dataset.edited;
             delete fax.dataset.typed;
             delete fax.dataset.cleared;

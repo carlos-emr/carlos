@@ -267,4 +267,16 @@ class PhoneFormValidatorUnitTest {
         assertThat(prefixLike.errors()).containsEntry("home", "phone.error.digitCount");
         assertThat(prefixLike.toStore()).isEmpty();
     }
+    @Test
+    void shouldRefuseDifferentCompanionExtension_whenTheNumberItselfDidNotChange() {
+        String shown = READABLE + " ext. 22";
+        for (boolean posted : List.of(true, false)) {
+            var value = new PhoneFormValue(HOME, "home", posted, STORED + ";ext=22",
+                    posted ? shown : null, "ext", "", "33", "home", false);
+            var refused = check(value);
+            assertThat(refused.errors()).containsEntry("ext", "phone.error.extensionConflict");
+            assertThat(refused.toStore()).isEmpty();
+        }
+    }
+
 }
