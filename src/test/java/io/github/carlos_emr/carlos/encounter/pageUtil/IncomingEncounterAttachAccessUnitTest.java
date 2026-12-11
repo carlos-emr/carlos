@@ -154,8 +154,8 @@ class IncomingEncounterAttachAccessUnitTest extends CarlosUnitTestBase {
         properties = mockStatic(CarlosProperties.class);
         settings = mock(CarlosProperties.class);
         properties.when(CarlosProperties::getInstance).thenReturn(settings);
+        when(settings.isProgramsEnabled()).thenReturn(true);
         when(settings.getProperty("program_domain.show_echart", "false")).thenReturn("true");
-        when(settings.getBooleanProperty("FILTER_ON_FACILITY", "true")).thenReturn(false);
         programs = mock(EctProgramManager.class);
         when(programs.getProgramBeans("999998", null)).thenReturn(List.of(
                 new LabelValueBean("Doctor program", "7"), new LabelValueBean("Other program", "8")));

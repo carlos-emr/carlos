@@ -230,6 +230,7 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldPreserveLegacyZeroProgramReuse_withoutProgramMembership() throws Exception {
+        when(settings.isFacilityFilteringEnabled()).thenReturn(false);
         reset(memberships);
         when(memberships.getProgramProviderByProviderProgramId(anyString(), anyLong())).thenReturn(List.of());
         ChartProgramContext.remember(request, "0");
