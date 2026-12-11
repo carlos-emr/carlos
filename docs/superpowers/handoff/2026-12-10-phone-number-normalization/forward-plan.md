@@ -94,9 +94,12 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   international trunk-zero case. The final fix passed 106 Chromium fixture
   assertions, 13 on the real rendered popup and 35 Java tests. All 5,000 Java
   answers reproduced byte-for-byte.
-- **Forms, fax and billing (B14–B17).** B14 page validation
-  (`0e878a0a23a`) and B15 send-time entry (`f3eeef19539`) await ordered
-  integration. The real pharmacy Save button showed the localized refusal
+- **Forms, fax and billing (B14–B17).** B14 page validation is on the
+  topic at `2c74278db98`. Independent review found three issues in the
+  pharmacy and appointment page handlers. Its first fix round covers the
+  sanitized fax, appointment search with the phone script blocked and
+  clearing accessible pharmacy errors on input. B15 send-time entry
+  (`f3eeef19539`) awaits ordered integration. The real pharmacy Save button showed the localized refusal
   and accepted the corrected retry. B16 fax handling (`5215982d5ac`) passed
   1,162 Maven tests with zero skips. Both PDF paths retain a displayed
   extension and send only the base. B17 BC billing (`0b82b20cba8`) passed
