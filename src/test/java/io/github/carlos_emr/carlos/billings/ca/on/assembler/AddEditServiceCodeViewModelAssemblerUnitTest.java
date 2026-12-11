@@ -118,6 +118,22 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
     }
 
     @Test
+    void shouldOfferToAddAnOntarioFee_whenTheSearchOnlyFindsAnotherProvince() {
+        BillingService bc = row(17, "A001A", "2026-05-01");
+        bc.setRegion("BC");
+        when(billingServiceDao.findByServiceCode("A001A")).thenReturn(List.of(bc));
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("submitFrm", "Search");
+        request.setParameter("service_code", "A001A");
+
+        AddEditServiceCodeViewModel model = assembler.assemble(request, null);
+
+        assertThat(model.getAction()).isEqualTo("addA001A");
+        assertThat(model.getCodes()).isEmpty();
+        assertThat(model.getProp()).containsEntry("service_code", "A001A").doesNotContainKey("billingservice_no");
+    }
+
+    @Test
     void shouldExposeCssStylesFromDao_whenAssembled() {
         // CssStyle list must always flow through to the view model so
         // the JSP can render the displaystyle dropdown.
@@ -239,6 +255,25 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
         assertThat(vm.getAlert()).isEqualTo("error");
         assertThat(vm.getMessage()).isEqualTo(ENTRY_MISMATCH_A001A);
         assertThat(vm.getProp().getProperty("service_code")).isEqualTo("A001A");
+        verify(billingServiceDao, never()).findByServiceCode(anyString());
+    }
+
+    @Test
+    void shouldRefuseAnExplicitSelection_whenTheSameCodeBelongsToAnotherProvince() {
+        BillingService bc = row(17, "A001A", "2026-05-01");
+        bc.setRegion("BC");
+        when(billingServiceDao.find(17)).thenReturn(bc);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("action", "single17");
+        request.setParameter("service_code", "A001A");
+        request.setParameter("billingservice_no", "17");
+
+        AddEditServiceCodeViewModel model = assembler.assemble(request, null);
+
+        assertThat(model.getAlert()).isEqualTo("error");
+        assertThat(model.getMessage()).isEqualTo(ENTRY_MISMATCH_A001A);
+        assertThat(model.getAction()).isEqualTo("search");
+        assertThat(model.getCodes()).isEmpty();
         verify(billingServiceDao, never()).findByServiceCode(anyString());
     }
 

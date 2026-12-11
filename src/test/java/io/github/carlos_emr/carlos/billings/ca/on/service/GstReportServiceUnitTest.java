@@ -23,14 +23,12 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.util.Date;
 import java.util.List;
 import java.util.Properties;
 
@@ -38,13 +36,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONExt;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
@@ -60,23 +60,29 @@ class GstReportServiceUnitTest {
 
     private BillingONExtDao dao;
     private BillingONCHeader1Dao headerDao;
+    private DemographicManager demographicManager;
     private GstReportService service;
 
     @BeforeEach
     void setUp() {
         dao = mock(BillingONExtDao.class);
         headerDao = mock(BillingONCHeader1Dao.class);
-        service = new GstReportService(dao, mock(DemographicManager.class), mock(BillingServiceDao.class), headerDao);
+        demographicManager = mock(DemographicManager.class);
+        service = new GstReportService(dao, demographicManager, mock(BillingServiceDao.class), headerDao);
         stubBill(5, "O", "PAT");
     }
 
     private static BillingONExt ext(int billingNo, String key, String value) {
+        return ext(billingNo, key, value, "2026-02-28 14:30:00");
+    }
+
+    private static BillingONExt ext(int billingNo, String key, String value, String timestamp) {
         BillingONExt e = new BillingONExt();
         e.setBillingNo(billingNo);
         e.setKeyVal(key);
         e.setValue(value);
         e.setDemographicNo(7);
-        e.setDateTime(ConversionUtils.fromTimestampString("2026-02-28 14:30:00"));
+        e.setDateTime(ConversionUtils.fromTimestampString(timestamp));
         return e;
     }
 
@@ -156,9 +162,59 @@ class GstReportServiceUnitTest {
         assertThat(service.getGST(null, "100", "2026-02-01", "2026-02-27")).isEmpty();
     }
 
-    @Test
-    void shouldIncludeAnInvoice_whenTheEndDateIsBlank() {
+    @ParameterizedTest
+    @ValueSource(strings = {"", "invalid", "2026-02-31"})
+    void shouldReturnNoRows_whenEitherReportBoundIsMissingOrInvalid(String invalidDate) {
         providerHas(5);
-        assertThat(service.getGST(null, "100", "2026-02-01", "")).hasSize(1);
+        assertThat(service.getGST(null, "100", "2026-02-01", invalidDate)).isEmpty();
+        assertThat(service.getGST(null, "100", invalidDate, "2026-02-28")).isEmpty();
+        verify(dao, never()).find("provider_no", "100");
+    }
+
+    @Test
+    void shouldSelectGstAndTotalWithinTheWindow_whenAnInvoiceHasSeveralDatedVersions() {
+        providerHas(5);
+        when(dao.getBillingExtItems("5")).thenReturn(List.of(
+                ext(5, "gst", "1.20", "2026-02-28 00:00:00"),
+                ext(5, "gst", "1.30"),
+                ext(5, "total", "11.30"),
+                ext(5, "gst", "9.30", "2026-03-01 00:00:00"),
+                ext(5, "total", "99.30", "2026-03-01 00:00:00")));
+
+        assertThat(service.getGST(null, "100", "2026-02-28", "2026-02-28")).singleElement()
+                .satisfies(row -> {
+                    assertThat(row.getProperty("gst")).isEqualTo("1.30");
+                    assertThat(row.getProperty("total")).isEqualTo("11.30");
+                });
+    }
+
+    @Test
+    void shouldRetainOnlyRelevantAmounts_whenTheInvoiceHasOlderOrUndatedExtensions() {
+        providerHas(5);
+        Demographic patient = new Demographic();
+        patient.setFirstName("FAKE");
+        patient.setLastName("GST");
+        when(demographicManager.getDemographic(null, 7)).thenReturn(patient);
+        when(dao.getBillingExtItems("5")).thenReturn(List.of(
+                ext(5, "gst", "1.30"),
+                ext(5, "gst", "83.00", null),
+                ext(5, "gst", "37.00", "2026-02-27 23:59:59"),
+                ext(5, "total", "96.00", "2026-02-27 23:59:59"),
+                ext(5, "payment", "11.30")));
+
+        assertThat(service.getGST(null, "100", "2026-02-28", "2026-02-28")).singleElement()
+                .satisfies(row -> assertThat(row).containsEntry("gst", "1.30")
+                        .containsEntry("date", "2026-02-28").containsEntry("name", "FAKE GST")
+                        .doesNotContainKey("total"));
+    }
+
+    @Test
+    void shouldReturnBlankAmounts_whenAnActiveLegacyExtensionHasNoValue() {
+        providerHas(5);
+        when(dao.getBillingExtItems("5")).thenReturn(List.of(ext(5, "gst", null), ext(5, "total", null)));
+
+        assertThat(service.getGST(null, "100", "2026-02-01", "2026-02-28")).singleElement()
+                .satisfies(row -> assertThat(row).containsEntry("gst", "").containsEntry("total", "")
+                        .doesNotContainKey("name"));
     }
 }

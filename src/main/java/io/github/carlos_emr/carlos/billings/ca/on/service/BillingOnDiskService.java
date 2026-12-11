@@ -22,11 +22,13 @@
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import java.util.HashSet;
+import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.ArrayList;
+import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.SxmlMisc;
@@ -39,6 +41,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.ClaimFileValidationE
 import io.github.carlos_emr.carlos.billings.ca.on.validator.InvalidBillingGroupException;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.InvalidOhipProviderFieldsException;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao.ClaimDiskLink;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.providers.data.ProviderBillCenter;
@@ -71,6 +74,8 @@ public class BillingOnDiskService {
 
     private static final String[] BILLING_STATUS_NEW = new String[]{"O", "W", "I"};
     private static final String[] BILLING_STATUS_REGEN = new String[]{"B"};
+    private static final String CLAIM_FILE_WRITTEN = " The file was written. Claims named as left out were not sent and keep their status; the ministry is likely to reject the others.";
+    private static final String NO_CLAIM_RECORDS_WRITTEN = " No claim records were written during regeneration.";
 
     private final ProviderDao providerDao;
     private final BillingDiskCreationService prep;
@@ -474,39 +479,72 @@ public class BillingOnDiskService {
                                       DateRange dateRange, String mohOffice, String diskId,
                                       String currentUser) {
         StringBuilder value = new StringBuilder();
-        OhipClaimFileService lastWriter = null;
-        OhipClaimFileService firstWriter = null;
         List<OhipClaimFileService> writers = new ArrayList<>();
+        List<OhipClaimFileService> writersWithClaims = new ArrayList<>();
+        Set<Integer> refiledClaims = Set.of();
+        List<Integer> unverifiedClaims = List.of();
+        int id = Integer.parseInt(diskId);
         for (int i = 0; i < lProvider.size(); i++) {
             BillingProviderDto dataProvider = lProvider.get(i);
             OhipClaimFileService objFile = newFileWriter(request, dateRange,
                     dataProvider.getProviderNo(),
-                    prep.getOhipfilename(Integer.parseInt(diskId)),
-                    prep.getHtmlfilename(Integer.parseInt(diskId), dataProvider.getProviderNo()));
-            if (firstWriter == null) firstWriter = objFile;
+                    prep.getOhipfilename(id),
+                    prep.getHtmlfilename(id, dataProvider.getProviderNo()));
             var prepared = prep.prepareBatchHeader(dataProvider, diskId, mohOffice, "" + (i + 1), currentUser);
             objFile.stageRegeneratedBatchHeader(prepared.replacement(), () -> prep.finalizeBatchHeader(prepared));
             objFile.readInBillingNo();
+            if (writers.isEmpty()) {
+                List<ClaimDiskLink> links = objFile.findGroupClaimLinksOutsideDisk(id);
+                refiledClaims = links.stream().filter(ClaimDiskLink::destinationExists)
+                        .map(ClaimDiskLink::claimId).collect(Collectors.toUnmodifiableSet());
+                unverifiedClaims = links.stream().filter(link -> !link.destinationExists())
+                        .map(ClaimDiskLink::claimId).toList();
+            }
+            objFile.setGroupClaimsRefiledOutsideDisk(refiledClaims);
             objFile.createBillingFileStr(loggedInInfo, prepared.replacement().getId(), BILLING_STATUS_REGEN, false,
                     mohOffice, false, false);
-            requireValidClaimFile(objFile, dataProvider.getProviderNo(), request);
+            requireNoFatalClaimError(objFile, dataProvider.getProviderNo());
             if (hasClaimRecords(objFile)) {
                 value.append(objFile.getValue());
-            } else if (!objFile.hasRefiledClaims()) {
-                continue;
+                writersWithClaims.add(objFile);
             }
             writers.add(objFile);
-            lastWriter = objFile;
         }
-        if (lastWriter != null) {
-            writeRegeneratedGroupDiskFileAndFinalize(writers, lastWriter, value.toString(),
-                    Integer.parseInt(diskId));
-        } else if (firstWriter != null && !firstWriter.outputFileExists()) {
-            // No member has claim records: an existing file is preserved (above), but a
-            // claimless disk whose empty file was never written gets it now so the listed
-            // download exists (OSCAR 19 contract for a claimless group disk).
-            firstWriter.writeFile("");
+        // A confirmed refile can leave an empty replacement if no unresolved link needs the old file.
+        // When publishing after a refile, refresh all billable-member previews together.
+        boolean replacingAfterRefile = !refiledClaims.isEmpty()
+                && (unverifiedClaims.isEmpty() || !writersWithClaims.isEmpty());
+        List<OhipClaimFileService> published = replacingAfterRefile ? writers : writersWithClaims;
+        boolean regenerated = !published.isEmpty();
+        boolean originalFileKept = !regenerated && writers.getFirst().outputFileExists();
+        if (regenerated) {
+            writeRegeneratedGroupDiskFileAndFinalize(published, published.getLast(), value.toString(), id);
+        } else if (!originalFileKept) {
+            // A missing claimless disk still needs an empty file for its listed download.
+            writers.getFirst().writeFile("");
         }
+
+        String noClaimsResult = NO_CLAIM_RECORDS_WRITTEN + (originalFileKept ? " The original file was kept." : "");
+        String result = regenerated ? CLAIM_FILE_WRITTEN : noClaimsResult;
+        for (int i = 0; i < writers.size(); i++) {
+            addClaimFileWarning(writers.get(i), lProvider.get(i).getProviderNo(), request, regenerated, result);
+        }
+        if (!refiledClaims.isEmpty()) {
+            String refiledResult = regenerated ? " and were left out of this regenerated file."
+                    : "." + NO_CLAIM_RECORDS_WRITTEN;
+            if (originalFileKept) refiledResult = ". These claims remain in the original file.";
+            addGenerationWarning(request, "Disk " + diskId + ": claims " + claimNumbers(refiledClaims)
+                    + " were sent again on another disk" + refiledResult);
+        }
+        if (!unverifiedClaims.isEmpty()) {
+            addGenerationWarning(request, "Disk " + diskId + ": claims " + claimNumbers(unverifiedClaims)
+                    + " link to a different batch whose disk record is missing. Their batch links were kept."
+                    + (regenerated ? " The replacement excluded these claims." : noClaimsResult));
+        }
+    }
+
+    private static String claimNumbers(Collection<Integer> ids) {
+        return ids.stream().sorted().map(String::valueOf).collect(Collectors.joining(", "));
     }
 
     /**
@@ -517,14 +555,23 @@ public class BillingOnDiskService {
      * ministry would reject individually are reported as warnings and written.
      */
     static void requireValidClaimFile(OhipClaimFileService writer, String providerNo, HttpServletRequest request) {
+        requireNoFatalClaimError(writer, providerNo);
+        addClaimFileWarning(writer, providerNo, request, true, CLAIM_FILE_WRITTEN);
+    }
+
+    private static void requireNoFatalClaimError(OhipClaimFileService writer, String providerNo) {
         String fatal = plainText(writer.getErrorFatalMsg());
         if (!fatal.isEmpty()) {
             throw new ClaimFileValidationException(providerNo, fatal);
         }
+    }
+
+    private static void addClaimFileWarning(OhipClaimFileService writer, String providerNo,
+                                            HttpServletRequest request, boolean regenerated, String result) {
         String claimLevel = plainText(writer.getErrorMsg());
         if (!claimLevel.isEmpty()) {
-            addGenerationWarning(request, "Provider " + providerNo + ": " + claimLevel
-                    + " The file was written. Claims named as left out were not sent and keep their status; the ministry is likely to reject the others.");
+            String context = regenerated ? "" : "Proposed replacement. ";
+            addGenerationWarning(request, "Provider " + providerNo + ": " + context + claimLevel + result);
         }
     }
 

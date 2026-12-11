@@ -48,22 +48,31 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingDates;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingProviderDto;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONDiskNameDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONFilenameDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONHeaderDao;
+import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONDiskName;
+import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONFilename;
+import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONHeader;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao.ClaimDiskLink;
 import io.github.carlos_emr.carlos.commn.dao.BillingONItemDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.DateRange;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -500,6 +509,154 @@ class OhipClaimFileServiceUnitTest {
         service.finalizeGeneratedDisk();
         verify(cheaderDao, never()).find(12345679);
         assertThat(b.getHeaderId()).isEqualTo(99);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "999997, 42, B, 2026-04-15, true, false, false",
+        "999996, 99, S, 2026-04-15, true, false, true",
+        "999998, 99, B, 2026-05-01, true, false, true",
+        "999998, 99, B, 2026-04-15, false, false, true",
+        "999996, 99, S, 2026-04-15, true, true, true",
+        "999996, 99, S, 2026-04-15, true, false, false",
+        "999996, 99, S, 2026-04-15, true, true, false"
+    })
+    void shouldPublishOnlyEligibleOriginalGroupClaims_whenTheClaimBatchLinkDiffers(
+            String currentProvider, int currentBatch, String status, String serviceDate,
+            boolean hasActiveItems, boolean hasSurvivingClaim, boolean destinationExists) throws Exception {
+        String fileName = "HJ1234.003";
+        String firstPreview = "HJ1234_123456_003.html";
+        String secondPreview = "HJ1234_654321_003.html";
+        BillingONCHeader1 moved = billedClaim(12345678, currentBatch);
+        moved.setStatus(status);
+        moved.setProviderNo(currentProvider);
+        moved.setBillingDate(BillingDates.parseIsoDate(serviceDate));
+        BillingONCHeader1 surviving = billedClaim(12345679, 42);
+        List<BillingONCHeader1> claims = hasSurvivingClaim ? List.of(moved, surviving) : List.of(moved);
+        String[] originalIds = hasSurvivingClaim ? new String[] {"12345678", "12345679"} : new String[] {"12345678"};
+        writeFiledRecords(fileName, "1234567890AB19800101", originalIds);
+        byte[] original = Files.readAllBytes(tempDir.resolve(fileName));
+        Files.writeString(tempDir.resolve(firstPreview), "original first provider preview for 12345678");
+        Files.writeString(tempDir.resolve(secondPreview), "original second provider preview");
+
+        var login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn("999998");
+        var request = new MockHttpServletRequest("POST", "/onregenreport");
+        request.setParameter("diskId", "20");
+        request.setParameter("billcenter", "P");
+        request.getSession().setAttribute("user", "999998");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+
+        BillingDiskCreationService creation = mock(BillingDiskCreationService.class);
+        BillingOnDiskLoader disk = mock(BillingOnDiskLoader.class);
+        when(disk.getDiskCreateDate("20")).thenReturn("2026-04-30");
+        var first = new BillingProviderDto();
+        first.setProviderNo("999998");
+        first.setBillingGroupNo("1234");
+        var second = new BillingProviderDto();
+        second.setProviderNo("999997");
+        second.setBillingGroupNo("1234");
+        when(creation.getProvider("20")).thenReturn(List.of(first, second));
+        when(creation.getOhipfilename(20)).thenReturn(fileName);
+        when(creation.getHtmlfilename(20, "999998")).thenReturn(firstPreview);
+        when(creation.getHtmlfilename(20, "999997")).thenReturn(secondPreview);
+        var firstBatch = completeBatchHeader();
+        firstBatch.setDiskId("20");
+        firstBatch.setGroupNum("1234");
+        var secondBatch = completeBatchHeader();
+        secondBatch.setId("43");
+        secondBatch.setDiskId("20");
+        secondBatch.setGroupNum("1234");
+        secondBatch.setProviderRegNum("654321");
+        when(creation.prepareBatchHeader(eq(first), eq("20"), eq("P"), eq("1"), eq("999998")))
+                .thenReturn(new BillingDiskCreationService.PreparedBatchHeader(firstBatch, firstBatch));
+        when(creation.prepareBatchHeader(eq(second), eq("20"), eq("P"), eq("2"), eq("999998")))
+                .thenReturn(new BillingDiskCreationService.PreparedBatchHeader(secondBatch, secondBatch));
+
+        when(cheaderDao.findByProviderStatusAndDateRange(any(), eq(List.of("B")), any(DateRange.class)))
+                .thenAnswer(invocation -> claims.stream()
+                        .filter(claim -> invocation.<String>getArgument(0).equals(claim.getProviderNo()))
+                        .filter(claim -> "B".equals(claim.getStatus()))
+                        .filter(claim -> !claim.getBillingDate().after(invocation.<DateRange>getArgument(2).getTo()))
+                        .toList());
+        if (hasActiveItems) {
+            when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678))).thenReturn(List.of(hcpItem()));
+        }
+        if (hasSurvivingClaim) {
+            BillingONItem item = hcpItem();
+            item.setCh1Id(12345679);
+            when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345679))).thenReturn(List.of(item));
+            when(cheaderDao.find(12345679)).thenReturn(surviving);
+            stubPatient123(login, chartWithProvince("ON"));
+        }
+        boolean hasDifferentDisk = currentBatch == 99;
+        boolean refiled = hasDifferentDisk && destinationExists;
+        List<Integer> parsedIds = hasSurvivingClaim ? List.of(12345678, 12345679) : List.of(12345678);
+        when(cheaderDao.findClaimLinksOutsideDisk(parsedIds, 20))
+                .thenReturn(hasDifferentDisk ? List.of(new ClaimDiskLink(12345678, destinationExists)) : List.of());
+        when(headerDao.find(42)).thenReturn(new BillingONHeader());
+        when(headerDao.find(43)).thenReturn(new BillingONHeader());
+        var diskRow = new BillingONDiskName();
+        diskRow.setOhipFilename(fileName);
+        when(diskNameDao.find(Integer.valueOf(20))).thenReturn(diskRow);
+        when(filenameDao.findByDiskIdAndProvider(eq(20), any())).thenAnswer(invocation -> List.of(new BillingONFilename()));
+
+        var other = newWriter();
+        var writers = List.of(service, other).iterator();
+        var diskService = new BillingOnDiskService(mock(ProviderDao.class), creation, disk, writers::next,
+                new BillingOnDiskTransactionService(), mock(SecurityInfoManager.class), mock(BillingReviewLoader.class),
+                mock(ProviderDataDao.class), mock(BillingOnFileAccessService.class));
+        diskService.regenerateDisk(request);
+
+        Path claimFile = tempDir.resolve(fileName);
+        String warnings = String.valueOf(request.getAttribute(BillingOnDiskService.GENERATION_WARNINGS_ATTRIBUTE));
+        if (refiled || hasSurvivingClaim) {
+            String replacement = Files.readString(claimFile);
+            assertThat(replacement.lines().filter(line -> line.startsWith("HEH"))
+                    .map(line -> line.substring(23, 31)).toList())
+                    .containsExactlyElementsOf(hasSurvivingClaim ? List.of("12345679") : List.of());
+            if (hasSurvivingClaim) {
+                verify(cheaderDao).merge(surviving);
+            } else {
+                assertThat(replacement).isBlank();
+            }
+            assertThat(Files.readString(tempDir.resolve(firstPreview))).doesNotContain("original first provider preview");
+            if (refiled) {
+                assertThat(Files.readString(tempDir.resolve(secondPreview))).doesNotContain("original second provider preview");
+                assertThat(warnings).contains("claims 12345678 were sent again on another disk");
+            } else {
+                assertThat(Files.readString(tempDir.resolve(secondPreview))).isEqualTo("original second provider preview");
+            }
+        } else {
+            assertThat(Files.readAllBytes(claimFile)).containsExactly(original);
+            assertThat(Files.readString(tempDir.resolve(firstPreview))).isEqualTo("original first provider preview for 12345678");
+            assertThat(Files.readString(tempDir.resolve(secondPreview))).isEqualTo("original second provider preview");
+            assertThat(warnings).contains("No claim records were written during regeneration. The original file was kept.")
+                    .doesNotContain("sent again", "The file was written.");
+        }
+        if (hasDifferentDisk && !destinationExists) {
+            assertThat(warnings).contains("claims 12345678 link to a different batch whose disk record is missing",
+                            hasSurvivingClaim ? "The replacement excluded these claims." : "The original file was kept.")
+                    .doesNotContain("sent again");
+        }
+        assertThat(warnings).doesNotContain("999996");
+        verify(cheaderDao).findClaimLinksOutsideDisk(parsedIds, 20);
+        verify(cheaderDao, never()).find(12345678);
+        verify(cheaderDao, never()).merge(moved);
+        assertThat(moved.getHeaderId()).isEqualTo(currentBatch);
+        assertThat(moved.getStatus()).isEqualTo(status);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldSkipLinkLookup_whenNoOriginalClaimNumbersWereRead(boolean missingFileWasRead) {
+        if (missingFileWasRead) {
+            service.setOhipFilename("HJ999998.003");
+            service.readInBillingNo();
+        }
+
+        assertThat(service.findGroupClaimLinksOutsideDisk(20)).isEmpty();
+        org.mockito.Mockito.verifyNoInteractions(cheaderDao);
     }
 
     @ParameterizedTest

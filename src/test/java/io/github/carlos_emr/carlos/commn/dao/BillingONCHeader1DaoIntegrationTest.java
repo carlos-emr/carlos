@@ -21,6 +21,9 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONDiskName;
+import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONHeader;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao.ClaimDiskLink;
 import io.github.carlos_emr.carlos.commn.model.BillingItemsNotLoadedException;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
@@ -152,6 +155,48 @@ public class BillingONCHeader1DaoIntegrationTest extends CarlosTestBase {
         entityManager.persist(item);
         entityManager.flush();
         return item;
+    }
+
+    @Test
+    void shouldFindOnlyOriginalClaimsRefiledOnAnotherDisk_whenProviderOrEligibilityChanged() {
+        int originalDisk = 67100;
+        BillingONHeader anotherOriginalMember = new BillingONHeader();
+        anotherOriginalMember.setDiskId(originalDisk);
+        entityManager.persist(anotherOriginalMember);
+        BillingONDiskName laterDisk = new BillingONDiskName();
+        laterDisk.setOhipFilename("HZ999999.002");
+        laterDisk.setTimestamp(today);
+        entityManager.persist(laterDisk);
+        BillingONHeader laterBatch = new BillingONHeader();
+        laterBatch.setDiskId(laterDisk.getId());
+        entityManager.persist(laterBatch);
+        BillingONHeader danglingBatch = new BillingONHeader();
+        danglingBatch.setDiskId(67101);
+        entityManager.persist(danglingBatch);
+        BillingONHeader disklessBatch = new BillingONHeader();
+        disklessBatch.setDiskId(0);
+        entityManager.persist(disklessBatch);
+
+        BillingONCHeader1 sameDisk = createAndPersist(DEMO_NO, "999002", "B", today);
+        sameDisk.setHeaderId(anotherOriginalMember.getId());
+        BillingONCHeader1 settled = createAndPersist(DEMO_NO, "999003", "S", today);
+        settled.setHeaderId(laterBatch.getId());
+        BillingONCHeader1 future = createAndPersist(DEMO_NO, PROVIDER_NO, "B", nextWeek);
+        future.setHeaderId(laterBatch.getId());
+        BillingONCHeader1 unrelated = createAndPersist(DEMO_NO, "999003", "S", today);
+        unrelated.setHeaderId(laterBatch.getId());
+        BillingONCHeader1 legacyZero = createAndPersist(DEMO_NO, PROVIDER_NO, "B", today);
+        BillingONCHeader1 diskless = createAndPersist(DEMO_NO, PROVIDER_NO, "B", today);
+        diskless.setHeaderId(disklessBatch.getId());
+        BillingONCHeader1 dangling = createAndPersist(DEMO_NO, "999003", "S", today);
+        dangling.setHeaderId(danglingBatch.getId());
+        entityManager.flush();
+
+        assertThat(billingONCHeader1Dao.findClaimLinksOutsideDisk(List.of(sameDisk.getId(), settled.getId(),
+                future.getId(), legacyZero.getId(), diskless.getId(), dangling.getId()), originalDisk))
+                .containsExactly(new ClaimDiskLink(settled.getId(), true), new ClaimDiskLink(future.getId(), true),
+                        new ClaimDiskLink(dangling.getId(), false));
+        assertThat(billingONCHeader1Dao.findClaimLinksOutsideDisk(List.of(), originalDisk)).isEmpty();
     }
 
     @Test

@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.Tuple;
 
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.billings.dto.BillingONCListItemDTO;
@@ -297,6 +298,25 @@ public class BillingONCHeader1DaoImpl extends AbstractDaoImpl<BillingONCHeader1>
         q.setParameter(1, ids);
 
         return q.getResultList();
+    }
+
+    @Override
+    public List<ClaimDiskLink> findClaimLinksOutsideDisk(List<Integer> originalClaimIds, int originalDiskId) {
+        if (originalClaimIds.isEmpty()) return List.of();
+        return entityManager.createQuery("""
+                select claim.id as claimId, case when destination.id is null then false else true end as destinationExists
+                from BillingONCHeader1 claim
+                join BillingONHeader batch on batch.id = claim.headerId
+                left join BillingONDiskName destination on destination.id = batch.diskId
+                where claim.id in :originalClaimIds and claim.headerId <> 0
+                  and batch.diskId > 0 and batch.diskId <> :originalDiskId
+                order by claim.id
+                """, Tuple.class)
+                .setParameter("originalClaimIds", originalClaimIds)
+                .setParameter("originalDiskId", originalDiskId)
+                .getResultList().stream()
+                .map(row -> new ClaimDiskLink(row.get("claimId", Integer.class), row.get("destinationExists", Boolean.class)))
+                .toList();
     }
 
     @Override

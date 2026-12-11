@@ -67,12 +67,11 @@ public class RaHeaderTotalsPersister {
 
         RaDescriptionFileParser.ParsedFile parsed = raDescriptionFileParser.parse(rh.getFilename());
         if (parsed.isCompleteForHeaderMerge()) {
-            String mergedContent = raDescriptionFileParser.mergedContent(parsed, rh.getContent());
             for (RaHeader r : raHeaderDao.findByFilenamePaymentDate(rh.getFilename(), parsed.paymentDate())) {
                 r.setTotalAmount(parsed.cheque());
                 r.setRecords(String.valueOf(parsed.recordCount()));
                 r.setClaims(String.valueOf(parsed.claimCount()));
-                r.setContent(mergedContent);
+                r.setContent(raDescriptionFileParser.mergedContent(parsed, r.getContent()));
                 raHeaderDao.merge(r);
             }
         } else {

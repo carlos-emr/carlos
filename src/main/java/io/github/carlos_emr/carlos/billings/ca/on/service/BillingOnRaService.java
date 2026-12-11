@@ -27,6 +27,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStreamReader;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
@@ -37,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.annotation.Isolation;
@@ -88,6 +90,9 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
 public class BillingOnRaService {
     private static final Logger _logger = MiscUtils.getLogger();
+    private static final String SOURCE_HASH_OPEN = "<xml_source_sha256>";
+    private static final String SOURCE_HASH_CLOSE = "</xml_source_sha256>";
+    private static final Pattern SOURCE_HASH = Pattern.compile(SOURCE_HASH_OPEN + "([a-f0-9]{64})" + SOURCE_HASH_CLOSE);
 
     private final RaDetailDao raDetailDao;
     private final RaHeaderDao raHeaderDao;
@@ -168,7 +173,7 @@ public class BillingOnRaService {
         // rolls back so partial RaHeader/RaDetail rows are not committed.
         Map<String, String> groupHashes;
         try (FileInputStream file = new FileInputStream(filePathName);
-             BufferedReader probe = new BufferedReader(new InputStreamReader(file))) {
+             BufferedReader probe = new BufferedReader(new InputStreamReader(file, StandardCharsets.ISO_8859_1))) {
         groupHashes = readGroupHashes(probe);
         Set<String> paymentDates = groupHashes.keySet();
         if (!paymentDates.isEmpty()) {
@@ -196,7 +201,7 @@ public class BillingOnRaService {
                     if (currentHeaderStarted) {
                         if (recFlag == 1) mergeRaHeaderSummary(filename, paymentdate, raNo, groupHashes.get(paymentdate), total, transaction,
                                 abf_ca, abf_ad, abf_re, abf_de, count, tCount);
-                        recordSignature(signatures, raNo, recFlag, paymentdate, payable, total, count, tCount);
+                        recordSignature(signatures, recFlag, paymentdate, payable, total, count, tCount);
                         groupsByPaymentDate.put(paymentdate, new RaGroupState(raNo, recFlag, count, tCount,
                                 transaction, message_txt, abf_ca, abf_ad, abf_re, abf_de));
                     }
@@ -412,10 +417,12 @@ public class BillingOnRaService {
         if (currentHeaderStarted) {
             if (recFlag == 1) mergeRaHeaderSummary(filename, paymentdate, raNo, groupHashes.get(paymentdate), total, transaction,
                     abf_ca, abf_ad, abf_re, abf_de, count, tCount);
-            recordSignature(signatures, raNo, recFlag, paymentdate, payable, total, count, tCount);
+            recordSignature(signatures, recFlag, paymentdate, payable, total, count, tCount);
         }
 
-        refuseRenamedCopy(safeFile, signatures, groupHashes);
+        for (RaSignature signature : signatures.values()) {
+            refuseRenamedGroup(filename, signature, groupHashes.get(signature.paymentDate()));
+        }
 
         return true;
     }
@@ -423,6 +430,9 @@ public class BillingOnRaService {
     /**
      * Discover every payment date before any header read, insert, or merge. Both passes
      * use the same open file so replacing the directory entry cannot change the lock scope.
+     * The probe uses ISO-8859-1 as a reversible byte mapping. Each record contributes its
+     * original bytes followed by one LF, including the final record. Whitespace-only lines
+     * carry no records and are skipped. The import pass decodes the display text separately.
      */
     private static Map<String, String> readGroupHashes(BufferedReader input) throws IOException {
         Map<String, java.security.MessageDigest> digests = new java.util.TreeMap<>();
@@ -440,7 +450,7 @@ public class BillingOnRaService {
                 group = digests.computeIfAbsent(date, ignored -> org.apache.commons.codec.digest.DigestUtils.getSha256Digest());
             }
             if (group != null && !line.isBlank()) {
-                group.update(line.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                group.update(line.getBytes(StandardCharsets.ISO_8859_1));
                 group.update((byte) '\n');
             }
         }
@@ -459,7 +469,7 @@ public class BillingOnRaService {
      * {@link #mergeRaHeaderSummary} stores on its header. Kept only for groups the import wrote
      * ({@code recFlag == 1}); a group already imported under this file's own name wrote nothing.
      */
-    private record RaSignature(int headerId, String paymentDate, String payable, String total, int records, int claims) {
+    private record RaSignature(String paymentDate, String payable, String total, int records, int claims) {
     }
 
     private static Integer lowerId(Integer current, Integer candidate) {
@@ -471,87 +481,62 @@ public class BillingOnRaService {
      * continues one header, so its entry keeps the first group's payee and takes the latest total
      * and the running counts, as {@link #mergeRaHeaderSummary} stores them.
      */
-    private static void recordSignature(Map<String, RaSignature> signatures, String raNo, int recFlag, String paymentDate,
+    private static void recordSignature(Map<String, RaSignature> signatures, int recFlag, String paymentDate,
                                         String payable, String total, int records, int claims) {
         if (recFlag != 1) {
             return;
         }
         RaSignature earlier = signatures.get(paymentDate);
         String firstPayable = earlier == null ? payable : earlier.payable();
-        signatures.put(paymentDate, new RaSignature(Integer.parseInt(raNo), paymentDate, firstPayable, total, records, claims));
+        signatures.put(paymentDate, new RaSignature(paymentDate, firstPayable, total, records, claims));
     }
 
     /**
      * Refuses the file when it is a copy, under another name, of a remittance advice already
      * imported (#7154 B4). The Ministry's file names repeat, and {@code DocumentUploadServlet}
      * stores a second upload of the same RA as {@code name-2}, so the file-name-and-payment-date
-     * key cannot see it. A group matches a current header stored from another file when the payee,
-     * the total (as a number, thousands separators ignored), the record count and the claim count
-     * are all equal; a stored header missing or unreadable in any of them matches nothing (headers
-     * OSCAR 19 left behind may lack them). {@code content} is never compared.
+     * key cannot see it. The saved source hash proves a copy even when a later report refresh
+     * rewrites the header totals. A legacy header with the same payee, total, record and claim
+     * counts indicates a possible copy. The file at its old name may have been overwritten,
+     * and the stored line items alone cannot identify the full contents of that advice.
      *
      * <p>Runs after every group was written, so the exception is what undoes them: the class's
      * {@code rollbackFor = Exception.class} rolls the whole file back.</p>
      */
-    private void refuseRenamedCopy(File imported, Map<String, RaSignature> signatures, Map<String, String> hashes)
-            throws RaAlreadyImportedException, IOException {
-        Map<String, Map<String, String>> priorFiles = new HashMap<>();
-        for (RaSignature signature : signatures.values()) {
-            for (RaHeader h : raHeaderDao.findCurrentByPaymentDate(signature.paymentDate())) {
-                if (imported.getName().equals(h.getFilename()) || !sameRemittanceAdvice(h, signature)) continue;
-                String hash = hashes.get(signature.paymentDate());
-                String content = h.getContent();
-                boolean matches;
-                if (content != null && content.contains("<xml_source_sha256>")) {
-                    matches = content.contains("<xml_source_sha256>" + hash + "</xml_source_sha256>");
-                } else {
-                    if (!priorFiles.containsKey(h.getFilename())) {
-                        File previous = PathValidationUtils.validatePath(h.getFilename(), imported.getParentFile());
-                        Map<String, String> previousHashes = Map.of();
-                        if (previous.isFile()) {
-                            try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(previous)))) {
-                                previousHashes = readGroupHashes(reader);
-                            }
-                        }
-                        priorFiles.put(h.getFilename(), previousHashes);
-                    }
-                    String priorHash = priorFiles.get(h.getFilename()).get(signature.paymentDate());
-                    matches = priorHash != null ? hash.equals(priorHash) : sameStoredDetails(h, signature);
-                }
-                if (matches) {
-                    throw new RaAlreadyImportedException(h.getFilename(), signature.paymentDate(),
-                            signature.total());
-                }
+    private void refuseRenamedGroup(String filename, RaSignature signature, String hash)
+            throws RaAlreadyImportedException {
+        RaHeader possibleCopy = null;
+        for (RaHeader stored : raHeaderDao.findCurrentByPaymentDate(signature.paymentDate())) {
+            if (filename.equals(stored.getFilename())) {
+                continue;
+            }
+            String storedHash = sourceHash(stored.getContent());
+            if (hash.equals(storedHash)) {
+                throw new RaAlreadyImportedException(stored.getFilename(), signature.paymentDate(), signature.total());
+            }
+            if (storedHash == null && possibleCopy == null && matchesLegacyHeader(stored, signature)) {
+                possibleCopy = stored;
             }
         }
-    }
-
-    /** An archived legacy upload may have only its imported claim rows left. */
-    private boolean sameStoredDetails(RaHeader previous, RaSignature incoming) {
-        if (incoming.claims() == 0) return false;
-        List<RaDetail> prior = raDetailDao.findByRaHeaderNo(previous.getId());
-        if (prior.size() != incoming.claims()) return false;
-        List<RaDetail> current = raDetailDao.findByRaHeaderNo(incoming.headerId());
-        return current.size() == prior.size() && detailCounts(prior).equals(detailCounts(current));
-    }
-
-    private static Map<List<?>, Integer> detailCounts(List<RaDetail> details) {
-        Map<List<?>, Integer> counts = new HashMap<>();
-        for (RaDetail row : details) {
-            List<?> fields = java.util.Arrays.asList(row.getClaimNo(), row.getBillingNo(), row.getProviderOhipNo(),
-                    row.getServiceDate(), row.getServiceCode(), row.getServiceCount(), row.getAmountClaim(),
-                    row.getAmountPay(), row.getHin(), row.getErrorCode(), row.getBillType());
-            counts.merge(fields, 1, Integer::sum);
+        if (possibleCopy != null) {
+            throw new RaAlreadyImportedException(possibleCopy.getFilename(), signature.paymentDate(), signature.total(), false);
         }
-        return counts;
+    }
+
+    private static String sourceHash(String content) {
+        if (content == null) {
+            return null;
+        }
+        var matcher = SOURCE_HASH.matcher(content);
+        return matcher.find() ? matcher.group(1) : null;
     }
 
     static String sourceHashFragment(String content) {
-        String hash = io.github.carlos_emr.SxmlMisc.getXmlContent(content, "xml_source_sha256");
-        return hash != null && hash.matches("[a-f0-9]{64}") ? "<xml_source_sha256>" + hash + "</xml_source_sha256>" : "";
+        String hash = sourceHash(content);
+        return hash == null ? "" : SOURCE_HASH_OPEN + hash + SOURCE_HASH_CLOSE;
     }
 
-    private static boolean sameRemittanceAdvice(RaHeader stored, RaSignature signature) {
+    private static boolean matchesLegacyHeader(RaHeader stored, RaSignature signature) {
         return stored.getPayable() != null
                 && stored.getPayable().trim().equals(signature.payable().trim())
                 && sameAmount(stored.getTotalAmount(), signature.total())
@@ -584,7 +569,7 @@ public class BillingOnRaService {
 
         String balancefwd = "<xml_balancefwd><table width='100%' border='0' cellspacing='0' cellpadding='0'><tr><td colspan='4'>Balance Forward Record - Amount Brought Forward (ABF)</td></tr><tr><td>Claims Adjustment</td><td>Advances</td><td>Reductions</td><td>Deductions</td></tr><tr><td>" + abfCa + "</td><td>" + abfAd + "</td><td>" + abfRe + "</td><td>" + abfDe + "</td></tr></table></xml_balancefwd>";
         String xmlRa = transactionXml + balancefwd + "<xml_cheque>" + total + "</xml_cheque>"
-                + "<xml_source_sha256>" + hash + "</xml_source_sha256>";
+                + SOURCE_HASH_OPEN + hash + SOURCE_HASH_CLOSE;
 
         List<RaHeader> headers = raHeaderDao.findByFilenamePaymentDate(filename, paymentdate);
         for (RaHeader h : headers) {

@@ -260,12 +260,14 @@
             </div>
 
             <div class="col-md-2">
-                <label>Termination Date</label>
+                <label for="termination_date">Termination Date</label>
                 <div class="input-group">
                     <input type="text" name="termination_date" id="termination_date"
                            class="form-control" value="<carlos:encode value="${addEditModel.terminationDateOrDefault}" context="htmlAttribute"/>"
                            pattern="^\d{4}-((0\d)|(1[012]))-(([012]\d)|3[01])$" autocomplete="off"/>
-                    <span class="input-group-text"><i class="fa-solid fa-calendar"></i></span>
+                    <input type="hidden" hidden id="termination-date-picker"/>
+                    <button type="button" id="open-termination-date-picker" class="input-group-text"
+                            aria-label="Choose termination date"><i class="fa-solid fa-calendar"></i></button>
                 </div>
             </div>
 
@@ -293,28 +295,31 @@
     <script type="text/javascript">
         // Flatpickr normalizes impossible typed dates on blur. Keep its calendar separate
         // from the posted field so a refusal displays exactly what the user entered.
-        const issuedDate = document.getElementById("billingservice_date");
-        const issuedDateButton = document.getElementById("open-issued-date-picker");
-        const issuedDatePicker = flatpickr("#issued-date-picker", {
-            dateFormat: "Y-m-d",
-            disableMobile: true,
-            clickOpens: false,
-            positionElement: issuedDate,
-            ignoredFocusElements: [issuedDate, issuedDateButton],
-            onChange: function (dates, value) {
-                issuedDate.value = value;
+        function attachDatePicker(fieldId, calendarId, buttonId) {
+            const field = document.getElementById(fieldId);
+            const button = document.getElementById(buttonId);
+            const picker = flatpickr(document.getElementById(calendarId), {
+                dateFormat: "Y-m-d",
+                disableMobile: true,
+                clickOpens: false,
+                positionElement: field,
+                ignoredFocusElements: [field, button],
+                onChange: function (dates, value) {
+                    field.value = value;
+                }
+            });
+            function openPicker() {
+                const raw = field.value;
+                const day = new Date(raw + "T00:00:00Z");
+                const valid = !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === raw;
+                picker.setDate(valid ? raw : null, false);
+                picker.open();
             }
-        });
-        function openIssuedDatePicker() {
-            const raw = issuedDate.value;
-            const day = new Date(raw + "T00:00:00Z");
-            const valid = !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === raw;
-            issuedDatePicker.setDate(valid ? raw : null, false);
-            issuedDatePicker.open();
+            field.addEventListener("click", openPicker);
+            button.addEventListener("click", openPicker);
         }
-        issuedDate.addEventListener("click", openIssuedDatePicker);
-        issuedDateButton.addEventListener("click", openIssuedDatePicker);
-        flatpickr("#termination_date", {dateFormat: "Y-m-d", allowInput: true});
+        attachDatePicker("billingservice_date", "issued-date-picker", "open-issued-date-picker");
+        attachDatePicker("termination_date", "termination-date-picker", "open-termination-date-picker");
     </script>
 
     </body>

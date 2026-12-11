@@ -12,6 +12,7 @@ try {
 
 const type = 'ON_INR_BILLED_DATE_V1', marker = 'FAKE-PW0123456789abcdef';
 const fresh = 'billinginr/7/2027-01-09', carried = 'billinginr/7/2026-12-08';
+const corrected = 'billinginr/7/2027-01-10';
 const firstUuid = 'c731f03d-3d53-4c93-aa48-01234567890a', secondUuid = 'cf5b105e-4d54-4d65-a233-02468ace1357';
 
 function fixture(t) {
@@ -55,7 +56,8 @@ function fixture(t) {
   registerInrCleanup(session, () => db.exec(`DELETE FROM billinginr WHERE billinginr_no=7 AND ${INR_SOURCE_WITHOUT_RECEIPTS}`));
   const retireSource = state.cleanup;
   delete state.cleanup;
-  return { db, state, insert, retireSource, track: () => trackInrBillingReceipts(session, '7', marker + '-A8', '123', '2027-01-09'),
+  return { db, state, insert, retireSource,
+    track: correctedDate => trackInrBillingReceipts(session, '7', marker + '-A8', '123', '2027-01-09', correctedDate),
     sourceCount: () => db.prepare('SELECT COUNT(*) AS n FROM billinginr').get().n,
     ids: () => db.prepare('SELECT id FROM ResourceStorage ORDER BY id').all().map(row => row.id) };
 }
@@ -70,6 +72,29 @@ test('only the new and carried receipts are deleted, using the UUIDs the databas
   assert.deepEqual(f.ids(), [90, 91]);
   f.retireSource();
   assert.equal(f.sourceCount(), 0);
+});
+
+test('one explicitly declared corrected date extends only this source’s receipt allowance', { skip: !DatabaseSync }, t => {
+  const f = fixture(t);
+  f.track('2027-01-10');
+  f.insert(1, firstUuid, fresh);
+  f.insert(2, secondUuid, corrected);
+  f.insert(90, secondUuid, 'billinginr/71/2027-01-10');
+  f.state.cleanup();
+  assert.deepEqual(f.ids(), [90]);
+  f.retireSource();
+  assert.equal(f.sourceCount(), 0);
+});
+
+test('a corrected date does not allow another day for the same source', { skip: !DatabaseSync }, t => {
+  const f = fixture(t);
+  f.track('2027-01-10');
+  f.insert(1, firstUuid, fresh);
+  f.insert(2, secondUuid, 'billinginr/7/2027-01-11');
+  assert.throws(f.state.cleanup, /retained/);
+  assert.deepEqual(f.ids(), [1, 2]);
+  f.retireSource();
+  assert.equal(f.sourceCount(), 1);
 });
 
 test('a connected browser retains the source even before any receipt appears', { skip: !DatabaseSync }, t => {

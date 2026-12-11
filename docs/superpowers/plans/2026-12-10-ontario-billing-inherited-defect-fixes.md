@@ -130,7 +130,7 @@ Each task applies the default below. A default the user changes before execution
 | A6-2 | Header total when a bill is set to status D | Kept; every active line becomes D | 11 |
 | A18-1 | Scope of the correction version check | `updateInvoice` page only; skipped when no version is posted; no separate double-click token (a second click is answered as stale) | 12 |
 | A8-1 | INR batch post with no submission token; a row already billed that day | Absent token = STALE (409); one already-billed row refuses the whole batch | 13 |
-| A8-2 | Provider list shown after an INR refusal | "all" (the form posts `provider`, not `provider_no`) | 13 |
+| A8-2 | Report context shown after an INR refusal | Restore the submitted provider, service date and clinic location. Use "all" when an older form omits the provider filter. Issue a fresh token and leave rows unticked. | 13 |
 | A10-1 | A batch row that cannot be billed | Named and unticked; the whole batch still rolls back | 15 |
 | F7-1 | How develop's #3080 and #3933 reach 2026.08 | Hand-ported hunks, not `git cherry-pick`; `BillingBCSetup2Action` out of scope | 16 |
 | B1-1 | RA lines with no linked claim (billing_no <= 0) in the OB and colposcopy totals | Left out | 17 |
@@ -1030,7 +1030,7 @@ A blank unit is allowed, and it means 1 at every step:
 
 **Items:** A8 — Generate INR Batch Billing can be submitted twice (a double click, a reload or a second window) and bills the same rows twice. Each row commits on its own. **Keep:** `search_inrbilling_dt_billno` still filters only `status<>'D'`, so a row last billed on an earlier date is billed again.
 
-**Decision defaults:** A8-1: a post with no submission token counts as STALE (refused). If any row is already billed for that date, the whole batch is refused and nothing is written.
+**Decision defaults:** A8-1: a post with no submission token counts as STALE (refused). If any row is already billed for that date, the whole batch is refused and nothing is written. A8-2: after a batch refusal, restore the submitted provider filter, service date and clinic location with a fresh token and unticked rows.
 
 **Files:**
 - Modify: `src/main/java/io/github/carlos_emr/carlos/utility/FormSubmissionGuard.java` (`Scope`: add `INR_BATCH` after `FLOWSHEET_CREATE` :133)
@@ -1093,7 +1093,7 @@ A blank unit is allowed, and it means 1 at every step:
   - New `BillingInrReportViewModelAssemblerUnitTest` (extends `CarlosUnitTestBase`):
     - `shouldIssueASubmissionToken_whenAssemblingTheReport`: expect `FormSubmissionGuard.attempt(session, token, Scope.INR_BATCH, null, 0).verdict()` to be `PROCEED`.
     - `shouldListEveryProvidersRows_whenAssemblingAfterARefusalWithoutAProvider`: no `provider_no`. Expect `findCurrentByProviderNo("%")`, `providerView` "all", and the refusal message kept.
-    - `shouldKeepTheChosenProvider_whenAssemblingAfterARefusal`: `provider_no=999998`. Expect `findCurrentByProviderNo("999998")`.
+    - `shouldKeepTheChosenProvider_whenAssemblingAfterARefusal`: post `provider_no=999998`, `xml_appointment_date` and `xml_location`. Expect `findCurrentByProviderNo("999998")` and the submitted date and location in the model.
   - In `BillingInrDaoIntegrationTest`:
     - Add `@PersistenceContext(unitName = "entityManagerFactory") EntityManager`.
     - `shouldReturnTheRow_whenLockingItForUpdate`: persist and flush. Expect the same id back.
@@ -1105,7 +1105,7 @@ A blank unit is allowed, and it means 1 at every step:
   - **Validator.** A final class with a private constructor. A row counts when `"A".equals(status)`, `createDateTime != null`, and its local day (`Instant.ofEpochMilli(d.getTime()).atZone(ZoneId.systemDefault()).toLocalDate()`) equals the service day. It returns the ids in input order.
   - **Assembler.**
     - `assemble` adds `.formSubmissionToken(FormSubmissionGuard.issue(request.getSession(), Scope.INR_BATCH, null))`.
-    - `assembleAfterRefusal` builds the same model with `refusalMessage`. Its `providerView` is the `provider_no` parameter, or "all" when it is blank: the form posts `provider`, not `provider_no`.
+    - `assembleAfterRefusal` builds the same model with `refusalMessage`. Its `providerView` is the submitted `provider_no`, or "all" when it is blank. The generate form carries `provider_no` as a hidden input. Keep submitted `xml_appointment_date` and `xml_location` on refusal and use the configured defaults when either parameter is absent.
   - **Both actions.** After the session, privilege and POST checks (unchanged), the flow is:
 
     ```java
@@ -2581,7 +2581,7 @@ Steps, each one named `7154-<item>`:
 | A5 | Generate a claim file containing a WCB claim for a patient whose health card is BC, and an HCP claim for a patient whose health card type is "US-AK" | The file is written for the provider's other claims. The result page names both claims as left out, and both keep their status. | The WCB claim goes out as RMB, and "Header 2 length wrong" refuses the whole provider file. |
 | A6 | Correction page of a bill with two lines of the same code, one deleted line, and a terminated code with a blank amount | Both lines stay distinct, and the deleted line does not come back. Saving with the terminated code shows the 409 "fee unavailable" page. | Lines collapse or come back. |
 | A7 | Bill entry ▸ unit count `1.5`, then `0`, then `100`, then `99` | The first three are refused with the unit-count message; `99` passes. | All are accepted. |
-| A8 | INR batch ▸ generate one row. Then (a) replay the captured POST with its `carlosFormSubmission` token, (b) replay it without the token, (c) reopen the page and generate the same row for the same service date | (a) The first result again, (b) the 409 stale page, (c) the 409 page with the "already billed on this service date" banner. One bill exists. | Each replay bills again. |
+| A8 | INR batch ▸ generate one owned row. Then (a) replay its POST with and without the token, (b) reopen and submit the same row and date, (c) select the owned provider and a nondefault clinic location and submit the same row and date, (d) use the refused form to reselect the row and submit a different valid date. | (a) The same result with the token and a 409 stale page without it, (b) a 409 already-billed explanation, (c) the same explanation with the submitted provider, date and location retained, the row unticked, a fresh token and the original claim and receipt intact, (d) exactly one additional claim and receipt for the new date. | The captured POST and fresh same-day submissions generate duplicate bills. |
 | A9, A15 | Bill entry with a percentage premium whose subtotal is 1.0050 ▸ review page | Subtotal 1.01, and the review total includes it. | 1.00, and the total leaves it out. |
 | A10 | Batch billing ▸ tick rows 1-3 ▸ remove row 2 in a second tab ▸ Generate in the first tab | Row 2 is marked "No longer in the batch" and unticked, rows 1 and 3 stay ticked, and nothing is billed. The "could not be billed" path is pinned by unit and transaction tests: the packaged app cannot be made to fail one row on demand. | The generic "not confirmed as billed" message; no row is named. |
 | A11 | INR update form of a record ▸ Save without changes | The stored HIN and DOB have no trailing space. | Each gains a trailing space. |

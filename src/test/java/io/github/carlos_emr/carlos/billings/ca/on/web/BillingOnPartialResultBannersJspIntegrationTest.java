@@ -274,6 +274,23 @@ class BillingOnPartialResultBannersJspIntegrationTest {
     }
 
     @Test
+    void shouldRequestFileVerification_whenTheDuplicateMatchIsUnconfirmed() throws Exception {
+        Document html = server.render(PAGES + "onGenRA.jsp", request -> {
+            request.setAttribute("onGenRAModel", OnRaViewModel.builder().build());
+            request.setAttribute("raAlreadyImported", Boolean.TRUE);
+            request.setAttribute("raPossiblyAlreadyImported", Boolean.TRUE);
+            request.setAttribute("raAlreadyImportedFile", "PA0001.001");
+            request.setAttribute("raAlreadyImportedPaymentDate", "20261115");
+            request.setAttribute("raAlreadyImportedTotal", "123.45");
+        }).assertOk().document();
+
+        assertThat(bannersMentioning(html, "Remittance advice not imported")).singleElement().satisfies(banner ->
+                assertThat(banner.text()).contains("CARLOS found a possible duplicate", "PA0001.001",
+                        "Nothing was changed.", "Compare the two files before recording the remittance."));
+        assertThat(bannersMentioning(html, "RA import failed")).isEmpty();
+    }
+
+    @Test
     void shouldEncodeTheStoredName_whenTheInboxAlreadyHeldADifferentReport() throws Exception {
         JspRenderServer.RenderedPage page = server.render(PAGES + "billingEAreport.jsp", request -> {
             request.setAttribute("ReportName", "Claim File Rejection Report");

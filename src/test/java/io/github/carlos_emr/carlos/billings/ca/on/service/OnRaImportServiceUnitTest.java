@@ -238,6 +238,29 @@ class OnRaImportServiceUnitTest {
             assertThat(request.getAttribute("raAlreadyImportedFile")).isEqualTo("PA0001.001");
             assertThat(request.getAttribute("raAlreadyImportedPaymentDate")).isEqualTo("20261115");
             assertThat(request.getAttribute("raAlreadyImportedTotal")).isEqualTo("123.45");
+            assertThat(request.getAttribute("raPossiblyAlreadyImported")).isNull();
+        }
+    }
+
+    @Test
+    void shouldRequestVerification_whenTheServiceRefusesAPossibleLegacyDuplicate() throws Exception {
+        DocumentBean db = mock(DocumentBean.class);
+        when(db.getFilename()).thenReturn("PA0001.001-2");
+        request.setAttribute("documentBean", db);
+
+        try (MockedStatic<PathValidationUtils> pathMock = mockStatic(PathValidationUtils.class)) {
+            pathMock.when(() -> PathValidationUtils.validatePath(anyString(), any(File.class)))
+                    .thenReturn(new File("/tmp/PA0001.001-2"));
+            when(mockRaService.importRAFile(anyString()))
+                    .thenThrow(new RaAlreadyImportedException("PA0001.001", "20261115", "123.45", false));
+
+            OnRaImportService.ImportOutcome outcome = service.importDocumentBeanFileOutcome(request);
+
+            assertThat(outcome).isEqualTo(OnRaImportService.ImportOutcome.POSSIBLE_DUPLICATE);
+            assertThat(outcome.ok()).isTrue();
+            assertThat(request.getAttribute("raAlreadyImported")).isEqualTo(Boolean.TRUE);
+            assertThat(request.getAttribute("raPossiblyAlreadyImported")).isEqualTo(Boolean.TRUE);
+            assertThat(request.getAttribute("raAlreadyImportedFile")).isEqualTo("PA0001.001");
         }
     }
 

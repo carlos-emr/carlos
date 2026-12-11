@@ -52,6 +52,8 @@ public class OnRaImportService {
         IMPORTED(true),
         /** A renamed copy of an RA already imported; nothing was written, the page says so. */
         ALREADY_IMPORTED(true),
+        /** Metadata identifies a possible copy of a legacy RA. The page asks the operator to verify it. */
+        POSSIBLE_DUPLICATE(true),
         DOCUMENT_DIR_MISSING(false),
         BLOCKED_PATH(false),
         IMPORT_BUSY(false),
@@ -81,8 +83,8 @@ public class OnRaImportService {
      * drifts.
      *
      * @return {@code true} when no import was requested, the import
-     *         succeeded, or the file was refused as a copy of an RA already
-     *         imported (the request then carries {@code raAlreadyImported});
+     *         succeeded, or the file was refused as a confirmed or possible copy
+     *         of an RA already imported (the request then carries {@code raAlreadyImported});
      *         {@code false} when an import was attempted but
      *         was blocked, misconfigured, or threw. Callers should surface
      *         {@code false} to the user rather than silently rendering the
@@ -120,13 +122,19 @@ public class OnRaImportService {
                     LogSafe.sanitize(filename), e);
             return ImportOutcome.BLOCKED_PATH;
         } catch (RaAlreadyImportedException e) {
-            // A renamed copy of an RA already imported: the service rolled the file back. Not a
-            // failure (the RA is in CARLOS), so the page shows its own banner naming the stored
-            // file instead of "RA import failed". File names, a date and a total; no patient data.
+            // The service rolled back the file. The page names the matching stored file,
+            // and tells the operator whether the match was confirmed.
             request.setAttribute("raAlreadyImported", Boolean.TRUE);
             request.setAttribute("raAlreadyImportedFile", e.getStoredFilename());
             request.setAttribute("raAlreadyImportedPaymentDate", e.getPaymentDate());
             request.setAttribute("raAlreadyImportedTotal", e.getTotal());
+            if (!e.isConfirmedCopy()) {
+                request.setAttribute("raPossiblyAlreadyImported", Boolean.TRUE);
+                MiscUtils.getLogger().info(
+                        "RA file {} was held for review: a similar legacy remittance advice was imported from {}",
+                        LogSafe.sanitize(filename), LogSafe.sanitize(e.getStoredFilename()));
+                return ImportOutcome.POSSIBLE_DUPLICATE;
+            }
             MiscUtils.getLogger().info(
                     "RA file {} was not imported: the same remittance advice was already imported from {}",
                     LogSafe.sanitize(filename), LogSafe.sanitize(e.getStoredFilename()));

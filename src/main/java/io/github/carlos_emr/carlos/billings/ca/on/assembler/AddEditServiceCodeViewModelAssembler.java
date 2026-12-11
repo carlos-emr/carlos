@@ -181,8 +181,7 @@ public class AddEditServiceCodeViewModelAssembler {
             return;
         }
         BillingService bs = billingServiceDao.find(serviceNo);
-        if (bs != null && bs.getId() != null && serviceNo == bs.getId().intValue()
-                && "ON".equalsIgnoreCase(bs.getRegion()) && serviceCode.equals(bs.getServiceCode())) {
+        if (bs != null && "ON".equalsIgnoreCase(bs.getRegion()) && serviceCode.equals(bs.getServiceCode())) {
             // List every row of the code (as a search does) so the chosen
             // older row stays selectable and its id is the one posted.
             for (BillingService codeRow : billingServiceDao.findByServiceCode(serviceCode)) {

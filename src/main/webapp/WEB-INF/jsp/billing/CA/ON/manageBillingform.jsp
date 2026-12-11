@@ -95,7 +95,12 @@
             function manageType(stype, stype_name) {
                 var url = "${pageContext.request.contextPath}/billing/CA/ON/ManageBillingformBilltype";
                 var selection = {};
+                var panel = document.getElementById("manage_type");
                 manageType.selection = selection;
+                // The previous fragment's buttons still target its form until the fragment is removed.
+                panel.textContent = "";
+                panel.setAttribute("aria-busy", "true");
+                showManageType(true);
                 var params = new URLSearchParams({type_id: stype, type_name: stype_name});
                 fetch(url + "?" + params.toString(), {method: "get"})
                     .then(function (response) {
@@ -105,12 +110,14 @@
                         return response.text();
                     })
                     .then(function (html) {
-                        if (manageType.selection === selection) document.getElementById("manage_type").innerHTML = html;
+                        if (manageType.selection === selection) panel.innerHTML = html;
                     })
                     .catch(function () {
-                        if (manageType.selection === selection) document.getElementById("manage_type").textContent = msgLoadBillTypeFailed;
+                        if (manageType.selection === selection) panel.textContent = msgLoadBillTypeFailed;
+                    })
+                    .finally(function () {
+                        if (manageType.selection === selection) panel.removeAttribute("aria-busy");
                     });
-                showManageType(true);
             }
 
             function postToPopup(action, params, winName, w, h) {

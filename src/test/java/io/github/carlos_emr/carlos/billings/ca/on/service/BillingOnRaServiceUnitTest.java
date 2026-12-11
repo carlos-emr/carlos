@@ -34,15 +34,19 @@ import io.github.carlos_emr.carlos.commn.model.RaDetail;
 import io.github.carlos_emr.carlos.commn.model.RaHeader;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 
+import org.apache.commons.codec.digest.DigestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -50,6 +54,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Properties;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -360,7 +365,7 @@ class BillingOnRaServiceUnitTest extends CarlosUnitTestBase {
     private final List<RaHeader> persistedHeaders = new ArrayList<>();
     private final List<RaDetail> persistedDetails = new ArrayList<>();
 
-    /** Stateful DAO mocks: ids from 1, lookups by payment date, details by header id. */
+    /** Stateful DAO mocks: ids from 1, lookups by filename and payment date, details by header id. */
     private void stubStatefulRaDaos() {
         final int[] nextId = {1};
         doAnswer(invocation -> {
@@ -370,12 +375,16 @@ class BillingOnRaServiceUnitTest extends CarlosUnitTestBase {
             return null;
         }).when(raHeaderDao).persist(any(RaHeader.class));
         when(raHeaderDao.findCurrentByFilenamePaymentDate(any(), any())).thenAnswer(invocation -> {
+            String filename = invocation.getArgument(0);
             String paymentDate = invocation.getArgument(1);
-            return persistedHeaders.stream().filter(h -> paymentDate.equals(h.getPaymentDate())).toList();
+            return persistedHeaders.stream().filter(h -> filename.equals(h.getFilename())
+                    && paymentDate.equals(h.getPaymentDate())).toList();
         });
         when(raHeaderDao.findByFilenamePaymentDate(any(), any())).thenAnswer(invocation -> {
+            String filename = invocation.getArgument(0);
             String paymentDate = invocation.getArgument(1);
-            return persistedHeaders.stream().filter(h -> paymentDate.equals(h.getPaymentDate())).toList();
+            return persistedHeaders.stream().filter(h -> filename.equals(h.getFilename())
+                    && paymentDate.equals(h.getPaymentDate())).toList();
         });
         doAnswer(invocation -> {
             persistedDetails.add(invocation.getArgument(0));
@@ -527,6 +536,7 @@ class BillingOnRaServiceUnitTest extends CarlosUnitTestBase {
         RaHeader nine = storedHeader(9, "two-empty.ra", "20260401", "10.00");
         RaHeader seven = storedHeader(7, "two-empty.ra", "20260401", "10.00");
         when(raHeaderDao.findCurrentByFilenamePaymentDate(any(), any())).thenReturn(List.of(nine, seven));
+        when(raHeaderDao.findByFilenamePaymentDate(any(), any())).thenReturn(List.of(nine, seven));
         when(raDetailDao.findByRaHeaderNo(anyInt())).thenReturn(List.of());
         Path file = tempDir.resolve("two-empty.ra");
         Files.write(file, List.of(h1("20260401", "000001000", "0"), h4("00000001"), h5()));
@@ -534,6 +544,8 @@ class BillingOnRaServiceUnitTest extends CarlosUnitTestBase {
         service.importRAFile(file.toString());
 
         verify(raHeaderDao, never()).persist(any(RaHeader.class));
+        verify(raHeaderDao).merge(seven);
+        verify(raHeaderDao, never()).merge(nine);
         ArgumentCaptor<RaDetail> detail = ArgumentCaptor.forClass(RaDetail.class);
         verify(raDetailDao).persist(detail.capture());
         assertThat(detail.getValue().getRaHeaderNo()).isEqualTo(7);
@@ -573,6 +585,180 @@ class BillingOnRaServiceUnitTest extends CarlosUnitTestBase {
                             .isEqualTo("Remittance advice already imported from another file")
                             .doesNotContain("PA0001");
                 });
+    }
+
+    @Test
+    void shouldRefuseARenamedReplay_whenAReportRefreshChangedTheStoredCounts() throws Exception {
+        stubStatefulRaDaos();
+        stubCurrentByPaymentDate();
+        List<String> lastGroup = List.of(h1("20261115", "000012345", "0"), h4("00000002"), h5());
+        Path first = tempDir.resolve("PA0001.001");
+        List<String> groups = new ArrayList<>(List.of(h1("20261101", "000011111", "0"), h4("00000001"), h5()));
+        groups.addAll(lastGroup);
+        Files.write(first, groups);
+        service.importRAFile(first.toString());
+        RaHeader lastHeader = persistedHeaders.stream()
+                .filter(header -> "20261115".equals(header.getPaymentDate())).findFirst().orElseThrow();
+        lastHeader.setRecords("2");
+        lastHeader.setClaims("2");
+
+        Path replay = tempDir.resolve("PA0001.001-2");
+        Files.write(replay, lastGroup);
+
+        assertThatThrownBy(() -> service.importRAFile(replay.toString()))
+                .isInstanceOfSatisfying(RaAlreadyImportedException.class,
+                        refusal -> {
+                            assertThat(refusal.getStoredFilename()).isEqualTo("PA0001.001");
+                            assertThat(refusal.isConfirmedCopy()).isTrue();
+                        });
+    }
+
+    @Test
+    void shouldRefuseARenamedZeroClaimReplay_whenTheLegacyFileIsArchived() throws Exception {
+        stubStatefulRaDaos();
+        RaHeader legacy = storedHeader(1000, "PA0001.001", "20261115", "123.45");
+        legacy.setRecords("0");
+        legacy.setClaims("0");
+        legacy.setContent(legacy.getContent() + "<xml_source_sha256>truncated</xml_source_sha256>");
+        assertThat(BillingOnRaService.sourceHashFragment(legacy.getContent())).isEmpty();
+        stubCurrentByPaymentDate(legacy);
+        Path replay = tempDir.resolve("PA0001.001-2");
+        Files.write(replay, List.of(h1("20261115", "000012345", "0"), h7("40", "C", "00001000", "+", "PAYMENT")));
+
+        assertThatThrownBy(() -> service.importRAFile(replay.toString()))
+                .isInstanceOfSatisfying(RaAlreadyImportedException.class,
+                        refusal -> {
+                            assertThat(refusal.getStoredFilename()).isEqualTo("PA0001.001");
+                            assertThat(refusal.isConfirmedCopy()).isFalse();
+                        });
+    }
+
+    @Test
+    void shouldImportDistinctAdvice_whenItsStoredDatePayeeAmountsAndCountsMatch() throws Exception {
+        stubStatefulRaDaos();
+        stubCurrentByPaymentDate();
+        Path first = tempDir.resolve("PA0001.001");
+        Files.write(first, List.of(h1("20261115", "000012345", "0"), h4("00000001"), h5()));
+        service.importRAFile(first.toString());
+        Path different = tempDir.resolve("PA0001.002");
+        Files.write(different, List.of(h1("20261115", "000012345", "0"), h4("00000002"), h5()));
+
+        assertThat(service.importRAFile(different.toString())).isTrue();
+
+        assertThat(persistedHeaders).hasSize(2);
+        assertThat(persistedDetails).extracting(RaDetail::getBillingNo).containsExactly(1, 2);
+    }
+
+    @Test
+    void shouldImportDistinctAdvice_whenTheTransactionMessageBytesDiffer() throws Exception {
+        stubStatefulRaDaos();
+        stubCurrentByPaymentDate();
+        String header = h1("20261115", "000012345", "0");
+        Path first = tempDir.resolve("PA0001.001");
+        Path distinct = tempDir.resolve("PA0001.002");
+        Files.write(first, List.of(header, h7("40", "C", "00001000", "+", "FAKE CAF\u00e9")),
+                StandardCharsets.ISO_8859_1);
+        Files.write(distinct, List.of(header, h7("40", "C", "00001000", "+", "FAKE CAF\u00ea")),
+                StandardCharsets.ISO_8859_1);
+
+        assertThat(service.importRAFile(first.toString())).isTrue();
+        assertThat(service.importRAFile(distinct.toString())).isTrue();
+        assertThat(persistedHeaders).hasSize(2)
+                .extracting(h -> BillingOnRaService.sourceHashFragment(h.getContent())).doesNotHaveDuplicates();
+
+        Path copy = Files.copy(distinct, tempDir.resolve("PA0001.002-2"));
+        assertThatThrownBy(() -> service.importRAFile(copy.toString()))
+                .isInstanceOfSatisfying(RaAlreadyImportedException.class, refusal -> {
+                    assertThat(refusal.getStoredFilename()).isEqualTo("PA0001.002");
+                    assertThat(refusal.isConfirmedCopy()).isTrue();
+                });
+    }
+
+    @Test
+    void shouldRefuseARenamedReplay_whenOnlyLineEndingsAndBlankLinesChange() throws Exception {
+        stubStatefulRaDaos();
+        stubCurrentByPaymentDate();
+        String header = h1("20261115", "000012345", "0");
+        String transaction = h7("40", "C", "00001000", "+", "FAKE PAYMENT");
+        Path first = tempDir.resolve("PA0001.001");
+        Files.writeString(first, header + "\n" + transaction + "\n", StandardCharsets.US_ASCII);
+        assertThat(service.importRAFile(first.toString())).isTrue();
+        String originalAsciiHash = DigestUtils.sha256Hex(header + "\n" + transaction + "\n");
+        assertThat(persistedHeaders).singleElement().satisfies(h ->
+                assertThat(BillingOnRaService.sourceHashFragment(h.getContent()))
+                        .isEqualTo("<xml_source_sha256>" + originalAsciiHash + "</xml_source_sha256>"));
+
+        Path copy = tempDir.resolve("PA0001.001-2");
+        Files.writeString(copy, header + "\r\n\r\n \t \r\n" + transaction, StandardCharsets.US_ASCII);
+        assertThatThrownBy(() -> service.importRAFile(copy.toString()))
+                .isInstanceOfSatisfying(RaAlreadyImportedException.class,
+                        refusal -> assertThat(refusal.isConfirmedCopy()).isTrue());
+    }
+
+    @Test
+    void shouldReportTheConfirmedSource_whenEarlierLegacyHeadersAlsoMatch() throws Exception {
+        stubStatefulRaDaos();
+        Path original = tempDir.resolve("PA0001.003");
+        Files.write(original, List.of(h1("20261115", "000012345", "0"), h4("00000001"), h5()));
+        assertThat(service.importRAFile(original.toString())).isTrue();
+        stubCurrentByPaymentDate(storedHeader(1000, "PA0001.001", "20261115", "123.45"),
+                storedHeader(1001, "PA0001.002", "20261115", "123.45"));
+
+        Path copy = Files.copy(original, tempDir.resolve("PA0001.004"));
+
+        assertThatThrownBy(() -> service.importRAFile(copy.toString()))
+                .isInstanceOfSatisfying(RaAlreadyImportedException.class, refusal -> {
+                    assertThat(refusal.getStoredFilename()).isEqualTo("PA0001.003");
+                    assertThat(refusal.isConfirmedCopy()).isTrue();
+                });
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "2026111 | RA file contains an incomplete payment date.",
+            "/0261115 | RA file contains an invalid payment date.",
+            "A0261115 | RA file contains an invalid payment date."
+    })
+    void shouldRefuseTheSourceWithoutTakingLocks_whenItsPaymentDateIsMalformed(String paymentDate, String reason)
+            throws Exception {
+        Path file = tempDir.resolve("PA0001.001");
+        Files.writeString(file, h1("20261115", "000012345", "0").substring(0, 21) + paymentDate);
+
+        assertThatThrownBy(() -> service.importRAFile(file.toString()))
+                .isInstanceOf(BillingValidationException.class).hasMessage(reason);
+
+        verify(raHeaderDao, never()).lockImportPaymentDates(any());
+        verify(raHeaderDao, never()).persist(any(RaHeader.class));
+        verify(raDetailDao, never()).persist(any(RaDetail.class));
+    }
+
+    @Test
+    void shouldRefuseTheSource_whenThereIsNoCompleteRecordToLock() throws Exception {
+        Path file = tempDir.resolve("PA0001.001");
+        Files.writeString(file, "H");
+
+        assertThatThrownBy(() -> service.importRAFile(file.toString()))
+                .isInstanceOf(BillingValidationException.class).hasMessageContaining("record too short to identify");
+
+        verify(raHeaderDao, never()).lockImportPaymentDates(any());
+        verify(raHeaderDao, never()).persist(any(RaHeader.class));
+    }
+
+    @Test
+    void shouldRefuseTheSource_whenItsPaymentDateChangesAfterPreflight() throws Exception {
+        Path file = tempDir.resolve("PA0001.001");
+        Files.write(file, List.of(h1("20261115", "000012345", "0"), h4("00000001"), h5()));
+        doAnswer(invocation -> {
+            Files.write(file, List.of(h1("20261116", "000012345", "0"), h4("00000001"), h5()));
+            return null;
+        }).when(raHeaderDao).lockImportPaymentDates(Set.of("20261115"));
+
+        assertThatThrownBy(() -> service.importRAFile(file.toString()))
+                .isInstanceOf(BillingValidationException.class).hasMessage("RA payment dates changed during import.");
+
+        verify(raHeaderDao).lockImportPaymentDates(Set.of("20261115"));
+        verify(raHeaderDao, never()).persist(any(RaHeader.class));
+        verify(raDetailDao, never()).persist(any(RaDetail.class));
     }
 
     @Test

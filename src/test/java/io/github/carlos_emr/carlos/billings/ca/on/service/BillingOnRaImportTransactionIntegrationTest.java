@@ -132,11 +132,44 @@ public class BillingOnRaImportTransactionIntegrationTest extends CarlosTestBase 
                 h1("20261115", "000012345"), h4("00000002"), h5()));
 
         assertThatThrownBy(() -> service.importRAFile(file.toString()))
-                .isInstanceOf(RaAlreadyImportedException.class);
+                .isInstanceOfSatisfying(RaAlreadyImportedException.class,
+                        refusal -> assertThat(refusal.isConfirmedCopy()).isFalse());
 
         assertThat(headersOf(RENAMED_COPY)).isEmpty();
         assertThat(detailCount()).isZero();
         assertThat(headersOf(STORED_FILE)).extracting(RaHeader::getTotalAmount).containsExactly("123.45");
+    }
+
+    @Test
+    void shouldRollBackTheReplay_whenTheDescriptionRefreshesAnotherDateFromTheSameFile() throws Exception {
+        Path original = documentDir.resolve(STORED_FILE);
+        List<String> lastGroup = List.of(h1("20261115", "000012345"), h4("00000002"), h5());
+        List<String> groups = new java.util.ArrayList<>(List.of(h1("20261101", "000099999"), h4("00000001"), h5()));
+        groups.addAll(lastGroup);
+        Files.write(original, groups);
+        service.importRAFile(original.toString());
+        List<RaHeader> headers = headersOf(STORED_FILE);
+        int firstHeaderId = headers.stream().filter(header -> "20261101".equals(header.getPaymentDate()))
+                .findFirst().orElseThrow().getId();
+        RaHeader lastHeader = headers.stream().filter(header -> "20261115".equals(header.getPaymentDate()))
+                .findFirst().orElseThrow();
+        String lastGroupHash = BillingOnRaService.sourceHashFragment(lastHeader.getContent());
+        assertThat(lastGroupHash).isNotBlank();
+
+        RaHeaderTotalsPersister persister = new RaHeaderTotalsPersister(raHeaderDao, null, new RaDescriptionFileParser());
+        new TransactionTemplate(transactions).executeWithoutResult(status ->
+                persister.refreshDescriptionHeaderAndPremiums(null, firstHeaderId, java.util.Locale.CANADA));
+        assertThat(headersOf(STORED_FILE)).filteredOn(header -> lastHeader.getId().equals(header.getId()))
+                .singleElement().satisfies(header ->
+                        assertThat(BillingOnRaService.sourceHashFragment(header.getContent())).isEqualTo(lastGroupHash));
+
+        Path replay = documentDir.resolve(RENAMED_COPY);
+        Files.write(replay, lastGroup);
+        assertThatThrownBy(() -> service.importRAFile(replay.toString()))
+                .isInstanceOfSatisfying(RaAlreadyImportedException.class,
+                        refusal -> assertThat(refusal.isConfirmedCopy()).isTrue());
+        assertThat(headersOf(RENAMED_COPY)).isEmpty();
+        assertThat(detailCount()).isEqualTo(2);
     }
 
     @Test

@@ -773,30 +773,19 @@ public class BillingCorrectionService {
                 }
                 // A code the schedule does not know, or one that ended before the service date,
                 // has no fee to take, so the correction is refused and the page names the code.
-                BillingService bService = billingServiceDao.searchBillingCode(serviceCodeId, "ON", serviceDate);
-                if (bService == null) {
-                    bService = billingServiceDao.searchPrivateBillingCode(serviceCodeId, serviceDate);
-                }
+                BillingService bService = findCorrectionFee(serviceCodeId, serviceDate);
                 if (bService == null || (bService.getTerminationDate() != null
                         && bService.getTerminationDate().before(serviceDate))
-                        || (bService.getPercentage() != null && !bService.getPercentage().isBlank()
+                        || (!nullToEmpty(bService.getPercentage()).isBlank()
                         && FeeScheduleImportService.isPercentageCode(bService))) {
                     throw new BillingCorrectionRefusedException(Reason.ITEM_FEE_UNAVAILABLE,
                             refusableCode(serviceCodeId));
                 }
-                fee = bService.getValue();
-                BigDecimal feeAmt = new BigDecimal(fee);
-                feeAmt = feeAmt.multiply(unitAmt).setScale(2, RoundingMode.HALF_UP);
-                fee = feeAmt.toPlainString();
+                fee = parseCorrectionFee(nullToEmpty(bService.getValue()).trim(), serviceCodeId)
+                        .multiply(unitAmt).setScale(2, RoundingMode.HALF_UP).toPlainString();
                 pricedHere = true;
             } else {
-                // A typed amount is taken as given, but it must be a number.
-                try {
-                    new BigDecimal(fee);
-                } catch (NumberFormatException e) {
-                    throw new BillingCorrectionRefusedException(Reason.ITEM_FEE_UNAVAILABLE,
-                            refusableCode(serviceCodeId));
-                }
+                parseCorrectionFee(fee, serviceCodeId);
             }
 
             BillingONItem bItem = new BillingONItem();
@@ -816,6 +805,30 @@ public class BillingCorrectionService {
         }
         List<BillingONItem> removed = active.stream().filter(stored -> !kept.contains(stored)).toList();
         return new LineCorrection(dx, serviceDate, rows, removed);
+    }
+
+    private BillingService findCorrectionFee(String serviceCode, Date serviceDate) {
+        Comparator<BillingService> priority = Comparator
+                .comparing((BillingService fee) -> fee.getRegion() != null)
+                .thenComparing(BillingService::getBillingserviceDate)
+                .thenComparing(BillingService::getId, Comparator.nullsFirst(Comparator.naturalOrder()));
+        return billingServiceDao.findByServiceCodes(List.of(serviceCode)).stream()
+                .filter(fee -> {
+                    Date effective = fee.getBillingserviceDate();
+                    String region = fee.getRegion();
+                    return effective != null && !effective.after(serviceDate)
+                            && (region == null || "ON".equalsIgnoreCase(region));
+                })
+                .max(priority)
+                .orElse(null);
+    }
+
+    private static BigDecimal parseCorrectionFee(String fee, String serviceCode) {
+        try {
+            return new BigDecimal(fee);
+        } catch (NumberFormatException e) {
+            throw new BillingCorrectionRefusedException(Reason.ITEM_FEE_UNAVAILABLE, refusableCode(serviceCode));
+        }
     }
 
     /** Reject controls outside the rendered range and ambiguous repeated values, before any mutation. */
@@ -864,11 +877,18 @@ public class BillingCorrectionService {
             }
             return null;
         }
-        if ("".equals(renderedCode) && nullToEmpty(active.get(slot).getServiceCode()).isEmpty()
-                && request.getParameter("correctionVersion") != null && !request.getParameter("correctionVersion").isBlank()
-                && Objects.equals(renderedUnits, nullToEmpty(active.get(slot).getServiceCount()))
-                && Objects.equals(renderedFee, nullToEmpty(active.get(slot).getFee())) && paired.add(active.get(slot))) {
-            return active.get(slot);
+        if ("".equals(renderedCode)) {
+            // A legacy item already missing its code can be explicitly replaced. Its unchanged
+            // blank code does not express an intent to remove the item.
+            BillingONItem candidate = active.get(slot);
+            String editedCode = request.getParameter("servicecode" + slot);
+            String version = request.getParameter("correctionVersion");
+            if (nullToEmpty(candidate.getServiceCode()).isEmpty() && editedCode != null && !editedCode.isBlank()
+                    && version != null && !version.isBlank()
+                    && Objects.equals(renderedUnits, nullToEmpty(candidate.getServiceCount()))
+                    && Objects.equals(renderedFee, nullToEmpty(candidate.getFee())) && paired.add(candidate)) {
+                return candidate;
+            }
         }
         if (renderedCode == null || renderedCode.isEmpty()) {
             throw incompleteRow(slot);

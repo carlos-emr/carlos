@@ -53,6 +53,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingDomIdTokens;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao.ClaimDiskLink;
 import io.github.carlos_emr.carlos.commn.dao.BillingONItemDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
@@ -227,11 +228,7 @@ public class OhipClaimFileService {
     private String clinicBgColor;
     private HashMap<String, String> clinicShortName;
     private boolean summaryView;
-    private boolean refiledClaims;
-
-    public boolean hasRefiledClaims() {
-        return refiledClaims;
-    }
+    private Set<Integer> groupClaimsRefiledOutsideDisk;
     private String contextPath = "";
     private final List<String> pendingBilledClaimHeaderIds = new ArrayList<>();
     private String pendingBatchHeaderId;
@@ -785,6 +782,21 @@ public class OhipClaimFileService {
         return !String.valueOf(claimBatch).equals(batchId);
     }
 
+    /** Other members' batch headers can belong to the original disk too. */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public List<ClaimDiskLink> findGroupClaimLinksOutsideDisk(int originalDiskId) {
+        if (propBillingNo == null || propBillingNo.isEmpty()) return List.of();
+        List<Integer> originalClaimIds = propBillingNo.stringPropertyNames().stream()
+                .map(Integer::valueOf)
+                .sorted()
+                .toList();
+        return cheaderDao.findClaimLinksOutsideDisk(originalClaimIds, originalDiskId);
+    }
+
+    void setGroupClaimsRefiledOutsideDisk(Set<Integer> claimIds) {
+        groupClaimsRefiledOutsideDisk = claimIds;
+    }
+
     private String printErrorPartMsg() {
         String ret = "";
         ret = errorPartMsg.length() > 0 ? ("\n<tr bgcolor='yellow'><td colspan='11'><font color='red'>" + errorPartMsg + "</font></td></tr>") : "";
@@ -825,7 +837,6 @@ public class OhipClaimFileService {
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public void createBillingFileStr(LoggedInInfo loggedInInfo, String bid, String[] status, boolean simulation, String mohOffice, boolean summaryView, boolean useProviderMOH) {
         this.summaryView = summaryView;
-        refiledClaims = false;
         resetGeneratedDiskFinalization();
         try {
             if (!"0".equals(bid)) { // for simulation only
@@ -865,6 +876,18 @@ public class OhipClaimFileService {
 
             for (BillingONCHeader1 h : claimHeaders) {
                 String bNo = "" + h.getId();
+                if (filedInAnotherBatch(h)) {
+                    String reason = groupClaimsRefiledOutsideDisk == null || groupClaimsRefiledOutsideDisk.contains(h.getId())
+                            ? LEFT_OUT_FILED_IN_LATER_BATCH
+                            : " is linked to a different batch and was left out of this provider's regenerated batch.";
+                    reportClaimLeftOut(h.getId(), reason);
+                    if (!simulation) {
+                        htmlContentBuilder.append(printErrorPartMsg());
+                    } else {
+                        errorPartMsg = "";
+                    }
+                    continue;
+                }
                 List<BillingONItem> claimItems = itemsByHeaderId.getOrDefault(h.getId(), List.of());
                 if (claimItems.isEmpty()) {
                     reportClaimLeftOutWithoutItems(h.getId());
@@ -875,17 +898,6 @@ public class OhipClaimFileService {
                     }
                     continue;
                 }
-                if (filedInAnotherBatch(h)) {
-                    refiledClaims = true;
-                    reportClaimLeftOut(h.getId(), LEFT_OUT_FILED_IN_LATER_BATCH);
-                    if (!simulation) {
-                        htmlContentBuilder.append(printErrorPartMsg());
-                    } else {
-                        errorPartMsg = "";
-                    }
-                    continue;
-                }
-
                 currentClaimHeader = buildClaimHeaderDto(h, bNo, false);
                 String notSendable = refreshPatientAndCheckSendable(loggedInInfo);
                 if (notSendable != null) {

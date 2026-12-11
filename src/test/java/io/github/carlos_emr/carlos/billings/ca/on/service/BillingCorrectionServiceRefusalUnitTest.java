@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import java.math.BigDecimal;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
@@ -143,8 +142,10 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
         BillingService terminated = new BillingService();
         terminated.setServiceCode("A007A");
         terminated.setValue("50.00");
+        terminated.setRegion("ON");
+        terminated.setBillingserviceDate(java.sql.Date.valueOf("2025-01-01"));
         terminated.setTerminationDate(java.sql.Date.valueOf("2026-01-01"));
-        when(billingServiceDao.searchBillingCode(eq("A007A"), eq("ON"), any(Date.class))).thenReturn(terminated);
+        when(billingServiceDao.findByServiceCodes(List.of("A007A"))).thenReturn(List.of(terminated));
         request.setParameter("billingamount0", "");
 
         assertRefusedNaming("A007A");
@@ -156,8 +157,7 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
         request.setParameter("billingamount0", "");
 
         assertRefusedNaming("Z999Z");
-        verify(billingServiceDao).searchBillingCode(eq("Z999Z"), eq("ON"), any(Date.class));
-        verify(billingServiceDao).searchPrivateBillingCode(eq("Z999Z"), any(Date.class));
+        verify(billingServiceDao).findByServiceCodes(List.of("Z999Z"));
     }
 
     @Test
@@ -204,8 +204,10 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
         BillingService current = new BillingService();
         current.setServiceCode("A007A");
         current.setValue("33.70");
+        current.setRegion("ON");
+        current.setBillingserviceDate(java.sql.Date.valueOf("2026-01-01"));
         current.setTerminationDate(java.sql.Date.valueOf("9999-12-31"));
-        when(billingServiceDao.searchBillingCode(eq("A007A"), eq("ON"), any(Date.class))).thenReturn(current);
+        when(billingServiceDao.findByServiceCodes(List.of("A007A"))).thenReturn(List.of(current));
         request.setParameter("billingunit0", "2");
         request.setParameter("billingamount0", " ");
 
@@ -315,7 +317,7 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
                 .isExactlyInstanceOf(BillingValidationException.class)
                 .hasMessage("Bill correction rejected: service row 1 has no amount and the bill has no service date"
                         + " to price it from; enter the service date or type the amount.");
-        verify(billingServiceDao, never()).searchBillingCode(any(), any(), any());
+        verify(billingServiceDao, never()).findByServiceCodes(any());
         verify(headers, never()).merge(any());
     }
 

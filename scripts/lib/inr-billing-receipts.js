@@ -17,11 +17,13 @@ function registerInrCleanup(s, cleanup) {
   });
 }
 
-/** Track the new receipts of an initially receipt-free synthetic INR source. */
-function trackInrBillingReceipts(s, id, name, provider, serviceDate) {
+/** Track the new receipts of an initially receipt-free synthetic INR source on the specified days. */
+function trackInrBillingReceipts(s, id, name, provider, serviceDate, correctedServiceDate) {
   h.assert(/^[1-9]\d*$/.test(id) && /^[1-9]\d*$/.test(s.patient) && /^FAKE-PW[a-f0-9]{16}$/.test(s.marker)
     && (name === s.marker + ',Workflow' || name.startsWith(s.marker + '-')) && DAY.test(serviceDate),
   'Expected an owned INR source and service date');
+  h.assert(correctedServiceDate === undefined || (DAY.test(correctedServiceDate) && correctedServiceDate !== serviceDate),
+    'Expected one distinct corrected service date');
   const owner = 'billinginr_no=? AND demographic_no=? AND BINARY demographic_name=BINARY ? AND BINARY provider_no=BINARY ?'
     + ' AND EXISTS (SELECT 1 FROM demographic WHERE demographic_no=? AND BINARY last_name=BINARY ?)';
   const ownerArgs = [id, s.patient, name, provider, s.patient, s.marker];
@@ -33,6 +35,7 @@ function trackInrBillingReceipts(s, id, name, provider, serviceDate) {
   const count = () => s.sql.value(`SELECT COUNT(*) FROM ResourceStorage WHERE ${scope}`, scopeArgs);
   h.assert(count() === '0', 'The new INR source already has a receipt');
   const names = new Set([prefix + serviceDate]);
+  if (correctedServiceDate !== undefined) names.add(prefix + correctedServiceDate);
   if (source[0][0] === 'A' && DAY.test(source[0][1])) names.add(prefix + source[0][1]);
 
   registerInrCleanup(s, () => {
@@ -66,4 +69,4 @@ function trackInrBillingReceipts(s, id, name, provider, serviceDate) {
   });
 }
 
-module.exports = { trackInrBillingReceipts, registerInrCleanup, INR_SOURCE_WITHOUT_RECEIPTS };
+module.exports = { trackInrBillingReceipts, registerInrCleanup, INR_SOURCE_WITHOUT_RECEIPTS, RECEIPT_TYPE };

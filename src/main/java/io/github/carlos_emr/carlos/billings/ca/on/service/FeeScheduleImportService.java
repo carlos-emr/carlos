@@ -127,7 +127,7 @@ public class FeeScheduleImportService {
         }
 
         lines.sort(Comparator.comparing(FeeScheduleLine::serviceDate));
-        Map<String, List<BillingService>> timeline = new HashMap<>();
+        Map<String, FeeTimeline> timeline = new HashMap<>();
         for (FeeScheduleLine line : lines) {
             changes.addAll(previewLine(line, request, errors, today, timeline));
         }
@@ -168,7 +168,7 @@ public class FeeScheduleImportService {
 
     private List<FeeScheduleChange> previewLine(FeeScheduleLine line, FeeScheduleImportRequest request,
                                                 List<FeeScheduleValidationError> errors, LocalDate today,
-                                                Map<String, List<BillingService>> timeline) {
+                                                Map<String, FeeTimeline> timeline) {
         List<FeeScheduleChange> changes = new ArrayList<>();
         String morePrices = line.pricesSummary();
         String defaultDescription = billingServiceDao.searchDescBillingCode(line.feeCode(), REGION_ON);
@@ -217,23 +217,54 @@ public class FeeScheduleImportService {
                                                  String morePrices, String defaultDescription,
                                                  FeeScheduleImportRequest request,
                                                  List<FeeScheduleValidationError> errors, LocalDate today,
-                                                 Map<String, List<BillingService>> timeline) {
+                                                 Map<String, FeeTimeline> timeline) {
         String serviceCode = line.feeCode() + feeType;
-        List<BillingService> existingServices = timeline.computeIfAbsent(serviceCode, code -> {
-            List<BillingService> copies = new ArrayList<>();
-            for (BillingService stored : ontarioVersions(code)) {
-                BillingService copy = new BillingService();
-                org.springframework.beans.BeanUtils.copyProperties(stored, copy, "billingserviceNo");
-                if (stored.getId() != null) copy.setBillingserviceNo(stored.getId());
-                copies.add(copy);
+        FeeTimeline periods = timeline.computeIfAbsent(serviceCode, this::loadTimeline);
+        String effective = line.serviceDate();
+        BillingService settings = settingsForDate(periods.projected(), effective);
+        BillingService projected = effectiveRow(settings, effective, line.terminationIso());
+        int errorsBeforeComparison = errors.size();
+        FeeScheduleChange change = comparePeriod(line, serviceCode, fee, morePrices, defaultDescription,
+                request, errors, today, periods.projected(), settings, projected);
+        if (change != null) {
+            updatePeriod(serviceCode, fee, change.description(), effective, line.terminationIso(), settings, projected,
+                    ignored -> { }, periods.projected()::add);
+        } else if (!request.forceUpdate() && !startsOn(projected, effective) && errors.size() == errorsBeforeComparison) {
+            // Earlier proposed rows may be deselected. A different period that still changes the
+            // stored schedule needs its own checkbox even when the projected fee already matches.
+            BillingService storedSettings = settingsForDate(periods.stored(), effective);
+            BillingService stored = effectiveRow(storedSettings, effective, line.terminationIso());
+            change = comparePeriod(line, serviceCode, fee, morePrices, defaultDescription,
+                    request, errors, today, periods.stored(), storedSettings, stored);
+        }
+        return change;
+    }
+
+    private record FeeTimeline(List<BillingService> stored, List<BillingService> projected) {
+    }
+
+    private FeeTimeline loadTimeline(String serviceCode) {
+        List<BillingService> stored = ontarioVersions(serviceCode);
+        List<BillingService> projected = new ArrayList<>();
+        for (BillingService row : stored) {
+            BillingService copy = new BillingService();
+            org.springframework.beans.BeanUtils.copyProperties(row, copy, "billingserviceNo");
+            if (row.getId() != null) {
+                copy.setBillingserviceNo(row.getId());
             }
-            return copies;
-        });
-        BillingService existing = settingsForDate(existingServices, line.serviceDate());
+            projected.add(copy);
+        }
+        return new FeeTimeline(stored, projected);
+    }
+
+    private FeeScheduleChange comparePeriod(FeeScheduleLine line, String serviceCode, BigDecimal fee, String morePrices,
+                                            String defaultDescription, FeeScheduleImportRequest request,
+                                            List<FeeScheduleValidationError> errors, LocalDate today,
+                                            List<BillingService> existingServices, BillingService existing,
+                                            BillingService reference) {
         // The row already stored for this line's effective date (a re-upload, a future-dated
         // file, or a same-date correction) is what the line is compared with, so it never
         // proposes a second row for that date.
-        BillingService reference = effectiveRow(existing, line.serviceDate(), line.terminationIso());
         boolean sameDate = startsOn(reference, line.serviceDate());
         boolean feeNonZero = fee.compareTo(BigDecimal.ZERO) != 0;
 
@@ -267,11 +298,8 @@ public class FeeScheduleImportService {
                 ? nullToEmpty(defaultDescription)
                 : existing.getDescription();
 
-        FeeScheduleChange change = new FeeScheduleChange(serviceCode, oldPrice, fee, diff, morePrices, line.effectiveDate(),
+        return new FeeScheduleChange(serviceCode, oldPrice, fee, diff, morePrices, line.effectiveDate(),
                 line.terminationDate(), description, existingServices.size(), newCode);
-        updatePeriod(serviceCode, fee, description, line.serviceDate(), line.terminationIso(), existing, reference,
-                ignored -> { }, existingServices::add);
-        return change;
     }
 
     /**

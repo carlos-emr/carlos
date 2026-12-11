@@ -16,7 +16,18 @@ assert.ok(start > 0 && end > start, 'manageType must be present in the page');
 const source = jsp.slice(start, end).replace(/\$\{pageContext\.request\.contextPath\}/g, '/carlos');
 
 function load(response) {
-  const panel = { innerHTML: '', textContent: '' };
+  let html = '';
+  let text = '';
+  const attributes = new Map();
+  const panel = {
+    get innerHTML() { return html; },
+    set innerHTML(value) { html = value; text = ''; },
+    get textContent() { return text; },
+    set textContent(value) { text = value; html = ''; },
+    setAttribute(name, value) { attributes.set(name, value); },
+    getAttribute(name) { return attributes.get(name); },
+    removeAttribute(name) { attributes.delete(name); },
+  };
   const requests = [];
   const context = {
     URLSearchParams,
@@ -41,6 +52,7 @@ test('shouldEncodeTheWholeServiceTypeName_forAmpersandHashPlusAndPercent', async
   assert.equal(page.requests.length, 1);
   const [base, query] = page.requests[0].url.split('?');
   assert.equal(base, '/carlos/billing/CA/ON/ManageBillingformBilltype');
+  assert.equal(page.requests[0].options.method, 'get');
   assert.equal(query, 'type_id=Z01&type_name=A%26B+%231+%2Bx+100%25');
   assert.deepEqual([...new URLSearchParams(query).entries()],
     [['type_id', 'Z01'], ['type_name', name]]);
@@ -74,4 +86,46 @@ test('a late failure leaves the newer bill type open', async () => {
   await settle();
   assert.equal(page.panel.textContent, '');
   assert.equal(page.panel.innerHTML, '<select>B</select>');
+});
+
+test('selecting a different form removes the old change and delete controls while loading', async () => {
+  let finishSecond;
+  const second = new Promise(resolve => { finishSecond = resolve; });
+  const firstHtml = '<input name="bill_servicetype" value="A"><button>Change</button><button>Delete</button>';
+  const secondHtml = '<input name="bill_servicetype" value="B"><button>Change</button><button>Delete</button>';
+  const responses = [{ ok: true, text: async () => firstHtml }, second];
+  const page = load(() => responses.shift());
+  page.manageType('A', 'First');
+  await settle();
+  assert.equal(page.panel.innerHTML, firstHtml);
+
+  page.manageType('B', 'Second');
+  assert.equal(page.panel.innerHTML, '');
+  assert.equal(page.panel.getAttribute('aria-busy'), 'true');
+
+  finishSecond({ ok: true, text: async () => secondHtml });
+  await settle();
+  assert.equal(page.panel.innerHTML, secondHtml);
+  assert.equal(page.panel.getAttribute('aria-busy'), undefined);
+});
+
+test('an older response cannot restore its controls or clear a newer pending state', async () => {
+  let finishFirst;
+  let finishSecond;
+  const first = new Promise(resolve => { finishFirst = resolve; });
+  const second = new Promise(resolve => { finishSecond = resolve; });
+  const responses = [first, second];
+  const page = load(() => responses.shift());
+  page.manageType('A', 'First');
+  page.manageType('B', 'Second');
+  finishFirst({ ok: true, text: async () => '<button>Delete A</button>' });
+  await settle();
+  assert.equal(page.panel.innerHTML, '');
+  assert.equal(page.panel.getAttribute('aria-busy'), 'true');
+
+  finishSecond({ ok: false, status: 500 });
+  await settle();
+  assert.equal(page.panel.textContent, 'The bill type could not be loaded.');
+  assert.equal(page.panel.innerHTML, '');
+  assert.equal(page.panel.getAttribute('aria-busy'), undefined);
 });

@@ -838,6 +838,29 @@ class FeeScheduleImportServiceUnitTest {
     }
 
     @Test
+    void shouldKeepALaterPeriodSelectable_whenAnUnselectedEarlierPeriodProposesTheSameRate() {
+        BillingServiceDao dao = mock(BillingServiceDao.class);
+        BillingService january = row("A765A", 11, "2026-01-01", "10.00", null);
+        when(dao.findByServiceCode("A765A")).thenReturn(List.of(january));
+        FeeScheduleImportService service = newService(dao);
+        var result = service.preview(stream(datedLine("A765", "20260201", "99999999", "00000120000")
+                        + datedLine("A765", "20260301", "99999999", "00000120000")),
+                new FeeScheduleImportRequest(false, true, false, null, null));
+        assertThat(result.changes()).extracting(FeeScheduleChange::effectiveDate)
+                .containsExactly("20260201", "20260301");
+        assertThat(result.changes().get(1).oldPrice()).isEqualByComparingTo("10.00");
+
+        var applied = service.applySelected(List.of(
+                FeeScheduleSelectedChange.fromSubmittedValue("A765A|12.00|20260301|99999999|FAKE March fee")));
+        assertThat(applied.changes()).hasSize(1);
+        var inserted = ArgumentCaptor.forClass(BillingService.class);
+        verify(dao).persist(inserted.capture());
+        assertThat(BillingDates.formatIsoDate(inserted.getValue().getBillingserviceDate())).isEqualTo("2026-03-01");
+        assertThat(inserted.getValue().getValue()).isEqualTo("12.00");
+        assertThat(january.getValue()).isEqualTo("10.00");
+    }
+
+    @Test
     void shouldRefuseReversedPeriod_whenMinistryDayZeroNormalizesBeforeStart() {
         BillingServiceDao dao = mock(BillingServiceDao.class);
         var result = newService(dao).preview(stream(datedLine("A765", "20260402", "20260400", "00000165500")),

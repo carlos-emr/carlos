@@ -624,6 +624,25 @@ async function editOlderFee(s) {
   await saveFee(admin, frame, 'Save');
   const retried = expected.map(row => row[0] === old ? [old, retryDescription, ...row.slice(2)] : row);
   check(exactRows(sql.rows(feeRows, [code]), retried), 'Correcting the issued date did not save only the selected older fee');
+
+  await searchFee(admin, frame, code);
+  await navigates(admin, frame, { click: () => selected.selectOption(old) });
+  const termination = frame.locator('#termination_date');
+  const terminationDates = () => sql.rows(
+    'SELECT billingservice_no, DATE(termination_date) FROM billingservice WHERE service_code=? ORDER BY billingservice_no', [code]);
+  const endDatesBefore = terminationDates();
+  await termination.fill('2026-02-31');
+  await saveFee(admin, frame, 'Save');
+  check(tidy(await frame.locator('.alert').innerText()).includes('Enter a valid termination date.'),
+    'February 31 did not show the termination-date refusal');
+  check(await selected.inputValue() === old && await termination.inputValue() === '2026-02-31'
+    && exactRows(terminationDates(), endDatesBefore),
+    'February 31 did not retain the typed termination date and selected older fee without a write');
+
+  await termination.fill('2026-02-28');
+  await saveFee(admin, frame, 'Save');
+  const changedEndDates = endDatesBefore.map(row => row[0] === old ? [old, '2026-02-28'] : row);
+  check(exactRows(terminationDates(), changedEndDates), 'Correcting the termination date did not save only the selected older fee');
 }
 
 async function retryExistingFee(s) {

@@ -411,14 +411,14 @@ class BillingOnPaymentViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.setParameter("providerList", "");
         BillingONCHeader1 invoice = thirdPartyInvoice(123, "0.00");
-        when(invoice.getTotal()).thenReturn(new BigDecimal("100.00"));
+        when(invoice.getTotal()).thenReturn(new BigDecimal("120.00"));
         when(bCh1Dao.get3rdPartyInvoiceByDate(any(), any(), any())).thenReturn(List.of(invoice));
         when(bPaymentDao.find3rdPartyPayRecordsByBills(any(), any(), any())).thenReturn(List.of(windowPayment));
         when(bPaymentDao.find3rdPartyPaymentsByBillingNosWithExtItems(any())).thenReturn(fullLedger);
         BillingONItem item = mock(BillingONItem.class);
         when(item.getId()).thenReturn(987);
         when(item.getCh1Id()).thenReturn(123);
-        when(item.getFee()).thenReturn("80.00");
+        when(item.getFee()).thenReturn("100.00");
         when(item.getDx()).thenReturn("401");
         when(item.getServiceCode()).thenReturn("A001A");
         when(item.getServiceCount()).thenReturn("1");
@@ -446,8 +446,11 @@ class BillingOnPaymentViewModelAssemblerUnitTest extends CarlosUnitTestBase {
                 List.of(totalsPayment(1, 123, "60.00", "0.00"), totalsPayment(2, 123, "40.00", "0.00")),
                 List.of());
 
-        assertThat(vm.getThirdPartyRows().get(0).outstandingAmt()).isEqualTo("0.00");
-        assertThat(vm.getThirdPartyRows().get(0).outstandingBold()).isFalse();
+        assertThat(vm.getThirdPartyRows()).singleElement().satisfies(row -> {
+            assertThat(row.totalBilled()).isEqualTo("100.00");
+            assertThat(row.outstandingAmt()).isEqualTo("0.00");
+            assertThat(row.outstandingBold()).isFalse();
+        });
         assertThat(vm.getThirdPartyPaidTotal()).isEqualTo("40.00");
     }
 

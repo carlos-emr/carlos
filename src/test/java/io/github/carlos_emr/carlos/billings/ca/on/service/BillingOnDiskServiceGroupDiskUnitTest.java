@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingProviderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.InvalidOhipProviderFieldsException;
 import io.github.carlos_emr.carlos.commn.dao.BillCenterDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao.ClaimDiskLink;
 import io.github.carlos_emr.carlos.commn.dao.ProviderBillCenterDao;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -396,6 +397,7 @@ class BillingOnDiskServiceGroupDiskUnitTest extends CarlosUnitTestBase {
     void shouldPreserveExistingDisk_whenRegenerationContainsNoClaimItems() {
         OhipClaimFileService empty = memberWriter("empty-body", BigDecimal.ZERO, 0);
         when(empty.outputFileExists()).thenReturn(true);
+        when(empty.getErrorMsg()).thenReturn("The billing no:77 has no service item to send and was left out.<br>");
         when(diskCreationService.getProvider("20")).thenReturn(List.of(provider("101")));
         when(claimFileFactory.getObject()).thenReturn(empty);
         MockHttpServletRequest request = allProvidersRequest();
@@ -406,18 +408,103 @@ class BillingOnDiskServiceGroupDiskUnitTest extends CarlosUnitTestBase {
         verify(empty, never()).backupFileForRollback();
         verify(empty, never()).writeFile(anyString());
         verify(transactionService, never()).finalizeGeneratedDisks(anyList(), anyInt(), any(BillingOnDiskTransactionService.Outcome.class));
+        assertThat((List<?>) request.getAttribute(BillingOnDiskService.GENERATION_WARNINGS_ATTRIBUTE))
+                .singleElement().asString().contains("Proposed replacement. The billing no:77",
+                        "No claim records were written during regeneration.", "The original file was kept.")
+                .doesNotContain("The file was written.");
     }
 
     @Test
     void shouldReplaceTheOriginalFile_whenAllMemberClaimsWereRefiled() {
         OhipClaimFileService writer = memberWriter("empty-header-and-trailer", BigDecimal.ZERO, 0);
-        when(writer.hasRefiledClaims()).thenReturn(true);
+        when(writer.findGroupClaimLinksOutsideDisk(DISK_ID)).thenReturn(List.of(new ClaimDiskLink(12345678, true)));
+        when(writer.getErrorMsg()).thenReturn("The billing no:12345678 was sent again in a later claim file and was left out of this regenerated file.<br>");
         when(diskCreationService.getProvider("20")).thenReturn(List.of(provider("101")));
         when(claimFileFactory.getObject()).thenReturn(writer);
         MockHttpServletRequest request = allProvidersRequest();
         request.setParameter("diskId", "20");
+        org.mockito.Mockito.doAnswer(invocation -> {
+            assertThat(request.getAttribute(BillingOnDiskService.GENERATION_WARNINGS_ATTRIBUTE)).isNull();
+            return null;
+        }).when(transactionService).finalizeGeneratedDisks(anyList(), eq(DISK_ID), any());
         service.regenerateDisk(request);
         verify(writer).writeFile("");
+        assertThat((List<?>) request.getAttribute(BillingOnDiskService.GENERATION_WARNINGS_ATTRIBUTE)).first()
+                .asString().contains("The billing no:12345678 was sent again in a later claim file and was left out of this regenerated file.",
+                        "The file was written.");
+    }
+
+    @Test
+    void shouldKeepFatalProviderErrorWithoutSuccessWarnings_whenALaterGroupMemberHasAFatalError() {
+        OhipClaimFileService first = memberWriter("first", BigDecimal.ONE, 1);
+        OhipClaimFileService last = memberWriter("last", BigDecimal.TEN, 1);
+        when(first.getErrorMsg()).thenReturn("The billing no:77 has no service item to send and was left out.<br>");
+        when(last.getErrorFatalMsg()).thenReturn("Header1: Date of birth missing or invalid! - 88<br>");
+        when(diskCreationService.getProvider("20")).thenReturn(List.of(provider("101"), provider("102")));
+        when(claimFileFactory.getObject()).thenReturn(first, last);
+        MockHttpServletRequest request = allProvidersRequest();
+        request.setParameter("diskId", "20");
+
+        assertThatThrownBy(() -> service.regenerateDisk(request))
+                .isInstanceOf(io.github.carlos_emr.carlos.billings.ca.on.validator.ClaimFileValidationException.class)
+                .hasMessageContaining("Provider 102").hasMessageContaining("missing or invalid! - 88")
+                .hasMessageContaining("Nothing was written");
+
+        assertThat(request.getAttribute(BillingOnDiskService.GENERATION_WARNINGS_ATTRIBUTE)).isNull();
+        verify(first, never()).backupHtmlForRollback();
+        verify(last, never()).writeFile(anyString());
+        verify(transactionService, never()).finalizeGeneratedDisks(anyList(), anyInt(), any());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldPublishOnlyWithEligibleClaims_whenAConfirmedRefileAndAMissingDiskCoexist(boolean hasEligibleClaims) {
+        OhipClaimFileService writer = memberWriter("eligible-body", BigDecimal.ZERO, hasEligibleClaims ? 1 : 0);
+        when(writer.outputFileExists()).thenReturn(true);
+        when(writer.findGroupClaimLinksOutsideDisk(DISK_ID))
+                .thenReturn(List.of(new ClaimDiskLink(12345678, true), new ClaimDiskLink(12345679, false)));
+        when(diskCreationService.getProvider("20")).thenReturn(List.of(provider("101")));
+        when(claimFileFactory.getObject()).thenReturn(writer);
+        MockHttpServletRequest request = allProvidersRequest();
+        request.setParameter("diskId", "20");
+
+        service.regenerateDisk(request);
+
+        if (hasEligibleClaims) {
+            verify(writer).writeFile("eligible-body");
+            verify(transactionService).finalizeGeneratedDisks(eq(List.of(writer)), eq(DISK_ID), any());
+        } else {
+            verify(writer, never()).writeFile(anyString());
+            verify(transactionService, never()).finalizeGeneratedDisks(anyList(), anyInt(), any());
+        }
+        assertThat((List<?>) request.getAttribute(BillingOnDiskService.GENERATION_WARNINGS_ATTRIBUTE))
+                .hasSize(2).satisfiesExactly(
+                        warning -> assertThat(warning.toString()).contains("claims 12345678 were sent again on another disk",
+                                hasEligibleClaims ? "were left out of this regenerated file." : "These claims remain in the original file."),
+                        warning -> assertThat(warning.toString()).contains("claims 12345679 link to a different batch whose disk record is missing.",
+                                hasEligibleClaims ? "The replacement excluded these claims." : "The original file was kept."));
+    }
+
+    @Test
+    void shouldRestoreOriginalGroupFiles_whenAnEmptyReplacementFails() {
+        OhipClaimFileService first = memberWriter("empty-first", BigDecimal.ZERO, 0);
+        OhipClaimFileService last = memberWriter("empty-last", BigDecimal.ZERO, 0);
+        when(first.findGroupClaimLinksOutsideDisk(DISK_ID)).thenReturn(List.of(new ClaimDiskLink(12345678, true)));
+        when(first.getErrorMsg()).thenReturn("The billing no:77 has no service item to send and was left out.<br>");
+        when(diskCreationService.getProvider("20")).thenReturn(List.of(provider("101"), provider("102")));
+        when(claimFileFactory.getObject()).thenReturn(first, last);
+        doThrow(new BillingFileWriteException("empty replacement failed")).when(last).writeFile("");
+        MockHttpServletRequest request = allProvidersRequest();
+        request.setParameter("diskId", "20");
+
+        assertThatThrownBy(() -> service.regenerateDisk(request))
+                .isInstanceOf(BillingFileWriteException.class).hasMessageContaining("empty replacement failed");
+
+        assertThat(request.getAttribute(BillingOnDiskService.GENERATION_WARNINGS_ATTRIBUTE)).isNull();
+        verify(last).restoreRenamedFile();
+        verify(first).restoreHtmlForRollback();
+        verify(last).restoreHtmlForRollback();
+        verify(transactionService, never()).finalizeGeneratedDisks(anyList(), anyInt(), any());
     }
 
     @Test

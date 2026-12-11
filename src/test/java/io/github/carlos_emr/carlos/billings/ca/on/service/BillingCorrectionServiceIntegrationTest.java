@@ -54,6 +54,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -547,12 +548,9 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
     @Test
     void shouldPriceTheNewUnitCountOnce_whenTheAmountIsClearedWithTheUnitCount() {
         persistItem("A007A", "2", "20.00");
-        BillingService schedule = new BillingService();
-        schedule.setServiceCode("A007A");
-        schedule.setValue("10.00");
+        BillingService schedule = datedCode("A007A", "ON", "2026-02-01", "10.00");
         schedule.setTerminationDate(java.sql.Date.valueOf("9999-12-31"));
-        when(billingServiceDao.searchBillingCode(Mockito.eq("A007A"), Mockito.eq("ON"), Mockito.any(Date.class)))
-                .thenReturn(schedule);
+        when(billingServiceDao.findByServiceCodes(List.of("A007A"))).thenReturn(List.of(schedule));
         prepareCorrection("HCP");
         request.setParameter("status", "O");
         request.setParameter("xml_diagnostic_detail", "250");
@@ -1143,6 +1141,26 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         assertThat(auditedItemIds()).containsExactly(original.getId());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "  "})
+    void shouldRefuseBeforeDeletingALegacyItem_whenItsMissingServiceCodeIsNotReplaced(String editedCode) {
+        BillingONItem original = persistItem(null, "1", "30.00", "O");
+        prepareCorrection("HCP");
+        request.setParameter("correctionVersion", currentVersion());
+        request.setParameter("status", "O");
+        request.setParameter("xml_diagnostic_detail", "250");
+        renderRow(0, "", "1", "30.00");
+        postRow(0, editedCode, "1", "30.00");
+
+        assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, request))
+                .isInstanceOfSatisfying(BillingCorrectionRefusedException.class,
+                        refused -> assertThat(refused.reason()).isEqualTo(BillingCorrectionRefusedException.Reason.INCOMPLETE_ROW));
+        BillingONItem stored = itemWithId(reloadWithItems(), original.getId());
+        assertThat(stored.isActive()).isTrue();
+        assertThat(stored.getFee()).isEqualTo("30.00");
+        assertThat(auditedItemIds()).isEmpty();
+    }
+
     @Test
     void shouldReplaceBlankServiceCode_whenTheRenderedVersionAndOriginalAmountsMatch() {
         persistItem(null, "1", "30.00");
@@ -1165,11 +1183,9 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         request.setParameter("xml_diagnostic_detail", "250");
         renderRow(0, "A007A", "1", "50.00");
         postRow(1, "E409A", "1", "");
-        BillingService premium = new BillingService();
-        premium.setValue(".00");
+        BillingService premium = datedCode("E409A", "ON", "2026-02-01", ".00");
         premium.setPercentage("0.10");
-        when(billingServiceDao.searchBillingCode(Mockito.eq("E409A"), Mockito.eq("ON"), Mockito.any(Date.class)))
-                .thenReturn(premium);
+        when(billingServiceDao.findByServiceCodes(List.of("E409A"))).thenReturn(List.of(premium));
         assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, request))
                 .isInstanceOfSatisfying(BillingCorrectionRefusedException.class,
                         refused -> assertThat(refused.reason()).isEqualTo(BillingCorrectionRefusedException.Reason.ITEM_FEE_UNAVAILABLE));
@@ -1178,12 +1194,18 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
     @Test
     void shouldPriceTheNewCodeFromTheSchedule_whenARowsCodeIsChangedWithABlankAmount() {
         BillingONItem original = persistItem("A007A", "1", "30.00", "O");
-        BillingService schedule = new BillingService();
-        schedule.setServiceCode("K005A");
-        schedule.setValue("50.00");
-        schedule.setTerminationDate(null);
-        when(billingServiceDao.searchBillingCode(Mockito.eq("K005A"), Mockito.eq("ON"), Mockito.any(Date.class)))
-                .thenReturn(schedule);
+        BillingService olderSameDay = datedCode("K005A", "ON", "2026-02-01", "45.00");
+        olderSameDay.setBillingserviceNo(10);
+        BillingService current = datedCode("K005A", "on", "2026-02-01", "50.00");
+        current.setBillingserviceNo(20);
+        when(billingServiceDao.findByServiceCodes(List.of("K005A"))).thenReturn(List.of(
+                datedCode("K005A", "ON", "2026-05-01", "90.00"),
+                datedCode("K005A", "BC", "2026-03-01", "70.00"),
+                datedCode("K005A", null, "2026-02-02", "60.00"),
+                olderSameDay,
+                datedCode("K005A", "ON", "2026-02-01", "41.00"),
+                datedCode("K005A", "ON", "2026-01-01", "40.00"),
+                current));
         prepareCorrection("HCP");
         request.setParameter("status", "O");
         request.setParameter("xml_diagnostic_detail", "250");
@@ -1203,6 +1225,58 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
                 });
         assertThat(reloaded.getTotal()).isEqualByComparingTo("100.00");
         assertThat(auditedItemIds()).containsExactly(original.getId());
+    }
+
+    @Test
+    void shouldPriceTheNewestEligiblePrivateFee_whenTheCodeHasNoCurrentOntarioRate() {
+        persistItem("A007A", "1", "30.00");
+        when(billingServiceDao.findByServiceCodes(List.of("_FAKE"))).thenReturn(List.of(
+                datedCode("_FAKE", null, "2026-04-01", "25.00"),
+                datedCode("_FAKE", "ON", null, "99.00"),
+                datedCode("_FAKE", "BC", "2026-03-01", "70.00"),
+                datedCode("_FAKE", null, "2026-01-01", "20.00"),
+                datedCode("_FAKE", null, "2026-02-01", "22.00")));
+        prepareCorrection("PAT");
+        request.setParameter("status", "O");
+        request.setParameter("xml_diagnostic_detail", "250");
+        renderRow(0, "A007A", "1", "30.00");
+        postRow(0, "_FAKE", "2", "");
+
+        service.updateInvoice(loggedInInfo, request);
+
+        BillingONCHeader1 saved = reloadWithItems();
+        assertThat(saved.getBillingItems()).filteredOn(BillingONItem::isActive).singleElement().satisfies(item -> {
+            assertThat(item.getServiceCode()).isEqualTo("_FAKE");
+            assertThat(item.getFee()).isEqualTo("44.00");
+        });
+        assertThat(saved.getTotal()).isEqualByComparingTo("44.00");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"  ", "invalid fee"})
+    void shouldRefuseBlankAmount_whenTheStoredScheduleFeeCannotBeRead(String storedRate) {
+        BillingONItem original = persistItem("A007A", "1", "30.00", "O");
+        when(billingServiceDao.findByServiceCodes(List.of("K005A")))
+                .thenReturn(List.of(datedCode("K005A", "ON", "2026-02-01", storedRate)));
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        request.setParameter("xml_diagnostic_detail", "250");
+        renderRow(0, "A007A", "1", "30.00");
+        postRow(0, "K005A", "2", "");
+
+        assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, request))
+                .isInstanceOfSatisfying(BillingCorrectionRefusedException.class, refusal -> {
+                    assertThat(refusal.reason()).isEqualTo(BillingCorrectionRefusedException.Reason.ITEM_FEE_UNAVAILABLE);
+                    assertThat(refusal.argument()).isEqualTo("K005A");
+                });
+        BillingONCHeader1 saved = reloadWithItems();
+        assertThat(saved.getBillingItems()).singleElement().satisfies(item -> {
+            assertThat(item.getId()).isEqualTo(original.getId());
+            assertThat(item.isActive()).isTrue();
+            assertThat(item.getFee()).isEqualTo("30.00");
+        });
+        assertThat(auditedItemIds()).isEmpty();
     }
 
     @Test
@@ -1394,6 +1468,15 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
      * Gives the header one active item, and the header fields a real claim always stores, so a
      * save that keeps the status compares every header field.
      */
+    private static BillingService datedCode(String code, String region, String effectiveDate, String value) {
+        BillingService row = new BillingService();
+        row.setServiceCode(code);
+        row.setRegion(region);
+        row.setBillingserviceDate(effectiveDate == null ? null : java.sql.Date.valueOf(effectiveDate));
+        row.setValue(value);
+        return row;
+    }
+
     private void persistItem(String serviceCode, String units, String fee) {
         persistItem(serviceCode, units, fee, "O");
     }

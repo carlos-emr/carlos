@@ -316,7 +316,10 @@ class PrivateBillingCodeCreationIntegrationTest {
         assertThat(refusal.action()).isEqualTo(edit ? "editW911A" : "addW911A");
         assertThat(refusal.prop().getProperty("billingservice_date")).isEqualTo(invalidDate);
         assertThat(refusal.prop().getProperty("min")).isEqualTo("6");
-        if (edit) assertThat(refusal.codes()).containsEntry("2026-01-01", id);
+        if (edit) {
+            assertThat(refusal.codes()).containsEntry(id, "2026-01-01");
+            assertThat(refusal.prop().getProperty("billingservice_no")).isEqualTo(id);
+        }
         assertThat(rows()).singleElement().satisfies(row ->
                 assertThat(row.getBillingserviceDate().toString()).isEqualTo("2026-01-01"));
         List<BillingPercLimit> limits = write(em ->
@@ -345,7 +348,8 @@ class PrivateBillingCodeCreationIntegrationTest {
         });
         var invalid = write(em -> submitDatedFee(em, true, Integer.toString(id), "null", "", ""));
         assertThat(invalid.alert()).isEqualTo("danger");
-        assertThat(invalid.codes()).containsEntry("", Integer.toString(id));
+        assertThat(invalid.codes()).containsEntry(Integer.toString(id), "");
+        assertThat(invalid.prop().getProperty("billingservice_no")).isEqualTo(Integer.toString(id));
         var boundsWithoutDate = write(em -> submitDatedFee(em, true, Integer.toString(id), "", "4", "9"));
         assertThat(boundsWithoutDate.alert()).isEqualTo("danger");
         var saved = write(em -> submitDatedFee(em, true, Integer.toString(id), "", "", ""));

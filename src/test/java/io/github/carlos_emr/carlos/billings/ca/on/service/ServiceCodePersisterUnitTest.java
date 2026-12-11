@@ -354,6 +354,36 @@ class ServiceCodePersisterUnitTest {
     }
 
     @Test
+    void shouldRefuseEdit_whenTheSelectedFeeBelongsToAnotherProvince() {
+        BillingService bc = row(17, "A001A", "2026-05-01");
+        bc.setRegion("BC");
+        when(dao.find(17)).thenReturn(bc);
+
+        var result = persister.saveOrAdd(editRequest("17", "-1,None"));
+
+        assertThat(result.alert()).isEqualTo("error");
+        assertThat(result.action()).isEqualTo("search");
+        assertThat(bc.getDescription()).isEqualTo("Old 17");
+        verify(dao, never()).merge(any(BillingService.class));
+        verifyNoInteractions(percLimitDao);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Save, editA002A", "Add Service Code, addA002A"})
+    void shouldRefuseTheWrite_whenTheOperatorChangesTheCodeAfterSearch(String submit, String action) {
+        var request = new ServiceCodePersister.AddEditServiceCodeRequest(submit, action, "A001A", "17",
+                "Typed fee", "25.00", "", "2026-05-01", "9999-12-31", false, "-1", "", "");
+
+        var result = persister.saveOrAdd(request);
+
+        assertThat(result.alert()).isEqualTo("error");
+        assertThat(result.message()).contains("Please search the service code first.");
+        assertThat(result.action()).isEqualTo("search");
+        assertThat(result.prop()).containsEntry("service_code", "A001A");
+        verifyNoInteractions(dao, percLimitDao);
+    }
+
+    @Test
     void shouldRefuseEdit_whenRowIdDoesNotExist() {
         when(dao.find(18)).thenReturn(null);
 
@@ -693,6 +723,94 @@ class ServiceCodePersisterUnitTest {
         assertThat(result.message()).contains("Termination");
         assertThat(march.getBillingserviceDate()).isEqualTo(MyDateFormat.getSysDate("2026-03-01"));
         verify(dao, never()).merge(any(BillingService.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"missing, missing", "'', ''", "' ', 9999-12-31"}, nullValues = "missing")
+    void shouldKeepTheDateUnset_whenEditingAnUndatedLegacyFee(String issueDate, String terminationDate) {
+        BillingService legacy = row(17, "A001A", "2026-05-01");
+        legacy.setBillingserviceDate(null);
+        when(dao.find(17)).thenReturn(legacy);
+        var request = new ServiceCodePersister.AddEditServiceCodeRequest("Save", "editA001A", "A001A", "17",
+                "Updated legacy fee", "12.34", "", issueDate, terminationDate, false, "-1", "", "");
+
+        var result = persister.saveOrAdd(request);
+
+        assertThat(result.alert()).isEqualTo("success");
+        assertThat(legacy.getBillingserviceDate()).isNull();
+        assertThat(MyDateFormat.getMyStandardDate(legacy.getTerminationDate()))
+                .isEqualTo(terminationDate == null ? "" : terminationDate);
+        assertThat(legacy.getDescription()).isEqualTo("Updated legacy fee");
+        verify(dao).merge(same(legacy));
+        verifyNoInteractions(percLimitDao);
+    }
+
+    @Test
+    void shouldRefuseDatedBounds_whenALegacyFeeHasNoIssueDate() {
+        BillingService legacy = row(17, "A001A", "2026-05-01");
+        legacy.setBillingserviceDate(null);
+        when(dao.find(17)).thenReturn(legacy);
+        var request = new ServiceCodePersister.AddEditServiceCodeRequest("Save", "editA001A", "A001A", "17",
+                "Updated legacy fee", "", "0.25", "", "9999-12-31", false, "-1", "1.00", "10.00");
+
+        var result = persister.saveOrAdd(request);
+
+        assertThat(result.alert()).isEqualTo("danger");
+        assertThat(result.message()).contains("Enter a valid issued date", "Nothing was saved");
+        assertThat(result.prop()).containsEntry("billingservice_no", "17").containsEntry("min", "1.00")
+                .containsEntry("max", "10.00");
+        assertThat(legacy.getDescription()).isEqualTo("Old 17");
+        verify(dao, never()).merge(any(BillingService.class));
+        verifyNoInteractions(percLimitDao);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "2026-02-31, Enter a valid termination date.",
+            "2026-04-30, Termination must be on or after the issue date."
+    })
+    void shouldRefuseAnAddAndKeepTheEnteredDate_whenTheTerminationIsInvalid(String termination, String message) {
+        var request = new ServiceCodePersister.AddEditServiceCodeRequest("Add Service Code", "addA001A", "A001A",
+                null, "Typed fee", "25.00", "", "2026-05-01", termination, false, "-1", "", "");
+
+        var result = persister.saveOrAdd(request);
+
+        assertThat(result.alert()).isEqualTo("danger");
+        assertThat(result.message()).contains(message);
+        assertThat(result.action()).isEqualTo("addA001A");
+        assertThat(result.prop()).containsEntry("termination_date", termination);
+        verifyNoInteractions(dao, percLimitDao);
+    }
+
+    @Test
+    void shouldStoreThePercentageFeeMarker_whenTheFlatAmountWasOmitted() {
+        var request = new ServiceCodePersister.AddEditServiceCodeRequest("Add Service Code", "addA001A", "A001A",
+                null, "Percentage premium", null, "0.25", "2026-05-01", "2026-05-01", false, "-1", "", "");
+
+        var result = persister.saveOrAdd(request);
+
+        assertThat(result.alert()).isEqualTo("success");
+        var inserted = ArgumentCaptor.forClass(BillingService.class);
+        verify(dao).persist(inserted.capture());
+        assertThat(inserted.getValue().getValue()).isEqualTo(".00");
+        assertThat(inserted.getValue().getPercentage()).isEqualTo("0.25");
+        assertThat(inserted.getValue().getTerminationDate()).isEqualTo(inserted.getValue().getBillingserviceDate());
+    }
+
+    @Test
+    void shouldRequireAnExplicitChoice_whenSeveralOntarioFeesAlreadyUseTheDate() {
+        when(dao.findByServiceCodeAndDate("A001A", MyDateFormat.getSysDate("2026-05-01"))).thenReturn(List.of(
+                row(17, "A001A", "2026-05-01"), row(18, "A001A", "2026-05-01")));
+
+        var result = persister.saveOrAdd(percentageRequest("addA001A", null, "0.25", "1.00", "10.00"));
+
+        assertThat(result.alert()).isEqualTo("error");
+        assertThat(result.message()).contains("Several fees have this issue date");
+        assertThat(result.action()).isEqualTo("search");
+        assertThat(result.codes()).isEmpty();
+        assertThat(result.prop()).containsEntry("service_code", "A001A").doesNotContainKey("billingservice_no");
+        verify(dao, never()).persist(any(BillingService.class));
+        verifyNoInteractions(percLimitDao);
     }
 
     @Test

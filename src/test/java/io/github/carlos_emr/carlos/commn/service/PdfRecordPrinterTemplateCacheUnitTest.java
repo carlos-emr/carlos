@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Date;
 import java.util.Locale;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -26,6 +27,7 @@ import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.util.DateUtils;
 
 import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JRParameter;
@@ -131,6 +133,34 @@ class PdfRecordPrinterTemplateCacheUnitTest extends CarlosUnitTestBase {
         new PdfRecordPrinter(out).printBillingInvoice(42, Locale.CANADA);
         try (var pdf = org.apache.pdfbox.Loader.loadPDF(out.toByteArray())) {
             assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf)).contains("Balance Due: 60.00");
+        }
+    }
+
+    @Test
+    void shouldPrintTheDateAndLeaveBalanceBlank_whenBalanceIsUnavailable() throws Exception {
+        Path template = tempDir.resolve("unavailable-balance.jrxml");
+        Files.writeString(template, """
+                <jasperReport name="unavailableBalance" pageWidth="360" pageHeight="100" columnWidth="320">
+                    <parameter name="balance_owing" class="java.lang.String"/>
+                    <parameter name="billing_print_date" class="java.lang.String"/>
+                    <detail><band height="20"><element kind="textField" x="0" y="0" width="320" height="20">
+                        <expression><![CDATA["Balance Due: [" + $P{balance_owing} + "] Printed: " + $P{billing_print_date}]]></expression>
+                    </element></band></detail>
+                </jasperReport>
+                """);
+        CarlosProperties.getInstance().setProperty(TEMPLATE_PROPERTY, template.toString());
+        var totals = mock(BillingOnInvoiceTotalsService.class);
+        when(totals.calculateBalanceOwing(42)).thenReturn(null);
+        registerMock(BillingOnInvoiceTotalsService.class, totals);
+
+        String dateBefore = DateUtils.formatDate(new Date(), Locale.CANADA);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        new PdfRecordPrinter(out).printBillingInvoice(42, Locale.CANADA);
+        String dateAfter = DateUtils.formatDate(new Date(), Locale.CANADA);
+
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(out.toByteArray())) {
+            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf).strip())
+                    .isIn("Balance Due: [] Printed: " + dateBefore, "Balance Due: [] Printed: " + dateAfter);
         }
     }
 

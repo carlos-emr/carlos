@@ -22,11 +22,10 @@
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 /**
- * Thrown by {@link BillingOnRaService#importRAFile(String)} when the file being imported is a
- * copy, under another name, of a remittance advice CARLOS already holds: one of its payment-date
- * groups has the payment date, payee, total, record count and claim count of a current header
- * stored from a different file. The Ministry's names repeat and {@code DocumentUploadServlet}
- * stores a second upload as {@code name-2}, so the name alone cannot tell a copy from a new RA.
+ * Thrown by {@link BillingOnRaService#importRAFile(String)} when a payment-date group matches
+ * a previously imported group under a different filename. A saved source hash confirms an
+ * exact copy. Matching payment date, payee, total, record count and claim count on a legacy
+ * header indicate a possible copy.
  *
  * <p>Thrown inside the service's transaction ({@code rollbackFor = Exception.class}), so every
  * header and detail the file had written is rolled back. {@code OnRaImportService} turns it into
@@ -42,6 +41,7 @@ public class RaAlreadyImportedException extends Exception {
     private final String storedFilename;
     private final String paymentDate;
     private final String total;
+    private final boolean confirmedCopy;
 
     /**
      * @param storedFilename the name the matching remittance advice was imported under
@@ -49,10 +49,19 @@ public class RaAlreadyImportedException extends Exception {
      * @param total          the matching group's total as this file states it, e.g. {@code 123.45}
      */
     public RaAlreadyImportedException(String storedFilename, String paymentDate, String total) {
+        this(storedFilename, paymentDate, total, true);
+    }
+
+    RaAlreadyImportedException(String storedFilename, String paymentDate, String total, boolean confirmedCopy) {
         super("Remittance advice already imported from another file");
         this.storedFilename = storedFilename;
         this.paymentDate = paymentDate;
         this.total = total;
+        this.confirmedCopy = confirmedCopy;
+    }
+
+    boolean isConfirmedCopy() {
+        return confirmedCopy;
     }
 
     /** @return the name the matching remittance advice was imported under */
