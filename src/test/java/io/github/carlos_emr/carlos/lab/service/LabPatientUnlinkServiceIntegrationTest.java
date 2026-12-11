@@ -222,6 +222,7 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
             String text = body(observations);
             Hl7TextMessage message = new Hl7TextMessage();
             message.setType(TYPE);
+            message.setServiceName("Synthetic lab");
             message.setBase64EncodedeMessage(Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8)));
             messages.persist(message);
             int report = message.getId();
