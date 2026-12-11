@@ -8294,6 +8294,28 @@
       "fixtures": "FAKE- patients, synthetic billers, remittance records, isolated fee rows and four boundary appointments. The check tracks individual input, report and outbox files and must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
+      "name": "billing-on-7154-payments",
+      "script": "scripts/billing-on-7154-payments-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 1020,
+      "env": [
+        "CARLOS_DISPOSABLE_HOST",
+        "EXCLUSIVE",
+        "INVOICE_DIR"
+      ],
+      "mutates": [
+        "file:ontario-invoice-output"
+      ],
+      "notes": "Issue #7154 C1-C3, C5, C8, F1-F3, F6 and F8. Checks refund order, invoice PDFs and HTTP method declarations, report totals and filters, payment type refusals, payment settlement guards and deletion audit, plus the 101-item rejection and 100-item acceptance print boundaries.",
+      "fixtures": "Owned FAKE patient and physician, a private service code and payment type, synthetic Ontario bills and payment records, RA and EA rows, and PDFs written only for owned invoices. Run exclusively on the disposable installed Ontario database. Owned rows and files are removed by verified identity."
+    },
+    {
       "name": "billing-on-issue-7141",
       "script": "scripts/billing-on-issue-7141-playwright-checks.js",
       "tiers": [
