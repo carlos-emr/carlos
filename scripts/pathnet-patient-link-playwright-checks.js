@@ -142,6 +142,9 @@ async function workflow(s) {
     h.assert((await noDobReport.locator('body').innerText()).includes('5.2'), 'A missing DOB prevented displaying the observation');
     await noDobReport.close();
     const row = frame.locator('tr').filter({ hasText: `${marker}^mismatch` });
+    const confirmLink = row.getByRole('checkbox', { name: `Confirm patient link for report ${unlinked}. ${marker}^mismatch`, exact: true });
+    h.assert(await confirmLink.count() === 1 && await confirmLink.isDisabled(),
+      'The unmatched report must have a named, disabled patient-link confirmation checkbox');
     await row.getByRole('button', { name: 'Select patient', exact: true }).waitFor();
     const report = await s.popup(admin, row.getByRole('link', { name: `${marker}^mismatch`, exact: true }), 'pathnet-result');
     h.assert((await report.locator('body').innerText()).includes('5.2'), 'The stored observation is missing from the report');

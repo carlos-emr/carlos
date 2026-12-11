@@ -157,8 +157,9 @@
             %>
             <tr class="<%=(other? "WhiteBG" : "LightBG")%>">
                 <td class="Text"><input type="hidden" name="revision_${carlos:forHtmlAttribute(pathnetPid)}" value="${carlos:forHtmlAttribute(pathnetRevision)}"/>
-                    <input type="checkbox" name="chk"
-                                        value="<%=pid.getId()%>" <%=demo == null ? "disabled" : ""%>/></td>
+                    <input type="checkbox" name="chk" value="${carlos:forHtmlAttribute(pathnetPid)}"
+                           aria-label="Confirm patient link for report ${carlos:forHtmlAttribute(pathnetPid)}. <%=SafeEncode.forHtmlAttribute(pid.getPatientName())%>"
+                           <%=demo == null ? "disabled" : ""%>/></td>
                 <td class="Text"><a href="#"
                                     onclick="return PopupLab('<%=pid.getId()%>');"><%=SafeEncode.forHtml(Misc.check(pid.getPatientName(), ""))%>
                 </a></td>
