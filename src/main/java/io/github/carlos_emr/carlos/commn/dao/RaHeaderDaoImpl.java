@@ -31,9 +31,19 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.sql.Connection;
 import java.util.List;
+import java.util.Set;
+
+import javax.sql.DataSource;
+import org.hibernate.ConnectionReleaseMode;
+import org.hibernate.engine.spi.SessionImplementor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import jakarta.persistence.Query;
 
+import io.github.carlos_emr.carlos.billings.ca.on.service.RaImportLockException;
 import io.github.carlos_emr.carlos.commn.model.RaHeader;
 import org.springframework.stereotype.Repository;
 
@@ -41,8 +51,29 @@ import org.springframework.stereotype.Repository;
 @SuppressWarnings("unchecked")
 public class RaHeaderDaoImpl extends AbstractDaoImpl<RaHeader> implements RaHeaderDao {
 
+    @Autowired
+    @Qualifier("dataSource")
+    private DataSource dataSource;
+
     public RaHeaderDaoImpl() {
         super(RaHeader.class);
+    }
+
+    @Override
+    public void lockImportPaymentDates(Set<String> paymentDates) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.isSynchronizationActive()) {
+            throw RaImportLockException.unavailable("RA import locks require an active transaction.");
+        }
+        var logical = entityManager.unwrap(SessionImplementor.class)
+                .getJdbcCoordinator().getLogicalConnection();
+        if (logical.getConnectionHandlingMode().getReleaseMode() != ConnectionReleaseMode.ON_CLOSE) {
+            throw RaImportLockException.unavailable("RA imports require a transaction that holds its JDBC connection.");
+        }
+        Connection connection = logical.getPhysicalConnection();
+        var locks = new RaImportPaymentDateLocks(connection, dataSource);
+        TransactionSynchronizationManager.registerSynchronization(locks);
+        locks.acquire(paymentDates);
     }
 
     @Override

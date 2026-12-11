@@ -99,10 +99,20 @@
      `raImportFailed=true` on the request when OnRaImportService
      returned false (file unreadable / parse failure). --%>
 <c:if test="${raImportFailed}">
-    <div class="alert alert-danger" role="alert">
-        RA import failed &#8212; see server log for details. The displayed RA list
-        does not reflect the file you just attempted to import.
-    </div>
+    <c:choose>
+        <c:when test="${raImportOutcome eq 'IMPORT_BUSY'}">
+            <div class="alert alert-warning" role="alert"><fmt:message key="billing.on.ra.importBusy"/></div>
+        </c:when>
+        <c:when test="${raImportOutcome eq 'IMPORT_LOCK_UNAVAILABLE'}">
+            <div class="alert alert-danger" role="alert"><fmt:message key="billing.on.ra.importLockUnavailable"/></div>
+        </c:when>
+        <c:otherwise>
+            <div class="alert alert-danger" role="alert">
+                RA import failed &#8212; see server log for details. The displayed RA list
+                does not reflect the file you just attempted to import.
+            </div>
+        </c:otherwise>
+    </c:choose>
 </c:if>
 <%-- DocumentUploadServlet sets `raInboxCopyFailed=true` when an uploaded file was
      stored for import but its copy for Ministry file management (ONEDT_INBOX)

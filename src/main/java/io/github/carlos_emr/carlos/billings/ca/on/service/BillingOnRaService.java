@@ -26,6 +26,7 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStreamReader;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
@@ -36,8 +37,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.TreeSet;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -128,6 +132,7 @@ public class BillingOnRaService {
         return retval;
     }
 
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public boolean importRAFile(String filePathName) throws Exception {
         String filename = "", header = "", headerCount = "", total = "", paymentdate = "", payable = "", totalStatus = "";
         String providerno = "", account = "", newhin = "", hin = "", ver = "", billtype = "";
@@ -163,8 +168,13 @@ public class BillingOnRaService {
         // class-level rollbackFor=Exception.class above, the transaction
         // rolls back so partial RaHeader/RaDetail rows are not committed.
         try (FileInputStream file = new FileInputStream(filePathName);
-             InputStreamReader reader = new InputStreamReader(file);
-             BufferedReader input = new BufferedReader(reader)) {
+             BufferedReader probe = new BufferedReader(new InputStreamReader(file))) {
+        Set<String> paymentDates = readPaymentDates(probe);
+        if (!paymentDates.isEmpty()) {
+            raHeaderDao.lockImportPaymentDates(paymentDates);
+        }
+        file.getChannel().position(0);
+        try (BufferedReader input = new BufferedReader(new InputStreamReader(file))) {
         String nextline;
 
         while ((nextline = input.readLine()) != null) {
@@ -192,6 +202,9 @@ public class BillingOnRaService {
                     currentHeaderStarted = true;
 
                     paymentdate = nextline.substring(21, 29);
+                    if (!paymentDates.contains(paymentdate)) {
+                        throw new BillingValidationException("RA payment dates changed during import.");
+                    }
                     payable = nextline.substring(29, 59);
                     total = nextline.substring(59, 68);
                     totalStatus = nextline.substring(68, 69);
@@ -391,7 +404,8 @@ public class BillingOnRaService {
 
             } // ends with header "H"
         }
-        } // try-with-resources closes file/reader/input
+        } // closes the import reader
+        } // closes the preflight reader and file
 
         if (currentHeaderStarted) {
             mergeRaHeaderSummary(filename, paymentdate, total, transaction,
@@ -402,6 +416,28 @@ public class BillingOnRaService {
         refuseRenamedCopy(filename, signatures);
 
         return true;
+    }
+
+    /**
+     * Discover every payment date before any header read, insert, or merge. Both passes
+     * use the same open file so replacing the directory entry cannot change the lock scope.
+     */
+    private static Set<String> readPaymentDates(BufferedReader input) throws IOException {
+        Set<String> dates = new TreeSet<>();
+        String line;
+        while ((line = input.readLine()) != null) {
+            if (line.length() >= 3 && line.charAt(0) == 'H' && line.charAt(2) == '1') {
+                if (line.length() < 29) {
+                    throw new BillingValidationException("RA file contains an incomplete payment date.");
+                }
+                String date = line.substring(21, 29);
+                if (!date.chars().allMatch(character -> character >= '0' && character <= '9')) {
+                    throw new BillingValidationException("RA file contains an invalid payment date.");
+                }
+                dates.add(date);
+            }
+        }
+        return dates;
     }
 
     /** Parse state of one HR1 group, kept so a later HR1 on the same payment date can continue it. */

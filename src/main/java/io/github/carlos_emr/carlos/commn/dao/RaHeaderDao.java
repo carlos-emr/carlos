@@ -32,10 +32,14 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
+import java.util.Set;
 
 import io.github.carlos_emr.carlos.commn.model.RaHeader;
 
 public interface RaHeaderDao extends AbstractDao<RaHeader> {
+    /** Hold a database-wide import lock per payment date until the current write transaction completes. */
+    void lockImportPaymentDates(Set<String> paymentDates);
+
     List<RaHeader> findCurrentByFilenamePaymentDate(String filename, String paymentDate);
 
     List<RaHeader> findByFilenamePaymentDate(String filename, String paymentDate);

@@ -29,14 +29,30 @@ import io.github.carlos_emr.carlos.commn.model.RaHeader;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import javax.sql.DataSource;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
+import org.apache.commons.codec.digest.DigestUtils;
+import org.hibernate.Session;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -64,7 +80,7 @@ import static org.mockito.Mockito.mock;
 @Tag("integration")
 @Tag("billing")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-class BillingOnRaImportTransactionIntegrationTest extends CarlosTestBase {
+public class BillingOnRaImportTransactionIntegrationTest extends CarlosTestBase {
     private static final String STORED_FILE = "PA9901.001";
     private static final String RENAMED_COPY = "PA9901.001-2";
     private static final List<String> FILES = List.of(STORED_FILE, RENAMED_COPY);
@@ -72,6 +88,7 @@ class BillingOnRaImportTransactionIntegrationTest extends CarlosTestBase {
 
     @Autowired private PlatformTransactionManager transactions;
     @Autowired private RaHeaderDao raHeaderDao;
+    @Autowired private DataSource dataSource;
     @Autowired private RaDetailDao raDetailDao;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entityManager;
 
@@ -80,14 +97,19 @@ class BillingOnRaImportTransactionIntegrationTest extends CarlosTestBase {
     private BillingOnRaService service;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws SQLException {
         previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toAbsolutePath().toString());
-        var factory = new ProxyFactory(new BillingOnRaService(raDetailDao, raHeaderDao, mock(BillingONCHeader1Dao.class)));
+        installH2NamedLockAliases();
+        service = transactionalService(raHeaderDao);
+        deleteRows();
+    }
+
+    private BillingOnRaService transactionalService(RaHeaderDao headers) {
+        var factory = new ProxyFactory(new BillingOnRaService(raDetailDao, headers, mock(BillingONCHeader1Dao.class)));
         factory.setProxyTargetClass(true);
         factory.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
-        service = (BillingOnRaService) factory.getProxy();
-        deleteRows();
+        return (BillingOnRaService) factory.getProxy();
     }
 
     @AfterEach
@@ -149,6 +171,208 @@ class BillingOnRaImportTransactionIntegrationTest extends CarlosTestBase {
                     assertThat(header.getClaims()).isEqualTo("0");
                     assertThat(header.getContent()).contains("PAYMENT");
                 });
+    }
+
+    enum ConcurrentUploads {
+        RENAMED_COPY, DISTINCT_ADVICE_ON_SAME_DATE, DISJOINT_DATES, SAME_NAME_ZERO_CLAIM,
+        OVERLAPPING_DATES, TIMED_OUT_CONTENDER
+    }
+
+    @ParameterizedTest
+    @EnumSource(ConcurrentUploads.class)
+    void shouldIsolateConcurrentImports(ConcurrentUploads scenario) throws Exception {
+        Path first = documentDir.resolve(STORED_FILE);
+        Path second = scenario == ConcurrentUploads.SAME_NAME_ZERO_CLAIM ? first : documentDir.resolve(RENAMED_COPY);
+        if (scenario == ConcurrentUploads.SAME_NAME_ZERO_CLAIM) {
+            Files.write(first, List.of(h1("20261115", "000012345"), h7()));
+        } else {
+            Files.write(first, scenario == ConcurrentUploads.OVERLAPPING_DATES
+                    ? List.of(h1("20261115", "000012345"), h4("00000001"), h5(),
+                              h1("20261101", "000019999"), h4("00000002"), h5())
+                    : List.of(h1("20261115", "000012345"), h4("00000001"), h5()));
+            Files.write(second, switch (scenario) {
+                case OVERLAPPING_DATES -> List.of(h1("20261101", "000019999"), h4("00000002"), h5(),
+                                                  h1("20261120", "000005000"), h4("00000003"), h5());
+                case DISTINCT_ADVICE_ON_SAME_DATE -> List.of(h1("20261115", "000012300"), h4("00000002"), h5());
+                case DISJOINT_DATES -> List.of(h1("20261120", "000012345"), h4("00000002"), h5());
+                default -> List.of(h1("20261115", "000012345"), h4("00000001"), h5());
+            });
+        }
+
+        var firstCheckedForCopy = new CountDownLatch(1);
+        var secondReachedLockOrCheckedForCopy = new CountDownLatch(1);
+        var releaseFirst = new CountDownLatch(1);
+        var isContender = ThreadLocal.withInitial(() -> false);
+        // Keep both real DAO transactions in flight. On the old code the second lookup runs
+        // before the first commits, while on the fixed path it reaches the named lock first.
+        RaHeaderDao intercepted = (RaHeaderDao) Proxy.newProxyInstance(RaHeaderDao.class.getClassLoader(),
+                new Class<?>[] { RaHeaderDao.class }, (proxy, method, args) -> {
+                    boolean contender = isContender.get();
+                    if (contender && method.getName().equals("lockImportPaymentDates")) {
+                        secondReachedLockOrCheckedForCopy.countDown();
+                    }
+                    Object result;
+                    try {
+                        result = method.invoke(raHeaderDao, args);
+                    } catch (InvocationTargetException failure) {
+                        throw failure.getCause();
+                    }
+                    if (method.getName().equals("findCurrentByPaymentDate")) {
+                        if (contender) {
+                            secondReachedLockOrCheckedForCopy.countDown();
+                        } else {
+                            firstCheckedForCopy.countDown();
+                            await(releaseFirst);
+                        }
+                    }
+                    return result;
+                });
+
+        BillingOnRaService concurrentService = transactionalService(intercepted);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var owner = pool.submit(() -> concurrentService.importRAFile(first.toString()));
+            try {
+                await(firstCheckedForCopy);
+                var contender = pool.submit(() -> {
+                    isContender.set(true);
+                    try {
+                        concurrentService.importRAFile(second.toString());
+                        return "imported";
+                    } catch (RaAlreadyImportedException refusal) {
+                        return refusal.getStoredFilename();
+                    } catch (RaImportLockException refusal) {
+                        if (refusal.isBusy()) {
+                            return "busy";
+                        }
+                        throw refusal;
+                    } finally {
+                        isContender.remove();
+                    }
+                });
+                await(secondReachedLockOrCheckedForCopy);
+                if (scenario == ConcurrentUploads.DISJOINT_DATES) {
+                    assertThat(contender.get(3, TimeUnit.SECONDS)).isEqualTo("imported");
+                }
+                if (scenario == ConcurrentUploads.TIMED_OUT_CONTENDER) {
+                    assertThat(contender.get(7, TimeUnit.SECONDS)).isEqualTo("busy");
+                }
+                releaseFirst.countDown();
+                assertThat(owner.get(10, TimeUnit.SECONDS)).isTrue();
+                assertThat(contender.get(10, TimeUnit.SECONDS)).isEqualTo(switch (scenario) {
+                    case RENAMED_COPY, OVERLAPPING_DATES -> STORED_FILE;
+                    case TIMED_OUT_CONTENDER -> "busy";
+                    default -> "imported";
+                });
+            } finally {
+                releaseFirst.countDown();
+            }
+        }
+
+        assertThat(headersOf(STORED_FILE)).hasSize(scenario == ConcurrentUploads.OVERLAPPING_DATES ? 2 : 1);
+        assertThat(headersOf(RENAMED_COPY)).hasSize(switch (scenario) {
+            case DISTINCT_ADVICE_ON_SAME_DATE, DISJOINT_DATES -> 1;
+            default -> 0;
+        });
+        assertThat(detailCount()).isEqualTo(switch (scenario) {
+            case SAME_NAME_ZERO_CLAIM -> 0;
+            case RENAMED_COPY, TIMED_OUT_CONTENDER -> 1;
+            default -> 2;
+        });
+    }
+
+    @Test
+    void shouldRollBackBothHeaderAndDetails_whenTheLockIsLostBeforeCommit() throws Exception {
+        Path file = documentDir.resolve(STORED_FILE);
+        Files.write(file, List.of(h1("20261115", "000012345"), h4("00000001"), h5()));
+
+        RaHeaderDao intercepted = (RaHeaderDao) Proxy.newProxyInstance(RaHeaderDao.class.getClassLoader(),
+                new Class<?>[] { RaHeaderDao.class }, (proxy, method, args) -> {
+                    Object result;
+                    try {
+                        result = method.invoke(raHeaderDao, args);
+                    } catch (InvocationTargetException failure) {
+                        throw failure.getCause();
+                    }
+                    if (method.getName().equals("findCurrentByPaymentDate")) {
+                        entityManager.unwrap(Session.class).doWork(connection -> {
+                            String database = DigestUtils.sha256Hex(connection.getCatalog().toLowerCase(Locale.ROOT)).substring(0, 32);
+                            try (var statement = connection.prepareStatement("SELECT RELEASE_LOCK(?)")) {
+                                statement.setString(1, "carlos:ra:" + database + ":20261115");
+                                try (var rows = statement.executeQuery()) {
+                                    assertThat(rows.next()).isTrue();
+                                    assertThat(rows.getInt(1)).isEqualTo(1);
+                                }
+                            }
+                        });
+                    }
+                    return result;
+                });
+
+        assertThatThrownBy(() -> transactionalService(intercepted).importRAFile(file.toString()))
+                .isInstanceOf(RaImportLockException.class)
+                .hasMessageContaining("lost its lock");
+        assertThat(headersOf(STORED_FILE)).isEmpty();
+        assertThat(detailCount()).isZero();
+        assertThat(service.importRAFile(file.toString())).isTrue();
+        assertThat(headersOf(STORED_FILE)).hasSize(1);
+        assertThat(detailCount()).isEqualTo(1);
+    }
+
+    private static void await(CountDownLatch signal) throws InterruptedException {
+        assertThat(signal.await(10, TimeUnit.SECONDS)).as("concurrent import reached its controlled checkpoint").isTrue();
+    }
+
+    /** H2 has no named-lock functions. The MariaDB test lane uses the server's real functions. */
+    private void installH2NamedLockAliases() throws SQLException {
+        try (var connection = dataSource.getConnection()) {
+            if (!connection.getMetaData().getDatabaseProductName().equals("H2")) {
+                return;
+            }
+            String aliases = NamedLockAliases.class.getName();
+            try (var statement = connection.createStatement()) {
+                statement.execute("CREATE ALIAS IF NOT EXISTS GET_LOCK FOR '" + aliases + ".getLock'");
+                statement.execute("CREATE ALIAS IF NOT EXISTS IS_USED_LOCK FOR '" + aliases + ".isUsedLock'");
+                statement.execute("CREATE ALIAS IF NOT EXISTS RELEASE_LOCK FOR '" + aliases + ".releaseLock'");
+                statement.execute("CREATE ALIAS IF NOT EXISTS CONNECTION_ID FOR '" + aliases + ".connectionId'");
+            }
+        }
+    }
+
+    public static final class NamedLockAliases {
+        private static final Map<String, ReentrantLock> locks = new ConcurrentHashMap<>();
+        private static final Map<String, Integer> owners = new ConcurrentHashMap<>();
+
+        public static Integer getLock(Connection connection, String name, int seconds) throws Exception {
+            int session = connectionId(connection);
+            if (!locks.computeIfAbsent(name, key -> new ReentrantLock()).tryLock(seconds, TimeUnit.SECONDS)) {
+                return 0;
+            }
+            owners.put(name, session);
+            return 1;
+        }
+
+        public static Integer isUsedLock(String name) {
+            return owners.get(name);
+        }
+
+        public static Integer releaseLock(Connection connection, String name) throws SQLException {
+            if (!Integer.valueOf(connectionId(connection)).equals(owners.get(name))) {
+                return owners.containsKey(name) ? 0 : null;
+            }
+            ReentrantLock lock = locks.get(name);
+            if (lock.getHoldCount() == 1) {
+                owners.remove(name);
+            }
+            lock.unlock();
+            return 1;
+        }
+
+        public static int connectionId(Connection connection) throws SQLException {
+            try (var statement = connection.createStatement(); var rows = statement.executeQuery("CALL SESSION_ID()")) {
+                rows.next();
+                return rows.getInt(1);
+            }
+        }
     }
 
     private void storeImportedHeader(String total) {

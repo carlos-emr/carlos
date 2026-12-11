@@ -54,6 +54,8 @@ public class OnRaImportService {
         ALREADY_IMPORTED(true),
         DOCUMENT_DIR_MISSING(false),
         BLOCKED_PATH(false),
+        IMPORT_BUSY(false),
+        IMPORT_LOCK_UNAVAILABLE(false),
         IMPORT_FAILED(false);
 
         private final boolean ok;
@@ -129,6 +131,13 @@ public class OnRaImportService {
                     "RA file {} was not imported: the same remittance advice was already imported from {}",
                     LogSafe.sanitize(filename), LogSafe.sanitize(e.getStoredFilename()));
             return ImportOutcome.ALREADY_IMPORTED;
+        } catch (RaImportLockException e) {
+            if (e.isBusy()) {
+                MiscUtils.getLogger().info("RA import deferred because another import still holds its lock.");
+                return ImportOutcome.IMPORT_BUSY;
+            }
+            MiscUtils.getLogger().error("RA import cancelled because its database lock could not be held.", e);
+            return ImportOutcome.IMPORT_LOCK_UNAVAILABLE;
         } catch (Exception e) {
             MiscUtils.getLogger().error(
                     "Failed to import RA file: {}",

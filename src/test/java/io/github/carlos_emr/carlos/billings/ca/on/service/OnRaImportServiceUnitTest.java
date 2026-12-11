@@ -196,6 +196,29 @@ class OnRaImportServiceUnitTest {
     }
 
     @Test
+    void shouldReturnSeparateVisibleOutcomes_whenAnImportCannotHoldItsLock() throws Exception {
+        DocumentBean db = mock(DocumentBean.class);
+        when(db.getFilename()).thenReturn("PA0001.001-2");
+        request.setAttribute("documentBean", db);
+
+        try (MockedStatic<PathValidationUtils> pathMock = mockStatic(PathValidationUtils.class)) {
+            pathMock.when(() -> PathValidationUtils.validatePath(anyString(), any(File.class)))
+                    .thenReturn(new File("/tmp/PA0001.001-2"));
+            when(mockRaService.importRAFile(anyString()))
+                    .thenThrow(RaImportLockException.busy())
+                    .thenThrow(RaImportLockException.unavailable("Lost the held lock before commit."));
+
+            OnRaImportService.ImportOutcome busy = service.importDocumentBeanFileOutcome(request);
+            assertThat(busy).isEqualTo(OnRaImportService.ImportOutcome.IMPORT_BUSY);
+            assertThat(busy.ok()).isFalse();
+            OnRaImportService.ImportOutcome lost = service.importDocumentBeanFileOutcome(request);
+            assertThat(lost).isEqualTo(OnRaImportService.ImportOutcome.IMPORT_LOCK_UNAVAILABLE);
+            assertThat(lost.ok()).isFalse();
+            assertThat(request.getAttribute("raAlreadyImported")).isNull();
+        }
+    }
+
+    @Test
     void shouldReportAlreadyImported_whenTheServiceRefusesADuplicate() throws Exception {
         DocumentBean db = mock(DocumentBean.class);
         when(db.getFilename()).thenReturn("PA0001.001-2");
