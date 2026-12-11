@@ -43,6 +43,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -192,6 +194,42 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
         assertRefusedNaming(null);
     }
 
+    @ParameterizedTest
+    @CsvSource(value = {
+            "missing, K005A, 1, 50.00",
+            "'', K005A, 1, 50.00",
+            "current, K005A, 2, 50.00",
+            "current, K005A, 1, 40.00",
+            "current, missing, 1, 50.00"
+    }, nullValues = "missing")
+    void shouldRefuseAnUnverifiedReplacement_whenTheStoredServiceCodeIsBlank(
+            String version, String replacement, String originalUnits, String originalAmount) {
+        BillingONItem existing = bill.getBillingItems().getFirst();
+        existing.setServiceCode(null);
+        if (version != null) {
+            request.setParameter("correctionVersion", "current".equals(version)
+                    ? BillingOnCorrectionVersion.of(bill, null, null, null) : version);
+        }
+        request.setParameter("xml_service_code1", "");
+        request.setParameter("xml_billing_unit1", originalUnits);
+        request.setParameter("xml_billing_amount1", originalAmount);
+        if (replacement == null) {
+            request.removeParameter("servicecode0");
+        } else {
+            request.setParameter("servicecode0", replacement);
+        }
+
+        assertThatThrownBy(() -> service.updateInvoice(operator, request))
+                .isInstanceOfSatisfying(BillingCorrectionRefusedException.class, refusal -> {
+                    assertThat(refusal.reason()).isEqualTo(Reason.INCOMPLETE_ROW);
+                    assertThat(refusal.argument()).isEqualTo("1");
+                });
+        assertThat(existing.isActive()).isTrue();
+        assertThat(existing.getFee()).isEqualTo("50.00");
+        verify(headers, never()).merge(any());
+        verifyNoInteractions(audit);
+    }
+
     @Test
     void shouldRefuseTheCorrection_whenTheAmountIsNotANumber() {
         request.setParameter("billingamount0", "defunct");
@@ -204,6 +242,7 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
         BillingService current = new BillingService();
         current.setServiceCode("A007A");
         current.setValue("33.70");
+        current.setPercentage("0");
         current.setRegion("ON");
         current.setBillingserviceDate(java.sql.Date.valueOf("2026-01-01"));
         current.setTerminationDate(java.sql.Date.valueOf("9999-12-31"));
