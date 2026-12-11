@@ -7,6 +7,8 @@ package io.github.carlos_emr.carlos.eform.util;
 
 import jakarta.servlet.http.Cookie;
 
+import io.github.carlos_emr.carlos.eform.data.EForm;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -45,6 +47,38 @@ class EFormRendererRequestAuthorizationUnitTest {
                     "GET", "/carlos/library/eforms/printControl.js", session);
             remote.setRemoteAddr("10.0.0.8");
             assertThat(EFormRendererRequestAuthorization.permitsStaticRequest(remote)).isFalse();
+        } finally {
+            service.invalidate(token);
+        }
+    }
+
+    @Test
+    @DisplayName("should grant the Prototype shim that a legacy eForm's script tag is aliased to")
+    void shouldGrantPrototypeShim_whenLegacyEformLoadsPrototype() {
+        // LoginFilter no longer exempts prototype-compat.js for everyone. The session-less PDF
+        // renderer still reaches it, because EForm rewrites the form's own
+        // ../share/javascript/prototype.js tag to the shim before the HTML reaches this grant.
+        // Without the rewrite reaching the grant, every legacy Prototype eForm would print blank.
+        EForm eForm = new EForm();
+        eForm.setFormHtml("<html><head>"
+                + "<script type=\"text/javascript\" src=\"../share/javascript/prototype.js\"></script>"
+                + "</head><body></body></html>");
+        eForm.setContextPath("/carlos");
+        String composedHtml = eForm.getFormHtml();
+
+        EFormRenderTokenService service = EFormRenderTokenService.getInstance();
+        EFormRenderTokenService.RenderToken token = service.issue(77, "999998");
+        try {
+            EFormRendererRequestAuthorization.authorizeReferencedStaticResources(
+                    service.peek(token), composedHtml, "/carlos", null);
+            EFormRenderTokenService.RenderSession session = service.exchange(token, null);
+
+            assertThat(EFormRendererRequestAuthorization.permitsStaticRequest(request(
+                    "GET", "/carlos/share/javascript/prototype-compat.js", session)))
+                    .as("the aliased shim is part of this render's grant").isTrue();
+            assertThat(EFormRendererRequestAuthorization.permitsStaticRequest(request(
+                    "GET", "/carlos/share/javascript/prototype.js", session)))
+                    .as("the replaced original is not").isFalse();
         } finally {
             service.invalidate(token);
         }

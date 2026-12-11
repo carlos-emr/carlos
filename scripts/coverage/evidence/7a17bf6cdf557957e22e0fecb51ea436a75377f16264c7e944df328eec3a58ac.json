@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d40724c32f73342e382253c29e2908de6e1e07ec",
+  "comparisonSha256": "aedc6c89658a5f9a7baf68f9d82bb78926c869d0eff219110ef7980fe569e3b1",
+  "baselineCommit": "240433563fe8fdbe24a6d1c2a87d9b237ad04f2c",
+  "baselineSourceTree": "d40724c32f73342e382253c29e2908de6e1e07ec",
+  "baselineReportSha256": "38b5026b23b6b9043c53bf12e16a3133f090699488b2ed2235333ddf558e4184",
+  "baselineLane": "Focused JUnit run (LoginFilterUnitTest, EFormRendererRequestAuthorizationUnitTest, EFormPrintPDFUtilUnitTest, FrmPdfGraphicRourkeUnitTest, PrintPDF2ActionTest, EFormPDFServletUnitTest, EFormLegacyPrototypeAliasUnitTest, EFormBrowserRenderPageServlet*Test) with JaCoCo",
+  "baselineTestCounts": {
+    "tests": 229,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.eform.actions.PrintPDF2ActionTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormLegacyPrototypeAliasUnitTest",
+    "io.github.carlos_emr.carlos.eform.util.EFormBrowserRenderPageServletUnitTest",
+    "io.github.carlos_emr.carlos.eform.util.EFormPDFServletUnitTest",
+    "io.github.carlos_emr.carlos.eform.util.EFormPrintPDFUtilUnitTest",
+    "io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.form.graphic.FrmPdfGraphicRourkeUnitTest",
+    "io.github.carlos_emr.carlos.sec.LoginFilterUnitTest"
+  ],
+  "baselineTestReportsSha256": "6fe72ec89b4b1bc372223383a75b1073db9655b0cbb3a9fb84e78e0e46d8da03",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPrintPDFUtil.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "237dce9dcc8f6550d0aed643f69f152783cf7f12"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java": {
+      "lines": 100.0,
+      "instructions": 99.26470588235294,
+      "branches": 93.18181818181819,
+      "sourceBlob": "e5373c0567c60992f339d35414588e078e512e0c"
+    }
+  }
+}

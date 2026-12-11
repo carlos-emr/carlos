@@ -341,6 +341,30 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
     }
 
     /**
+     * Deletes the temporary files behind every part {@link #getParts()} parsed, so an upload
+     * spooled to disk does not outlive its request. Does nothing when parts were never parsed and
+     * may be called twice. A part that cannot be deleted is counted, not named: only the count is
+     * logged.
+     */
+    void deleteParts() {
+        Collection<Part> parts = cachedParts;
+        if (parts == null) {
+            return;
+        }
+        int failed = 0;
+        for (Part part : parts) {
+            try {
+                part.delete();
+            } catch (IOException | RuntimeException e) {
+                failed++;
+            }
+        }
+        if (failed > 0) {
+            LOGGER.warn("Could not delete {} multipart temporary file(s) at the end of the request", failed);
+        }
+    }
+
+    /**
      * Lazily parses multipart text form fields from the cached body.
      * Triggers input stream caching if not already done (CSRFGuard calls
      * {@code getParameter()} before any stream reads).

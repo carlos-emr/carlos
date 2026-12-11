@@ -99,6 +99,20 @@ Clinical `_eform` write covers patient forms. Stream clinic-disk editor document
 no-script policy and the HTML injection skip attribute. Both patient form renderers use
 `EFormContentSecurityPolicy.RENDERED_FORM`. See [eForm library privilege](docs/eform-library-privilege.md).
 
+## OSCAR 19 eForm Compatibility
+
+- An installed eForm is clinic data written against OSCAR 19 addresses, and CARLOS does not edit
+  it. Where a real form asks for something by its OSCAR 19 name, answer on the server: a `.do`
+  alias in `struts-eform.xml`, or `LegacyPageRedirectFilter` for a public `.jsp` page (closed
+  list, GET/HEAD only, never a pattern rewrite).
+- A request a form chains to that cannot be met gets a page that says so (`EFormNotice`,
+  `efmNotice.jsp`) with the right status, never a bare 404 or 500: these arrive seconds after a
+  save and read as a failed save. A notice names a form or a file, never a patient.
+- The floating toolbar hides a form's own buttons and presses the one NAMED `SubmitButton`; a
+  script-only `type="button"` with that id and no name stays visible (`isScriptOnlySubmitButton`).
+- `EFormReleaseBundleUnitTest` imports `release/rbr2014.zip` and reads the release SQL, so keep
+  those packages loadable. See `docs/eform-oscar19-compatibility.md`.
+
 ## Query by Example Reporting Account
 
 - Query by Example runs every query as the read-only database account `carlos_report`

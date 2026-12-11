@@ -403,6 +403,37 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                     finally:
                         report.write_text(original)
 
+    def test_invoice_balance_requires_every_recorded_case_on_the_ontario_flyway_schema(self):
+        # The H2 lane skips every case of this family (it needs the Ontario Flyway schema), so each
+        # one must be routed from java-all and required here, or the H2 gate refuses the skip.
+        family = 'BillingOnInvoiceBalanceMariaDbIntegrationTest'
+        names = {
+            'shouldPrintTheNetBalanceWithSeparatorsAfterCalculatingInCents',
+            'shouldReadInvoiceLevelRowOnce_whenInvoiceCreatedInCarlosIsPaidAgain',
+            'shouldSumLinkedRows_whenInvoiceHasNoInvoiceLevelRow',
+        }
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'src/test/java/io/github/carlos_emr/carlos/commn/dao' / f'{family}.java').read_text()
+        self.assertEqual(set(re.findall(r'@Test\s+void (\w+)\(', source)), names)
+        plan = json.loads((root / 'docs/testing/release-2026.08-verification.json').read_text())
+        checks = {check['id']: check for check in plan['checks']}
+        route = checks['java-all']['routedSkips'][MODULE.BOUND_FAMILIES[family]]
+        self.assertEqual(route['check'], 'java-native-flyway')
+        self.assertEqual({(case['name'], case['container']) for case in route['cases']}, {(name, '') for name in names})
+        self.assertEqual(checks['java-native-flyway']['requiredFamilies'][family], len(names))
+        self.assertEqual(MODULE.REQUIRED_CASES[family], names)
+        self.assertEqual(MODULE.REQUIRED['flyway'][family], len(names))
+        self.seed()
+        report = self.reports / f'TEST-{self.suite(family)}-flyway.xml'
+        original = report.read_text()
+        for name in sorted(names):
+            with self.subTest(name=name):
+                report.write_text(original.replace(f'name="{name}"', 'name="unrelatedCase"'))
+                try:
+                    self.assert_refused(self.invoke(), f'Required MariaDB flyway cases missing: {family}')
+                finally:
+                    report.write_text(original)
+
     def test_both_provincial_schemas_require_the_stored_message_correction(self):
         family = "StoredLabUploadIntegrationTest"
         case = "shouldFileOnlyTheCorrection_whenTwoStoredMessagesCommitConcurrently"

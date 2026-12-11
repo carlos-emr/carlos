@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.commn.model.Episode;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
@@ -74,7 +75,7 @@ public class EctDisplayEpisode2Action extends EctDisplayAction {
                     NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                     String itemHeader = StringUtils.maxLenString(episode.getDescription(), MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
                     item.setLinkTitle(itemHeader);
-                    item.setTitle(itemHeader);
+                    item.setTitle(SafeEncode.forHtmlContent(itemHeader));
                     item.setDate(episode.getStartDate());
                     int hash = Math.abs(winName.hashCode());
                     url = "popupPage(500,900,'" + hash + "','" + request.getContextPath() + "/Episode?method=edit&episode.id=" + episode.getId() + "'); return false;";

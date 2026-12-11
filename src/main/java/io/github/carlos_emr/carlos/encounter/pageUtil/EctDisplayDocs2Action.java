@@ -137,11 +137,11 @@ public class EctDisplayDocs2Action extends EctDisplayAction {
                 else if (dispStatus.equals("H")) dispStatus = "html";
 
                 String dispDocNo = curDoc.getDocId();
-                title = StringUtils.maxLenString(curDoc.getDescription(), MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                title = SafeEncode.forHtml(title);
-
-                if (EDocUtil.getDocUrgentFlag(dispDocNo))
-                    title = StringUtils.maxLenString("!" + curDoc.getDescription(), MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
+                // The navbar prints titles as HTML, so the stored description is encoded after the
+                // urgent marker is added; the urgent branch used to replace the encoded title with the
+                // raw description (#7107).
+                String rawTitle = EDocUtil.getDocUrgentFlag(dispDocNo) ? "!" + curDoc.getDescription() : curDoc.getDescription();
+                title = SafeEncode.forHtml(StringUtils.maxLenString(rawTitle, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES));
 
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                 date = observationDate(curDoc.getObservationDate());

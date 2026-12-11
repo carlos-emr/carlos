@@ -5352,6 +5352,14 @@
             {
               "name": "shouldPrintTheNetBalanceWithSeparatorsAfterCalculatingInCents",
               "container": ""
+            },
+            {
+              "name": "shouldReadInvoiceLevelRowOnce_whenInvoiceCreatedInCarlosIsPaidAgain",
+              "container": ""
+            },
+            {
+              "name": "shouldSumLinkedRows_whenInvoiceHasNoInvoiceLevelRow",
+              "container": ""
             }
           ]
         },
@@ -5631,7 +5639,7 @@
         "IncomingDocumentQueuePreferenceIntegrationTest": 9,
         "ScheduleDateOverrideServiceIntegrationTest": 19,
         "BillingOnSiteVisibilityIntegrationTest": 8,
-        "BillingOnInvoiceBalanceMariaDbIntegrationTest": 1,
+        "BillingOnInvoiceBalanceMariaDbIntegrationTest": 3,
         "BillingOnFileAccessServiceIntegrationTest": 3,
         "BillingOnOutputFilenamesIntegrationTest": 3,
         "LabMeasurementFilingQueueDaoIntegrationTest": 6,
