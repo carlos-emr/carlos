@@ -837,8 +837,10 @@ There is no fix H and no fix L (owner, 2026-12-10: "no to any two area codes!!!"
 that carries two area codes, an area code in front of a whole number, is never fixed into
 a number, whichever provinces the two are in and whatever the clinic's `phoneprefix` is:
 `250-778-716-8990`, `905-416-555-1234`, `905-905-555-1234`, `604604-555-1234`,
-`902-782-555-0123`. On a form it is refused with the message for the wrong number of
-digits, and the person corrects it. On the conversion, machine and CDS routes no whole
+`902-782-555-0123`. A form refuses these unbracketed values with the digit-count
+message. When the first area code is in parentheses, as in `(250) 604-555-0123`, the
+form refuses the value with the note-beside-number message (owner, 2026-12-11).
+On the conversion, machine and CDS routes no whole
 number in it stands on its own (it is joined to the digits in front of it), so "Taking out
 what is not the number" empties the field and moves all of the text out. Earlier
 revisions read such values as fixes H (the clinic's prefix left in front, from OSCAR 19's
@@ -1379,8 +1381,8 @@ misses is not a hole: the server refuses the same value with the same message.
 | Typed | Message under the field |
 |---|---|
 | `555-1234` | the area code is needed |
-| `604`, `604-555-123`, `6040-555-1234`, `9-604-555-1234`, and a value with two area codes (`250-778-716-8990`, `905-416-555-1234`) | a number here has ten digits, and how many this one has |
-| `604-555-1234 (mom)`, `604-555-1234 (22)`, `604-555 CELL` | only the number goes here; the rest goes in the notes box, named. On a record with no notes box: the number alone |
+| `604`, `604-555-123`, `6040-555-1234`, `9-604-555-1234`, and an unbracketed value with two area codes (`250-778-716-8990`, `905-416-555-1234`) | a number here has ten digits, and how many this one has |
+| `604-555-1234 (mom)`, `604-555-1234 (22)`, `604-555 CELL`, `(250) 604-555-0123` | only the number goes here; the rest goes in the notes box, named. On a record with no notes box: the number alone |
 | `604-555-1234 or 778-555-0000`, `604-555-1234 7785550000` | one number per box |
 | `after 5pm`, or a whole number, in an Ext box | digits only, up to ten |
 

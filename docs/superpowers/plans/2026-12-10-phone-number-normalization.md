@@ -1252,9 +1252,10 @@ It touches only the files below.
   rows and is exactly the spec's second fix table.
 - `PhoneNumberParser`: the H and L code paths go (`fixH`, `fixL`, their `case` arms in the
   fix loop, and any helper only they use). A value with two area codes then reads as
-  `REFUSED` on every route (`DIGIT_COUNT` for the shapes the spec's message table names:
-  each has 13 digits), and `takeOut` empties it, because the whole number in it does not
-  stand on its own.
+  `REFUSED` on every route. On a form, the unbracketed shapes in the spec's message
+  table give `DIGIT_COUNT`. A first area code in parentheses gives
+  `NOTE_BESIDE_NUMBER` (owner, 2026-12-11). The joined digits prevent a whole number
+  from standing on its own, so `takeOut` empties the field.
 - `CanadianAreaCodes`, its resource and its test are deleted: fix L was their only user
   (the spec names the list only in L's row, and the CDS import compares area codes as
   digits, not provinces).
