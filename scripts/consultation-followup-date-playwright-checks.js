@@ -43,7 +43,7 @@
  * with other checks (live wrapper: EXCLUSIVE=1). Cleanup removes every owned row and asserts it gone.
  */
 const h = require('./lib/playwright-harness');
-const { failureMark, consumeExpectedFailure } = require('./lib/concurrency-support');
+const { failureMark, consumeExpectedFailure, openSecondSession } = require('./lib/concurrency-support');
 const { clickAndAwaitReload } = require('./lib/playwright-ui');
 const { UPDATED, openConsultationsList, openFromList, ownedReferrals, save } = require('./lib/consultation-referral-fixture');
 const { runWorkflow } = require('./lib/workflow-session');
@@ -54,6 +54,7 @@ const STEP = {
   clear: 'clearing Last Follow-up stores no date and reopens empty',
   impossible: 'an impossible date is refused by the form and by the server, and the stored date is kept',
   cancel: 'closing the window over an unsaved edit changes nothing',
+  conflict: 'a second session keeps its entered text when a newer consultation edit has already committed',
 };
 
 /** ISO date a number of days from the server's today (MariaDB CURDATE). */
@@ -178,6 +179,37 @@ async function workflow(s) {
       'Closing the window over an unsaved follow-up date changed the referral');
     h.assert(await reopenedValue('consult-followup-reopen') === first, 'The referral does not reopen with its saved date');
     controlUnchanged();
+  });
+
+  await s.step(STEP.conflict, async () => {
+    const fresh = await open('consult-followup-first-session');
+    const other = await openSecondSession(s, { label: 'consult-followup-second-session', openMaster: false });
+    try {
+      const stale = await other.context.newPage();
+      await stale.goto(fresh.url(), { waitUntil: 'domcontentloaded' });
+      const draft = `${marker} unsaved clinical information`;
+      const entered = stale.locator('[name="clinicalInformation"]');
+      await entered.fill(draft);
+      await fresh.locator('#followUpDate').fill(second);
+      await save(fresh, 'update', UPDATED);
+      const archiveCount = archivedFollowUps().length;
+      const mark = failureMark(s.recorder);
+      const answer = stale.waitForResponse(response => response.request().method() === 'POST'
+        && new URL(response.url()).pathname.endsWith('/encounter/RequestConsultation'));
+      await clickAndAwaitReload(stale, stale.locator('input[name="update"]'), { label: 'Update the stale consultation' });
+      h.assert((await answer).status() === 409 && await entered.inputValue() === draft,
+        'The second session did not receive a conflict with its original clinical text');
+      h.assert(await stale.getByRole('link', { name: /open current consultation/i }).isVisible(),
+        'The conflict did not offer the current consultation');
+      consumeExpectedFailure(s.recorder, mark, { status: 409, path: /\/encounter\/RequestConsultation$/ });
+      h.assert(followUp() === second && archivedFollowUps().length === archiveCount,
+        'The refused update changed the stored consultation or archived another version');
+      h.assert(await reopenedValue('consult-followup-after-conflict') === second, 'The newer date was lost on reopen');
+      controlUnchanged();
+    } finally {
+      await other.context.close();
+      await fresh.close();
+    }
   });
 }
 

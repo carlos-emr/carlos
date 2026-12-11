@@ -147,6 +147,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(ConsultationSignatureService.class, consultationSignatureService);
         registerMock(ConsultationRequestDao.class, consultationRequestDao);
         registerMock(ConsultationRequestExtDao.class, mock(ConsultationRequestExtDao.class));
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao.class);
         ProfessionalSpecialistDao specialists = mock(ProfessionalSpecialistDao.class);
         ProfessionalSpecialist activeConsultant = new ProfessionalSpecialist();
         ReflectionTestUtils.setField(activeConsultant, "id", 7);
@@ -177,7 +178,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         pdfPath = Files.createTempFile("consult-preview", ".pdf");
         when(documentAttachmentManager.renderConsultationFormWithAttachments(request, response)).thenReturn(pdfPath);
         when(documentAttachmentManager.convertPDFToBase64(pdfPath)).thenReturn(PDF_BASE64);
-        when(consultationRequestDao.find(9)).thenReturn(consultationRequest(1));
+        openEditForm(consultationRequest(1));
 
         action = new EctConsultationFormRequest2Action();
         action.setSubmission("And Print Preview");
@@ -440,7 +441,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("reuses the stored signature id when a manual re-sign produces no new signature on update")
     void shouldReuseStoredSignatureId_whenManualReSignReturnsNullOnUpdate() throws Exception {
         ConsultationRequest existing = consultationRequest(1, "123"); // pre-existing DB-stored signature id
-        when(consultationRequestDao.find(9)).thenReturn(existing);
+        openEditForm(existing);
 
         action.setSubmission("Update");
         action.setRequestId("9");
@@ -593,7 +594,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("saves a stamp for the selected signature provider when an update has no stored signature")
     void shouldSaveStampForSelectedProvider_whenUpdateHasNoStoredSignature() throws Exception {
         ConsultationRequest existing = consultationRequest(1);
-        when(consultationRequestDao.find(9)).thenReturn(existing);
+        openEditForm(existing);
 
         DigitalSignature savedStamp = mock(DigitalSignature.class);
         when(savedStamp.getId()).thenReturn(55);
@@ -773,11 +774,74 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(mergedConsultation.getValue().getServiceId()).isNull();
     }
 
+    private void openEditForm(ConsultationRequest stored) {
+        when(consultationRequestDao.find(9)).thenReturn(stored);
+        when(consultationRequestDao.lockForEdit(9)).thenReturn(stored);
+        request.setParameter(ConsultationEditVersion.PARAMETER, ConsultationEditVersion.of(stored, List.of(), List.of()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"status", "content", "extra", "attachment", "oldForm", "duplicate"})
+    void refusesChangedOrUnverifiableFormBeforeArchiveOrSignatureAndKeepsEnteredText(String change) throws Exception {
+        ConsultationRequest current = updateWithStoredFollowUp();
+        action.setReasonForConsultation("Entered referral reason");
+        action.setClinicalInformation("Unsaved clinical text");
+        switch (change) {
+            case "status" -> current.setStatus("4");
+            case "content" -> current.setClinicalInfo("Newer clinician's text");
+            case "extra" -> {
+                var extra = new io.github.carlos_emr.carlos.commn.model.ConsultationRequestExt();
+                ReflectionTestUtils.setField(extra, "id", 2);
+                extra.setKey("response"); extra.setValue("Received");
+                var extras = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ConsultationRequestExtDao.class);
+                when(extras.getConsultationRequestExts(9)).thenReturn(List.of(extra));
+            }
+            case "attachment" -> {
+                var attachment = new io.github.carlos_emr.carlos.commn.model.ConsultDocs();
+                attachment.setId(2); attachment.setDocumentNo(44); attachment.setDocType("D");
+                var docs = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao.class);
+                when(docs.findByRequestId(9)).thenReturn(List.of(attachment));
+            }
+            case "oldForm" -> request.removeParameter(ConsultationEditVersion.PARAMETER);
+            case "duplicate" -> request.addParameter(ConsultationEditVersion.PARAMETER, "duplicate");
+            default -> throw new AssertionError(change);
+        }
+        assertThat(action.execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(request.getAttribute("consultationEditConflict")).isEqualTo(true);
+        assertThat(((java.util.Map<?, ?>) request.getAttribute("consultationSubmittedValues")).get("clinicalInformation"))
+                .isEqualTo("Unsaved clinical text");
+        assertThat(request.getAttribute("reqId")).isEqualTo("9");
+        verify(consultationManager, never()).archiveConsultationRequest(anyInt());
+        verify(consultationSignatureService, never()).saveConsultationStamp(any(), any(), any());
+        verify(consultationRequestDao, never()).merge(any());
+    }
+
+    @Test
+    void successfulUpdateAuditsTheSignedInEditorAndRejectsReplay() throws Exception {
+        ConsultationRequest current = updateWithStoredFollowUp();
+        action.setClinicalInformation("First editor's change");
+        action.execute();
+        assertThat(current.getClinicalInfo()).isEqualTo("First editor's change");
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogStrict(loggedInInfo,
+                "update", "consultationRequest", "9", "1", "Consultation edited"));
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        action.setRequestId("9");
+        action.setClinicalInformation("Second editor's stale draft");
+        assertThat(action.execute()).isEqualTo(ActionSupport.INPUT);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(current.getClinicalInfo()).isEqualTo("First editor's change");
+        verify(consultationManager).archiveConsultationRequest(9);
+        verify(consultationRequestDao).merge(current);
+    }
+
     /** Prepares an Update of request 9 whose stored Last Follow-up is 2026-11-04. */
     private ConsultationRequest updateWithStoredFollowUp() throws Exception {
         ConsultationRequest existing = consultationRequest(1);
         existing.setFollowUpDate(org.apache.commons.lang3.time.DateUtils.parseDateStrictly("2026-11-04", "yyyy-MM-dd"));
-        when(consultationRequestDao.find(9)).thenReturn(existing);
+        openEditForm(existing);
         action.setSubmission("Update Consultation Request");
         action.setRequestId("9");
         action.setService("1");
@@ -1022,7 +1086,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("preserves an existing stored signature when stamp mode is skipped for a benign update outcome")
     void shouldPreserveStoredSignature_whenStampUpdateReturnsBenignNonSavedOutcome() throws Exception {
         ConsultationRequest existing = consultationRequest(1, "123");
-        when(consultationRequestDao.find(9)).thenReturn(existing);
+        openEditForm(existing);
 
         action.setSubmission("Update");
         action.setRequestId("9");
@@ -1046,7 +1110,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("warns the provider but preserves an existing stored signature when a stamp cannot be applied on update")
     void shouldWarnButPreserveStoredSignature_whenStampFailsOnUpdate() throws Exception {
         ConsultationRequest existing = consultationRequest(1, "123");
-        when(consultationRequestDao.find(9)).thenReturn(existing);
+        openEditForm(existing);
 
         action.setSubmission("Update");
         action.setRequestId("9");
@@ -1070,7 +1134,7 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("warns the provider but still saves when a collected manual signature fails to persist on update")
     void shouldWarnButStillSave_whenCapturedManualFailsOnUpdate() throws Exception {
         ConsultationRequest existing = consultationRequest(1);
-        when(consultationRequestDao.find(9)).thenReturn(existing);
+        openEditForm(existing);
 
         action.setSubmission("Update");
         action.setRequestId("9");

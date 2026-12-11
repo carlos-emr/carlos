@@ -212,7 +212,7 @@
         }
 
         if (requestId != null) {
-            consultUtil.estRequestFromId(loggedInInfo, requestId);
+            consultUtil.estRequestFromId(loggedInInfo, requestId, true);
             if (!StringUtils.isNullOrEmpty(consultUtil.demoNo)) {
                 demo = consultUtil.demoNo;
             }
@@ -1002,6 +1002,7 @@
             event.preventDefault();
             const result = button.parentElement.querySelector('.hrm-detach-result');
             const token = document.querySelector('#EctConsultationFormRequest2Form input[name="CSRF-TOKEN"]');
+            const version = document.querySelector('#EctConsultationFormRequest2Form input[name="consultationVersion"]');
             button.disabled = true;
             try {
                 if (!token || !token.value) throw new Error('Missing CSRF token');
@@ -1009,10 +1010,13 @@
                     method: 'POST', credentials: 'same-origin',
                     headers: {'Content-Type': 'application/x-www-form-urlencoded',
                         'X-Requested-With': 'XMLHttpRequest', 'CSRF-TOKEN': token.value},
-                    body: new URLSearchParams({requestId: button.dataset.request, associationId: button.dataset.association})
+                    body: new URLSearchParams({requestId: button.dataset.request, associationId: button.dataset.association,
+                        consultationVersion: version.value})
                 });
                 if (response.status !== 204) throw new Error('Detach refused');
                 await response.text();
+                const updated = response.headers.get('X-Consultation-Version');
+                if (updated) version.value = updated;
                 button.closest('tr').remove();
                 if (!document.querySelector('.remove-unavailable-hrm')) {
                     document.querySelectorAll('#consultAttachmentsNotIncluded li[data-hrm-omission="true"]').forEach(row => row.remove());
@@ -2532,6 +2536,10 @@ if (userAgent != null) {
         </ul>
     </div>
 <% } %>
+    <c:if test="${consultationEditConflict}">
+        <c:url var="currentConsultationUrl" value="/encounter/ViewRequest"><c:param name="requestId" value="${reqId}"/></c:url>
+        <p class="mx-2"><a target="_blank" rel="noopener" href="${carlos:forHtmlAttribute(currentConsultationUrl)}"><fmt:message key="consultation.editConflict.reopen"/></a></p>
+    </c:if>
     <form id="EctConsultationFormRequest2Form" name="EctConsultationFormRequest2Form" action="${pageContext.request.contextPath}/encounter/RequestConsultation"
                 method="post">
         <%
@@ -2590,7 +2598,7 @@ if (userAgent != null) {
             if (request.getAttribute("consultationSubmittedValues") != null) {
                 // Overlay posted fields after loading patient/legacy metadata and defaults.
                 new org.springframework.beans.BeanWrapperImpl(thisForm).setPropertyValues((Map) request.getAttribute("consultationSubmittedValues"));
-                thisForm.setSpecialist(""); // force a fresh active directory selection
+                if (request.getAttribute("consultationEditConflict") == null) thisForm.setSpecialist(""); // invalid directory selection
                 if (bMultisites && thisForm.getSiteName() != null && !thisForm.getSiteName().isEmpty()) {
                     defaultSiteName = thisForm.getSiteName(); // redisplay the site the clinician chose
                 }
@@ -2609,6 +2617,9 @@ if (userAgent != null) {
         <input type="hidden" name="providerNo" value="<%=providerNo%>">
         <% } %>
         <input type="hidden" name="demographicNo" id="demographicNo" value="<carlos:encode value='<%= demo %>' context="htmlAttribute"/>">
+        <% if (requestId != null) { %>
+        <input type="hidden" name="consultationVersion" value="<carlos:encode value='<%= request.getAttribute("consultationSubmittedValues") == null ? consultUtil.editVersion : request.getParameter("consultationVersion") %>' context="htmlAttribute"/>">
+        <% } %>
         <input type="hidden" name="requestId" id="requestId" value="<carlos:encode value='<%= requestId %>' context="htmlAttribute"/>">
         <input type="hidden" name="ext_appNo" value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("appNo")) %>' context="htmlAttribute"/>">
         <input type="hidden" name="source"

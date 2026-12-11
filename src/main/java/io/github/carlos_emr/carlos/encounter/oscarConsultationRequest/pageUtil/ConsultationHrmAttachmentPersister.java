@@ -42,6 +42,12 @@ public class ConsultationHrmAttachmentPersister {
      */
     @Transactional
     public void detach(LoggedInInfo info, int requestId, int associationId) {
+        detach(info, requestId, associationId, null);
+    }
+
+    /** Update a current edit form after its own explicit detach without blessing an already stale form. */
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public String detach(LoggedInInfo info, int requestId, int associationId, String editVersion) {
         Integer patient = requests.findAttachmentPatient(requestId);
         if (patient == null) throw new NoSuchElementException();
         if (!security.hasPrivilege(info, "_con", SecurityInfoManager.WRITE, patient.intValue())) {
@@ -53,14 +59,15 @@ public class ConsultationHrmAttachmentPersister {
         if (!security.hasPrivilege(info, "_hrm", SecurityInfoManager.READ, (String) null)) {
             throw new SecurityException("missing required sec object (_hrm)");
         }
-        var owner = requests.lockForAttachmentSync(requestId);
+        var owner = editVersion == null ? requests.lockForAttachmentSync(requestId) : requests.lockForEdit(requestId);
         if (owner == null || !patient.equals(owner.getDemographicId())) throw new NoSuchElementException();
         // Like the existing detach-only contract, this discloses no report and adds no records.
         // Do not require a live HRM ownership link: deleting the report removes that very link.
         ConsultDocs selected = attachments.find(associationId);
         if (selected == null || selected.getRequestId() != requestId
                 || !ConsultDocs.DOCTYPE_HRM.equals(selected.getDocType())) throw new NoSuchElementException();
-        if ("Y".equals(selected.getDeleted())) return;
+        boolean formIsCurrent = editVersion != null && ConsultationEditVersion.current(owner, extensions, attachments).equals(editVersion);
+        if ("Y".equals(selected.getDeleted())) return formIsCurrent ? editVersion : null;
         if (selected.getDeleted() != null) throw new NoSuchElementException();
         var active = attachments.findByRequestIdDocTypeForUpdate(requestId, ConsultDocs.DOCTYPE_HRM);
         for (ConsultDocs row : active) {
@@ -76,5 +83,6 @@ public class ConsultationHrmAttachmentPersister {
         }
         LogAction.addLogStrict(info, "delete", "consultation HRM attachment", Integer.toString(associationId),
                 Integer.toString(patient), "explicit detach");
+        return formIsCurrent ? ConsultationEditVersion.current(owner, extensions, attachments) : null;
     }
 }

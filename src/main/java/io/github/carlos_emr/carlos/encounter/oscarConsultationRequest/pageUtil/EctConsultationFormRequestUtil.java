@@ -67,6 +67,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public class EctConsultationFormRequestUtil {
 
+    public String editVersion;
     public String patientName;
     public String patientFirstName;
     public String patientLastName;
@@ -243,6 +244,10 @@ public class EctConsultationFormRequestUtil {
     }
 
     public boolean estRequestFromId(LoggedInInfo loggedInInfo, String id) {
+        return estRequestFromId(loggedInInfo, id, false);
+    }
+
+    public boolean estRequestFromId(LoggedInInfo loggedInInfo, String id, boolean editing) {
 
         boolean verdict = true;
 
@@ -257,7 +262,12 @@ public class EctConsultationFormRequestUtil {
             if (cr.getSpecialistId() != null) {
                 getSpecailistsName(cr.getSpecialistId().toString());
             }
-            for (ConsultationRequestExt ext : consultationRequestExtDao.getConsultationRequestExts(cr.getId())) {
+            List<ConsultationRequestExt> extras = consultationRequestExtDao.getConsultationRequestExts(cr.getId());
+            if (editing) {
+                editVersion = ConsultationEditVersion.of(cr, extras, SpringUtils.getBean(
+                        io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao.class).findByRequestId(cr.getId()));
+            }
+            for (ConsultationRequestExt ext : extras) {
                 if (!extensions.containsKey(ext.getKey())) extensions.put(ext.getKey(), ext.getValue());
             }
 			fdid = cr.getFdid();
