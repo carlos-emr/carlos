@@ -339,15 +339,15 @@
                                                         </td>
                                                     </tr>
                                                     <tr>
-                                                        <td align="right"><b><fmt:message key="demographic.demographicaddrecordhtm.formNameUsed"/>:
+                                                        <td align="right"><b><label for="patientNameUsed"><fmt:message key="demographic.demographicaddrecordhtm.formNameUsed"/>:</label>
                                                         </b></td>
                                                         <td align="left"><input type="text"
-                                                                                name="nameUsed" <%=getDisabled("nameUsed")%>
+                                                                                id="patientNameUsed" name="nameUsed" <%=getDisabled("nameUsed")%>
                                                                                 size="30" maxlength="<%= Demographic.ALIAS_MAX_LENGTH %>"
                                                                                 value="<carlos:encode value='<%= demographic.getAlias() %>' context="htmlAttribute"/>"
                                                                                 onBlur="upCaseCtrl(this)"></td>
                                                         <td style="text-align: right;">
-                                                            <strong><fmt:message key="demographic.demographicaddrecordhtm.formPronouns"/></strong>
+                                                            <strong><label for="patientPronouns"><fmt:message key="demographic.demographicaddrecordhtm.formPronouns"/></label></strong>
                                                         </td>
                                                         <td style="text-align: left;">
                                                             <input type="text" id="patientPronouns" name="pronouns"

@@ -157,12 +157,18 @@ class PhoneRawReaderPolicyUnitTest {
                 }
                 continue;
             }
-            String[] parts = line.split("\\s*\\|\\s*", 3);
-            boolean duplicate = scanned.containsKey(parts[0]) || byHand.containsKey(parts[0]);
-            if (parts.length != 3 || !HANDLINGS.contains(parts[1]) || parts[2].isBlank() || duplicate) {
+            String[] parts = line.split("\\|", 3);
+            if (parts.length != 3) {
+                malformed.add(line);
+                continue;
+            }
+            String path = parts[0].strip();
+            String handling = parts[1].strip();
+            boolean duplicate = scanned.containsKey(path) || byHand.containsKey(path);
+            if (!HANDLINGS.contains(handling) || parts[2].isBlank() || duplicate) {
                 malformed.add(line);
             } else {
-                (BY_HAND.equals(section) ? byHand : scanned).put(parts[0], parts[1]);
+                (BY_HAND.equals(section) ? byHand : scanned).put(path, handling);
             }
         }
         assertThat(malformed)

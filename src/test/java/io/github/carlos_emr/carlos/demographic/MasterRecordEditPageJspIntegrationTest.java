@@ -298,6 +298,8 @@ class MasterRecordEditPageJspIntegrationTest {
             assertInputValue(form, extension.getKey(), extension.getValue());
             assertInputValue(form, extension.getKey() + "Orig", extension.getValue());
         }
+        assertThat(form.select("label[for=patientNameUsed], label[for=patientPronouns]").eachAttr("for"))
+                .containsExactly("patientNameUsed", "patientPronouns");
     }
 
     @Test
