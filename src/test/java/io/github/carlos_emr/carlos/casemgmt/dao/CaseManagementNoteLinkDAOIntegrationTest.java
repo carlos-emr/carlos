@@ -58,6 +58,42 @@ public class CaseManagementNoteLinkDAOIntegrationTest extends CarlosTestBase {
     @Qualifier("CaseManagementNoteLinkDAO")
     private CaseManagementNoteLinkDAO caseManagementNoteLinkDAO;
 
+    @Autowired
+    private CaseManagementNoteDAO notes;
+
+    @Test
+    void movingDocumentDetachesOnlyTheFormerPatientsLinksAndRetainsSignedHistory() {
+        long document = 87421;
+        var receipt = createChartNote("70001", "-1", "Document scan created at noon by Provider.");
+        var annotated = createChartNote("70001", "999998", "Independent clinical observation");
+        var other = createChartNote("70002", "-1", "Document scan created at noon by Provider.");
+        createLink(CaseManagementNoteLink.DOCUMENT, document, receipt.getId());
+        createLink(CaseManagementNoteLink.DOCUMENT, document, annotated.getId());
+        createLink(CaseManagementNoteLink.DOCUMENT, document, other.getId());
+        createLink(CaseManagementNoteLink.DOCUMENT, document + 1, annotated.getId());
+
+        caseManagementNoteLinkDAO.detachDocumentFromChart(document, "70001");
+        assertThat(caseManagementNoteLinkDAO.getLinkByTableId(CaseManagementNoteLink.DOCUMENT, document))
+                .extracting(CaseManagementNoteLink::getNoteId).containsExactly(other.getId());
+        assertThat(caseManagementNoteLinkDAO.getLinkByNote(annotated.getId())).hasSize(1);
+        assertThat(notes.getNote(receipt.getId()).isArchived()).isTrue();
+        assertThat(notes.getNote(receipt.getId()).getNote()).isEqualTo("Document scan created at noon by Provider.");
+        assertThat(notes.getNote(annotated.getId()).isArchived()).isFalse();
+        assertThat(notes.getNote(other.getId()).isArchived()).isFalse();
+    }
+
+    private io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote createChartNote(String patient, String author, String text) {
+        var note = new io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote();
+        note.setDemographic_no(patient);
+        note.setProviderNo(author);
+        note.setSigning_provider_no(author);
+        note.setSigned(true);
+        note.setNote(text);
+        note.setHistory(text);
+        notes.saveNote(note);
+        return note;
+    }
+
     /**
      * Creates and persists a {@link CaseManagementNoteLink} with the given parameters.
      *

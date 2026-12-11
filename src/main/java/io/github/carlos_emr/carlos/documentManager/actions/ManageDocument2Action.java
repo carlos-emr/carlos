@@ -368,7 +368,7 @@ public class ManageDocument2Action extends ActionSupport {
             String patient = authorizedMetadataPatient(info, primary, requestedPatient);
             String[] providers = validatedMetadataProviders();
             // No audit, metadata, routing or note write precedes all authorization checks.
-            LogAction.addLog(info.getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_DOCUMENT, sourceId, request.getRemoteAddr(), patient);
+            LogAction.addLogStrict(info, LogConst.UPDATE, LogConst.CON_DOCUMENT, sourceId, patient, "Document metadata updated");
             if (providers.length > 0) {
                 for (String provider : new LinkedHashSet<>(Arrays.asList(providers))) {
                     providerInboxRoutingDAO.addToProviderInboxStrict(provider, Integer.parseInt(sourceId), LabResultData.DOCUMENT);
@@ -382,7 +382,7 @@ public class ManageDocument2Action extends ActionSupport {
             Date observation = UtilDateUtilities.StringToDate(request.getParameter("observationDate"));
             if (observation != null) document.setObservationdate(observation);
             documentDao.merge(document);
-            if (patient != null) routeMetadataPatient(sourceId, document, primary, patient);
+            if (patient != null) routeMetadataPatient(info, document, primary, Integer.parseInt(patient));
             return new MetadataUpdate(sourceId, patient);
         });
     }
@@ -410,29 +410,52 @@ public class ManageDocument2Action extends ActionSupport {
         return providers;
     }
 
-    private void routeMetadataPatient(String sourceId, Document document, CtlDocument primary, String patient) {
+    private void routeMetadataPatient(LoggedInInfo info, Document document, CtlDocument primary, int target) {
+        int documentId = document.getDocumentNo();
+        List<CtlDocument> links = ctlDocumentDao.findByDocumentNoAndModule(documentId, "demographic");
+        Set<Integer> owners = new HashSet<>();
+        for (CtlDocument link : links) owners.add(link.getId().getModuleId());
+        boolean newAssignment = !owners.contains(target);
+        if (newAssignment && owners.stream().filter(id -> id != null && id > 0).count() > 1) {
+            // The form has no source selector for an explicitly shared document.
+            throw new IllegalArgumentException("Select a single source chart before moving this document");
+        }
+        Set<Integer> formerPatients = new TreeSet<>();
+        if (newAssignment) {
+            CtlDocument replacement = new CtlDocument();
+            replacement.setId(new CtlDocumentPK("demographic", target, documentId));
+            replacement.setStatus(primary == null ? "A" : primary.getStatus());
+            ctlDocumentDao.persist(replacement);
+            for (CtlDocument old : links) {
+                Integer owner = old.getId().getModuleId();
+                if (owner != null && owner > 0) formerPatients.add(owner);
+                if (!ctlDocumentDao.remove(old.getId())) throw new IllegalStateException("Document ownership changed");
+            }
+            owners.clear();
+            owners.add(target);
+        }
+
         PatientLabRoutingDao routes = SpringUtils.getBean(PatientLabRoutingDao.class);
-        int target = Integer.parseInt(patient);
-        // DOC is the routing discriminator; docType is only the clinical classification.
-        // The document lock makes this check/insert atomic across these two entry points.
-        boolean routed = routes.findByLabNoAndLabType(Integer.parseInt(sourceId), "DOC").stream()
-                .anyMatch(route -> Objects.equals(route.getDemographicNo(), target));
-        if (!routed) {
+        Set<Integer> routed = new HashSet<>();
+        for (PatientLabRouting route : routes.findByLabNoAndLabTypeForUpdate(documentId, "DOC")) {
+            Integer owner = route.getDemographicNo();
+            if (owners.contains(owner) && routed.add(owner)) continue;
+            if (owner != null && owner > 0 && !owners.contains(owner)) {
+                IncomingDocumentCapacityResponse.requirePatientDocumentWriteAccess(securityInfoManager, info, owner.toString());
+                formerPatients.add(owner);
+            }
+            routes.remove(route);
+        }
+        if (!routed.contains(target)) {
             PatientLabRouting route = new PatientLabRouting();
-            route.setDemographicNo(target); route.setLabNo(Integer.parseInt(sourceId)); route.setLabType("DOC");
+            route.setDemographicNo(target);
+            route.setLabNo(documentId);
+            route.setLabType("DOC");
             routes.persist(route);
         }
-        if (primary != null && primary.isDemographicDocument() && !Objects.equals(primary.getId().getModuleId(), target)) {
-            boolean linked = ctlDocumentDao.findByDocumentNoAndModule(Integer.parseInt(sourceId), "demographic").stream()
-                    .anyMatch(link -> Objects.equals(link.getId().getModuleId(), target));
-            if (!linked) {
-                CtlDocument replacement = new CtlDocument();
-                replacement.setId(new CtlDocumentPK("demographic", target, Integer.parseInt(sourceId)));
-                replacement.setStatus(primary.getStatus());
-                ctlDocumentDao.persist(replacement);
-            }
-            ctlDocumentDao.remove(primary.getId());
-            saveDocNote(request, document.getDocdesc(), patient, sourceId);
+        if (newAssignment || !formerPatients.isEmpty()) {
+            SpringUtils.getBean(io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory.class)
+                    .record(info, document, formerPatients, target, newAssignment);
         }
     }
 

@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.casemgmt.dao;
 
 import java.util.List;
 
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
 import org.springframework.transaction.annotation.Transactional;
@@ -143,6 +144,36 @@ public class CaseManagementNoteLinkDAOImpl extends AbstractJpaDao implements Cas
         if (listLink.isEmpty())
             return null;
         return listLink.get(listLink.size() - 1);
+    }
+
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void detachDocumentFromChart(long documentId, String patient) {
+        // Lock the notes before their links, in the same order as clinical-note revision writers.
+        List<CaseManagementNote> notes = entityManager().createQuery("""
+                select n from CaseManagementNote n where n.demographic_no = :patient and exists (
+                    select l.id from CaseManagementNoteLink l where l.noteId = n.id
+                    and l.tableName = :type and l.tableId = :document) order by n.id
+                """, CaseManagementNote.class)
+                .setParameter("patient", patient).setParameter("type", CaseManagementNoteLink.DOCUMENT)
+                .setParameter("document", documentId).setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
+        for (CaseManagementNote note : notes) {
+            List<CaseManagementNoteLink> links = getLinkByNoteForUpdate(note.getId());
+            for (CaseManagementNoteLink link : links) {
+                if (!CaseManagementNoteLink.DOCUMENT.equals(link.getTableName()) || !Long.valueOf(documentId).equals(link.getTableId())) continue;
+                // Archive only the unedited automatic filing note. Keep independent annotations and
+                // clinical revisions visible on their own chart, without a link into another chart.
+                String text = note.getNote();
+                if (links.size() == 1 && note.isSigned() && text != null && text.equals(note.getHistory())
+                        && (CaseManagementNoteLink.DOCUMENT_ASSIGNMENT.equals(link.getOtherId())
+                        || ("-1".equals(note.getProviderNo()) && "-1".equals(note.getSigning_provider_no())
+                            && text.startsWith("Document ") && text.contains(" created at ") && text.contains(" by ")))) {
+                    note.setArchived(true);
+                }
+                entityManager().remove(link);
+            }
+        }
     }
 
     @Override
