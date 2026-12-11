@@ -82,7 +82,7 @@ public class PortalBookingCancellationService {
         String provider = seen.getProviderNo();
         Outcome outcome = transactions.execute(status -> {
             if (!offers.lockProvider(provider) || !offers.supportsAtomicCancellation()) return Outcome.REFUSED;
-            PortalBookingOffer offer = offers.findForUpdate(request.slotId());
+            PortalBookingOffer offer = offers.findFreshForUpdate(request.slotId());
             if (!matchesOffer(offer, request) || !provider.equals(offer.getProviderNo()) || offer.getAppointmentNo() == null) {
                 return Outcome.REFUSED;
             }

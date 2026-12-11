@@ -179,6 +179,28 @@ class PortalBookingOfferDaoIntegrationTest {
     }
 
     @Test
+    @DisplayName("should refresh a previously managed offer when locking it for cancellation")
+    void shouldRefreshPreviouslyManagedOffer_whenLockingForCancellation() {
+        save("slot-stale", OP, PortalBookingOffer.CONFIRMED, 7L, 90, 0);
+        PortalBookingOffer stale = manager.find(PortalBookingOffer.class, "slot-stale");
+        try (EntityManager other = factory.createEntityManager()) {
+            other.getTransaction().begin();
+            PortalBookingOffer changed = other.find(PortalBookingOffer.class, "slot-stale");
+            changed.setStatus(PortalBookingOffer.CLOSED);
+            other.getTransaction().commit();
+        }
+        assertThat(stale.getStatus()).isEqualTo(PortalBookingOffer.CONFIRMED);
+        manager.getTransaction().begin();
+        try {
+            PortalBookingOffer refreshed = dao.findFreshForUpdate("slot-stale");
+            assertThat(refreshed.getStatus()).isEqualTo(PortalBookingOffer.CLOSED);
+            assertThat(manager.getLockMode(refreshed)).isEqualTo(LockModeType.PESSIMISTIC_WRITE);
+        } finally {
+            manager.getTransaction().rollback();
+        }
+    }
+
+    @Test
     @DisplayName("should list one operation's times by creation time, then start time, and no other operation's")
     void shouldListTheTimesOfOneOperation_inTheOrderTheyWereOffered() {
         // Inserted b, d, q, a, c, p: neither the expected order nor slot id order, so only the query's own ordering lists them right.

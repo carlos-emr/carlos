@@ -133,7 +133,7 @@ class PortalBookingCancellationMariaDbIntegrationTest extends CarlosTestBase {
         var connectionIds = ConcurrentHashMap.<Long>newKeySet();
         PortalBookingOfferDao observed = new PortalBookingOfferDao() {
             @Override public PortalBookingOffer find(String slot) { return offers.find(slot); }
-            @Override public PortalBookingOffer findForUpdate(String slot) { return offers.findForUpdate(slot); }
+            @Override public PortalBookingOffer findFreshForUpdate(String slot) { return offers.findFreshForUpdate(slot); }
             @Override public boolean supportsAtomicCancellation() { return offers.supportsAtomicCancellation(); }
             @Override public boolean lockProvider(String provider) {
                 try {

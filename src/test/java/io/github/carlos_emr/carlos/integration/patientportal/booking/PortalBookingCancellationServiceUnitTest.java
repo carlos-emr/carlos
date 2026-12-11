@@ -72,7 +72,7 @@ class PortalBookingCancellationServiceUnitTest {
         when(offers.find("FAKE-slot-1")).thenReturn(offer);
         when(offers.lockProvider("101")).thenReturn(true);
         when(offers.supportsAtomicCancellation()).thenReturn(true);
-        when(offers.findForUpdate("FAKE-slot-1")).thenReturn(offer);
+        when(offers.findFreshForUpdate("FAKE-slot-1")).thenReturn(offer);
         when(appointments.findForUpdate(55)).thenReturn(appointment);
         when(audit.findByActionAndData(PortalBookingCancellationService.AUDIT_ACTION, "slot=FAKE-slot-1 choice=11"))
                 .thenReturn(List.of());
@@ -87,7 +87,7 @@ class PortalBookingCancellationServiceUnitTest {
         var order = inOrder(offers, appointments, audit);
         order.verify(offers).lockProvider("101");
         order.verify(offers).supportsAtomicCancellation();
-        order.verify(offers).findForUpdate("FAKE-slot-1");
+        order.verify(offers).findFreshForUpdate("FAKE-slot-1");
         order.verify(appointments).findForUpdate(55);
         order.verify(audit).findByActionAndData(PortalBookingCancellationService.AUDIT_ACTION, "slot=FAKE-slot-1 choice=11");
         order.verify(appointments).merge(appointment);

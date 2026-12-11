@@ -63,6 +63,13 @@ public class PortalBookingOfferDao {
         return entityManager.find(PortalBookingOffer.class, slotId, LockModeType.PESSIMISTIC_WRITE);
     }
 
+    /** Lock and refresh the current row even if a request-scoped persistence context already loaded it. */
+    public PortalBookingOffer findFreshForUpdate(String slotId) {
+        PortalBookingOffer offer = entityManager.find(PortalBookingOffer.class, slotId, LockModeType.PESSIMISTIC_WRITE);
+        if (offer != null) entityManager.refresh(offer, LockModeType.PESSIMISTIC_WRITE);
+        return offer;
+    }
+
     public void persist(PortalBookingOffer offer) {
         entityManager.persist(offer);
     }
