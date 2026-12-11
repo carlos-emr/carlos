@@ -199,8 +199,11 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   final CDS source at `bba630a94a0`. The isolated UID-0 policy test
   passed, and UID 1000 correctly refused the same fixture. The packaged
   standalone Rourke suite passed all 12 cases with the pinned fonts, including
-  both versions and their required overflow refusals. The shared policy smoke
-  and complete 441-class package run continue.
+  both versions and their required overflow refusals. Standalone Resume passed
+  against the exact Maven WAR on a freshly migrated Ontario schema. The policy
+  and primary key files were UID/GID 0:0 with mode 0600. The full 441-class
+  package run remains. Resume will be repeated after the contact editor fix
+  because the export identity includes all packaged application classes.
 - **Conversion and release routes (B25–B30 and C1).** B25 passed all 32
   Ontario checks. After the BC referral fixture correction `7873330a249`,
   both provinces passed all 32. Review found two conversion issues involving
@@ -270,7 +273,12 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   23.999 s, authenticated review load took 2.051 s and the startup state check
   took 0.196 s. The 7.090 s follow-up CLI check found zero unstored or skipped
   values. The archive holds 18,533 changes, two unchanged observations and
-  the run marker. The full release and browser matrix remains in progress.
+  the run marker. The authenticated browser pass found an inherited bean alias
+  that appends a professional contact's last name to its first name on Save.
+  MariaDB recorded the change on the first save and rejected repeated saves
+  after the first name exceeded the column limit. A B12 corrective round will
+  preserve first and last names and put residence-phone writes through the
+  existing phone field check. The full release and browser matrix continues.
   The offline Podman guest ran a real smoke container, pulled the pinned Tomcat
   image and verified the CARLOS WAR checksum in its image build. The partial
   build was saved and verified when the two guests filled the workspace disk.
