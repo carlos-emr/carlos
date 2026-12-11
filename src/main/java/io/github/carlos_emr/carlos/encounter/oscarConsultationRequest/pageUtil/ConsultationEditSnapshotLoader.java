@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.function.Function;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
@@ -90,13 +91,14 @@ public class ConsultationEditSnapshotLoader {
         var storedHrms = active.stream().filter(row -> ConsultDocs.DOCTYPE_HRM.equals(row.getDocType())).toList();
         String demo = Integer.toString(patient);
         return new Snapshot(patient, details, form, EDocUtil.listDocs(info, demo, requestId, EDocUtil.ATTACHED),
-                sortLabVersions(new CommonLabResultData().populateLabResultsData(info, demo, requestId, CommonLabResultData.ATTACHED)),
+                sortLabVersions(new CommonLabResultData().populateLabResultsData(info, demo, requestId, CommonLabResultData.ATTACHED),
+                        Hl7textResultsData::getMatchingLabs),
                 storedForms, storedHrms, manager.getAttachedForms(info, consultationId, patient, storedForms),
                 manager.getAttachedEForms(requestId), manager.getAttachedHRMDocuments(info, demo, requestId, storedHrms),
                 unavailableHrms.prepare(info, consultationId, storedHrms, session));
     }
 
-    static List<LabResultData> sortLabVersions(List<LabResultData> attachedLabs) {
+    static List<LabResultData> sortLabVersions(List<LabResultData> attachedLabs, Function<String, String> matchingLabs) {
         Collections.sort(attachedLabs);
         // A CML/MDS/BCP result can have the same segment id as an HL7 version.
         var hl7BySegment = new HashMap<String, LabResultData>();
@@ -107,7 +109,7 @@ public class ConsultationEditSnapshotLoader {
         for (var lab : attachedLabs) {
             if (ordered.contains(lab)) continue;
             String[] versions = !lab.isAttachmentUnavailable() && LabResultData.HL7TEXT.equals(lab.getLabType())
-                    ? Hl7textResultsData.getMatchingLabs(lab.getSegmentID()).split(",") : new String[]{lab.getSegmentID()};
+                    ? matchingLabs.apply(lab.getSegmentID()).split(",") : new String[]{lab.getSegmentID()};
             if (versions.length == 1) {
                 ordered.add(lab);
                 continue;

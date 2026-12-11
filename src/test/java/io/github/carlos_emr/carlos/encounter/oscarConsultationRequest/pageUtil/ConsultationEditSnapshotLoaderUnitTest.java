@@ -9,7 +9,6 @@ import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.documentManager.UnavailableHrmAttachmentService;
-import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -54,19 +53,19 @@ class ConsultationEditSnapshotLoaderUnitTest extends CarlosUnitTestBase {
         first.setSegmentID("10");
         var second = new LabResultData(LabResultData.HL7TEXT);
         second.setSegmentID("20");
-        var cml = new LabResultData(LabResultData.CML);
-        cml.setSegmentID("10");
+        var mds = new LabResultData(LabResultData.MDS);
+        mds.setSegmentID("10");
         var unavailable = new LabResultData(LabResultData.HL7TEXT);
         unavailable.setSegmentID("40");
         unavailable.setAttachmentUnavailable(true);
-        try (var versions = mockStatic(Hl7textResultsData.class)) {
-            versions.when(() -> Hl7textResultsData.getMatchingLabs("20")).thenReturn("10,20");
-            var sorted = ConsultationEditSnapshotLoader.sortLabVersions(new ArrayList<>(List.of(cml, unavailable, first, second)));
-            assertThat(sorted).containsExactlyInAnyOrder(first, second, cml, unavailable).containsSubsequence(second, first);
-            assertThat(first.getDescription()).isEqualTo("v1");
-            assertThat(cml.getDescription()).isNotEqualTo("v1");
-            versions.verify(() -> Hl7textResultsData.getMatchingLabs("20"));
-            versions.verifyNoMoreInteractions();
-        }
+        List<String> lookups = new ArrayList<>();
+        var sorted = ConsultationEditSnapshotLoader.sortLabVersions(new ArrayList<>(List.of(mds, unavailable, first, second)), id -> {
+            lookups.add(id);
+            return "10,20";
+        });
+        assertThat(sorted).containsExactlyInAnyOrder(first, second, mds, unavailable).containsSubsequence(second, first);
+        assertThat(first.getDescription()).isEqualTo("v1");
+        assertThat(mds.getDescription()).isNotEqualTo("v1");
+        assertThat(lookups).containsExactly("20");
     }
 }
