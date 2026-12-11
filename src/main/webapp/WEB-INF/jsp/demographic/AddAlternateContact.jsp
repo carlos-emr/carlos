@@ -45,22 +45,8 @@
 %>
 
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%-- nosemgrep: carlos.jsp-scriptlet-xss.variable-request -- creatorDemo is only passed raw as the demographicNo attribute of <oscar:nameage>, which parses it as an integer (skipping on failure) and SafeEncode-encodes its output; every HTML/URL output of it uses <carlos:encode>. --%>
-<%
-
-    //int demographic_no = Integer.parseInt(request.getParameter("demographic_no"));
-    String demographic_no = request.getParameter("demographic_no");
-    String creatorDemo = request.getParameter("demo");
-
-    if (creatorDemo == null) {
-        creatorDemo = request.getParameter("remarks");
-    }
-    if (creatorDemo == null) {
-        creatorDemo = (String) request.getAttribute("demo");
-    }
-
-%>
-
+<%@page import="io.github.carlos_emr.carlos.utility.PatientRecordAccess" %>
+<%@page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@page import="io.github.carlos_emr.carlos.demographic.data.*,java.util.*" %>
 <%@page import="io.github.carlos_emr.CarlosProperties" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.CtlRelationshipsDao" %>
@@ -79,6 +65,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <%
+    String creatorDemo = (String) request.getAttribute("demo");
     CtlRelationshipsDao ctlRelationshipsDao = SpringUtils.getBean(CtlRelationshipsDao.class);
 %>
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
@@ -114,7 +101,7 @@
             <td class="MainTableTopRowRightColumn">
                 <table class="TopStatusBar">
                     <tr>
-                        <td><oscar:nameage demographicNo="<%=creatorDemo%>"/></td>
+                        <td><% if (creatorDemo != null) { %><oscar:nameage demographicNo="<%=creatorDemo%>"/><% } %></td>
                         <td>&nbsp;</td>
                         <td style="text-align: right"><a
                                 href="<%=request.getContextPath()%>/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
@@ -125,7 +112,7 @@
         </tr>
         <tr>
             <td class="MainTableLeftColumn" valign="top">&nbsp;
-                <%if (IsPropertiesOn.isCaisiEnable()) { %>
+                <%if (creatorDemo != null && IsPropertiesOn.isCaisiEnable()) { %>
 
                 <a href="<%=request.getContextPath()%>/PMmodule/ClientManager?id=<carlos:encode value='<%= creatorDemo %>' context="uriComponent"/>"><fmt:message key="demographic.addAlternateContact.backToPmm"/></a>
 
@@ -183,10 +170,9 @@
                 <%
                     String demoNo = request.getParameter("demographic_no");
                     String name = request.getParameter("name");
-                    String origDemo = request.getParameter("remarks");
-                    if (demoNo != null) {
+                    if (demoNo != null && creatorDemo != null) {
                 %> <form action="${pageContext.request.contextPath}/demographic/AddRelation" method="post">
-                <input type="hidden" name="origDemo" value="<carlos:encode value='<%= origDemo %>' context="htmlAttribute"/>"/>
+                <input type="hidden" name="origDemo" value="<carlos:encode value='<%= creatorDemo %>' context="htmlAttribute"/>"/>
                 <input type="hidden" name="linkingDemo" value="<carlos:encode value='<%= demoNo %>' context="htmlAttribute"/>"/>
 
 
@@ -222,9 +208,10 @@
 
                 <div class="tablelisting">
                     <table>
-                        <% DemographicRelationship demoRelation = new DemographicRelationship();
-                  ArrayList<Map<String, String>> list = demoRelation.getDemographicRelationships(creatorDemo);
-                  if (! list.isEmpty()){
+                        <%
+                            List<Map<String, String>> list = creatorDemo == null ? List.of()
+                                    : new DemographicRelationship().getDemographicRelationships(creatorDemo);
+                            if (!list.isEmpty()) {
                         %>
                         <tr>
                             <th>Name</th>
@@ -235,11 +222,21 @@
                         </tr>
 
                         <% }
-                            for (int i = 0; i < list.size(); i++) {
-                     Map<String, String> h = list.get(i);
-                     String relatedDemo = h.get("demographic_no");
-                                DemographicData dd = new DemographicData();
-                                Demographic demographic = dd.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), relatedDemo); %>
+                            LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+                            SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
+                            DemographicData dd = new DemographicData();
+                            for (Map<String, String> h : list) {
+                                String relatedDemo = PatientRecordAccess.canonicalizePositiveDemographicNo(h.get("demographic_no"));
+                                if (relatedDemo == null) continue;
+                                Demographic demographic;
+                                try {
+                                    PatientRecordAccess.require(security, login, relatedDemo, "_demographic", "r");
+                                    demographic = dd.getDemographic(login, relatedDemo);
+                                } catch (SecurityException denied) {
+                                    continue;
+                                }
+                                if (demographic == null) continue;
+                        %>
                         <tr>
 				<td><carlos:encode value='<%= demographic.getLastName() +", "+demographic.getFirstName() %>' context="html"/></td>
 				<td><carlos:encode value='<%= h.get("relation") %>' context="html"/></td>
@@ -258,13 +255,15 @@
                 </div>
 
 
+                <% if (creatorDemo != null) { %>
                 <oscar:oscarPropertiesCheck property="TORONTO_RFQ" value="yes">
                     <br/>
                     <form action="<%=request.getContextPath() %>/demographic/AddRelation">
                         <input type="hidden" name="origDemo" value="<carlos:encode value='<%= creatorDemo %>' context="htmlAttribute"/>"/>
                         <input type="submit" name="pmmClient" value="<fmt:message key='demographic.addAlternateContact.finished'/>"/>
                     </form>
-                </oscar:oscarPropertiesCheck></td>
+                </oscar:oscarPropertiesCheck>
+                <% } %></td>
         </tr>
         <tr>
             <td class="MainTableBottomRowLeftColumn">&nbsp;</td>

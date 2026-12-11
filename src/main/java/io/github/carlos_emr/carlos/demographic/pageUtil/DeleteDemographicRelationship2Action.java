@@ -38,6 +38,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.demographic.service.DemographicRelationshipService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
@@ -100,7 +101,8 @@ public class DeleteDemographicRelationship2Action extends ActionSupport {
         }
         if (result != DemographicRelationshipService.Result.SAVED) {
             try {
-                response.sendError(HttpServletResponse.SC_CONFLICT, "Reconcile the relationship entries before retrying.");
+                RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
+                        "error.refusal.demographicRelationshipConflict", "Reconcile the relationship entries before retrying.");
             } catch (IOException failure) {
                 throw new UncheckedIOException(failure);
             }

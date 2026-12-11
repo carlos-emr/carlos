@@ -14,6 +14,7 @@ import io.github.carlos_emr.carlos.demographic.service.DemographicRelationshipSe
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
@@ -157,6 +158,8 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldDeleteRelationshipAndInverse_whenBothStoredPatientsAreAuthorized() {
         allowWrite();
+        request.setParameter("demo", "3");
+        request.setParameter("remarks", "4");
         var stored = relationship(10, 1, 2);
         var inverse = relationship(20, 2, 1);
         stamp(stored, 5000);
@@ -287,6 +290,7 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         assertThat(response.getErrorMessage()).contains("Reconcile");
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.refusal.demographicRelationshipConflict");
         verify(relationships, never()).merge(any());
     }
 

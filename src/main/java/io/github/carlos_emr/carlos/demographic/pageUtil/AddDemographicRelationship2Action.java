@@ -39,6 +39,8 @@ import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.demographic.service.DemographicRelationshipService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 // TODO STRUTS2 - not sure if we need the servlet, thinking it is still needed so left it with the merge. Review if issues.
 
@@ -82,9 +84,9 @@ public class AddDemographicRelationship2Action extends ActionSupport {
      *
      * @return {@link #SUCCESS} to render/re-render the form (including after a successful save),
      *         {@code "pmmClient"} when the request is the PMM client-finished callback, or
-     *         {@link #NONE} after writing a {@code 405}/{@code 400} error response directly
-     * @throws SecurityException if the caller lacks {@code _demographic w}
-     * @throws IOException if writing the {@code 405}/{@code 400} error response fails
+     *         {@link #NONE} after writing a client error response
+     * @throws SecurityException if the caller lacks chart write access
+     * @throws IOException if writing an error response fails
      * @since 2005-10-05
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -105,11 +107,6 @@ public class AddDemographicRelationship2Action extends ActionSupport {
         String emergContact = request.getParameter("emergContact");
         String notes = request.getParameter("notes");
 
-        if (isValidDemographicNo(origDemo)) {
-            request.setAttribute("demographicNo", origDemo);
-            request.setAttribute("demo", origDemo);
-        }
-
         // Creating a relationship is a mutation and must arrive via POST. The "Add Relation"
         // popup (edit-view.jsp) opens this action with a plain GET carrying only `demo` to
         // render the contact-search form (AddAlternateContact.jsp) — linkingDemo/relation are
@@ -126,36 +123,41 @@ public class AddDemographicRelationship2Action extends ActionSupport {
             return NONE;
         }
 
-        if ("Finished".equals(request.getParameter("pmmClient"))) {
-            return "pmmClient";
+        boolean finished = "Finished".equals(request.getParameter("pmmClient"));
+        String owner = origDemo;
+        if (!isMutation && owner == null) {
+            owner = request.getParameter("demo");
+            if (owner == null) owner = request.getParameter("remarks");
         }
-
-        if (!isMutation) {
-            return SUCCESS;
-        }
-
-        // origDemo/linkingDemo must be real demographic numbers before they reach persistence:
-        // ConversionUtils.fromIntString coerces a missing or non-numeric value to 0, which would
-        // otherwise persist a relationship row pointing at demographic 0.
-        if (!isValidDemographicNo(origDemo) || !isValidDemographicNo(linkingDemo)) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "origDemo and linkingDemo must be valid demographic numbers");
+        if (owner == null && !isMutation && !finished) return SUCCESS;
+        if (!isValidDemographicNo(owner) || (isMutation && !isValidDemographicNo(linkingDemo))) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Relationship charts must have valid demographic numbers");
             return NONE;
         }
 
-        // if we're in a facility tag this association with the facility
-        Facility facility = (Facility) request.getSession().getAttribute(SessionConstants.CURRENT_FACILITY);
-        Integer facilityId = facility == null ? null : facility.getId();
-        var details = new DemographicRelationshipService.Details(relation, "yes".equals(sdm),
-                "yes".equals(emergContact), notes, facilityId);
-        var result = relationships.add(login, Integer.parseInt(origDemo), Integer.parseInt(linkingDemo), details);
-        if (result == DemographicRelationshipService.Result.SAVED) return SUCCESS;
-        if (result == DemographicRelationshipService.Result.INCOMPLETE_PAIR) {
-            response.sendError(HttpServletResponse.SC_CONFLICT, "The existing relationship needs reconciliation with its reciprocal entry");
-            return NONE;
+        int ownerId = Integer.parseInt(owner);
+        String patient = Integer.toString(ownerId);
+        if (!isMutation || finished) {
+            PatientRecordAccess.require(securityInfoManager, login, patient, "_demographic", "w");
+        } else {
+            Facility facility = (Facility) request.getSession().getAttribute(SessionConstants.CURRENT_FACILITY);
+            Integer facilityId = facility == null ? null : facility.getId();
+            var details = new DemographicRelationshipService.Details(relation, "yes".equals(sdm),
+                    "yes".equals(emergContact), notes, facilityId);
+            var result = relationships.add(login, ownerId, Integer.parseInt(linkingDemo), details);
+            if (result == DemographicRelationshipService.Result.MISSING_PATIENT) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND);
+                return NONE;
+            }
+            if (result != DemographicRelationshipService.Result.SAVED) {
+                RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
+                        "error.refusal.demographicRelationshipConflict", "Reconcile the relationship entries before retrying.");
+                return NONE;
+            }
         }
-        response.setStatus(result == DemographicRelationshipService.Result.MISSING_PATIENT
-                ? HttpServletResponse.SC_NOT_FOUND : HttpServletResponse.SC_CONFLICT);
-        return NONE;
+        request.setAttribute("demographicNo", patient);
+        request.setAttribute("demo", patient);
+        return finished ? "pmmClient" : SUCCESS;
     }
 
     // A digit-only string that overflows int (e.g. "2147483648") still coerces to 0 in

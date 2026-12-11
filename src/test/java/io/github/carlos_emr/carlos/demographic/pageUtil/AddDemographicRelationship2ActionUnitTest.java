@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.demographic.service.DemographicRelationshipSe
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -58,6 +59,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -149,9 +151,6 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         String result = action().execute();
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-        // The "demo" request attribute must populate on every render path (not just after a
-        // save) since AddAlternateContact.jsp falls back to it for creatorDemo when the demo/
-        // remarks query params are absent, e.g. the intermediate "select a contact" step.
         assertThat(request.getAttribute("demo")).isEqualTo("1373");
         verifyNoInteractions(relationshipsDao);
         verifyNoInteractions(ctlRelationshipsDao);
@@ -166,6 +165,40 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        assertThat(request.getAttribute("demo")).isEqualTo("1373");
+        verifyNoInteractions(relationshipsDao, ctlRelationshipsDao, demographicDao);
+    }
+
+    @Test
+    void shouldLeaveTheFormUnbound_whenOpenedWithoutAChart() throws Exception {
+        request.setMethod("GET");
+
+        assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("demo")).isNull();
+        verifyNoInteractions(relationshipsDao, ctlRelationshipsDao, demographicDao);
+    }
+
+    @Test
+    void shouldBindTheOriginalChart_whenAContactIsSelectedFromSearch() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("remarks", "1373");
+        request.setParameter("demographic_no", "1374");
+
+        assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("demo")).isEqualTo("1373");
+        verify(securityInfoManager).isAllowedAccessToPatientRecord(mockLoggedInInfo, 1373);
+        verifyNoInteractions(relationshipsDao, ctlRelationshipsDao, demographicDao);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"demo", "remarks", "origDemo"})
+    void shouldRefuseTheContactForm_whenTheSelectedChartIsRestricted(String parameter) {
+        request.setMethod("GET");
+        request.setParameter(parameter, "1373");
+        when(securityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 1373)).thenReturn(false);
+
+        assertThatThrownBy(() -> action().execute()).isInstanceOf(SecurityException.class);
+        assertThat(request.getAttribute("demo")).isNull();
         verifyNoInteractions(relationshipsDao, ctlRelationshipsDao, demographicDao);
     }
 
@@ -326,6 +359,8 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
     void shouldPersistRelationship_whenPostCarriesLinkingDemoAndRelation() throws Exception {
         request.setMethod("POST");
         request.setParameter("origDemo", "1373");
+        request.setParameter("demo", "1375");
+        request.setParameter("remarks", "1376");
         request.setParameter("linkingDemo", "1374");
         request.setParameter("relation", "Spouse");
         request.getSession().setAttribute("user", "999998");
@@ -337,11 +372,26 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         String result = action().execute();
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("demo")).isEqualTo("1373");
         var saved = ArgumentCaptor.forClass(Relationships.class);
         verify(relationshipsDao).persist(saved.capture());
         assertThat(saved.getValue().getSubDecisionMaker()).isEqualTo("1");
         assertThat(saved.getValue().getEmergencyContact()).isEqualTo("1");
         assertThat(saved.getValue().getReciprocalToken()).isEqualTo(Relationships.UNPAIRED_TOKEN);
+    }
+
+    @Test
+    void shouldReportTheMissingChart_whenTheSelectedContactNoLongerExists() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("origDemo", "1373");
+        request.setParameter("linkingDemo", "1374");
+        request.setParameter("relation", "Partner");
+        when(demographicDao.lockForMerge(1374)).thenReturn(false);
+
+        assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        assertThat(request.getAttribute("demo")).isNull();
+        verifyNoInteractions(relationshipsDao, ctlRelationshipsDao);
     }
 
     @Test
@@ -363,6 +413,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         request.removeParameter("sdm");
         assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.refusal.demographicRelationshipConflict");
         verify(relationshipsDao, never()).persist(any());
     }
 
@@ -387,7 +438,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(response.getErrorMessage()).contains("reciprocal");
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.refusal.demographicRelationshipConflict");
         verify(relationshipsDao, never()).persist(any());
     }
 
