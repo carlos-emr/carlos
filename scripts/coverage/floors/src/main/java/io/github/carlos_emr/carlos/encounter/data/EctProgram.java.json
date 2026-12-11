@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/data/EctProgram.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 1,
+    "sourceBlob": "266d52248a650b8450fa022b4776d82363882b80"
+  },
+  "evidenceSha256": "a3ce6252961e43d80d539cdf4eb6bf9cb57b47f0fd592b3098ffda3e1cb694c4"
+}
