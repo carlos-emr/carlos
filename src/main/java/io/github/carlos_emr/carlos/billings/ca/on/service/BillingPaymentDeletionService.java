@@ -24,8 +24,13 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
@@ -35,6 +40,7 @@ import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingOnItemPaymentDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.model.BillingONExt;
 import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
 
 /**
@@ -56,6 +62,10 @@ import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
 @Service
 @Transactional
 public class BillingPaymentDeletionService {
+
+    // These linked rows describe one receipt. Creation and imported rows can also link invoice details to it.
+    private static final Set<String> RECEIPT_KEYS = Set.of(BillingONExtDao.KEY_PAYMENT, BillingONExtDao.KEY_REFUND,
+            BillingONExtDao.KEY_DISCOUNT, BillingONExtDao.KEY_CREDIT, BillingONExtDao.KEY_PAY_DATE, BillingONExtDao.KEY_PAY_METHOD);
 
     private final BillingONPaymentDao billingONPaymentDao;
     private final BillingONCHeader1Dao billingClaimDao;
@@ -82,9 +92,13 @@ public class BillingPaymentDeletionService {
      *         none), so the caller can audit the deletion once it has committed
      * @throws PaymentNotFoundException when no payment row exists for {@code paymentId}
      * @throws BillingValidationException before any write when the bill is a Ministry or deleted bill,
-     *         when the payment's amount cannot be confirmed, or when deleting it would leave the invoice's net paid below zero
+     *         when ownership or the payment amount cannot be confirmed, or when deleting it would leave the invoice's net paid below zero
      */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public DeletedPayment deletePayment(int paymentId) {
+        // With MariaDB's default REPEATABLE READ, the owner lookup would establish a
+        // snapshot before obtaining the invoice lock and hide a writer that wins it.
+        billingONPaymentDao.requireReadCommittedForDeletion();
         Date now = new Date();
         BillingONPayment payment = billingONPaymentDao.find(paymentId);
         if (payment == null) {
@@ -109,12 +123,24 @@ public class BillingPaymentDeletionService {
             throw new BillingValidationException("Payments on a Ministry or deleted bill cannot be deleted here.");
         }
 
+        // Check before hydrating the extensions. Older schemas allow a null billing number,
+        // which the primitive field in BillingONExt cannot load.
+        if (billingONExtDao.hasUnownedExtensionForPayment(paymentId, billingNo)) {
+            throw new BillingValidationException(
+                    "This payment has extension records that cannot be matched to its invoice. It was not deleted.");
+        }
+
         // Read the invoice's payments before the row goes, so a payment OSCAR 19's correction
         // page recorded (zero totals, amount on a linked ext row) is still counted.
         BillingPaymentLedger ledger = BillingPaymentLedger.of(ch1,
                 billingONPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(billingNo));
         BillingPaymentLedger.Entry removed = ledger.entry(paymentId);
-        if (removed != null && removed.recordedByOscar19() && !ledger.amountsConfirmed()) {
+        if (removed == null) {
+            // The locked invoice's fresh payment query excludes a payment deleted
+            // or moved while this request was waiting for the invoice lock.
+            throw new PaymentNotFoundException(paymentId);
+        }
+        if (removed.recordedByOscar19() && !ledger.amountsConfirmed()) {
             // A zero-total payment whose linked amount was later overwritten with running totals
             // (by OSCAR 19, or by CARLOS before the ledger): its amount is not known, and taking
             // it off the invoice would leave the balance wrong. The message names no system,
@@ -123,8 +149,8 @@ public class BillingPaymentDeletionService {
                     + " its stored records, so it cannot be deleted. Record a refund for it instead.");
         }
 
-        BigDecimal removedNet = removed == null ? BigDecimal.ZERO : removed.net();
-        BigDecimal removedRefund = removed == null ? BigDecimal.ZERO : removed.refund();
+        BigDecimal removedNet = removed.net();
+        BigDecimal removedRefund = removed.refund();
         BigDecimal netPaid = ledger.netPaid().subtract(removedNet).setScale(2, RoundingMode.HALF_UP);
         if (netPaid.signum() < 0) {
             // Deleting a payment that later refunds were taken from would leave the invoice with
@@ -133,9 +159,12 @@ public class BillingPaymentDeletionService {
             throw new BillingValidationException("Delete the refunds recorded after this payment first.");
         }
 
-        billingOnItemPaymentDao.deleteByPaymentId(paymentId);
-        billingONPaymentDao.remove(paymentId);
+        if (billingOnItemPaymentDao.hasUnownedAllocationForPayment(paymentId, billingNo)) {
+            throw new BillingValidationException(
+                    "This payment has item allocations that cannot be matched to its invoice. It was not deleted.");
+        }
 
+        // Read invoice account amounts before the cascade can remove a linked fallback row.
         // With unconfirmed OSCAR 19 amounts the ledger cannot say which refunds they hold, so the
         // invoice's own refund value keeps them and only this payment's refund comes off it.
         BigDecimal refundBefore = ledger.amountsConfirmed()
@@ -146,6 +175,11 @@ public class BillingPaymentDeletionService {
         // value already disagrees with the payment rows.
         BigDecimal refund = refundBefore.subtract(removedRefund).max(BigDecimal.ZERO)
                 .setScale(2, RoundingMode.HALF_UP);
+        retainInvoiceDetails(removed.payment(), billingNo);
+        reduceAccountVal(billingNo, ch1.getDemographicNo(), BillingONExtDao.KEY_DISCOUNT, removed.discount(), now);
+        reduceAccountVal(billingNo, ch1.getDemographicNo(), BillingONExtDao.KEY_CREDIT, removed.credit(), now);
+        billingOnItemPaymentDao.deleteByPaymentId(paymentId);
+        billingONPaymentDao.remove(paymentId);
         ch1.setPaid(netPaid);
         billingClaimDao.merge(ch1);
 
@@ -163,13 +197,43 @@ public class BillingPaymentDeletionService {
                 BillingONExtDao.KEY_REFUND,
                 refund.toPlainString(),
                 now, '1');
-        // The payment's discount and credit go with it, or the invoice keeps them and its
-        // balance_owing stays low (#7154 C1).
-        if (removed != null) {
-            reduceAccountVal(billingNo, ch1.getDemographicNo(), BillingONExtDao.KEY_DISCOUNT, removed.discount(), now);
-            reduceAccountVal(billingNo, ch1.getDemographicNo(), BillingONExtDao.KEY_CREDIT, removed.credit(), now);
-        }
         return new DeletedPayment(billingNo, ch1.getDemographicNo());
+    }
+
+    private void retainInvoiceDetails(BillingONPayment payment, int billingNo) {
+        var linked = payment.getBillingONExtItems();
+        if (linked.stream().allMatch(BillingPaymentDeletionService::isReceiptField)) {
+            return;
+        }
+
+        // The DAO orders linked values first and invoice-level values last, in ascending ID within each
+        // group. Detach only the effective metadata of each key/status, so an old linked value cannot
+        // shadow a later edit or a value on a surviving payment once it becomes invoice-level.
+        Map<InvoiceField, Integer> effective = new HashMap<>();
+        for (BillingONExt ext : billingONExtDao.getClaimExtItems(billingNo)) {
+            if (!isReceiptField(ext)) {
+                effective.put(InvoiceField.of(ext), ext.getId());
+            }
+        }
+        linked.removeIf(ext -> {
+            if (isReceiptField(ext) || !Objects.equals(effective.get(InvoiceField.of(ext)), ext.getId())) {
+                return false;
+            }
+            ext.setPaymentId(null);
+            return true;
+        });
+    }
+
+    private static boolean isReceiptField(BillingONExt ext) {
+        String key = ext.getKeyVal();
+        return key != null && RECEIPT_KEYS.contains(key);
+    }
+
+    private record InvoiceField(String key, char status) {
+        private static InvoiceField of(BillingONExt ext) {
+            // The total's account reader considers both statuses and prefers the invoice-level row.
+            return new InvoiceField(ext.getKeyVal(), BillingONExtDao.KEY_TOTAL.equals(ext.getKeyVal()) ? ' ' : ext.getStatus());
+        }
     }
 
     /**

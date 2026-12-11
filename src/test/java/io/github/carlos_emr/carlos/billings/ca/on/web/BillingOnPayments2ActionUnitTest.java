@@ -952,17 +952,22 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
                 LogConst.CON_BILLING, "4242", null, "paymentId=9"), times(1));
     }
 
-    @Test
-    void shouldNotAudit_whenDeletionRefused() throws Exception {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "Delete the refunds recorded after this payment first.",
+            "This payment has extension records that cannot be matched to its invoice. It was not deleted.",
+            "This payment has item allocations that cannot be matched to its invoice. It was not deleted."
+    })
+    void shouldNotAudit_whenDeletionRefused(String reason) throws Exception {
         BillingPaymentDeletionService deletion = mock(BillingPaymentDeletionService.class);
-        when(deletion.deletePayment(9)).thenThrow(new BillingValidationException("refused"));
+        when(deletion.deletePayment(9)).thenThrow(new BillingValidationException(reason));
         MockHttpServletRequest request = deletePayment9Of4242(deletion);
 
         String result = new BillingOnPayments2Action().deletePayment();
 
         assertThat(result).isEqualTo("success");
         assertThat(((BillingOnThirdPartyPaymentsViewModel) request.getAttribute("paymentsViewModel"))
-                .getErrors()).containsExactly("refused");
+                .getErrors()).containsExactly(reason);
         logActionMock.verifyNoInteractions();
     }
 

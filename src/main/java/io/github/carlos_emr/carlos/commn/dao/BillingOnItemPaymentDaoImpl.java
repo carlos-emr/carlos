@@ -54,6 +54,26 @@ public class BillingOnItemPaymentDaoImpl extends AbstractDaoImpl<BillingOnItemPa
     }
 
     @Override
+    public boolean hasUnownedAllocationForPayment(int paymentId, int billingNo) {
+        return !entityManager.createQuery("""
+                select allocation.id from BillingOnItemPayment allocation
+                where allocation.billingOnPaymentId = :paymentId
+                    and (
+                        (coalesce(allocation.ch1Id, 0) <> 0 and allocation.ch1Id <> :billingNo)
+                        or (coalesce(allocation.billingOnItemId, 0) <> 0 and not exists (
+                            select item.id from BillingONItem item
+                            where item.id = allocation.billingOnItemId and item.ch1Id = :billingNo
+                        ))
+                        or (coalesce(allocation.ch1Id, 0) = 0 and coalesce(allocation.billingOnItemId, 0) = 0)
+                    )
+                """, Integer.class)
+                .setParameter("paymentId", paymentId)
+                .setParameter("billingNo", billingNo)
+                .setMaxResults(1)
+                .getResultList().isEmpty();
+    }
+
+    @Override
     @SuppressWarnings("unchecked")
     public List<BillingOnItemPayment> getItemsByPaymentId(int paymentId) {
         Query query = entityManager.createQuery("select boip from BillingOnItemPayment boip where boip.billingOnPaymentId = ?1");

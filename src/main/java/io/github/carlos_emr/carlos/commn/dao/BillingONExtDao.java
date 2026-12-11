@@ -36,6 +36,9 @@ import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
  * @author mweston4
  */
 public interface BillingONExtDao extends AbstractDao<BillingONExt> {
+    /** Whether a linked extension has no invoice owner or names a different invoice. */
+    boolean hasUnownedExtensionForPayment(int paymentId, int billingNo);
+
 
     public final static String KEY_PAYMENT = "payment";
     public final static String KEY_REFUND = "refund";

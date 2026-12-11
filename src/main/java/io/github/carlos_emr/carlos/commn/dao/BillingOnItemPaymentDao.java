@@ -35,6 +35,12 @@ public interface BillingOnItemPaymentDao extends AbstractDao<BillingOnItemPaymen
 
     List<BillingOnItemPayment> getItemsByPaymentId(int paymentId);
 
+    /**
+     * Whether a payment links to an allocation whose invoice or actual item owner does not match.
+     * An unset legacy invoice/item reference requires the other reference to confirm ownership.
+     */
+    boolean hasUnownedAllocationForPayment(int paymentId, int billingNo);
+
     int deleteByPaymentId(int paymentId);
 
     /**

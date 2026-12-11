@@ -94,6 +94,7 @@ class BillingPaymentDeletionServiceUnitTest {
 
     private BillingONPayment paymentWithHeader(int billingNo, int demoNo) {
         BillingONPayment p = new BillingONPayment();
+        p.setId(101);
         BillingONCHeader1 ch1 = new BillingONCHeader1();
         // BillingONCHeader1 has no public setId; use reflection to mimic
         // a persisted header with a generated PK.
@@ -284,6 +285,21 @@ class BillingPaymentDeletionServiceUnitTest {
     }
 
     @Test
+    void shouldRefuseBeforeWriting_whenPaymentDisappearedWhileAwaitingTheInvoiceLock() {
+        BillingONPayment original = paymentWithHeader(42, 7);
+        when(paymentDao.find(101)).thenReturn(original);
+        when(headerDao.findForUpdate(42)).thenReturn(original.getBillingONCheader1());
+        when(paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.deletePayment(101))
+                .isInstanceOf(BillingPaymentDeletionService.PaymentNotFoundException.class);
+
+        verify(paymentDao, never()).remove(anyInt());
+        verify(itemPaymentDao, never()).deleteByPaymentId(anyInt());
+        verify(headerDao, never()).merge(any());
+    }
+
+    @Test
     void shouldReturnBillAndPatient_whenPaymentDeleted() {
         BillingONPayment payment = paymentWithHeader(42, 7);
         when(paymentDao.find(101)).thenReturn(payment);
@@ -397,6 +413,21 @@ class BillingPaymentDeletionServiceUnitTest {
         verify(extDao, never()).setExtItem(anyInt(), anyInt(), eq(BillingONExtDao.KEY_CREDIT), any(), any(), anyChar());
         verify(extDao, never()).getAccountVal(anyInt(), eq(BillingONExtDao.KEY_DISCOUNT));
         verify(extDao, never()).getAccountVal(anyInt(), eq(BillingONExtDao.KEY_CREDIT));
+    }
+
+    @Test
+    void shouldRefuseBeforeDeleting_whenPaymentLinksADifferentInvoicesExtension() {
+        BillingONPayment payment = paymentWithHeader(42, 7);
+        payment.setId(101);
+        when(paymentDao.find(101)).thenReturn(payment);
+        when(headerDao.findForUpdate(42)).thenReturn(payment.getBillingONCheader1());
+        when(extDao.hasUnownedExtensionForPayment(101, 42)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.deletePayment(101)).isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("extension records that cannot be matched");
+        verify(paymentDao, never()).remove(anyInt());
+        verify(itemPaymentDao, never()).deleteByPaymentId(anyInt());
+        verify(extDao, never()).setExtItem(anyInt(), anyInt(), any(), any(), any(), anyChar());
     }
 
     @Test
@@ -535,6 +566,7 @@ class BillingPaymentDeletionServiceUnitTest {
         // dependent grouping separators ("1,234.56" or "1.234,56"). The fix
         // uses BigDecimal.toPlainString() which is guaranteed locale-neutral.
         BillingONPayment payment = paymentWithHeader(42, 7);
+        payment.setId(1);
         when(paymentDao.find(1)).thenReturn(payment);
         when(headerDao.findForUpdate(42)).thenReturn(payment.getBillingONCheader1());
         stubOtherPayments(payment, "12345.67", "0.00");
@@ -549,6 +581,7 @@ class BillingPaymentDeletionServiceUnitTest {
     @Test
     void shouldHandleZeroPaidAndZeroRefund_byWritingZeroFormatted() {
         BillingONPayment payment = paymentWithHeader(42, 7);
+        payment.setId(1);
         when(paymentDao.find(1)).thenReturn(payment);
         when(headerDao.findForUpdate(42)).thenReturn(payment.getBillingONCheader1());
         stubOtherPayments(payment, "0.00", "0.00");

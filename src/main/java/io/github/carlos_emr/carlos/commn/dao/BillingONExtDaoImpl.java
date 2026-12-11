@@ -74,6 +74,19 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
     }
 
     @Override
+    public boolean hasUnownedExtensionForPayment(int paymentId, int billingNo) {
+        return !entityManager.createQuery("""
+                select ext.id from BillingONExt ext
+                where ext.paymentId = :paymentId
+                    and (ext.billingNo is null or ext.billingNo <> :billingNo)
+                """, Integer.class)
+                .setParameter("paymentId", paymentId)
+                .setParameter("billingNo", billingNo)
+                .setMaxResults(1)
+                .getResultList().isEmpty();
+    }
+
+    @Override
     public List<BillingONExt> find(String key, String value) {
         Query q = createQuery("q", "q.keyVal = ?1 AND q.value = ?2");
         q.setParameter(1, key);
