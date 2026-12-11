@@ -282,6 +282,30 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReportAConflict_whenTheVisibleTicklerNoteHasANewerLinkedRevision() {
+        tickler(101);
+        request.setParameter("noteId", "77");
+        var links = createAndRegisterMock(CaseManagementNoteLinkDAO.class);
+        var active = new CaseManagementNoteLink();
+        active.setNoteId(78L);
+        when(links.getLastLinkByTableId(CaseManagementNoteLink.TICKLER, 17L)).thenReturn(active);
+        var historical = new CaseManagementNoteLink();
+        historical.setNoteId(77L);
+        historical.setTableId(17L);
+        historical.setTableName(CaseManagementNoteLink.TICKLER);
+        when(links.getLinkByNote(77L)).thenReturn(List.of(historical));
+        var previous = new CaseManagementNote();
+        previous.setDemographic_no("101");
+        when(notes.getNote(77L)).thenReturn(previous);
+        when(action.caseManagementMgr.filterNotes(login, "4249", List.of(previous), "11")).thenReturn(List.of(previous));
+
+        assertThat(action.ticklerSaveNote()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(409);
+        verify(action.caseManagementMgr, never()).saveNoteSimple(any());
+        verifyNoInteractions(issues);
+    }
+
+    @Test
     void shouldAbortBeforeCreatingPartialClinicalRows_whenTheRequiredTicklerIssueIsMissing() {
         tickler(101);
         assertThat(action.ticklerSaveNote()).isEqualTo("none");
@@ -356,7 +380,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectTheTicklerRead_whenTheSuppliedProgramTokenNamesAnotherPatient() {
+    void shouldRejectTheTicklerRead_whenTheSuppliedProgramTokenNamesAnotherPatient() throws Exception {
         tickler(101);
         var links = createAndRegisterMock(CaseManagementNoteLinkDAO.class);
         var link = new CaseManagementNoteLink();

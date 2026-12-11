@@ -149,6 +149,10 @@ public class AddDemographicRelationship2Action extends ActionSupport {
                 "yes".equals(emergContact), notes, facilityId);
         var result = relationships.add(login, Integer.parseInt(origDemo), Integer.parseInt(linkingDemo), details);
         if (result == DemographicRelationshipService.Result.SAVED) return SUCCESS;
+        if (result == DemographicRelationshipService.Result.INCOMPLETE_PAIR) {
+            response.sendError(HttpServletResponse.SC_CONFLICT, "The existing relationship needs reconciliation with its reciprocal entry");
+            return NONE;
+        }
         response.setStatus(result == DemographicRelationshipService.Result.MISSING_PATIENT
                 ? HttpServletResponse.SC_NOT_FOUND : HttpServletResponse.SC_CONFLICT);
         return NONE;

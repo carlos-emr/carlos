@@ -362,6 +362,31 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         verify(relationshipsDao, org.mockito.Mockito.never()).persist(any());
     }
 
+    @Test
+    void shouldReportAnIncompletePair_whenAnExactRetryFindsOnlyTheForwardRelationship() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("origDemo", "1373");
+        request.setParameter("linkingDemo", "1374");
+        request.setParameter("relation", "Parent");
+        var parent = new CtlRelationships();
+        parent.setMaleInverse("Son");
+        when(ctlRelationshipsDao.findByValue("Parent")).thenReturn(parent);
+        var patient = new Demographic();
+        patient.setSex("M");
+        when(demographicDao.getDemographicById(1373)).thenReturn(patient);
+        var existing = new Relationships();
+        existing.setId(27);
+        existing.setDemographicNo(1373);
+        existing.setRelationDemographicNo(1374);
+        existing.setRelation("Parent");
+        when(relationshipsDao.findByDemographicNumber(1373)).thenReturn(List.of(existing));
+
+        assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getErrorMessage()).contains("reciprocal");
+        verify(relationshipsDao, org.mockito.Mockito.never()).persist(any());
+    }
+
     @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(ints = {1373, 1374})
     void shouldRefuseEmergencyAndDecisionMakerChanges_whenEitherPatientIsRestricted(int restricted) {

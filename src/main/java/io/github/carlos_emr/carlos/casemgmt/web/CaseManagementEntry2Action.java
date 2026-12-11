@@ -4384,9 +4384,16 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         CaseManagementNote existingNote = null;
         if (existingNoteId != null) {
             existingNote = this.caseManagementNoteDao.getNote(existingNoteId);
-            if (latest == null || !existingNoteId.equals(latest.getNoteId())
-                    || !canReadAutosaveNote(login, demographicNo, program, existingNote)) {
+            boolean current = latest != null && existingNoteId.equals(latest.getNoteId());
+            boolean historical = !current && latest != null && links.getLinkByNote(existingNoteId).stream()
+                    .anyMatch(link -> Objects.equals(link.getTableName(), CaseManagementNoteLink.TICKLER)
+                            && Objects.equals(link.getTableId(), (long) tickler.id()));
+            if ((!current && !historical) || !canReadAutosaveNote(login, demographicNo, program, existingNote)) {
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                return NONE;
+            }
+            if (historical) {
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
                 return NONE;
             }
         } else if (latest != null) {

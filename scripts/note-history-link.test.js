@@ -47,3 +47,32 @@ for (const [patient, note] of [['101', '501'], ['101&noteId=999', '501&demograph
     assert.deepEqual([...url.searchParams], [['method', 'notehistory'], ['noteId', note], ['demographicNo', patient]]);
   });
 }
+
+for (const changeTickler of [false, true]) {
+  test(`tickler conflict reload preserves the draft${changeTickler ? ' after switching charts' : ''}`, () => {
+    const elements = {
+      tickler_note_demographicNo: {value: '101'},
+      tickler_note_ticklerNo: {value: '42'},
+      tickler_note_noteId: {value: '501'},
+      tickler_note: {value: 'Unsaved draft'},
+      tickler_note_saved: {value: ''},
+      tickler_note_conflict: {hidden: true},
+      tickler_note_revision_url: {setAttribute() {}},
+    };
+    let request;
+    const sandbox = {document: {getElementById: id => elements[id]}, jQuery: {ajax: options => { request = options; }}};
+    vm.createContext(sandbox);
+    vm.runInContext(ticklerSource, sandbox);
+    sandbox.reloadTicklerNoteAfterConflict('/carlos', () => assert.fail('A valid conflict revision was rejected'));
+    assert.equal(request.url, '/carlos/CaseManagementEntry');
+    assert.equal(request.data.ticklerNo, '42');
+    assert.equal(request.data.demographicNo, '101');
+    if (changeTickler) elements.tickler_note_ticklerNo.value = '43';
+    request.success({noteId: '502', note: 'Current saved text'});
+
+    assert.equal(elements.tickler_note.value, 'Unsaved draft');
+    assert.equal(elements.tickler_note_noteId.value, changeTickler ? '501' : '502');
+    assert.equal(elements.tickler_note_saved.value, changeTickler ? '' : 'Current saved text');
+    assert.equal(elements.tickler_note_conflict.hidden, changeTickler);
+  });
+}

@@ -36,6 +36,8 @@ public class DemographicRelationshipService {
         SAVED,
         /** A patient in the relationship no longer exists. */
         MISSING_PATIENT,
+        /** A duplicate add identifies the selected row but cannot establish its required inverse. */
+        INCOMPLETE_PAIR,
         /** Stored relationships changed or prevent an unambiguous write. */
         CONFLICT
     }
@@ -92,12 +94,12 @@ public class DemographicRelationshipService {
         List<Relationships> existing = rowsBetween(owner, related, details.facility(), null).stream()
                 .filter(row -> role.equals(normalize(row.getRelation())))
                 .toList();
-        if (!existing.isEmpty()) {
-            return existing.size() == 1 && sameDetails(existing.getFirst(), forward) ? Result.SAVED : Result.CONFLICT;
-        }
-
         String inverse = configuredInverse(relationshipTypes.findByValue(details.relation()), sex(patients.getDemographicById(owner)));
         boolean distinctInverse = inverse != null && !inverse.isBlank() && (owner != related || !role.equals(normalize(inverse)));
+        if (!existing.isEmpty()) {
+            if (existing.size() != 1 || !sameDetails(existing.getFirst(), forward)) return Result.CONFLICT;
+            return distinctInverse && findInverse(existing.getFirst()).size() != 1 ? Result.INCOMPLETE_PAIR : Result.SAVED;
+        }
         if (distinctInverse && rowsBetween(related, owner, details.facility(), null).stream()
                 .anyMatch(row -> normalize(inverse).equals(normalize(row.getRelation())))) {
             return Result.CONFLICT;
@@ -134,10 +136,7 @@ public class DemographicRelationshipService {
         if (stored == null || stored.getDemographicNo() != owner || stored.getRelationDemographicNo() != related) {
             return Result.CONFLICT;
         }
-        List<Relationships> possiblePairs = rowsBetween(related, owner, stored.getFacilityId(), id).stream()
-                .filter(candidate -> sameDetails(candidate, stored) && Objects.equals(candidate.getCreator(), stored.getCreator()))
-                .toList();
-        List<Relationships> inverses = findInverse(stored, possiblePairs);
+        List<Relationships> inverses = findInverse(stored);
         if (inverses.size() > 1) return Result.CONFLICT;
 
         stored.setDeleted(true);
@@ -167,7 +166,11 @@ public class DemographicRelationshipService {
                 .toList();
     }
 
-    private List<Relationships> findInverse(Relationships row, List<Relationships> candidates) {
+    private List<Relationships> findInverse(Relationships row) {
+        List<Relationships> candidates = rowsBetween(row.getRelationDemographicNo(), row.getDemographicNo(),
+                row.getFacilityId(), row.getId()).stream()
+                .filter(candidate -> sameDetails(candidate, row) && Objects.equals(candidate.getCreator(), row.getCreator()))
+                .toList();
         if (candidates.isEmpty()) return List.of();
         String ownerSex = sex(patients.getDemographicById(row.getDemographicNo()));
         String otherSex = sex(patients.getDemographicById(row.getRelationDemographicNo()));

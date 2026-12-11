@@ -109,6 +109,30 @@ class TicklerNotePatientAccessEndpointTest extends CarlosRestTestBase {
         verify(notes, never()).saveNoteSimple(any());
     }
 
+    @Test void shouldReturnConflictForAVisibleHistoricalTicklerRevision() {
+        var stored = spy(new CaseManagementNote());
+        stored.setId(9L);
+        stored.setDemographic_no("42");
+        var current = new CaseManagementNoteLink();
+        current.setNoteId(10L);
+        var historical = new CaseManagementNoteLink();
+        historical.setTableName(CaseManagementNoteLink.TICKLER);
+        historical.setTableId(7L);
+        historical.setNoteId(9L);
+        var links = createAndRegisterMock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO.class);
+        when(links.getLinkByNote(9L)).thenReturn(java.util.List.of(historical));
+        when(notes.getLatestLinkByTableId(CaseManagementNoteLink.TICKLER, 7L)).thenReturn(current);
+        when(notes.getNote("9")).thenReturn(stored);
+        when(notes.filterNotes(eq(mockLoggedInInfo), any(), eq(java.util.List.of(stored)), eq("0")))
+                .thenReturn(java.util.List.of(stored));
+
+        assertThat(save("""
+                {"tickler":{"id":7,"demographicNo":42},"noteId":9,"note":"Unsaved revision"}
+                """)).isEqualTo(409);
+        verify(stored, never()).getHistory();
+        verify(notes, never()).saveNoteSimple(any());
+    }
+
     @Test void shouldRejectMissingTicklerInput_insteadOfReportingAnInternalFailure() {
         assertThat(save("{}")).isEqualTo(400); verifyNoInteractions(ticklers,notes,providers);
     }

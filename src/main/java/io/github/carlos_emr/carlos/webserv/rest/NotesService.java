@@ -1730,6 +1730,12 @@ public class NotesService extends AbstractServiceImpl {
                 throw new jakarta.ws.rs.BadRequestException("Note patient does not match");
             }
             if (current == null || !Long.valueOf(noteId.longValue()).equals(current.getNoteId())) {
+                if (current != null && SpringUtils.getBean(CaseManagementNoteLinkDAO.class).getLinkByNote(noteId.longValue()).stream()
+                        .anyMatch(link -> Objects.equals(link.getTableName(), CaseManagementNoteLink.TICKLER)
+                                && Objects.equals(link.getTableId(), ticklerId.longValue()))) {
+                    requireNoteVisibility(loggedInInfo, storedPatient, actorProgram, existingNote);
+                    throw new WebApplicationException("Tickler note changed", Response.Status.CONFLICT);
+                }
                 throw new jakarta.ws.rs.ForbiddenException("Note is not linked to this tickler");
             }
             requireNoteVisibility(loggedInInfo, storedPatient, actorProgram, existingNote);

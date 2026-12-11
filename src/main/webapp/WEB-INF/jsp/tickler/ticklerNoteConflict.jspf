@@ -1,0 +1,6 @@
+<%-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later --%>
+<div id="tickler_note_conflict" hidden>
+    <p role="status"><fmt:message key="tickler.ticklerMain.noteConflict"/></p>
+    <label for="tickler_note_saved"><fmt:message key="tickler.ticklerMain.savedNoteLabel"/></label>
+    <textarea class="form-control" id="tickler_note_saved" rows="4" readonly></textarea>
+</div>
