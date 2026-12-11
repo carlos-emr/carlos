@@ -177,6 +177,20 @@ class SpecialistContactEditPersisterIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldRefuseAndSaveNothing_whenAChangedValueIsNotANumber() {
+        var writer = loggedInAs(WRITER_PROVIDER, WRITER_ROLE, "w");
+        var initial = createCommittedSpecialist("1 Test St, Testville, A1A 1A1, ON, CA, ");
+        String before = SpecialistContactEditVersion.of(initial);
+        var contact = editedContact(initial.getId(), "2 Test St", "Testville", "A1A 1A1", "ON", "CA");
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        request.setParameter("pcontact.workPhone", "604-555-0100");
+        request.setParameter("pcontact.fax", "604-555-0101 (mom)");
+        assertThatThrownBy(() -> persister.update(writer, contact, before, request))
+                .isInstanceOf(io.github.carlos_emr.carlos.phone.PhoneColumnForm.Refused.class);
+        assertThat(SpecialistContactEditVersion.of(specialistDao.find(initial.getId()))).isEqualTo(before);
+    }
+
+    @Test
     void shouldPersistAddressUpdateAndRefreshTimestamp_whenVersionMatches() {
         LoggedInInfo writer = loggedInAs(WRITER_PROVIDER, WRITER_ROLE, "w");
         ProfessionalSpecialist initial = createCommittedSpecialist("100 King St, Toronto, M5V 1A1, ON, CA, ");

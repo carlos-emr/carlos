@@ -1,0 +1,165 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.phone;
+
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** The posted controls for a form that writes ordinary phone and fax columns on one row. */
+public final class PhoneColumnForm {
+    private record Column(String input, Consumer<String> setter, Supplier<String> stored) {}
+    private record Joined(PhoneFormValue control, String column, String physicalShown) {}
+    private final List<Joined> joined = new ArrayList<>();
+    private final List<PhoneFormValue> values = new ArrayList<>();
+    private final Map<String, String> labels = new LinkedHashMap<>();
+    private final Map<String, Column> columns = new LinkedHashMap<>();
+    private final HttpServletRequest request;
+    private final String table;
+    private final String notesLabel;
+
+    public PhoneColumnForm(HttpServletRequest request, String table, String notesLabelKey) {
+        this.request = request;
+        this.table = table;
+        this.notesLabel = notesLabelKey == null ? null
+                : LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(request), notesLabelKey);
+    }
+
+    public void add(String column, String input, String labelKey, String shown, Consumer<String> setter,
+                    Supplier<String> stored) {
+        String posted = request.getParameter(input);
+        var field = PhoneFields.find(table, column).orElseThrow();
+        values.add(new PhoneFormValue(field, input, posted != null, shown, posted, null, null, null, null, false));
+        labels.put(input, labelKey);
+        columns.put(column, new Column(input, setter, stored));
+    }
+
+    /** A work number and its separately persisted Ext box can be posted independently. */
+    public void addWithExtension(String column, String input, String labelKey, String shown,
+            Consumer<String> setter, Supplier<String> stored, String extColumn, String extInput,
+            String extLabel, String extShown, Consumer<String> extSetter, Supplier<String> extStored) {
+        String posted = request.getParameter(input);
+        var field = PhoneFields.find(table, column).orElseThrow();
+        values.add(new PhoneFormValue(field, input, posted != null, shown, posted, extInput,
+                extShown, request.getParameter(extInput), null, false));
+        labels.put(input, labelKey);
+        labels.put(extInput, extLabel);
+        columns.put(column, new Column(input, setter, stored));
+        columns.put(extColumn, new Column(extInput, extSetter, extStored));
+    }
+
+    /** Two displayed controls share a single physical number column. */
+    public void addJoined(String column, String input, String label, String shown, String extInput, String extLabel,
+                          String extShown, String physicalShown, Consumer<String> setter, Supplier<String> stored) {
+        String posted = request.getParameter(input);
+        var value = new PhoneFormValue(PhoneFields.find(table, column).orElseThrow(), input, posted != null, shown,
+                posted, extInput, extShown, request.getParameter(extInput), null, false);
+        values.add(value);
+        joined.add(new Joined(value, column, physicalShown));
+        labels.put(input, label);
+        labels.put(extInput, extLabel);
+        columns.put(column, new Column(input, setter, stored));
+    }
+
+    public PhoneFormResult check() {
+        PhoneFormResult checked = PhoneFormValidator.check(values, PhoneRoute.FORM, notesLabel);
+        if (checked.refused() || joined.isEmpty()) return checked;
+        var changes = new LinkedHashMap<>(checked.toStore());
+        var fixes = new ArrayList<>(checked.serverFixes());
+        for (Joined pair : joined) {
+            var value = pair.control();
+            String name = value.inputName();
+            String extName = value.extensionInputName();
+            if (!changes.containsKey(name) && !changes.containsKey(extName)) continue;
+            String base = changes.getOrDefault(name, value.shown());
+            String ext = changes.getOrDefault(extName, value.extensionShown());
+            changes.remove(extName);
+            // A cleared number clears its entire column. Otherwise validate the whole new value
+            // too: an edited extension cannot make an unchanged legacy note into a phone number.
+            String combined = base == null || base.isBlank() ? "" : join(base, ext);
+            var whole = new PhoneFormValue(value.field(), name, true, pair.physicalShown(),
+                    combined, null, null, null, null, false);
+            var resolved = PhoneFormValidator.check(List.of(whole), PhoneRoute.FORM, notesLabel);
+            if (resolved.refused()) return resolved;
+            if (resolved.toStore().containsKey(name)) changes.put(name, resolved.toStore().get(name));
+            else changes.remove(name);
+            List<PhoneOriginalRow> parts = fixes.stream().filter(f -> f.field().equals(pair.column())).toList();
+            fixes.removeAll(parts);
+            var fix = parts.isEmpty() ? resolved.serverFixes().stream().findFirst().orElse(null) : parts.getFirst();
+            if (fix != null) {
+                String before = join(value.present() ? value.posted() : value.shown(),
+                        value.extensionPosted() == null ? value.extensionShown() : value.extensionPosted());
+                fixes.add(new PhoneOriginalRow(null, fix.route(), fix.kind(), table, pair.column(), null,
+                        before, resolved.toStore().get(name), fix.fix(), fix.detailJson()));
+            }
+        }
+        return new PhoneFormResult(changes, Map.of(), Map.of(), null, fixes);
+    }
+
+    private static String join(String number, String ext) {
+        return ext == null || ext.isBlank() ? number : java.util.Objects.toString(number, "") + " ext " + ext;
+    }
+
+    public String refuse(PhoneFormResult checked, HttpServletResponse response) {
+        return PhoneFormErrors.refuse(request, response, checked, labels);
+    }
+
+    /** Carries field messages out of a transactional writer's refusal without exposing submitted text in an exception. */
+    public final class Refused extends RuntimeException {
+        private final PhoneFormResult result;
+        private Refused(PhoneFormResult result) {
+            super("Invalid contact value");
+            this.result = result;
+        }
+        public String respond(HttpServletResponse response) {
+            return refuse(result, response);
+        }
+    }
+
+    public PhoneFormResult requireValid() {
+        var result = check();
+        if (result.refused()) throw new Refused(result);
+        return result;
+    }
+
+    /** Apply only checked changes. The row's native save supplies its primary key on insert. */
+    public void save(PhoneFormResult checked, Runnable writeRow, Supplier<?> primaryKey) {
+        if (checked.refused()) throw new IllegalArgumentException("Refused phone form");
+        Runnable save = () -> {
+            columns.values().forEach(column -> {
+                if (checked.toStore().containsKey(column.input())) {
+                    column.setter().accept(checked.toStore().get(column.input()));
+                }
+            });
+            writeRow.run();
+            if (!checked.serverFixes().isEmpty()) {
+                String key = java.util.Objects.requireNonNull(primaryKey.get(), "Missing saved row key").toString();
+                var originals = new ArrayList<PhoneOriginalRow>();
+                for (var fix : checked.serverFixes()) {
+                    originals.add(new PhoneOriginalRow(null, fix.route(), fix.kind(), table, fix.field(), key,
+                            fix.before(), columns.get(fix.field()).stored().get(), fix.fix(), fix.detailJson()));
+                }
+                SpringUtils.getBean(PhoneOriginalDao.class).save(originals, key);
+            }
+        };
+        if (checked.serverFixes().isEmpty()) {
+            save.run();
+        } else {
+            new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
+                    .executeWithoutResult(status -> save.run());
+        }
+    }
+}

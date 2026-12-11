@@ -99,7 +99,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.utility.SpecialistContactEditPersister.class, persister);
         RuntimeException rejected = stale ? new java.util.ConcurrentModificationException("changed")
                 : new IllegalArgumentException("invalid address");
-        when(persister.update(any(), same(posted), eq("rendered-version"))).thenThrow(rejected);
+        when(persister.update(any(), same(posted), eq("rendered-version"), same(mockRequest))).thenThrow(rejected);
         ContactSpecialtyDao previous = Contact2Action.contactSpecialtyDao;
         Contact2Action.contactSpecialtyDao = mockContactSpecialtyDao;
         try {
@@ -217,6 +217,65 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
             assertThat(saved.getLastName()).isEqualTo("Updated");
             verify(mockContactDao).find(37); verify(mockContactDao).merge(saved); verifyNoMoreInteractions(mockContactDao);
         } finally { Contact2Action.contactDao = previous; }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"6045550100,+16045550100", "(604) 555-0100,+16045550100", "1-604-555-0100 x22,+16045550100;ext=22"})
+    void shouldSaveTheStoredForm_forEachUsualStyle(String typed, String stored) {
+        registerContactActionBeans();
+        addRequestParameter("method", "saveContact");
+        addRequestParameter("contact.cellPhone", typed);
+        withStaticWriteDependencies(() -> {
+            var action = new Contact2Action();
+            action.setContact(new io.github.carlos_emr.carlos.commn.model.Contact());
+            assertThat(action.execute()).isEqualTo("cForm");
+            var written = ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.Contact.class);
+            verify(mockContactDao).persist(written.capture());
+            assertThat(ReflectionTestUtils.getField(written.getValue(), "cellPhone")).isEqualTo(stored);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"contact", "pcontact"})
+    void shouldRefuseAndSaveNothing_whenAChangedValueIsNotANumber(String prefix) {
+        registerContactActionBeans();
+        addRequestParameter("method", prefix.equals("contact") ? "saveContact" : "saveProContact");
+        addRequestParameter("contactType", Integer.toString(DemographicContact.TYPE_CONTACT));
+        addRequestParameter(prefix + ".fax", "604-555-0100 (mom)");
+        addRequestParameter(prefix + ".lastName", "FAKE-Posted");
+        withStaticWriteDependencies(() -> {
+            var action = new Contact2Action();
+            var bound = new io.github.carlos_emr.carlos.commn.model.ProfessionalContact();
+            bound.setLastName("FAKE-Posted");
+            action.setContact(bound);
+            action.setPcontact(bound);
+            assertThat(action.execute()).isEqualTo("phoneError");
+            assertThat(mockRequest.getAttribute("phoneFormErrors").toString()).contains(prefix + ".fax");
+            assertThat(mockRequest.getParameter(prefix + ".lastName")).isEqualTo("FAKE-Posted");
+            verifyNoInteractions(mockContactDao, mockProfessionalContactDao, mockProfessionalSpecialistDao, mockDemographicContactDao);
+        });
+    }
+
+    @Test
+    void shouldWriteNoContactField_whenNoneWasChanged() {
+        registerContactActionBeans();
+        addRequestParameter("method", "saveContact");
+        addRequestParameter("contact.id", "37");
+        addRequestParameter("contact.workPhone", "legacy");
+        addRequestParameter("contact.fax", "");
+        var existing = org.mockito.Mockito.spy(new io.github.carlos_emr.carlos.commn.model.Contact());
+        ReflectionTestUtils.setField(existing, "workPhone", "legacy");
+        when(mockContactDao.find(37)).thenReturn(existing);
+        withStaticWriteDependencies(() -> {
+            var action = new Contact2Action();
+            action.setContact(new io.github.carlos_emr.carlos.commn.model.Contact());
+            assertThat(action.execute()).isEqualTo("cForm");
+            assertThat(ReflectionTestUtils.getField(existing, "fax")).isNull();
+            assertThat(existing.getWorkPhone()).isEqualTo("legacy");
+            verify(existing, never()).setFax(any());
+            verify(existing, never()).setWorkPhone(any());
+            verify(existing, never()).setWorkPhoneExtension(any());
+        });
     }
 
     @Mock private ContactDao mockContactDao;

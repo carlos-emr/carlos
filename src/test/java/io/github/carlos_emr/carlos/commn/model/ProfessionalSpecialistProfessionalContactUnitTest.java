@@ -133,6 +133,16 @@ class ProfessionalSpecialistProfessionalContactUnitTest {
     }
 
     @Test
+    void shouldKeepTheUnchangedNativeFax_whenCopyingAMachineContact() {
+        var target = new ProfessionalSpecialist();
+        org.springframework.test.util.ReflectionTestUtils.setField(target, "faxNumber", "legacy fax");
+        var input = contact();
+        input.setFax("legacy fax");
+        target.applyProfessionalContact(input);
+        assertThat(org.springframework.test.util.ReflectionTestUtils.getField(target, "faxNumber")).isEqualTo("legacy fax");
+    }
+
+    @Test
     void shouldStoreNoPhoneOrReferralNumber_whenTheEditorFormHasNone() {
         var contact = contact();
         contact.setWorkPhone(null);

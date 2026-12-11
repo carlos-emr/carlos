@@ -280,6 +280,11 @@ public class Contact extends AbstractModel<Integer> implements ContactInterface 
         return PhoneColumn.number(workPhone).withFieldExtension(workPhoneExtension);
     }
 
+    /** The physical workPhone column, without the separate extension, for an original saved with the row. */
+    public String storedWorkPhone() {
+        return workPhone;
+    }
+
     /** @return the work phone extension: one to ten digits, or text that could not be read as stored */
     public String getWorkPhoneExtension() {
         return workPhoneExtension;

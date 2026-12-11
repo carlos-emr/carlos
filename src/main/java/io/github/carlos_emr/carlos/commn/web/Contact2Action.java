@@ -66,6 +66,7 @@ import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.DemographicContactCreator;
+import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -711,16 +712,15 @@ public class Contact2Action extends ActionSupport {
         //Contact contact = (Contact) dform.get("contact");
         String id = request.getParameter("contact.id");
 
-        if (id != null && id.length() > 0 && !"0".equals(id)) {
-            Contact savedContact = contactDao.find(Integer.parseInt(id));
-            if (savedContact != null) {
-                BeanUtils.copyProperties(contact, savedContact, new String[]{"id"});
-                contactDao.merge(savedContact);
-            }
-        } else {
-            contact.setId(null);
-            contactDao.persist(contact);
-            id = contact.getId() + "";
+        boolean editing = id != null && !id.isEmpty() && !"0".equals(id);
+        Contact row = editing ? contactDao.find(Integer.parseInt(id)) : new Contact();
+        if (row != null) {
+            String error = saveDirectoryContact("contact.", contact, row, () -> {
+                if (editing) contactDao.merge(row);
+                else contactDao.persist(row);
+            });
+            if (error != null) return error;
+            if (!editing) id = String.valueOf(row.getId());
         }
 
         // slingshot the DemographicContact details back to the request.
@@ -830,8 +830,10 @@ public class Contact2Action extends ActionSupport {
                 // convert from a ProfessionalContact to ProfessionalSpecialist
                 try {
                     ProfessionalSpecialist updated = SpringUtils.getBean(io.github.carlos_emr.carlos.utility.SpecialistContactEditPersister.class)
-                            .update(loggedInInfo, contact, request.getParameter("specialistEditVersion"));
+                            .update(loggedInInfo, contact, request.getParameter("specialistEditVersion"), request);
                     request.setAttribute("specialistEditVersion", io.github.carlos_emr.carlos.utility.SpecialistContactEditVersion.of(updated));
+                } catch (PhoneColumnForm.Refused refused) {
+                    return refused.respond(response);
                 } catch (java.util.ConcurrentModificationException | IllegalArgumentException rejectedEdit) {
                     response.setStatus(rejectedEdit instanceof java.util.ConcurrentModificationException ? 409 : 400);
                     request.setAttribute("pcontact", contact);
@@ -852,8 +854,9 @@ public class Contact2Action extends ActionSupport {
                 ProfessionalContact savedContact = proContactDao.find(contactId);
                 if (savedContact != null) {
 
-                    BeanUtils.copyProperties(contact, savedContact, new String[]{"id"});
-                    proContactDao.merge(savedContact);
+                    String error = saveDirectoryContact("pcontact.", contact, savedContact,
+                            () -> proContactDao.merge(savedContact));
+                    if (error != null) return error;
                     contactRole = savedContact.getSpecialty();
                 }
             }
@@ -863,11 +866,17 @@ public class Contact2Action extends ActionSupport {
 
             if (DemographicContact.TYPE_PROFESSIONALSPECIALIST == contactType) {
 
-                List<ProfessionalSpecialist> specialists = professionalSpecialistDao.findByReferralNo(contact.getCpso().trim());
+                var professionalSpecialist = new ProfessionalSpecialist();
+                var phones = DemographicContactCreator.specialistPhones(request, professionalSpecialist);
+                var checked = phones.check();
+                if (checked.refused()) return phones.refuse(checked, response);
+                List<ProfessionalSpecialist> specialists = professionalSpecialistDao.findByReferralNo(StringUtils.trim(contact.getCpso()));
 
-                if (specialists == null) {
-                    ProfessionalSpecialist professionalSpecialist = DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(loggedInInfo, contact);
-                    professionalSpecialistDao.persist(professionalSpecialist);
+                if (specialists == null || specialists.isEmpty()) {
+                    phones.save(checked, () -> {
+                        DemographicContactCreator.copySpecialistDetails(loggedInInfo, contact, professionalSpecialist);
+                        professionalSpecialistDao.persist(professionalSpecialist);
+                    }, professionalSpecialist::getId);
                     contactId = professionalSpecialist.getId();
 
                     logger.info("Saved a new Professional Specialist with id " + contactId);
@@ -881,8 +890,10 @@ public class Contact2Action extends ActionSupport {
 
             } else {
 
-                proContactDao.persist(contact);
-                contactId = contact.getId();
+                ProfessionalContact row = new ProfessionalContact();
+                String error = saveDirectoryContact("pcontact.", contact, row, () -> proContactDao.persist(row));
+                if (error != null) return error;
+                contactId = row.getId();
                 contactType = DemographicContact.TYPE_CONTACT;
 
                 logger.info("Saved a new Professional Contact with id " + contactId);
@@ -923,6 +934,27 @@ public class Contact2Action extends ActionSupport {
         return "pForm";
     }
 
+
+    private String saveDirectoryContact(String prefix, Contact bound, Contact row, Runnable write) {
+        var phones = new PhoneColumnForm(request, "Contact", "demographic.contactForm.note");
+        String label = "demographic.contactForm.";
+        phones.add("residencePhone", prefix + "residencePhone", label + "resPhone", row.getResidencePhone(),
+                row::setResidencePhone, () -> row.residencePhoneAsNumber().stored());
+        phones.add("cellPhone", prefix + "cellPhone", label + "cellPhone", row.getCellPhone(),
+                row::setCellPhone, () -> row.cellPhoneAsNumber().stored());
+        phones.addWithExtension("workPhone", prefix + "workPhone", label + "workPhone", row.getWorkPhone(),
+                row::setWorkPhone, row::storedWorkPhone,
+                "workPhoneExtension", prefix + "workPhoneExtension", label + "ext",
+                row.getWorkPhoneExtension(), row::setWorkPhoneExtension, row::getWorkPhoneExtension);
+        phones.add("fax", prefix + "fax", label + "fax", row.getFax(), row::setFax, () -> row.faxAsNumber().stored());
+        var checked = phones.check();
+        if (checked.refused()) return phones.refuse(checked, response);
+        phones.save(checked, () -> {
+            BeanUtils.copyProperties(bound, row, "id", "residencePhone", "cellPhone", "workPhone", "workPhoneExtension", "fax");
+            write.run();
+        }, row::getId);
+        return null;
+    }
 
     /**
      * Searches all contacts in all contact tables (ProfessionalSpecialist, ProfessionalContact)

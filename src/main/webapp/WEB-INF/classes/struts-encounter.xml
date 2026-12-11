@@ -464,6 +464,7 @@
         <action name="encounter/CpsoSearch" class="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.CpsoSearch2Action">
         </action>
         <action name="encounter/AddSpecialist" class="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConAddSpecialist2Action">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="success">/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddSpecialist.jsp</result>
             <result name="edited">/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EditSpecialists.jsp</result>
         </action>

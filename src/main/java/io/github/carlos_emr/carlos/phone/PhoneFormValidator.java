@@ -168,6 +168,10 @@ public final class PhoneFormValidator {
         if (number.table().equals("Contact") && number.column().equals("workPhone")) {
             return PhoneFields.find("Contact", "workPhoneExtension").orElseThrow();
         }
+        if (number.table().equals("professionalSpecialists") && number.column().equals("phone")) {
+            // The health-care-team form exposes an Ext control but saves both parts in one column.
+            return number;
+        }
         throw new IllegalArgumentException("No separate extension field for this number");
     }
 

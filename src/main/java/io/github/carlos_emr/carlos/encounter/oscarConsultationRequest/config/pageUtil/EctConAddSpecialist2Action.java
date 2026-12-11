@@ -31,6 +31,8 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
 import io.github.carlos_emr.carlos.managers.ProfessionalSpecialistsManager;
+import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
+import io.github.carlos_emr.carlos.phone.PhoneFormResult;
 
 import java.io.IOException;
 
@@ -84,6 +86,9 @@ public class EctConAddSpecialist2Action extends ActionSupport {
         if (whichType == 1) //create
         {
             professionalSpecialist = new ProfessionalSpecialist();
+            var phones = phoneForm(professionalSpecialist);
+            var checked = phones.check();
+            if (checked.refused()) return phones.refuse(checked, response);
             populateFields(professionalSpecialist);
             if (professionalSpecialist.getReferralNo() != null && professionalSpecialist.getReferralNo().length() > 0) {
                 if (referralNoValid(professionalSpecialist.getReferralNo())) {
@@ -96,7 +101,7 @@ public class EctConAddSpecialist2Action extends ActionSupport {
                     return SUCCESS;
                 }
             }
-            if (!saveSpecialist(professionalSpecialist)) return NONE;
+            if (!saveSpecialist(professionalSpecialist, phones, checked)) return NONE;
         } else if (whichType == 2) // update
         {
             request.setAttribute("upd", true);
@@ -109,6 +114,9 @@ public class EctConAddSpecialist2Action extends ActionSupport {
             }
             // Validation must not dirty a managed entity before the transactional save.
             professionalSpecialistDao.detach(professionalSpecialist);
+            var phones = phoneForm(professionalSpecialist);
+            var checked = phones.check();
+            if (checked.refused()) return phones.refuse(checked, response);
             populateFields(professionalSpecialist);
             if (professionalSpecialist.getReferralNo() != null && professionalSpecialist.getReferralNo().length() > 0) {
                 if (referralNoValid(professionalSpecialist.getReferralNo())) {
@@ -121,7 +129,7 @@ public class EctConAddSpecialist2Action extends ActionSupport {
                     return SUCCESS;
                 }
             }
-            if (!saveSpecialist(professionalSpecialist)) return NONE;
+            if (!saveSpecialist(professionalSpecialist, phones, checked)) return NONE;
         } else {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
@@ -134,15 +142,32 @@ public class EctConAddSpecialist2Action extends ActionSupport {
         return SUCCESS;
     }
 
-    private boolean saveSpecialist(ProfessionalSpecialist specialist) throws IOException {
+    private boolean saveSpecialist(ProfessionalSpecialist specialist, PhoneColumnForm phones, PhoneFormResult checked) throws IOException {
         try {
-            SpringUtils.getBean(ProfessionalSpecialistsManager.class).saveProfessionalSpecialist(
-                    LoggedInInfo.getLoggedInInfoFromSession(request), specialist);
+            phones.save(checked, () -> SpringUtils.getBean(ProfessionalSpecialistsManager.class).saveProfessionalSpecialist(
+                    LoggedInInfo.getLoggedInInfoFromSession(request), specialist), specialist::getId);
             return true;
         } catch (IllegalArgumentException e) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid consultation specialty");
             return false;
         }
+    }
+
+    private PhoneColumnForm phoneForm(ProfessionalSpecialist row) {
+        var form = new PhoneColumnForm(request, "professionalSpecialists",
+                "encounter.oscarConsultationRequest.config.EditSpecialists.Annotation");
+        String label = "encounter.oscarConsultationRequest.config.AddSpecialist.";
+        form.add("phone", "phone", label + "phone", row.getPhoneNumber(),
+                row::setPhoneNumber, () -> row.getPhoneNumber() == null ? null : row.phoneNumberAsNumber().stored());
+        form.add("fax", "fax", label + "fax", row.getFaxNumber(),
+                row::setFaxNumber, () -> row.getFaxNumber() == null ? null : row.faxNumberAsNumber().stored());
+        form.add("privatePhoneNumber", "privatePhoneNumber", label + "privatePhoneNumber", row.getPrivatePhoneNumber(),
+                row::setPrivatePhoneNumber, () -> row.getPrivatePhoneNumber() == null ? null : row.privatePhoneNumberAsNumber().stored());
+        form.add("cellPhoneNumber", "cellPhoneNumber", label + "cellPhoneNumber", row.getCellPhoneNumber(),
+                row::setCellPhoneNumber, () -> row.getCellPhoneNumber() == null ? null : row.cellPhoneNumberAsNumber().stored());
+        form.add("pagerNumber", "pagerNumber", label + "pagerNumber", row.getPagerNumber(),
+                row::setPagerNumber, () -> row.getPagerNumber() == null ? null : row.pagerNumberAsNumber().stored());
+        return form;
     }
 
     private boolean referralNoInUse(String referralNo) {
@@ -175,8 +200,6 @@ public class EctConAddSpecialist2Action extends ActionSupport {
 
         professionalSpecialist.setStreetAddressFromForm(this.getAddress());
 
-        professionalSpecialist.setPhoneNumber(this.getPhone());
-        professionalSpecialist.setFaxNumber(this.getFax());
         professionalSpecialist.setWebSite(this.getWebsite());
         professionalSpecialist.setEmailAddress(this.getEmail());
         professionalSpecialist.setSpecialtyType(this.getSpecType());
@@ -184,9 +207,6 @@ public class EctConAddSpecialist2Action extends ActionSupport {
         professionalSpecialist.setReferralNo(this.getReferralNo());
         professionalSpecialist.setInstitutionId(Integer.parseInt(this.getInstitution()));
         professionalSpecialist.setDepartmentId(Integer.parseInt(this.getDepartment()));
-        professionalSpecialist.setPrivatePhoneNumber(this.getPrivatePhoneNumber());
-        professionalSpecialist.setCellPhoneNumber(this.getCellPhoneNumber());
-        professionalSpecialist.setPagerNumber(this.getPagerNumber());
         professionalSpecialist.setSalutation(this.getSalutation());
         professionalSpecialist.setHideFromView(this.getHideFromView());
         professionalSpecialist.setEformId(this.getEformId());

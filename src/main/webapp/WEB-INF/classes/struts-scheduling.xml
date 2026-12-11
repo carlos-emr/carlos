@@ -90,6 +90,7 @@
             <allowed-methods>get</allowed-methods>
         </action>
         <action name="demographic/Contact" class="io.github.carlos_emr.carlos.commn.web.Contact2Action">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="pForm">/WEB-INF/jsp/demographic/addEditProfessionalContact.jsp</result>
             <result name="cForm">/WEB-INF/jsp/demographic/addEditContact.jsp</result>
             <result name="view">/WEB-INF/jsp/demographic/viewContact.jsp</result>
