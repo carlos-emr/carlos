@@ -106,11 +106,15 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   jobs on refusal or Cancel and queued each corrected destination exactly once.
   All 8,835 Node 22 cases passed and the generator recorded their inventory. B16 fax handling (`5215982d5ac`) passed
   1,162 Maven tests with zero skips. Both PDF paths retain a displayed
-  extension and send only the base. The private integrated B16 diff is under review. B17 BC billing (`0b82b20cba8`) passed
+  extension and send only the base. B16's independent review reproduced a directory
+  ambiguity and related sender and imported-line matching errors. Its first fix
+  round also adds actual consultation Send PDF evidence. The wire policy question
+  below awaits the owner. B17 BC billing (`0b82b20cba8`) passed
   978 scoped checks and 39 native checks. Both billing files were byte-identical.
   Independent review of the private integration `1fb03da5a9f` found three
-  history and WCB edge cases. The original implementer reproduced all three
-  and is testing fix round 1.
+  history and WCB edge cases. Scoped re-review approved all three fixes at `7b515210cad`. The final
+  tests passed 78 distinct cases, including 39 native BC, and the four Jasper
+  pages and both billing byte comparisons passed. Ordered integration remains.
 - **Search, readers and intake (B18–B24).** B18 search (`64925383585`)
   passed 308 Java and 55 browser tests. B19 readers (`2e8799f9894`) classified
   all 39 paths. Its 264 native dashboard checks, seven PDF labels and 58 eForm
@@ -130,7 +134,9 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   Ontario checks. After the BC referral fixture correction `7873330a249`,
   both provinces passed all 32. Review found two conversion issues involving
   international trunk zero and the count of local seven-digit inputs. The
-  original implementer reproduced both natively and is testing fix round 1. B26 `e5069c7d20d` passed all 42 tests on each province, including the
+  fix `8d97f4ab96b` passed 34 native checks in each province and scoped
+  re-review approved both findings. The private B26 comparison keeps the moved
+  note argument with the corrected local count. Ordered integration remains. B26 `e5069c7d20d` passed all 42 tests on each province, including the
   50,000-input check, with measured JaCoCo. It covers notes, public directory
   corrections and preference. B27 CLI `7780251df62` passed all 30 unchanged
   Part A tests and all 30 against the real launcher with B26. The final provincial
@@ -354,6 +360,24 @@ On 2026-12-11 the owner confirmed the note-beside-number message for a value wit
 two area codes when the first is in parentheses. The unbracketed form uses the
 ten-digit message. Both are refused. The spec, plan and existing
 `PhoneFixUnitTest.shouldRefuseTwoAreaCodes_onEveryRoute` agree.
+
+## Owner decisions pending
+
+- **B16 fax wire acceptance.** The binding parity requirement conflicts with
+  the canonical representation and the conversion's specified repairs and
+  refusals. Published evidence includes the optional domestic prefix change in
+  236 ordinary directory rows and 418 full-number eForm preset occurrences,
+  plus the smaller reviewed repair, note and empty-input groups. The owner
+  will decide whether to accept canonical wire behavior with documented
+  exceptions or retain exact legacy wire strings with additional provenance.
+  The separate recipient identity fix is underway.
+- **B30 release scope.** The official fixed-baseline audit already reported
+  3,742 unowned production paths on the pre-feature `998bbf0d5` tree. On the
+  early combined candidate, 3,665 of those paths are byte-for-byte untouched by
+  this work. The private B30 checkpoint bound all 142 unowned feature paths
+  observed at that point. The exact remaining set is the 3,665 inherited paths.
+  The owner will decide whether to record that inherited audit result or
+  expand the release audit. Final feature binding and the final audit still run.
 
 ## Deferred minor findings for the final review
 
