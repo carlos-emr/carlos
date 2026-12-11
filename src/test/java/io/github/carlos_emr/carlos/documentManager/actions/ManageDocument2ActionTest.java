@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
@@ -189,6 +190,8 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
 
     private Document prepareMetadata() {
         authorizeEdocWrite();
+        when(incomingDemographicDao.lockForMerge(anyInt())).thenReturn(true);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao.class);
         request.setMethod("POST"); request.setParameter("documentId", "42"); request.setParameter("demog", "10");
         request.setParameter("documentDescription", "Updated description"); request.setParameter("docType", "Lab");
         request.setParameter("observationDate", "2026-09-28");
@@ -332,6 +335,33 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         metadata(entry);
         assertThat(response.getStatus()).isEqualTo(409);
         assertNoMetadataWrites();
+    }
+
+    @ParameterizedTest @CsvSource({"ajax,missing", "legacy,missing", "ajax,merged", "legacy,merged"})
+    void unavailableDestinationPreservesTheFormerChartRoutingAndHistory(String entry, String reason) {
+        Document document = prepareMetadata();
+        document.setDocdesc("Original description");
+        var route = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
+        route.setDemographicNo(10);
+        when(patientLabRoutingDao.findDocByDemographic(42)).thenReturn(List.of(route));
+        var history = createAndRegisterMock(io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory.class);
+        if ("missing".equals(reason)) {
+            when(incomingDemographicDao.lockForMerge(20)).thenReturn(false);
+        } else {
+            var retired = new io.github.carlos_emr.carlos.commn.model.DemographicMerged();
+            when(SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao.class)
+                    .findCurrentByDemographicNo(20)).thenReturn(List.of(retired));
+        }
+        request.setParameter("filedPatient", "10");
+        request.setParameter("demog", "20");
+        metadata(entry);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(document.getDocdesc()).isEqualTo("Original description");
+        assertThat(route.getDemographicNo()).isEqualTo(10);
+        assertThat(metadataTransactions.rollbacks).isOne();
+        assertNoMetadataWrites();
+        verify(patientLabRoutingDao, Mockito.never()).remove(any());
+        verifyNoInteractions(history);
     }
 
     @ParameterizedTest @ValueSource(strings = {"ajax", "legacy"})

@@ -407,7 +407,16 @@ public class ManageDocument2Action extends ActionSupport {
             }
             return null;
         }
-        if (patient != null) IncomingDocumentCapacityResponse.requirePatientDocumentWriteAccess(securityInfoManager, info, patient);
+        if (patient != null) {
+            IncomingDocumentCapacityResponse.requirePatientDocumentWriteAccess(securityInfoManager, info, patient);
+            int destination = Integer.parseInt(patient);
+            // Merges take this same patient-row lock before retiring the chart. Inactive charts
+            // remain selectable when the viewer's active-only filter is cleared.
+            if (!SpringUtils.getBean(DemographicDao.class).lockForMerge(destination)
+                    || !SpringUtils.getBean(DemographicMergedDao.class).findCurrentByDemographicNo(destination).isEmpty()) {
+                throw new IllegalArgumentException("The selected patient chart is no longer available");
+            }
+        }
         return patient;
     }
 
