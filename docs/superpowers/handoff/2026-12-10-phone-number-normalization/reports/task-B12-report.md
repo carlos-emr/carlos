@@ -15,6 +15,14 @@ JDK 25 and offline Maven, activated with `source /workspace/.onboarding/activate
 - The only CDS-pinned source touched was Demographic.java. Its CDS accessors are unchanged. Recorded that review in the review input and ran the generator and `/workspace/work/phone-ci-python/bin/python scripts/cds-spec-crosswalk.py --check`.
 - Final selector added PhoneEntityMappingIntegrationTest and PhoneFormValidatorUnitTest to the GREEN command. 913 tests, zero failures, errors or skips. Log /workspace/work/b12-patient-release.log. Crosswalk verified all 407 fields and staged whitespace check passed. Commit fc01be12193, fix: check phone and fax values on the patient forms.
 
+## Provider records
+
+Commit cc7c003c200, fix: check phone and fax values on the provider forms. Both real Struts gates and the independently guarded JSPs use the request's checked provider form before any write. One provider transaction holds the physical write, pre-edit history and typo fixes. XML fixes share one original with full posted/actual strings and per-tag detail. Omitted XML and unrelated tags survive.
+
+- RED: `mvn <common options> -Dtest=ProviderAddARecord2ActionTest,ProviderUpdate2ActionTest compiler:testCompile surefire:test`. Both actions returned success for a refused fax. Two failures, zero errors or skips. /workspace/work/b12-provider-red.log.
+- GREEN: `mvn <common options> -Dtest=ProviderAddARecord2ActionTest,ProviderUpdate2ActionTest,ProviderRecordWriteGateUnitTest,AdminPrivilegeBoundaryAndMultisiteUnitTest,MutatorActionGetRejectionContractUnitTest,SxmlMiscPhoneUnitTest,SxmlMiscLogInjectionUnitTest compiler:compile compiler:testCompile surefire:test`. 342 tests, zero failures, errors or skips. /workspace/work/b12-provider-final.log.
+- Same fresh Jasper command as patient forms, generating 1,002 JSPs and eight dispatched fragments, zero errors. /workspace/work/b12-provider-jspc.log. CDS crosswalk verified all 407 fields; staged whitespace check passed.
+
 ## Remaining areas
 
-Provider records, provider properties, contacts and specialists, pharmacy, clinic/site/facility/program/institution, referral doctor/third-party addresses; machine no-op tests, final writer inventory and regression checks.
+Provider properties, contacts and specialists, pharmacy, clinic/site/facility/program/institution, referral doctor/third-party addresses; machine no-op tests, final writer inventory and regression checks.
