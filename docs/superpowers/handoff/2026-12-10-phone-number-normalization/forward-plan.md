@@ -103,41 +103,54 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   after changes. All 8,828 release Node tests and the four actual Chromium handler
   checks passed. B15's private integrated revision `ca8e02b7af4` is in fix round 1
   after review reproduced Send and Cancel posting the same native action. The
-  round also covers pending copies and refusal form restoration. The real pharmacy Save button showed the localized refusal
+  round also covers pending copies and refusal form restoration. Private fix
+  `f734629232a` passed 240 Java tests and 24 real Chromium submitter assertions.
+  The integrated release suite and authenticated retry are running. The real pharmacy Save button showed the localized refusal
   and accepted the corrected retry. B16 fax handling (`5215982d5ac`) passed
   1,162 Maven tests with zero skips. Both PDF paths retain a displayed
   extension and send only the base. B17 BC billing (`0b82b20cba8`) passed
   978 scoped checks and 39 native checks. Both billing files were byte-identical.
+  Independent review of the private integration `1fb03da5a9f` found three
+  history and WCB edge cases. The original implementer reproduced all three
+  and is testing fix round 1.
 - **Search, readers and intake (B18–B24).** B18 search (`64925383585`)
   passed 308 Java and 55 browser tests. B19 readers (`2e8799f9894`) classified
   all 39 paths. Its 264 native dashboard checks, seven PDF labels and 58 eForm
-  cases passed. Additional Maven, Jasper and font evidence is being collected.
-  B20 preference (`48c7f507588`) passed 319 tests and fresh Jasper.
+  cases passed. The six font configurations and Jasper passed. The one
+  DAO test skipped by the H2 suite passed separately on native MariaDB.
+  B20 preference (`48c7f507588`) passed 319 tests and fresh Jasper. Its
+  encoding fix `67268cbedc7` passed all six policy tests, Jasper and 64 actual
+  DOM checks. Independent re-review approved the scoped fix.
   B21 machine intake (`b692e1ba995`) passed all 271 Maven tests across 20
   suites. B22 HL7/FHIR (`425766dc9b5`) passed all 300 Maven tests and the
   combined database-backed ADT/MFN cases. B23 import (`44d456f6540`) and
   B24 export (`906062d943e`) passed their combined native import-to-export
-  chart fixture on ON and BC at the preceding import checkpoint. Final source
-  parity, the coordinated native runner and the packaged WAR still need proof.
+  chart fixture on ON and BC at the preceding import checkpoint. Final B23 and B24 suites each passed on fresh Ontario and BC databases. The
+  coordinated native runner passed 106 tests across 15 suites. A qualified-selector
+  report collector fix is independently pending, and the 441-suite package is running.
 - **Conversion and release routes (B25–B30 and C1).** B25 passed all 32
-  Ontario checks. BC passed 30 of 32 before its unique referral constraint
-  exposed duplicate fixture keys. The fixture fix `7873330a249` is being
-  tested on both provinces. B26 `e5069c7d20d` passed all 42 tests on each province, including the
+  Ontario checks. After the BC referral fixture correction `7873330a249`,
+  both provinces passed all 32. Review found two conversion issues involving
+  international trunk zero and the count of local seven-digit inputs. The
+  original implementer reproduced both natively and is testing fix round 1. B26 `e5069c7d20d` passed all 42 tests on each province, including the
   50,000-input check, with measured JaCoCo. It covers notes, public directory
   corrections and preference. B27 CLI `7780251df62` passed all 30 unchanged
   Part A tests and all 30 against the real launcher with B26. The final provincial
   Maven run passed seven checks each on ON and BC with no failures or skips.
   JaCoCo measured the actual CLI and the real Part A launcher passed 30 tests. B28 completed its first real Java
   migration. It found a release-candidate incompatibility with the Java
-  migration hash and an existing SQL-NULL note. A local carlos-ctl follow-up
-  and complete upgrade/import route tests are underway. B29's administration
+  migration hash and an existing SQL-NULL note. The staged Part A candidate `99ab60e8bf0` passed all 2,414 pinned cases
+  across its full and optional runs. Its Ubuntu 26.04 Debian asset is
+  byte-identical to the earlier candidate. Upgrade/import route tests are
+  running in the installed systemd environment. B29's administration
   page passed 17 native tests per province at `edccfc51a4d`. For B30, the owner
   approved 5,000–15,000 synthetic patients. The ON database has 10,000 synthetic
   charts. Conversion took 62.103 s, authenticated review
   page load took 1.322 s, and the startup state check
   took 0.917 s. The follow-up CLI check found zero unreadable
   values. The full release and browser matrix remains in progress.
-  A real Podman guest ran a smoke container. The CARLOS image migration test
+  The offline Podman guest ran a real smoke container and verified transport
+  for pinned build inputs. The CARLOS image migration test
   and the whole-branch review remain. B15 onward await ordered sign-off.
 - **Earlier notes:** B8 (`76b3f3842`..`3df2b7f40`) built the converters, `PhoneColumn`, the
   shape check and the loader. B7 (`b33ed2a5c`..`f28c15c5c`) took the OSCAR 19 source from
