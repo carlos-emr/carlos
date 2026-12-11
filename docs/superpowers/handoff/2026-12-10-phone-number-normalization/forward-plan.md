@@ -90,11 +90,10 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   with zero failures, errors or skips. The authenticated inherited-fax retest
   is running on a clean build of the fixed revision.
 - **Forms, fax and billing (B13–B17).** The B13 browser code is on the
-  topic at `fcb484731fd`. It passed 68 Chromium fixture assertions, 13 more
-  on the Jasper-rendered contact popup and 16 focused Maven tests. B13 fix
-  round 1 addresses four independent review findings. They cover a matching
-  occupied Ext, a conflicting international Ext, fix J with a single digit
-  group and an overlong punctuation suffix. B14 page validation
+  topic with fix `a2fb78796b4`. Independent re-review verified all four
+  original findings were addressed. Its new finding concerns international
+  pass-through for a punctuation-padded number with a trunk zero. The
+  first fix passed 92 Chromium fixture assertions and 35 Java tests. B14 page validation
   (`0e878a0a23a`) and B15 send-time entry (`f3eeef19539`) await ordered
   integration. The real pharmacy Save button showed the localized refusal
   and accepted the corrected retry. B16 fax handling (`5215982d5ac`) passed
