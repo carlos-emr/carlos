@@ -148,8 +148,14 @@ class PortalBookingCancellationMariaDbIntegrationTest extends CarlosTestBase {
         };
         var concurrentService = new PortalBookingCancellationService(observed, appointments, audit, tx(), CLOCK);
         try (var pool = Executors.newFixedThreadPool(2)) {
-            var first = pool.submit(() -> { together.await(30, TimeUnit.SECONDS); return concurrentService.cancel(REQUEST, Duration.ofHours(24)); });
-            var second = pool.submit(() -> { together.await(30, TimeUnit.SECONDS); return concurrentService.cancel(REQUEST, Duration.ofHours(24)); });
+            var first = pool.submit(() -> {
+                together.await(30, TimeUnit.SECONDS);
+                return concurrentService.cancel(REQUEST, Duration.ofHours(24));
+            });
+            var second = pool.submit(() -> {
+                together.await(30, TimeUnit.SECONDS);
+                return concurrentService.cancel(REQUEST, Duration.ofHours(24));
+            });
             assertThat(List.of(first.get(60, TimeUnit.SECONDS), second.get(60, TimeUnit.SECONDS)))
                     .containsExactlyInAnyOrder(PortalBookingCancellationService.Outcome.CANCELLED,
                             PortalBookingCancellationService.Outcome.ALREADY_CANCELLED);
