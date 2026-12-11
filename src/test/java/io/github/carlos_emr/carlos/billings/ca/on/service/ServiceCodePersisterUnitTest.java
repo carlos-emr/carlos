@@ -684,9 +684,31 @@ class ServiceCodePersisterUnitTest {
     }
 
     @Test
+    void shouldRefuseTheMovedStart_whenItFallsAfterTheSubmittedTermination() {
+        BillingService march = row(17, "A001A", "2026-03-01");
+        when(dao.find(17)).thenReturn(march);
+        var request = new ServiceCodePersister.AddEditServiceCodeRequest("Save", "editA001A", "A001A", "17",
+                "Fee", "25.00", "", "2026-04-01", "2026-03-31", false, "-1", "", "");
+        var result = persister.saveOrAdd(request);
+        assertThat(result.message()).contains("Termination");
+        assertThat(march.getBillingserviceDate()).isEqualTo(MyDateFormat.getSysDate("2026-03-01"));
+        verify(dao, never()).merge(any(BillingService.class));
+    }
+
+    @Test
+    void shouldAddAnOntarioFee_whenOnlyAnotherProvinceHasTheSameCodeAndDate() {
+        BillingService bc = row(17, "A001A", "2026-05-01");
+        bc.setRegion("BC");
+        when(dao.findByServiceCodeAndDate(any(), any())).thenReturn(List.of(bc));
+        var result = persister.saveOrAdd(percentageRequest("addA001A", null, "1", "5", "9"));
+        assertThat(result.alert()).isEqualTo("success");
+        verify(dao).persist(any(BillingService.class));
+        assertThat(bc.getDescription()).isEqualTo("Old 17");
+    }
+
+    @Test
     void shouldUpdatePrivateCodeAndReturnMutationState_whenSavingPrivateCodeEdit() {
         BillingService existing = new BillingService();
-        existing.setRegion("ON");
         when(dao.findByServiceCode("_A001A")).thenReturn(List.of(existing));
 
         ServiceCodePersister.PrivateCodeMutationRequest request =
