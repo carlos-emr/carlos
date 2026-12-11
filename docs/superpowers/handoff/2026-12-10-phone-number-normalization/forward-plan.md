@@ -86,8 +86,10 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   entry. B17's BC billing and history change in `0b82b20cba8` passed all 978
   scoped and 39 native BC tests. Both 426-byte billing outputs matched the
   baseline. B19 is implementing raw readers in its own B17-based worktree.
-  B18 (search), B20 (preference) and B25 (conversion core) are in progress.
-  Integration and independent review proceed in plan order.
+  B20's preference implementation in `48c7f507588` passed all 319 Java tests
+  and compilation of 1,003 JSPs and eight fragments. B21 is implementing
+  machine intake from that commit. B18 (search) and B25 (conversion core)
+  are in progress. Integration and independent review proceed in plan order.
 - **Earlier notes:** B8 (`76b3f3842`..`3df2b7f40`) built the converters, `PhoneColumn`, the
   shape check and the loader. B7 (`b33ed2a5c`..`f28c15c5c`) took the OSCAR 19 source from
   the repository's pinned Bitbucket commit `a7900d56` (oscargalaxy.org was unreachable);
