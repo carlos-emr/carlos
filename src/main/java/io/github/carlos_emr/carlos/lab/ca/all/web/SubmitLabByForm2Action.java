@@ -70,6 +70,10 @@ public class SubmitLabByForm2Action extends ActionSupport {
     private static final int STORAGE_NOT_STARTED = -1;
     private static final Pattern TEST_ROW = Pattern.compile("test_([1-9][0-9]{0,8})\\.id");
 
+    /** Shared with the HTML input. A test name needs a character other than a separator, control, or BOM. */
+    public static final String TEST_NAME_PATTERN = "[\\s\\S]*[^\\p{Z}\\p{Cc}\\uFEFF][\\s\\S]*";
+    private static final Pattern TEST_NAME = Pattern.compile(TEST_NAME_PATTERN);
+
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
@@ -159,6 +163,10 @@ public class SubmitLabByForm2Action extends ActionSupport {
         var rowIds = request.getParameterMap().keySet().stream()
                 .map(TEST_ROW::matcher).filter(matcher -> matcher.matches())
                 .mapToInt(matcher -> Integer.parseInt(matcher.group(1))).sorted().toArray();
+        // The manage result can redisplay this POST, including rows after a deletion.
+        // Keep clinical values in the current request only.
+        request.setAttribute("submittedLabRows", rowIds);
+        request.setAttribute("lastSubmittedLabRow", rowIds.length == 0 ? 0 : rowIds[rowIds.length - 1]);
         if (rowIds.length == 0) {
             addActionError(getText("oscarMDS.createLab.validation.requireTest"));
             return manage();
@@ -175,7 +183,7 @@ public class SubmitLabByForm2Action extends ActionSupport {
             }
             String testDate = request.getParameter("test_" + x + ".valDate");
             String testName = request.getParameter("test_" + x + ".lab_test_name");
-            if (testName == null || testName.isBlank() || testDate == null || testDate.isBlank()) {
+            if (testName == null || !TEST_NAME.matcher(testName).matches() || testDate == null || testDate.isBlank()) {
                 addActionError(getText("oscarMDS.createLab.validation.invalidTest"));
                 return manage();
             }

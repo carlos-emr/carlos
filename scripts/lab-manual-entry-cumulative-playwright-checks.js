@@ -103,7 +103,35 @@ async function submitCreateLab(s, { accession, tests, label, date = DATE, time =
       await form.locator('#test_1').getByRole('button', { name: 'Delete' }).click();
     }
   }
-  if (removeEarlierRows) await form.locator('#test_3').getByRole('button', { name: 'Delete' }).click();
+  if (removeEarlierRows) {
+    await form.locator('#test_3').getByRole('button', { name: 'Delete' }).click();
+    const labForm = form.locator('form[name="testForm"]');
+    const snapshot = () => labForm.evaluate(node => Array.from(new FormData(node))
+      .filter(([name]) => name !== 'CSRF-TOKEN'));
+    const name = form.locator('[name="test_2.lab_test_name"]');
+    const notes = form.locator('[name="test_2.labnotes"]');
+    const codeType = form.locator('[name="test_2.codeType"]');
+    await name.fill('   ');
+    await notes.fill('Synthetic notes & "quoted" <text>');
+    await codeType.selectOption('FT');
+    h.assert(!await name.evaluate(input => input.checkValidity()), 'A whitespace-only test name passed client validation');
+    await labForm.locator('button[type="submit"]').click();
+    h.assert(await name.inputValue() === '   ', 'Client validation discarded the invalid name');
+    const before = await snapshot();
+    // Submit through the real form as an older client without the name constraint would.
+    await name.evaluate(input => input.removeAttribute('pattern'));
+    await h.withExpectedDialogs(form, () => ui.clickAndAwaitReload(form, labForm.locator('button[type="submit"]'),
+      {timeout: 60000, label: 'Submit a whitespace-only test name'}));
+    await form.locator('.alert-danger').waitFor({state: 'visible', timeout: TIMEOUT});
+    h.assert(JSON.stringify(await snapshot()) === JSON.stringify(before),
+      'Server validation discarded or changed a submitted patient, provider or test field');
+    await form.getByRole('link', {name: 'Add Test'}).click();
+    const added = form.locator(`#test_${rowPlan.length + 1}`);
+    await added.getByRole('button', {name: 'Delete'}).click();
+    await name.fill(tests[0].name);
+    await notes.fill('');
+    await codeType.selectOption('ST');
+  }
   h.assert(await form.locator('#test_num').inputValue() === String(tests.length), 'The form does not count every test');
   const dialogs = await h.withExpectedDialogs(form, async () => {
     await ui.clickAndAwaitReload(form, form.locator('form[name="testForm"] button[type="submit"]'),

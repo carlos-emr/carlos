@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
@@ -156,6 +157,20 @@ class SubmitLabByForm2ActionTest extends CarlosWebTestBase {
         assertThat(action.getActionErrors()).isNotEmpty();
         assertThat(action.getActionErrors().iterator().next())
             .contains("Failed to generate lab result");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"   ", "\t", "\u00a0", "\ufeff"})
+    void shouldKeepAllSubmittedRowsWhenOneNameIsWhitespace(String blank) throws Exception {
+        addTestRow(4);
+        mockRequest.setParameter("test_4.lab_test_name", blank);
+        mockRequest.setParameter("test_num", "2");
+        cmlGeneratorMock = mockStatic(CMLLabHL7Generator.class);
+        assertThat(executeActionMethod(action, "saveManage")).isEqualTo("manage");
+        assertThat(action.getActionErrors()).isNotEmpty();
+        assertThat((int[]) mockRequest.getAttribute("submittedLabRows")).containsExactly(1, 4);
+        assertThat(mockRequest.getAttribute("lastSubmittedLabRow")).isEqualTo(4);
+        cmlGeneratorMock.verifyNoInteractions();
     }
 
     @Test
