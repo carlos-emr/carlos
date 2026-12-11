@@ -59,6 +59,16 @@ class BillingOnConstantsUnitTest {
     }
 
     @Test
+    void shouldRecognizeAnUntaggedFee_whenItsCodeHasThePublicOntarioShape() {
+        assertThat(BillingOnConstants.isOntarioFeeForEditing(null, "E400B")).isTrue();
+        assertThat(BillingOnConstants.isOntarioFeeForEditing(null, "00100")).isFalse();
+        assertThat(BillingOnConstants.isOntarioFeeForEditing(null, "_A003A")).isFalse();
+        assertThat(BillingOnConstants.isOntarioFeeForEditing(null, null)).isFalse();
+        assertThat(BillingOnConstants.isOntarioFeeForEditing("BC", "E400B")).isFalse();
+        assertThat(BillingOnConstants.isOntarioFeeForEditing("on", "E400B")).isTrue();
+    }
+
+    @Test
     void shouldExposeMonthCode_whenReadOnly() {
         assertThat(BillingOnConstants.propMonthCode.getProperty("1")).isEqualTo("A");
         assertThat(BillingOnConstants.propMonthCode.getProperty("12")).isEqualTo("L");

@@ -760,8 +760,11 @@ public class BillingCorrectionService {
             unit = unit.isBlank() ? "1" : unit.trim();
             // The legacy correction form and ser_num column allow five characters.
             // Preserve plain decimal quantities on existing third-party bills.
-            if (ministry ? !BillingReviewServiceParam.isMinistryServiceCount(unit)
-                    : unit.length() > 5 || !unit.matches("-?\\d+(?:\\.\\d+)?")) {
+            boolean invalidUnits = ministry
+                    ? !BillingReviewServiceParam.isMinistryServiceCount(unit)
+                        && !preservesHistoricalMinistryLine(bCh1, stored, unit, fee)
+                    : unit.length() > 5 || !unit.matches("-?\\d+(?:\\.\\d+)?");
+            if (invalidUnits) {
                 throw new BillingCorrectionRefusedException(Reason.INVALID_UNITS, Integer.toString(i + 1));
             }
             BigDecimal unitAmt = new BigDecimal(unit);
@@ -810,6 +813,14 @@ public class BillingCorrectionService {
         }
         List<BillingONItem> removed = active.stream().filter(stored -> !kept.contains(stored)).toList();
         return new LineCorrection(dx, serviceDate, rows, removed);
+    }
+
+    /** A header edit may keep an existing Ministry line with legacy whole units. */
+    private static boolean preservesHistoricalMinistryLine(BillingONCHeader1 bill, BillingONItem stored,
+                                                           String units, String fee) {
+        return stored != null && String.valueOf(bill.getPayProgram()).matches("HCP|RMB|WCB")
+                && units.matches("[0-9]{1,5}") && units.equals(stored.getServiceCount())
+                && Objects.equals(fee, stored.getFee());
     }
 
     private BillingService findCorrectionFee(String serviceCode, Date serviceDate) {

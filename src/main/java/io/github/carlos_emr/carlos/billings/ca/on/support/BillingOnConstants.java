@@ -73,6 +73,12 @@ public final class BillingOnConstants {
         return region != null && Ascii.equalsIgnoreCase("ON", region);
     }
 
+    /** Recognizes province-tagged Ontario fees and public Ontario codes from untagged legacy rows. */
+    public static boolean isOntarioFeeForEditing(String region, String serviceCode) {
+        return isOntarioRegion(region)
+                || (region == null && serviceCode != null && serviceCode.matches("[A-Za-z][0-9]{3}[AaBbCc]"));
+    }
+
     // UH: update billing_on_cheader1, refer to issue#233 https://github.com/oscaremr/oscar/issues/233
     public enum ACTION_TYPE {C, R, U, D, UH}
 

@@ -118,6 +118,35 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
     }
 
     @Test
+    void shouldEditTheExistingRow_whenAnImportedPublicOntarioPremiumHasNoRegion() {
+        BillingService legacy = row(42, "E400B", "2005-08-28");
+        legacy.setRegion(null);
+        legacy.setValue(".00");
+        legacy.setPercentage("0.50");
+        when(billingServiceDao.findByServiceCode("E400B")).thenReturn(List.of(legacy));
+        when(billingServiceDao.find(42)).thenReturn(legacy);
+
+        MockHttpServletRequest search = new MockHttpServletRequest();
+        search.setParameter("submitFrm", "Search");
+        search.setParameter("service_code", "E400B");
+        var page = assembler.assemble(search, null);
+        assertThat(page.getAction()).isEqualTo("editE400B");
+        String id = page.getProp().getProperty("billingservice_no");
+        assertThat(id).isEqualTo("42");
+
+        var persister = new ServiceCodePersister(billingServiceDao, billingPercLimitDao);
+        var result = persister.saveOrAdd(new ServiceCodePersister.AddEditServiceCodeRequest(
+                "Save", page.getAction(), "E400B", id, legacy.getDescription(), ".00",
+                "0.60", "2005-08-28", "9999-12-31", false, "-1", "", ""));
+
+        assertThat(result.alert()).isEqualTo("success");
+        assertThat(legacy.getPercentage()).isEqualTo("0.60");
+        assertThat(legacy.getRegion()).isNull();
+        verify(billingServiceDao).merge(same(legacy));
+        verify(billingServiceDao, never()).persist(any(BillingService.class));
+    }
+
+    @Test
     void shouldOfferToAddAnOntarioFee_whenTheSearchOnlyFindsAnotherProvince() {
         BillingService bc = row(17, "A001A", "2026-05-01");
         bc.setRegion("BC");

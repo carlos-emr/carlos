@@ -456,6 +456,62 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         assertThat(reloaded.getTotal()).isEqualByComparingTo("30.00");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"O", "D"})
+    void shouldPreserveImportedLine_whenCorrectingOnlyTheClaimHeader(String targetStatus) {
+        persistedHeader.setPayProgram("HCP");
+        persistedHeader.setTotal(new BigDecimal("30.00"));
+        BillingONItem line = persistItem("A007A", "100", "30.00", "O");
+        prepareCorrection("HCP");
+        renderRow(0, "A007A", "100", "30.00");
+        request.setParameter("status", targetStatus);
+        request.setParameter("comment", "Administrative correction");
+        request.setParameter("xml_diagnostic_detail", "250");
+
+        service.updateInvoice(loggedInInfo, request);
+
+        BillingONCHeader1 saved = reloadWithItems();
+        assertThat(saved.getStatus()).isEqualTo(targetStatus);
+        assertThat(saved.getComment()).isEqualTo("Administrative correction");
+        assertThat(saved.getTotal()).isEqualByComparingTo("30.00");
+        assertThat(saved.getBillingItems()).hasSize(1);
+        BillingONItem retained = itemWithId(saved, line.getId());
+        assertThat(retained.isActive()).isTrue();
+        assertThat(retained.getServiceCount()).isEqualTo("100");
+        assertThat(retained.getFee()).isEqualTo("30.00");
+    }
+
+    @Test
+    void shouldRejectInvalidUnits_whenANewMinistryLineIsAdded() {
+        persistItem("A007A", "1", "30.00");
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        renderRow(0, "A007A", "1", "30.00");
+        postRow(1, "K005A", "100", "40.00");
+
+        assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, request))
+                .isInstanceOfSatisfying(BillingCorrectionRefusedException.class,
+                        refused -> assertThat(refused.reason()).isEqualTo(BillingCorrectionRefusedException.Reason.INVALID_UNITS));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"HCP,40.00", "PAT,30.00"})
+    void shouldRefuseLegacyUnits_whenFeeChangesOrPrivateClaimMovesToTheMinistry(String storedProgram, String fee) {
+        persistedHeader.setPayProgram(storedProgram);
+        persistedHeader.setTotal(new BigDecimal("30.00"));
+        persistItem("A007A", "100", "30.00");
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        renderRow(0, "A007A", "100", "30.00");
+        postRow(0, "A007A", "100", fee);
+
+        assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, request))
+                .isInstanceOfSatisfying(BillingCorrectionRefusedException.class,
+                        refused -> assertThat(refused.reason()).isEqualTo(BillingCorrectionRefusedException.Reason.INVALID_UNITS));
+        assertThat(reloadWithItems().getBillingItems()).singleElement()
+                .satisfies(item -> assertThat(item.getFee()).isEqualTo("30.00"));
+    }
+
     @Test
     void shouldUseOneUnit_whenTheCorrectionQuantityIsBlank() {
         persistItem("A007A", "1", "30.00");
