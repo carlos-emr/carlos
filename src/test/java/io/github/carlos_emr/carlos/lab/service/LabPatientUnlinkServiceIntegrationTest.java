@@ -348,6 +348,7 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
     @DisplayName("should leave the readings and the routing unchanged when an archive audit row cannot be written")
     void shouldLeaveChartUnchanged_whenArchiveAuditCannotBeWritten() {
         int report = ingest(wrongPatient, "7010=5.1:F", "7020=6.2:F");
+        String requestedRevision = revision(report);
         OscarLogDao failing = mock(OscarLogDao.class);
         doAnswer(call -> {
             OscarLog event = call.getArgument(0);
@@ -357,8 +358,9 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
         }).when(failing).persist(any());
         ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", failing);
 
-        assertThatThrownBy(() -> unlink.unlinkReport(actor, report, "incorrect match", "192.0.2.10", revision(report)))
-                .isInstanceOf(PersistenceException.class);
+        assertThatThrownBy(() -> unlink.unlinkReport(actor, report, "incorrect match", "192.0.2.10", requestedRevision))
+                .isInstanceOf(PersistenceException.class)
+                .hasMessage("synthetic audit failure");
 
         ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", logs);
         assertThat(filed(wrongPatient)).containsExactly("5.1", "6.2");
@@ -421,6 +423,7 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
     @Test
     void shouldKeepTheReportAndReadingsOnTheSourceWhenTheSelectedDestinationWasMerged() {
         int selected = ingest(wrongPatient, "7010=5.1:F");
+        String selectedReport = Integer.toString(selected);
         String opened = review.review(selected, "HL7", actor).selected().revision();
         int mergeId = tx.execute(status -> {
             var merge = new DemographicMerged();
@@ -432,7 +435,7 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
             return merge.getId();
         });
         try {
-            assertThatThrownBy(() -> matching.matchSelectedPatientLab(Integer.toString(selected), "HL7",
+            assertThatThrownBy(() -> matching.matchSelectedPatientLab(selectedReport, "HL7",
                     rightPatient, opened, actor)).isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("The selected patient chart is no longer available");
             assertThat(routedTo(selected)).containsExactly(wrongPatient);

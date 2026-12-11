@@ -267,7 +267,8 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
             servlet.when(ServletActionContext::getResponse).thenAnswer(call -> new MockHttpServletResponse());
 
             var before = measurementSnapshot();
-            assertThatThrownBy(() -> new EctMeasurements2Action().execute()).isInstanceOf(IllegalStateException.class)
+            var failedSubmission = new EctMeasurements2Action();
+            assertThatThrownBy(failedSubmission::execute).isInstanceOf(IllegalStateException.class)
                     .hasMessage("Synthetic failure after the note insert");
             assertThat(measurementSnapshot()).usingRecursiveComparison().isEqualTo(before);
             assertThat(noteCount(a)).isZero();

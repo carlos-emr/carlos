@@ -451,8 +451,10 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
 
             when(forms.runParameterizedNativeQuery(anyString(), anyMap()))
                     .thenThrow(new DataAccessResourceFailureException("synthetic unavailable cohort"));
-            assertThatThrownBy(() -> new ReportBuilder().runReport(user, "-1", search))
-                    .isInstanceOf(DataAccessResourceFailureException.class);
+            var unavailableReport = new ReportBuilder();
+            assertThatThrownBy(() -> unavailableReport.runReport(user, "-1", search))
+                    .isInstanceOf(DataAccessResourceFailureException.class)
+                    .hasMessage("synthetic unavailable cohort");
         } finally {
             ReportBuilder.demographicManager = previousManager;
         }
