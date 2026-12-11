@@ -3116,7 +3116,7 @@ Routes
 - [ ] After the browser and API checks have run, every contact value in the database is
       empty, in the stored form, or one a test entered as unreadable text on purpose.
 - [ ] The conversion's run time, the review page's load time and the time the check takes
-      when the application starts are measured on a synthetic 250,000-patient database
+      when the application starts are measured on a synthetic database with 5,000–15,000 patients, as approved by the owner
       and recorded in the PR.
 
 CDS
@@ -3166,7 +3166,7 @@ CDS
 | A history row or a form record cuts a number off | The columns filled from a contact field are widened to 40, and the build fails for one that is not. |
 | The import's verification cannot pass with the conversion in it | The `carlos-ctl` change tells each of the three checks what the step did. This was read, not run; it is the first thing to prove in that PR. |
 | The package update converts with no backup taken by the package | True of every migration today. Every changed value's original is archived in the same transaction. The release notes say to back up first, as they do now. |
-| A long conversion delays the update | Measured on 250,000 patients before release. It runs once per database on the normal routes. |
+| A long conversion delays the update | Measured on 5,000–15,000 synthetic patients before release. It runs once per database on the normal routes. |
 | The migration fails part way | Its changes roll back, the service stays stopped, and the operator is told what to run: `carlos-ctl db-repair`, then `carlos-ctl db-migrate`. Run on MariaDB 10.11. The post-install hint names only `db-migrate` today; it is extended. |
 | The CDS change disturbs a qualified import or export | It is in the PR with its re-review and its qualification on the native tier and the packaged WAR. No CDS-imported chart exists to protect. |
 | A typo fix reads the wrong number | Nine fixes only, each tied to a pattern seen in the data or to the keypad standard for toll-free numbers (I); none reads a value with two area codes; each may add or remove only what its row allows; two are never combined, and a value two fixes read differently is not fixed; every use on stored or received data is archived and listed under "Typos fixed". |

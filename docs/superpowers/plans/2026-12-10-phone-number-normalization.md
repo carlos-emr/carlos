@@ -2786,7 +2786,7 @@ public record PhoneConversionReport(…) { public String toJson(); }   // exactl
 
 **Files:**
 - Create: `docs/phone-numbers.md`, `scripts/phone-numbers-playwright-checks.js`,
-  `scripts/phone-synthetic-load.py` (a 250,000-patient database for timing)
+  `scripts/phone-synthetic-load.py` (a synthetic database for timing)
 - Modify: `CLAUDE.md` (a "Phone and Fax Numbers" section), the release notes, the OSCAR 19
   import runbook, `docs/testing/release-2026.08-verification.json`,
   `scripts/coverage/floors/`, existing browser checks and fixtures that type or seed
@@ -2838,8 +2838,9 @@ public record PhoneConversionReport(…) { public String toJson(); }   // exactl
   the mapping is passive, a typed number is still stored in the stored form, search finds
   a converted patient, the stray row saved for another reason keeps its value, and after
   the value is corrected on its form and the application restarted the mapping is active.
-- [ ] **Step 4: Timing.** On the synthetic 250,000-patient database: the conversion's run
-  time, the review page's load time, and the time of the check at start. Record all three
+- [ ] **Step 4: Timing.** Use the synthetic database with 10,000 patients, within the
+  owner-approved range of 5,000–15,000. Measure conversion run time, review page load
+  time, and the time of the check at start. Record all three
   in the PR.
 - [ ] **Step 5: Write `docs/phone-numbers.md`:** the stored form and the readable form;
   how to read and write a number in new code (the entity getter, `…AsNumber()`,

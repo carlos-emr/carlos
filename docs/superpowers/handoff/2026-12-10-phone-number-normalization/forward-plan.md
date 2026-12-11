@@ -120,12 +120,15 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   exposed duplicate fixture keys. The fixture fix `7873330a249` is being
   tested on both provinces. B26 `dc851094a5d` covers notes, public directory
   corrections and preference. B27 CLI `7780251df62` passed all 30 unchanged
-  Part A tests and all 30 against the real launcher with B26. Its final
-  provincial Maven run is pending. B28 completed its first real Java
+  Part A tests and all 30 against the real launcher with B26. The final provincial
+  Maven run passed seven checks each on ON and BC with no failures or skips.
+  JaCoCo measured the actual CLI and the real Part A launcher passed 30 tests. B28 completed its first real Java
   migration. It found a release-candidate incompatibility with the Java
   migration hash and an existing SQL-NULL note. A local carlos-ctl follow-up
   and complete upgrade/import route tests are underway. B29's administration
-  page has a source checkpoint at `94ae47e23d4`. B30 release proof remains.
+  page has a source checkpoint at `94ae47e23d4`. For B30, the owner approved
+  5,000–15,000 synthetic patients. The timing run will use 10,000 charts and
+  record conversion, authenticated review-page load and startup-check times.
   A real Podman guest ran a smoke container. The CARLOS image migration test
   and the whole-branch review remain. B14 onward await ordered sign-off.
 - **Earlier notes:** B8 (`76b3f3842`..`3df2b7f40`) built the converters, `PhoneColumn`, the
