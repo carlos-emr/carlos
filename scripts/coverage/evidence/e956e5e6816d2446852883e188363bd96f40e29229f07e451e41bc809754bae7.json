@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2ac532fc4368a719e85ce5b323c35c714d29ea0c",
+  "comparisonSha256": "7b33a348303adf3755a29b1596129918c2615ddfbf2bd971d24929bc0d934f63",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prevention/Prevention.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "75f42c2c1328cf1aca49194e3a3319129ef20d2a"
+    }
+  },
+  "baselineCommit": "9e34019be7bf2a3ad3b6465cb8999d1158bc5e41",
+  "baselineSourceTree": "2ac532fc4368a719e85ce5b323c35c714d29ea0c",
+  "baselineReportSha256": "9ee6df2465feb10859e84b0b038454d27609e37b5fef1ea585b6723f902e1c8a",
+  "baselineLane": "PR #6157 after merging release/2026.08: one JUnit Platform launcher run (Temurin JDK 25.0.5+8) at the measured commit of the prevention Drools, calendar-day/month, print and H2 persistence integration tests, with release's influenza, mammography and varicella Drools tests, under the JaCoCo 0.8.16 agent. Classes compiled at the measured commit with javac -g -parameters --release 25; the report covers Prevention and its nested classes, and the file is measured from it with the checker's own measure(). No zero-floor waiver.",
+  "baselineTestCounts": {
+    "tests": 304,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineAdditionalTestRuns": [
+    {
+      "commit": "9e34019be7bf2a3ad3b6465cb8999d1158bc5e41",
+      "runner": "JUnit Platform launcher, Temurin JDK 25.0.5+8, javac -g --release 25 -parameters",
+      "testClasses": [
+        "io.github.carlos_emr.carlos.prevention.InfPreventionRulesDroolsUnitTest",
+        "io.github.carlos_emr.carlos.prevention.MamPreventionRulesDroolsUnitTest",
+        "io.github.carlos_emr.carlos.prevention.VarPreventionRulesDroolsUnitTest",
+        "io.github.carlos_emr.carlos.prevention.PneuCRotaPreventionRulesDroolsUnitTest",
+        "io.github.carlos_emr.carlos.prevention.PreventionCalendarDaysUnitTest",
+        "io.github.carlos_emr.carlos.prevention.PreventionCalendarMonthsUnitTest",
+        "io.github.carlos_emr.carlos.prevention.PreventionCigRulesDateReviewDroolsUnitTest",
+        "io.github.carlos_emr.carlos.prevention.PreventionCigRulesIntegrationTest",
+        "io.github.carlos_emr.carlos.prevention.TdPreventionRulesDroolsUnitTest",
+        "io.github.carlos_emr.carlos.prevention.pageUtil.PreventionPrint2ActionTest"
+      ],
+      "testCounts": {
+        "tests": 304,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      "testLogSha256": "cba1ee2edaec5d8248385216ce072c3521fa8b676a7dad7c41d6d6a0e2f78f10",
+      "executionDataSha256": "05bd89cf754b47508d9f23802a8f141124baa0adb50ff8a71795cc712b731272"
+    }
+  ]
+}
