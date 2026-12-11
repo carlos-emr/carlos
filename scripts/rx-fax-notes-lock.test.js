@@ -59,7 +59,7 @@ function setup(priorReadOnly = false, priorSaveDisabled = false) {
   const clearedTimeouts = [];
   const closedWindows = [];
   const modalHandlers = new Map();
-  const unloadHandlers = [];
+  const windowHandlers = new Map();
   const modal = {
     addEventListener: (event, handler) => modalHandlers.set(event, handler),
     removeEventListener: (event) => modalHandlers.delete(event),
@@ -74,7 +74,7 @@ function setup(priorReadOnly = false, priorSaveDisabled = false) {
       getElementsByName: () => [{ value: '' }],
     } } },
     window: { onbeforeunload: () => 'unsaved', top: { close: () => { closedWindows.push(true); } },
-      addEventListener: (_event, handler) => unloadHandlers.push(handler) },
+      addEventListener: (event, handler) => windowHandlers.set(event, handler) },
     parent: { document: { getElementById: () => modal } },
     setTimeout: (fn) => { deferredTimeouts.push(fn); return deferredTimeouts.length; },
     clearTimeout: (id) => { clearedTimeouts.push(id); },
@@ -122,7 +122,7 @@ function setup(priorReadOnly = false, priorSaveDisabled = false) {
     ['sendFax', 'unloadMess'],
   ]) vm.runInContext(browserFunction(name, next), context);
   return { context, notes, save, elements, savedBodies, releaseSave, deferredTimeouts, clearedTimeouts, closedWindows,
-    modalHandlers, unloadHandlers };
+    modalHandlers, windowHandlers };
 }
 
 test('a failed blur save is observed immediately, stays rejected for fax, and shows a recoverable warning', async () => {
@@ -397,21 +397,26 @@ test('half-letter printing requires an available preview and permits reprints', 
   assert.equal(submissions[0][6], 'PageSize.HALFLETTER');
 });
 
-for (const cancellation of ['modal hide', 'reset', 'unload']) {
+for (const cancellation of ['modal hide', 'reset', 'pagehide']) {
   test(`${cancellation} cancels a deferred fax without claiming an in-flight fax was cancelled`, async () => {
     let finishNotes;
     const notesGate = new Promise((resolve) => { finishNotes = resolve; });
     const fixture = faxResultFixture({ notesGate });
     if (cancellation === 'modal hide') fixture.modalHandlers.get('hide.bs.modal')();
-    else if (cancellation === 'unload') fixture.unloadHandlers[0]();
-    else fixture.context.cancelPendingFax();
+    else if (cancellation === 'pagehide') {
+      const hide = fixture.windowHandlers.get('pagehide');
+      hide({ persisted: true });
+      assert.equal(fixture.context.pendingFaxCancellation, null);
+      assert.equal(fixture.modalHandlers.has('hide.bs.modal'), true);
+      hide({ persisted: false });
+    } else fixture.context.cancelPendingFax();
     finishNotes();
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(fixture.submissions(), 0);
     assert.equal(fixture.context.faxSubmissionPending, false);
     assert.equal(fixture.notes.readOnly, false);
     assert.equal(fixture.context.pendingFaxCancellation, null);
-    if (cancellation === 'unload') assert.equal(fixture.modalHandlers.size, 0);
+    if (cancellation === 'pagehide') assert.equal(fixture.modalHandlers.size, 0);
   });
 }
 

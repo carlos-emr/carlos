@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -31,6 +33,8 @@ import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,6 +44,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -48,6 +53,97 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("billing")
 class GstControl2ActionUnitTest {
+
+    private static final String NOT_SAVED =
+            "Enter the GST percent as a whole number, for example 5 or 13. Nothing was saved.";
+
+    private GstSettingsService newService() {
+        GstSettingsService gstSettingsService = mock(GstSettingsService.class);
+        when(gstSettingsService.getCurrentPercent()).thenReturn(new BigDecimal("13.00"));
+        return gstSettingsService;
+    }
+
+    private GstControl2Action newAction(GstSettingsService service, String method, String percent) {
+        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
+        when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
+                .thenReturn(true);
+        GstControl2Action action = new GstControl2Action(securityInfoManager, service);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setMethod(method);
+        action.withServletRequest(request);
+        action.setGstPercent(percent);
+        return action;
+    }
+
+    @Test
+    void shouldAddError_whenPostedPercentIsBlank() {
+        GstSettingsService service = newService();
+        GstControl2Action action = newAction(service, "POST", "");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(action.getActionErrors()).containsExactly(NOT_SAVED);
+        verify(service, never()).setCurrentPercent(any(BigDecimal.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "13", "100"})
+    void shouldPersist_whenPercentIsWholeNumberFromZeroToHundred(String value) {
+        GstSettingsService service = newService();
+        GstControl2Action action = newAction(service, "POST", value);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(action.getActionErrors()).isEmpty();
+        verify(service, times(1)).setCurrentPercent(new BigDecimal(value));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"101", "-1", "5.5", "1000", "1e2", "\u0663"})
+    void shouldAddErrorAndNotPersist_whenPercentIsNotWholeNumberFromZeroToHundred(String value) {
+        GstSettingsService service = newService();
+        GstControl2Action action = newAction(service, "POST", value);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(action.getActionErrors()).containsExactly(NOT_SAVED);
+        verify(service, never()).setCurrentPercent(any(BigDecimal.class));
+    }
+
+    @Test
+    void shouldSaveTypedNumber_whenPercentHasSurroundingWhitespace() {
+        GstSettingsService service = newService();
+        GstControl2Action action = newAction(service, "POST", " 13 ");
+
+        action.execute();
+
+        assertThat(action.getActionErrors()).isEmpty();
+        verify(service, times(1)).setCurrentPercent(new BigDecimal("13"));
+    }
+
+    @Test
+    void shouldNotRewriteEnteredPercent_forPageContract() throws Exception {
+        String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/gstControl.jsp"));
+
+        assertThat(jsp).doesNotContain("extractNums", "submitcheck", "replace(/\\D/g");
+        assertThat(jsp).contains("inputmode=\"numeric\"");
+    }
+
+    @Test
+    void shouldAddNoError_whenRequestIsGet() {
+        GstControl2Action action = newAction(newService(), "GET", null);
+
+        action.execute();
+
+        assertThat(action.getActionErrors()).isEmpty();
+    }
+
+    @Test
+    void shouldRenderActionErrors_forPageContract() throws Exception {
+        String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/gstControl.jsp"));
+
+        assertThat(jsp).contains("${not empty actionErrors}", "id=\"gstControlErrors\"");
+    }
 
     @Test
     void shouldReturnValidationError_insteadOfThrowingForInvalidGstPercent() {
@@ -65,7 +161,7 @@ class GstControl2ActionUnitTest {
         String result = action.execute();
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-        assertThat(action.getActionErrors()).contains("Invalid GST percent.");
+        assertThat(action.getActionErrors()).containsExactly(NOT_SAVED);
         assertThat(request.getAttribute("gstControlModel")).isNotNull();
         verify(gstSettingsService, never()).setCurrentPercent(any(BigDecimal.class));
     }

@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
+import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnCorrectionVersion;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingThirdPartyRecordService;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnCorrectionViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BillingONEAReportDao;
@@ -31,6 +33,10 @@ import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao;
 import io.github.carlos_emr.carlos.commn.dao.RaDetailDao;
+import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.model.BillingONExt;
+import io.github.carlos_emr.carlos.commn.model.BillingONItem;
+import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
 import io.github.carlos_emr.carlos.commn.model.ClinicLocation;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -40,9 +46,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -133,6 +144,8 @@ class BillingOnCorrectionRenderComposerUnitTest {
         verifyNoInteractions(billingONEAReportDao, billingONErrorCodeDao, raDetailDao);
         // Clinic-location dropdown is loaded regardless of bill state.
         verify(clinicLocationDao).findByClinicNo(1);
+        // No bill → no version to post back (#7154 A18).
+        assertThat(vm.getCorrectionVersion()).isEmpty();
     }
 
     @Test
@@ -160,5 +173,128 @@ class BillingOnCorrectionRenderComposerUnitTest {
         // reaching SecurityInfoManager (which would NPE on null principal).
         assertThat(vm.isCanEditBilling()).isFalse();
         verifyNoInteractions(securityInfoManager);
+    }
+
+    @Test
+    void shouldRenderTheActiveLinesInIdOrder_whenTheBillHoldsThemOutOfOrder() {
+        // The correction service pairs posted rows with same-valued lines in id order, so the page
+        // must render them in that order too (#7154 A6).
+        BillingONCHeader1 bill = new BillingONCHeader1();
+        bill.addBillingItem(item(9, "A007A", "2", "60.00", "O"));
+        bill.addBillingItem(item(1, "A007A", "1", "99.00", "D"));
+        bill.addBillingItem(item(3, "A007A", "1", "30.00", "S"));
+
+        List<BillingOnCorrectionViewModel.BillItemEntry> rows = composer.loadBillItems(bill, true);
+
+        assertThat(rows).extracting(BillingOnCorrectionViewModel.BillItemEntry::fee)
+                .containsExactly("30.00", "60.00");
+        assertThat(rows).extracting(BillingOnCorrectionViewModel.BillItemEntry::status)
+                .containsExactly("checked", "");
+    }
+
+    @Test
+    void shouldComputeTheCorrectionVersion_fromTheBillAndItsExtensions() {
+        BillingONCHeader1 bill = new BillingONCHeader1();
+        ReflectionTestUtils.setField(bill, "id", 42);
+        bill.addBillingItem(item(7, "A007A", "1", "30.00", "O"));
+        BillingONExt billTo = new BillingONExt();
+        billTo.setValue("Acme");
+        billTo.setStatus('1');
+        when(bExtDao.getBillTo(bill)).thenReturn(billTo);
+
+        String version = composer.correctionVersion(bill);
+
+        assertThat(version).isEqualTo(BillingOnCorrectionVersion.of(bill, billTo, null, null))
+                .matches("[0-9a-f]{64}");
+        verify(bExtDao).getDueDate(bill);
+        verify(bExtDao).getUseBillTo(bill);
+    }
+
+    @Test
+    void shouldLeaveTheCorrectionVersionEmpty_whenNoBillIsLoaded() {
+        assertThat(composer.correctionVersion(null)).isEmpty();
+        verifyNoInteractions(bExtDao);
+    }
+
+    @Test
+    void shouldRenderTheCorrectionVersion_whenABillIsComposed() {
+        when(clinicLocationDao.findByClinicNo(1)).thenReturn(List.<ClinicLocation>of());
+        BillingONCHeader1 bill = new BillingONCHeader1();
+        ReflectionTestUtils.setField(bill, "id", 42);
+        bill.addBillingItem(item(7, "A007A", "1", "30.00", "O"));
+
+        BillingOnCorrectionViewModel.Builder b = BillingOnCorrectionViewModel.builder();
+        composer.compose(b, request, loggedInInfo, bill, "42", true, "HCP");
+
+        assertThat(b.build().getCorrectionVersion())
+                .isEqualTo(BillingOnCorrectionVersion.of(bill, null, null, null));
+    }
+
+    @Test
+    void shouldShowNetPaymentAndBalance_whenThirdPartyBillHasRefund() throws Exception {
+        // 100.00 billed, 60.00 paid with 5.00 written off, then 10.00 refunded: the page shows
+        // 50.00 received and 45.00 owing (#7154 C1).
+        when(clinicLocationDao.findByClinicNo(1)).thenReturn(List.<ClinicLocation>of());
+        BillingONCHeader1 bill = new BillingONCHeader1();
+        ReflectionTestUtils.setField(bill, "id", 42);
+        bill.setTotal(new BigDecimal("100.00"));
+        bill.setPayProgram("PAT");
+        bill.setBillingDate(new java.text.SimpleDateFormat("yyyy-MM-dd").parse("2026-03-04"));
+        when(thirdPartyRecordService.get3rdPartBillProp("42")).thenReturn(new Properties());
+        BillingONPayment paid = new BillingONPayment();
+        paid.setId(1);
+        paid.setBillingNo(42);
+        paid.setTotal_payment(new BigDecimal("60.00"));
+        paid.setTotal_discount(new BigDecimal("5.0"));
+        BillingONPayment refunded = new BillingONPayment();
+        refunded.setId(2);
+        refunded.setBillingNo(42);
+        refunded.setTotal_refund(new BigDecimal("10"));
+        when(billingONPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(paid, refunded));
+
+        BillingOnCorrectionViewModel.Builder b = BillingOnCorrectionViewModel.builder();
+        composer.compose(b, request, loggedInInfo, bill, "42", true, "PAT");
+        BillingOnCorrectionViewModel vm = b.build();
+
+        assertThat(vm.isThirdParty()).isTrue();
+        assertThat(vm.getPaymentBlock().payment()).isEqualTo("$50.00");
+        assertThat(vm.getPaymentBlock().balance()).isEqualTo("$45.00");
+        // Payments never feed the version the save checks: recording one does not refuse an
+        // open correction form.
+        assertThat(vm.getCorrectionVersion()).isEqualTo(BillingOnCorrectionVersion.of(bill, null, null, null));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"105.00,-5.00,-$5.00", "100.00,0.00,$0.00", "95.00,5.00,$5.00"})
+    void shouldDisplayTheLedgerBalanceWithOneSign_whenTheInvoiceHasAPayment(String paidValue,
+                                                                        String expectedBalance, String displayed) {
+        when(clinicLocationDao.findByClinicNo(1)).thenReturn(List.of());
+        BillingONCHeader1 bill = new BillingONCHeader1();
+        ReflectionTestUtils.setField(bill, "id", 42);
+        bill.setTotal(new BigDecimal("100.00"));
+        bill.setPayProgram("PAT");
+        when(thirdPartyRecordService.get3rdPartBillProp("42")).thenReturn(new Properties());
+        BillingONPayment paid = new BillingONPayment();
+        paid.setId(1);
+        paid.setBillingNo(42);
+        paid.setTotal_payment(new BigDecimal(paidValue));
+        when(billingONPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(paid));
+        assertThat(BillingPaymentLedger.of(bill, List.of(paid))
+                .balance(bill.getTotal())).isEqualByComparingTo(expectedBalance);
+
+        BillingOnCorrectionViewModel.Builder builder = BillingOnCorrectionViewModel.builder();
+        composer.compose(builder, request, loggedInInfo, bill, "42", true, "PAT");
+
+        assertThat(builder.build().getPaymentBlock().balance()).isEqualTo(displayed);
+    }
+
+    private static BillingONItem item(int id, String code, String units, String fee, String status) {
+        BillingONItem item = new BillingONItem();
+        ReflectionTestUtils.setField(item, "id", id);
+        item.setServiceCode(code);
+        item.setServiceCount(units);
+        item.setFee(fee);
+        item.setStatus(status);
+        return item;
     }
 }

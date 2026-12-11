@@ -100,16 +100,22 @@ payload, with its Debian build identity stamped in `carlos-build.properties`
 and the explicit MariaDB metadata default in `jdbc-defaults.properties`;
 the `carlos-ctl` package is the release of
 [carlos-emr/carlos-ctl](https://github.com/carlos-emr/carlos-ctl) the CARLOS
-release pins, re-attached as is). Download all three, verify, install:
+release pins, re-attached as is). Download the release's packages and their
+checksums into one empty directory. Releases carrying the ModSecurity backport
+include `libmodsecurity3t64` and `libmodsecurity-dev` for amd64. Keep those
+two packages together in the install transaction. The nginx connector depends
+on the development package, which requires the matching library version.
+If a newer fixed Ubuntu pair is already installed, move both backport `.deb`
+files and their checksums out of the directory before running the command.
 
 ```bash
 sudo apt update
-sha256sum -c carlos-emr_<version>_amd64.deb.sha256
-sha256sum -c carlos-ctl_<ctl-version>_all.deb.sha256
-sha256sum -c carlos-emr-drugref_<version>_all.deb.sha256
-sudo apt install --no-remove ./carlos-emr_<version>_amd64.deb \
-                 ./carlos-ctl_<ctl-version>_all.deb \
-                 ./carlos-emr-drugref_<version>_all.deb
+(
+  for deb in ./*.deb; do
+    read -r digest _ < "$deb.sha256" || exit 1
+    printf '%s  %s\n' "$digest" "$deb" | sha256sum --check --strict || exit 1
+  done
+) && sudo apt install --no-remove ./*.deb
 ```
 
 `<version>` is the release's Debian version as it appears in the asset name,
@@ -124,6 +130,14 @@ against the repository that built it:
 gh attestation verify carlos-emr_<version>_amd64.deb --repo carlos-emr/carlos
 gh attestation verify carlos-ctl_<ctl-version>_all.deb --repo carlos-emr/carlos-ctl
 ```
+
+The ModSecurity packages also carry CARLOS provenance attestations. The
+3.0.17 backport includes the fixes for CVE-2026-52747 and CVE-2026-104269.
+`dpkg-query -W libmodsecurity3t64 libmodsecurity-dev` reports the installed
+versions.
+If nginx is still running with a stale library, the package configuration
+fails. Fix any nginx configuration or service-policy error and run
+`sudo dpkg --configure -a` to retry activation and verify the library.
 
 > **Releases up to and including 2026.08.0-alpha15** shipped `carlos-ctl`
 > inside `carlos-emr`; there is no separate file to download for them, and
@@ -142,16 +156,8 @@ gh attestation verify carlos-ctl_<ctl-version>_all.deb --repo carlos-emr/carlos-
 > **Releases up to and including 2026.08.0-alpha12:** the `.sha256` files
 > record the build-time name, which spells the pre-release with a tilde
 > (`carlos-emr_2026.08.0~alpha12_all.deb`), while GitHub rewrites that tilde to
-> a dot when it stores the asset. `sha256sum -c` therefore fails with
-> `No such file or directory` even though the download is intact. Compare the
-> digests directly instead:
->
-> ```bash
-> sha256sum carlos-emr_<version>_all.deb
-> cat carlos-emr_<version>_all.deb.sha256
-> ```
->
-> Later releases record the published name and verify normally.
+> a dot when it stores the asset. The loop verifies each downloaded package
+> by its local filename and uses the digest from its matching sidecar.
 
 What each package is for:
 
@@ -469,11 +475,12 @@ any missing content. Expired, missing or spent receipts do not restart an archiv
 ### Upgrades
 
 An upgrade is `apt install` of the newer packages — same command as the
-install. Supply the main package and each companion that is already installed,
-all from the same release: DrugRef depends on the matching main-package
-version. For the standard installation this means all three files (the
-`carlos-ctl` file too: if the release pins the `carlos-ctl` version you
-already have, apt reports it as already the newest and moves on).
+install. Use the packages from the same release, including the two ModSecurity
+backport files if the release ships them and you still use Ubuntu's older
+ModSecurity. CARLOS restarts a running nginx when its master still has the old
+library mapped. DrugRef depends on the matching main-package version. Include
+the release's `carlos-ctl` file even if apt reports that version is already
+installed.
 If you intentionally omitted DrugRef, supply only the packages you use and
 add `--no-install-recommends` to keep it absent.
 Offering only a newer main package

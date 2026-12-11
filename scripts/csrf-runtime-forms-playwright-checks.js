@@ -307,17 +307,17 @@ async function workflow(s) {
     // Opened the way the Administration panel opens it: no opener. The settle page
     // used to throw on self.opener.refresh() there; it must return to the RA list.
     const ra = await open(s, '/billing/CA/ON/ViewGenRA');
-    const row = () => ra.locator('tr', { has: ra.locator(`a[onclick*="'${raNo}'"]`) });
+    const row = () => ra.locator('tr', { has: ra.locator(`a[href*="/ViewOnGenRAError?rano=${raNo}&"]`) });
     const [summaryPage] = await Promise.all([ra.context().waitForEvent('page', { timeout: 20000 }),
-      row().getByRole('link', { name: 'Summary' }).click()]);
+      row().getByText('Summary', { exact: true }).press('Enter')]);
     await summaryPage.waitForLoadState('networkidle').catch(() => {});
     await h.assertNotErrorPage(summaryPage, 'RA summary');
     await summaryPage.close();
-    await clickConfirmed(ra, row().getByRole('link', { name: 'Settle', exact: true }), /reconcile the file/);
+    await clickConfirmed(ra, row().getByText('Settle', { exact: true }), /reconcile the file/);
     await expectValue(sql, `SELECT status FROM raheader WHERE raheader_no=${raNo}`, 'S', 'the remittance was not settled');
     await ra.waitForURL(/\/billing\/CA\/ON\/(ViewGenRA|ViewOnGenRA)(\?|$)/, { timeout: 20000 });
-    await row().getByRole('link', { name: 'S35', exact: true }).waitFor();
-    h.assert(await row().getByRole('link', { name: 'Settle', exact: true }).count() === 0,
+    await row().getByText('S35', { exact: true }).waitFor();
+    h.assert(await row().getByText('Settle', { exact: true }).count() === 0,
       'the RA list still offers Settle for a settled remittance');
     await ra.close();
   });

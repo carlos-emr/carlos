@@ -7655,6 +7655,12 @@
         "{drugrefSha256}",
         "--ctl",
         "{ctl}",
+        "--modsecurity-deb",
+        "{modsecurityLibrary}",
+        "{modsecurityLibrarySha256}",
+        "--modsecurity-deb",
+        "{modsecurityHeaders}",
+        "{modsecurityHeadersSha256}",
         "--candidate-war",
         "{artifact}",
         "--output",
@@ -7669,14 +7675,22 @@
         "CARLOS_CANDIDATE_EMR_SHA256",
         "CARLOS_CANDIDATE_DRUGREF_PACKAGE",
         "CARLOS_CANDIDATE_DRUGREF_SHA256",
-        "CARLOS_CTL_PACKAGE"
+        "CARLOS_CTL_PACKAGE",
+        "CARLOS_CANDIDATE_MODSECURITY_LIBRARY",
+        "CARLOS_CANDIDATE_MODSECURITY_LIBRARY_SHA256",
+        "CARLOS_CANDIDATE_MODSECURITY_HEADERS",
+        "CARLOS_CANDIDATE_MODSECURITY_HEADERS_SHA256"
       ],
       "environmentInputs": {
         "emr": "CARLOS_CANDIDATE_EMR_PACKAGE",
         "emrSha256": "CARLOS_CANDIDATE_EMR_SHA256",
         "drugref": "CARLOS_CANDIDATE_DRUGREF_PACKAGE",
         "drugrefSha256": "CARLOS_CANDIDATE_DRUGREF_SHA256",
-        "ctl": "CARLOS_CTL_PACKAGE"
+        "ctl": "CARLOS_CTL_PACKAGE",
+        "modsecurityLibrary": "CARLOS_CANDIDATE_MODSECURITY_LIBRARY",
+        "modsecurityLibrarySha256": "CARLOS_CANDIDATE_MODSECURITY_LIBRARY_SHA256",
+        "modsecurityHeaders": "CARLOS_CANDIDATE_MODSECURITY_HEADERS",
+        "modsecurityHeadersSha256": "CARLOS_CANDIDATE_MODSECURITY_HEADERS_SHA256"
       },
       "requiresExecutables": [
         "apt-get",

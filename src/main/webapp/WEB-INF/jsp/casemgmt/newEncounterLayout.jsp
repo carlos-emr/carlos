@@ -395,8 +395,8 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
             } catch (e) {
                 console.warn('[newEncounterLayout] BroadcastChannel not available:', e);
             }
-            window.addEventListener('unload', function() {
-                if (ticklerChannel) { ticklerChannel.close(); }
+            window.addEventListener('pagehide', function(event) {
+                if (!event.persisted && ticklerChannel) { ticklerChannel.close(); }
             });
 
             function addPrintOption(name, bean) {
@@ -408,14 +408,18 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                     success: function () {
                         var fieldId = "extPrint" + name;
                         if (document.getElementById(fieldId)) return;
+                        var label = "Print " + name;
                         var icon = jQuery("<img>").attr({
-                            title: "Print " + name, alt: "Print " + name, id: "img" + name,
+                            alt: label,
                             src: ctx + "/encounter/graphics/printer.png"
-                        }).css("cursor", "pointer").on("click", function () {
+                        });
+                        var control = jQuery("<button>").attr({
+                            type: "button", title: label, id: "img" + name, "aria-pressed": "false"
+                        }).addClass("print-section-toggle").append(icon).on("click", function () {
                             return printInfo(this, fieldId);
                         });
                         jQuery("<tr>").append(jQuery("<td>"),
-                            jQuery("<td>").append(icon, document.createTextNode(" " + name)))
+                            jQuery("<td>").append(control, document.createTextNode(" " + name)))
                             .insertBefore("#printDateRow");
                         jQuery("<input>").attr({name: fieldId, id: fieldId, value: "false", type: "hidden"})
                             .appendTo("form[name='caseManagementEntryForm']");
@@ -899,12 +903,12 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                     <td>
                         <security:oscarSec roleName="<%=roleName%>"
                                            objectName="_newCasemgmt.cpp" rights="r" reverse="false">
-                            <img style="cursor: pointer;"
-                                 title="<fmt:message key="encounter.print.title"/>"
-                                 id='imgPrintCPP'
-                                 alt="<fmt:message key="encounter.togglePrintCPP.title"/>"
-                                 onclick="return printInfo(this,'printCPP');"
-                                 src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>&nbsp;<fmt:message key="encounter.cpp.title"/>
+                            <button type="button" class="print-section-toggle" id="imgPrintCPP" aria-pressed="false"
+                                    title="<fmt:message key="encounter.print.title"/>"
+                                    onclick="return printInfo(this, 'printCPP');">
+                                <img alt="<fmt:message key="encounter.togglePrintCPP.title"/>"
+                                     src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png">
+                            </button>&nbsp;<fmt:message key="encounter.cpp.title"/>
                         </security:oscarSec>
                     </td>
                 </tr>
@@ -916,12 +920,12 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                         <%-- The print refuses prescriptions to a reader without _rx read (CaseManagementPrint.unreadablePrintedSection). --%>
                         <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}"
                                            objectName="_rx" rights="r" reverse="false">
-                            <img style="cursor: pointer;"
-                                 title="<fmt:message key="encounter.print.title"/>"
-                                 id='imgPrintRx'
-                                 alt="<fmt:message key="encounter.togglePrintRx.title"/>"
-                                 onclick="return printInfo(this, 'printRx');"
-                                 src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>&nbsp;<fmt:message key="encounter.Rx.title"/>
+                            <button type="button" class="print-section-toggle" id="imgPrintRx" aria-pressed="false"
+                                    title="<fmt:message key="encounter.print.title"/>"
+                                    onclick="return printInfo(this, 'printRx');">
+                                <img alt="<fmt:message key="encounter.togglePrintRx.title"/>"
+                                     src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png">
+                            </button>&nbsp;<fmt:message key="encounter.Rx.title"/>
                         </security:oscarSec>
                     </td>
                 </tr>
@@ -931,12 +935,12 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                         <%-- The print refuses labs to a reader without _lab read (CaseManagementPrint.unreadablePrintedSection). --%>
                         <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}"
                                            objectName="_lab" rights="r" reverse="false">
-                            <img style="cursor: pointer;"
-                                 title="<fmt:message key="encounter.print.title"/>"
-                                 id='imgPrintLabs'
-                                 alt="<fmt:message key="encounter.togglePrintLabs.title"/>"
-                                 onclick="return printInfo(this, 'printLabs');"
-                                 src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>&nbsp;<fmt:message key="encounter.Labs.title"/>
+                            <button type="button" class="print-section-toggle" id="imgPrintLabs" aria-pressed="false"
+                                    title="<fmt:message key="encounter.print.title"/>"
+                                    onclick="return printInfo(this, 'printLabs');">
+                                <img alt="<fmt:message key="encounter.togglePrintLabs.title"/>"
+                                     src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png">
+                            </button>&nbsp;<fmt:message key="encounter.Labs.title"/>
                         </security:oscarSec>
                     </td>
                 </tr>
@@ -946,12 +950,12 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                         <%-- The print refuses preventions to a reader without _prevention read (CaseManagementPrint.unreadablePrintedSection). --%>
                         <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}"
                                            objectName="_prevention" rights="r" reverse="false">
-                            <img style="cursor: pointer;"
-                                 title="<fmt:message key="encounter.print.title"/>"
-                                 id='imgPrintPreventions'
-                                 alt="<fmt:message key="encounter.togglePrintPreventions.title"/>"
-                                 onclick="return printInfo(this, 'printPreventions');"
-                                 src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>&nbsp;<fmt:message key="encounter.Preventions.title"/>
+                            <button type="button" class="print-section-toggle" id="imgPrintPreventions" aria-pressed="false"
+                                    title="<fmt:message key="encounter.print.title"/>"
+                                    onclick="return printInfo(this, 'printPreventions');">
+                                <img alt="<fmt:message key="encounter.togglePrintPreventions.title"/>"
+                                     src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png">
+                            </button>&nbsp;<fmt:message key="encounter.Preventions.title"/>
                         </security:oscarSec>
                     </td>
                 </tr>
@@ -961,12 +965,12 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                         <%-- The print refuses allergies to a reader without _allergy read (CaseManagementPrint.unreadablePrintedSection). --%>
                         <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}"
                                            objectName="_allergy" rights="r" reverse="false">
-                            <img style="cursor: pointer;"
-                                 title="<fmt:message key="encounter.print.title"/>"
-                                 id='imgPrintAllergies'
-                                 alt="<fmt:message key="encounter.togglePrintAllergies.title"/>"
-                                 onclick="return printInfo(this, 'printAllergies');"
-                                 src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>&nbsp;<fmt:message key="encounter.Allergies.title"/>
+                            <button type="button" class="print-section-toggle" id="imgPrintAllergies" aria-pressed="false"
+                                    title="<fmt:message key="encounter.print.title"/>"
+                                    onclick="return printInfo(this, 'printAllergies');">
+                                <img alt="<fmt:message key="encounter.togglePrintAllergies.title"/>"
+                                     src="${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png">
+                            </button>&nbsp;<fmt:message key="encounter.Allergies.title"/>
                         </security:oscarSec>
                     </td>
                 </tr>

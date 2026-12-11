@@ -261,7 +261,68 @@ async function cleanupResources(browser, db, state, diskDir) {
   if (failures.length) throw new AggregateError(failures, 'OHIP browser/fixture cleanup incomplete');
 }
 
-async function generateProviderDisk(context, config, recorder, window, providerNo, expectBusy = false) {
+const isDiskPost = request => request.method() === 'POST'
+  && new URL(request.url()).pathname.endsWith('/billing/CA/ON/ViewOngenreport');
+
+// A locally dispatched disk write can still be executing after a lost browser response.
+// Opt-in callers that restore fixtures must wait for the acknowledgement or retain them.
+function observeDiskPost(context, page, submit) {
+  const { retainFixtures, trackWrite } = require('./lib/uncertain-server-writes');
+  let started = false;
+  let first;
+  let count = 0;
+  const dispatched = request => {
+    if (!isDiskPost(request)) return;
+    count++;
+    if (count === 1) first = request;
+    else retainFixtures(context);
+  };
+  const detach = () => {
+    page.off('request', dispatched);
+    page.off('close', detach);
+  };
+  page.on('request', dispatched);
+  page.once('close', detach);
+  const operation = (async () => {
+    let timer;
+    try {
+      const result = await submit(() => { started = true; });
+      const response = result[0];
+      if (!started || count !== 1 || response.request() !== first || response.status() !== 200) {
+        throw new Error('Disk submission lacks one matching HTTP 200 response');
+      }
+      const failure = await Promise.race([response.finished(), new Promise(resolve => {
+        timer = setTimeout(() => resolve(new Error('Incomplete disk response')), 120000);
+      })]);
+      if (failure || count !== 1) throw new Error('Disk submission lacks one completed response');
+      // Keep observing duplicates until the page closes, including requests after the first response.
+      return result;
+    } catch (error) {
+      detach();
+      if (started || count) {
+        retainFixtures(context);
+        throw new Error('Disk POST outcome is unknown; retain fixtures for reconciliation');
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
+  trackWrite(context, operation);
+  return operation;
+}
+
+async function closeObservedDiskPage(page, context) {
+  if (!page || page.isClosed()) return;
+  try {
+    await page.close();
+  } catch {
+    require('./lib/uncertain-server-writes').retainFixtures(context);
+    throw new Error('Could not close the disk submission page; retain fixtures for reconciliation');
+  }
+}
+
+async function generateProviderDisk(context, config, recorder, window, providerNo, expectBusy = false, observeOutcome = false) {
   const page = await context.newPage();
   wireStrictPage(page, 'ohip-disk', recorder);
   await gotoApp(page, config.baseUrl, '/billing/CA/ON/ViewBillingONMRI');
@@ -283,24 +344,32 @@ async function generateProviderDisk(context, config, recorder, window, providerN
   if (await useProviderMoh.isChecked()) {
     await useProviderMoh.uncheck();
   }
-  const [response] = await Promise.all([
-    page.waitForResponse((r) => r.request().method() === 'POST'
-      && new URL(r.url()).pathname.endsWith('/billing/CA/ON/ViewOngenreport'), { timeout: 120000 }),
-    form.locator('input[type="submit"][name="Submit"]').click(),
-  ]);
-  assert(response.status() === 200, `Create Report answered HTTP ${response.status()}`);
-  await page.waitForLoadState('domcontentloaded', { timeout: 60000 });
-  if (expectBusy) {
-    assert((await page.locator('body').innerText()).includes('already in progress'), 'Overlapping export did not show the busy error');
-    assert((await page.locator('body').innerText()).includes('Incident reference:'), 'Missing busy-operation incident reference');
+  const button = form.locator('input[type="submit"][name="Submit"]');
+  if (observeOutcome) await button.click({ trial: true });
+  const submit = (startClick = () => {}) => {
+    const posted = page.waitForResponse(response => isDiskPost(response.request()), { timeout: 120000 });
+    startClick();
+    return Promise.all([posted, button.click()]);
+  };
+  try {
+    const [response] = await (observeOutcome ? observeDiskPost(context, page, submit) : submit());
+    assert(response.status() === 200, `Create Report answered HTTP ${response.status()}`);
+    await page.waitForLoadState('domcontentloaded', { timeout: 60000 });
+    if (expectBusy) {
+      assert((await page.locator('body').innerText()).includes('already in progress'), 'Overlapping export did not show the busy error');
+      assert((await page.locator('body').innerText()).includes('Incident reference:'), 'Missing busy-operation incident reference');
+      return page;
+    }
+    await assertNotErrorPage(page, 'OHIP diskette page after Create Report');
+    // A failed generation is mapped to an operator error page that still
+    // answers 200; only the diskette page itself carries the Create Report form.
+    assert(await page.locator('form[name="form1"]').count() === 1,
+      'Create Report did not return to the diskette page; disk generation failed (see the server log incident id)');
     return page;
+  } catch (error) {
+    if (observeOutcome) await closeObservedDiskPage(page, context);
+    throw error;
   }
-  await assertNotErrorPage(page, 'OHIP diskette page after Create Report');
-  // A failed generation is mapped to an operator error page that still
-  // answers 200; only the diskette page itself carries the Create Report form.
-  assert(await page.locator('form[name="form1"]').count() === 1,
-    'Create Report did not return to the diskette page; disk generation failed (see the server log incident id)');
-  return page;
 }
 
 async function main() {
@@ -476,4 +545,4 @@ if (require.main === module) {
   })();
 }
 
-module.exports = { shiftDays, isoDate, createFixture, removeFixture, removeOwnedFiles, checkedDiskDirectory, cleanupResources, generateProviderDisk, unusedNumber };
+module.exports = { shiftDays, isoDate, createFixture, removeFixture, removeOwnedFiles, checkedDiskDirectory, cleanupResources, generateProviderDisk, unusedNumber, observeDiskPost, closeObservedDiskPage };

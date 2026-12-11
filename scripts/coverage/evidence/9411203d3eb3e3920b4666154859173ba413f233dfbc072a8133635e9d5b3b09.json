@@ -1,0 +1,1011 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5b9d5ddae3ce4ee974cefa896ca83b02576c436d",
+  "comparisonSha256": "14ff2b229f370f4af3e325000fe944f9bb0f0687a377bc71328f84f6b6575f0f",
+  "baselineSourceTree": "5b9d5ddae3ce4ee974cefa896ca83b02576c436d",
+  "baselineCommit": "72d51b5d1c0c3f5c48ecf0101f53904d7b0d8882",
+  "baselineReportSha256": "6bf22a0f76f2bc66c689133d19c3fc397bfdbc1e4b5fd00827b1579dd1b70423",
+  "baselineLane": "Shared executor, OpenJDK 25, 72d51b5d1c0c3f5c48ecf0101f53904d7b0d8882. /workspace/.onboarding/tools/apache-maven-3.9.11/bin/mvn -B -ntp -o -Dmaven.repo.local=/workspace/work/pr7175/m2 test jacoco:report -Dtest=io.github.carlos_emr.carlos.billings.ca.on.\\*\\*.\\*Test\\,io.github.carlos_emr.carlos.billing.\\*\\*.\\*Test\\,AdministrationPopupLinkContextPathUnitTest\\,BillingONCHeader1DaoIntegrationTest\\,BillingONCHeader1DaoImplUnitTest\\,MutatorActionGetRejectionContractUnitTest\\,HttpMethodGuardFilterUnitTest\\,JspOutputEncodingPolicyUnitTest\\,OscarResourcesBundleParseTest\\,JasperTemplateFontPolicyUnitTest\\,StrutsGlobalConfigUnitTest\\,AddEditServiceCodeViewModelAssemblerUnitTest\\,BatchBill2ActionUnitTest\\,BatchBillingSubmissionServiceUnitTest\\,BatchBillingSubmissionTransactionIntegrationTest\\,BatchBillingViewModelAssemblerUnitTest\\,BillingClaimHeaderDtoUnitTest\\,BillingClaimSubmissionServiceMultisiteUnitTest\\,BillingClaimSubmissionServiceUnitTest\\,BillingCorrectionRefusedJspIntegrationTest\\,BillingCorrectionServiceIntegrationTest\\,BillingCorrectionServiceRefusalUnitTest\\,BillingCorrectionSettlementTransactionIntegrationTest\\,BillingCorrectionSettlementUnitTest\\,BillingDataLoadExceptionUnitTest\\,BillingDocumentErrorReportUpload2ActionUnitTest\\,BillingEdtObecOutputSpecificationParserUnitTest\\,BillingErrorPageNavigationUnitTest\\,BillingInrDaoIntegrationTest\\,BillingInrReportViewModelAssemblerUnitTest\\,BillingInvoice2ActionUnitTest\\,BillingInvoiceTemplateUnitTest\\,BillingONEAReportDaoIntegrationTest\\,BillingONExtDaoIntegrationTest\\,BillingONFavouriteDaoIntegrationTest\\,BillingONItemEqualsContractUnitTest\\,BillingONItemUnitTest\\,BillingONPaymentDaoIntegrationTest\\,BillingObecOutputApplyServiceUnitTest\\,BillingOnClaimLoaderSettleDateIntegrationTest\\,BillingOnClaimLoaderUnitTest\\,BillingOnClaimPersisterIntegrationTest\\,BillingOnCorrectionRenderComposerUnitTest\\,BillingOnCorrectionVersionUnitTest\\,BillingOnCorrectionViewModelUnitTest\\,BillingOnDiskLoaderUnitTest\\,BillingOnDiskServiceGroupDiskUnitTest\\,BillingOnDiskServiceUnitTest\\,BillingOnEditPrivateCodeViewModelAssemblerUnitTest\\,BillingOnFormViewModelAssemblerUnitTest\\,BillingOnHeaderCreationServiceUnitTest\\,BillingOnHistoryBalanceServiceUnitTest\\,BillingOnInvoiceTotalsServiceUnitTest\\,BillingOnItemPaymentDaoImplUnitTest\\,BillingOnItemPaymentDaoIntegrationTest\\,BillingOnLookupServiceUnitTest\\,BillingOnPartialResultBannersJspIntegrationTest\\,BillingOnPaymentViewModelAssemblerUnitTest\\,BillingOnPayments2ActionUnitTest\\,BillingOnRaImportTransactionIntegrationTest\\,BillingOnRaServiceUnitTest\\,BillingOnReviewDiagPersisterUnitTest\\,BillingOnReviewValidatorUnitTest\\,BillingOnStatusViewModelAssemblerRoutingUnitTest\\,BillingOnStatusViewModelAssemblerUnreadableCountUnitTest\\,BillingOnStatusViewModelUnitTest\\,BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest\\,BillingOnThirdPartyPaymentsNoteUnitTest\\,BillingPaymentDeletionServiceIntegrationTest\\,BillingPaymentDeletionServiceUnitTest\\,BillingPaymentLedgerUnitTest\\,BillingPaymentSaveServiceUnitTest\\,BillingRaReportServiceUnitTest\\,BillingServiceDaoIntegrationTest\\,BillingServiceDaoRuleProjectionUnitTest\\,BillingShortcutPg2ServiceCalculationUnitTest\\,BillingShortcutPg2SliLabelUnitTest\\,BillingStatusLoaderUnitTest\\,BillingTestNamingArchitectureTest\\,BillingValidationErrorJspIntegrationTest\\,CtlBillingServicePremiumDaoIntegrationTest\\,DateUtilsNextDayUnitTest\\,FeeCodeSuffixExceptionsUnitTest\\,FeeScheduleImportServiceUnitTest\\,FluBillingAdd2ActionUnitTest\\,GstControl2ActionUnitTest\\,GstReportServiceUnitTest\\,GstSettingsServiceUnitTest\\,InrBatchBillingServiceUnitTest\\,InrBillingCreate2ActionUnitTest\\,InrBillingRecordUpdate2ActionUnitTest\\,InrBillingServiceDateValidatorUnitTest\\,ManageBillingFormAdd2ActionUnitTest\\,ManageBillingFormViewModelAssemblerUnitTest\\,MohFileStoreUnitTest\\,OhipClaimFileServiceUnitTest\\,OhipReportGenerationServiceDependencyInjectionUnitTest\\,OnRaImportServiceUnitTest\\,OnRaSummaryViewModelAssemblerUnitTest\\,PdfRecordPrinterTemplateCacheUnitTest\\,PrivateBillingCodeCreationIntegrationTest\\,PublicExceptionDetailsUnitTest\\,RaDetailDaoIntegrationTest\\,RaHeaderDaoIntegrationTest\\,RaImportPaymentDateLocksUnitTest\\,RemovePaymentType2ActionUnitTest\\,ReportActionDependencyInjectionUnitTest\\,ScheduleOfBenefitsActionsUnitTest\\,ScheduleOfBenefitsUpdate2ActionUnitTest\\,ServiceCodePersisterUnitTest\\,ShippedBonusIndicatorBillSubqueryIntegrationTest\\,ShippedBonusIndicatorTemplateSqlUnitTest\\,StyledReportTextUnitTest\\,UpdateBillingOnCorrection2ActionUnitTest\\,UpdateInrBillingJspRegressionTest\\,ViewInrBillingGeneration2ActionIntegrationTest\\,ViewInrBillingGeneration2ActionUnitTest\\,ViewOnInrBillingGeneration2ActionUnitTest\\,VisitReportDataUnitTest\\,AddEditServiceCode2ActionUnitTest\\,BatchBillingRemovalServiceUnitTest\\,BillingCorrectionServiceValidationThrowsUnitTest\\,BillingDaoIntegrationTest\\,BillingONCHeader1UnitTest\\,BillingOnCorrectionViewModelAssemblerUnitTest\\,BillingOnEditPrivateCodeButtonValuesUnitTest\\,BillingOnErrorReportServiceIntegrationTest\\,BillingOnErrorReportServiceUnitTest\\,BillingOnHeaderCreationServiceIntegrationTest\\,BillingOnHistoryBalanceCalculatorUnitTest\\,BillingOnLookupServiceAnnotationUnitTest\\,BillingOnReviewViewModelAssemblerUnitTest\\,BillingOnSave2ActionUnitTest\\,BillingOutputFilesUnitTest\\,BillingReportViewActionsAuthorizedUnitTest\\,BillingShortcutPg2RedirectUrlUnitTest\\,BillingShortcutPg2Save2ActionUnitTest\\,BillingShortcutPg2ServicePostSaveActionUnitTest\\,BillingShortcutPg2ValidationUnitTest\\,CaseManagementPrintVisibilityIntegrationTest\\,Consolidated3043FieldShimRegressionUnitTest\\,DashboardQuerySecurityUnitTest\\,DateUtilsDayDifferenceUnitTest\\,DocumentUploadServletUnitTest\\,FormSubmissionGuardUnitTest\\,GstControlDaoIntegrationTest\\,GstReportViewModelAssemblerUnitTest\\,GstReportViewModelUnitTest\\,JasperBundledFontRenderingUnitTest\\,ManageBillingFormService2ActionUnitTest\\,MissingBillingActionPrivilegeUnitTest\\,Obec2ActionMethodGuardUnitTest\\,ObecDataRecordUnitTest\\,ObecDataWriteFileUnitTest\\,OhipClaimFileBonusRegenerationIntegrationTest\\,PreventionReadSafetyServiceUnitTest\\,RenameSideEffectsRegressionTest\\,ServiceCodeLoaderUnitTest\\,ShippedIndicatorTemplateSubstitutionUnitTest\\,UntestedBillingActionPrivilegeUnitTest\\,ViewBillingOnReview2ActionUnitTest\\,ViewOnGenRaSummary2ActionUnitTest -Dsurefire.failIfNoSpecifiedTests=false -Dtest.forkCount=1 -Dtest.reportsDirectory=/workspace/work/pr7175/execute-evidence/coverage-72d51b5d1c0c.sc1sDE/surefire -Dtest.coverageDirectory=/workspace/work/pr7175/execute-evidence/coverage-72d51b5d1c0c.sc1sDE/jacoco -Djacoco.destFile=/workspace/work/pr7175/execute-evidence/coverage-72d51b5d1c0c.sc1sDE/jacoco.exec -Djacoco.dataFile=/workspace/work/pr7175/execute-evidence/coverage-72d51b5d1c0c.sc1sDE/jacoco.exec -Djacoco.formats=XML -Dtest.jvmArgs=-XX:ActiveProcessorCount=2 ",
+  "baselineTestCounts": {
+    "tests": 4666,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 10
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.DocumentUploadServletUnitTest",
+    "io.github.carlos_emr.carlos.admin.AdministrationPopupLinkContextPathUnitTest",
+    "io.github.carlos_emr.carlos.app.HttpMethodGuardFilterUnitTest",
+    "io.github.carlos_emr.carlos.app.PublicExceptionDetailsUnitTest",
+    "io.github.carlos_emr.carlos.app.StrutsGlobalConfigUnitTest",
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingBCDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNotesDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingPreferencesDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingStatusTypesDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingmasterDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.CtlServiceCodesDxCodesDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDaoUnitTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MessageDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7MshDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObrDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObxDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7OrcDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.LogTeleplanTxDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.PrivateBillTransactionsDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.SupServiceCodeAssocDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanAdjCodesDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12DaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanRefusalCodeDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanResponseLogDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00DaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS21DaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS22DaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS23DaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS25DaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanSubmissionLinkDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.WcbBpCodeDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.WcbDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.WcbNoiCodeDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanAmountUnitTest",
+    "io.github.carlos_emr.carlos.billing.CA.BC.util.PathNetLabResultsUnitTest",
+    "io.github.carlos_emr.carlos.billing.CA.BillingPatientContextUnitTest",
+    "io.github.carlos_emr.carlos.billing.CA.ON.BillingOnJspRoutingTest",
+    "io.github.carlos_emr.carlos.billing.CA.ON.StrutsBillingConfigTest",
+    "io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONDiskNameDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONFavouriteDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONFilenameDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONHeaderDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONProcDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.ON.util.DisplayInvoiceLogo2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.dao.BillingInrDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.CA.dao.GstControlDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billing.web.BillingFormMutationMethodUnitTest",
+    "io.github.carlos_emr.carlos.billing.web.BillingFormServiceCodeInputUnitTest",
+    "io.github.carlos_emr.carlos.billing.web.DbManageBillingformService2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.BillingDatesUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.BillingMoneyUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedgerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.FeeCodeSuffixExceptionsUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.MohFileStoreUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.OhipScheduleDatesUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.architecture.BillingOntarioReviewFindingsArchitectureTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.architecture.BillingTestNamingArchitectureTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.AddEditServiceCodeViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BatchBillingViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingCalendarPopupViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingCodeSearchViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingCodeUpdateViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingDiagCodeViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingInrReportViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnCorrectionRenderComposerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnCorrectionViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnEditPrivateCodeViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnFormBillFormResolverUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnFormServiceGridComposerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnFormSiteContextComposerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnFormViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistoryViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssemblerTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnNewReportTotalsCalculatorUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnNewReportViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnPaymentViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnReviewViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnStatusViewModelAssemblerRoutingUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnStatusViewModelAssemblerUnreadableCountUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingReportControlViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingReportFluFragmentJspRegressionTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingReportFragmentClaimsUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingReportFragmentUnbilledUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingShortcutPg1ViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.GenerateRaDescriptionViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.GenerateRaSummaryViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.GstReportViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.InrBillingUpdateViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.ManageBillingFormViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaErrorViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaSummaryViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaViewModelAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.assembler.OntarioAssemblerArchitectureUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.command.BillingCorrectionCommandUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDtoUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDtoUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimReportFilterUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.dto.BillingDtoDefensiveCopyUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.dto.BillingLegacyDtoMoneyInvariantUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.dto.BillingProjectionRowUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BatchBillingRemovalServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BatchBillingSubmissionServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BatchBillingSubmissionTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimBatchAcknowledgementReportParserUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimSubmissionRecordUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimSubmissionServiceMultisiteUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimSubmissionServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimsErrorReportImportServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimsErrorReportParserUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingCodeLookupServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordServiceGetFeeUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordServiceUnbillIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionReviewPreparationServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionServiceLineTotalUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionServiceRefusalUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionServiceValidationThrowsUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionSettlementTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionSettlementUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionSubmissionServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadExceptionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingDiskCreationServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingDiskTransactionOutcomeUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingEdtObecOutputSpecificationParserUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileWriteExceptionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingImportedFilesUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingObecAlertDaoMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingObecOutputApplyServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnAuditLogServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnClaimLoaderComparatorUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnClaimLoaderSettleDateIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnClaimLoaderUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnClaimPersisterIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnClaimPersisterUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnCorrectionPersisterUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnCorrectionVersionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnDiskConcurrencyUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnDiskLoaderUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnDiskServiceGroupDiskUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnDiskServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnDiskTransactionServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnErrorReportServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnErrorReportServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnFileAccessServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnHeaderCreationServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnHeaderCreationServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnHistoryBalanceCalculatorUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnHistoryBalanceServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnInvoiceTotalsServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnLookupServiceAnnotationUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnLookupServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnOutputFilenamesIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnRaImportTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnRaServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnRefundTotalResolverUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnReviewDiagPersisterUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnSiteVisibilityIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOutputFilesUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOutputLockUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingOutputSnapshotUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingPaymentDeletionServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingPaymentDeletionServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingPaymentSaveServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingRaLookupServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingRaReportServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingReviewLoaderUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingShortcutPg2RedirectUrlUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingShortcutPg2ServiceCalculationUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingShortcutPg2ServicePostSaveActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingShortcutPg2SliLabelUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingShortcutPg2ValidationUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingSpecialistClaimServiceTypedApiUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingStatusLoaderUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingThirdPartyRecordServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingThirdPartyServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.CssStyleDeletionServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.DiagCodeDescriptionPersisterUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.FeeScheduleImportServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.FluBillingPersistenceServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.GstReportServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.InrBatchBillingServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.LinuxNoReplaceMoveUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.OhipClaimExtractServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.OhipClaimFileBonusRegenerationIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.OhipClaimFileServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.OhipClaimFileServiceWithdrawUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.OhipReportGenerationServiceDependencyInjectionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.OnRaImportServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.OnRaSettlementServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.OnRaSummaryTotalsServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.PatientEndYearStatementIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.PatientEndYearStatementServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.PatientEndYearStatementTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.RaDescriptionFileParserUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.RaHeaderTotalsPersisterUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodeLoaderUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodePersisterUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.support.BillingDateOfBirthsCalculateAgeUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.support.BillingDomIdTokensUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.support.BillingGroupNumberUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstantsUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnRequestParametersUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.support.OhipProviderFieldsUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.validator.BillingCorrectionCodedTokenValidatorUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.validator.BillingOnReviewValidatorUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationExceptionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.validator.InrBillingServiceDateValidatorUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BatchBillingViewModelUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingCalendarPopupViewModelUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingCorrectionReviewDraftUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingDemographicSummaryUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnCorrectionViewModelUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnFormViewModelUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnNewReportViewModelUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnPatientPresentationUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnReviewViewModelUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnStatusViewModelUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingReferralDoctorUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingReportCenterViewModelUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingReviewPresentationItemUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingShortcutPg1ViewModelUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingShortcutPg2ViewModelInvariantUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.viewmodel.GenerateRaDescriptionViewModelUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.viewmodel.GstReportViewModelUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnRaSummaryViewModelUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.viewmodel.PatientEndYearStatementInvoiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.AddEditServiceCode2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.AddThirdPartyPayment2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BatchBill2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingCodeStyleValidatorUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingCodeUpdate2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrection2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrectionRefusedJspIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrectionReview2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrectionSubmit2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrectionValid2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDeleteActionsPostGuardUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDeleteNoAppt2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDeleteWithBillNo2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDeleteWithoutNo2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDiagUpdate2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUpload2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingEditWithApptNo2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingErrorPageNavigationUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingLegacyReport2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnEditPrivateCodeButtonValuesUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnJspSnakeCaseBindingUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnMriJspEncodingUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPartialResultBannersJspIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayment2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayments2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnSave2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnSaveTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnStatusErUpdateStatus2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnThirdPartyPaymentsNoteUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnUpload2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingReportViewActionsAuthorizedUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingResearchCodeUpdate2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingShortcutPg1NextButtonJspUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingShortcutPg2Save2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingValidationErrorJspIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.CreatePaymentType2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.DemoSearchEndYearStatement2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.EditBillingPaymentType2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.FluBillingAdd2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.GenerateRaDescriptionJspEncodingUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.GstControl2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.InrBillingCreate2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.InrBillingRecordUpdate2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.InrBillingUpdate2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ManageBillingFormAdd2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ManageBillingFormBillTypeSave2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ManageBillingFormService2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ManageBillingLocation2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ManageCss2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.MissingBillingActionPrivilegeUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.MoveMohFiles2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.OnThirdPartyAddressEdit2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.PatientEndYearStatement2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.PatientEndYearStatementsLoggingUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.PaymentType2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.PrintEndYearStatementPdf2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.RemovePaymentType2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ReportActionDependencyInjectionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ReportActionSessionGuardUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ReportParserDependencyInjectionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsActionsUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdate2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.SearchEndYearStatement2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.SiblingViewBillingOnActionPrivilegeUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.UntestedBillingActionPrivilegeUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.UpdateBillingOnCorrection2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.UpdateInrBillingJspRegressionTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.UpdatePaymentType2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingCalendarPopup2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingCodeSearchAjax2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingDiagSearch2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingDiagSearchAjax2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOn2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnHistory2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnMri2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnReview2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnStatus2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingShortcutPg1View2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewGenSimulation2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGeneration2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGeneration2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnGenRaSummary2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGeneration2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewSearchRefDocAjax2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.service.GstSettingsServiceUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrintVisibilityIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.BillingDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1DaoImplUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1DaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.BillingONEAReportDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.BillingONExtDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.BillingOnItemPaymentDaoImplUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.BillingOnItemPaymentDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.BillingServiceDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.BillingServiceDaoRuleProjectionUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.CtlBillingServicePremiumDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.PrivateBillingCodeCreationIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.RaDetailDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.RaHeaderDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.RaImportPaymentDateLocksUnitTest",
+    "io.github.carlos_emr.carlos.commn.model.BillingONCHeader1UnitTest",
+    "io.github.carlos_emr.carlos.commn.model.BillingONItemEqualsContractUnitTest",
+    "io.github.carlos_emr.carlos.commn.model.BillingONItemUnitTest",
+    "io.github.carlos_emr.carlos.commn.printing.JasperBundledFontRenderingUnitTest",
+    "io.github.carlos_emr.carlos.commn.printing.JasperTemplateFontPolicyUnitTest",
+    "io.github.carlos_emr.carlos.commn.printing.StyledReportTextUnitTest",
+    "io.github.carlos_emr.carlos.commn.service.BillingInvoiceTemplateUnitTest",
+    "io.github.carlos_emr.carlos.commn.service.PdfRecordPrinterTemplateCacheUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.BillingInvoice2ActionUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.DashboardQuerySecurityUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.ShippedBonusIndicatorBillSubqueryIntegrationTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.ShippedBonusIndicatorTemplateSqlUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.ShippedIndicatorTemplateSubstitutionUnitTest",
+    "io.github.carlos_emr.carlos.i18n.OscarResourcesBundleParseTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionReadSafetyServiceUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ObecDataRecordUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ObecDataWriteFileUnitTest",
+    "io.github.carlos_emr.carlos.report.data.VisitReportDataUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.Obec2ActionMethodGuardUnitTest",
+    "io.github.carlos_emr.carlos.struts.Consolidated3043FieldShimRegressionUnitTest",
+    "io.github.carlos_emr.carlos.util.DateUtilsDayDifferenceUnitTest",
+    "io.github.carlos_emr.carlos.util.DateUtilsNextDayUnitTest",
+    "io.github.carlos_emr.carlos.utility.FormSubmissionGuardUnitTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest",
+    "io.github.carlos_emr.carlos.web.RenameSideEffectsRegressionTest"
+  ],
+  "baselineTestReportsSha256": "3b0cc08873fed2eea35b7ac8b971bd064cd1c8bbafa41a2a9be6e7b8b7b1a6ca",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/DocumentUploadServlet.java": {
+      "lines": 93.10344827586206,
+      "instructions": 96.26168224299066,
+      "branches": 91.66666666666667,
+      "sourceBlob": "277791ba3b24f9410699be0864b3bcf5796653f4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f14f00cd136968fb037840d9db080776b7bded9e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/PublicExceptionDetails.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4a656040ed14b4ad21eee678ecebf7bfe000bf45"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/dao/BillingInrDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "28caad2562f5c675b6a05f4365a9f2506396fc19"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/dao/BillingInrDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8d330a29e7cdb8bcb0d14eb1a4ff7939f95c98fe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/BillingPaymentLedger.java": {
+      "lines": 96.73913043478261,
+      "instructions": 97.0873786407767,
+      "branches": 82.14285714285714,
+      "sourceBlob": "e1d07fa599025714e1de387d4287c786de0e2992"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/FeeCodeSuffixExceptions.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 94.11764705882354,
+      "sourceBlob": "96f53edae3cbe8bb9ab59609eb6fc61afb8f7424"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/MohFileStore.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f4b39bf1cb252ba503ed2cac984256c8ab67373d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/OhipScheduleDates.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3f02e2ef934ac85025354d234cacd3cb4bffd0f3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/AddEditServiceCodeViewModelAssembler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 83.33333333333333,
+      "sourceBlob": "4b279ac515d61d885a0c6fd8b8b5ac422e792be0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BatchBillingViewModelAssembler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "41e036d5429bf2d3302dc67f55181117a6ab8e89"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingInrReportViewModelAssembler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 90.0,
+      "sourceBlob": "a05ba03178119468bc9140133119563ffe948865"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnCorrectionRenderComposer.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2270d2ef5ed1aaf972f8e72a5c13d3fc2fce0e1c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnEditPrivateCodeViewModelAssembler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "625864cbf62b6a9dc3279ab4f4d411f7c92b3807"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnFormViewModelAssembler.java": {
+      "lines": 100.0,
+      "instructions": 61.111111111111114,
+      "branches": 50.0,
+      "sourceBlob": "7b61d6be035a6d79d6365e8ec8b22696824a93d5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnPaymentViewModelAssembler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 93.75,
+      "sourceBlob": "01713936aea53ab0958c10740602e8491bdd6ecf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnStatusViewModelAssembler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "140a98425d64003dd17511f28784c536776cff88"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnThirdPartyInvoiceViewModelAssembler.java": {
+      "lines": 92.3076923076923,
+      "instructions": 80.26315789473684,
+      "branches": 66.66666666666667,
+      "sourceBlob": "1d476743a206232b9ffdc3b15280a72867d03cd4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/ManageBillingFormViewModelAssembler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "87041ec6c8276e44aff8c6253cbf81c5bbc91696"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/OnRaSummaryViewModelAssembler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c7e9a7515e557c66220455e50f798c6ed638fd13"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/dto/FeeScheduleAppliedChange.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c6fcc9d2e3f779723b969cea96ae4632aafa4398"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/dto/FeeScheduleSelectedChange.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 75.0,
+      "sourceBlob": "1ac3af8070ab6b5ff6c5a6112714bbbfca5fe2e3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BatchBillingSubmissionService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "aeec5e25dd7c5745d9da7e15530b7f6556e34243"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingClaimSubmissionService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "307af410301240ef173013f7ab4b6aac5e9a048d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingCorrectionRefusedException.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "cc6c9a00c51c1316f53673b29ca9eefb8bf9519f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingCorrectionService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 89.91596638655462,
+      "sourceBlob": "76f3afb56c6ababf3cc95894818780b8948bd8e2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingDataLoadException.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "cc0348741e13c8649083c2b0a34f99dab1a8b6a2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingEdtObecOutputSpecificationParser.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4d69f17ae40f7f184211e17e3a758cb252bb2256"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingObecOutputApplyService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e86dbc7e0eae42f7d3fbcd3a09388ed7fdb5dc7b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnClaimLoader.java": {
+      "lines": 83.33333333333333,
+      "instructions": 84.71615720524018,
+      "branches": 83.33333333333333,
+      "sourceBlob": "22beea34f6be1de9fd2a65aeee4c68c72c55ba62"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnCorrectionVersion.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "51351f3a4f51c1c8c1d9ec0ae74faa5ae946d00d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnDiskLoader.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b11c090192dfb14a573fc67ef03770e03b97c823"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnDiskService.java": {
+      "lines": 100.0,
+      "instructions": 99.53161592505855,
+      "branches": 88.33333333333333,
+      "sourceBlob": "b596adb7c27b2b9f603c6ab6d9ccba10ebea3311"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnHeaderCreationService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 93.75,
+      "sourceBlob": "835ab4873d227c3d61e6ee55158ab2a2e3ba8992"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnHistoryBalanceService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "55a3aafcd63aa42e0b4e445d6a1f9773c022124c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnInvoiceTotalsService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2362605b3213858f6c6d6f69ecff536afc33a0ac"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnLookupService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6ced33978c18bd32658f1822bb3703ec0b0a4d9f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnRaService.java": {
+      "lines": 97.0873786407767,
+      "instructions": 97.01492537313433,
+      "branches": 91.25,
+      "sourceBlob": "90a6f973ba6e20e33e3aa4db7178143c3f9808d5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnReviewDiagPersister.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a98e7f7e21e3bb144a6f7c517e45bcf51de3f5d3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingPaymentDeletionService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1507a0ac91caff38a885f7498402036738ac01ef"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingPaymentSaveService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "238910d4add6f6a2e5379cec5134a2dbd39df794"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingRaReportService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b3d334d057ff045ec77685f8c7a6ae4d8d1962f9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingShortcutPg2Service.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f7eaade5f908f0c1fe417bf43a6ce9da65ba87fd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingStatusLoader.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7507000d68967129146a9b44864e029a7053e9ba"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/FeeScheduleImportService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.65217391304348,
+      "sourceBlob": "87eed7c5c2d11c85323570579d3a70547ae4dd2a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/GstReportService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "97fb61874a72348c42476d8434bcc9f291a9a281"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/InrBatchBillingService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.65217391304348,
+      "sourceBlob": "751bc4bc8820956ce446618ae51716e9fb0cbfba"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipClaimFileService.java": {
+      "lines": 95.14563106796116,
+      "instructions": 94.83101391650099,
+      "branches": 100.0,
+      "sourceBlob": "299ee673733379e462cc4773265d822e07d97331"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipReportGenerationService.java": {
+      "lines": 98.41269841269842,
+      "instructions": 96.71641791044776,
+      "branches": 76.3157894736842,
+      "sourceBlob": "36415736ce5ec2211d3933357e566ef0b6713e1e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnRaImportService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c80251b58877a9150bf8adf6ded99853c6089d24"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/RaAlreadyImportedException.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "814af1263eb7ed989dc96fc58bdba4c52307fcc8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/RaImportLockException.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "327ccb20dc28e9708490fdb3b819931750bb3768"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/ServiceCodePersister.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.62921348314607,
+      "sourceBlob": "49a2711c3e6442846b3c9fea8fdd2961b27dcbb8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/support/BillingOnConstants.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "02a2182e16bc921a938398d90306051788290ad5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/support/BillingReviewServiceParam.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b7a6b99b2968c122a1613fbfc0edb1d01546d733"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/validator/BillingOnReviewValidator.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "48a395113f4930953ff6c4d076fa513da5c969ba"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/validator/BillingValidationException.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "869b1967b2df4c617661e4d12c70ed62347ea072"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/validator/InrBillingServiceDateValidator.java": {
+      "lines": 100.0,
+      "instructions": 98.9010989010989,
+      "branches": 85.0,
+      "sourceBlob": "3eed808793f0bc590ba5275b5d676fa5088598e7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BatchBillingViewModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9e3c2388a22955b8d6f2c5d7d7773f25618246ae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingInrReportViewModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8b510d7ac5e3784a898f7f7e2ee8be96dbaf54f1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingOnCorrectionViewModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "48c2f399df8728fc3269ce236d04b52858efc6e4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingOnStatusViewModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e0475c35080a4c645ee691b18b221c5dbd2b8780"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingOnThirdPartyInvoiceViewModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4d7f5efbb0395cd1091694ad526dd92e91d0c065"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingOnThirdPartyPaymentsViewModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4591bc1e9e35da74818b392f098352841d64e511"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BatchBill2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7512a3721a2f99310a6d9b9065274cec0df0a7f2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDocumentErrorReportUpload2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "dc4251ef963d35edf354b00833f5d79654499386"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPayments2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "83083ed8aae6207689a715002887f1d83bb80cbd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/FluBillingAdd2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e6319861d4df62a6da8c66d91616fb23fb02d3d0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/GstControl2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 90.0,
+      "sourceBlob": "6f9732b9596507efbd82dd3a712acef24c74844c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/InrBillingCreate2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "41739021eee5a785fd85234ee3b08f08d8b49a02"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/InrBillingRecordUpdate2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "efad477be69cbbd8734476a76124211779f8f3cd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ManageBillingFormAdd2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ef4c4414994e03b37283d0a99d8b1ab9d79b1e27"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/RemovePaymentType2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "06f7a0d7bb9e499d4e8d5289860adf31cf5526cb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ScheduleOfBenefitsUpdate2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "993df82b288196b1252f93853236947c7c4071a7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ScheduleOfBenefitsUpload2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3b3c9d5aab7061c95834cf976cb65c23c8e61b6a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/UpdateBillingOnCorrection2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "731aa86824037d92bc3a86b5a0ed923892bb0a11"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewGenGroupReport2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ff377f9101ce9a27fa50bc069ce13949bb9895c3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewGenReport2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f851d59906de70c72e0705de14e969a3e4b83ba7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewInrBillingGeneration2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0470e957f4e2edbedbcd589e717de05e9e8fc8b9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewOnInrBillingGeneration2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "454b40d63af0fa30e5b921881b9f3108057541c3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/service/GstSettingsService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "eaab639913100985c1cb91dfd172af89a017756e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONCHeader1DaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "84a09ecaed9438dcc69a6bbdb6972a380ef46c37"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONEAReportDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7f09daaeef469ed04a28b8f3e151f6fa7f599065"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONExtDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 75.0,
+      "sourceBlob": "90071ee8559ad8eafd6ebcb7d01a0170764d7551"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONExtDaoImpl.java": {
+      "lines": 95.08196721311475,
+      "instructions": 94.71698113207547,
+      "branches": 88.46153846153847,
+      "sourceBlob": "ed691096f68eed997d5f10c743443cc44c29dca2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONPaymentDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ba6d0dfae2dc6925c3c91461f2767aa1d4526ffd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONPaymentDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "957dacd353c8f80e1f316b826df16ef5fc2bbfeb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingOnItemPaymentDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5d40ed46d5438dae8433e8a635869cae7938b7dc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingOnItemPaymentDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d862f0c40513838b2d6ac845a3d2e6ceb34aa9be"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingServiceDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "da159503511b7002ec3a59650d3b5845be1a08ce"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingServiceDaoImpl.java": {
+      "lines": 70.0,
+      "instructions": 73.15789473684211,
+      "branches": 60.0,
+      "sourceBlob": "d41827c90dc014980d0717e8eb04cc632fd70a0b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CtlBillingServicePremiumDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0830b43a2df68577e19db8c99f2e06f1c7aaf28a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/RaHeaderDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "78ac030775a4ea5eaaf4907c0810e9ae80b3a027"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/RaHeaderDaoImpl.java": {
+      "lines": 88.23529411764706,
+      "instructions": 90.0,
+      "branches": 50.0,
+      "sourceBlob": "d766cae260a0e21e6463a6367b2c3af6439cf7ae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/RaImportPaymentDateLocks.java": {
+      "lines": 72.28915662650603,
+      "instructions": 78.87788778877888,
+      "branches": 72.22222222222223,
+      "sourceBlob": "1e08e3f158e090e6695dc92dc3735647693bf328"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/BillingONCHeader1.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a3052854d5c6e71fb91dd80c90f57b0f7ef20721"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/BillingONItem.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "27e4757602b0250fdede01039fbdc6439c7b3574"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/RaHeader.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8d96ac49f8f2cd7ace9eb2bc1d85cd5ea24c318d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/printing/StyledReportText.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "16cdb3d9e53a51ea202bb44edb2212725d1099c1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/service/PdfRecordPrinter.java": {
+      "lines": 83.87096774193549,
+      "instructions": 85.71428571428571,
+      "branches": 100.0,
+      "sourceBlob": "77acf737b32973f4eacc6681232af5d6a991cb16"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/BillingInvoice2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 91.66666666666667,
+      "sourceBlob": "6a1aa553948a6c6f4c2b36199e1a9ee89af7751d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/VisitReportData.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "212c754d40cca39b8c05b636407b3a98a6e513cf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/DateUtils.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0c556577e92e3ed83de874c9b111618bf0e5a16d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/FormSubmissionGuard.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3ca147a84cc251602a3886c791e0f9beff17140d"
+    }
+  }
+}

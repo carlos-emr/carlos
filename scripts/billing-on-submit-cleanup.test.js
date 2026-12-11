@@ -19,6 +19,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { cleanupAppointmentArchives } = require('./lib/billing-on-submit-cleanup');
+const { seedAppointment } = require('./lib/gap-billing-support');
 const fixture = { stamp: 'PW_BILL_12345', providerNo: '999998', demographicNo: '1', billingDate: '2024-05-06', labels: ['ohip', 'wsib', 'bonus'], appointmentIds: ['16', '17', '18'] };
 const row = (id, appointment, label = 'ohip', provider = '999998') => [String(id), String(appointment), provider, '1', '2024-05-06', `PW_BILL_12345 ${label}`, `PW_BILL_12345 ${label}`];
 
@@ -94,4 +95,104 @@ test('propagates partial cleanup failures and refuses to claim success when DELE
 test('an interrupted setup before any appointment attempt performs no database action', () => {
   const forbidden = () => { throw new Error('unexpected database action'); };
   assert.deepEqual(cleanupAppointmentArchives(forbidden, forbidden, { ...fixture, labels: [], appointmentIds: [] }), []);
+});
+
+function gapAppointments(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gap-billing-appointment-cleanup-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, 'fixture.sqlite');
+  // SQLite executes the predicates and transactions. Substitute MariaDB's binary syntax and fixed clock.
+  const localSql = query => query.replace(/BINARY (\w+)=BINARY \?/g, '$1 COLLATE BINARY=?')
+    .replaceAll('CURDATE()', "'2026-12-11'").replaceAll('NOW()', 'CURRENT_TIMESTAMP');
+  const run = statements => JSON.parse(execFileSync('python3', ['-c', `
+import json, sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+result = None
+with db:
+    for query, parameters in json.loads(sys.argv[2]):
+        cursor = db.execute(query, parameters)
+        result = cursor.fetchall() if cursor.description else cursor.lastrowid
+print(json.dumps(result))
+`, file, JSON.stringify(statements.map(([query, parameters]) => [localSql(query), parameters]))], { encoding: 'utf8', timeout: 10000 }));
+  const query = (statement, parameters = []) => run([[statement, parameters]]);
+  query(`CREATE TABLE appointment (appointment_no INTEGER PRIMARY KEY, provider_no TEXT, appointment_date TEXT,
+    start_time TEXT, end_time TEXT, name TEXT, demographic_no INTEGER, program_id INTEGER, notes TEXT, reason TEXT,
+    location TEXT, resources TEXT, type TEXT, style TEXT, billing TEXT, status TEXT, createdatetime TEXT,
+    updatedatetime TEXT, creator TEXT, remarks TEXT, urgency TEXT)`);
+  query('CREATE TABLE appointmentArchive AS SELECT * FROM appointment WHERE 0');
+  const cleanup = [];
+  let connected = false;
+  const insertId = (statement, parameters) => String(query(statement, parameters));
+  const sql = {
+    insertId,
+    rows: (statement, parameters) => query(statement, parameters).map(columns => columns.map(String)),
+    value(statement, parameters) {
+      if (statement.startsWith('SELECT ADDTIME')) return '14:29:00';
+      if (statement.endsWith('SELECT LAST_INSERT_ID()')) return insertId(statement.split(';')[0], parameters);
+      return String(query(statement, parameters)[0]?.[0] ?? '');
+    },
+    execute: query,
+    transaction: statements => run(statements.map(({ query: statement, parameters }) => [statement, parameters])),
+  };
+  const session = {
+    sql, patient: '3059', marker: 'FAKE-PW0123456789abcdef', provider: '999998',
+    context: { browser: () => ({ isConnected: () => connected }) },
+    cleanup: callback => cleanup.push(callback),
+  };
+  const archive = id => query('INSERT INTO appointmentArchive SELECT * FROM appointment WHERE appointment_no=?', [id]);
+  return { query, session, archive, cleanup, connect: () => { connected = true; } };
+}
+
+test('gap billing cleanup retires every version of the owned appointment and preserves the unrelated one', t => {
+  const { query, session, archive, cleanup } = gapAppointments(t);
+  const id = seedAppointment(session);
+  archive(id);
+  archive(id);
+  query('UPDATE appointment SET status=? WHERE appointment_no=?', ['B', id]);
+  query('INSERT INTO appointment (appointment_no, demographic_no, name) VALUES (99, 4000, ?)', [`${session.marker},Workflow`]);
+  archive('99');
+  cleanup[0]();
+  assert.deepEqual(query('SELECT appointment_no FROM appointmentArchive ORDER BY appointment_no'), [[99]]);
+  assert.deepEqual(query('SELECT appointment_no FROM appointment'), [[99]]);
+});
+
+test('gap billing cleanup refuses a mismatched archive before deleting its exact live appointment', t => {
+  const { query, session, archive, cleanup } = gapAppointments(t);
+  const id = seedAppointment(session);
+  archive(id);
+  query('UPDATE appointmentArchive SET provider_no=? WHERE appointment_no=?', ['123456', id]);
+  assert.throws(cleanup[0], /Unowned appointment version/);
+  assert.deepEqual(query('SELECT appointment_no FROM appointment'), [[Number(id)]]);
+  assert.deepEqual(query('SELECT provider_no FROM appointmentArchive'), [['123456']]);
+});
+
+test('gap billing cleanup separates identical slots and recovers one appointment with a lost generated id', t => {
+  const { query, session, archive, cleanup } = gapAppointments(t);
+  const first = seedAppointment(session);
+  archive(first);
+  const insert = session.sql.insertId;
+  session.sql.insertId = (statement, parameters) => { insert(statement, parameters); throw new Error('lost generated key'); };
+  assert.throws(() => seedAppointment(session), /lost generated key/);
+  const live = query('SELECT appointment_no, name, reason, start_time, remarks FROM appointment ORDER BY appointment_no');
+  assert.equal(live.length, 2);
+  assert.deepEqual(live[0].slice(1, 4), live[1].slice(1, 4));
+  assert.notEqual(live[0][4], live[1][4]);
+  archive(String(live[1][0]));
+
+  cleanup[1]();
+  assert.deepEqual(query('SELECT appointment_no FROM appointment'), [[Number(first)]]);
+  assert.deepEqual(query('SELECT appointment_no FROM appointmentArchive'), [[Number(first)]]);
+  cleanup[0]();
+  assert.deepEqual(query('SELECT COUNT(*) FROM appointment'), [[0]]);
+  assert.deepEqual(query('SELECT COUNT(*) FROM appointmentArchive'), [[0]]);
+});
+
+test('gap billing cleanup keeps owned appointment data when the browser close is unconfirmed', t => {
+  const { query, session, archive, cleanup, connect } = gapAppointments(t);
+  const id = seedAppointment(session);
+  archive(id);
+  connect();
+  assert.throws(cleanup[0], /browser close is unconfirmed/);
+  assert.deepEqual(query('SELECT appointment_no FROM appointment'), [[Number(id)]]);
+  assert.deepEqual(query('SELECT appointment_no FROM appointmentArchive'), [[Number(id)]]);
 });

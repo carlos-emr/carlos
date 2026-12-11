@@ -94,7 +94,7 @@ public class OnRaSummaryTotalsService {
         String balanceFwd = SxmlMisc.getXmlContent(content,
                 "<xml_balancefwd>", "</xml_balancefwd>");
 
-        StringBuilder rebuilt = new StringBuilder();
+        StringBuilder rebuilt = new StringBuilder(BillingOnRaService.sourceHashFragment(content));
         appendPreservedRaFragment(rebuilt, "xml_transaction", transaction);
         appendPreservedRaFragment(rebuilt, "xml_balancefwd", balanceFwd);
         rebuilt.append("<xml_local>").append(nullToZero(localTotal)).append("</xml_local>");

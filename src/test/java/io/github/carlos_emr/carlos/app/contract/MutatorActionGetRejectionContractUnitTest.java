@@ -163,6 +163,11 @@ class MutatorActionGetRejectionContractUnitTest {
     static Stream<Arguments> unconditionalMutators() {
         return Stream.of(
             Arguments.of("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetach2Action", "_con", "w"),
+                // Invoice prints stamp a "Printed" comment on each bill, so all three routes are
+                // POST-only (#7154 F8); the two dedicated routes inherit BillingInvoice2Action's gate.
+                Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoice2Action", "_billing", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoicePrint2Action", "_billing", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoiceListPrint2Action", "_billing", "r"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUpload2Action",
                         "_demographic",
@@ -325,6 +330,34 @@ class MutatorActionGetRejectionContractUnitTest {
                 // BC private code delete: refuses anything but POST before its privilege check.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeletePrivateCode2Action",
+                        "_admin.billing",
+                        "w"),
+                // Ontario INR Batch Billing (#7154 A8): both generate actions bill the selected rows,
+                // and refuse anything but POST before their submission token is claimed.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGeneration2Action",
+                        "_billing",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGeneration2Action",
+                        "_billing",
+                        "w"),
+                // Ontario INR record update/delete (#7154 A11): refuses anything but POST after its
+                // privilege check.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.InrBillingRecordUpdate2Action",
+                        "_admin.billing",
+                        "w"),
+                // Ontario fee schedule apply (#7154 D3): merges or inserts billingservice rows,
+                // and refuses anything but POST after its privilege check.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdate2Action",
+                        "_admin.billing",
+                        "w"),
+                // Ontario Manage Billing Form add (#7154 D4): creates a billing form and refuses
+                // anything but POST before its privilege check.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ManageBillingFormAdd2Action",
                         "_admin.billing",
                         "w"),
                 // eForm restore: marks a deleted eForm current again; both deleted-list pages post
@@ -1006,6 +1039,11 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BatchBill2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUpload2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.MoveMohFiles2Action",
+                    // Ontario third-party payments window (#7154 C1): listing and viewing payments
+                    // permit GET; method=savePayment and method=deletePayment write and need POST,
+                    // refused before any DAO call. Covered by conditionalMethodMutators() and
+                    // BillingOnPayments2ActionUnitTest.
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayments2Action",
                     // BC Teleplan: default page view permits GET; method dispatches are POST-only.
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplan2Action",
                     // Generate Teleplan File (#4439 D3): opening the page (menu, year archive)
@@ -1286,6 +1324,10 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Set<String> IN_SCOPE_EXPLICIT_CLASSES =
             Set.of(
+                    // Ontario invoice print routes (#7154 F8), registered in unconditionalMutators().
+                    "io.github.carlos_emr.carlos.commn.web.BillingInvoice2Action",
+                    "io.github.carlos_emr.carlos.commn.web.BillingInvoicePrint2Action",
+                    "io.github.carlos_emr.carlos.commn.web.BillingInvoiceListPrint2Action",
                     "io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
@@ -1350,6 +1392,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.eform.actions.UnRemEForm2Action",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplan2Action",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ReceivePayment2Action",
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.InrBillingRecordUpdate2Action",
                     // BC billing (#4439 D3, D12): the Teleplan file generation and the POST-only
                     // saves registered above.
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action",
@@ -1360,11 +1403,19 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.AddReferralDoc2Action",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingAddCode2Action",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeletePrivateCode2Action",
+                    // Ontario INR Batch Billing generate actions (#7154 A8), unconditional mutators above.
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGeneration2Action",
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGeneration2Action",
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBC2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BatchBill2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUpload2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.MoveMohFiles2Action",
+                    // Ontario payments window (#7154 C1), conditional mutator above.
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayments2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpload2Action",
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdate2Action",
+                    // Ontario Manage Billing Form add (#7154 D4), unconditional mutator above.
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.ManageBillingFormAdd2Action",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetCustom2Action",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetDrug2Action",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequest2Action",
@@ -1671,6 +1722,11 @@ class MutatorActionGetRejectionContractUnitTest {
 
     static Stream<Arguments> conditionalMethodMutators() {
         return Stream.of(
+                // Ontario payments window (#7154 C1): the two write dispatches.
+                Arguments.of("io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayments2Action",
+                        "_billing", "w", "savePayment"),
+                Arguments.of("io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayments2Action",
+                        "_billing", "w", "deletePayment"),
                 Arguments.of("io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateDrugref2Action",
                         "_admin", "w", "updateDB"),
                 Arguments.of("io.github.carlos_emr.carlos.www.IssueAdmin2Action", "_admin", "w", "save"),
@@ -2198,6 +2254,25 @@ class MutatorActionGetRejectionContractUnitTest {
             UserAdminTargetValidator targetValidator =
                     (UserAdminTargetValidator) autoMocks.computeIfAbsent(UserAdminTargetValidator.class, Mockito::mock);
             return new SecurityUpdate2Action(methodSecurity, securityRecords, targetValidator);
+        }
+        if (Set.of(
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGeneration2Action",
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGeneration2Action",
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdate2Action")
+                .contains(actionClass.getName())) {
+            // Constructor-injected Ontario billing actions (INR generate, fee schedule apply):
+            // every collaborator but the privilege gate is a tracked mock, so the transaction
+            // manager, the import service and every DAO must stay untouched.
+            var constructors = actionClass.getConstructors();
+            assertThat(constructors).as("one constructor for the Ontario billing action").hasSize(1);
+            Class<?>[] types = constructors[0].getParameterTypes();
+            Object[] arguments = new Object[types.length];
+            for (int index = 0; index < types.length; index++) {
+                arguments[index] = types[index].equals(SecurityInfoManager.class)
+                        ? securityInfoManager
+                        : autoMocks.computeIfAbsent(types[index], Mockito::mock);
+            }
+            return constructors[0].newInstance(arguments);
         }
         if (actionClass.equals(DemographicMergeRecord2Action.class)) {
             return new DemographicMergeRecord2Action(

@@ -376,6 +376,7 @@ override_dh_auto_install:
 	# front-door ports or keeps MariaDB from answering root; the postinst runs
 	# it on configure (see the file's header).
 	install -m 0755 debian/assets/bin/carlos-emr-host-conflicts $(STAGE)/$(LIBDIR)/carlos-emr-host-conflicts
+	install -m 0755 debian/assets/bin/carlos-emr-nginx-modsecurity-current $(STAGE)/$(LIBDIR)/carlos-emr-nginx-modsecurity-current
 	# The OSCAR 19 import manifests, generated from THIS tree's schema by
 	# scripts/migration/o19/generate_manifests.py and read by carlos-ctl's
 	# importer at run time (its loader checks the "format" every file

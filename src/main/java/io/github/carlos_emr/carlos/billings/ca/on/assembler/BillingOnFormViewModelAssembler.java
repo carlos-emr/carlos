@@ -546,7 +546,7 @@ public class BillingOnFormViewModelAssembler {
         for (String name : new String[]{
                 "appointment_date", "start_time", "asstProvider_no", "apptProvider_no",
                 "billNo_old", "billStatus_old", "dxCode1", "dxCode2", "demographic_no",
-                "appointment_no", "status", "services_checked"}) {
+                "appointment_no", "status", "services_checked", "xml_slicode"}) {
             String v = request.getParameter(name);
             if (v != null) echoes.put(name, v);
         }
