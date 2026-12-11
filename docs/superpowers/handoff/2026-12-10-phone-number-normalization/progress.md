@@ -598,3 +598,9 @@ The B17 correction-action follow-up `278a3165fa9` executes the real merge for a 
 The exact packaged B18 native search suite passed 26 of 26 with no failures, skips or aborts. JaCoCo measured the final `PharmacyInfoDaoImpl` and `ProfessionalSpecialistDaoImpl` classes from their Maven package. The exact intake suite also passed all seven cases after loading the `.71` archive schema and increasing the test JVM heap. Its isolated measurement covered the physical extra DAO, preference and selected REST writers.
 
 The original B28 installed demo route loaded 3,000 synthetic charts and recorded 6,302 archived changes. The rebuilt companion Debian candidate was then reinstalled through the isolated guest's apt index. It matched the 438,720-byte package and both corrected installed modules. The original interrupted-import checkpoint and package receipts are retained for the actual replay.
+
+The reviewed installed B28 package completed the normal `import-o19 --resume` at the preserved P7 checkpoint and exited zero. The original 13 archived changes are byte-identical under the same run and there are no duplicates. Six independent content comparisons matched both copied patient tables and property. The next fresh import uses the same 25-table donor selected for adoption.
+
+The exact packaged B24 Rourke suite passed all 12 checks, including the ordinary exports and required overflow refusals for both years. The official Surefire collector verified the selector with zero failures, errors, skips or reruns. The pinned-font test ran in an isolated package environment and used the final WAR class bytes. The full package gate remains underway.
+
+The final packaged JVM also passed all 14 focused pharmacy-service, basic REST contact and startup-state cases. The raw JaCoCo record is joined to the same immutable WAR and test-source hashes as the other B30 measurements.
