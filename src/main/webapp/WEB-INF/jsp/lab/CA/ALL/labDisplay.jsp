@@ -380,7 +380,7 @@
 
 
         PatientLabRoutingDao dao = SpringUtils.getBean(PatientLabRoutingDao.class);
-        var selectedRoutes = dao.findByLabNoAndLabType(ConversionUtils.fromIntString(segmentID), "HL7");
+        List<PatientLabRouting> selectedRoutes = dao.findByLabNoAndLabType(ConversionUtils.fromIntString(segmentID), "HL7");
         request.setAttribute("reviewReportNo", segmentID);
         request.setAttribute("assignmentRevision", io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService
                 .hl7Revision(ConversionUtils.fromIntString(segmentID), selectedRoutes));

@@ -54,14 +54,16 @@
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao" %>
 <%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Link" %>
+<%@ page import="io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.Misc" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%
 
     Hl7LinkDao linkDao = SpringUtils.getBean(Hl7LinkDao.class);
-    var assignmentReview = SpringUtils.getBean(io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService.class);
-    var actor = io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request);
+    LabAssignmentReviewService assignmentReview = SpringUtils.getBean(LabAssignmentReviewService.class);
+    LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
 
 %>
 
