@@ -271,7 +271,7 @@ public class BatchBill2Action extends ActionSupport {
         switch (failures.get(0).kind()) {
             case REMOVED:
                 messageKey = "billing.batchbilling.rowsRemoved";
-                labelKey = "billing.batchbilling.rowRemoved";
+                labelKey = BatchBillingViewModelAssembler.REMOVED_ROW_LABEL_KEY;
                 first = String.valueOf(failures.size());
                 break;
             case NOT_BILLED:
@@ -466,7 +466,7 @@ public class BatchBill2Action extends ActionSupport {
         try {
             BatchBillingViewModel batchModel = batchBillingAssembler.assembleAfterRefusal(request,
                     new BatchBillingViewModelAssembler.Refusal(message,
-                            new LinkedHashSet<>(Arrays.asList(billingInfo)), refused, refusedRowLabelKey));
+                            Arrays.asList(billingInfo), refused, refusedRowLabelKey));
             request.setAttribute("batchModel", batchModel);
             return SUCCESS;
         } catch (RuntimeException e) {
