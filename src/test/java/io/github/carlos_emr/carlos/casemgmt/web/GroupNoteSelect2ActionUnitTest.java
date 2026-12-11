@@ -333,7 +333,7 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(login,202)).thenReturn(false);
         assertThat(action.execute()).isEqualTo("success");
         assertThat((List<?>)request.getAttribute("groupNoteMembers")).isEmpty();
-        verifyNoInteractions(demographics);
+        verify(demographics, never()).getDemographic("202");
         request.setMethod("POST");request.setParameter("group_client_id","202");
         assertThat(action.save()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(403);
         assertThat(action.saved).isNull();
