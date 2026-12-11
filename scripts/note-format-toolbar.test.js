@@ -83,3 +83,40 @@ test('a bar whose note box has been taken away goes; one before its box stays', 
   fmt.sweep(doc);
   assert.deepEqual(removed, [orphan, beforeOther]);
 });
+
+/** A note box in a document that has execCommand: insertText replaces the selection, as a browser does. */
+function editableNoteBox(value, start, end, accepts) {
+  const calls = [];
+  const events = [];
+  const box = noteBox(value, start, end);
+  box.dispatchEvent = (event) => events.push(event.type);
+  box.ownerDocument = {
+    execCommand(command, showUi, text) {
+      calls.push({ command, showUi, text, from: box.selectionStart, to: box.selectionEnd, before: box.value });
+      if (!accepts) {
+        return false;
+      }
+      box.value = box.value.slice(0, box.selectionStart) + text + box.value.slice(box.selectionEnd);
+      return true;
+    }
+  };
+  return { box, calls, events };
+}
+
+test('a change is made as an editing command over the whole text, so the browser can undo it', () => {
+  const { box, calls, events } = editableNoteBox('FAKE pain now', 5, 9, true);
+  chartKeydown()({ target: box, key: 'i', ctrlKey: true, preventDefault() {} });
+  assert.deepEqual(calls, [{ command: 'insertText', showUi: false, text: 'FAKE *pain* now', from: 0, to: 13, before: 'FAKE pain now' }]);
+  assert.equal(box.value, 'FAKE *pain* now');
+  assert.deepEqual([box.selectionStart, box.selectionEnd], [6, 10], 'the words stay selected inside their marks');
+  assert.deepEqual(events, ['keyup', 'change'], 'the command sends its own input event');
+});
+
+test('where the browser refuses the editing command, the text is set and typing\'s events are sent', () => {
+  const { box, calls, events } = editableNoteBox('FAKE pain now', 5, 9, false);
+  chartKeydown()({ target: box, key: 'i', ctrlKey: true, preventDefault() {} });
+  assert.equal(calls.length, 1);
+  assert.equal(box.value, 'FAKE *pain* now');
+  assert.deepEqual([box.selectionStart, box.selectionEnd], [6, 10]);
+  assert.deepEqual(events, ['input', 'keyup', 'change']);
+});

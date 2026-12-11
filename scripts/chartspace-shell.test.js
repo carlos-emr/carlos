@@ -1098,3 +1098,74 @@ test('a saved or temporary new header field loads on demand and a late answer ca
   await settleAll();
   assert.deepEqual(drawn, ['cellPhone']);
 });
+
+test('an off box whose read fails waits in More boxes saying so, on the first load and on a refresh', async () => {
+  const win = refreshWindow();
+  const answers = [];
+  const off = { version: 2, right: ['allergies'], boxes: { allergies: { mode: 'off' } } };
+  const shell = await startShell(null, {
+    load: () => new Promise((resolve, reject) => answers.push({ resolve, reject }))
+  }, { layout: off, legacyBoxes: { allergies: 'allergies' } }, win.props);
+  const { $, doc } = shell;
+  // Where the box is (null while it is out of the page), what it says, and what More boxes says.
+  const seen = () => {
+    const card = byClass(doc.body, 'cs-block')[0];
+    return {
+      where: card ? card.parentNode.id : null,
+      state: card ? card.getAttribute('data-state') : null,
+      drawerShown: !$('cs-drawer').hidden,
+      flagsError: $('cs-hidden-toggle').textContent.includes(I18N.msgError)
+    };
+  };
+  const reread = async (outcome) => {
+    shell.window.reloadNav('allergies');
+    win.flush();
+    await settleAll();
+    outcome(answers[answers.length - 1]);
+    await settleAll();
+  };
+  const unavailable = { where: 'cs-hidden-body', state: 'ERROR', drawerShown: true, flagsError: true };
+  const withData = { where: 'cs-hidden-body', state: 'OK', drawerShown: true, flagsError: false };
+
+  answers[0].reject(new Error('FAKE first read failed'));
+  await settleAll();
+  assert.deepEqual(seen(), unavailable, 'a first read that fails is not taken for "no allergies"');
+  assert.equal($('cs-announcer').textContent, 'Allergies: could not be loaded');
+
+  await reread((a) => a.resolve(OK_JSON));
+  assert.deepEqual(seen(), withData);
+
+  await reread((a) => a.resolve({ status: 'ERROR', items: [] }));
+  assert.deepEqual(seen(), unavailable, 'the recorded allergy does not vanish without a sign');
+  assert.equal($('cs-announcer').textContent, 'Allergies: could not be loaded');
+
+  await reread((a) => a.resolve(OK_JSON));
+  assert.deepEqual(seen(), withData);
+});
+
+test('a notes search whose request is refused settles the summary on the failure, with no box matching', async () => {
+  const NOTE_HITS_PATH = path.join(JS_DIR, 'chartspace-note-hits.js');
+  const i18n = { ...I18N, searchSearching: 'Searching…', notesFailed: 'The notes could not be searched.',
+    searchFoundBoth: '{0} in boxes, {1} in notes' };
+  const { $ } = await startShell(OK_JSON, undefined, { i18n }, {
+    ...NOW,
+    URLSearchParams,
+    fetch: () => Promise.reject(new TypeError('FAKE network down')),
+    chartSpace: {
+      search: require(SEARCH_PATH),
+      // The real notes search, loaded on this page's window (it reads fetch and timers from it).
+      noteHits: { attach(opts) { delete require.cache[NOTE_HITS_PATH]; return require(NOTE_HITS_PATH).attach(opts); } }
+    }
+  }, (doc) => {
+    make(doc, doc.body, 'div', { id: 'cs-note-hits', hidden: true });
+    const token = make(doc, doc.body, 'input', { name: 'CSRF-TOKEN' });
+    token.value = 'FAKE-TOKEN';
+    const fallback = doc.querySelector.bind(doc);
+    doc.querySelector = (selector) => (selector === 'input[name="CSRF-TOKEN"]' ? token : fallback(selector));
+  });
+  type($('cs-search'), 'zzz');
+  assert.equal($('cs-search-sum').textContent, 'Searching…', 'the notes\' answer is on its way');
+  await settleAll();
+  assert.equal($('cs-search-sum').textContent, 'The notes could not be searched.');
+  assert.equal($('cs-note-hits').textContent, 'The notes could not be searched.');
+});

@@ -222,6 +222,14 @@ test('a new query immediately removes the previous hits before fetching', async 
   page.search.search('diet');
   assert.equal(page.host.hidden, true);
   assert.equal(byClass(page.host, 'cs-note-hit').length, 0);
+  // Still nothing of the first query's while the second one's answer is held.
+  page.flush();
+  await settle();
+  assert.equal(page.requests.length, 2);
+  assert.equal(page.requests[1].init.body.get('q'), 'diet');
+  assert.equal(page.host.hidden, true);
+  assert.equal(page.host.textContent, '', 'no "pain" count or buttons beside the "diet" search');
+  assert.equal(page.results[page.results.length - 1], null, 'the total is unknown until the answer');
 });
 
 test('note matches use original offsets after an expanding lowercase conversion', () => {
