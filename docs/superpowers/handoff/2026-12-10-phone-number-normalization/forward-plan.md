@@ -167,6 +167,10 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   populated and from the clinic setting otherwise. Pass the matching
   `NewPatientHomeSource` when saving. Persist a valid lab phone and clear only an
   untouched clinic default. Preserve the existing registration claim and chart locks.
+  The older provider appointment-card keys are read-only. Preserve historical
+  fallback when an upgraded installation already has a blank newer row. A deliberate
+  clear of the displayed legacy phone or fax must survive reload. Record that
+  choice for that provider and line, without changing the legacy number.
 - **B20/B21 (REST contact selection):** both public contact methods currently return
   `""` for absent and empty-string cell extras when home and work are empty. A
   cell row containing SQL NULL can yield null. Verify a related patient's preferred
