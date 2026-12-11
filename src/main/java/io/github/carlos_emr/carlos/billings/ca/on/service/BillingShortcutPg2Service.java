@@ -445,7 +445,7 @@ public class BillingShortcutPg2Service {
         // letting the unit look honoured.
         StringBuilder warningHtml = new StringBuilder();
         for (PercentageCodeRow row : percentageRows) {
-            String unit = row.unit() == null ? "" : row.unit().trim();
+            String unit = nullToEmpty(row.unit()).trim();
             if (!"1".equals(unit) && !"01".equals(unit)) {
                 warningHtml.append("<br><font color='orange'>Warning: percentage code ")
                         .append(SafeEncode.forHtml(row.code()))
