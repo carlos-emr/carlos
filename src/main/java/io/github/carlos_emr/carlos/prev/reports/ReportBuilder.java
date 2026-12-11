@@ -579,25 +579,32 @@ public class ReportBuilder {
     }
 
     // Age at last birthday uses a sortable YYYYMMDD key. A partial date with a recorded zero
-    // month or day and a two-digit legacy year keep their MariaDB interpretation. Impossible
-    // calendar dates have no key and cannot satisfy a completed-age or month-interval test.
+    // month or day and a short year with optional leading whitespace or a plus sign keep their MariaDB
+    // interpretation. Malformed components and impossible dates cannot satisfy a completed-age or month-interval test.
     private static final String DEMOGRAPHICS_WITH_BIRTH_DATE = """
-            (SELECT demographic_no, sex, year_of_birth, birth_year, CASE WHEN birth_month BETWEEN 0 AND 12
+            (SELECT demographic_no, sex, birth_year, CASE WHEN birth_month BETWEEN 0 AND 12
                 AND birth_day BETWEEN 0 AND CASE
                     WHEN birth_month = 2 THEN CASE WHEN birth_year <> 0 AND MOD(birth_year, 4) = 0
                         AND (MOD(birth_year, 100) <> 0 OR MOD(birth_year, 400) = 0) THEN 29 ELSE 28 END
                     WHEN birth_month IN (4, 6, 9, 11) THEN 30 ELSE 31 END
                 THEN birth_year * 10000 + birth_month * 100 + birth_day END AS birth_date_key
-             FROM (SELECT demographic_no, sex, year_of_birth, birth_month, birth_day,
-                    CASE WHEN year_number = 0 AND birth_month = 0 AND birth_day = 0 THEN 0
-                        WHEN CHAR_LENGTH(year_of_birth) = 2 THEN
-                        CASE WHEN year_number < 70 THEN 2000 ELSE 1900 END + year_number
-                        ELSE year_number END AS birth_year
-                   FROM (SELECT demographic_no, sex, year_of_birth,
-                         CAST(NULLIF(REGEXP_SUBSTR(year_of_birth, '^[0-9]{1,4}$'), '') AS INTEGER) AS year_number,
+             FROM (SELECT demographic_no, sex, birth_month, birth_day,
+                    CASE WHEN year_digits REGEXP '^[0-9]{1,4}$' THEN CAST(year_digits AS INTEGER) + CASE
+                        WHEN CHAR_LENGTH(year_digits) <> 2 OR (year_digits = '00' AND birth_month = 0 AND birth_day = 0) THEN 0
+                        WHEN year_digits < '70' THEN 2000 ELSE 1900 END END AS birth_year
+                   FROM (SELECT demographic_no, sex,
+                         REGEXP_REPLACE(year_of_birth, CONCAT('^[', CHAR(9), '-', CHAR(13), ' ]*[+]?[', CHAR(9), '-', CHAR(13), ' ]*'), '') AS year_digits,
                          CAST(NULLIF(REGEXP_SUBSTR(month_of_birth, '^[0-9]{1,2}$'), '') AS INTEGER) AS birth_month,
                          CAST(NULLIF(REGEXP_SUBSTR(date_of_birth, '^[0-9]{1,2}'), '') AS INTEGER) AS birth_day
                          FROM demographic) raw_birth) normalized_birth) d
+            """;
+
+    // Calendar-year modes historically used MariaDB's numeric coercion of the year alone.
+    // Select that numeric prefix explicitly so malformed old values cannot abort the H2 query.
+    private static final String CALENDAR_BIRTH_YEAR = """
+            (CASE WHEN d.year_of_birth IS NOT NULL THEN COALESCE(CAST(NULLIF(REGEXP_SUBSTR(d.year_of_birth,
+                CONCAT('^[', CHAR(9), '-', CHAR(13), ' ]*[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?')),
+                '') AS DOUBLE), 0) END)
             """;
 
     private static Integer criterionNumber(String value) {
@@ -637,7 +644,7 @@ public class ReportBuilder {
         boolean completedAge = ageStyle == 2 || (ageStyle == 4 && yearStyle != null);
         String source = completedAge ? DEMOGRAPHICS_WITH_BIRTH_DATE : "demographic d";
         List<String> criteria = new ArrayList<>();
-        String calendarYears = "(YEAR(" + asOf + ") - d.year_of_birth)";
+        String calendarYears = "(YEAR(" + asOf + ") - " + CALENDAR_BIRTH_YEAR + ")";
         String monthAndDay = "(MONTH(" + asOf + ") * 100 + DAY(" + asOf + "))";
         String completedYears = "(CASE WHEN d.birth_date_key IS NOT NULL THEN YEAR(" + asOf + ") - d.birth_year"
                 + " - CASE WHEN " + monthAndDay + " < MOD(d.birth_date_key, 10000) THEN 1 ELSE 0 END END)";

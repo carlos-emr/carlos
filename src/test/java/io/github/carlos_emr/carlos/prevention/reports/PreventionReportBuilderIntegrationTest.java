@@ -122,6 +122,10 @@ class PreventionReportBuilderIntegrationTest extends CarlosTestBase {
         int shortDate = born("00", "2", "9");
         int partial = born("2000", "02", "00");
         int allZero = born("00", "00", "00");
+        int paddedYear = born(" 99", "2", "9");
+        int signedYear = born("+ 02", "2", "9");
+        // A delimiter inside the year must not turn the stored month into the day of birth.
+        int malformedYear = born("1.2", "2", "9");
         int impossible = born("2000", "02", "30");
         int missing = born("2000", "", "01");
         int lower = born("2024", "02", "29");
@@ -129,11 +133,12 @@ class PreventionReportBuilderIntegrationTest extends CarlosTestBase {
         int upper = born("2024", "01", "31");
         int aboveUpper = born("2024", "02", "01");
         entityManager.flush();
-        Set<Integer> seeded = Set.of(leap, shortDate, partial, allZero, impossible, missing, lower, younger, upper, aboveUpper);
+        Set<Integer> seeded = Set.of(leap, shortDate, partial, allZero, paddedYear, signedYear, malformedYear, impossible, missing, lower, younger, upper, aboveUpper);
 
-        assertThat(candidates("2023-02-28", "2", "22", null, seeded)).containsExactlyInAnyOrder(shortDate, partial, allZero);
-        assertThat(candidates("2023-03-01", "2", "22", null, seeded)).containsExactlyInAnyOrder(leap, shortDate, partial, allZero);
+        assertThat(candidates("2023-02-28", "2", "22", null, seeded)).containsExactlyInAnyOrder(shortDate, partial, allZero, paddedYear);
+        assertThat(candidates("2023-03-01", "2", "22", null, seeded)).containsExactlyInAnyOrder(leap, shortDate, partial, allZero, paddedYear);
         assertThat(candidates("2024-02-29", "4", "24", "24", seeded)).containsExactlyInAnyOrder(leap, shortDate, partial);
+        assertThat(candidates("2024-02-09", "4", "22", "22", seeded)).containsExactly(signedYear);
         // Calendar-year equality is independent of the stored month and day.
         assertThat(candidates("2024-01-01", "3", "24", null, seeded)).containsExactlyInAnyOrder(leap, partial, impossible, missing);
         assertThat(candidates("2024-03-31", "4", "1m", "2M", seeded)).containsExactlyInAnyOrder(lower, aboveUpper);
