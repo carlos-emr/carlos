@@ -108,6 +108,7 @@ public class EctMeasurements2Action extends ActionSupport {
         }
     }
 
+    // Comparison of the HTTP method
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Comparison of the HTTP method")
     public String execute() throws ServletException, IOException {
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
@@ -326,6 +327,7 @@ public class EctMeasurements2Action extends ActionSupport {
         return NONE;
     }
 
+    // Jackson serializes a JSON response.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "Jackson serializes a JSON response.")
     private void writeJson(ObjectNode json) throws IOException {
         response.setContentType("application/json");
