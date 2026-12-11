@@ -105,9 +105,12 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   pending copies and the refusal forms. Both authenticated endpoints queued no
   jobs on refusal or Cancel and queued each corrected destination exactly once.
   All 8,835 Node 22 cases passed and the generator recorded their inventory.
-  B30 found that eForm Save, fax preparation and recipient selection can throw
-  when the shared reader alone is missing. A scoped fix and blocked-reader
-  browser retest are underway. B16 fax handling (`5215982d5ac`) passed
+  Independent re-review approved `0af1dec1e8a` for the missing shared reader.
+  It passed 53 focused Node tests, six JSP output policy checks and four Jasper
+  pages in the combined build. All four original handler probes passed. The
+  topic commit `9ccf039539b` carries all 8,845 passing Node cases and the generated
+  inventory for 617 test files. B30 owns the authenticated browser rerun.
+  B16 fax handling (`5215982d5ac`) passed
   1,162 Maven tests with zero skips. Both PDF paths retain a displayed
   extension and send only the base. B16's independent review reproduced a directory
   ambiguity and related sender and imported-line matching errors. Its first fix
@@ -139,20 +142,33 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   encoding fix `67268cbedc7` passed all six policy tests, Jasper and 64 actual
   DOM checks. Independent re-review approved the scoped fix. Full B20 review
   found two remaining issues in clearing a legacy preference and showing a
-  stale form difference. Fix `9c5a9118571` passed 87 focused tests and awaits
-  independent re-review.
+  stale form difference. Independent re-review approved fix `9c5a9118571`
+  after all 87 focused cases passed.
   B21 machine intake (`b692e1ba995`) passed all 271 Maven tests across 20
   suites. Independent review found four issues involving collated key lookup,
   surviving preference marks, REST extra history and metadata, and concurrent
-  writes of moved notes. The first fix round uses B20's explicit-clear behavior.
-  B22 HL7/FHIR (`425766dc9b5`) passed all 300 Maven tests and the
-  combined database-backed ADT/MFN cases. B23 import (`44d456f6540`) and
+  writes of moved notes. The first fix round passed 282 scoped cases and ten
+  real MariaDB cases, including overlapping transactions. Two additional native
+  tests verified rollback with the published unique index. Re-review found
+  remaining exact-key cases in the generic writers and implicit preference save.
+  B22 HL7/FHIR (`425766dc9b5`)
+  passed 300 Maven tests and seven combined ADT/MFN cases. Independent review
+  reproduced a dropped separate extension in the prescription QR and an
+  exposed legacy preference mark in REST and SOAP. The first fix passed 326 cases.
+  Round 2 covers legacy spelling in QR output and explicit and unchanged
+  marks in whole-chart REST submissions.
+  B23 import (`44d456f6540`) and
   B24 export (`906062d943e`) passed their combined native import-to-export
   chart fixture on ON and BC at the preceding import checkpoint. Final B23 and B24 suites each passed on fresh Ontario and BC databases. The
-  coordinated native runner passed 106 tests across 15 suites. A qualified-selector
-  report collector fix awaits independent review. The full 441-class package
-  run is pending after the initial run hit the shared memory limit and two
-  tests identified missing fonts and an unsuitable root-owned-file fixture.
+  coordinated native runner passed 106 tests across 15 suites. B23 review
+  found duplicate source representations, extension conflicts, multiple marks
+  and multipart original spelling issues. Fix `439a9c974d1` passed 121 scoped
+  cases. The native review-page rerun remains. B24's qualified-selector
+  collector passed independent review. Full B24 review found a patient-scoping
+  risk in legacy export and three round-trip or wire-format defects. Those
+  fixes are underway. The isolated UID-0 policy test
+  passed, and UID 1000 correctly refused the same fixture. A complete
+  441-class package run is still due.
 - **Conversion and release routes (B25–B30 and C1).** B25 passed all 32
   Ontario checks. After the BC referral fixture correction `7873330a249`,
   both provinces passed all 32. Review found two conversion issues involving
@@ -170,8 +186,12 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   across its full and optional runs. Its Ubuntu 26.04 Debian asset is
   byte-identical to the earlier candidate. The original beta10 packages
   installed 101 migrations in the isolated Ubuntu systemd guest. Its OpenJDK
-  crashed compiling a string method under CPU emulation. Both versions use the
-  same guest-only JVM options for upgrade and import verification. B29's administration
+  crashed compiling a string method under CPU emulation. With a guest-only JVM
+  profile, the original Tomcat deployment returned HTTP 200 and passed the
+  pre-upgrade snapshot. The candidate maintainer script ran seven migrations
+  through .72. The 25-table OSCAR fixture passed its standalone assessment.
+  Post-upgrade and import-route verification continue.
+  B29's administration
   page passed 17 native tests per province at `edccfc51a4d`. For B30, the owner
   approved 5,000–15,000 synthetic patients. The ON database has 10,000 synthetic
   charts. Conversion took 62.103 s, authenticated review
@@ -398,9 +418,10 @@ ten-digit message. Both are refused. The spec, plan and existing
   The separate recipient identity fix is underway.
 - **B30 release scope.** The official fixed-baseline audit already reported
   3,742 unowned production paths on the pre-feature `998bbf0d5` tree. On the
-  early combined candidate, 3,665 of those paths are byte-for-byte untouched by
-  this work. The private B30 checkpoint bound all 142 unowned feature paths
-  observed at that point. The exact remaining set is the 3,665 inherited paths.
+  early combined candidate, 3,665 of those paths were byte-for-byte untouched.
+  Later tasks affected 83 of those paths and their verified bindings removed
+  them from that set. A newer composed audit found 352 changed production paths
+  and zero unbound feature paths. The remaining 3,582 paths are all inherited.
   The owner will decide whether to record that inherited audit result or
   expand the release audit. Final feature binding and the final audit still run.
 
