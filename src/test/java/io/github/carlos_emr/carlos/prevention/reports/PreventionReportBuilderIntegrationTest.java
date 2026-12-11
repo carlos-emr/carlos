@@ -25,12 +25,24 @@
  */
 package io.github.carlos_emr.carlos.prevention.reports;
 
+import java.sql.Date;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.utils.AuthUtils;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.prev.reports.Report;
 import io.github.carlos_emr.carlos.prev.reports.ReportBuilder;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -38,6 +50,12 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.PreventionSearchTo1;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 /**
  * Integration tests for {@link ReportBuilder}, verifying that prevention reports
@@ -55,6 +73,71 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("read")
 @DisplayName("PreventionReportBuilder Integration Tests")
 class PreventionReportBuilderIntegrationTest extends CarlosTestBase {
+
+    @Autowired private DemographicDao demographicDao;
+    @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entityManager;
+
+    private int born(String year, String month, String day) {
+        Demographic patient = new Demographic();
+        patient.setFirstName("Synthetic");
+        patient.setLastName("AgeFilter");
+        patient.setPrefName("");
+        patient.setPatientStatus("AC");
+        patient.setSex("F");
+        patient.setYearOfBirth(year);
+        patient.setMonthOfBirth(month);
+        patient.setDateOfBirth(day);
+        patient.setProviderNo("999998");
+        demographicDao.save(patient);
+        return patient.getDemographicNo();
+    }
+
+    private Set<Integer> candidates(String asOf, String mode, String start, String end, Set<Integer> seeded) {
+        PreventionSearchTo1 criteria = new PreventionSearchTo1();
+        criteria.setAgeAsOf(Date.valueOf(asOf));
+        criteria.setAgeCalc("1");
+        criteria.setAgeStyle(mode);
+        criteria.setAge1(start);
+        criteria.setAge2(end);
+        criteria.setSex("1");
+        LoggedInInfo user = AuthUtils.initLoginContext();
+        SecurityInfoManager permissions = mock(SecurityInfoManager.class);
+        Set<Integer> candidates = new HashSet<>();
+        when(permissions.getReadableDemographicIds(eq(user), anyCollection())).thenAnswer(call -> {
+            Collection<Integer> rows = call.getArgument(1);
+            candidates.addAll(rows);
+            return Set.of();
+        });
+        try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
+            beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(permissions);
+            assertThat(new ReportBuilder().runReport(user, "-1", criteria).getItems()).isEmpty();
+        }
+        candidates.retainAll(seeded);
+        return candidates;
+    }
+
+    @Test
+    void shouldSelectCompletedAgesAndMonthBoundaries_beforeReadingAuthorizedCharts() {
+        int leap = born("2000", "02", "29");
+        int shortDate = born("00", "2", "9");
+        int partial = born("2000", "02", "00");
+        int allZero = born("00", "00", "00");
+        int impossible = born("2000", "02", "30");
+        int missing = born("2000", "", "01");
+        int lower = born("2024", "02", "29");
+        int younger = born("2024", "03", "01");
+        int upper = born("2024", "01", "31");
+        int aboveUpper = born("2024", "02", "01");
+        entityManager.flush();
+        Set<Integer> seeded = Set.of(leap, shortDate, partial, allZero, impossible, missing, lower, younger, upper, aboveUpper);
+
+        assertThat(candidates("2023-02-28", "2", "22", null, seeded)).containsExactlyInAnyOrder(shortDate, partial, allZero);
+        assertThat(candidates("2023-03-01", "2", "22", null, seeded)).containsExactlyInAnyOrder(leap, shortDate, partial, allZero);
+        assertThat(candidates("2024-02-29", "4", "24", "24", seeded)).containsExactlyInAnyOrder(leap, shortDate, partial);
+        // Calendar-year equality is independent of the stored month and day.
+        assertThat(candidates("2024-01-01", "3", "24", null, seeded)).containsExactlyInAnyOrder(leap, partial, impossible, missing);
+        assertThat(candidates("2024-03-31", "4", "1m", "2M", seeded)).containsExactlyInAnyOrder(lower, aboveUpper);
+    }
 
     @Nested
     @DisplayName("Report generation with search criteria")

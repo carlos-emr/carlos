@@ -29,8 +29,6 @@ package io.github.carlos_emr.carlos.prev.reports;
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
 
-import java.text.Format;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collection;
@@ -580,193 +578,107 @@ public class ReportBuilder {
         return null;
     }
 
+    // Age at last birthday uses a sortable YYYYMMDD key. A partial date with a recorded zero
+    // month or day and a two-digit legacy year keep their MariaDB interpretation. Impossible
+    // calendar dates have no key and cannot satisfy a completed-age or month-interval test.
+    private static final String DEMOGRAPHICS_WITH_BIRTH_DATE = """
+            (SELECT demographic_no, sex, year_of_birth, birth_year, CASE WHEN birth_month BETWEEN 0 AND 12
+                AND birth_day BETWEEN 0 AND CASE
+                    WHEN birth_month = 2 THEN CASE WHEN birth_year <> 0 AND MOD(birth_year, 4) = 0
+                        AND (MOD(birth_year, 100) <> 0 OR MOD(birth_year, 400) = 0) THEN 29 ELSE 28 END
+                    WHEN birth_month IN (4, 6, 9, 11) THEN 30 ELSE 31 END
+                THEN birth_year * 10000 + birth_month * 100 + birth_day END AS birth_date_key
+             FROM (SELECT demographic_no, sex, year_of_birth, birth_month, birth_day,
+                    CASE WHEN year_number = 0 AND birth_month = 0 AND birth_day = 0 THEN 0
+                        WHEN CHAR_LENGTH(year_of_birth) = 2 THEN
+                        CASE WHEN year_number < 70 THEN 2000 ELSE 1900 END + year_number
+                        ELSE year_number END AS birth_year
+                   FROM (SELECT demographic_no, sex, year_of_birth,
+                         CAST(NULLIF(REGEXP_SUBSTR(year_of_birth, '^[0-9]{1,4}$'), '') AS INTEGER) AS year_number,
+                         CAST(NULLIF(REGEXP_SUBSTR(month_of_birth, '^[0-9]{1,2}$'), '') AS INTEGER) AS birth_month,
+                         CAST(NULLIF(REGEXP_SUBSTR(date_of_birth, '^[0-9]{1,2}'), '') AS INTEGER) AS birth_day
+                         FROM demographic) raw_birth) normalized_birth) d
+            """;
+
+    private static Integer criterionNumber(String value) {
+        try {
+            return Integer.valueOf(value);
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    private static String dateKey(String dateExpression) {
+        return "(YEAR(" + dateExpression + ") * 10000 + MONTH(" + dateExpression + ") * 100 + DAY(" + dateExpression + "))";
+    }
+
+    private static String ageRangeBound(String bound, boolean lower, String asOf, String completedYears, Map<String, Object> params) {
+        String parameter = lower ? "minimumAge" : "maximumAge";
+        Integer years = criterionNumber(bound);
+        if (years == null) {
+            params.put(parameter, -AgeMonthsParser.parseMonths(bound));
+            String boundary = dateKey("TIMESTAMPADD(MONTH, :" + parameter + ", " + asOf + ")");
+            // The lower month boundary includes the birthday. The upper month boundary excludes it.
+            return "d.birth_date_key " + (lower ? "<= " : "> ") + boundary;
+        }
+        params.put(parameter, years);
+        return completedYears + (lower ? " >= :" : " <= :") + parameter;
+    }
+
     private List<Integer> getDemographicDenominator(LoggedInInfo loggedInInfo, PreventionSearchTo1 frm, String provider) {
-        logger.debug("Building prevention report patient criteria");
-
-        // Initialize parameters map for parameterized query
         Map<String, Object> params = new HashMap<>();
-
-        StringBuilder stringBuffer = new StringBuilder("select demographic_no from demographic d "); // had, provider p / but i don't think i meed that
-
-        Integer ageStyle = null;
-        try {
-            ageStyle = Integer.parseInt(frm.getAgeStyle());
-        } catch (NumberFormatException e) {
+        String asOf = "CURRENT_DATE";
+        Integer yearStyle = criterionNumber(frm.getAgeCalc());
+        if (Integer.valueOf(1).equals(yearStyle)) {
+            asOf = "CAST(:asofDate AS DATE)";
         }
-        Integer yearStyle = null;
-        try {
-            yearStyle = Integer.parseInt(frm.getAgeCalc());
-        } catch (NumberFormatException e) {
-        }
-        String startYear = frm.getAge1();
-        String endYear = frm.getAge2();
-        String rosterStatus = frm.getRosterStat();
-
-        // Should this be passed in, or put in the  String providers = frm.getProviderNo();
-
-
-        Integer sex = null;
-        try {
-            sex = Integer.parseInt(frm.getSex());
-        } catch (NumberFormatException e) {
-        }
-
-        String asofDateSql = "CURRENT_DATE"; // SQL representation (either CURRENT_DATE or :asofDate parameter)
-        if (yearStyle != null && yearStyle == 1) {
-            Format formatter = new SimpleDateFormat("yyyy-MM-dd");
-            String asofDateValue = formatter.format(frm.getAgeAsOf());
-            asofDateSql = ":asofDate";
-            params.put("asofDate", asofDateValue);
-        }
-
-        // is this needed ??? oscar.messenger.util.MsgStringQuote s = new oscar.messenger.util.MsgStringQuote();
-
-        boolean theWhereFlag = true;
-        boolean theFirstFlag = true;
-
-        boolean getprovider = false;
-/*
-		int yStyle = 0;
-		if(yearStyle != null && yearStyle == 1) {
-			yStyle = 1;
-		}
-*/
-        MiscUtils.getLogger().debug("date style" + ageStyle);
-        logger.info("where before age " + theWhereFlag);
-        if (ageStyle != null) {
-            switch (ageStyle) {
-                case 1:
-                    theWhereFlag = whereClause(stringBuffer, theWhereFlag);
-                    logger.info("where 1? " + theWhereFlag);
-                    if (yearStyle != null && yearStyle.equals("1")) {
-                        params.put("startYear1", startYear);
-                        stringBuffer.append(" ( ( YEAR(" + asofDateSql + ") -YEAR (DATE_FORMAT(CONCAT((d.year_of_birth), '-', (d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'))) - (RIGHT(" + asofDateSql + ",5)<RIGHT(DATE_FORMAT(CONCAT((d.year_of_birth),'-',(d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'),5)) <  :startYear1 ) ");
-                    } else {
-                        params.put("startYear1b", startYear);
-                        stringBuffer.append(" ( YEAR(" + asofDateSql + ") - d.year_of_birth < :startYear1b  ) ");
-                    }
-                    theFirstFlag = false;
-                    break;
-                case 2:
-                    theWhereFlag = whereClause(stringBuffer, theWhereFlag);
-                    //if (ageStyle.equals("1")){
-                    params.put("startYear2", startYear);
-                    stringBuffer.append(" ( ( YEAR(" + asofDateSql + ") -YEAR (DATE_FORMAT(CONCAT((d.year_of_birth), '-', (d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'))) - (RIGHT(" + asofDateSql + ",5)<RIGHT(DATE_FORMAT(CONCAT((d.year_of_birth),'-',(d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'),5)) >  :startYear2 ) ");
-                    //}else{
-                    //   stringBuffer.append(" ( YEAR("+asofDateSql+") - year_of_birth > "+startYear+"  ) ");
-                    //}
-                    theFirstFlag = false;
-                    break;
-                case 3:
-                    theWhereFlag = whereClause(stringBuffer, theWhereFlag);
-                    if (yearStyle != null && yearStyle.equals("1")) {
-                        params.put("startYear3", startYear);
-                        stringBuffer.append(" ( ( YEAR(" + asofDateSql + ") -YEAR (DATE_FORMAT(CONCAT((d.year_of_birth), '-', (d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'))) - (RIGHT(" + asofDateSql + ",5)<RIGHT(DATE_FORMAT(CONCAT((d.year_of_birth),'-',(d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'),5)) =  :startYear3 ) ");
-                    } else {
-                        params.put("startYear3b", startYear);
-                        stringBuffer.append(" ( YEAR(" + asofDateSql + ") - d.year_of_birth = :startYear3b  ) ");
-                    }
-                    theFirstFlag = false;
-                    break;
-                case 4:
-                    theWhereFlag = whereClause(stringBuffer, theWhereFlag);
-                    MiscUtils.getLogger().debug("age style " + ageStyle);
-                    if (yearStyle != null && !yearStyle.equals("2")) {
-                        // stringBuffer.append(" ( ( YEAR("+asofDateSql+") -YEAR (DATE_FORMAT(CONCAT((year_of_birth), '-', (month_of_birth),'-',(date_of_birth)),'%Y-%m-%d'))) - (RIGHT("+asofDateSql+",5)<RIGHT(DATE_FORMAT(CONCAT((year_of_birth),'-',(month_of_birth),'-',(date_of_birth)),'%Y-%m-%d'),5)) >  "+startYear+" and ( YEAR("+asofDateSql+") -YEAR (DATE_FORMAT(CONCAT((year_of_birth), '-', (month_of_birth),'-',(date_of_birth)),'%Y-%m-%d'))) - (RIGHT("+asofDateSql+",5)<RIGHT(DATE_FORMAT(CONCAT((year_of_birth),'-',(month_of_birth),'-',(date_of_birth)),'%Y-%m-%d'),5)) <  "+endYear+"  ) ");
-
-                        //check to see if its a number
-                        if (verifyInt(startYear)) {
-                            params.put("startYear4", startYear);
-                            stringBuffer.append(" ( ( YEAR(" + asofDateSql + ") -YEAR (DATE_FORMAT(CONCAT((d.year_of_birth), '-', (d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'))) - (RIGHT(" + asofDateSql + ",5)<RIGHT(DATE_FORMAT(CONCAT((d.year_of_birth),'-',(d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'),5)) >=  :startYear4 ) ");
-                        } else {
-                            // The interval quantity is a parsed integer.
-                            String interval = getInterval(startYear);
-                            stringBuffer.append(" ( date_sub(" + asofDateSql + ",interval " + interval + ") >= DATE_FORMAT(CONCAT((d.year_of_birth),'-',(d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d')   ) ");
-                        }
-                        stringBuffer.append(" and ");
-                        if (verifyInt(endYear)) {
-                            params.put("endYear4", endYear);
-                            stringBuffer.append(" ( ( YEAR(" + asofDateSql + ") -YEAR (DATE_FORMAT(CONCAT((d.year_of_birth), '-', (d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'))) - (RIGHT(" + asofDateSql + ",5)<RIGHT(DATE_FORMAT(CONCAT((d.year_of_birth),'-',(d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'),5)) <=  :endYear4  ) ");
-                        } else {
-                            // The interval quantity is a parsed integer.
-                            String interval = getInterval(endYear);
-                            stringBuffer.append(" ( date_sub(" + asofDateSql + ",interval " + interval + ") < DATE_FORMAT(CONCAT((d.year_of_birth),'-',(d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d')   ) ");
-                        }
-                    } else {
-                        params.put("startYear4b", startYear);
-                        params.put("endYear4b", endYear);
-                        stringBuffer.append(" ( YEAR(" + asofDateSql + ") - d.year_of_birth > :startYear4b  and YEAR(" + asofDateSql + ") - d.year_of_birth < :endYear4b  ) ");
-                    }
-                    theFirstFlag = false;
-                    break;
-                default:
-                    break;
+        Integer selectedStyle = criterionNumber(frm.getAgeStyle());
+        int ageStyle = selectedStyle == null ? 0 : selectedStyle;
+        boolean completedAge = ageStyle == 2 || (ageStyle == 4 && yearStyle != null);
+        String source = completedAge ? DEMOGRAPHICS_WITH_BIRTH_DATE : "demographic d";
+        List<String> criteria = new ArrayList<>();
+        String calendarYears = "(YEAR(" + asOf + ") - d.year_of_birth)";
+        String monthAndDay = "(MONTH(" + asOf + ") * 100 + DAY(" + asOf + "))";
+        String completedYears = "(CASE WHEN d.birth_date_key IS NOT NULL THEN YEAR(" + asOf + ") - d.birth_year"
+                + " - CASE WHEN " + monthAndDay + " < MOD(d.birth_date_key, 10000) THEN 1 ELSE 0 END END)";
+        switch (ageStyle) {
+            // The historical younger-than and exact-year filters compare birth years only.
+            case 1, 2, 3 -> {
+                String comparison = switch (ageStyle) {
+                    case 1 -> calendarYears + " < :age";
+                    case 2 -> completedYears + " > :age";
+                    default -> calendarYears + " = :age";
+                };
+                criteria.add(comparison);
+                params.put("age", frm.getAge1());
             }
-        }
-        logger.info("where after age " + theWhereFlag);
-		/*  This is done after
-		  if (rosterStatus != null) {
-			whereClause();
-			firstClause();
-			stringBuffer.append(" ( ");
-			for (int i = 0; i < rosterStatus.length; i++) {
-				theFirstFlag = 1;
-				if (i == (rosterStatus.length - 1)) {
-					stringBuffer.append(" d.roster_status = '" + rosterStatus[i] + "' )");
-				} else {
-					stringBuffer.append(" d.roster_status = '" + rosterStatus[i] + "' or  ");
-				}
-			}
-		}*/
-
-		
-/* This is done after now i thikn
-		if (providers != null) {
-			whereClause();
-			firstClause();
-			stringBuffer.append(" ( ");
-			for (int i = 0; i < providers.length; i++) {
-				theFirstFlag = 1;
-				if (i == (providers.length - 1)) {
-					stringBuffer.append(" d.provider_no = '" + providers[i] + "' )");
-				} else {
-					stringBuffer.append(" d.provider_no = '" + providers[i] + "' or  ");
-				}
-			}
-		}
-*/
-        logger.info("where " + theWhereFlag);
-        if (sex != null) {
-            switch (sex) {
-                case 1:
-                    theWhereFlag = whereClause(stringBuffer, theWhereFlag);
-                    theFirstFlag = firstClause(stringBuffer, theFirstFlag);
-                    stringBuffer.append(" ( d.sex =  'F' )");
-                    theFirstFlag = false;
-                    break;
-                case 2:
-                    theWhereFlag = whereClause(stringBuffer, theWhereFlag);
-                    theFirstFlag = firstClause(stringBuffer, theFirstFlag);
-                    stringBuffer.append(" ( d.sex = 'M' )");
-                    theFirstFlag = false;
-                    break;
-                default:
-                    break;
+            case 4 -> {
+                if (completedAge) {
+                    criteria.add(ageRangeBound(frm.getAge1(), true, asOf, completedYears, params));
+                    criteria.add(ageRangeBound(frm.getAge2(), false, asOf, completedYears, params));
+                } else {
+                    criteria.add(calendarYears + " > :minimumAge AND " + calendarYears + " < :maximumAge");
+                    params.put("minimumAge", frm.getAge1());
+                    params.put("maximumAge", frm.getAge2());
+                }
             }
+            default -> { /* no age criterion */ }
         }
-
-        //removed roster_status condition in place more complex check below
-/* only check if rostered
-		if (getprovider) {
-			whereClause(stringBuffer, theWhereFlag);
-			firstClause();
-			stringBuffer.append(" ( d.provider_no = p.provider_no )");
-		}
-*/
-
+        if (!criteria.isEmpty() && Integer.valueOf(1).equals(yearStyle)) {
+            params.put("asofDate", new java.sql.Date(frm.getAgeAsOf().getTime()));
+        }
+        Integer sex = criterionNumber(frm.getSex());
+        if (Integer.valueOf(1).equals(sex) || Integer.valueOf(2).equals(sex)) {
+            criteria.add("d.sex = :sex");
+            params.put("sex", sex == 1 ? "F" : "M");
+        }
+        String sql = "SELECT d.demographic_no FROM " + source;
+        if (!criteria.isEmpty()) {
+            sql += " WHERE " + String.join(" AND ", criteria);
+        }
 
         FormsDao dao = SpringUtils.getBean(FormsDao.class);
-        List<Object[]> candidates = dao.runParameterizedNativeQuery(stringBuffer.toString(), params);
+        List<Object[]> candidates = dao.runParameterizedNativeQuery(sql, params);
         List<Integer> candidateIds = new ArrayList<>();
         for (Object[] candidate : candidates) {
             if (candidate != null && candidate[0] != null) {
@@ -782,39 +694,6 @@ public class ReportBuilder {
         // Roster history is clinical chart data. A read failure for a permitted chart must reach the caller.
         return readable.stream().filter(patient -> PreventionReportUtil.wasEnrolledToThisProvider(
                 loggedInInfo, patient, rosteredDate, provider)).toList();
-    }
-
-    private boolean whereClause(StringBuilder stringBuffer, boolean theWhereFlag) {
-        if (stringBuffer != null) {
-            logger.info("where " + stringBuffer.toString());
-            if (theWhereFlag) {
-                stringBuffer.append(" where ");
-                theWhereFlag = false;
-            }
-        }
-        return theWhereFlag;
-    }
-
-    private boolean firstClause(StringBuilder stringBuffer, boolean theFirstFlag) {
-        if (!theFirstFlag) {
-            stringBuffer.append(" and ");
-            theFirstFlag = false;
-        }
-        return theFirstFlag;
-    }
-
-    boolean verifyInt(String str) {
-        boolean verify = true;
-        try {
-            Integer.parseInt(str);
-        } catch (Exception e) {
-            verify = false;
-        }
-        return verify;
-    }
-
-    String getInterval(String value) {
-        return AgeMonthsParser.parseMonths(value) + " month";
     }
 
 }
