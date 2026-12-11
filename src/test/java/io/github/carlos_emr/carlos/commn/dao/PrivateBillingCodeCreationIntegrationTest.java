@@ -37,6 +37,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -298,10 +299,72 @@ class PrivateBillingCodeCreationIntegrationTest {
         assertThat(limits).isEmpty();
     }
 
+    private static Stream<Arguments> invalidIssueDates() {
+        return List.of("2026-02-31", "not-a-date", "", "0001-01-01", "1582-10-10").stream()
+                .flatMap(date -> Stream.of(Arguments.of(false, date), Arguments.of(true, date)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidIssueDates")
+    void shouldPreserveTheSelectedFeeAndPostedDate_whenTheIssuedDateIsInvalid(boolean edit, String invalidDate) {
+        var initial = write(em -> submitDatedFee(em, false, null, "2026-01-01", "2", "7"));
+        assertThat(initial.alert()).isEqualTo("success");
+        String id = rows().getFirst().getId().toString();
+        var refusal = write(em -> submitDatedFee(em, edit, id, invalidDate, "6", "8"));
+        assertThat(refusal.alert()).isEqualTo("danger");
+        assertThat(refusal.message()).contains("issued date");
+        assertThat(refusal.action()).isEqualTo(edit ? "editW911A" : "addW911A");
+        assertThat(refusal.prop().getProperty("billingservice_date")).isEqualTo(invalidDate);
+        assertThat(refusal.prop().getProperty("min")).isEqualTo("6");
+        if (edit) assertThat(refusal.codes()).containsEntry("2026-01-01", id);
+        assertThat(rows()).singleElement().satisfies(row ->
+                assertThat(row.getBillingserviceDate().toString()).isEqualTo("2026-01-01"));
+        List<BillingPercLimit> limits = write(em ->
+                em.createQuery("from BillingPercLimit", BillingPercLimit.class).getResultList());
+        assertThat(limits).singleElement().satisfies(limit -> {
+            assertThat(limit.getEffective_date().toString()).isEqualTo("2026-01-01");
+            assertThat(limit.getMin()).isEqualTo("2");
+            assertThat(limit.getMax()).isEqualTo("7");
+        });
+        var retry = write(em -> submitDatedFee(em, true, id, "2028-02-29", "6", "8"));
+        assertThat(retry.alert()).isEqualTo("success");
+        assertThat(rows()).singleElement().satisfies(row -> {
+            assertThat(row.getId().toString()).isEqualTo(id);
+            assertThat(row.getBillingserviceDate().toString()).isEqualTo("2028-02-29");
+        });
+    }
+
+    @Test
+    void shouldKeepTheLegacyFeeUndated_whenItsIssuedDateIsBlankAndNoLimitsAreEntered() {
+        assertThat(write(em -> submitDatedFee(em, false, null, "2026-01-01", "", "")).alert())
+                .isEqualTo("success");
+        int id = rows().getFirst().getId();
+        write(em -> {
+            em.find(BillingService.class, id).setBillingserviceDate(null);
+            return null;
+        });
+        var invalid = write(em -> submitDatedFee(em, true, Integer.toString(id), "null", "", ""));
+        assertThat(invalid.alert()).isEqualTo("danger");
+        assertThat(invalid.codes()).containsEntry("", Integer.toString(id));
+        var boundsWithoutDate = write(em -> submitDatedFee(em, true, Integer.toString(id), "", "4", "9"));
+        assertThat(boundsWithoutDate.alert()).isEqualTo("danger");
+        var saved = write(em -> submitDatedFee(em, true, Integer.toString(id), "", "", ""));
+        assertThat(saved.alert()).isEqualTo("success");
+        assertThat(rows()).singleElement().satisfies(row -> {
+            assertThat(row.getId()).isEqualTo(id);
+            assertThat(row.getBillingserviceDate()).isNull();
+        });
+    }
+
     private static String datedFee(EntityManager em, boolean move, String id, String date, String min, String max) {
+        return submitDatedFee(em, move, id, date, min, max).alert();
+    }
+
+    private static ServiceCodePersister.AddEditServiceCodeResult submitDatedFee(EntityManager em, boolean move,
+            String id, String date, String min, String max) {
         return service(em).saveOrAdd(new ServiceCodePersister.AddEditServiceCodeRequest(
                 move ? "Save" : "Add Service Code", move ? "editW911A" : "addW911A", "W911A", id,
-                "FAKE dated fee", "", "1", date, "9999-12-31", false, "-1", min, max)).alert();
+                "FAKE dated fee", "", "1", date, "9999-12-31", false, "-1", min, max));
     }
 
     private static long feesAt(EntityManager em, String date) {

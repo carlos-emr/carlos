@@ -537,6 +537,26 @@ async function editOlderFee(s) {
     const target = rows.find(row => row[1] === edited)?.[0];
     check(false, target === newer ? 'older-row save overwrote the newest row' : 'older-row save did not edit exactly the chosen row');
   }
+
+  await searchFee(admin, frame, code);
+  const selected = frame.locator('select[name="billingservice_no"]');
+  await navigates(admin, frame, { click: () => selected.selectOption(old) });
+  const date = frame.locator('#billingservice_date');
+  const description = frame.locator('textarea[name="description"]');
+  const retryDescription = marker + ' date retry on older flat fee';
+  await description.fill(retryDescription);
+  await date.fill('2026-02-31');
+  await saveFee(admin, frame, 'Save');
+  check(tidy(await frame.locator('.alert').innerText()).includes('Enter a valid issued date in YYYY-MM-DD format. Nothing was saved.'),
+    'February 31 did not show the issued-date refusal');
+  check(await selected.inputValue() === old && await date.inputValue() === '2026-02-31'
+    && await description.inputValue() === retryDescription && exactRows(sql.rows(feeRows, [code]), expected),
+    'February 31 did not retain the typed date, description, and selected older fee without a write');
+
+  await date.fill(oldDate);
+  await saveFee(admin, frame, 'Save');
+  const retried = expected.map(row => row[0] === old ? [old, retryDescription, ...row.slice(2)] : row);
+  check(exactRows(sql.rows(feeRows, [code]), retried), 'Correcting the issued date did not save only the selected older fee');
 }
 
 async function retryExistingFee(s) {

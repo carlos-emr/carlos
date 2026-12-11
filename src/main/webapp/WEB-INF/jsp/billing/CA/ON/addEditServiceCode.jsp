@@ -253,7 +253,9 @@
                     <input type="text" name="billingservice_date" id="billingservice_date"
                            class="form-control" value="<carlos:encode value="${addEditModel.prop['billingservice_date']}" context="htmlAttribute"/>"
                            pattern="^\d{4}-((0\d)|(1[012]))-(([012]\d)|3[01])$" autocomplete="off"/>
-                    <span class="input-group-text"><i class="fa-solid fa-calendar"></i></span>
+                    <input type="text" hidden id="issued-date-picker"/>
+                    <button type="button" id="open-issued-date-picker" class="input-group-text"
+                            aria-label="Choose issued date"><i class="fa-solid fa-calendar"></i></button>
                 </div>
             </div>
 
@@ -289,7 +291,29 @@
         </form>
     </div>
     <script type="text/javascript">
-        flatpickr("#billingservice_date", {dateFormat: "Y-m-d", allowInput: true});
+        // Flatpickr normalizes impossible typed dates on blur. Keep its calendar separate
+        // from the posted field so a refusal displays exactly what the user entered.
+        const issuedDate = document.getElementById("billingservice_date");
+        const issuedDateButton = document.getElementById("open-issued-date-picker");
+        const issuedDatePicker = flatpickr("#issued-date-picker", {
+            dateFormat: "Y-m-d",
+            disableMobile: true,
+            clickOpens: false,
+            positionElement: issuedDate,
+            ignoredFocusElements: [issuedDate, issuedDateButton],
+            onChange: function (dates, value) {
+                issuedDate.value = value;
+            }
+        });
+        function openIssuedDatePicker() {
+            const raw = issuedDate.value;
+            const day = new Date(raw + "T00:00:00Z");
+            const valid = !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === raw;
+            issuedDatePicker.setDate(valid ? raw : null, false);
+            issuedDatePicker.open();
+        }
+        issuedDate.addEventListener("click", openIssuedDatePicker);
+        issuedDateButton.addEventListener("click", openIssuedDatePicker);
         flatpickr("#termination_date", {dateFormat: "Y-m-d", allowInput: true});
     </script>
 

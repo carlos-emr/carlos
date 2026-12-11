@@ -35,6 +35,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.MyDateFormat;
+import io.github.carlos_emr.carlos.billings.ca.on.BillingDates;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingPercLimit;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
@@ -58,6 +59,8 @@ public class ServiceCodePersister {
 
     private static final String MSG_SAME_DATE_EXISTS =
             "The selected Service Code has an entry for this Issue Date. <br> Select new issue date, or use 'Save' to update the existing entry.";
+    private static final String MSG_INVALID_ISSUE_DATE =
+            "Enter a valid issued date in YYYY-MM-DD format. Nothing was saved.";
     private static final String MSG_EDIT_DATE_EXISTS =
             "Another entry for this service code already uses that Issue Date. Choose a different date. Nothing was saved.";
     private static final String MSG_LIMITS_DATE_EXISTS =
@@ -327,10 +330,17 @@ public class ServiceCodePersister {
                     SafeEncode.forHtml(serviceCode) + " is not updated. Action failed! Try edit it again.",
                     "edit" + serviceCode, "", prop, Map.of());
         }
-        Date issueDate = MyDateFormat.getSysDate(request.billingserviceDate());
+        Date issueDate = parseIssuedDate(request.billingserviceDate());
         String selectedIssueDate = MyDateFormat.getMyStandardDate(bs.getBillingserviceDate());
         boolean movingDate = issueDate != null && !MyDateFormat.getMyStandardDate(issueDate).equals(selectedIssueDate);
         String refusal = percentageValidationMessage(request);
+        if (refusal.isEmpty() && issueDate == null) {
+            String typedDate = request.billingserviceDate();
+            boolean keepingUndated = bs.getBillingserviceDate() == null && (typedDate == null || typedDate.isBlank());
+            if (!keepingUndated || hasPercentageLimits(request)) {
+                refusal = MSG_INVALID_ISSUE_DATE;
+            }
+        }
         if (refusal.isEmpty() && movingDate) {
             refusal = issueDateMoveRefusal(serviceCode, issueDate);
         }
@@ -399,8 +409,11 @@ public class ServiceCodePersister {
             return refuseServiceCodeChange(request, serviceCode, invalidLimits, Map.of(), "");
         }
 
+        Date issueDate = parseIssuedDate(request.billingserviceDate());
+        if (issueDate == null) {
+            return refuseServiceCodeChange(request, serviceCode, MSG_INVALID_ISSUE_DATE, Map.of(), "");
+        }
         dao.lockForDatedFeeWrite();
-        Date issueDate = MyDateFormat.getSysDate(request.billingserviceDate());
         BillingService bs = new BillingService();
         bs.setServiceCompositecode("");
         bs.setServiceCode(serviceCode);
@@ -432,7 +445,7 @@ public class ServiceCodePersister {
                     Map.of(MyDateFormat.getMyStandardDate(existing.getBillingserviceDate()),
                             existing.getId().toString()));
         }
-        if (issueDate != null && billingPercLimitDao.findByServiceCodeAndEffectiveDate(serviceCode, issueDate) != null) {
+        if (billingPercLimitDao.findByServiceCodeAndEffectiveDate(serviceCode, issueDate) != null) {
             return refuseServiceCodeChange(request, serviceCode, MSG_LIMITS_DATE_EXISTS, Map.of(), "");
         }
 
@@ -452,6 +465,17 @@ public class ServiceCodePersister {
                 SafeEncode.forHtml(serviceCode)
                         + " is added.<br>Type in a service code and search first to see if it is available.",
                 "search", "", prop, Map.of());
+    }
+
+    private static Date parseIssuedDate(String text) {
+        try {
+            String normalized = BillingDates.normalizeIsoDateText(text, "issued date");
+            Date date = Date.valueOf(normalized);
+            // The MariaDB DATE range starts at 1000. JDBC must also represent the submitted day exactly.
+            return normalized.compareTo("1000-01-01") >= 0 && normalized.equals(date.toString()) ? date : null;
+        } catch (IllegalArgumentException invalidDate) {
+            return null;
+        }
     }
 
     private String issueDateMoveRefusal(String serviceCode, Date issueDate) {

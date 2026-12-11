@@ -127,10 +127,10 @@ public class FeeScheduleImportService {
     /** Persist every previewed change in order, returning the rows that were applied. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public FeeScheduleApplyResult applyAll(List<FeeScheduleChange> changes) {
+        LocalDate today = importDate();
         if (!changes.isEmpty()) {
             billingServiceDao.lockForDatedFeeWrite();
         }
-        LocalDate today = importDate();
         List<FeeScheduleAppliedChange> applied = new ArrayList<>();
         for (FeeScheduleChange change : changes) {
             addApplied(applied, persistBillingCode(change.feeCode(), change.newPrice(), change.effectiveDate(),
@@ -142,10 +142,10 @@ public class FeeScheduleImportService {
     /** Persist only the subset of preview rows the operator selected on the review page. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public FeeScheduleApplyResult applySelected(List<FeeScheduleSelectedChange> changes) {
+        LocalDate today = importDate();
         if (!changes.isEmpty()) {
             billingServiceDao.lockForDatedFeeWrite();
         }
-        LocalDate today = importDate();
         List<FeeScheduleAppliedChange> applied = new ArrayList<>();
         for (FeeScheduleSelectedChange change : changes) {
             addApplied(applied, persistBillingCode(change.feeCode(), change.newPrice(), change.effectiveDate(),
