@@ -28,11 +28,13 @@ import java.io.FileInputStream;
 import java.io.InputStreamReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -201,7 +203,8 @@ public class BillingOnRaService {
                     if (currentHeaderStarted) {
                         if (recFlag == 1) mergeRaHeaderSummary(filename, paymentdate, raNo, groupHashes.get(paymentdate), total, transaction,
                                 abf_ca, abf_ad, abf_re, abf_de, count, tCount);
-                        recordSignature(signatures, recFlag, paymentdate, payable, total, count, tCount);
+                        recordSignature(signatures, recFlag, paymentdate, payable, total, count, tCount, transaction,
+                                RaLegacyAdjustments.balanceCells(abf_ca, abf_ad, abf_re, abf_de));
                         groupsByPaymentDate.put(paymentdate, new RaGroupState(raNo, recFlag, count, tCount,
                                 transaction, message_txt, abf_ca, abf_ad, abf_re, abf_de));
                     }
@@ -417,7 +420,8 @@ public class BillingOnRaService {
         if (currentHeaderStarted) {
             if (recFlag == 1) mergeRaHeaderSummary(filename, paymentdate, raNo, groupHashes.get(paymentdate), total, transaction,
                     abf_ca, abf_ad, abf_re, abf_de, count, tCount);
-            recordSignature(signatures, recFlag, paymentdate, payable, total, count, tCount);
+            recordSignature(signatures, recFlag, paymentdate, payable, total, count, tCount, transaction,
+                    RaLegacyAdjustments.balanceCells(abf_ca, abf_ad, abf_re, abf_de));
         }
 
         for (RaSignature signature : signatures.values()) {
@@ -435,8 +439,8 @@ public class BillingOnRaService {
      * carry no records and are skipped. The import pass decodes the display text separately.
      */
     private static Map<String, String> readGroupHashes(BufferedReader input) throws IOException {
-        Map<String, java.security.MessageDigest> digests = new java.util.TreeMap<>();
-        java.security.MessageDigest group = null;
+        Map<String, MessageDigest> digests = new java.util.TreeMap<>();
+        MessageDigest group = null;
         String line;
         while ((line = input.readLine()) != null) {
             if (line.length() >= 3 && line.charAt(0) == 'H' && line.charAt(2) == '1') {
@@ -455,7 +459,7 @@ public class BillingOnRaService {
             }
         }
         Map<String, String> hashes = new java.util.TreeMap<>();
-        digests.forEach((date, digest) -> hashes.put(date, java.util.HexFormat.of().formatHex(digest.digest())));
+        digests.forEach((date, digest) -> hashes.put(date, HexFormat.of().formatHex(digest.digest())));
         return hashes;
     }
 
@@ -469,7 +473,8 @@ public class BillingOnRaService {
      * {@link #mergeRaHeaderSummary} stores on its header. Kept only for groups the import wrote
      * ({@code recFlag == 1}); a group already imported under this file's own name wrote nothing.
      */
-    private record RaSignature(String paymentDate, String payable, String total, int records, int claims) {
+    private record RaSignature(String paymentDate, String payable, String total, int records, int claims,
+                               String transactionRows, String balanceCells) {
     }
 
     private static Integer lowerId(Integer current, Integer candidate) {
@@ -482,13 +487,15 @@ public class BillingOnRaService {
      * and the running counts, as {@link #mergeRaHeaderSummary} stores them.
      */
     private static void recordSignature(Map<String, RaSignature> signatures, int recFlag, String paymentDate,
-                                        String payable, String total, int records, int claims) {
+                                        String payable, String total, int records, int claims,
+                                        String transactionRows, String balanceCells) {
         if (recFlag != 1) {
             return;
         }
         RaSignature earlier = signatures.get(paymentDate);
         String firstPayable = earlier == null ? payable : earlier.payable();
-        signatures.put(paymentDate, new RaSignature(paymentDate, firstPayable, total, records, claims));
+        signatures.put(paymentDate, new RaSignature(paymentDate, firstPayable, total, records, claims,
+                transactionRows, balanceCells));
     }
 
     /**
@@ -497,24 +504,26 @@ public class BillingOnRaService {
      * stores a second upload of the same RA as {@code name-2}, so the file-name-and-payment-date
      * key cannot see it. The saved source hash proves a copy even when a later report refresh
      * rewrites the header totals. A legacy header with the same payee, total, record and claim
-     * counts indicates a possible copy. The file at its old name may have been overwritten,
-     * and the stored line items alone cannot identify the full contents of that advice.
+     * counts indicates a possible copy unless its original accounting tables identify a distinct
+     * adjustment. The file at its old name may have been overwritten.
      *
      * <p>Runs after every group was written, so the exception is what undoes them: the class's
      * {@code rollbackFor = Exception.class} rolls the whole file back.</p>
      */
     private void refuseRenamedGroup(String filename, RaSignature signature, String hash)
             throws RaAlreadyImportedException {
+        byte[] incomingDigest = HexFormat.of().parseHex(hash);
         RaHeader possibleCopy = null;
         for (RaHeader stored : raHeaderDao.findCurrentByPaymentDate(signature.paymentDate())) {
             if (filename.equals(stored.getFilename())) {
                 continue;
             }
             String storedHash = sourceHash(stored.getContent());
-            if (hash.equals(storedHash)) {
-                throw new RaAlreadyImportedException(stored.getFilename(), signature.paymentDate(), signature.total());
-            }
-            if (storedHash == null && possibleCopy == null && matchesLegacyHeader(stored, signature)) {
+            if (storedHash != null) {
+                if (MessageDigest.isEqual(incomingDigest, HexFormat.of().parseHex(storedHash))) {
+                    throw new RaAlreadyImportedException(stored.getFilename(), signature.paymentDate(), signature.total());
+                }
+            } else if (possibleCopy == null && matchesLegacyHeader(stored, signature)) {
                 possibleCopy = stored;
             }
         }
@@ -543,7 +552,8 @@ public class BillingOnRaService {
                 && stored.getRecords() != null
                 && stored.getRecords().trim().equals(String.valueOf(signature.records()))
                 && stored.getClaims() != null
-                && stored.getClaims().trim().equals(String.valueOf(signature.claims()));
+                && stored.getClaims().trim().equals(String.valueOf(signature.claims()))
+                && !RaLegacyAdjustments.provesDistinct(stored.getContent(), signature.transactionRows(), signature.balanceCells());
     }
 
     /** Numeric equality of two stored totals; a total that does not parse equals nothing. */
@@ -564,10 +574,11 @@ public class BillingOnRaService {
                                       String abfRe, String abfDe, int count, int tCount) {
         String transactionXml = "";
         if (transaction.compareTo("") != 0) {
-            transactionXml = "<xml_transaction><table width='100%' border='0' cellspacing='0' cellpadding='0'><tr><td colspan='5'>Accounting Transaction Record</td></tr><tr><td width='14%'>Transaction</td><td width='12%'>Transaction Date</td><td width='17%'>Cheque Issued</td><td width='13%'>Amount</td><td width='44%'>Message</td></tr>" + transaction + "</table></xml_transaction>";
+            transactionXml = RaLegacyAdjustments.TRANSACTION_OPEN + transaction + RaLegacyAdjustments.TRANSACTION_CLOSE;
         }
 
-        String balancefwd = "<xml_balancefwd><table width='100%' border='0' cellspacing='0' cellpadding='0'><tr><td colspan='4'>Balance Forward Record - Amount Brought Forward (ABF)</td></tr><tr><td>Claims Adjustment</td><td>Advances</td><td>Reductions</td><td>Deductions</td></tr><tr><td>" + abfCa + "</td><td>" + abfAd + "</td><td>" + abfRe + "</td><td>" + abfDe + "</td></tr></table></xml_balancefwd>";
+        String balancefwd = RaLegacyAdjustments.BALANCE_OPEN + RaLegacyAdjustments.balanceCells(abfCa, abfAd, abfRe, abfDe)
+                + RaLegacyAdjustments.BALANCE_CLOSE;
         String xmlRa = transactionXml + balancefwd + "<xml_cheque>" + total + "</xml_cheque>"
                 + SOURCE_HASH_OPEN + hash + SOURCE_HASH_CLOSE;
 

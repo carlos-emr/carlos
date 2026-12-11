@@ -75,6 +75,7 @@ public class BillingOnDiskService {
     private static final String[] BILLING_STATUS_NEW = new String[]{"O", "W", "I"};
     private static final String[] BILLING_STATUS_REGEN = new String[]{"B"};
     private static final String CLAIM_FILE_WRITTEN = " The file was written. Claims named as left out were not sent and keep their status; the ministry is likely to reject the others.";
+    private static final String EMPTY_CLAIM_FILE_WRITTEN = " The file was written. It contains no claim records. Claims named as left out were not sent and keep their status.";
     private static final String NO_CLAIM_RECORDS_WRITTEN = " No claim records were written during regeneration.";
 
     private final ProviderDao providerDao;
@@ -483,6 +484,7 @@ public class BillingOnDiskService {
         List<OhipClaimFileService> writersWithClaims = new ArrayList<>();
         Set<Integer> refiledClaims = Set.of();
         List<Integer> unverifiedClaims = List.of();
+        Set<Integer> omittedClaims = new HashSet<>();
         int id = Integer.parseInt(diskId);
         for (int i = 0; i < lProvider.size(); i++) {
             BillingProviderDto dataProvider = lProvider.get(i);
@@ -504,17 +506,19 @@ public class BillingOnDiskService {
             objFile.createBillingFileStr(loggedInInfo, prepared.replacement().getId(), BILLING_STATUS_REGEN, false,
                     mohOffice, false, false);
             requireNoFatalClaimError(objFile, dataProvider.getProviderNo());
+            omittedClaims.addAll(objFile.getGroupClaimsOmittedByValidation());
             if (hasClaimRecords(objFile)) {
                 value.append(objFile.getValue());
                 writersWithClaims.add(objFile);
             }
             writers.add(objFile);
         }
-        // A confirmed refile can leave an empty replacement if no unresolved link needs the old file.
-        // When publishing after a refile, refresh all billable-member previews together.
-        boolean replacingAfterRefile = !refiledClaims.isEmpty()
-                && (unverifiedClaims.isEmpty() || !writersWithClaims.isEmpty());
-        List<OhipClaimFileService> published = replacingAfterRefile ? writers : writersWithClaims;
+        // Clear an old download only when every original claim was explicitly omitted or refiled.
+        // A replacement after an omission refreshes all the billable members' previews.
+        omittedClaims.addAll(refiledClaims);
+        boolean replacingAfterOmission = !omittedClaims.isEmpty() && (!writersWithClaims.isEmpty()
+                || (unverifiedClaims.isEmpty() && writers.getFirst().originalFileHasOnlyOmittedClaims(omittedClaims)));
+        List<OhipClaimFileService> published = replacingAfterOmission ? writers : writersWithClaims;
         boolean regenerated = !published.isEmpty();
         boolean originalFileKept = !regenerated && writers.getFirst().outputFileExists();
         if (regenerated) {
@@ -525,7 +529,10 @@ public class BillingOnDiskService {
         }
 
         String noClaimsResult = NO_CLAIM_RECORDS_WRITTEN + (originalFileKept ? " The original file was kept." : "");
-        String result = regenerated ? CLAIM_FILE_WRITTEN : noClaimsResult;
+        String result = noClaimsResult;
+        if (regenerated) {
+            result = writersWithClaims.isEmpty() ? EMPTY_CLAIM_FILE_WRITTEN : CLAIM_FILE_WRITTEN;
+        }
         for (int i = 0; i < writers.size(); i++) {
             addClaimFileWarning(writers.get(i), lProvider.get(i).getProviderNo(), request, regenerated, result);
         }

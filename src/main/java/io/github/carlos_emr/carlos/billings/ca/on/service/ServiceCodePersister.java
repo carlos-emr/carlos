@@ -37,6 +37,7 @@ import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingDates;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingPercLimit;
+import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -384,10 +385,10 @@ public class ServiceCodePersister {
             } catch (NumberFormatException nfe) {
                 throw new BillingValidationException("Invalid billingserviceNo: " + request.billingserviceNo(), nfe);
             }
-            return bs != null && "ON".equalsIgnoreCase(bs.getRegion()) && request.serviceCode().equals(bs.getServiceCode()) ? bs : null;
+            return bs != null && BillingOnConstants.isOntarioRegion(bs.getRegion()) && request.serviceCode().equals(bs.getServiceCode()) ? bs : null;
         }
         List<BillingService> bsList = dao.findByServiceCode(request.serviceCode()).stream()
-                .filter(row -> "ON".equalsIgnoreCase(row.getRegion())).toList();
+                .filter(row -> BillingOnConstants.isOntarioRegion(row.getRegion())).toList();
         return bsList.size() == 1 ? bsList.get(0) : null;
     }
 
@@ -432,7 +433,7 @@ public class ServiceCodePersister {
         bs.setGstFlag(false);
 
         List<BillingService> scadList = dao.findByServiceCodeAndDate(bs.getServiceCode(), bs.getBillingserviceDate()).stream()
-                .filter(row -> "ON".equalsIgnoreCase(row.getRegion())).toList();
+                .filter(row -> BillingOnConstants.isOntarioRegion(row.getRegion())).toList();
         if (scadList.size() > 1) {
             Properties prop = new Properties();
             prop.setProperty("service_code", serviceCode);
@@ -495,7 +496,7 @@ public class ServiceCodePersister {
     }
 
     private String issueDateMoveRefusal(String serviceCode, Date issueDate) {
-        if (dao.findByServiceCodeAndDate(serviceCode, issueDate).stream().anyMatch(row -> "ON".equalsIgnoreCase(row.getRegion()))) {
+        if (dao.findByServiceCodeAndDate(serviceCode, issueDate).stream().anyMatch(row -> BillingOnConstants.isOntarioRegion(row.getRegion()))) {
             return MSG_EDIT_DATE_EXISTS;
         }
         // Historical limits can exist without a matching fee row. A move must not adopt or overwrite them.

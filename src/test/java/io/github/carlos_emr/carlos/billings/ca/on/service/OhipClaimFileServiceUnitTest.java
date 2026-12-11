@@ -513,17 +513,18 @@ class OhipClaimFileServiceUnitTest {
 
     @ParameterizedTest
     @CsvSource({
-        "999997, 42, B, 2026-04-15, true, false, false",
-        "999996, 99, S, 2026-04-15, true, false, true",
-        "999998, 99, B, 2026-05-01, true, false, true",
-        "999998, 99, B, 2026-04-15, false, false, true",
-        "999996, 99, S, 2026-04-15, true, true, true",
-        "999996, 99, S, 2026-04-15, true, false, false",
-        "999996, 99, S, 2026-04-15, true, true, false"
+        "999997, 42, B, 2026-04-15, true, false, false, false",
+        "999996, 99, S, 2026-04-15, true, false, true, false",
+        "999998, 99, B, 2026-05-01, true, false, true, false",
+        "999998, 99, B, 2026-04-15, false, false, true, false",
+        "999996, 99, S, 2026-04-15, true, true, true, false",
+        "999996, 99, S, 2026-04-15, true, false, false, false",
+        "999996, 99, S, 2026-04-15, true, true, false, false",
+        "999998, 42, B, 2026-04-15, true, false, false, true"
     })
-    void shouldPublishOnlyEligibleOriginalGroupClaims_whenTheClaimBatchLinkDiffers(
+    void shouldPublishOnlyEligibleOriginalGroupClaims_whenTheFiledClaimsChange(
             String currentProvider, int currentBatch, String status, String serviceDate,
-            boolean hasActiveItems, boolean hasSurvivingClaim, boolean destinationExists) throws Exception {
+            boolean hasActiveItems, boolean hasSurvivingClaim, boolean destinationExists, boolean wcbCardChanged) throws Exception {
         String fileName = "HJ1234.003";
         String firstPreview = "HJ1234_123456_003.html";
         String secondPreview = "HJ1234_654321_003.html";
@@ -531,10 +532,15 @@ class OhipClaimFileServiceUnitTest {
         moved.setStatus(status);
         moved.setProviderNo(currentProvider);
         moved.setBillingDate(BillingDates.parseIsoDate(serviceDate));
+        if (wcbCardChanged) moved.setPayProgram("WCB");
         BillingONCHeader1 surviving = billedClaim(12345679, 42);
         List<BillingONCHeader1> claims = hasSurvivingClaim ? List.of(moved, surviving) : List.of(moved);
         String[] originalIds = hasSurvivingClaim ? new String[] {"12345678", "12345679"} : new String[] {"12345678"};
         writeFiledRecords(fileName, "1234567890AB19800101", originalIds);
+        if (wcbCardChanged) {
+            Path claimFile = tempDir.resolve(fileName);
+            Files.writeString(claimFile, Files.readString(claimFile).replace("12345678HCPP", "12345678WCBP"));
+        }
         byte[] original = Files.readAllBytes(tempDir.resolve(fileName));
         Files.writeString(tempDir.resolve(firstPreview), "original first provider preview for 12345678");
         Files.writeString(tempDir.resolve(secondPreview), "original second provider preview");
@@ -589,6 +595,7 @@ class OhipClaimFileServiceUnitTest {
             when(cheaderDao.find(12345679)).thenReturn(surviving);
             stubPatient123(login, chartWithProvince("ON"));
         }
+        if (wcbCardChanged) stubPatient123(login, chartWithProvince("BC"));
         boolean hasDifferentDisk = currentBatch == 99;
         boolean refiled = hasDifferentDisk && destinationExists;
         List<Integer> parsedIds = hasSurvivingClaim ? List.of(12345678, 12345679) : List.of(12345678);
@@ -610,7 +617,7 @@ class OhipClaimFileServiceUnitTest {
 
         Path claimFile = tempDir.resolve(fileName);
         String warnings = String.valueOf(request.getAttribute(BillingOnDiskService.GENERATION_WARNINGS_ATTRIBUTE));
-        if (refiled || hasSurvivingClaim) {
+        if (refiled || hasSurvivingClaim || wcbCardChanged) {
             String replacement = Files.readString(claimFile);
             assertThat(replacement.lines().filter(line -> line.startsWith("HEH"))
                     .map(line -> line.substring(23, 31)).toList())
@@ -621,11 +628,19 @@ class OhipClaimFileServiceUnitTest {
                 assertThat(replacement).isBlank();
             }
             assertThat(Files.readString(tempDir.resolve(firstPreview))).doesNotContain("original first provider preview");
-            if (refiled) {
+            if (refiled || wcbCardChanged) {
                 assertThat(Files.readString(tempDir.resolve(secondPreview))).doesNotContain("original second provider preview");
-                assertThat(warnings).contains("claims 12345678 were sent again on another disk");
             } else {
                 assertThat(Files.readString(tempDir.resolve(secondPreview))).isEqualTo("original second provider preview");
+            }
+            if (refiled) {
+                assertThat(warnings).contains("claims 12345678 were sent again on another disk");
+            }
+            if (wcbCardChanged) {
+                String reason = "The billing no:12345678 is a WCB claim for a patient whose health card is not from Ontario";
+                assertThat(Files.readString(tempDir.resolve(firstPreview))).contains(reason);
+                assertThat(warnings).contains(reason, "The file was written. It contains no claim records.")
+                        .doesNotContain("Proposed replacement", "The original file was kept", "ministry is likely to reject");
             }
         } else {
             assertThat(Files.readAllBytes(claimFile)).containsExactly(original);
@@ -656,7 +671,18 @@ class OhipClaimFileServiceUnitTest {
         }
 
         assertThat(service.findGroupClaimLinksOutsideDisk(20)).isEmpty();
+        assertThat(service.originalFileHasOnlyOmittedClaims(java.util.Set.of(12345678))).isFalse();
         org.mockito.Mockito.verifyNoInteractions(cheaderDao);
+    }
+
+    @Test
+    void shouldRequireEveryOriginalClaim_whenCheckingWhetherAnEmptyReplacementIsSafe() throws Exception {
+        writeFiledRecords("HJ999998.003", "1234567890AB19800101", "12345678", "12345679");
+        service.setOhipFilename("HJ999998.003");
+        service.readInBillingNo();
+
+        assertThat(service.originalFileHasOnlyOmittedClaims(java.util.Set.of(12345678))).isFalse();
+        assertThat(service.originalFileHasOnlyOmittedClaims(java.util.Set.of(12345678, 12345679))).isTrue();
     }
 
     @ParameterizedTest

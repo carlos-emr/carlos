@@ -47,6 +47,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -418,6 +419,7 @@ class BillingOnDiskServiceGroupDiskUnitTest extends CarlosUnitTestBase {
     void shouldReplaceTheOriginalFile_whenAllMemberClaimsWereRefiled() {
         OhipClaimFileService writer = memberWriter("empty-header-and-trailer", BigDecimal.ZERO, 0);
         when(writer.findGroupClaimLinksOutsideDisk(DISK_ID)).thenReturn(List.of(new ClaimDiskLink(12345678, true)));
+        when(writer.originalFileHasOnlyOmittedClaims(Set.of(12345678))).thenReturn(true);
         when(writer.getErrorMsg()).thenReturn("The billing no:12345678 was sent again in a later claim file and was left out of this regenerated file.<br>");
         when(diskCreationService.getProvider("20")).thenReturn(List.of(provider("101")));
         when(claimFileFactory.getObject()).thenReturn(writer);
@@ -490,6 +492,7 @@ class BillingOnDiskServiceGroupDiskUnitTest extends CarlosUnitTestBase {
         OhipClaimFileService first = memberWriter("empty-first", BigDecimal.ZERO, 0);
         OhipClaimFileService last = memberWriter("empty-last", BigDecimal.ZERO, 0);
         when(first.findGroupClaimLinksOutsideDisk(DISK_ID)).thenReturn(List.of(new ClaimDiskLink(12345678, true)));
+        when(first.originalFileHasOnlyOmittedClaims(Set.of(12345678))).thenReturn(true);
         when(first.getErrorMsg()).thenReturn("The billing no:77 has no service item to send and was left out.<br>");
         when(diskCreationService.getProvider("20")).thenReturn(List.of(provider("101"), provider("102")));
         when(claimFileFactory.getObject()).thenReturn(first, last);
@@ -505,6 +508,30 @@ class BillingOnDiskServiceGroupDiskUnitTest extends CarlosUnitTestBase {
         verify(first).restoreHtmlForRollback();
         verify(last).restoreHtmlForRollback();
         verify(transactionService, never()).finalizeGeneratedDisks(anyList(), anyInt(), any());
+    }
+
+    @Test
+    void shouldKeepOldGroup_whenAnOriginalAccountWasNeitherOmittedNorConfirmedRefiled() {
+        OhipClaimFileService first = memberWriter("empty-first", BigDecimal.ZERO, 0);
+        OhipClaimFileService second = memberWriter("empty-second", BigDecimal.ZERO, 0);
+        when(first.outputFileExists()).thenReturn(true);
+        when(first.getGroupClaimsOmittedByValidation()).thenReturn(Set.of(12345678));
+        when(first.getErrorMsg()).thenReturn("The billing no:12345678 is a WCB claim and was left out.<br>");
+        when(second.getErrorMsg()).thenReturn("The billing no:12345679 is linked to a different batch on this disk.<br>");
+        when(diskCreationService.getProvider("20")).thenReturn(List.of(provider("101"), provider("102")));
+        when(claimFileFactory.getObject()).thenReturn(first, second);
+        MockHttpServletRequest request = allProvidersRequest();
+        request.setParameter("diskId", "20");
+
+        service.regenerateDisk(request);
+
+        verify(first).originalFileHasOnlyOmittedClaims(Set.of(12345678));
+        verify(first, never()).writeFile(anyString());
+        verify(second, never()).writeFile(anyString());
+        verify(transactionService, never()).finalizeGeneratedDisks(anyList(), anyInt(), any());
+        assertThat((List<?>) request.getAttribute(BillingOnDiskService.GENERATION_WARNINGS_ATTRIBUTE)).hasSize(2)
+                .allSatisfy(warning -> assertThat(warning.toString()).contains("The original file was kept.")
+                        .doesNotContain("The file was written."));
     }
 
     @Test

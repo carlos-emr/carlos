@@ -808,6 +808,7 @@ public class BillingCorrectionService {
     }
 
     private BillingService findCorrectionFee(String serviceCode, Date serviceDate) {
+        boolean privateCode = serviceCode.startsWith("_");
         Comparator<BillingService> priority = Comparator
                 .comparing((BillingService fee) -> fee.getRegion() != null)
                 .thenComparing(BillingService::getBillingserviceDate)
@@ -817,7 +818,7 @@ public class BillingCorrectionService {
                     Date effective = fee.getBillingserviceDate();
                     String region = fee.getRegion();
                     return effective != null && !effective.after(serviceDate)
-                            && (region == null || "ON".equalsIgnoreCase(region));
+                            && (region == null || (!privateCode && BillingOnConstants.isOntarioRegion(region)));
                 })
                 .max(priority)
                 .orElse(null);

@@ -172,6 +172,49 @@ public class BillingOnRaImportTransactionIntegrationTest extends CarlosTestBase 
         assertThat(detailCount()).isEqualTo(2);
     }
 
+    enum ArchivedAdjustment {
+        TRANSACTION, BALANCE_FORWARD
+    }
+
+    @ParameterizedTest
+    @EnumSource(ArchivedAdjustment.class)
+    void shouldCommitDistinctAdvice_whenTheArchivedAdjustmentDiffers(ArchivedAdjustment kind) throws Exception {
+        List<String> claim = List.of(h1("20261115", "000012345"), h4("00000001"), h5());
+        String priorAdjustment = kind == ArchivedAdjustment.TRANSACTION ? h7("40") : h6("000000100");
+        String distinctAdjustment = kind == ArchivedAdjustment.TRANSACTION ? h7("10") : h6("000000200");
+        List<String> originalRecords = new java.util.ArrayList<>(claim);
+        originalRecords.add(priorAdjustment);
+        Path original = documentDir.resolve(STORED_FILE);
+        Files.write(original, originalRecords);
+        assertThat(service.importRAFile(original.toString())).isTrue();
+
+        int originalId = headersOf(STORED_FILE).getFirst().getId();
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            RaHeader header = raHeaderDao.find(originalId);
+            String digest = BillingOnRaService.sourceHashFragment(header.getContent());
+            assertThat(digest).isNotBlank();
+            header.setContent(header.getContent().replace(digest, ""));
+        });
+        Files.delete(original);
+        Path incoming = documentDir.resolve(RENAMED_COPY);
+        Files.write(incoming, originalRecords);
+        assertThatThrownBy(() -> service.importRAFile(incoming.toString()))
+                .isInstanceOfSatisfying(RaAlreadyImportedException.class, refusal -> {
+                    assertThat(refusal.getStoredFilename()).isEqualTo(STORED_FILE);
+                    assertThat(refusal.isConfirmedCopy()).isFalse();
+                });
+        assertThat(headersOf(RENAMED_COPY)).isEmpty();
+        assertThat(detailCount()).isOne();
+
+        List<String> distinctRecords = new java.util.ArrayList<>(claim);
+        distinctRecords.add(distinctAdjustment);
+        Files.write(incoming, distinctRecords);
+        assertThat(service.importRAFile(incoming.toString())).isTrue();
+
+        assertThat(headersOf(RENAMED_COPY)).hasSize(1);
+        assertThat(detailCount()).isEqualTo(2);
+    }
+
     @Test
     void shouldCommitEveryGroup_whenTheOtherFileHoldsADifferentRemittanceAdvice() throws Exception {
         // The control for the test above: the same file, the same rows, but the stored RA's total
@@ -489,15 +532,27 @@ public class BillingOnRaImportTransactionIntegrationTest extends CarlosTestBase 
     }
 
     private static String h7() {
+        return h7("40");
+    }
+
+    private static String h7(String transactionCode) {
         char[] line = blankLine();
         line[0] = 'H';
         line[2] = '7';
-        put(line, 3, "40");
+        put(line, 3, transactionCode);
         put(line, 5, "C");
         put(line, 6, "20261115");
         put(line, 14, "00012345");
         put(line, 22, "+");
         put(line, 23, "PAYMENT");
+        return new String(line);
+    }
+
+    private static String h6(String claimsAdjustment) {
+        char[] line = blankLine();
+        line[0] = 'H';
+        line[2] = '6';
+        put(line, 3, claimsAdjustment + "+" + "000000000+".repeat(3));
         return new String(line);
     }
 

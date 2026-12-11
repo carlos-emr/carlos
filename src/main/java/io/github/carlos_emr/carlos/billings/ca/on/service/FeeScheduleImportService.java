@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleImportRequest;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleImportResult;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleSelectedChange;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleValidationError;
+import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -55,7 +56,6 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -548,10 +548,7 @@ public class FeeScheduleImportService {
 
     private List<BillingService> ontarioVersions(String code) {
         return billingServiceDao.findByServiceCode(code).stream()
-                .filter(row -> {
-                    String region = row.getRegion();
-                    return region != null && REGION_ON.equals(region.toUpperCase(Locale.ROOT));
-                })
+                .filter(row -> BillingOnConstants.isOntarioRegion(row.getRegion()))
                 .toList();
     }
 

@@ -229,6 +229,7 @@ public class OhipClaimFileService {
     private HashMap<String, String> clinicShortName;
     private boolean summaryView;
     private Set<Integer> groupClaimsRefiledOutsideDisk;
+    private final Set<Integer> groupClaimsOmittedByValidation = new HashSet<>();
     private String contextPath = "";
     private final List<String> pendingBilledClaimHeaderIds = new ArrayList<>();
     private String pendingBatchHeaderId;
@@ -797,6 +798,19 @@ public class OhipClaimFileService {
         groupClaimsRefiledOutsideDisk = claimIds;
     }
 
+    Set<Integer> getGroupClaimsOmittedByValidation() {
+        return Set.copyOf(groupClaimsOmittedByValidation);
+    }
+
+    boolean originalFileHasOnlyOmittedClaims(Set<Integer> omittedClaims) {
+        return propBillingNo != null && !propBillingNo.isEmpty()
+                && propBillingNo.stringPropertyNames().stream().map(Integer::valueOf).allMatch(omittedClaims::contains);
+    }
+
+    private void recordGroupValidationOmission(Integer claimId) {
+        if (groupClaimsRefiledOutsideDisk != null) groupClaimsOmittedByValidation.add(claimId);
+    }
+
     private String printErrorPartMsg() {
         String ret = "";
         ret = errorPartMsg.length() > 0 ? ("\n<tr bgcolor='yellow'><td colspan='11'><font color='red'>" + errorPartMsg + "</font></td></tr>") : "";
@@ -837,6 +851,7 @@ public class OhipClaimFileService {
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public void createBillingFileStr(LoggedInInfo loggedInInfo, String bid, String[] status, boolean simulation, String mohOffice, boolean summaryView, boolean useProviderMOH) {
         this.summaryView = summaryView;
+        groupClaimsOmittedByValidation.clear();
         resetGeneratedDiskFinalization();
         try {
             if (!"0".equals(bid)) { // for simulation only
@@ -890,6 +905,7 @@ public class OhipClaimFileService {
                 }
                 List<BillingONItem> claimItems = itemsByHeaderId.getOrDefault(h.getId(), List.of());
                 if (claimItems.isEmpty()) {
+                    recordGroupValidationOmission(h.getId());
                     reportClaimLeftOutWithoutItems(h.getId());
                     if (!simulation) {
                         htmlContentBuilder.append(printErrorPartMsg());
@@ -901,6 +917,7 @@ public class OhipClaimFileService {
                 currentClaimHeader = buildClaimHeaderDto(h, bNo, false);
                 String notSendable = refreshPatientAndCheckSendable(loggedInInfo);
                 if (notSendable != null) {
+                    recordGroupValidationOmission(h.getId());
                     reportClaimLeftOut(h.getId(), notSendable);
                     if (!simulation) {
                         htmlContentBuilder.append(printErrorPartMsg());

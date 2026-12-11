@@ -64,6 +64,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.Mockito.when;
 
 /**
@@ -104,6 +105,8 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
     private BillingPaymentTypeDao billingPaymentTypeDao;
     @Autowired
     private BillingONExtDao billExtDao;
+    @Autowired
+    private BillingServiceDao scheduleDao;
 
     // Unused by addThirdPartyPayment — only updateInvoice touches these.
     // Mocked rather than autowired so this test doesn't need to register
@@ -1227,29 +1230,74 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         assertThat(auditedItemIds()).containsExactly(original.getId());
     }
 
-    @Test
-    void shouldPriceTheNewestEligiblePrivateFee_whenTheCodeHasNoCurrentOntarioRate() {
+    @ParameterizedTest
+    @ValueSource(strings = {"_ZZZZ", "K005A"})
+    void shouldPriceTheNewestEligiblePrivateFee_whenTheCodeUsesThePrivateSchedule(String serviceCode) {
         persistItem("A007A", "1", "30.00");
-        when(billingServiceDao.findByServiceCodes(List.of("_FAKE"))).thenReturn(List.of(
-                datedCode("_FAKE", null, "2026-04-01", "25.00"),
-                datedCode("_FAKE", "ON", null, "99.00"),
-                datedCode("_FAKE", "BC", "2026-03-01", "70.00"),
-                datedCode("_FAKE", null, "2026-01-01", "20.00"),
-                datedCode("_FAKE", null, "2026-02-01", "22.00")));
+        String provincialDate = serviceCode.startsWith("_") ? "2026-03-01" : null;
+        when(billingServiceDao.findByServiceCodes(List.of(serviceCode))).thenReturn(List.of(
+                datedCode(serviceCode, null, "2026-04-01", "25.00"),
+                datedCode(serviceCode, "oN", provincialDate, "99.00"),
+                datedCode(serviceCode, "BC", "2026-03-01", "70.00"),
+                datedCode(serviceCode, null, "2026-01-01", "20.00"),
+                datedCode(serviceCode, null, "2026-02-01", "22.00")));
         prepareCorrection("PAT");
         request.setParameter("status", "O");
         request.setParameter("xml_diagnostic_detail", "250");
         renderRow(0, "A007A", "1", "30.00");
-        postRow(0, "_FAKE", "2", "");
+        postRow(0, serviceCode, "2", "");
 
         service.updateInvoice(loggedInInfo, request);
 
         BillingONCHeader1 saved = reloadWithItems();
         assertThat(saved.getBillingItems()).filteredOn(BillingONItem::isActive).singleElement().satisfies(item -> {
-            assertThat(item.getServiceCode()).isEqualTo("_FAKE");
+            assertThat(item.getServiceCode()).isEqualTo(serviceCode);
             assertThat(item.getFee()).isEqualTo("44.00");
         });
         assertThat(saved.getTotal()).isEqualByComparingTo("44.00");
+    }
+
+    @Test
+    void shouldKeepTheExactPrivateFee_whenResavingABlankAmountAlongsideAnOntarioCode() {
+        BillingService privateFee = datedCode("_987A", null, "2026-02-01", "80.00");
+        BillingService ontarioFee = datedCode("Z987A", "ON", "2026-02-01", "25.00");
+        scheduleDao.persist(privateFee);
+        scheduleDao.persist(ontarioFee);
+
+        persistedHeader.setPayProgram("PAT");
+        persistedHeader.setBillingDate(java.sql.Date.valueOf("2026-03-04"));
+        persistedHeader.setTotal(new BigDecimal("105.00"));
+        BillingONItem privateItem = persistItem("_987A", "1", "80.00", "O");
+        BillingONItem ontarioItem = persistItem("Z987A", "1", "25.00", "O");
+        prepareCorrection("PAT");
+        request.setParameter("correctionVersion", currentVersion());
+        request.setParameter("status", "O");
+        request.setParameter("xml_diagnostic_detail", "250");
+        renderRow(0, "_987A", "1", "80.00");
+        renderRow(1, "Z987A", "1", "25.00");
+        postRow(0, "_987A", "1", "");
+
+        var realPricingCorrection = new BillingCorrectionService(
+                bPaymentDao, bCh1Dao, billExtDao, billingPaymentTypeDao, billRepoDao, providerDao, scheduleDao);
+        realPricingCorrection.updateInvoice(loggedInInfo, request);
+
+        BillingONCHeader1 saved = reloadWithItems();
+        assertThat(saved.getId()).isEqualTo(persistedHeader.getId());
+        assertThat(saved.getBillingItems())
+                .as("the original private and Ontario lines with their own schedule fees")
+                .extracting(BillingONItem::getId, BillingONItem::getServiceCode, BillingONItem::getServiceCount,
+                        BillingONItem::getFee, BillingONItem::getStatus)
+                .containsExactlyInAnyOrder(
+                        tuple(privateItem.getId(), "_987A", "1", "80.00", "O"),
+                        tuple(ontarioItem.getId(), "Z987A", "1", "25.00", "O"));
+        assertThat(saved.getTotal()).isEqualByComparingTo("105.00");
+        assertThat(auditedItemIds()).isEmpty();
+        assertThat(scheduleDao.findByServiceCodes(List.of("_987A", "Z987A")))
+                .extracting(BillingService::getId, BillingService::getServiceCode, BillingService::getRegion,
+                        BillingService::getValue)
+                .containsExactlyInAnyOrder(
+                        tuple(privateFee.getId(), "_987A", null, "80.00"),
+                        tuple(ontarioFee.getId(), "Z987A", "ON", "25.00"));
     }
 
     @ParameterizedTest

@@ -34,6 +34,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -806,6 +807,28 @@ class FeeScheduleImportServiceUnitTest {
         assertThat(FeeScheduleSelectedChange.fromSubmittedValue(submitted).effectiveDate()).isEqualTo(effectiveDate);
         assertThat(FeeScheduleSelectedChange.fromSubmittedValue(submitted, LocalDate.of(2026, 6, 15)).effectiveDate())
                 .isEqualTo("20260615");
+    }
+
+    @Test
+    void shouldPreserveTheSelectedFeeCode_whenItUsesLegacyAsciiCasing() {
+        var change = FeeScheduleSelectedChange.fromSubmittedValue("_fAke007|10.00|20260615|99999999|FAKE fee");
+        assertThat(change.feeCode()).isEqualTo("_fAke007");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"Ａ007A", "A 007A", "A%007A", "A123456789012"})
+    void shouldRefuseAnInvalidFeeCode_whenConstructingASelectedChange(String code) {
+        assertThatIllegalArgumentException().isThrownBy(() ->
+                new FeeScheduleSelectedChange(code, new BigDecimal("10.00"), "20260615", "99999999", "FAKE fee"))
+                .withMessageContaining("ASCII fee code");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ＮＵＬＬ", "nuⅼⅼ"})
+    void shouldRefuseANonAsciiDateToken_whenParsingASelectedChange(String token) {
+        assertThatIllegalArgumentException().isThrownBy(() -> FeeScheduleSelectedChange.fromSubmittedValue(
+                "A007A|10.00|" + token + "|99999999|FAKE fee", LocalDate.of(2026, 6, 15)));
     }
 
     @Test
