@@ -194,18 +194,13 @@ class DemographicSetEligibility2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    /**
-     * Current behaviour, pinned so that a change to it is deliberate: the delete branch reads the length of the
-     * patient list before it checks that there is one, so a delete with no patient sent ends the request with a
-     * {@code NullPointerException} (a server error) and the set is untouched.
-     */
     @Test
-    @DisplayName("should throw a null pointer error, as the current behaviour, when Delete is sent with no patient")
-    void shouldThrowNullPointerException_asTheCurrentBehaviourWhenDeleteComesWithNoPatient() {
+    @DisplayName("should change nothing and still answer success when Delete is sent with no patient")
+    void shouldChangeNothing_whenDeleteComesWithNoPatient() {
         request.setParameter("delete", "Delete");
 
         try (var created = mockConstruction(DemographicSets.class)) {
-            assertThatThrownBy(() -> execute()).isInstanceOf(NullPointerException.class);
+            assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
 
             verifyNoMoreInteractions(created.constructed().get(0));
         }

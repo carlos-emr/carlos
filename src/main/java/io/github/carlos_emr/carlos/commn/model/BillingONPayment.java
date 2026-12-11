@@ -80,8 +80,13 @@ public class BillingONPayment extends AbstractModel<Integer> implements Serializ
     private String creator;
     private Integer paymentTypeId;
 
+    /**
+     * The {@code billing_payment_type} id, or 0 when the row records none. Rows written before
+     * every payment path set it hold null, which unboxing into {@code int} turned into a
+     * NullPointerException in the payments window and the invoice loaders.
+     */
     public int getPaymentTypeId() {
-        return paymentTypeId;
+        return paymentTypeId == null ? 0 : paymentTypeId;
     }
 
     public void setPaymentTypeId(Integer paymentTypeId) {

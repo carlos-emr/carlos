@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicExtTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
 
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.List;
 
 public class DemographicConverter extends AbstractConverter<Demographic, DemographicTo1> {
@@ -153,9 +154,13 @@ public class DemographicConverter extends AbstractConverter<Demographic, Demogra
         t.setVer(d.getVer());
         t.setSex(d.getSex());
         try {
-            t.setDateOfBirth(d.getBirthDay().getTime());
-        } catch (Exception e) {
-            logger.warn("Unable to parse date: " + d.getBirthDayAsString());
+            Calendar birthday = d.getBirthDay();
+            if (birthday != null) {
+                t.setAge(new AgeTo1(AgeCalculator.calculateAge(birthday)));
+                t.setDateOfBirth(birthday.getTime());
+            }
+        } catch (IllegalArgumentException | java.time.DateTimeException e) {
+            logger.warn("Unable to parse demographic birth date");
         }
         t.setDobYear(d.getYearOfBirth());
         t.setDobMonth(d.getMonthOfBirth());
@@ -217,8 +222,6 @@ public class DemographicConverter extends AbstractConverter<Demographic, Demogra
         if (d.getProvider() != null) {
             t.setProvider(providerConverter.getAsTransferObject(loggedInInfo, d.getProvider()));
         }
-
-        t.setAge(new AgeTo1(AgeCalculator.calculateAge(d.getBirthDay())));
 
         return t;
     }

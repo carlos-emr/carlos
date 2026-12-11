@@ -100,7 +100,7 @@ class CaseManagementEntry2ActionPostOnlyUnitTest {
         assertThat(CaseManagementEntry2Action.POST_ONLY_METHODS).containsExactlyInAnyOrder(
                 "save", "saveAndExit", "autosave", "cancel", "ajaxsave",
                 "issueNoteSave", "issueNoteSaveJson", "ticklerSaveNote",
-                "isNoteEdited", "updateNoteLock", "releaseNoteLock",
+                "isNoteEdited", "updateNoteLock", "renewNoteLock", "releaseNoteLock",
                 "makeIssue", "issueAdd", "submitChangeDiagnosis", "ajaxChangeDiagnosis",
                 "issueChange", "issueDelete");
     }
@@ -171,7 +171,7 @@ class CaseManagementEntry2ActionPostOnlyUnitTest {
 
             String operation = request.getParameter("method");
             if (operation == null) operation = (String) request.getAttribute("method");
-            if (!"POST".equals(httpMethod) && java.util.Set.of("releaseNoteLock", "isNoteEdited", "updateNoteLock")
+            if (!"POST".equals(httpMethod) && java.util.Set.of("releaseNoteLock", "isNoteEdited", "updateNoteLock", "renewNoteLock")
                     .contains(operation == null ? "" : operation)) {
                 Mockito.verifyNoInteractions(securityInfoManager);
             } else {

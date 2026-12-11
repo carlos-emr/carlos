@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.clinical.summary;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.documentManager.IncomingDocumentMutationLock;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import java.io.File;
 import java.io.IOException;
@@ -16,6 +17,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.LinkedHashMap;
@@ -36,6 +38,7 @@ import org.jsoup.nodes.Element;
 /** Local text extraction only. No browser, external resources, scripts, OCR, or model calls. */
 public final class ClinicalSummaryTextExtractor {
     public record Extract(String text, boolean complete, String reason) { }
+    record CapturedDocument(Extract extract, String originalSha256) { }
     private record Cached(Extract extract, long created, int bytes) { }
     private static final int MAX_FILE_BYTES = 20 * 1024 * 1024;
     private static final int CACHE_BYTES = 8 * 1024 * 1024;
@@ -157,29 +160,73 @@ public final class ClinicalSummaryTextExtractor {
         return null;
     }
 
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "persisted eDoc filename validated as one path component; real-path containment within DOCUMENT_DIR")
     static Extract document(String filename, String contentType, ExtractionBudget budget) throws IOException {
-        File directory = PathValidationUtils.resolveConfiguredDirectory(
+        return readDocument(filename, contentType, budget, false).extract();
+    }
+
+    /** Chart review only: hash the same bounded byte array used for text, bypassing the file-stat cache. */
+    static CapturedDocument captureDocument(String filename, String contentType) throws IOException {
+        return readDocument(filename, contentType, ExtractionBudget.display(), true);
+    }
+
+    /** Capture the authorized canonical path while its mutation lease is still held. */
+    static CapturedDocument captureLockedDocument(IncomingDocumentMutationLock.Lease source, String contentType) throws IOException {
+        return readDocument(source.source(), contentType, ExtractionBudget.display(), true);
+    }
+
+    static File documentDirectory() {
+        return PathValidationUtils.resolveConfiguredDirectory(
                 CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"), "DOCUMENT_DIR");
+    }
+
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "stored filename is one validated component and is contained by the authorized document directory")
+    static File resolveStoredDocument(File directory, String filename) {
         String safeName = PathValidationUtils.validatePathComponent(filename, "stored document filename");
-        File file = PathValidationUtils.validateExistingPath(new File(directory, safeName), directory);
+        return PathValidationUtils.validateExistingPath(new File(directory, safeName), directory);
+    }
+
+    private static CapturedDocument readDocument(String filename, String contentType, ExtractionBudget budget,
+            boolean verifyOriginal) throws IOException {
+        return readDocument(resolveStoredDocument(documentDirectory(), filename), contentType, budget, verifyOriginal);
+    }
+
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "source is a validated document child or the canonical path covered by the document mutation lease")
+    private static CapturedDocument readDocument(File file, String contentType, ExtractionBudget budget,
+            boolean verifyOriginal) throws IOException {
         String type = mediaType(contentType);
         long size = file.length();
-        // A repeat view of an unchanged file costs a stat, not a read: the key is the file's size and modification
-        // time, so a replaced file never matches an old entry. Nothing here is written to disk or logged.
-        String key = "file:" + type + ":" + size + ":" + file.lastModified() + ":" + file.getPath();
-        Extract cached = cachedExtract(key);
-        if (cached != null) return cached;
-        if (size > MAX_DISPLAY_FILE_BYTES) return new Extract("", false, "This file is too large for the AI to read; open the original.");
-        if (!budget.tryStart(size)) return new Extract("", false, LIMIT_REASON);
+        String key = null;
+        if (!verifyOriginal) {
+            // The ordinary display path can reuse text by file stat; chart review must read the original bytes.
+            key = "file:" + type + ":" + size + ":" + file.lastModified() + ":" + file.getPath();
+            Extract cached = cachedExtract(key);
+            if (cached != null) return new CapturedDocument(cached, null);
+        }
+        if (size > MAX_DISPLAY_FILE_BYTES) return oversizedDocument();
+        if (!budget.tryStart(size)) return new CapturedDocument(new Extract("", false, LIMIT_REASON), null);
         try (var input = Files.newInputStream(file.toPath())) {
             byte[] bytes = input.readNBytes(MAX_DISPLAY_FILE_BYTES + 1);
-            if (bytes.length > MAX_DISPLAY_FILE_BYTES) return new Extract("", false, "This file is too large for the AI to read; open the original.");
-            Extract extract = read(bytes, type, budget);
-            // A result cut short by the time limit is not the document's text: never remember it.
-            if (!LIMIT_REASON.equals(extract.reason())) rememberExtract(key, extract);
-            return extract;
+            try {
+                if (bytes.length > MAX_DISPLAY_FILE_BYTES) return oversizedDocument();
+                String originalSha256 = null;
+                if (verifyOriginal) {
+                    originalSha256 = sha256(bytes);
+                    key = type + ":" + originalSha256;
+                    Extract cached = cachedExtract(key);
+                    if (cached != null) return new CapturedDocument(cached, originalSha256);
+                }
+                Extract extract = read(bytes, type, budget);
+                // A result cut short by the time limit is not the document's text: never remember it.
+                if (!LIMIT_REASON.equals(extract.reason())) rememberExtract(key, extract);
+                return new CapturedDocument(extract, originalSha256);
+            } finally {
+                Arrays.fill(bytes, (byte) 0);
+            }
         }
+    }
+
+    private static CapturedDocument oversizedDocument() {
+        return new CapturedDocument(new Extract("", false, "This file is too large for the AI to read; open the original."), null);
     }
 
     private static String mediaType(String contentType) {
@@ -212,12 +259,7 @@ public final class ClinicalSummaryTextExtractor {
     static Extract bytes(byte[] bytes, String contentType) throws IOException {
         if (bytes.length > MAX_FILE_BYTES) return new Extract("", false, "File exceeds the text reader's memory limit; open the original.");
         String type = mediaType(contentType);
-        String key;
-        try {
-            key = type + ":" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 unavailable", impossible);
-        }
+        String key = type + ":" + sha256(bytes);
         synchronized (CACHE) {
             Cached cached = CACHE.get(key);
             if (cached != null && System.nanoTime() - cached.created() < Duration.ofMinutes(15).toNanos()) return cached.extract();
@@ -237,6 +279,14 @@ public final class ClinicalSummaryTextExtractor {
             }
         }
         return extract;
+    }
+
+    private static String sha256(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 unavailable", impossible);
+        }
     }
 
     private static Extract read(byte[] bytes, String type, ExtractionBudget budget) throws IOException {

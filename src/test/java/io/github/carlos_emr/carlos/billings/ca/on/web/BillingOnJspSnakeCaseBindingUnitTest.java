@@ -37,7 +37,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimsErrorReportRe
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimBatchAcknowledgementReportRecordDto;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimsErrorReportParser;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimBatchAcknowledgementReportParser;
-import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -72,7 +71,6 @@ class BillingOnJspSnakeCaseBindingUnitTest extends CarlosUnitTestBase {
             "__loc", Set.of("clinic_location_no", "clinic_location_name"));
 
     private static final Map<String, Class<?>> BEAN_BACKED_PROPERTIES = Map.of(
-            "billPayment", BillingONPayment.class,
             "claimsError", BillingClaimsErrorReportRecordDto.class);
 
     @Test
@@ -150,11 +148,6 @@ class BillingOnJspSnakeCaseBindingUnitTest extends CarlosUnitTestBase {
 
     private static Set<String> allowedBindingsFor(String root) {
         return switch (root) {
-            case "billPayment" -> Set.of(
-                    "billPayment.total_credit",
-                    "billPayment.total_discount",
-                    "billPayment.total_payment",
-                    "billPayment.total_refund");
             case "claimsError" -> Set.of(
                     "claimsError.patient_first",
                     "claimsError.patient_last",

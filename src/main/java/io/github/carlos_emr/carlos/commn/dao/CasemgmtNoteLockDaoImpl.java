@@ -36,6 +36,7 @@ import org.springframework.stereotype.Repository;
 
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
+import java.util.Date;
 import java.util.List;
 
 @Repository
@@ -52,6 +53,95 @@ public class CasemgmtNoteLockDaoImpl extends AbstractDaoImpl<CasemgmtNoteLock> i
         query.setParameter("noteId", note_id);
 
         return getSingleResultOrNull(query);
+    }
+
+    @Override
+    public List<CasemgmtNoteLock> findNewNoteLocks(Integer demographicNo, String providerNo) {
+        return entityManager.createQuery(
+                "select lock from CasemgmtNoteLock lock where lock.demographicNo = :demo"
+                        + " and lock.providerNo = :provider and lock.noteId = 0 order by lock.id",
+                CasemgmtNoteLock.class)
+                .setParameter("demo", demographicNo)
+                .setParameter("provider", providerNo)
+                .getResultList();
+    }
+
+    @Override
+    public int claimIdle(Long id, Long noteId, Date idleSince, Date notAfter, String providerNo, String ipAddress,
+                         String sessionId, Date now) {
+        // Reading the row, deciding it is idle and then merging it races with its holder's
+        // renewal or release. Keep the idleness check in the UPDATE itself. The note is checked
+        // too: a save that outlasted the lease may commit while this waits on the row, pointing
+        // it at the revision it stored (pointAtRevision), and that row is no longer the lock on
+        // the note that was asked for.
+        return entityManager.createQuery("update CasemgmtNoteLock lock set lock.providerNo = :provider,"
+                + " lock.ipAddress = :ip, lock.sessionId = :session, lock.lockAcquired = :now"
+                + " where lock.id = :id and lock.noteId = :note and (lock.lockAcquired is null"
+                + " or lock.lockAcquired <= :idleSince or lock.lockAcquired > :notAfter)")
+                .setParameter("provider", providerNo)
+                .setParameter("ip", ipAddress)
+                .setParameter("session", sessionId)
+                .setParameter("now", now)
+                .setParameter("id", id)
+                .setParameter("note", noteId)
+                .setParameter("idleSince", idleSince)
+                .setParameter("notAfter", notAfter)
+                .executeUpdate();
+    }
+
+    @Override
+    public int renewForSession(Long id, String providerNo, String sessionId, Date now) {
+        if (id == null || sessionId == null || sessionId.isBlank()) {
+            return 0;
+        }
+        return entityManager.createQuery("update CasemgmtNoteLock lock set lock.lockAcquired = :now"
+                + " where lock.id = :id and lock.providerNo = :provider and lock.sessionId = :session")
+                .setParameter("now", now)
+                .setParameter("id", id)
+                .setParameter("provider", providerNo)
+                .setParameter("session", sessionId)
+                .executeUpdate();
+    }
+
+    @Override
+    public int moveToSession(Long id, String providerNo, String heldBySessionId, String ipAddress, String sessionId,
+                             Date now) {
+        if (id == null || providerNo == null || sessionId == null || sessionId.isBlank()) {
+            return 0;
+        }
+        // Like claimIdle: the ownership that was read is checked by the UPDATE itself, so a lock
+        // handed to another editor in between is left with them.
+        Query query;
+        if (heldBySessionId == null) {
+            query = entityManager.createQuery("update CasemgmtNoteLock lock set lock.ipAddress = :ip,"
+                    + " lock.sessionId = :session, lock.lockAcquired = :now"
+                    + " where lock.id = :id and lock.providerNo = :provider and lock.sessionId is null");
+        } else {
+            query = entityManager.createQuery("update CasemgmtNoteLock lock set lock.ipAddress = :ip,"
+                    + " lock.sessionId = :session, lock.lockAcquired = :now"
+                    + " where lock.id = :id and lock.providerNo = :provider and lock.sessionId = :held")
+                    .setParameter("held", heldBySessionId);
+        }
+        return query.setParameter("ip", ipAddress)
+                .setParameter("session", sessionId)
+                .setParameter("now", now)
+                .setParameter("id", id)
+                .setParameter("provider", providerNo)
+                .executeUpdate();
+    }
+
+    @Override
+    public int pointAtRevision(Long id, String providerNo, String sessionId, Long noteId) {
+        if (id == null || noteId == null || sessionId == null || sessionId.isBlank()) {
+            return 0;
+        }
+        return entityManager.createQuery("update CasemgmtNoteLock lock set lock.noteId = :note"
+                + " where lock.id = :id and lock.providerNo = :provider and lock.sessionId = :session")
+                .setParameter("note", noteId)
+                .setParameter("id", id)
+                .setParameter("provider", providerNo)
+                .setParameter("session", sessionId)
+                .executeUpdate();
     }
 
     @Override
@@ -88,7 +178,16 @@ public class CasemgmtNoteLockDaoImpl extends AbstractDaoImpl<CasemgmtNoteLock> i
         return query.executeUpdate();
     }
 
+    // OscarSessionListener calls this when a session is destroyed, including from an afterCommit
+    // callback (AccountAccessRevocationService expires a revoked login's sessions after its
+    // transaction commits). There the committed transaction's EntityManager is still bound to the
+    // thread, so a plain or REQUIRED call would join it and Hibernate would refuse the bulk DELETE
+    // (TransactionRequiredException), leaving the destroyed session's note locks held. Spring's
+    // TransactionSynchronization#afterCommit contract asks for REQUIRES_NEW here, as
+    // transferSessionOwnership already does.
     @Override
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
     public int removeAllForSession(String sessionId) {
         if (sessionId == null || sessionId.isBlank()) {
             return 0;
@@ -96,6 +195,21 @@ public class CasemgmtNoteLockDaoImpl extends AbstractDaoImpl<CasemgmtNoteLock> i
         Query query = entityManager.createQuery("delete from CasemgmtNoteLock lock where lock.sessionId = :sessionId");
         query.setParameter("sessionId", sessionId);
         return query.executeUpdate();
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public List<Long> transferSessionOwnership(String oldSessionId, String newSessionId) {
+        List<CasemgmtNoteLock> transferred = entityManager.createQuery(
+                "select lock from CasemgmtNoteLock lock where lock.sessionId = :session", CasemgmtNoteLock.class)
+                .setParameter("session", oldSessionId)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getResultList().stream()
+                .filter(lock -> oldSessionId.equals(lock.getSessionId()))
+                .toList();
+        transferred.forEach(lock -> lock.setSessionId(newSessionId));
+        return transferred.stream().map(CasemgmtNoteLock::getId).toList();
     }
 
     @Override

@@ -447,6 +447,30 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
         }
 
         @Test
+        @DisplayName("should check the general object for a no-patient sentinel and find no record")
+        void shouldUseGeneralPrivilege_forNonPositiveDemographicNo() {
+            reset(mockSecurityInfoManager);
+            when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_demographic"), eq("r"), isNull()))
+                .thenReturn(true);
+
+            // An eForm template preview asks for the email of patient 0; no patient has that number.
+            assertThat(manager.getDemographic(mockLoggedInInfo, 0)).isNull();
+            assertThat(manager.getDemographicEmail(mockLoggedInInfo, -1)).isNull();
+
+            verify(mockSecurityInfoManager, times(2))
+                .hasPrivilege(eq(mockLoggedInInfo), eq("_demographic"), eq("r"), isNull());
+            verify(mockSecurityInfoManager, never())
+                .hasPrivilege(any(), anyString(), anyString(), anyInt());
+
+            // The sentinel is still refused without the general right.
+            when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_demographic"), eq("r"), isNull()))
+                .thenReturn(false);
+            assertThatThrownBy(() -> manager.checkPrivilege(mockLoggedInInfo, "r", 0))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+        }
+
+        @Test
         @DisplayName("should throw exception from checkPrivilege when privilege denied")
         void shouldThrowExceptionFromCheckPrivilege_whenPrivilegeDenied() {
             // Test the public checkPrivilege(LoggedInInfo, String) method directly
@@ -1811,6 +1835,15 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
             manager.mergeDemographics(mockLoggedInInfo, parentId, children);
 
             verify(mockDemographicMergedDao, times(3)).persist(any(DemographicMerged.class));
+        }
+
+        @Test
+        void shouldKeepExistingSourceHistoryVisible_whenAHeadWithChildrenIsSelectedAsASource() {
+            when(mockDemographicMergedDao.findCurrentByMergedTo(1002)).thenReturn(List.of(new DemographicMerged()));
+
+            assertThatThrownBy(() -> manager.mergeDemographics(mockLoggedInInfo, 1000, List.of(1001, 1002)))
+                    .isInstanceOf(IllegalArgumentException.class);
+            verify(mockDemographicMergedDao, never()).persist(any(DemographicMerged.class));
         }
 
         @Test

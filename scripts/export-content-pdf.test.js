@@ -3,7 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { pdfText, pdfTextBuffer, assertEmbeddedFonts, squash } = require('./lib/export-content-helpers');
+const { pdfText, pdfTextBuffer, pdfPageTexts, assertEmbeddedFonts, squash } = require('./lib/export-content-helpers');
+const { textPdf } = require('./lib/stored-pdf-documents');
 const lab = path.join(__dirname, '../src/test/resources/pdf/unicode-lab-print.pdf');
 
 test('content order preserves wrapped accession hyphens without interleaving adjacent columns', () => {
@@ -42,4 +43,16 @@ test('buffer PDF raw order preserves wrapped identifiers across adjacent columns
   const text = pdfTextBuffer(fs.readFileSync(lab), { raw: true });
   assert.ok(squash(text).includes('EXPORT-9f05fb7fae'));
   assert.ok(squash(text).includes('FAKE-PW8a68869f05fb7fae'));
+});
+
+test('PDF page text retains consecutive blank pages at the end of a fax', () => {
+  const pdf = textPdf('FAX', 3);
+  for (const page of [2, 3]) {
+    const label = `FAX page ${page}`;
+    const start = pdf.indexOf(label);
+    assert.notEqual(start, -1);
+    // Keep the stream length and cross-reference offsets of the three-page PDF.
+    pdf.fill(0x20, start, start + label.length);
+  }
+  assert.deepEqual(pdfPageTexts(pdf), ['FAX page 1', '', '']);
 });

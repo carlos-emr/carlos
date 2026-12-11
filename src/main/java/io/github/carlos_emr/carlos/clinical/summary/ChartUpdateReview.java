@@ -27,6 +27,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -46,15 +47,20 @@ public final class ChartUpdateReview implements Serializable {
     private final transient String provider;
     private final transient int document;
     private final transient int patient;
+    private final transient String program;
+    private final transient String role;
     private final transient String sourceHash;
+    private final transient String originalSha256;
     private final transient String agentName;
     private final transient ChartUpdateCoverage coverage;
     private final transient long expiresAt = Instant.now().plusSeconds(900).getEpochSecond();
     private final transient Map<String, ChartUpdateProposals.Proposal> proposals = new LinkedHashMap<>();
-    private final transient Map<String, String> outcomes = new LinkedHashMap<>();
+    private final transient Map<String, Outcome> outcomes = new LinkedHashMap<>();
     private final transient Map<String, ChartUpdateSuggestions.Suggestion> suggestions = new LinkedHashMap<>();
     private final transient Map<String, Draft> drafts = new LinkedHashMap<>();
     private transient String fingerprint;
+
+    private record Outcome(String message, String kind, long target) { }
 
     /** What a serialized review becomes: nothing from the review, only the fact that there was one. */
     private static final class Unavailable implements Serializable {
@@ -109,7 +115,10 @@ public final class ChartUpdateReview implements Serializable {
         coverage = report.coverage();
         document = snapshot.documentId();
         patient = snapshot.patientId();
+        program = snapshot.program();
+        role = snapshot.role();
         sourceHash = snapshot.sourceHash();
+        originalSha256 = snapshot.originalSha256();
         fingerprint = snapshot.fingerprint();
         report.proposals().forEach(candidate -> {
             proposals.put(candidate.key(), candidate);
@@ -136,14 +145,30 @@ public final class ChartUpdateReview implements Serializable {
     public String getToken() { return token; }
     public int getDocument() { return document; }
     public int getPatient() { return patient; }
-    public String getSourceHash() { return sourceHash; }
+    public void requireProgram(ChartUpdateContext.Snapshot snapshot) {
+        if (!Objects.equals(program, snapshot.program()) || !Objects.equals(role, snapshot.role())) {
+            throw new IllegalStateException("The chart program or role changed. Generate proposals again.");
+        }
+    }
+    public boolean matchesSource(ChartUpdateContext.Snapshot snapshot) {
+        return snapshot.documentId() == document && snapshot.patientId() == patient
+                && sourceHash.equals(snapshot.sourceHash())
+                && originalSha256 != null && originalSha256.equals(snapshot.originalSha256());
+    }
     public ChartUpdateCoverage getCoverage() { return coverage; }
     public String getAgentName() { return agentName; }
     public String getFingerprint() { return fingerprint; }
     public Map<String, ChartUpdateProposals.Proposal> getProposals() {
         return java.util.Collections.unmodifiableMap(new LinkedHashMap<>(proposals));
     }
-    public Map<String, String> getOutcomes() { return Map.copyOf(outcomes); }
+    public boolean hasOutcome(String key) { return outcomes.containsKey(key); }
+    public int remaining() { return proposals.size() - outcomes.size(); }
+    public String outcome(String key, ChartUpdateContext.Snapshot snapshot) {
+        Outcome outcome = outcomes.get(key);
+        if (outcome == null) return "";
+        String message = outcome.message();
+        return snapshot.containsTarget(outcome.kind(), outcome.target()) ? message + " #" + outcome.target() : message;
+    }
     public ChartUpdateSuggestions.Suggestion suggestion(String key) { proposal(key); return suggestions.get(key); }
     public Draft draft(String key) { return drafts.getOrDefault(key, suggestion(key).draft()); }
     public void remember(String key, Draft draft) {
@@ -152,6 +177,14 @@ public final class ChartUpdateReview implements Serializable {
     }
     // The last draft stays (remember() ignores a finished proposal), so the review shows what was saved or
     // dismissed, and in which section, rather than the original suggestion.
-    public void record(String key, String outcome) { proposal(key); outcomes.put(key, outcome); }
+    public void record(String key, String message) {
+        proposal(key);
+        outcomes.put(key, new Outcome(message, "", 0));
+    }
+    public void recordSaved(String key, ReviewedChartUpdateService.Result result) {
+        proposal(key);
+        String message = (result.replay() ? "Already saved: " : "Saved: ") + result.kind();
+        outcomes.put(key, new Outcome(message, result.kind(), result.target()));
+    }
     public void refresh(String value) { fingerprint = value; }
 }

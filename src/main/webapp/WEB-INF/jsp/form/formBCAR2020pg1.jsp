@@ -178,7 +178,7 @@
             }
         </script>
 
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
 
     </head>
 
@@ -1827,7 +1827,7 @@
                                                                        name="d_medicalHistoryImmunizationsTDAPDate"
                                                                        title="Medical History - Immunizations TDAP - Date"
                                                                        size="8" maxlength="150"
-                                                                       value="<%= UtilMisc.htmlEscape(props.getProperty("d_medicalHistoryImmunizationsFluDate", "")) %>"/>
+                                                                       value="<%= UtilMisc.htmlEscape(props.getProperty("d_medicalHistoryImmunizationsTDAPDate", "")) %>"/>
                                                                 <img src="<%= request.getContextPath() %>/images/cal.gif"
                                                                      id="d_medicalHistoryImmunizationsTDAPDate_cal">
                                                             </div>

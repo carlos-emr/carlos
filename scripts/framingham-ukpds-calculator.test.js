@@ -297,9 +297,21 @@ test('both pages load the shared age parser before js.js and prefill before comp
   assert.ok(fs.existsSync(path.join(RISKCALC, '../../../share/javascript/clinicalCalculatorAge.js')));
 });
 
-test('the chart calculators index passes the patient sex and age to this calculator', () => {
+test('the chart menu and both saved bookmarks keep the retired risk calculation out of clinical use', () => {
+  // The menu and the chart's Calculators drop-down are both built from EchartCalculator (so a
+  // clinic can switch entries off). Neither that list nor the page that renders it may bring the
+  // retired page back, and the coronary calculator that replaced it still receives sex and age.
+  const catalog = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'java', 'io', 'github',
+    'carlos_emr', 'carlos', 'encounter', 'display', 'EchartCalculator.java'), 'utf8');
+  assert.doesNotMatch(catalog, /riskcalc\//);
+  assert.match(catalog, /"\/encounter\/calculators\/ViewCoronaryArteryDiseaseRiskPrediction", true,/);
   const index = fs.readFileSync(path.join(WEBAPP, 'WEB-INF', 'jsp', 'encounter', 'calculators.jsp'), 'utf8');
-  assert.match(index, /riskcalc\/index\.html\?sex=\$\{sexEncoded\}&age=\$\{ageEncoded\}/);
+  assert.doesNotMatch(index, /riskcalc\//);
+  assert.match(index, /calculator\.url\(ctx, patientSex, patientAge\)/);
+  const descriptor = fs.readFileSync(path.join(WEBAPP, 'WEB-INF', 'web.xml'), 'utf8');
+  const rule = descriptor.match(/<security-constraint>(?:(?!<\/security-constraint>)[\s\S])*?riskcalc\/\*(?:(?!<\/security-constraint>)[\s\S])*?<\/security-constraint>/);
+  assert.ok(rule);
+  assert.match(rule[0], /<auth-constraint\s*\/>/);
 });
 
 /*

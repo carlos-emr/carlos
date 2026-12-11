@@ -127,6 +127,9 @@ public class LogoutBroadcastFilter implements Filter {
 
     private Set<String> exclusions = Collections.synchronizedSet(new HashSet<String>());
 
+    /** Configured context path captured from {@link jakarta.servlet.ServletContext} on init, if available. */
+    private volatile String configuredContextPath;
+
     /**
      * Initializes the filter, reading exclusion list from init-param.
      *
@@ -137,10 +140,13 @@ public class LogoutBroadcastFilter implements Filter {
     public void init(FilterConfig filterConfig) throws ServletException {
         logger.info("Starting Filter : " + getClass().getSimpleName());
 
-        String exclusionsParam = filterConfig.getInitParameter("exclusions");
-        if (exclusionsParam != null && !exclusionsParam.trim().isEmpty()) {
-            for (String ex : exclusionsParam.split(",")) {
-                exclusions.add(ex.toLowerCase().trim());
+        if (filterConfig != null) {
+            configuredContextPath = ContainerRequestPath.configuredContextPath(filterConfig.getServletContext());
+            String exclusionsParam = filterConfig.getInitParameter("exclusions");
+            if (exclusionsParam != null && !exclusionsParam.trim().isEmpty()) {
+                for (String ex : exclusionsParam.split(",")) {
+                    exclusions.add(ex.toLowerCase().trim());
+                }
             }
         }
     }
@@ -253,7 +259,8 @@ public class LogoutBroadcastFilter implements Filter {
 
         try {
             delegatingResponse.discardDeferredContentLength();
-            appendScript(delegatingResponse, httpRequest, httpRequest.getContextPath(), httpRequest.getLocale());
+            appendScript(delegatingResponse, httpRequest,
+                    ContainerRequestPath.contextPath(configuredContextPath, httpRequest), httpRequest.getLocale());
             httpRequest.setAttribute(SCRIPT_INJECTED_REQUEST_ATTRIBUTE, Boolean.TRUE);
         } catch (IOException e) {
             if (ClientAbort.isClientAbort(e)) {
@@ -403,13 +410,14 @@ public class LogoutBroadcastFilter implements Filter {
      * @return normalized path beginning with {@code /}, or null when no path is available
      */
     private String getNormalizedRequestPath(HttpServletRequest request) {
+        String contextPath = ContainerRequestPath.contextPath(configuredContextPath, request);
         String path = (String) request.getAttribute(RequestDispatcher.FORWARD_REQUEST_URI);
         if (path != null && !path.trim().isEmpty()) {
-            path = stripContextPath(path, request.getContextPath());
+            path = stripContextPath(path, contextPath);
         } else {
             path = request.getServletPath();
             if (path == null || path.trim().isEmpty()) {
-                path = stripContextPath(request.getRequestURI(), request.getContextPath());
+                path = stripContextPath(request.getRequestURI(), contextPath);
             }
         }
 
@@ -423,19 +431,19 @@ public class LogoutBroadcastFilter implements Filter {
     }
 
     /**
-     * Removes the leading context path from an absolute request URI so it can be matched against the
-     * context-relative routes configured in the exclusion list.
+     * Removes the leading context path from an absolute request URI at a segment boundary so it can
+     * be matched against the context-relative routes configured in the exclusion list.
      *
      * @param uri absolute request URI (may be null)
      * @param contextPath servlet context path (may be null or empty for the root context)
      * @return the context-relative path, or the original URI when no context path prefix applies
      */
     private String stripContextPath(String uri, String contextPath) {
-        if (uri != null && contextPath != null && !contextPath.isEmpty()
-                && uri.startsWith(contextPath)) {
-            return uri.substring(contextPath.length());
+        if (uri == null || contextPath == null || contextPath.isEmpty()) {
+            return uri;
         }
-        return uri;
+        String stripped = ContainerRequestPath.stripContextPathAtSegmentBoundary(uri, contextPath);
+        return stripped != null ? stripped : uri;
     }
 
     /**
@@ -625,11 +633,23 @@ public class LogoutBroadcastFilter implements Filter {
                 "if(e.key==='carlos_logout_signal')hL()" +
                 "});" +
 
+                // A restored document needs a new lifetime. Pending callbacks retain the
+                // lifetime that issued their poll, including on browsers without AbortController.
+                "function heartbeatLifetime(){return {retired:false," +
+                "controller:typeof AbortController==='function'?new AbortController():null}}" +
+                "var heartbeatPage=heartbeatLifetime();" +
+                "window.addEventListener('pagehide',function(){heartbeatPage.retired=true;" +
+                "if(heartbeatPage.controller)heartbeatPage.controller.abort()});" +
+                "window.addEventListener('pageshow',function(){" +
+                "if(heartbeatPage.retired)heartbeatPage=heartbeatLifetime()" +
+                "});" +
+
                 // Session heartbeat — poll every 60s
                 "setInterval(function(){" +
-                "if(done)return;" +
+                "var owner=heartbeatPage,signal=owner.controller&&owner.controller.signal;" +
+                "if(done||owner.retired)return;" +
                 "if(Date.now()-lastOk>ilMs){bL();return}" +
-                "fetch(cp+'/status/SessionHeartbeat?autoRefresh=true')" +
+                "fetch(cp+'/status/SessionHeartbeat?autoRefresh=true',signal?{signal:signal}:{})" +
                 ".then(function(r){" +
                 "if(r.ok)return r.json();" +
                 "if(r.status===401||r.status===403){bL();return null}" +
@@ -641,6 +661,7 @@ public class LogoutBroadcastFilter implements Filter {
                 "if(d.valid===false)bL()" +
                 "})" +
                 ".catch(function(err){" +
+                "if(owner.retired&&err&&(err.name==='AbortError'||(!signal&&err.name==='TypeError')))return;" +
                 "if(typeof console!=='undefined'&&console.warn)" +
                 "console.warn('CARLOS session heartbeat error:',err)" +
                 "})" +

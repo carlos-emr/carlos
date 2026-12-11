@@ -61,6 +61,8 @@ import ca.uhn.hl7v2.HL7Exception;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Hl7Utils;
 import ca.uhn.hl7v2.model.Segment;
 import ca.uhn.hl7v2.model.v23.datatype.XCN;
+import ca.uhn.hl7v2.model.v23.group.ORU_R01_OBSERVATION;
+import ca.uhn.hl7v2.model.v23.group.ORU_R01_ORDER_OBSERVATION;
 import ca.uhn.hl7v2.model.v23.message.ORU_R01;
 import ca.uhn.hl7v2.model.v23.segment.OBR;
 import ca.uhn.hl7v2.model.v23.segment.OBX;
@@ -79,6 +81,17 @@ public class GDMLHandler implements MessageHandler {
     ArrayList<String> headers = null;
     HashMap<OBR, ArrayList<OBX>> obrSegMap = null;
     ArrayList<OBR> obrSegKeySet = null;
+    /**
+     * The order group each entry of {@link #obrSegKeySet} came from, at the same index.
+     *
+     * <p>{@link #init(String)} merges every stored message of the accession into one report, so
+     * request index {@code i} runs across all of them, while {@link #msg} is only the last message
+     * parsed. Anything read per request or per result (comments, long names, priority) must come
+     * from here, never from {@code msg.getRESPONSE().getORDER_OBSERVATION(i)}: on a report that
+     * arrived in more than one message that lookup returned another request's comments, or none
+     * (issue #6925, BUG-D09-01).</p>
+     */
+    ArrayList<ORU_R01_ORDER_OBSERVATION> orderObservations = null;
 
     /**
      * Creates a new instance of CMLHandler
@@ -96,6 +109,7 @@ public class GDMLHandler implements MessageHandler {
         headers = new ArrayList<String>();
         obrSegMap = new LinkedHashMap<OBR, ArrayList<OBX>>();
         obrSegKeySet = new ArrayList<OBR>();
+        orderObservations = new ArrayList<ORU_R01_ORDER_OBSERVATION>();
 
         for (int i = 0; i < labs.size(); i++) {
             msg = (ORU_R01) p.parse((labs.get(i)).replaceAll("\n", "\r\n"));
@@ -118,6 +132,7 @@ public class GDMLHandler implements MessageHandler {
 
                 obrSegMap.put(obrSeg, obxSegs);
                 obrSegKeySet.add(obrSeg);
+                orderObservations.add(msg.getRESPONSE().getORDER_OBSERVATION(j));
 
                 // ADD THE HEADER TO THE HEADERS ARRAYLIST
                 String header = getString(obrSeg.getUniversalServiceIdentifier().getAlternateIdentifier().getValue());
@@ -236,7 +251,7 @@ public class GDMLHandler implements MessageHandler {
     public String getOBXNameLong(int i, int j) {
         String ret = "";
         try {
-            ret = getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getObservationIdentifier().getComponent(2).toString());
+            ret = getString(observation(i, j).getOBX().getObservationIdentifier().getComponent(2).toString());
         } catch (Exception e) {
             logger.error("Error returning OBX test name", e);
         }
@@ -454,11 +469,8 @@ public class GDMLHandler implements MessageHandler {
   */
     public int getOBXCommentCount(int i, int j) {
         try {
-            if (!getOBXComment(i, j, 0).equals("")) {
-                return (1);
-            } else {
-                return (0);
-            }
+            int segments = observation(i, j).getNTEReps();
+            return segments == 1 && getOBXComment(i, j, 0).isEmpty() ? 0 : segments;
         } catch (Exception e) {
             return (0);
         }
@@ -466,10 +478,22 @@ public class GDMLHandler implements MessageHandler {
 
     public String getOBXComment(int i, int j, int k) {
         try {
-            return (getString(msg.getRESPONSE(0).getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k).getComment(0).getValue()));
+            return (MessageHandler.commentText(observation(i, j).getNTE(k).getComment()));
         } catch (Exception e) {
             return ("");
         }
+    }
+
+    /**
+     * The result group behind request {@code i}, result {@code j} of the merged report, in
+     * whichever stored message carried it.
+     *
+     * @param i request index across every merged message, as counted by {@link #getOBRCount()}
+     * @param j result index within that request
+     * @return the group holding the result's OBX and its NTE comments
+     */
+    private ORU_R01_OBSERVATION observation(int i, int j) {
+        return orderObservations.get(i).getOBSERVATION(j);
     }
 
 
@@ -749,7 +773,7 @@ public class GDMLHandler implements MessageHandler {
         String priority = "R";
         for (int i = 0; i < getOBRCount(); i++) {
             try {
-                if (getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBR().getPriority().getValue()).equals("S")) {
+                if (getString(obrSegKeySet.get(i).getPriority().getValue()).equals("S")) {
                     priority = "S";
                     break;
                 }

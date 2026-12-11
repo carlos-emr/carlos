@@ -142,6 +142,20 @@ public class BillingONCHeader1DaoImpl extends AbstractDaoImpl<BillingONCHeader1>
     }
 
     @Override
+    public List<BillingONCHeader1> findForUpdateByAppointmentNo(Integer appointmentNo) {
+        if (appointmentNo == null) {
+            return java.util.Collections.emptyList();
+        }
+        // Ascending id order, so two transactions locking the same appointment's claims queue
+        // behind each other instead of deadlocking.
+        Query query = entityManager.createNativeQuery(
+                "SELECT * FROM billing_on_cheader1 WHERE appointment_no = ?1 ORDER BY id FOR UPDATE",
+                BillingONCHeader1.class);
+        query.setParameter(1, appointmentNo);
+        return query.getResultList();
+    }
+
+    @Override
     public BillingONCHeader1 findWithItems(Integer id) {
         if (id == null) {
             return null;

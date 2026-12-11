@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.clinical.summary.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.clinical.summary.ChartUpdateContext;
 import io.github.carlos_emr.carlos.clinical.summary.ChartUpdateProposals;
 import io.github.carlos_emr.carlos.clinical.summary.ChartUpdateReview;
@@ -97,6 +98,8 @@ public final class AiChartUpdates2Action extends ActionSupport {
         } catch (IllegalArgumentException invalid) { response.sendError(400); return NONE; }
         var session = request.getSession(false);
         if (session == null) throw new SecurityException("missing required sec object (_edoc)");
+        String chartContext = ChartProgramContext.token(request);
+        request.setAttribute("chartUpdateContextToken", chartContext);
         // The document list checks this same authorized read boundary before navigating.
         // It receives no source/chart text and never generates proposals or changes review state.
         // The Accept header only picks the representation (this JSON answer or the page); both are reached through the same
@@ -104,7 +107,7 @@ public final class AiChartUpdates2Action extends ActionSupport {
         if (view && RequestNegotiation.acceptsJson(request)) {
             Map<String, Object> availability = new LinkedHashMap<>();
             try {
-                context.load(user, document);
+                context.load(user, document, request);
                 availability.put("available", true);
             } catch (IllegalStateException unavailable) {
                 availability.put("available", false);
@@ -115,13 +118,13 @@ public final class AiChartUpdates2Action extends ActionSupport {
             return NONE;
         }
         try {
-            var snapshot = context.load(user, document);
+            var snapshot = context.load(user, document, request);
             if ("generate".equals(operation)) {
                 LogAction.addLogSynchronous(user, "ChartUpdates.generate", LogConst.CON_AI_CHART_UPDATE,
                         Integer.toString(document), snapshot.patientId(), "documentId=" + document);
                 var engine = generator == null ? new ChartUpdateProposals() : generator;
                 var proposals = engine.generateReport(snapshot.source());
-                var after = context.load(user, document);
+                var after = context.load(user, document, request);
                 if (!snapshot.fingerprint().equals(after.fingerprint())) {
                     throw new IllegalStateException("The source or chart changed during generation. Generate proposals again.");
                 }
@@ -140,11 +143,12 @@ public final class AiChartUpdates2Action extends ActionSupport {
                 if (!view && !"generate".equals(operation)) {
                     if (review == null || review.getDocument() != document) throw new IllegalStateException("Generate proposals before reviewing an update.");
                     review.authorize(user.getLoggedInProviderNo(), single(request, "reviewToken"));
+                    review.requireProgram(snapshot);
                     String key = single(request, "proposalKey");
                     review.proposal(key);
                     reviewed = key;
                     rememberDrafts(request, review, key);
-                    if (!review.getOutcomes().containsKey(key)) {
+                    if (!review.hasOutcome(key)) {
                         if ("dismiss".equals(operation)) {
                             review.record(key, "review".equals(review.proposal(key).kind())
                                     ? "Review item closed. This action did not save a record." : "Dismissed. Nothing saved.");
@@ -152,22 +156,24 @@ public final class AiChartUpdates2Action extends ActionSupport {
                             var approval = new ReviewedChartUpdateService.Approval(single(request, "entryText"),
                                     single(request, "dueDate"), single(request, "assignee"), single(request, "destination"),
                                     "true".equals(single(request, "confirmed")), single(request, "chartFingerprint"));
-                            var result = writer.apply(user, review, single(request, "reviewToken"), key, approval);
-                            review.record(key, (result.replay() ? "Already saved: " : "Saved: ") + result.kind() + " #" + result.target());
+                            var result = writer.apply(user, review, single(request, "reviewToken"), key, approval, request);
+                            review.recordSaved(key, result);
                             LogAction.addLogSynchronous(user, "ChartUpdates.accept", LogConst.CON_AI_CHART_UPDATE,
                                     Integer.toString(document), snapshot.patientId(),
-                                    "documentId=" + document + ",kind=" + result.kind() + ",targetId=" + result.target());
+                                    "documentId=" + document + ",kind=" + result.kind()
+                                            + (result.target() > 0 ? ",targetId=" + result.target() : ""));
                         }
                     }
                 }
                 if (view) {
                     // Read under the session lock so the rendered fingerprint cannot predate a concurrent approval.
-                    render(request, user, context.load(user, document), review);
+                    render(request, user, context.load(user, document, request), review);
                 } else {
                     // Refreshing the result page must never repeat inference or a chart mutation.
                     response.setStatus(HttpServletResponse.SC_SEE_OTHER);
                     // A key only once the session's review has it (proposal() above), and encoded all the same.
                     response.setHeader("Location", request.getContextPath() + "/documentManager/AiChartUpdates?documentId=" + document
+                            + (chartContext == null ? "" : "&chartContext=" + URLEncoder.encode(chartContext, StandardCharsets.UTF_8))
                             + (reviewed.isEmpty() ? "" : "#after-" + URLEncoder.encode(reviewed, StandardCharsets.UTF_8)));
                     return NONE;
                 }
@@ -180,7 +186,7 @@ public final class AiChartUpdates2Action extends ActionSupport {
             request.setAttribute("chartUpdateCurrent", request.getParameter("proposalKey"));
             try {
                 synchronized (sessionLock(session)) {
-                    render(request, user, context.load(user, document),
+                    render(request, user, context.load(user, document, request),
                             ChartUpdateReview.current(session.getAttribute(ChartUpdateReview.SESSION_KEY)));
                 }
             } catch (IllegalStateException unavailable) {
@@ -203,7 +209,8 @@ public final class AiChartUpdates2Action extends ActionSupport {
         request.setAttribute("chartUpdateSections", context.writableSections(user, snapshot.patientId()));
         if (review == null || review.getDocument() != snapshot.documentId()) return;
         review.authorize(user.getLoggedInProviderNo(), review.getToken());
-        if (review.getPatient() != snapshot.patientId() || !review.getSourceHash().equals(snapshot.sourceHash())) {
+        review.requireProgram(snapshot);
+        if (!review.matchesSource(snapshot)) {
             throw new IllegalStateException("The source changed. Generate proposals again.");
         }
         // Every response renders the fresh chart alongside the proposals before accepting another approval.
@@ -217,7 +224,7 @@ public final class AiChartUpdates2Action extends ActionSupport {
             row.put("nativeUrl", "review".equals(proposal.kind())
                     ? context.nativeReviewUrl(user, snapshot.patientId(), proposal.destination()) : "");
             row.put("evidence", proposal.evidence());
-            row.put("outcome", review.getOutcomes().getOrDefault(key, ""));
+            row.put("outcome", review.outcome(key, snapshot));
             var draft = review.draft(key);
             row.put("text", draft.text());
             row.put("dueDate", draft.dueDate());
@@ -241,7 +248,7 @@ public final class AiChartUpdates2Action extends ActionSupport {
                     List.copyOf(review.getProposals().values())));
             request.setAttribute("chartUpdateRejected", review.getCoverage().getRejected());
         }
-        request.setAttribute("chartUpdateRemaining", rows.size() - review.getOutcomes().size());
+        request.setAttribute("chartUpdateRemaining", review.remaining());
     }
 
     private static void rememberDrafts(HttpServletRequest request, ChartUpdateReview review, String submittedKey) {

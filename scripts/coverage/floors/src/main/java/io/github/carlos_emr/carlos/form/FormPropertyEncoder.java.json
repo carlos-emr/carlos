@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/FormPropertyEncoder.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "fbb575b89c8876469604b796ef909562397b4922"
+  },
+  "evidenceSha256": "ea24273f198e5c97ba7db11095772188d8003aa37a87b1919f3b537943a3d8e3"
+}

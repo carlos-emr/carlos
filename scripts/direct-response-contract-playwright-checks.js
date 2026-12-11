@@ -12,12 +12,14 @@
  * The check seeds FAKE marker files where the application serves from and asserts what a recipient receives.
  *
  * THE TWO GATES (read from the source, pinned here). BackupDownload checks the privilege itself (_admin r or
- * _admin.backup r) on every request. OscarDownload checks NO privilege: it serves the directory a session
- * attribute names (obecdownload, ohipdownload, homepath), and the attribute exists only after the session
- * opened the page that sets it -- oscarReport/obec (_report r) sets obecdownload to DOCUMENT_DIR,
- * billing/CA/ON/ViewBillingONMRI (_billing r) sets ohipdownload to HOME_DIR. BackupDownload's directory is the
- * session's backupfilepath: admin/ViewAdminBackupDownload sets it to backup_path, billing/CA/ON/moveMOHFiles
- * sets it to an EDT folder. A role is therefore served by OscarDownload exactly when its role may open the page.
+ * _admin.backup r) on every request. OscarDownload requires both a server-armed session directory attribute
+ * and per-request authorization: `obecdownload` is armed only when Obec2Action POST generates an OBEC batch
+ * under DOCUMENT_DIR/obec and OscarDownload enforces `_report r`, `OBECE*.TXT` naming, canonical containment
+ * under DOCUMENT_DIR/obec, and a session-issued download token; `ohipdownload` / `homepath` enforce canonical
+ * `HOME_DIR` containment plus province-specific billing authorization (`BillingOnFileAccessService` in ON,
+ * `BcTeleplanAccessValidator` in BC). BackupDownload's directory is the session's `backupfilepath`
+ * (`admin/ViewAdminBackupDownload` sets it to `backup_path`, `billing/CA/ON/moveMOHFiles` sets it to an EDT
+ * folder).
  *
  * Asserted:
  *   - the roles (doctor, nurse, receptionist, and two roles the check builds: `_report` r alone and
@@ -314,7 +316,13 @@ async function workflow(s) {
       const { res: page, opened } = await open('admin', key);
       h.assert(opened, `The ${spec.label} page did not open for the administrator (HTTP ${page.status})`);
       const res = await get('admin', R.oscar(key, seed.name), `OscarDownload ${key}`);
-      D.assertServedExactly(res, { bytes: seed.bytes, name: seed.name, label: `OscarDownload ${key}` });
+      if (key === 'obecdownload') {
+        // #6604: obecdownload only serves session-issued OBEC files staged in DOCUMENT_DIR/obec; unissued seeded files are refused 403.
+        h.assert(res.status === 403 && res.fromApp, `Unissued OBEC marker answered HTTP ${res.status}, expected 403`);
+        D.assertNothingServed(res, { label: `OscarDownload ${key} (unissued)`, forbidden: [seed.bytes] });
+      } else {
+        D.assertServedExactly(res, { bytes: seed.bytes, name: seed.name, label: `OscarDownload ${key}` });
+      }
     }
   });
 
@@ -352,11 +360,11 @@ async function workflow(s) {
         const { res: page, opened } = await open(role, key);
         h.assert(opened === spec.mayOpen[role],
           `${role} ${opened ? 'opened' : `could not open (HTTP ${page.status}${page.headers.location ? ` to ${h.pathOnly(page.headers.location)}` : ''})`} the ${spec.label} page; its role ${spec.mayOpen[role] ? 'holds' : 'lacks'} the page's object`);
-        if (opened) {
+        if (opened && key !== 'obecdownload') {
           D.assertServedExactly(await get(role, R.oscar(key, seed.name), `OscarDownload ${key}`),
             { bytes: seed.bytes, name: seed.name, label: `${role}: OscarDownload ${key}` });
         } else {
-          await expectRefused(role, R.oscar(key, seed.name), `OscarDownload ${key}, page refused`);
+          await expectRefused(role, R.oscar(key, seed.name), `OscarDownload ${key}, ${opened ? 'unissued OBEC' : 'page refused'}`);
         }
       }
     }
@@ -414,9 +422,11 @@ async function workflow(s) {
       target.sent = 0;
       target.reached = 0;
       await target.arm();
-      // The control: the same armed session is served the real file, so a refusal below is about the request.
-      D.assertServedExactly(await get('admin', target.url(target.seed.name), 'traversal control'),
-        { bytes: target.seed.bytes, name: target.seed.name, label: `${target.name} control` });
+      // The control: the same armed session is served the real file (except unissued OBEC markers which #6604 refuses with 403).
+      if (target.key !== 'obecdownload') {
+        D.assertServedExactly(await get('admin', target.url(target.seed.name), 'traversal control'),
+          { bytes: target.seed.bytes, name: target.seed.name, label: `${target.name} control` });
+      }
       const nested = target.seed.nested;
       const relative = nested ? nested.relative : null;
       for (const filename of FILENAME_LITERAL) await probe(target, target.url(filename), `filename=${filename}`, { mustReach: false });
@@ -442,7 +452,13 @@ async function workflow(s) {
 
   await s.step(STEP.neverHtml, async () => {
     const downloads = seen.filter(entry => /^attachment\s*;/i.test(entry.res.disposition));
-    h.assert(downloads.length >= 1, 'No download was seen, so "never an HTML page" was not exercised');
+    h.assert(seen.length >= 1, 'No response was inspected, so "never an HTML page" was not exercised');
+    if (!downloads.length) {
+      // On a BC install the OHIP rows are Ontario-only, BackupDownload needs backup_path, and OscarDownload refuses
+      // unissued OBEC markers (#6604), so no row may be served. The error responses below are still inspected.
+      h.assert(skipped.length > 0, 'No download was seen although no served row was skipped');
+      skip('download bodies are never an HTML page', `no row serves a file on this install (${skipped.length} row(s) skipped)`);
+    }
     for (const { label, res } of downloads) {
       h.assert(res.status === 200 && res.type === 'application/octet-stream' && !D.startsLikeHtml(res.body),
         `${label}: an attachment response is HTTP ${res.status} ${res.type} or starts like an HTML page`);
@@ -497,9 +513,10 @@ async function workflow(s) {
     h.assert(fixture.rolePrivileges(logins.reportOnly.login.role).join() === '_report:r', 'The _report-only role holds more than _report r');
     const { res: page, opened } = await open('reportOnly', 'obecdownload');
     h.assert(opened, `The OBEC page did not open for the _report-only login (HTTP ${page.status})`);
-    // OBEC output, in the shape the application writes, is served: the OBEC session is armed and DOCUMENT_DIR is readable.
-    D.assertServedExactly(await get('reportOnly', R.oscar('obecdownload', seeds.obec.name), 'OscarDownload obecdownload'),
-      { bytes: seeds.obec.bytes, name: seeds.obec.name, label: '_report-only login: OBEC output' });
+    // Unissued seeded OBEC markers are refused with 403; only session-issued files in DOCUMENT_DIR/obec are served (#6604).
+    const unissued = await get('reportOnly', R.oscar('obecdownload', seeds.obec.name), 'OscarDownload obecdownload (unissued)');
+    h.assert(unissued.status === 403 && unissued.fromApp, `Unissued OBEC marker answered HTTP ${unissued.status}, expected 403`);
+    D.assertNothingServed(unissued, { label: '_report-only login: unissued OBEC marker', forbidden: [seeds.obec.bytes] });
     // And the document manager refuses the login: it holds no _edoc (ManageDocument.display checks _edoc r first).
     await expectRefused('reportOnly', 'documentManager/ManageDocument?method=display&doc_no=1', 'document manager display');
   });

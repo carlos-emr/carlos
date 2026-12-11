@@ -40,7 +40,7 @@ async function workflow(s) {
       row:sex=>[sex==='F'?patient:second,marker,sex==='F'?'Workflow':secondName,sex]},
     {title:titles[1],parameterType:'list',header:['patient_label','charge','sex_code','phone','handle','note','formula','spaced_amount','literal_tab'],
       types:['text','number','text','text','text','text','text','number','text'],
-      query:`SELECT CONCAT('T2-',first_name) AS patient_label,CAST('12.34' AS DECIMAL(10,2)) AS charge,sex AS sex_code,'+1 555-0123' AS phone,'@FAKE' AS handle,'- see note' AS note,'=1+1' AS formula,CAST(' 12.50' AS CHAR) AS spaced_amount,CONCAT(CHAR(9),'FAKE tab') AS literal_tab FROM demographic WHERE last_name='${marker}' AND sex='{pick}' ORDER BY demographic_no`,
+      query:`SELECT CONCAT('T2-',first_name) AS patient_label,CAST('12.34' AS DECIMAL(10,2)) AS charge,sex AS sex_code,'+1 555-0123' AS phone,'@FAKE' AS handle,'- see note' AS note,'=1+1' AS formula,CAST(' 12.50' AS CHAR) AS spaced_amount,CONCAT(CAST(UNHEX('09') AS CHAR),'FAKE tab') AS literal_tab FROM demographic WHERE last_name='${marker}' AND sex='{pick}' ORDER BY demographic_no`,
       row:sex=>['T2-'+(sex==='F'?'Workflow':secondName),'12.34',sex,'+1 555-0123','@FAKE','- see note','=1+1',' 12.50','\tFAKE tab'],
       // CSV keeps its transport guards; the workbook uses raw text and numeric cells.
       csvRow:sex=>['T2-'+(sex==='F'?'Workflow':secondName),'12.34',sex,'\t+1 555-0123','\t@FAKE','\t- see note','\t=1+1',' 12.50','\t\tFAKE tab']},
@@ -63,7 +63,10 @@ async function workflow(s) {
     const xml=`<${root} xmlns:r="urn:carlos:report" xmlns:meta="urn:carlos:regression-metadata" title="${template.title}" description="${marker} tab isolation" active="1"><query>${escape(template.query)}</query>${parameter}</${root}>`;
     await library.locator('#uploadReportXml').setInputFiles({name:'owned-report-tabs.xml',mimeType:'text/xml',buffer:Buffer.from(xml)});
     await click(library.locator('input[type="submit"][value^="Upload"]'));
-    await library.locator('.alert-success',{hasText:'Saved Successfully'}).waitFor();
+    const feedback=library.locator('.alert-success, .alert-danger').first();
+    await feedback.waitFor();
+    const message=(await feedback.innerText()).trim();
+    h.assert(message.includes('Saved Successfully'),`Template upload failed: ${message}`);
     template.id=sql.value(`SELECT GROUP_CONCAT(templateid) FROM reportTemplates WHERE templatetitle=${q(template.title)}`);
     h.assert(/^[1-9]\d*$/.test(template.id),'Upload did not create exactly one owned template');
     h.assert(sql.value(`SELECT templatesql FROM reportTemplates WHERE templateid=${template.id}`)===template.query,'Uploaded template SQL changed');

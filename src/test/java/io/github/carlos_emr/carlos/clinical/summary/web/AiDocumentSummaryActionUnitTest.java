@@ -52,6 +52,9 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class AiDocumentSummaryActionUnitTest extends CarlosUnitTestBase {
+    private static final String AGENT_PROPERTY = "clinical.ai_summary_generation.agent";
+    private static final String PORT_PROPERTY = "clinical.ai_summary_generation.ollama.port";
+
     private final HttpServletRequest request = mock(HttpServletRequest.class);
     private final HttpServletResponse response = mock(HttpServletResponse.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
@@ -136,17 +139,21 @@ class AiDocumentSummaryActionUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"GET", "HEAD"})
     void shouldRenderPreview_withoutInference(String method) throws Exception {
         when(request.getMethod()).thenReturn(method);
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
-        verifyNoInteractions(summarizer);
+        configureMalformedModel();
+        assertThat(new AiDocumentSummary2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(properties, never()).getProperty(AGENT_PROPERTY, "ollama");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE", "OPTIONS"})
     void shouldRejectGeneration_withoutPost(String method) throws Exception {
         when(request.getMethod()).thenReturn(method);
-        assertThat(action.generate()).isEqualTo(ActionSupport.NONE);
+        configureMalformedModel();
+        assertThat(new AiDocumentSummary2Action().generate()).isEqualTo(ActionSupport.NONE);
         verify(response).sendError(405);
-        verifyNoInteractions(documents, summarizer);
+        verify(properties, never()).getProperty(AGENT_PROPERTY, "ollama");
+        verifyNoInteractions(security, documents);
+        sessions.verifyNoInteractions();
         reader.verifyNoInteractions();
     }
 
@@ -154,9 +161,33 @@ class AiDocumentSummaryActionUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {DocumentSummaryService.ENABLED_PROPERTY, ClinicalSummaryGenerationService.ENABLED_PROPERTY})
     void shouldHideFeature_whenEitherFlagDisabled(String flag) throws Exception {
         when(properties.getProperty(flag, "false")).thenReturn("false");
-        assertThat(action.generate()).isEqualTo(ActionSupport.NONE);
+        configureMalformedModel();
+        assertThat(new AiDocumentSummary2Action().generate()).isEqualTo(ActionSupport.NONE);
         verify(response).sendError(404);
-        verifyNoInteractions(documents, summarizer);
+        verify(properties, never()).getProperty(AGENT_PROPERTY, "ollama");
+        verifyNoInteractions(security, documents);
+        sessions.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldReportSafeRefusal_whenAuthorizedGenerationHasMalformedModelConfiguration() throws Exception {
+        configureMalformedModel();
+        AiDocumentSummary2Action configuredAction = new AiDocumentSummary2Action();
+        verify(properties, never()).getProperty(AGENT_PROPERTY, "ollama");
+
+        assertThat(configuredAction.generate()).isEqualTo(ActionSupport.SUCCESS);
+
+        verify(properties).getProperty(PORT_PROPERTY, "11434");
+        verify(request).setAttribute("documentSummaryError",
+                "The configured document summary agent is unavailable. The original document is unchanged.");
+        verify(request, never()).setAttribute(eq("documentSummaryGenerated"), any());
+        logActionMock.verify(() -> LogAction.addLogSynchronous(user, "DocumentSummary.generateRejected",
+                AiReviewedDocumentSummary2Action.AUDIT_CONTENT, "42", 3001, "documentId=42"));
+    }
+
+    private void configureMalformedModel() {
+        when(properties.getProperty(AGENT_PROPERTY, "ollama")).thenReturn("ollama");
+        when(properties.getProperty(PORT_PROPERTY, "11434")).thenReturn("FAKE-invalid-model-port");
     }
 
     // The flag check comes first, so a switched-off feature never answers 405 or 403.
@@ -217,11 +248,14 @@ class AiDocumentSummaryActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldDenyAccess_withoutPrivilegeOrLogin() {
+        configureMalformedModel();
+        AiDocumentSummary2Action configuredAction = new AiDocumentSummary2Action();
         when(security.hasPrivilege(user, "_edoc", "r", null)).thenReturn(false);
-        assertThatThrownBy(action::generate).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(configuredAction::generate).isInstanceOf(SecurityException.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
-        assertThatThrownBy(action::generate).isInstanceOf(SecurityException.class);
-        verifyNoInteractions(documents, summarizer);
+        assertThatThrownBy(configuredAction::generate).isInstanceOf(SecurityException.class);
+        verify(properties, never()).getProperty(AGENT_PROPERTY, "ollama");
+        verifyNoInteractions(documents);
         reader.verifyNoInteractions();
     }
 

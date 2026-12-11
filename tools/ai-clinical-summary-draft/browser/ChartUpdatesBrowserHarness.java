@@ -63,7 +63,8 @@ public final class ChartUpdatesBrowserHarness {
                 historyEntry("note-1", "history", "Previous clinician entry: seasonal symptoms.")));
         ChartUpdateContext.Snapshot snapshot() {
             return new ChartUpdateContext.Snapshot(42, 3001, "Patient, Synthetic", "Synthetic referral", "2026-09-28",
-                    source, ChartUpdateProposals.hash(source), "revision-" + revision, "10016", "1", List.copyOf(entries));
+                    source, ChartUpdateProposals.hash(source), ChartUpdateProposals.hash(source),
+                    "revision-" + revision, "10016", "1", List.copyOf(entries));
         }
     }
 
@@ -204,11 +205,12 @@ public final class ChartUpdatesBrowserHarness {
                 when(providers.getActiveProviders()).thenReturn(List.of(provider));
                 var chart = mock(ChartUpdateContext.class);
                 when(chart.writableSections(user, 3001)).thenReturn(ChartUpdateSections.CODES);
-                when(chart.load(user, 42)).thenAnswer(call -> {
+                when(chart.load(user, 42, request)).thenAnswer(call -> {
                     if (fixture.originalMissing) throw new ChartUpdateContext.OriginalDocumentMissingException();
                     if (fixture.unavailable) throw new IllegalStateException("Document text is unavailable. Reopen the original.");
                     return fixture.snapshot();
                 });
+                when(chart.loadForApproval(user, 42, request)).thenAnswer(call -> chart.load(user, 42, request));
                 var receipts = new ChartUpdateReceiptStore() {
                     @Override public void requireTransactionalTables(boolean history, boolean legacy) { }
                     @Override public void lockPatient(int patient) { }

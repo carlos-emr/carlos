@@ -355,7 +355,7 @@ public class LabDataController {
         Boolean isPaged = true;
         Boolean mixLabsAndDocs = true;
         Date startDate = convertDate(query.getStartDate());
-        Date endDate= convertDate(query.getEndDate());
+        Date endDate = convertDate(query.getEndDate());
         CommonLabResultData comLab = new CommonLabResultData();
         InboxResultsDao inboxResultsDao = (InboxResultsDao) SpringUtils.getBean("inboxResultsDao");
         ArrayList<LabResultData> labDocs = new ArrayList<LabResultData>();
@@ -381,10 +381,13 @@ public class LabDataController {
             labDocs.addAll(labs);
         }
         if ((query.getHrm() || all) && (query.getAbnormalBool() == null || !query.getAbnormalBool())) {
+            // HRM compares timestamps directly. The clinic date picker includes the whole final day.
+            Date newest = endDate == null ? null : Date.from(endDate.toInstant().atZone(ZoneId.systemDefault())
+                    .toLocalDate().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().minusMillis(1));
             HRMResultsData hrmResult = new HRMResultsData();
             String searchProvider = query.getProviderSearchFilter().equals(ProviderSearchFilter.ANY_PROVIDER) ? "" : query.getSearchProviderNo();
             labDocs.addAll(hrmResult.populateHRMdocumentsResultsData(loggedInInfo, searchProvider, query.getPatientFirstName(),
-                query.getPatientLastName(), query.getPatientHealthNumber(), query.getDemographicNo(), query.getStatusFilter().getValue(), startDate, endDate, isPaged, page, pageSize, acknowledgedSince));
+                query.getPatientLastName(), query.getPatientHealthNumber(), query.getDemographicNo(), query.getStatusFilter().getValue(), newest, startDate, isPaged, page, pageSize, acknowledgedSince));
         }
         return labDocs;
     }
@@ -457,6 +460,8 @@ public class LabDataController {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public void sanitizeInboxFormQuery(LoggedInInfo loggedInInfo, InboxhubQuery query, String demographicFilter, String typeFilterValue) {
+        // Callers pass the session login; without one there is no provider to scope the inbox to.
+        if (loggedInInfo == null) throw new SecurityException("missing session");
         String loggedInProviderNo = loggedInInfo.getLoggedInProviderNo();
         Provider loggedInProvider = ProviderData.getProvider(loggedInProviderNo);
 
@@ -596,6 +601,11 @@ public class LabDataController {
     }
 
     private String encodeURL(String url) {
+        // An HRM report without a ResultStatus element has no status at all (#7001). One such
+        // report must not stop the links for every other result on the page from being built.
+        if (url == null) {
+            return "";
+        }
         String encodedUrl = "";
         try {
             encodedUrl = URLEncoder.encode(url, StandardCharsets.UTF_8.toString());

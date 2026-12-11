@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleAccessDeniedException;
+import io.github.carlos_emr.carlos.report.data.QueryByExampleScopeRefusedException;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleValidationException;
 import io.github.carlos_emr.carlos.report.data.ReportingAccountUnavailableException;
 import io.github.carlos_emr.carlos.report.data.RptByExampleData;
@@ -113,7 +114,7 @@ class RptByExample2ActionAuditUnitTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         when(favoritesDao.findByProvider("999998")).thenReturn(Collections.emptyList());
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.READ, null)).thenReturn(true);
 
         previousEnabled = CarlosProperties.getInstance().getProperty(RptByExample2Action.ENABLED_PROPERTY);
         CarlosProperties.getInstance().setProperty(RptByExample2Action.ENABLED_PROPERTY, "true");
@@ -162,6 +163,11 @@ class RptByExample2ActionAuditUnitTest extends CarlosUnitTestBase {
                         "queryReportingUnavailable"),
                 Arguments.of(new QueryByExampleAccessDeniedException(new SQLException("SELECT command denied", "42000", 1142)),
                         "denied", "queryAccessDenied"),
+                Arguments.of(new QueryByExampleScopeRefusedException(QueryByExampleScopeRefusedException.Reason.ACCOUNT_SCOPE),
+                        "denied", "queryAccountScopeRefused"),
+                Arguments.of(new QueryByExampleScopeRefusedException(
+                        QueryByExampleScopeRefusedException.Reason.PATIENT_RESTRICTED_SHAPE),
+                        "denied", "queryPatientRestrictedShape"),
                 Arguments.of(new SQLTimeoutException("Query execution was interrupted"), "timeout", "queryTimeout"),
                 Arguments.of(new SQLException("Unknown column", "42S22", 1054), "failed", "queryExecutionError"),
                 Arguments.of(new IllegalStateException("renderer failed"), "failed", "queryExecutionError"));
@@ -179,6 +185,25 @@ class RptByExample2ActionAuditUnitTest extends CarlosUnitTestBase {
         String data = theOneAuditRow();
         assertThat(data).matches("queryHash=" + HASH + " queryLength=" + SQL.length()
                 + " durationMs=\\d+ rowCount=0 outcome=" + Pattern.quote(outcome));
+    }
+
+    @Test
+    void shouldTellThePageHowManyRowsWereWithheld_whenTheCallerHasNoPatientLockouts() throws Exception {
+        runReturning(new RptByExampleData.QueryResult("<table></table>", 3, false, false, 23, 2, false));
+
+        assertThat(request.getAttribute("resultRowsWithheld")).isEqualTo(2);
+        assertThat(request.getAttribute("resultPatientRestricted")).isEqualTo(false);
+        // The audit row counts the rows shown, never the rows withheld.
+        assertThat(theOneAuditRow()).isEqualTo(
+                "queryHash=" + HASH + " queryLength=" + SQL.length() + " durationMs=23 rowCount=3 outcome=success");
+    }
+
+    @Test
+    void shouldMarkTheResultPatientRestricted_whenTheCallerHasPatientLockouts() throws Exception {
+        runReturning(new RptByExampleData.QueryResult("<table></table>", 1, false, false, 23, 0, true));
+
+        assertThat(request.getAttribute("resultPatientRestricted")).isEqualTo(true);
+        assertThat(request.getAttribute("resultRowsWithheld")).isEqualTo(0);
     }
 
     @Test
@@ -234,6 +259,18 @@ class RptByExample2ActionAuditUnitTest extends CarlosUnitTestBase {
         }
 
         logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldRejectBareReportReadPrivilege_whenAdminReportingIsMissing() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.READ, null)).thenReturn(false);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
+        RptByExample2Action action = new RptByExample2Action(securityInfoManager);
+        action.setSql(SQL);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin or _admin.reporting)");
     }
 
     private String runReturning(RptByExampleData.QueryResult queryResult) throws Exception {

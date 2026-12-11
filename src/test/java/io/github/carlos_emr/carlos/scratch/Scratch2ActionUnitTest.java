@@ -433,6 +433,97 @@ class Scratch2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(json.toString()).contains("\"success\":false");
     }
 
+    @Test
+    @DisplayName("should reject oversized multi-byte UTF-8 scratchpad save with HTTP 400")
+    void shouldRejectOversizedUtf8Save_beforePersistence() throws Exception {
+        HttpServletRequest request = mockRequest("POST", "999998");
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        StringWriter json = new StringWriter();
+        when(request.getParameter("id")).thenReturn("7");
+        // 5,592,406 3-byte UTF-8 chars = 16,777,218 bytes > 16,777,215 MAX_TEXT_UTF8_BYTES
+        when(request.getParameter("scratchpad")).thenReturn("\u65e5".repeat(5_592_406));
+        when(response.getWriter()).thenReturn(new PrintWriter(json));
+
+        assertThat(createAction(request, response).execute()).isEqualTo("none");
+        verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(scratchPadDao);
+        assertThat(json.toString()).contains("\"success\":false", "16777215");
+    }
+
+    @Test
+    @DisplayName("should return paginated lightweight version summaries with exact hasMore flag")
+    void shouldReturnPaginatedVersionSummaries_onListVersionsGet() throws Exception {
+        HttpServletRequest request = mockRequest("GET", "999998");
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        StringWriter json = new StringWriter();
+        when(request.getParameter("method")).thenReturn("listVersions");
+        when(request.getParameter("offset")).thenReturn("0");
+        when(request.getParameter("limit")).thenReturn("200");
+        when(request.getLocale()).thenReturn(java.util.Locale.ENGLISH);
+        when(response.getWriter()).thenReturn(new PrintWriter(json));
+
+        ScratchPadDao.ScratchPadVersionSummary s1 =
+                new ScratchPadDao.ScratchPadVersionSummary(10, java.sql.Timestamp.valueOf("2026-08-01 10:00:00"));
+        when(scratchPadDao.findDateSummaryPageByProviderNo("999998", 0, 200))
+                .thenReturn(new ScratchPadDao.ScratchPadHistoryPage(java.util.List.of(s1), true));
+
+        assertThat(createAction(request, response).execute()).isEqualTo("none");
+        assertThat(json.toString()).contains("\"success\":true", "\"id\":\"10\"", "\"hasMore\":true", "\"nextOffset\":1");
+    }
+
+    @Test
+    void shouldRestartHistoryOffsetWhenTheDatabaseUsesANewDay() throws Exception {
+        HttpServletRequest request = mockRequest("GET", "999998");
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        StringWriter json = new StringWriter();
+        when(request.getParameter("method")).thenReturn("listVersions");
+        when(request.getParameter("offset")).thenReturn("50");
+        when(request.getParameter("historyDay")).thenReturn("2026-08-01");
+        when(response.getWriter()).thenReturn(new PrintWriter(json));
+        var first = new ScratchPadDao.ScratchPadVersionSummary(10, null);
+        when(scratchPadDao.findDateSummaryPageByProviderNo("999998", 50, 50, "2026-08-01"))
+                .thenReturn(new ScratchPadDao.ScratchPadHistoryPage(java.util.List.of(first), true, "2026-08-02"));
+
+        assertThat(createAction(request, response).execute()).isEqualTo("none");
+        assertThat(json.toString()).contains("\"historyDay\":\"2026-08-02\"", "\"historyReset\":true", "\"nextOffset\":1");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"POST,0,50,405", "GET,-1,50,400", "GET,0,0,400", "GET,0,201,400", "GET,abc,50,400"})
+    @DisplayName("should reject invalid method or pagination bounds on listVersions")
+    void shouldRejectInvalidListVersionsRequest_beforeDatabaseQuery(
+            String httpMethod, String offset, String limit, int expectedStatus) throws Exception {
+        HttpServletRequest request = mockRequest(httpMethod, "999998");
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        StringWriter json = new StringWriter();
+        when(request.getParameter("method")).thenReturn("listVersions");
+        when(request.getParameter("offset")).thenReturn(offset);
+        when(request.getParameter("limit")).thenReturn(limit);
+        when(response.getWriter()).thenReturn(new PrintWriter(json));
+
+        assertThat(createAction(request, response).execute()).isEqualTo("none");
+        verify(response).setStatus(expectedStatus);
+        if (expectedStatus == 405) {
+            verify(response).setHeader("Allow", "GET, HEAD");
+        }
+        verifyNoInteractions(scratchPadDao);
+    }
+
+    @Test
+    @DisplayName("ScratchData delegates paginated version summary queries to ScratchPadDao")
+    void shouldDelegateDateSummariesAndPage_inScratchData() {
+        ScratchPadDao.ScratchPadVersionSummary s1 =
+                new ScratchPadDao.ScratchPadVersionSummary(10, java.sql.Timestamp.valueOf("2026-08-01 10:00:00"));
+        ScratchPadDao.ScratchPadHistoryPage expectedPage =
+                new ScratchPadDao.ScratchPadHistoryPage(java.util.List.of(s1), true);
+        when(scratchPadDao.findDateSummariesByProviderNo("999998", 0, 50)).thenReturn(java.util.List.of(s1));
+        when(scratchPadDao.findDateSummaryPageByProviderNo("999998", 0, 50)).thenReturn(expectedPage);
+
+        ScratchData data = new ScratchData();
+        assertThat(data.getDateSummaries("999998", 0, 50)).containsExactly(s1);
+        assertThat(data.getDateSummaryPage("999998", 0, 50)).isEqualTo(expectedPage);
+    }
+
     /**
      * Creates a scratch action with mocked servlet request and response dependencies injected.
      *

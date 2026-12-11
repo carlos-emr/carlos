@@ -139,7 +139,35 @@ async function workflow(s) {
       h.assert(tableText.includes(marker) && tableText.includes(formulaFirstName),
         'Results table did not include the owned formula-prefixed patient');
 
-      const csvResp = await s.context.request.get(urlFor(s.config, '/report/ViewClinicalExport?getCSV=Export+to+CSV'));
+      const exportForm = page.locator('form[action$="/report/ViewClinicalExport"]');
+      const formMethod = (await exportForm.getAttribute('method') || '').toLowerCase();
+      h.assert(formMethod === 'post', `Expected Clinical Reports export form method="post", got ${formMethod}`);
+      const exportToken = await exportForm.locator('input[name="exportToken"]').inputValue();
+      h.assert(/^[0-9a-f]{64}$/.test(exportToken), `Missing or malformed exportToken in Clinical Reports form: ${exportToken}`);
+
+      const csrfToken = await sessionToken(page, s.config.baseUrl);
+      const exportHeaders = {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Origin: s.config.baseUrl.origin,
+        Referer: page.url(),
+      };
+      // A non-AJAX POST carries its CSRF token in the body, as the export form's own submission does;
+      // CSRFGuard reads the CSRF-TOKEN header only from requests marked X-Requested-With.
+
+      const noTokenResp = await s.context.request.post(urlFor(s.config, '/report/ViewClinicalExport'), {
+        headers: exportHeaders,
+        data: new URLSearchParams({ getCSV: 'Export to CSV', 'CSRF-TOKEN': csrfToken }).toString(),
+      });
+      try {
+        h.assert(noTokenResp.status() === 400, `Tokenless CSV export returned HTTP ${noTokenResp.status()} instead of 400`);
+      } finally {
+        await noTokenResp.dispose();
+      }
+
+      const csvResp = await s.context.request.post(urlFor(s.config, '/report/ViewClinicalExport'), {
+        headers: exportHeaders,
+        data: new URLSearchParams({ getCSV: 'Export to CSV', exportToken, 'CSRF-TOKEN': csrfToken }).toString(),
+      });
       let csvText;
       try {
         h.assert(csvResp.status() === 200, `CSV export returned HTTP ${csvResp.status()}`);
@@ -150,7 +178,10 @@ async function workflow(s) {
       h.assert(csvText.includes(`\t${formulaFirstName}`),
         `CSV export did not guard formula cell with leading tab: ${csvText.slice(0, 300)}`);
 
-      const xlsResp = await s.context.request.get(urlFor(s.config, '/report/ViewClinicalExport?getXLS=Export+to+XLS'));
+      const xlsResp = await s.context.request.post(urlFor(s.config, '/report/ViewClinicalExport'), {
+        headers: exportHeaders,
+        data: new URLSearchParams({ getXLS: 'Export to XLS', exportToken, 'CSRF-TOKEN': csrfToken }).toString(),
+      });
       let xlsBytes;
       try {
         h.assert(xlsResp.status() === 200, `XLSX export returned HTTP ${xlsResp.status()}`);

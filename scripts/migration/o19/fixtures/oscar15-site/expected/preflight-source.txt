@@ -1,0 +1,74 @@
+OSCAR 19 -> CARLOS migration preflight (experimental)  [manifest o19map-9+be2bc4fd]
+========================================================================
+
+[BLOCKER] no enabled Facility row
+  CARLOS cannot log anyone in without an enabled Facility; the import refuses the dump before writing. Enable a Facility in the source and re-export. No --accept flag exists for this.
+
+[BLOCKER] the clinic table is empty
+  Letterheads, requisitions and consultations dereference the clinic row; the import refuses the dump before writing. No --accept flag exists for this.
+
+[BLOCKER] oscar.properties not provided
+  Property-based checks are skipped without it, and one of them (LDAP authentication) is a refusal the import cannot acknowledge. Rerun with --properties. No --accept flag exists for this.
+
+[ADVISORY] column-level checks could not run without a CARLOS schema to compare against
+  The vendor-column inventory needs the installed CARLOS manifest. Run import-o19 --dry-run on the CARLOS host to check those columns and detect overlength values using the target's actual widths and encodings. Numeric-coercion checks run before the copy. A value that would be truncated has no --accept override.
+
+[INFO] source schema matches OSCAR's dated scripts through update-2016-03-30.sql; 11 script(s) only later lines (stable, Open-O) carry are present too
+  Read from table and column names, never from a row. A dated script counts as present when every table or column it left is there. The patch level is where the OSCAR 19 commit's scripts stop being present, an estimate when none up to it is wholly present; the lists name the exceptions. Nothing the import decides reads this.
+    absent_before_level: ['update-2008-04-22.sql', 'update-2008-08-28.sql', 'update-2009-01-14.sql', 'update-2009-01-26.sql', 'update-2012-02-16.sql', 'update-2015-01-26.sql', 'update-2015-10-23.sql', 'update-2015-11-12.sql', 'update-2015-11-26.sql', 'update-2015-12-01.sql', 'update-2016-01-10.sql', 'update-2016-02-18.sql', '... 1 more']
+    later_line_present: ['update-2017-04-04.sql', 'update-2017-10-24.sql', 'update-2018-01-08.sql', 'update-2018-01-15.sql', 'update-2018-01-31.sql', 'update-2018-05-06.sql', 'update-2018-05-31.sql', 'update-2018-07-23.sql', 'update-2018-10-02.sql', 'update-2020-06-26.sql', 'update-2023-02-20.sql']
+    later_line_scripts: {'present': 11, 'absent': 46, 'partial': 0}
+    oscar_scripts: {'present': 295, 'absent': 23, 'partial': 1}
+    partial: ['update-2016-08-30.sql']
+    patch_level: update-2016-03-30.sql
+    patch_level_estimated: False
+    present_after_level: ['update-2016-06-06.sql', 'update-2016-07-15.sql', 'update-2016-12-02.sql', 'update-2017-01-31.sql', 'update-2017-03-09.sql']
+    scripts_without_markers: 258
+
+[INFO] database inventory
+    _database_mb: 1
+    _tables: 524
+    appointment: 0
+    billing: 0
+    billing_on_cheader1: 0
+    casemgmt_note: 0
+    demographic: 0
+    document: 0
+    drugs: 0
+    eform_data: 0
+    hl7TextMessage: 0
+    preventions: 0
+    provider: 0
+    security: 0
+    tickler: 0
+
+------------------------------------------------------------------------
+VERDICT: no-go
+
+NOT MEASURED HERE — a 'go' is silent about these, not a clearance of them:
+  - column-level checks could not run without a CARLOS schema to compare against
+  The target completes these checks before copying. See the findings above for how to proceed.
+
+Next step on a 'go': bundle the three inputs on this server and ship them to the CARLOS host:
+  # stop Tomcat FIRST: OSCAR 19 tables are usually MyISAM, for which
+  # --single-transaction gives no consistency at all against a live database
+  # Run as a Bash script in a private export directory; stop on any failed command.
+  set -euo pipefail
+  umask 077
+  # Copy /usr/share/carlos-emr/o19-manifest/export-medication-floats.py from the matching CARLOS package into this private directory.
+  mysqldump --single-transaction --quick --skip-triggers <db> |
+    python3 export-medication-floats.py --complete-dump --db <db> | gzip > o19.sql.gz.tmp
+  mv o19.sql.gz.tmp o19.sql.gz
+    (MySQL 5.6+: add --set-gtid-purged=OFF; the import refuses a dump that sets GTID_PURGED)
+  tar -C /var/lib/OscarDocument -czf o19-documents.tar.gz <context-dir>
+  # refresh this check with --digests o19-digests.json while all source writers remain stopped;
+  # CARLOS host uses it to prove the transfer carried every value
+  tar -czf - o19.sql.gz o19-documents.tar.gz oscar.properties o19-digests.json \
+    | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass file:PASSFILE \
+    -out o19-bundle.tar.gz.enc
+    (OpenSSL 1.0.x, e.g. Ubuntu 14.04, has neither -pbkdf2 nor -iter: use
+     `openssl enc -aes-256-cbc -md sha256 -salt` and tell the CARLOS operator,
+     who then passes --bundle-openssl-opt -md --bundle-openssl-opt sha256)
+  sha256sum o19-bundle.tar.gz.enc   # send the digest with the password, separately from the file
+Migration output must receive a technical review before clinical use.
+json report written to <run directory>/preflight-source.json

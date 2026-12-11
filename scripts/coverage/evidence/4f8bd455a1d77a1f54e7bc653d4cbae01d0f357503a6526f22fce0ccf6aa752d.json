@@ -1,0 +1,271 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "bd2d0c2ce2f35df72d7441f19d5af0b7cf6475b2",
+  "comparisonSha256": "efac363cb084535cb3c6b226d227128a7d5db4049c8554f0cb9e7b0fe2529510",
+  "baselineCommit": "d425c51b93ce0d529b6bf7d59dc6351b63f7636b",
+  "baselineSourceTree": "bd2d0c2ce2f35df72d7441f19d5af0b7cf6475b2",
+  "baselineReportSha256": "e6d498c5d2c8f855479d2dba4d6259b52c4269b3a352cc16532bc518fd8d1dd2",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 770,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.PMmodule.web.admin.PmmoduleJspMigrationActionRoutingTest",
+    "io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentServiceUnitTest",
+    "io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.admin.service.ProviderLoginCreationServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.admin.service.ProviderLoginCreationServiceUnitTest",
+    "io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeServiceUnitTest",
+    "io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateServiceUnitTest",
+    "io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidatorIntegrationTest",
+    "io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidatorUnitTest",
+    "io.github.carlos_emr.carlos.admin.support.AssignableRolesUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.AdminGroupActionsTest",
+    "io.github.carlos_emr.carlos.admin.web.AdminJsonActionsUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.AdminPrivilegeBoundaryAndMultisiteUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.ClinicNbrManage2ActionUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.ProviderPrivilegeRoleWriteGuardUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.ProviderRecordWriteGateUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.SecurityAdminWriteActionsUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.SecurityDelete2ActionTest",
+    "io.github.carlos_emr.carlos.admin.web.SecurityUpdate2ActionUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.UnLock2ActionLockListIntegrationTest",
+    "io.github.carlos_emr.carlos.admin.web.UnLock2ActionUnitTest",
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.appt.web.AppointmentType2ActionUnitTest",
+    "io.github.carlos_emr.carlos.commn.service.MyGroupMembershipServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.service.MyGroupMembershipServiceUnitTest",
+    "io.github.carlos_emr.carlos.facility.FacilityManager2ActionUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginCheckLoginUnlockUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ConsultationPreferenceValidationUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderProperty2ActionAppointmentCardUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderProperty2ActionDocQueueUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderProperty2ActionLabFilingUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderProperty2ActionLabRecallUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderProperty2ActionMethodGuardUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderProperty2ActionOntarioMdUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderProperty2ActionSaveTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderProperty2ActionTicklerUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderPropertyActionDocumentGroupingTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderPropertyActionScheduleNavigationModeTest",
+    "io.github.carlos_emr.carlos.provider.web.SetGenPropertyPageUnitTest",
+    "io.github.carlos_emr.carlos.providers.pageUtil.DeleteMyGroupMembers2ActionUnitTest",
+    "io.github.carlos_emr.carlos.security.MfaActions2ActionUnitTest",
+    "io.github.carlos_emr.carlos.www.AdminEntityBindingAndFacilityScopeUnitTest",
+    "io.github.carlos_emr.carlos.www.OrganizationMessage2ActionUnitTest",
+    "io.github.carlos_emr.carlos.www.WwwAdminMethodGuardUnitTest",
+    "io.github.carlos_emr.carlos.www.admin.SecurityAddSecurityHelperUnitTest"
+  ],
+  "baselineTestReportsSha256": "82f3d4baf75e44820726354ea2dbd9b8f2d637cd790cc392dcd46c272d28e29a",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/admin/FacilityManager2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "28275fd13d007db7115b68950300f11a4ae941de",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewProviderUpdateProvider2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "256df493b677f8b64f182c4907ca7d445e212b05",
+      "instructions": 100.0,
+      "branches": 50.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewSecurityUpdateSecurity2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "4cac5ec77f8e09db09d3a882d14e2fbde1f2ba0b",
+      "instructions": 100.0,
+      "branches": 50.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/DemographicProviderReassignmentService.java": {
+      "lines": 100.0,
+      "sourceBlob": "20d4dd44e3d5cb27542a385657c319cf525264ea",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderLoginCreationService.java": {
+      "lines": 87.5,
+      "sourceBlob": "b4812d387ad8025fdcdcfc602eff05dfc528fb2f",
+      "instructions": 86.48,
+      "branches": 66.66
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderPrivilegeService.java": {
+      "lines": 94.2,
+      "sourceBlob": "09cc06a2113c365efb0ea334ac1ab41f074767b2",
+      "instructions": 97.2,
+      "branches": 74.13
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/SecurityRecordUpdateService.java": {
+      "lines": 100.0,
+      "sourceBlob": "153d7d3482e01fde1e133c70dbd8cf51e8a733a7",
+      "instructions": 99.3,
+      "branches": 83.33
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/UserAdminTargetValidator.java": {
+      "lines": 87.92,
+      "sourceBlob": "152ca2217bd873fefcf625bd5d9b93dd1047634c",
+      "instructions": 92.52,
+      "branches": 73.66
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/support/AssignableRoles.java": {
+      "lines": 100.0,
+      "sourceBlob": "a23a261fa28bc975c233c13e58557a697084b7d5",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/AdminNewGroup2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "c6af0185f125ed678ba00282b23dd6a2518dde2f",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/AdminSaveMyGroup2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "d45135cb69d2536791520f3b8d5b5c8d2dd00b19",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ClientManage2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "f81cc5619a5bc4ff8077bdd09ef367152e5fea37",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ClinicNbrManage2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "23b734cd997b957342b7b6d520d225e0625f7ca4",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "dd7116afdcd680e3e33c1b9c25540588952fc92f",
+      "instructions": 100.0,
+      "branches": 93.75
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderPrivilege2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "f69dc2f91b58056958e9424f5e1bc57c0955176d",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderRole2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "8460ed3171091dbd65d9c20bbcd7dc02b6610c48",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "960c235b41c890410086458a7c0e1a9178b87817",
+      "instructions": 100.0,
+      "branches": 94.44
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/SecurityDelete2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "8af624898f1f232a846e6f2d5e7d0a1576646594",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/SecurityUpdate2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "f9e361cd3edad32bdfb3bdc6549d7f326c211371",
+      "instructions": 99.13,
+      "branches": 92.3
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/UnLock2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "4ccc789c12190110effe763a677df0e604f59d04",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appt/web/AppointmentType2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "0fca17b765ab6c48af1ab9bd275be90865b1f1d4",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dto/ClinicFormDto.java": {
+      "lines": 100.0,
+      "sourceBlob": "183dbf3d3b49568ec99008fe5e1d3a9cb0eca7c5",
+      "instructions": 100.0,
+      "branches": 50.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dto/FacilityFormDto.java": {
+      "lines": 92.15,
+      "sourceBlob": "204cb6c918401bc8442641ca64b31860807e1dff",
+      "instructions": 91.45,
+      "branches": 50.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dto/FacilityMessageFormDto.java": {
+      "lines": 100.0,
+      "sourceBlob": "4f8f62db9d3eca6757d06da60c4bc08cfc16053c",
+      "instructions": 100.0,
+      "branches": 50.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dto/IssueAdminFormDto.java": {
+      "lines": 100.0,
+      "sourceBlob": "2de5c071adc652c8492f4964c9a59b6875870b06",
+      "instructions": 100.0,
+      "branches": 50.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/service/MyGroupMembershipService.java": {
+      "lines": 100.0,
+      "sourceBlob": "e1d98056bf347105f322d45bed4659693120b38e",
+      "instructions": 100.0,
+      "branches": 75.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/ClinicManage2Action.java": {
+      "lines": 80.64,
+      "sourceBlob": "4ad1810dd5cce69489b16f30d9c38b80f6846d5a",
+      "instructions": 81.45,
+      "branches": 60.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/GroupPreference2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "4c18007c461ddbd6bc8a518a74e3404eedde0b0b",
+      "instructions": 100.0,
+      "branches": 75.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/facility/FacilityManager2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "5afa89e8380efe83ce5e0478699522603be6a257",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderProperty2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "888042bf907630346272fc7e23cea95cbcef19e1",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/DeleteMyGroupMembers2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "50fe85ec56c8cfee7f02387ee93d0317cf6715d6",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/security/MfaActions2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "159ed4700b0e3590c45f7b29329746374a8c8b7c",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/www/IssueAdmin2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "e51f46327a76560b267a4bb17649ae71e13cc71d",
+      "instructions": 100.0,
+      "branches": 92.85
+    },
+    "src/main/java/io/github/carlos_emr/carlos/www/OrganizationMessage2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "650abef3e1bad20baec475611fb672fbdf84218d",
+      "instructions": 100.0,
+      "branches": 98.57
+    }
+  }
+}

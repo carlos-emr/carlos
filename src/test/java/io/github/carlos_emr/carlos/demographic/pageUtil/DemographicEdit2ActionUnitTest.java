@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.WaitingListName;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -96,6 +97,8 @@ class DemographicEdit2ActionUnitTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(DemographicDao.class, mockDemographicDao);
 
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(TEST_PROVIDER);
+        lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt()))
+                .thenReturn(true);
         setSessionAttribute("user", TEST_PROVIDER);
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, mockLoggedInInfo);
@@ -160,7 +163,7 @@ class DemographicEdit2ActionUnitTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should audit the refused attempt, naming the patient and the refused login")
         void shouldAuditRefusedAttempt_whenPatientRecordAclDeniesRead() {
-            addRequestParameter("demographic_no", " 12345 ");
+            addRequestParameter("demographic_no", "12345");
             when(mockSecurityInfoManager.hasPrivilege(
                     any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull(String.class)))
                     .thenReturn(true);
@@ -234,6 +237,20 @@ class DemographicEdit2ActionUnitTest extends CarlosWebTestBase {
 
             verify(mockDemographicDao, never()).getDemographic(anyString());
         }
+
+        @Test
+        @DisplayName("should deny when _eChart$N patient record lockout blocks access")
+        void shouldThrowSecurityException_whenPatientRecordAccessDenied() {
+            addRequestParameter("demographic_no", "12345");
+            allowPrivilege("_demographic", "r");
+            when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 12345)).thenReturn(false);
+
+            assertThatThrownBy(() -> executeAction(action))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessageContaining("missing required sec object (_demographic)");
+
+            verify(mockDemographicDao, never()).getDemographic(anyString());
+        }
     }
 
     @Nested
@@ -266,43 +283,58 @@ class DemographicEdit2ActionUnitTest extends CarlosWebTestBase {
         }
 
         @Test
-        @DisplayName("should return ERROR when demographic_no is null")
-        void shouldReturnError_whenDemographicNoIsNull() throws Exception {
+        @DisplayName("should answer 400 when demographic_no is null")
+        void shouldReturnBadRequest_whenDemographicNoIsNull() throws Exception {
             // No demographic_no parameter set
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(getMockResponse().getStatus()).isEqualTo(400);
         }
 
         @Test
-        @DisplayName("should return ERROR when demographic_no is empty")
-        void shouldReturnError_whenDemographicNoIsEmpty() throws Exception {
+        @DisplayName("should answer 400 when demographic_no is empty")
+        void shouldReturnBadRequest_whenDemographicNoIsEmpty() throws Exception {
             addRequestParameter("demographic_no", "");
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(getMockResponse().getStatus()).isEqualTo(400);
         }
 
         @Test
-        @DisplayName("should return ERROR when demographic_no is whitespace only")
-        void shouldReturnError_whenDemographicNoIsWhitespace() throws Exception {
+        @DisplayName("should answer 400 when demographic_no is whitespace only")
+        void shouldReturnBadRequest_whenDemographicNoIsWhitespace() throws Exception {
             addRequestParameter("demographic_no", "   ");
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(getMockResponse().getStatus()).isEqualTo(400);
         }
 
         @Test
-        @DisplayName("should return ERROR when demographic_no is non-numeric")
-        void shouldReturnError_whenDemographicNoIsNonNumeric() throws Exception {
+        @DisplayName("should answer 400 when demographic_no is non-numeric")
+        void shouldReturnBadRequest_whenDemographicNoIsNonNumeric() throws Exception {
             addRequestParameter("demographic_no", "abc");
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(getMockResponse().getStatus()).isEqualTo(400);
+        }
+
+        @Test
+        @DisplayName("should answer 400 when demographic_no is non-canonical numeric alias or comma-injected")
+        void shouldReturnBadRequest_whenDemographicNoIsNonCanonicalAlias() throws Exception {
+            for (String candidate : List.of("00123", "+123", " 123", "123 ", "0", "-1", "42,_demographic")) {
+                addRequestParameter("demographic_no", candidate);
+                assertThat(executeAction(action)).as("candidate %s", candidate).isEqualTo(ActionSupport.NONE);
+                assertThat(getMockResponse().getStatus()).as("candidate %s", candidate).isEqualTo(400);
+            }
+            verify(mockDemographicDao, never()).getDemographic(anyString());
         }
     }
 
@@ -316,14 +348,58 @@ class DemographicEdit2ActionUnitTest extends CarlosWebTestBase {
         }
 
         @Test
-        @DisplayName("should return ERROR when demographic record not found")
-        void shouldReturnError_whenDemographicNotFound() throws Exception {
+        @DisplayName("should answer 404 when demographic record not found")
+        void shouldReturnNotFound_whenDemographicNotFound() throws Exception {
             addRequestParameter("demographic_no", "99999");
             when(mockDemographicDao.getDemographic("99999")).thenReturn(null);
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(getMockResponse().getStatus()).isEqualTo(404);
+            assertThat(getMockResponse().getErrorMessage()).isEqualTo("Patient record not found");
+        }
+
+        @Test
+        @DisplayName("should leave a committed response untouched when refusing")
+        void shouldRefuseWithoutSendError_whenResponseAlreadyCommitted() throws Exception {
+            addRequestParameter("demographic_no", "99999");
+            when(mockDemographicDao.getDemographic("99999")).thenReturn(null);
+            mockResponse.setCommitted(true);
+
+            String result = executeAction(action);
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(200);
+            assertThat(action.getActionErrors()).containsExactly("Patient record not found");
+        }
+
+        @Test
+        @DisplayName("should still refuse when the error response cannot be written")
+        void shouldRefuse_whenSendErrorFails() throws Exception {
+            addRequestParameter("demographic_no", "99999");
+            when(mockDemographicDao.getDemographic("99999")).thenReturn(null);
+            mockResponse = org.mockito.Mockito.spy(new org.springframework.mock.web.MockHttpServletResponse());
+            org.mockito.Mockito.doThrow(new java.io.IOException("synthetic client abort"))
+                    .when(mockResponse).sendError(404, "Patient record not found");
+
+            String result = executeAction(action);
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(action.getActionErrors()).containsExactly("Patient record not found");
+        }
+
+        @Test
+        @DisplayName("should refuse without a servlet response")
+        void shouldRefuse_whenNoServletResponseIsBound() throws Exception {
+            addRequestParameter("demographic_no", "99999");
+            when(mockDemographicDao.getDemographic("99999")).thenReturn(null);
+            mockResponse = null;
+
+            String result = executeAction(action);
+
+            assertThat(result).isEqualTo(ActionSupport.NONE);
+            assertThat(action.getActionErrors()).containsExactly("Patient record not found");
         }
     }
 
@@ -444,6 +520,52 @@ class DemographicEdit2ActionUnitTest extends CarlosWebTestBase {
 
             assertThat(mockRequest.getAttribute("demographic")).isEqualTo(testDemographic);
             assertThat(mockRequest.getAttribute("demographic_no")).isEqualTo(DEMO_NO);
+        }
+
+        @Test
+        @DisplayName("should offer the assigned provider in each care-team list when that provider is no longer active (issue #7003)")
+        @SuppressWarnings("unchecked")
+        void shouldOfferAssignedProviderInEachCareTeamList_whenThatProviderIsInactive() throws Exception {
+            // A physician who left the clinic: no longer in any active list, still on the patient.
+            Provider departed = careTeamProvider("100", "Departed", "Dana", "0");
+            Provider current = careTeamProvider("200", "Current", "Casey", "1");
+            when(mockProviderDao.getActiveProvidersByRole(anyString())).thenReturn(List.of(current));
+            when(mockProviderDao.getProvider("100")).thenReturn(departed);
+            testDemographic.setProviderNo("100");
+            testDemographic.setRosterEnrolledTo("100");
+            io.github.carlos_emr.carlos.commn.model.DemographicCust cust =
+                    new io.github.carlos_emr.carlos.commn.model.DemographicCust();
+            cust.setNurse("100");
+            cust.setMidwife("100");
+            cust.setResident("100");
+            when(mockCustDao.find(12345)).thenReturn(cust);
+
+            executeAction(action);
+
+            for (String list : List.of("mrpOptions", "nurseOptions", "midwifeOptions", "residentOptions",
+                    "enrolledToOptions")) {
+                List<CareTeamProviderOptions.Option> options =
+                        (List<CareTeamProviderOptions.Option>) mockRequest.getAttribute(list);
+                assertThat(options).as(list).containsExactly(
+                        new CareTeamProviderOptions.Option("100", "Departed,Dana", true, true),
+                        new CareTeamProviderOptions.Option("200", "Current,Casey", false, false));
+            }
+        }
+
+        @Test
+        @DisplayName("should offer only the active providers when the patient has no care team (issue #7003)")
+        @SuppressWarnings("unchecked")
+        void shouldOfferOnlyActiveProviders_whenPatientHasNoCareTeam() throws Exception {
+            when(mockProviderDao.getActiveProvidersByRole(anyString()))
+                    .thenReturn(List.of(careTeamProvider("200", "Current", "Casey", "1")));
+
+            executeAction(action);
+
+            for (String list : List.of("mrpOptions", "nurseOptions", "midwifeOptions", "residentOptions",
+                    "enrolledToOptions")) {
+                assertThat((List<CareTeamProviderOptions.Option>) mockRequest.getAttribute(list)).as(list)
+                        .containsExactly(new CareTeamProviderOptions.Option("200", "Current,Casey", false, false));
+            }
         }
 
         @Test
@@ -675,5 +797,15 @@ class DemographicEdit2ActionUnitTest extends CarlosWebTestBase {
             List<?> serviceAdmissions = (List<?>) mockRequest.getAttribute("serviceAdmissions");
             assertThat(serviceAdmissions).isNotNull().isEmpty();
         }
+    }
+
+    /** A synthetic provider with the status {@code provider.status} holds ("1" is active). */
+    private static Provider careTeamProvider(String providerNo, String lastName, String firstName, String status) {
+        Provider provider = new Provider();
+        provider.setProviderNo(providerNo);
+        provider.setLastName(lastName);
+        provider.setFirstName(firstName);
+        provider.setStatus(status);
+        return provider;
     }
 }

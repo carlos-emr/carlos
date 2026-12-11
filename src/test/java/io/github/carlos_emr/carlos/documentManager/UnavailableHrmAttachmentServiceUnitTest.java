@@ -43,6 +43,22 @@ class UnavailableHrmAttachmentServiceUnitTest extends CarlosUnitTestBase {
     }
     private ConsultDocs row(int id) { var r = new ConsultDocs(42, 17, "H", "7"); r.setId(id); return r; }
 
+    @Test void shouldReuseTheCallersRows_whenPreparingFromTheRequestView() {
+        var foreign = new ConsultDocs(43, 18, "H", "7"); foreign.setId(93);
+        var form = new ConsultDocs(42, 19, "F", "7"); form.setId(94);
+        String token = service.prepare(actor, 42, List.of(rows.getFirst(), foreign, form), session);
+        assertThat(token).matches("[a-f0-9-]{36}");
+        verify(attachments, never()).findByRequestIdDocType(anyInt(), anyString());
+        verify(reports).find(17); verify(reports, never()).find(18); verify(reports, never()).find(19);
+        service.remove(actor, token, session);
+        assertThat(rows.getFirst().getDeleted()).isEqualTo("Y");
+        assertThat(foreign.getDeleted()).isNull(); assertThat(form.getDeleted()).isNull();
+    }
+    @Test void shouldOfferNothing_whenTheCallersRowsAreAllAvailable() {
+        when(reports.find(17)).thenReturn(new HRMDocument());
+        assertThat(service.prepare(actor, 42, List.of(rows.getFirst()), session)).isEmpty();
+        verify(attachments, never()).findByRequestIdDocType(anyInt(), anyString());
+    }
     @Test void shouldDetachOnlyOnce_whenTheSameSelectionIsSubmittedTwice() {
         String token = service.prepare(actor, 42, session);
         assertThat(token).matches("[a-f0-9-]{36}");

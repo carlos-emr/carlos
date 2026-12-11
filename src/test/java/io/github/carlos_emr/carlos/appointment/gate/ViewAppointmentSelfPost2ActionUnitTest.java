@@ -139,4 +139,51 @@ class ViewAppointmentSelfPost2ActionUnitTest extends CarlosUnitTestBase {
         mockRequest.setRequestURI("/carlos/appointment/appointmentgrouprecords");
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
     }
+
+    @Test
+    @DisplayName("should send 405 on GET to appointmentaddrecordprint with ;jsessionid= suffix (both servletPath and raw URI fallback)")
+    void shouldSend405_onGetWithJsessionIdSuffixOnAppointmentAddRecordPrint() throws Exception {
+        // Real Tomcat: servletPath is decoded without ;jsessionid=, while raw requestURI retains ;jsessionid=
+        mockRequest.setMethod("GET");
+        mockRequest.setContextPath("/carlos");
+        mockRequest.setRequestURI("/carlos/appointment/appointmentaddrecordprint;jsessionid=0123456789ABCDEF");
+        mockRequest.setServletPath("/appointment/appointmentaddrecordprint");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
+
+        // Fallback when only requestURI is populated (e.g. non-standard container or mock)
+        MockHttpServletRequest fallbackRequest = new MockHttpServletRequest("GET",
+                "/carlos/appointment/appointmentaddrecordprint;jsessionid=0123456789ABCDEF");
+        fallbackRequest.setContextPath("/carlos");
+        MockHttpServletResponse fallbackResponse = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(fallbackRequest);
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(fallbackResponse);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(fallbackResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(fallbackResponse.getHeader("Allow")).isEqualTo("POST");
+    }
+
+    @Test
+    @DisplayName("should send 405 on HEAD with ;jsessionid= or trailing slash on root deployment")
+    void shouldSend405_onHeadWithJsessionIdOrTrailingSlash() throws Exception {
+        mockRequest.setMethod("HEAD");
+        mockRequest.setContextPath("");
+        mockRequest.setRequestURI("/appointment/appointmentaddrecordprint/;jsessionid=ABCDEF");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+    }
+
+    @Test
+    @DisplayName("should normalize canonicalRoutePath by stripping ;jsessionid= and trailing slashes")
+    void shouldStripPathParametersAndTrailingSlashes_inCanonicalRoutePath() {
+        MockHttpServletRequest rewritten = new MockHttpServletRequest("POST",
+                "/carlos/appointment/appointmentgrouprecords;jsessionid=ABCDEF");
+        rewritten.setContextPath("/carlos");
+        assertThat(ViewAppointmentSelfPost2Action.canonicalRoutePath(rewritten))
+                .isEqualTo("/appointment/appointmentgrouprecords");
+    }
 }

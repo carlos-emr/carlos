@@ -75,6 +75,7 @@ class OscarResourcesBundleParseUnitTest {
     private static final String[] LOGIN_ERROR_KEYS = {
             "login.errorApplicationError",
             "login.errorAccountLocked",
+            "login.errorSignInBusy",
             "login.errorUnableToProcess",
             "login.errorSecurityRecordMissing",
             "login.errorAccountInactive",

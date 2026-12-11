@@ -27,7 +27,9 @@ package io.github.carlos_emr.carlos.integration.oneid.session;
  * rotating {@code HttpSession} or publishing {@code "user"}.
  *
  * <p>Implementations persist the {@code oneid_browser_grant} row ({@code ACTIVE} or
- * {@code PENDING_FACILITY}) and record {@code LogAction.addLogStrict} within the same unit of work.</p>
+ * {@code PENDING_FACILITY}). The strict sign-in audit is not written here: it goes through
+ * {@link PrimarySessionCompletionRequest#getOneIdActivationAuditRecorder()}, which runs only once
+ * the revocation check after session registration has passed.</p>
  *
  * @since 2026-12-05
  */
@@ -35,8 +37,7 @@ package io.github.carlos_emr.carlos.integration.oneid.session;
 public interface OneIdPrimaryGrantCommitCallback {
 
     /**
-     * Commits the durable Direct ONE ID browser grant and strict audit log prior to session
-     * publication.
+     * Commits the durable Direct ONE ID browser grant prior to session publication.
      *
      * @param pendingFacilitySelection boolean {@code true} when the provider belongs to multiple
      *                                 facilities and must complete {@code /select_facility}

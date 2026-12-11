@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e8095013ae705a63e9a42f8f26be50b728138d4e",
+  "comparisonSha256": "c044b65e087f2175d36b574af401dc02600aa360a1729c4fad52296a4d977c5f",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "f586b0d9870af8d0f689508d86d13b1ab8ca92c3",
+  "baselineSourceTree": "e8095013ae705a63e9a42f8f26be50b728138d4e",
+  "baselineReportSha256": "238989718ad27dcb88abf15e21dc952756d4fe0cc9d385721c2a24b25a827d1b",
+  "baselineLane": "Focused run, not a complete release lane: the 10 Java sources that the freshness check reported on PR #7019 after the fixes for CodeRabbit review 6255419654 (94965ec401d: Teleplan replies, results and the Send deadline; 7e8554b1398: the Ontario batch refusal form; 84775c2fa8f: the disease registry rebuild; cb17a8b9e0c: Get Sequence #; 36031a94b00: the APCache saved-form lookup; 4440eaf6511: the log on's result check), each bound to another blob: TeleplanAPI, TeleplanResponse, TeleplanService, ManageTeleplan2Action, TeleplanBatchSendService, BatchBillingViewModelAssembler, DxresearchDAO, DxresearchDAOImpl, DxAssociationRebuildService and ApCacheLookupParameterResolver. Measured on commit f586b0d987, run locally and not in CI. Production and test classes were compiled from f586b0d987 after mvn clean (mvn test-compile, release 25). Then: mvn -B -ntp jacoco:prepare-agent surefire:test with -Dtest naming 92 test classes: those of the two earlier focused runs (evidence 717f48df and 7881c674) and every test class that names one of the 10 sources or the action that runs DxAssociationRebuildService (H2; Ubuntu OpenJDK 25.0.5.1 and Maven 3.9.11 on Ubuntu 24.04): 1,847 cases in the Surefire reports, no failures or errors, 32 skipped (the MariaDB-only LegacyLabNativeMariaDbIntegrationTest, CdsExportLaboratoryReadMariaDbIntegrationTest, CdsExportLaboratoryWindowMariaDbIntegrationTest and CdsExportProblemRegistryReadMariaDbIntegrationTest). jacoco.xml was generated with the pinned JaCoCo CLI 0.8.16 (scripts/coverage/jacoco-cli-0.8.16.sha256). Against the fixed comparison base the 10 sources have 481 changed executable lines, and the run executed 462 of them. Every line and branch the review fixes wrote was executed. Of the 19 lines not executed, 17 were written by commits already on the release branch: DxresearchDAOImpl's MariaDB-only CDS export reads and findActiveCdmPatients, four debug log lines in ManageTeleplan2Action for a failed Teleplan connection, and the CdmPatientRow record in DxresearchDAO. The other two are TeleplanAPI's catch of a TeleplanNotSentException that its caller never asks for, which the compiler requires. Four branches were missed: two in findActiveCdmPatients (release branch), and two in ApCacheLookupParameterResolver for a saved form row with no form id or no patient (#6922, earlier in this PR). Only these 10 sources are recorded, and the importer keeps any higher earlier floor.",
+  "baselineTestCounts": {
+    "tests": 1847,
+    "skipped": 32,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "481d78bdfa15ff5903d0b1c478380e5d784b8972103590828ed6f8ea51151391",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "f586b0d9870af8d0f689508d86d13b1ab8ca92c3",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/Teleplan/TeleplanAPI.java": {
+      "lines": 96.29629629629629,
+      "instructions": 98.54368932038835,
+      "branches": 100.0,
+      "sourceBlob": "7ebf2cb535c4aab06a0829c834a0e6a0e0019cb5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/Teleplan/TeleplanResponse.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "578b018a31828c6e768ffafb869e18ffe40a4227"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/Teleplan/TeleplanService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "bc8dafc6a47d036c6bbb8e5eccb967292ec5b5dd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ManageTeleplan2Action.java": {
+      "lines": 96.72131147540983,
+      "instructions": 96.3963963963964,
+      "branches": 100.0,
+      "sourceBlob": "672aba163cfd34a4905ade095bf120a25b5bde86"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanBatchSendService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "87b1014e93f6c8d7fdf0890d4874645cf5d30f94"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BatchBillingViewModelAssembler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f490d12d36566b88f78d00b029441e07c1e453ff"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DxresearchDAO.java": {
+      "lines": 50.0,
+      "instructions": 55.55555555555556,
+      "branches": 100.0,
+      "sourceBlob": "ddae78908b9369fbff297e26ab817dab010de9ac"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DxresearchDAOImpl.java": {
+      "lines": 58.62068965517241,
+      "instructions": 53.179190751445084,
+      "branches": 66.66666666666667,
+      "sourceBlob": "9677523ad24cf50df518e507e218cd59c7a815ad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dxresearch/service/DxAssociationRebuildService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "10bc391bb22394d404251192e3b180195fd85ba7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/ApCacheLookupParameterResolver.java": {
+      "lines": 100.0,
+      "instructions": 98.66666666666667,
+      "branches": 93.75,
+      "sourceBlob": "ec79f0e59edb3e0366892330169d7b215a8487fd"
+    }
+  }
+}

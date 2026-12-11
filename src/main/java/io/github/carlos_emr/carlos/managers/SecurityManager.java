@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -101,6 +102,64 @@ public class SecurityManager {
             return "";
         }
         return after.isUsingMfa() ? ", mfa off->on" : ", mfa on->off";
+    }
+
+    /**
+     * An MFA enrollment refused because the login changed after it was verified, or already has a
+     * secret. It is thrown before anything is written, so it does not roll back a caller's
+     * transaction: a Direct ONE ID sign-in records the refusal and commits it.
+     */
+    public static final class MfaEnrollmentRefusedException extends IllegalStateException {
+
+        private static final long serialVersionUID = 1L;
+
+        MfaEnrollmentRefusedException(String message) {
+            super(message);
+        }
+    }
+
+    /**
+     * Stores a first-time MFA enrollment secret only while the locked login still has no secret.
+     *
+     * <p>The submitted login copy is read when the one-time code is posted, so a second setup
+     * window that was opened before the first one finished can read the secret the first window
+     * just committed. Comparing against that copy would then let the later window replace a
+     * working authenticator. Checking for an empty secret under the row lock makes concurrent
+     * first-time setups produce exactly one enrollment.</p>
+     *
+     * <p>A refusal is thrown before anything is written, and leaves a transaction this method joined
+     * able to commit. Otherwise Spring would mark that transaction rollback-only as the exception
+     * left this method, and a caller that answers the refusal with a denial and an audit row would
+     * fail at commit with {@code UnexpectedRollbackException} instead.</p>
+     *
+     * @param actor LoggedInInfo the user completing enrollment
+     * @param verified Security the login copy verified during sign-in
+     * @param encryptedSecret String the encrypted secret staged for this setup
+     * @throws IllegalArgumentException if no secret is given
+     * @throws MfaEnrollmentRefusedException if the login changed or already has an MFA secret
+     */
+    @org.springframework.transaction.annotation.Transactional(noRollbackFor = MfaEnrollmentRefusedException.class)
+    public void enrollMfaSecretIfUnregistered(LoggedInInfo actor, Security verified, String encryptedSecret) {
+        if (encryptedSecret == null || encryptedSecret.isEmpty()) {
+            throw new IllegalArgumentException("An MFA enrollment needs a secret");
+        }
+        String expectedVersion = SecurityEditVersion.forPasswordReset(verified);
+        Security current = securityDao.findForUpdate(verified.getId());
+        if (current == null || !SecurityEditVersion.forPasswordReset(current).equals(expectedVersion)) {
+            throw new MfaEnrollmentRefusedException("Login credentials changed before the MFA update");
+        }
+        if (!current.isMfaRegistrationNeeded()) {
+            throw new MfaEnrollmentRefusedException("Login already completed MFA enrollment");
+        }
+        storeMfaSecret(actor, current, encryptedSecret);
+    }
+
+    private void storeMfaSecret(LoggedInInfo actor, Security current, String encryptedSecret) {
+        securityArchiveDao.archiveRecord(current);
+        current.setMfaSecret(encryptedSecret);
+        current.setLastUpdateUser(actor.getLoggedInProviderNo());
+        current.setLastUpdateDate(new Date());
+        LogAction.addLogSynchronous(actor, "SecurityManager.updateSecurityRecord", "id=" + current.getId());
     }
 
     @SuppressFBWarnings(value = "HARD_CODE_PASSWORD",
@@ -298,24 +357,52 @@ public class SecurityManager {
 	}
 
 	/**
-	 * Upgrades the password hash and saves the updated Security object.
+	 * Upgrades the password hash using a conditional targeted {@code UPDATE} so concurrent
+	 * administrative edits (MFA, forced reset, expiration, or password rotation) cannot be
+	 * overwritten by a stale detached {@link Security} snapshot.
 	 *
 	 * @param rawPassword The raw password to hash.
 	 * @param security    The Security object to update.
 	 * @return True if the password hash was successfully upgraded and saved, false otherwise.
 	 */
 	public boolean upgradeSavePasswordHash(CharSequence rawPassword, Security security) {
+		return upgradeSavePasswordHash(rawPassword, security, security != null ? security.getPassword() : null);
+	}
+
+	/**
+	 * Upgrades the password hash using an explicit {@code expectedCurrentPassword} precondition
+	 * captured at authentication time, preventing a reload between primary authentication and
+	 * upgrade from overwriting a concurrent password rotation.
+	 *
+	 * @param rawPassword             The raw password to hash.
+	 * @param security                The Security object to update.
+	 * @param expectedCurrentPassword The exact stored password value verified during authentication.
+	 * @return True if the password hash was successfully upgraded and saved, false otherwise.
+	 */
+	public boolean upgradeSavePasswordHash(CharSequence rawPassword, Security security, String expectedCurrentPassword) {
+		if (security == null || security.getId() == null || expectedCurrentPassword == null) {
+			return false;
+		}
 		String hash = this.encodePassword(rawPassword);
 		boolean matched = this.matchesPassword(rawPassword, hash);
 
-		if (!matched) // should never happen, but if password upgrade fails.
+		if (!matched) { // should never happen, but if password upgrade fails.
 			return false;
+		}
 
-		security.setPassword(hash);
-		security.setPasswordUpdateDate(new Date());
-		this.securityDao.merge(security);
-                return true;
-            }
+		// Whole seconds: the columns store seconds, and the copy must match the row it mirrors.
+		Date now = Date.from(java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+		int updated = this.securityDao.upgradePasswordHashIfUnchanged(
+				security.getId(), expectedCurrentPassword, hash, now);
+		if (updated != 1) {
+			logger.info("Skipped password hash upgrade for securityId={}: row missing or password concurrently changed",
+					security.getId());
+			return false;
+		}
+
+		security.recordPasswordHashUpgrade(hash, now);
+		return true;
+	}
 
 	/**
 	 * Hashes the supplied PIN, stores it on the security record, and persists the change.

@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -172,6 +173,12 @@ public final class LoginCheckLoginBean {
     /** True only when the current successful authentication still needs a deferred PIN hash upgrade. */
     private boolean pinHashUpgradeRequired = false;
 
+    /** Whether a verified password needs hash migration once caller eligibility checks succeed. */
+    private boolean passwordHashUpgradeNeeded = false;
+
+    /** Exact stored password value verified by the most recent successful {@link #passwordMatches}. */
+    private String verifiedStoredPassword = null;
+
     /**
      * Initializes the bean with authentication credentials.
      *
@@ -206,7 +213,7 @@ public final class LoginCheckLoginBean {
      *   <li>Verify the password before reporting an expired account</li>
      *   <li>Calculate password expiration warning (10 days before expiry)</li>
      *   <li>Validate password (BCrypt for modern hashes, plain-text for legacy)</li>
-     *   <li>Migrate legacy plain-text passwords to BCrypt on successful auth</li>
+     *   <li>Flag legacy or lower-cost password hashes for the caller's deferred migration</li>
      *   <li>Return provider information array on success</li>
      * </ol>
      *
@@ -245,6 +252,8 @@ public final class LoginCheckLoginBean {
     public String[] authenticate() {
         authenticationSuccessful = false;
         pinHashUpgradeRequired = false;
+        passwordHashUpgradeNeeded = false;
+        verifiedStoredPassword = null;
         // Retrieve Security record and populate provider info (firstname, lastname, etc.)
         security = getUserID();
 
@@ -297,6 +306,9 @@ public final class LoginCheckLoginBean {
             }
         }
 
+        // Verify password without mutating the database here: callers (Login2Action) must first
+        // verify provider active status, forced password reset, and MFA completion before
+        // persisting any hash migration (#6779).
         boolean auth = passwordMatches(true);
 
         // Return provider information array on successful authentication
@@ -385,49 +397,69 @@ public final class LoginCheckLoginBean {
         return dummySecurity;
     }
 
-    private boolean passwordMatches(boolean migrateHash) {
-        boolean auth;
+    /**
+     * Checks the submitted password against the account's stored one without writing to the
+     * database. When {@code trackUpgrade} is {@code true} and the password matches a legacy or
+     * lower-cost form, sets {@link #isPasswordHashUpgradeNeeded()} so the caller can perform the
+     * conditional hash upgrade after all eligibility checks succeed.
+     *
+     * @param trackUpgrade whether to flag a matching legacy or lower-cost hash for deferred
+     *                     migration by the caller; {@code false} for expired accounts
+     * @return {@code true} when the password matches
+     */
+    private boolean passwordMatches(boolean trackUpgrade) {
+        passwordHashUpgradeNeeded = false;
+        verifiedStoredPassword = null;
         userpassword = security.getPassword();
-        // Legacy password (< 20 chars): compare without prefix-length timing leakage.
-        if (userpassword.length() < 20) {
-            auth = MessageDigest.isEqual(
-                    password.getBytes(StandardCharsets.UTF_8),
-                    userpassword.getBytes(StandardCharsets.UTF_8));
-            if (!auth && password.indexOf(' ') >= 0) {
-                auth = MessageDigest.isEqual(
-                        password.replace(' ', '\b').getBytes(StandardCharsets.UTF_8),
-                        userpassword.getBytes(StandardCharsets.UTF_8));
-            }
-            // Migrate legacy password to BCrypt on successful authentication
-            if (auth && migrateHash) {
-                boolean isPasswordUpgraded = this.securityManager.upgradeSavePasswordHash(this.password, this.security);
-                if (!isPasswordUpgraded)
-                    logger.error("Error while upgrading password hash");
-            } else {
-                validateDummyPassword();
-            }
+        if (userpassword == null) {
+            validateDummyPassword();
+            return false;
         }
-        // Hashed password (>= 20 chars): BCrypt, or legacy SHA-1 until the first sign-in
-        else {
-            // validatePassword re-hashes and saves a correct hash that needs an upgrade (legacy
-            // SHA-1, a lower BCrypt cost); without migrateHash the record must not change, so only
-            // verify. Both spend the same BCrypt work on a BCrypt hash.
-            auth = migrateHash
-                    ? this.securityManager.validatePassword(this.password, this.security)
-                    : this.securityManager.matchesPassword(this.password, userpassword);
-            if (!auth && password.indexOf(' ') >= 0) {
-                // Older login code replaced ASCII spaces before checking or upgrading passwords.
-                // Verify that historical candidate without upgrading it to another backspace hash.
-                auth = this.securityManager.matchesPassword(password.replace(' ', '\b'), userpassword);
-                if (auth && migrateHash && !this.securityManager.upgradeSavePasswordHash(password, security)) {
-                    logger.error("Error while upgrading legacy space password hash");
-                }
-            }
-            if (!auth && isCheckedWithoutBcrypt(userpassword)) {
-                // A legacy SHA-1 hash was checked without BCrypt: spend the decoy, so the refusal
-                // takes as long as for a BCrypt account or a missing one.
-                validateDummyPassword();
-            }
+        boolean auth = userpassword.length() < 20
+                ? matchPlaintextPassword(trackUpgrade)
+                : matchHashedPassword(trackUpgrade);
+        if (auth) {
+            verifiedStoredPassword = userpassword;
+        }
+        return auth;
+    }
+
+    private boolean matchPlaintextPassword(boolean trackUpgrade) {
+        // Legacy password (< 20 chars): compare without prefix-length timing leakage.
+        boolean auth = MessageDigest.isEqual(
+                password.getBytes(StandardCharsets.UTF_8),
+                userpassword.getBytes(StandardCharsets.UTF_8));
+        if (!auth && password.indexOf(' ') >= 0) {
+            auth = MessageDigest.isEqual(
+                    password.replace(' ', '\b').getBytes(StandardCharsets.UTF_8),
+                    userpassword.getBytes(StandardCharsets.UTF_8));
+        }
+        if (auth && trackUpgrade) {
+            passwordHashUpgradeNeeded = true;
+        }
+        // Plaintext comparison is fast; always spend one decoy BCrypt check so timing matches
+        // hashed accounts regardless of whether the caller later migrates the hash.
+        validateDummyPassword();
+        return auth;
+    }
+
+    private boolean matchHashedPassword(boolean trackUpgrade) {
+        // Hashed password (>= 20 chars): BCrypt, or legacy SHA-1 until the first eligible sign-in
+        boolean auth = this.securityManager.matchesPassword(this.password, userpassword);
+        boolean matchedLegacySpace = false;
+        if (!auth && password.indexOf(' ') >= 0) {
+            // Older login code replaced ASCII spaces before checking or upgrading passwords.
+            // Verify that historical candidate without mutating the row here.
+            matchedLegacySpace = this.securityManager.matchesPassword(password.replace(' ', '\b'), userpassword);
+            auth = matchedLegacySpace;
+        }
+        if (auth && trackUpgrade && (matchedLegacySpace || EncryptionUtils.isPasswordHashUpgradeNeeded(userpassword))) {
+            passwordHashUpgradeNeeded = true;
+        }
+        if (!auth && isCheckedWithoutBcrypt(userpassword)) {
+            // A legacy SHA-1 hash was checked without BCrypt: spend the decoy, so the refusal
+            // takes as long as for a BCrypt account or a missing one.
+            validateDummyPassword();
         }
         return auth;
     }
@@ -678,6 +710,28 @@ public final class LoginCheckLoginBean {
 
     private boolean isEnabled(Integer value) {
         return Integer.valueOf(1).equals(value);
+    }
+
+    /**
+     * Reports whether the password verified by {@link #authenticate()} came from a legacy or
+     * lower-cost format that should be migrated via
+     * {@link SecurityManager#upgradeSavePasswordHash(CharSequence, Security)} once caller
+     * eligibility checks succeed.
+     *
+     * @return boolean {@code true} if a deferred hash upgrade is needed
+     */
+    public boolean isPasswordHashUpgradeNeeded() {
+        return passwordHashUpgradeNeeded;
+    }
+
+    /**
+     * Returns the exact stored password value verified during the most recent successful
+     * authentication, or {@code null} when authentication did not verify a stored password.
+     *
+     * @return String the verified stored password value
+     */
+    public String getVerifiedStoredPassword() {
+        return verifiedStoredPassword;
     }
 
 }

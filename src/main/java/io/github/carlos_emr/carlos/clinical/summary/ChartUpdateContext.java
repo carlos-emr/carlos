@@ -23,20 +23,26 @@ package io.github.carlos_emr.carlos.clinical.summary;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
+import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.documentManager.IncomingDocumentMutationLock;
+import io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.io.File;
 import java.io.IOException;
 import java.io.FileNotFoundException;
 import java.nio.file.NoSuchFileException;
@@ -47,8 +53,13 @@ import java.util.List;
 import java.util.Objects;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Reloads authorized evidence and chart comparison locally. None of the chart is sent to an agent. */
 @Service
@@ -66,6 +77,7 @@ public class ChartUpdateContext {
     private EntityManager entityManager;
     private final SecurityInfoManager security;
     private final DocumentManager documents;
+    private final DocumentDao documentRows;
     private final CaseManagementManager notes;
     private final TicklerDao ticklers;
     private final ProgramProviderDAO programs;
@@ -75,9 +87,10 @@ public class ChartUpdateContext {
 
     public ChartUpdateContext(SecurityInfoManager security, DocumentManager documents, CaseManagementManager notes,
             TicklerDao ticklers, ProgramProviderDAO programs, ProgramManager programManager, TicklerManager ticklerAccess,
-            ChartUpdateChartRecords records) {
+            ChartUpdateChartRecords records, @Qualifier("documentDao") DocumentDao documentRows) {
         this.security = security;
         this.documents = documents;
+        this.documentRows = documentRows;
         this.notes = notes;
         this.ticklers = ticklers;
         this.programs = programs;
@@ -100,7 +113,16 @@ public class ChartUpdateContext {
         public String getDestinationCodes() { return String.join(" ", getDestinations()); }
     }
     public record Snapshot(int documentId, int patientId, String patientLabel, String title, String date, String source,
-            String sourceHash, String fingerprint, String program, String role, List<Entry> entries) {
+            String sourceHash, String originalSha256, String fingerprint, String program, String role, List<Entry> entries) {
+        public boolean containsTarget(String kind, long target) {
+            String prefix = switch (kind) {
+                case "tickler" -> "tickler-";
+                case "history" -> "note-";
+                default -> "";
+            };
+            return target > 0 && !prefix.isEmpty()
+                    && entries.stream().anyMatch(entry -> kind.equals(entry.kind()) && (prefix + target).equals(entry.id()));
+        }
     }
 
     /** True only when chart updates, document summaries and summary generation are all switched on. */
@@ -118,49 +140,64 @@ public class ChartUpdateContext {
     // Loading evidence also records a synchronous access audit. MySQL enforces
     // read-only connections, so the audit insert needs a writable transaction.
     @Transactional
-    public Snapshot load(LoggedInInfo user, int documentId) {
+    public Snapshot load(LoggedInInfo user, int documentId, HttpServletRequest request) {
+        return load(user, documentId, request, false);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Snapshot loadForApproval(LoggedInInfo user, int documentId, HttpServletRequest request) {
+        return load(user, documentId, request, true);
+    }
+
+    private Snapshot load(LoggedInInfo user, int documentId, HttpServletRequest request, boolean holdOriginal) {
         requireEnabled();
         if (user == null || documentId <= 0 || !security.hasPrivilege(user, "_edoc", "r", null)) deny();
         // This boundary is only called before writes or after their transaction completes.
         // Discard Open-EntityManager-in-View identity-cache entries before rechecking freshness.
         entityManager.clear();
-        var link = documents.getCtlDocumentByDocumentId(user, documentId);
-        if (link == null || link.getId() == null || !link.isDemographicDocument()
-                || !Objects.equals(link.getId().getDocumentNo(), documentId)
-                || link.getId().getModuleId() == null || link.getId().getModuleId() <= 0) deny();
-        int patient = link.getId().getModuleId();
-        for (String permission : List.of("_edoc", "_demographic", "_eChart", "_tickler")) {
-            if (!security.hasPrivilege(user, permission, "r", patient)) deny();
-        }
-        // The comparison pane shows signed note text, which the eChart only shows with
-        // _casemgmt.notes r (CaseManagementEntry2Action's note views).
-        requireObject(user, NOTES_OBJECT, "r", patient);
-        if (!security.isAllowedAccessToPatientRecord(user, patient)) deny();
+        int patient = documentPatient(user, documentId);
+        requireChartRead(user, patient);
         Demographic demographic = entityManager.find(Demographic.class, patient);
         if (demographic == null) deny();
-        if (!"true".equals(CarlosProperties.getInstance().getProperty("program_domain.show_echart", "false"))
-                && !notes.isClientInProgramDomain(user.getLoggedInProviderNo(), String.valueOf(patient))
-                && !notes.isClientReferredInProgramDomain(user.getLoggedInProviderNo(), String.valueOf(patient))) deny();
-        Object context = user.getSession() == null ? null : user.getSession().getAttribute("case_program_id");
-        if (context == null || !context.toString().matches("[1-9][0-9]{0,8}")) {
+        String program = ChartProgramContext.resolveForPatient(request, patient);
+        if (program == null || !program.matches("[1-9][0-9]{0,8}")) {
             throw new IllegalStateException("Open this patient's eChart to establish program context first.");
         }
-        String program = context.toString();
-        var membership = programs.getProgramProvider(user.getLoggedInProviderNo(), Long.valueOf(program));
-        if (membership == null || membership.getRoleId() == null || membership.getRoleId() <= 0
-                || !programManager.hasAccessBasedOnCurrentFacility(user, Integer.valueOf(program))) deny();
-        boolean visible = EDocUtil.listDocs(user, "demographic", String.valueOf(patient), "all", EDocUtil.PRIVATE,
-                EDocUtil.EDocSort.OBSERVATIONDATE, "active").stream()
-                .anyMatch(document -> String.valueOf(documentId).equals(document.getDocId()));
-        if (!visible) deny();
+        var membership = requireProgram(user, program);
+        requireVisibleDocument(user, patient, documentId);
         var document = documents.getDocument(user, documentId);
         if (document == null || !Objects.equals(document.getDocumentNo(), documentId) || document.getStatus() != 'A') deny();
-        ClinicalSummaryTextExtractor.Extract extract;
+        ClinicalSummaryTextExtractor.CapturedDocument captured;
         try {
-            extract = ClinicalSummaryTextExtractor.document(document.getDocfilename(), document.getContenttype());
+            if (holdOriginal) {
+                String filename = document.getDocfilename();
+                File directory = ClinicalSummaryTextExtractor.documentDirectory();
+                File source = ClinicalSummaryTextExtractor.resolveStoredDocument(directory, filename);
+                var lease = holdUntilCompletion(source, directory);
+                // Stored PDF publication takes this same row lock before changing bytes.
+                document = documentRows.findForPageMutation(documentId);
+                if (document == null || document.getStatus() != 'A'
+                        || !Objects.equals(document.getDocumentNo(), documentId)
+                        || !Objects.equals(document.getDocfilename(), filename)) {
+                    throw new IllegalStateException("The source changed. Reopen the document and generate proposals again.");
+                }
+                entityManager.clear();
+                if (!security.hasPrivilege(user, "_edoc", "r", null)
+                        || documentPatient(user, documentId) != patient) deny();
+                requireChartRead(user, patient);
+                membership = requireProgram(user, program);
+                requireVisibleDocument(user, patient, documentId);
+                demographic = entityManager.find(Demographic.class, patient);
+                if (demographic == null) deny();
+                captured = ClinicalSummaryTextExtractor.captureLockedDocument(lease, document.getContenttype());
+            } else {
+                captured = ClinicalSummaryTextExtractor.captureDocument(document.getDocfilename(), document.getContenttype());
+            }
+        } catch (BoundedPdfTask.BusyException busy) {
+            throw new IllegalStateException("The original is being used by another request. Try again after it finishes.");
         } catch (IOException invalid) {
             if ((invalid instanceof NoSuchFileException || invalid instanceof FileNotFoundException)
-                    && (document.getDocxml() == null || document.getDocxml().isBlank())) {
+                    && document != null && (document.getDocxml() == null || document.getDocxml().isBlank())) {
                 throw new OriginalDocumentMissingException();
             }
             throw new IllegalStateException("Document text is unavailable. Reopen the original.");
@@ -169,7 +206,8 @@ public class ChartUpdateContext {
             // unavailable, as for any unreadable file. Authorization failures are other SecurityExceptions.
             throw new IllegalStateException("Document text is unavailable. Reopen the original.");
         }
-        if (!extract.complete() || extract.text().isBlank()) {
+        var extract = captured.extract();
+        if (captured.originalSha256() == null || !extract.complete() || extract.text().isBlank()) {
             throw new IllegalStateException("Complete readable document text is required for chart-update proposals.");
         }
         List<Entry> entries = new ArrayList<>();
@@ -202,15 +240,70 @@ public class ChartUpdateContext {
         entries.addAll(records.load(user, patient));
         entries.sort(Comparator.comparing(Entry::id));
         String date = date(document.getObservationdate());
+        // Keep the text-derived key for durable duplicate and replay protection.
         String sourceHash = ChartUpdateProposals.hash(extract.text());
         String patientLabel = demographic.getFormattedName();
         String fingerprint = ChartUpdateProposals.hash(documentId + "\n" + patient + "\n" + patientLabel + "\n" + program + "\n"
-                + membership.getRoleId() + "\n" + sourceHash + "\n" + document.getDocfilename() + "\n"
+                + membership.getRoleId() + "\n" + sourceHash + "\n" + captured.originalSha256() + "\n"
+                + document.getDocfilename() + "\n"
                 + document.getUpdatedatetime() + "\n" + document.getDocdesc() + "\n" + date + "\n" + entries);
         LogAction.addLogSynchronous(user, "ChartUpdates.read", LogConst.CON_AI_CHART_UPDATE, Integer.toString(documentId),
                 patient, "documentId=" + documentId + ",demographicNo=" + patient);
         return new Snapshot(documentId, patient, patientLabel, document.getDocdesc(), date, extract.text(), sourceHash,
-                fingerprint, program, membership.getRoleId().toString(), List.copyOf(entries));
+                captured.originalSha256(), fingerprint, program, membership.getRoleId().toString(), List.copyOf(entries));
+    }
+
+    private void requireChartRead(LoggedInInfo user, int patient) {
+        for (String permission : List.of("_edoc", "_demographic", "_eChart", "_tickler")) {
+            if (!security.hasPrivilege(user, permission, "r", patient)) deny();
+        }
+        // The comparison pane exposes the same signed note text as the eChart.
+        requireObject(user, NOTES_OBJECT, "r", patient);
+        if (!security.isAllowedAccessToPatientRecord(user, patient)) deny();
+        if (!"true".equals(CarlosProperties.getInstance().getProperty("program_domain.show_echart", "false"))
+                && !notes.isClientInProgramDomain(user.getLoggedInProviderNo(), String.valueOf(patient))
+                && !notes.isClientReferredInProgramDomain(user.getLoggedInProviderNo(), String.valueOf(patient))) deny();
+    }
+
+    private ProgramProvider requireProgram(LoggedInInfo user, String program) {
+        var membership = programs.getProgramProvider(user.getLoggedInProviderNo(), Long.valueOf(program));
+        if (membership == null || membership.getRoleId() == null || membership.getRoleId() <= 0
+                || !programManager.hasAccessBasedOnCurrentFacility(user, Integer.valueOf(program))) deny();
+        return membership;
+    }
+
+    private static void requireVisibleDocument(LoggedInInfo user, int patient, int documentId) {
+        boolean visible = EDocUtil.listDocs(user, "demographic", String.valueOf(patient), "all", EDocUtil.PRIVATE,
+                EDocUtil.EDocSort.OBSERVATIONDATE, "active").stream()
+                .anyMatch(document -> String.valueOf(documentId).equals(document.getDocId()));
+        if (!visible) deny();
+    }
+
+    private int documentPatient(LoggedInInfo user, int documentId) {
+        var link = documents.getCtlDocumentByDocumentId(user, documentId);
+        if (link == null || link.getId() == null || !link.isDemographicDocument()
+                || !Objects.equals(link.getId().getDocumentNo(), documentId)
+                || link.getId().getModuleId() == null || link.getId().getModuleId() <= 0) deny();
+        return link.getId().getModuleId();
+    }
+
+    private static IncomingDocumentMutationLock.Lease holdUntilCompletion(File source, File directory) throws IOException {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.isSynchronizationActive()) {
+            throw new IllegalStateException("Chart approval requires an active transaction.");
+        }
+        // Never wait for an editor while holding the patient row. In this local Spring transaction
+        // manager afterCompletion runs on the lease-owning thread, after commit or rollback.
+        var lease = IncomingDocumentMutationLock.tryAcquire(source, directory);
+        try {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCompletion(int status) { lease.close(); }
+            });
+            return lease;
+        } catch (RuntimeException | Error failure) {
+            lease.close();
+            throw failure;
+        }
     }
 
     private static String date(java.util.Date value) {

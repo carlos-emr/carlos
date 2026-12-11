@@ -28,6 +28,7 @@ import org.apache.logging.log4j.Logger;
 
 import java.util.Arrays;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
@@ -52,6 +53,8 @@ public final class PrimarySessionCompletionRequest {
     private final Consumer<String> nativeAuditRecorder;
     private final OneIdPrimaryGrantCommitCallback oneIdGrantCommitCallback;
     private final Consumer<CommittedOneIdPrimaryGrant> oneIdPreActivationFailureCallback;
+    private final BooleanSupplier revokedSinceAuthentication;
+    private final Runnable oneIdActivationAuditRecorder;
     private final Logger diagnosticLogger;
 
     private PrimarySessionCompletionRequest(Builder builder) {
@@ -70,6 +73,8 @@ public final class PrimarySessionCompletionRequest {
         this.nativeAuditRecorder = builder.nativeAuditRecorder;
         this.oneIdGrantCommitCallback = builder.oneIdGrantCommitCallback;
         this.oneIdPreActivationFailureCallback = builder.oneIdPreActivationFailureCallback;
+        this.revokedSinceAuthentication = builder.revokedSinceAuthentication;
+        this.oneIdActivationAuditRecorder = builder.oneIdActivationAuditRecorder;
         this.diagnosticLogger = builder.diagnosticLogger;
     }
 
@@ -139,6 +144,26 @@ public final class PrimarySessionCompletionRequest {
         return oneIdPreActivationFailureCallback;
     }
 
+    /**
+     * Returns the check for a revocation that landed after the credential check began.
+     *
+     * @return BooleanSupplier answering {@code true} when the account or provider was revoked since
+     *         authentication started, or null when the caller has no such check
+     */
+    public BooleanSupplier getRevokedSinceAuthentication() {
+        return revokedSinceAuthentication;
+    }
+
+    /**
+     * Returns the writer of the ONE ID sign-in audit, run only once a ONE ID grant has been
+     * committed and the revocation check has passed.
+     *
+     * @return Runnable the ONE ID sign-in audit writer, or null when the caller writes none
+     */
+    public Runnable getOneIdActivationAuditRecorder() {
+        return oneIdActivationAuditRecorder;
+    }
+
     public Logger getDiagnosticLogger() {
         return diagnosticLogger;
     }
@@ -158,6 +183,8 @@ public final class PrimarySessionCompletionRequest {
         private Consumer<String> nativeAuditRecorder;
         private OneIdPrimaryGrantCommitCallback oneIdGrantCommitCallback;
         private Consumer<CommittedOneIdPrimaryGrant> oneIdPreActivationFailureCallback;
+        private BooleanSupplier revokedSinceAuthentication;
+        private Runnable oneIdActivationAuditRecorder;
         private Logger diagnosticLogger;
 
         private Builder(
@@ -203,6 +230,34 @@ public final class PrimarySessionCompletionRequest {
 
         public Builder oneIdPreActivationFailureCallback(Consumer<CommittedOneIdPrimaryGrant> callback) {
             this.oneIdPreActivationFailureCallback = callback;
+            return this;
+        }
+
+        /**
+         * Sets the check the service runs once the new session is registered, before the sign-in
+         * is audited or any facility is assigned (#6861). When it answers {@code true}, the new
+         * session is unregistered and invalidated and the outcome is
+         * {@link PrimarySessionCompletionOutcome.Status#REVOKED}.
+         *
+         * @param check BooleanSupplier revocation check, or null for none
+         * @return Builder this builder
+         */
+        public Builder revokedSinceAuthentication(BooleanSupplier check) {
+            this.revokedSinceAuthentication = check;
+            return this;
+        }
+
+        /**
+         * Sets the writer of the ONE ID sign-in audit. The service runs it after the revocation
+         * check and beside the native sign-in audit, and only when a ONE ID grant was committed,
+         * so a sign-in unwound by a revocation leaves no sign-in row. A failure in it unwinds the
+         * activation like any other pre-activation failure.
+         *
+         * @param recorder Runnable the ONE ID sign-in audit writer, or null for none
+         * @return Builder this builder
+         */
+        public Builder oneIdActivationAuditRecorder(Runnable recorder) {
+            this.oneIdActivationAuditRecorder = recorder;
             return this;
         }
 

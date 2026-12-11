@@ -38,6 +38,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Objects;
+import java.util.function.Supplier;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
@@ -45,11 +46,11 @@ import org.apache.struts2.ServletActionContext;
 public final class AiDocumentSummary2Action extends ActionSupport {
     private final SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
     private final DocumentManager documents = SpringUtils.getBean(DocumentManager.class);
-    private final DocumentSummaryService summarizer;
+    private final Supplier<DocumentSummaryService> summarizerFactory;
 
-    public AiDocumentSummary2Action() { this(new DocumentSummaryService()); }
+    public AiDocumentSummary2Action() { summarizerFactory = DocumentSummaryService::new; }
 
-    AiDocumentSummary2Action(DocumentSummaryService summarizer) { this.summarizer = summarizer; }
+    AiDocumentSummary2Action(DocumentSummaryService summarizer) { summarizerFactory = () -> summarizer; }
 
     @Override
     public String execute() throws Exception { return render(false); }
@@ -102,7 +103,7 @@ public final class AiDocumentSummary2Action extends ActionSupport {
             LogAction.addLogSynchronous(user, "DocumentSummary.generate", AiReviewedDocumentSummary2Action.AUDIT_CONTENT,
                     Integer.toString(documentId), document.patientId(), "documentId=" + documentId);
             try {
-                var summary = summarizer.summarize(extract.text());
+                var summary = createSummarizer().summarize(extract.text());
                 if (!security.hasPrivilege(user, "_edoc", "r", null)) {
                     throw new SecurityException("missing required sec object (_edoc)");
                 }
@@ -123,6 +124,16 @@ public final class AiDocumentSummary2Action extends ActionSupport {
             }
         }
         return SUCCESS;
+    }
+
+    private DocumentSummaryService createSummarizer() throws ClinicalSummaryGenerationException {
+        try {
+            return summarizerFactory.get();
+        } catch (IllegalArgumentException invalidConfiguration) {
+            // Configuration values may be present in the parser's exception message.
+            throw new ClinicalSummaryGenerationException(
+                    "The configured document summary agent is unavailable. The original document is unchanged.");
+        }
     }
 
     // Copy values before inference: a managed entity (including its Date) may be mutable.

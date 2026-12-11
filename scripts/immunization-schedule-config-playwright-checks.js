@@ -151,7 +151,7 @@ async function workflow(s) {
   await step('a cell edited in the Record Immunization popup is saved with its lot and comments', async () => {
     await imm.locator('#chkSet0').check();
     await imm.locator('#tblSet0').waitFor({ state: 'visible' });
-    const edit = await s.popup(imm, imm.locator('#tdSet0_Row0_Col1 a'), 'immunization-cell-edit');
+    const edit = await s.popup(imm, imm.locator('#tdSet0_Row0_Col1 button.imm-edit-trigger'), 'immunization-cell-edit');
     await edit.locator('input[name="chkStatus"][value="1"]').check();
     await edit.locator('#lot').fill(lot);
     await edit.locator('#comments').fill(`${marker} cell`);

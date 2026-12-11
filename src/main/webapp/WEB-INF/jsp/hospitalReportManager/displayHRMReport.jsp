@@ -395,17 +395,33 @@
     <script type="text/javascript">
         var contextpath = "<%=request.getContextPath()%>";
 
+        /**
+         * The patient this report is linked to now.
+         *
+         * A report can be unlinked and linked to another patient without the page reloading:
+         * hrmActions.js keeps the hidden demofind field current. The number the buttons were
+         * rendered with is then the previous patient, so the field is read first and the rendered
+         * number only stands in where a page has no such field (#7000).
+         */
+        function hrmLinkedDemographic(docId, renderedDemographicNo) {
+            var field = document.getElementById('demofind' + docId + 'hrm');
+            return field ? field.value : renderedDemographicNo;
+        }
+
         function popupPatient(height, width, url, windowName, docId, d) {
+            d = hrmLinkedDemographic(docId, d);
             if (!d) {
-                d = document.getElementById('demofind' + docId + 'hrm').value;
+                // Not linked to a patient: there is no chart, message or tickler to open.
+                return false;
             }
             urlNew = url + encodeURIComponent(d);
             return popup2(height, width, 0, 0, urlNew, windowName);
         }
 
         function popupPatientTickler(height, width, url, windowName, docId, d, n) {
+            d = hrmLinkedDemographic(docId, d);
             if (!d) {
-                d = document.getElementById('demofind' + docId + 'hrm').value;
+                return false;
             }
             urlNew = url + "method=edit&tickler.demographic_webName=" + encodeURIComponent(n) + "&tickler.demographicNo=" + encodeURIComponent(d) + "&docType=HRM&docId=" + encodeURIComponent(docId);
             return popup2(height, width, 0, 0, urlNew, windowName);
@@ -522,11 +538,15 @@
                     // This ensures compatibility with reports uploaded before UTF-8 encoding migration
                     String noMessageIdHash = document.getReportHash();
 
-                    if (hrmReport.getFileExtension() != null && (".gif".equals(hrmReport.getFileExtension()) || ".jpg".equals(hrmReport.getFileExtension()) || ".png".equals(hrmReport.getFileExtension()))) {
+                    String fileExtension = hrmReport.getFileExtension();
+                    String format = fileExtension == null ? "" : fileExtension.strip().toLowerCase(java.util.Locale.ROOT);
+                    boolean inlineImage = java.util.Set.of(".gif", ".jpg", ".jpeg", ".png").contains(format);
+                    boolean inlinePdf = ".pdf".equals(format);
+                    if (inlineImage) {
             %><img
                 src="<%=request.getContextPath() %>/hospitalReportManager/HRMDownloadFile?hash=<%=noMessageIdHash%>"/><br/><%
             }
-            if (hrmReport.getFileExtension() != null && ".pdf".equals(hrmReport.getFileExtension())) {
+            if (inlinePdf) {
         %>
             <%-- The packaged CSP intentionally blocks object/embed (object-src 'none').
                  A same-origin frame allows the browser's PDF viewer without weakening it. --%>
@@ -537,11 +557,11 @@
             <%
                 }
             %><a
-                href="<%=request.getContextPath() %>/hospitalReportManager/HRMDownloadFile?hash=<%=noMessageIdHash%>"><%=(hrmReport.getLegalLastName() + "-" + hrmReport.getLegalFirstName() + "-" + hrmReport.getFirstReportClass() + hrmReport.getFileExtension()).replaceAll("\\s", "_") %>
+                href="<%=request.getContextPath() %>/hospitalReportManager/HRMDownloadFile?hash=<%=noMessageIdHash%>"><%=SafeEncode.forHtml((hrmReport.getLegalLastName() + "-" + hrmReport.getLegalFirstName() + "-" + hrmReport.getFirstReportClass() + (fileExtension == null ? "" : fileExtension)).replaceAll("\\s", "_")) %>
         </a>&nbsp;&nbsp;
             <br/>
             <%
-                if (hrmReport.getFileExtension() != null && (".pdf".equals(hrmReport.getFileExtension()) || ".gif".equals(hrmReport.getFileExtension()) || ".jpg".equals(hrmReport.getFileExtension()) || ".png".equals(hrmReport.getFileExtension()))) {
+                if (inlinePdf || inlineImage) {
             %>
             <span>(Please use the link above to download the attachement.)</span>
             <%
@@ -987,6 +1007,8 @@
     %><div role="alert"><fmt:message key="hrm.version.unavailable"/></div><%
         }
         if (!versionHistory.versions().isEmpty()) {
+            // The patient this page shows, for the version links below; empty when the report is unlinked.
+            pageContext.setAttribute("hrmHistoryDemographicNo", demographicNo);
     %><div id="duplicatesMessage"><table><thead><tr><th>ID</th><th><fmt:message key="hrm.version.history"/></th></tr></thead><tbody><%
             for (io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.Version version : versionHistory.versions()) {
     %><c:url value="/hospitalReportManager/Display" var="historyUrl">
@@ -996,6 +1018,8 @@
         <c:param name="searchProviderNo" value="${param.searchProviderNo}"/>
         <c:param name="status" value="${param.status}"/>
         <c:param name="demoName" value="${param.demoName}"/>
+        <%-- The patient this page shows: a version linked to more than one patient opens for the same one. --%>
+        <c:if test="${not empty hrmHistoryDemographicNo}"><c:param name="demographicNo" value="${hrmHistoryDemographicNo}"/></c:if>
     </c:url><%-- Keep the existing report-window opener used by HRM refresh paths. --%>
     <tr><td><a href="<carlos:encode value='${historyUrl}' context='htmlAttribute'/>" onclick="window.open(this.href, null); return false;"><%=version.id()%></a></td>
     <td><carlos:encode value='<%=version.label()%>' context="html"/></td></tr><%

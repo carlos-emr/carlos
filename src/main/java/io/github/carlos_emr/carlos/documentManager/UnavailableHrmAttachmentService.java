@@ -42,12 +42,30 @@ public class UnavailableHrmAttachmentService {
 
     /** Opaque, session-bound selection: the page discloses no hidden report IDs, titles or counts. */
     public String prepare(LoggedInInfo actor, int consultation, HttpSession session) {
+        return prepare(actor, consultation, null, session);
+    }
+
+    /**
+     * As {@link #prepare(LoggedInInfo, int, HttpSession)}, reusing the consultation's HRM relationship
+     * rows the caller already loaded ({@code ConsultDocsDao.findByRequestIdDocType(consultation, "H")})
+     * so the request view queries them once (#5668). {@code null} loads them here. Rows for another
+     * consultation, another type or a deleted relationship are ignored, and {@link #remove} rechecks
+     * every selected relationship under the attachment-sync lock, so the caller's copy decides nothing.
+     *
+     * @param storedHrmRows the consultation's live HRM relationships, or {@code null} to load them
+     * @return the selection token, or an empty string when nothing is removable
+     */
+    public String prepare(LoggedInInfo actor, int consultation, List<ConsultDocs> storedHrmRows, HttpSession session) {
         var owner = consultations.find(consultation);
         if (owner == null || owner.getDemographicId() == null) return "";
         int patient = owner.getDemographicId();
         if (!mayWrite(actor, patient)) return "";
+        List<ConsultDocs> stored = storedHrmRows != null ? storedHrmRows
+                : attachments.findByRequestIdDocType(consultation, ConsultDocs.DOCTYPE_HRM);
         List<Integer> missing = new ArrayList<>();
-        for (var row : attachments.findByRequestIdDocType(consultation, ConsultDocs.DOCTYPE_HRM)) {
+        for (var row : stored) {
+            if (row.getRequestId() != consultation || !ConsultDocs.DOCTYPE_HRM.equals(row.getDocType())
+                    || row.getDeleted() != null) continue;
             if (reports.find(row.getDocumentNo()) == null) missing.add(row.getId());
         }
         if (missing.isEmpty()) return "";

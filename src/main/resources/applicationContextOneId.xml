@@ -244,6 +244,7 @@
         <constructor-arg ref="securityInfoManagerImpl"/>
         <constructor-arg ref="mfaManagerImpl"/>
         <constructor-arg ref="primarySessionCompletionService"/>
+        <constructor-arg ref="accountAccessRevocationService"/>
         <constructor-arg ref="oneIdClock"/>
     </bean>
 

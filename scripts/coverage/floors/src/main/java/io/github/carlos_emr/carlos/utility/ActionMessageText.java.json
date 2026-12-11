@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/ActionMessageText.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "d5162a32fa60d05b2cb88acb5a429d314184d040"
+  },
+  "evidenceSha256": "9ab4241b3c115bd8bb8ffffb2ac15942e1a6733463405735e8b4d4133137ad13"
+}

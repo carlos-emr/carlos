@@ -116,4 +116,20 @@ public class SecUserRoleDaoIntegrationTest extends CarlosTestBase {
 
         assertThat(secUserRoleDao.hasAdminRole("HAR400")).isFalse();
     }
+
+    @Test
+    @Tag("read")
+    @DisplayName("should return only active roles from getUserRoles excluding inactive and null rows")
+    void shouldReturnOnlyActiveRoles_whenGetUserRolesCalled() {
+        persistRole("GUR100", "doctor", 1);
+        persistRole("GUR100", "admin", 0);
+        persistRole("GUR100", "nurse", null);
+        hibernateTemplate.flush();
+
+        var activeRoles = secUserRoleDao.getUserRoles("GUR100");
+
+        assertThat(activeRoles)
+                .extracting(io.github.carlos_emr.carlos.PMmodule.model.SecUserRole::getRoleName)
+                .containsExactly("doctor");
+    }
 }

@@ -23,10 +23,12 @@ package io.github.carlos_emr.carlos.clinical.summary.web;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.clinical.summary.*;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
+import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -70,8 +72,8 @@ class AiChartUpdatesActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("documentId", "42");
         snapshot = new ChartUpdateContext.Snapshot(42, 3001, "Synthetic patient", "Synthetic", "2026-09-28", "Review symptoms.",
-                "source", "fresh", "10016", "1", List.of());
-        when(context.load(user, 42)).thenReturn(snapshot);
+                "source", "original-bytes", "fresh", "10016", "1", List.of());
+        when(context.load(user, 42, request)).thenReturn(snapshot);
         proposal = new ChartUpdateProposals.Proposal("tickler", "Review symptoms.");
         when(generator.generateReport(snapshot.source())).thenReturn(new ChartUpdateProposals.Report(List.of(proposal), null));
         review = new ChartUpdateReview("101", snapshot, List.of(proposal));
@@ -81,6 +83,32 @@ class AiChartUpdatesActionUnitTest extends CarlosUnitTestBase {
         action = new AiChartUpdates2Action(context, writer, providers, generator);
     }
     @AfterEach void tearDown() { settings.close(); sessions.close(); servlet.close(); }
+
+    @Test void shouldRetainTheSignedProgramOnRedirectAfterGeneration() throws Exception {
+        var chart = new MockHttpServletRequest();
+        chart.setSession(request.getSession());
+        chart.setParameter("demographicNo", "3001");
+        ChartProgramContext.remember(chart, "10016");
+        String token = ChartProgramContext.token(chart);
+        request.setParameter(ChartProgramContext.PARAMETER, token);
+        action.generate();
+        assertThat(response.getStatus()).isEqualTo(303);
+        assertThat(response.getHeader("Location"))
+                .isEqualTo("/documentManager/AiChartUpdates?documentId=42&chartContext=" + token);
+    }
+
+    @Test void shouldWithholdPriorOutcomesAndKeepTheReviewBoundToItsProgram() throws Exception {
+        review.recordSaved(proposal.key(), new ReviewedChartUpdateService.Result("tickler", 123, false));
+        when(context.load(user, 42, request)).thenReturn(new ChartUpdateContext.Snapshot(42, 3001,
+                snapshot.patientLabel(), snapshot.title(), snapshot.date(), snapshot.source(), snapshot.sourceHash(),
+                snapshot.originalSha256(), "other-program", "10017", snapshot.role(), List.of()));
+        request.setMethod("GET");
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("chartUpdateRows")).isNull();
+        assertThat(request.getAttribute("chartUpdateError").toString()).contains("chart program or role changed");
+        assertThat(review.getFingerprint()).isEqualTo(snapshot.fingerprint());
+        verifyNoInteractions(writer);
+    }
 
     @Test void shouldAvoidGenerationAndWrites_whenPreviewing() throws Exception {
         request.setMethod("GET");
@@ -98,19 +126,19 @@ class AiChartUpdatesActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsString()).isEqualTo("{\"available\":true}");
         assertThat(request.getSession().getAttribute(ChartUpdateReview.SESSION_KEY)).isSameAs(review);
         assertThat(request.getAttribute("chartUpdateSource")).isNull();
-        verify(context, times(1)).load(user, 42);
+        verify(context, times(1)).load(user, 42, request);
         verifyNoInteractions(generator, writer);
     }
 
     @Test void shouldReturnUnavailableMessage_withoutRenderingAnEmptyPatientPage() throws Exception {
         request.setMethod("GET");
         request.addHeader("Accept", "application/json");
-        when(context.load(user, 42)).thenThrow(new IllegalStateException("Document text is unavailable. Reopen the original."));
+        when(context.load(user, 42, request)).thenThrow(new IllegalStateException("Document text is unavailable. Reopen the original."));
         assertThat(action.execute()).isEqualTo("none");
         assertThat(response.getContentAsString()).contains("\"available\":false", "Document text is unavailable", "\"originalAvailable\":true");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
-        verify(context, times(1)).load(user, 42);
+        verify(context, times(1)).load(user, 42, request);
         verifyNoInteractions(generator, writer);
     }
 
@@ -120,7 +148,7 @@ class AiChartUpdatesActionUnitTest extends CarlosUnitTestBase {
         request.addHeader("Accept", "text/html;q=0.8, application/json;q=0.9, */*;q=0.1");
         assertThat(action.execute()).isEqualTo("none");
         assertThat(response.getContentAsString()).isEqualTo("{\"available\":true}");
-        verify(context, times(1)).load(user, 42);
+        verify(context, times(1)).load(user, 42, request);
     }
 
     @Test void shouldRenderThePage_whenTheAcceptHeaderDoesNotAskForJson() throws Exception {
@@ -161,7 +189,7 @@ class AiChartUpdatesActionUnitTest extends CarlosUnitTestBase {
     @Test void shouldHideOriginal_whenTheSourceFileIsMissing() throws Exception {
         request.setMethod("GET");
         request.addHeader("Accept", "application/json");
-        when(context.load(user, 42)).thenThrow(new ChartUpdateContext.OriginalDocumentMissingException());
+        when(context.load(user, 42, request)).thenThrow(new ChartUpdateContext.OriginalDocumentMissingException());
         assertThat(action.execute()).isEqualTo("none");
         assertThat(response.getContentAsString()).contains("\"available\":false", "\"originalAvailable\":false",
                 "original document file is missing");
@@ -171,7 +199,7 @@ class AiChartUpdatesActionUnitTest extends CarlosUnitTestBase {
     @Test void shouldKeepAuthorizationEnforced_forAvailabilityRequests() {
         request.setMethod("GET");
         request.addHeader("Accept", "application/json");
-        when(context.load(user, 42)).thenThrow(new SecurityException("Denied"));
+        when(context.load(user, 42, request)).thenThrow(new SecurityException("Denied"));
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         assertThat(response.getContentAsByteArray()).isEmpty();
         verifyNoInteractions(generator, writer);
@@ -220,7 +248,7 @@ class AiChartUpdatesActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(303);
         assertThat(response.getHeader("Location")).isEqualTo("/documentManager/AiChartUpdates?documentId=42");
         // Before and after generation only: the 303 target performs its own fresh load.
-        verify(context, times(2)).load(user, 42);
+        verify(context, times(2)).load(user, 42, request);
         verifyNoInteractions(writer);
         // The audit row names the document and the patient; no proposal text reaches any column.
         logActionMock.verify(() -> LogAction.addLogSynchronous(user, "ChartUpdates.generate",
@@ -252,7 +280,7 @@ class AiChartUpdatesActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("draft." + other.key() + ".destination", "Concerns");
         request.setParameter("draft." + other.key() + ".confirmed", "true");
         action.dismiss();
-        verify(context, times(1)).load(user, 42);
+        verify(context, times(1)).load(user, 42, request);
         request.setMethod("GET");
         action.execute();
         assertThat(review.draft(other.key()).text()).isEqualTo("Clinician history edit");
@@ -282,14 +310,25 @@ class AiChartUpdatesActionUnitTest extends CarlosUnitTestBase {
         // Nothing from the refused form is kept, the valid fields included.
         assertThat(review.draft(other.key()).destination()).isNotEqualTo("<svg onload=alert()>");
         assertThat(review.draft(proposal.key()).text()).isNotEqualTo("Edited reminder");
-        assertThat(review.getOutcomes()).isEmpty();
+        assertThat(review.hasOutcome(proposal.key())).isFalse();
+        verifyNoInteractions(writer);
+    }
+
+    @Test void shouldRefuseToRenderStaleProposals_whenOnlyOriginalBytesChanged() throws Exception {
+        request.setMethod("GET");
+        when(context.load(user, 42, request)).thenReturn(new ChartUpdateContext.Snapshot(
+                42, 3001, "Synthetic patient", "Synthetic", "2026-09-28", snapshot.source(),
+                snapshot.sourceHash(), "changed-bytes", snapshot.fingerprint(), "10016", "1", List.of()));
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("chartUpdateError")).isEqualTo("The source changed. Generate proposals again.");
+        assertThat(request.getAttribute("chartUpdateRows")).isNull();
         verifyNoInteractions(writer);
     }
 
     @Test void shouldDiscardGeneration_whenSourceOrChartChanged() throws Exception {
         var changed = new ChartUpdateContext.Snapshot(42, 3001, "Synthetic patient", "Synthetic", "", snapshot.source(),
-                "source", "changed", "10016", "1", List.of());
-        when(context.load(user, 42)).thenReturn(snapshot, changed);
+                "source", "original-bytes", "changed", "10016", "1", List.of());
+        when(context.load(user, 42, request)).thenReturn(snapshot, changed);
         action.generate();
         assertThat(request.getAttribute("chartUpdateError").toString()).contains("changed during generation");
         assertThat(request.getSession().getAttribute(ChartUpdateReview.SESSION_KEY)).isSameAs(review);
@@ -299,10 +338,10 @@ class AiChartUpdatesActionUnitTest extends CarlosUnitTestBase {
     @Test void shouldRequireValidToken_whenDismissingWithoutWrites() throws Exception {
         request.setParameter("reviewToken", "forged");
         assertThatThrownBy(action::dismiss).isInstanceOf(SecurityException.class);
-        assertThat(review.getOutcomes()).isEmpty();
+        assertThat(review.hasOutcome(proposal.key())).isFalse();
         request.setParameter("reviewToken", review.getToken());
         action.dismiss();
-        assertThat(review.getOutcomes().get(proposal.key())).contains("Nothing saved");
+        assertThat(review.outcome(proposal.key(), snapshot)).contains("Nothing saved");
         // The review reopens after the suggestion just dismissed.
         assertThat(response.getStatus()).isEqualTo(303);
         assertThat(response.getHeader("Location"))
@@ -319,14 +358,19 @@ class AiChartUpdatesActionUnitTest extends CarlosUnitTestBase {
         // These are untrusted extras, not authority to choose another chart or source.
         request.setParameter("patientId", "9999");
         request.setParameter("kind", "prescription");
-        when(writer.apply(eq(user), eq(review), eq(review.getToken()), eq(proposal.key()), any()))
+        when(writer.apply(eq(user), eq(review), eq(review.getToken()), eq(proposal.key()), any(), eq(request)))
                 .thenReturn(new ReviewedChartUpdateService.Result("tickler", 123, false));
         action.apply();
         action.apply();
         verify(writer, times(1)).apply(eq(user), eq(review), eq(review.getToken()), eq(proposal.key()),
                 argThat(approval -> approval.text().equals("Clinician edit") && approval.confirmed()
-                        && approval.fingerprint().equals("fresh")));
-        assertThat(review.getOutcomes().get(proposal.key())).contains("Saved: tickler #123");
+                        && approval.fingerprint().equals("fresh")), eq(request));
+        assertThat(review.outcome(proposal.key(), snapshot)).isEqualTo("Saved: tickler");
+        var visible = new ChartUpdateContext.Snapshot(42, 3001, snapshot.patientLabel(), snapshot.title(), snapshot.date(),
+                snapshot.source(), snapshot.sourceHash(), snapshot.originalSha256(), snapshot.fingerprint(),
+                snapshot.program(), snapshot.role(), List.of(new ChartUpdateContext.Entry("tickler-123", "tickler", "Synthetic")));
+        assertThat(review.outcome(proposal.key(), visible)).isEqualTo("Saved: tickler #123");
+        assertThat(review.outcome(proposal.key(), snapshot)).isEqualTo("Saved: tickler");
         assertThat(response.getHeader("Location"))
                 .isEqualTo("/documentManager/AiChartUpdates?documentId=42#after-" + proposal.key());
         // One accept row for the one write, keyed by document and patient; the edited text stays out of it.
@@ -340,7 +384,7 @@ class AiChartUpdatesActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test void shouldAvoidWrites_whenReadAccessRevoked() {
-        when(context.load(user, 42)).thenThrow(new SecurityException());
+        when(context.load(user, 42, request)).thenThrow(new SecurityException());
         assertThatThrownBy(action::apply).isInstanceOf(SecurityException.class);
         verifyNoInteractions(writer, generator);
     }
