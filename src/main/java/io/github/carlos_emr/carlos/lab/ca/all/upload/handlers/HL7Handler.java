@@ -124,17 +124,8 @@ public class HL7Handler implements MessageHandler {
         if (stored == null) throw new IllegalStateException("Uploaded lab content is missing");
         io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler handler = Factory.getHandler(stored);
         if (handler == null) throw new IllegalStateException("Uploaded lab content cannot be parsed for abnormal recheck");
-        if (isAbnormal(handler)) dao.updateResultStatusLowPriority(id, "A");
-    }
-
-    /** Scans stored observations, stopping at the first abnormal result. */
-    private static boolean isAbnormal(io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler handler) {
-        for (int obr = 0; obr < handler.getOBRCount(); obr++) {
-            for (int obx = 0; obx < handler.getOBXCount(obr); obx++) {
-                if (handler.isOBXAbnormal(obr, obx)) return true;
-            }
+        if (io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler.hasCurrentAbnormalResult(handler)) {
+            dao.updateResultStatusLowPriority(id, "A");
         }
-        return false;
     }
-
 }

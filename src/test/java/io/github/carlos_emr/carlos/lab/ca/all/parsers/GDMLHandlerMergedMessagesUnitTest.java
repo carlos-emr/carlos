@@ -153,6 +153,17 @@ class GDMLHandlerMergedMessagesUnitTest extends CarlosUnitTestBase {
         assertThat(handler.isCurrentMeasurement(0, 0)).isTrue();
     }
 
+    @Test
+    void shouldClearTheInboxFlag_whenACorrectionReplacesTheOnlyAbnormalObservation() throws Exception {
+        String abnormal = FIRST.replace("|140|g/L|120-160|N", "|80|g/L|120-160|LL");
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999")).thenReturn(List.of(stored(abnormal)));
+        handler.init(abnormal);
+        assertThat(MessageHandler.hasCurrentAbnormalResult(handler)).isTrue();
+        handler.init(FIRST.replace("|N|||F", "|N|||C"));
+        assertThat(handler.isOBXAbnormal(0, 0)).isTrue(); // Original still appears in report history.
+        assertThat(MessageHandler.hasCurrentAbnormalResult(handler)).isFalse();
+    }
+
     /** A handler on an accession whose only stored message is the one given. */
     private GDMLHandler opened(String onlyMessage) throws Exception {
         when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999")).thenReturn(List.of(stored(onlyMessage)));

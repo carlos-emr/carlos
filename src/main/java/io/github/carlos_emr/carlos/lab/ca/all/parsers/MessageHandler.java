@@ -154,6 +154,19 @@ public interface MessageHandler {
         };
     }
 
+    /** The inbox flag describes the current observations, including distinct panels of a split report. */
+    static boolean hasCurrentAbnormalResult(MessageHandler handler) {
+        for (int order = 0; order < handler.getOBRCount(); order++) {
+            for (int result = 0; result < handler.getOBXCount(order); result++) {
+                if (handler.isOBXAbnormal(order, result)
+                        && (!(handler instanceof GDMLHandler gdml) || gdml.isCurrentMeasurement(order, result))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     public boolean isOBXAbnormal(int i, int j);
 
     /**
