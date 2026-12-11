@@ -414,3 +414,5 @@ Task B28: the real package candidate WAR at `ac0a3e43ba8` was built with Maven f
 Task B14: fix round 1/5 complete (3 addressed, 0 open; `2c74278db98`.. `7028a9321a6`). Independent re-review approved final sanitized fax validation, native appointment search fallback and accessible pharmacy feedback. The qualified Node 22 verifier passed 8,828 tests across 614 files with zero failures, skips, cancellations or TODOs. The official generator wrote the inventory from that report, matching both accepted source fingerprints.
 
 Task B14 complete at `7028a9321a6`. The 74 initial Java tests, fresh Jasper, real pharmacy retry and four scoped Chromium handler checks passed.
+
+Task B12 follow-up complete at `6ade6d51215`. The reviewed JSP encoding fix and generated baseline are on the topic. The actual dispatcher will be exercised again during B30’s authenticated no-script retry checks.
