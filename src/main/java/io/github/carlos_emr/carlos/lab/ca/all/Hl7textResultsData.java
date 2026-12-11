@@ -174,6 +174,7 @@ public class Hl7textResultsData {
                 patientNumber(demographicNo),
                 h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler,
                 "ExcellerisON".equals(h.getMsgType()),
+                h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler,
                 own.getAccessionNumber(),
                 own.getFillerOrderNum(),
                 buildFiledMeasurements(h, labNo, demographicNo));

@@ -436,7 +436,10 @@ public class LabMeasurementFilingService {
         }
         String current = Hl7textResultsData.currentVersion(patientChain, dto.revisionOrdered(), dto.ontario()).trim();
         if (!labNo.equals(current)) {
-            if (!dto.ontario() || dto.patient() == null || hasReadings(current, dto.patient())) {
+            // An older-numbered GDML upload may commit after the newest one filed its partial
+            // history. Its pending obligation completes the current report with that earlier part.
+            boolean pendingGdml = pending && dto.gdml();
+            if (dto.patient() == null || !pendingGdml && (!dto.ontario() || hasReadings(current, dto.patient()))) {
                 return Result.NOT_CURRENT;
             }
             // ExcellerisON keeps the FIRST delivery of each distinct report, so which version is
@@ -447,11 +450,7 @@ public class LabMeasurementFilingService {
             // copy's filing later saw the full chain. Neither filed the correction, and both
             // filing obligations were spent. The filing that sees the current version without its
             // readings on this chart therefore files it, under the same chain locks.
-            LabMeasurementFilingDto currentFiling = filingReader.apply(current, dto.patient().toString());
-            if (currentFiling == null || !current.equals(currentFiling.labNo().trim())
-                    || !dto.patient().equals(currentFiling.patient())) {
-                throw new IllegalStateException("The current Ontario version could not be read for filing");
-            }
+            LabMeasurementFilingDto currentFiling = readLockedFiling(current, dto.patient());
             archive(current, dto.patient(), new LinkedHashSet<>(Arrays.asList(patientChain)));
             store(currentFiling.measurements());
             // Its own pending filing, if still queued, now has nothing left to do.
@@ -459,9 +458,20 @@ public class LabMeasurementFilingService {
             return Result.FILED_CURRENT_VERSION;
         }
 
+        // A GDML projection can contain prior messages. Recheck its source and routed chart under
+        // the same locks that protect the archive, since a prior message may have been rematched.
+        var currentFiling = dto.gdml() && dto.patient() != null ? readLockedFiling(labNo, dto.patient()) : dto;
         archive(labNo, dto.patient(), new LinkedHashSet<>(Arrays.asList(patientChain)));
-        store(dto.measurements());
+        store(currentFiling.measurements());
         return Result.FILED;
+    }
+
+    private LabMeasurementFilingDto readLockedFiling(String lab, Integer patient) {
+        var current = filingReader.apply(lab, patient.toString());
+        if (current == null || !lab.equals(current.labNo().trim()) || !patient.equals(current.patient())) {
+            throw new IllegalStateException("The current lab version could not be read for filing");
+        }
+        return current;
     }
 
     /** The numeric id of a lab number from an Ontario version chain; a non-numeric one is a data fault. */

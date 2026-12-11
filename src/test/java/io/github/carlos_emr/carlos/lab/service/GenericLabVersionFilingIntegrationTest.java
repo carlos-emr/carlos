@@ -411,14 +411,50 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
 
     private int ingestDynacare(String body, int chart) {
         return tx.execute(status -> {
-            var handler = Factory.getHandler("GDML", body);
-            assertThat(handler).isInstanceOf(io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler.class);
-            int lab = store("GDML", body, handler, handler.getAccessionNum());
-            infos.findLabId(lab).setObrDate(handler.getServiceDate());
-            patients.persist(new PatientLabRouting(lab, "HL7", chart));
+            int lab = storeRoutedDynacare(body, chart);
             Hl7textResultsData.populateMeasurementsTable(Integer.toString(lab), Integer.toString(chart));
             return lab;
         });
+    }
+
+    private int storeRoutedDynacare(String body, int chart) {
+        var handler = Factory.getHandler("GDML", body);
+        assertThat(handler).isInstanceOf(io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler.class);
+        int lab = store("GDML", body, handler, handler.getAccessionNum());
+        infos.findLabId(lab).setObrDate(handler.getServiceDate());
+        patients.persist(new PatientLabRouting(lab, "HL7", chart));
+        return lab;
+    }
+
+    @Test
+    void shouldRecheckPartOwnership_whenARouteChangesAfterTheDynacareFilingWasQueued() {
+        secondPatient = tx.execute(status -> createPatient("Other"));
+        int prior = tx.execute(status -> storeRoutedDynacare(dynacareReading("FIRST", "QAGLU^Glucose", "5"), patient));
+        tx.executeWithoutResult(status -> {
+            int next = storeRoutedDynacare(dynacareReading("NEXT", "QASOD^Sodium", "145"), patient);
+            Hl7textResultsData.populateMeasurementsTable(Integer.toString(next), Integer.toString(patient));
+            patients.findByLabNoAndLabType(prior, "HL7").getFirst().setDemographicNo(secondPatient);
+        });
+        assertThat(filed()).containsExactly("145");
+    }
+
+    @Test
+    void shouldCompleteTheLatestProjection_whenAnEarlierPartsFilingBecomesVisibleAfterIt() {
+        int earlier = tx.execute(status -> storeRoutedDynacare(dynacareReading("EARLY", "QAGLU^Glucose", "5"), PatientLabRoutingDao.UNMATCHED));
+        ingestDynacare(dynacareReading("LATER", "QASOD^Sodium", "145"), patient);
+        assertThat(filed()).containsExactly("145");
+        tx.executeWithoutResult(status -> {
+            patients.findByLabNoAndLabType(earlier, "HL7").getFirst().setDemographicNo(patient);
+            Hl7textResultsData.populateMeasurementsTable(Integer.toString(earlier), Integer.toString(patient));
+        });
+        assertThat(filed()).containsExactly("145", "5");
+    }
+
+    private String dynacareReading(String control, String identifier, String value) {
+        return "MSH|^~\\&|GDML|QALAB|CARLOS|TEST|20260310080000||ORU^R01|" + control + "|P|2.3\r"
+                + "PID||9999999999|" + accession + "||FAKE^SYNTHETIC||19800102|F\r"
+                + "OBR|1|PLACER|" + accession + "|CHEM^Synthetic panel||20260310080000|20260310080000\r"
+                + "OBX|1|NM|" + identifier + "||" + value + "|mmol/L|3-8|N|||F|||20260310080000\r";
     }
 
     @Test
