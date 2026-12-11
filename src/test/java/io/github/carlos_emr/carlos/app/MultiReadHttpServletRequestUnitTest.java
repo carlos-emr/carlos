@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;
@@ -46,6 +47,9 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 /**
  * Unit tests for {@link MultiReadHttpServletRequest}.
@@ -1073,6 +1077,21 @@ class MultiReadHttpServletRequestUnitTest {
                 parsed.deleteParts();
                 parsed.deleteParts();
             }).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("should delete later parts even when an earlier part cannot be removed")
+        void shouldDeleteRemainingParts_whenOnePartFails() throws Exception {
+            Part failing = mock(Part.class);
+            Part remaining = mock(Part.class);
+            doThrow(new IOException("cannot remove test part")).when(failing).delete();
+            MultiReadHttpServletRequest wrapper = new MultiReadHttpServletRequest(new MockHttpServletRequest());
+            ReflectionTestUtils.setField(wrapper, "cachedParts", List.of(failing, remaining));
+
+            wrapper.deleteParts();
+
+            verify(failing).delete();
+            verify(remaining).delete();
         }
     }
 }

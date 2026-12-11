@@ -327,6 +327,28 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
         assertThatThrownBy(() -> holder.get().getInputStream()).isInstanceOf(IOException.class);
     }
 
+    @Test
+    @DisplayName("should keep the spooled part readable while asynchronous work owns the request")
+    void shouldKeepSpooledPart_whileRequestIsAsync() throws Exception {
+        RecordingRequest request = spooledUpload();
+        AtomicReference<Part> holder = new AtomicReference<>();
+        try {
+            Outcome outcome = run(request, req -> {
+                holder.set(spooledPartOf(req));
+                request.setAsyncStarted(true);
+            });
+
+            assertThat(outcome.reached()).isTrue();
+            try (var input = holder.get().getInputStream()) {
+                assertThat(input.read()).isZero();
+            }
+        } finally {
+            if (holder.get() != null) {
+                holder.get().delete();
+            }
+        }
+    }
+
     /** An authenticated multipart POST with a valid token and a file part of 1 MB + 1 byte. */
     private RecordingRequest spooledUpload() throws Exception {
         MockHttpSession session = authenticatedSession("999998");

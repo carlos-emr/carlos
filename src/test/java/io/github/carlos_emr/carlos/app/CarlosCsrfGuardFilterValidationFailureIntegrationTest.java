@@ -56,4 +56,49 @@ class CarlosCsrfGuardFilterValidationFailureIntegrationTest {
             assertThat(response.getStatus()).isEqualTo(403);
         }
     }
+
+    @Test
+    @DisplayName("should preserve a response already committed by a validation action")
+    void shouldPreserveCommittedResponse_whenValidationRefuses() throws Exception {
+        try (CsrfGuardFixture ignored = CsrfGuardFixture.loadShippedConfiguration();
+             MockedConstruction<CsrfValidator> validators = mockConstruction(CsrfValidator.class,
+                     (validator, context) -> when(validator.isValid(any(), any())).thenReturn(false))) {
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", "/tickler/addTickler");
+            request.setServletPath("/tickler/addTickler");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            response.setStatus(409);
+            response.flushBuffer();
+            AtomicBoolean reached = new AtomicBoolean();
+
+            new CarlosCsrfGuardFilter().doFilter(request, response, (req, res) -> reached.set(true));
+
+            assertThat(validators.constructed()).hasSize(1);
+            assertThat(reached).isFalse();
+            assertThat(response.getStatus()).isEqualTo(409);
+        }
+    }
+
+    @Test
+    @DisplayName("should continue a validated request if its session ends during token generation")
+    void shouldContinueValidatedRequest_whenTokenGenerationFails() throws Exception {
+        try (CsrfGuardFixture ignored = CsrfGuardFixture.loadShippedConfiguration();
+             MockedConstruction<CsrfValidator> validators = mockConstruction(CsrfValidator.class,
+                     (validator, context) -> when(validator.isValid(any(), any())).thenReturn(true))) {
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", "/tickler/addTickler") {
+                @Override
+                public jakarta.servlet.http.HttpSession getSession(boolean create) {
+                    throw new IllegalStateException("session ended after validation");
+                }
+            };
+            request.setServletPath("/tickler/addTickler");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            AtomicBoolean reached = new AtomicBoolean();
+
+            new CarlosCsrfGuardFilter().doFilter(request, response, (req, res) -> reached.set(true));
+
+            assertThat(validators.constructed()).hasSize(1);
+            assertThat(reached).isTrue();
+            assertThat(response.getStatus()).isEqualTo(200);
+        }
+    }
 }
