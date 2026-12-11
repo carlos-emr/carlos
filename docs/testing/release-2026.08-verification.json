@@ -5471,6 +5471,10 @@
             {
               "name": "shouldWidenNarrowColumns_keepingNullabilityAndDefault",
               "container": ""
+            },
+            {
+              "name": "shouldCollateLegacyPreferenceSpelling_onThePublishedUniqueIndex",
+              "container": ""
             }
           ]
         },
@@ -5707,7 +5711,7 @@
         "StoredLabUploadIntegrationTest": 1,
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
         "Oscar19ImportedBillingMariaDbIntegrationTest": 1,
-        "PhoneSchemaMariaDbIntegrationTest": 7,
+        "PhoneSchemaMariaDbIntegrationTest": 8,
         "PhoneStorageCheckMariaDbIntegrationTest": 5
       },
       "requiresEnvironment": [
@@ -5794,7 +5798,7 @@
         "ScheduleTemplateLoaderIntegrationTest": 1,
         "StoredLabUploadIntegrationTest": 1,
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
-        "PhoneSchemaMariaDbIntegrationTest": 7,
+        "PhoneSchemaMariaDbIntegrationTest": 8,
         "PhoneStorageCheckMariaDbIntegrationTest": 5
       },
       "requiresEnvironment": [

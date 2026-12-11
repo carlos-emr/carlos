@@ -312,6 +312,7 @@ public class DemographicUpdate2Action extends ActionSupport {
                     PhoneFormResult phones = PhoneFormValidator.check(DemographicPhoneForm.values(request,
                             current.phoneAsNumber().stored(), current.phone2AsNumber().stored(), contactRows), PhoneRoute.FORM,
                             DemographicPhoneForm.notesLabel(request));
+                    phones = DemographicPhoneForm.checkPreferenceKey(patientNo, contactRows, phones, demographicExtDao);
                     if (phones.refused()) {
                         status.setRollbackOnly();
                         return UpdateOutcome.whenRefused(phones);

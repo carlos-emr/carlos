@@ -280,10 +280,10 @@ for (const [jsp, formName] of [['addappointment.jsp', 'ADDAPPT'], ['editappointm
         assert.equal(result.keyword, typed);
       }
     }
-    for (const typed of ['+44 20 7946 0100', '011 44 20 7946 0100']) {
+    for (const typed of ['+44 (0) 20 7946 0100', '011 44 20 7946 0100']) {
       const result = parse(typed, phone);
       assert.equal(result.mode, 'search_phone');
-      assert.equal(result.keyword, '+442079460100');
+      assert.equal(result.keyword, typed);
     }
     assert.match(source, /onclick="if \(!parseSearch\(\)\) return false;/);
   });

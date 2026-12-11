@@ -44,7 +44,10 @@
         if (/^(?:\+?1[ .-]?)?310[ .-]?[0-9]{4}$/.test(body)) return '310-' + all.slice(-4);
         if (/^\+/.test(body) && !all.startsWith('1') || /^011/.test(body)) {
             const length = all.length - (body.startsWith('011') ? 3 : 0);
-            return length >= 7 && length <= 15 ? 'asTyped' : null;
+            // The server decides whether this country uses a trunk zero. Do not
+            // block a 15-digit number just because the writer used the optional (0).
+            const optionalTrunkZero = /^(?:\+|011)[ .-]*[1-9][0-9]{0,2}[ .-]*\(0\)/.test(body);
+            return length >= 7 && length <= (optionalTrunkZero ? 16 : 15) ? 'asTyped' : null;
         }
         // libphonenumber rejects domestic input over 250 characters. International
         // input stays as typed so Java can retry it after correcting a trunk zero.
@@ -398,9 +401,7 @@
         const reading = read(value, 'phone');
         if (reading.outcome === 'number') return split(reading.shown).body;
         if (reading.outcome !== 'asTyped') return null;
-        const body = split(fold(String(value))).body;
-        const number = digits(body);
-        return '+' + (/^011/.test(body) ? number.slice(3) : body.startsWith('00') ? number.slice(2) : number);
+        return split(fold(String(value))).body;
     }
 
     const api = {read, tidy, setValue, check, messageText, searchTerm};

@@ -347,6 +347,26 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseThePreferenceWithoutTouchingTheChart_whenTheDatabaseFindsANonExactKey() throws Exception {
+        databaseAfterAnotherSave();
+        var legacy = new DemographicExt(79, "999998", PATIENT, "PHONE_PREFERENCE", "legacy data");
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(List.of(legacy));
+        when(extensions.getLatestDemographicExt(PATIENT, "phone_preference")).thenReturn(legacy);
+        request.setParameter("phone", "604-555-0123");
+        request.removeParameter("demo_cell");
+        request.setParameter("homePreferred", "on");
+        request.setParameter("phonePreferenceControls", "true");
+
+        assertThat(new DemographicUpdate2Action().execute()).isEqualTo("phoneError");
+        assertThat(request.getAttribute("phoneFormErrors"))
+                .isEqualTo(Map.of("phone_preference", "phone.error.preferenceKeyConflict"));
+        assertThat(legacy.getKey()).isEqualTo("PHONE_PREFERENCE");
+        assertThat(legacy.getValue()).isEqualTo("legacy data");
+        verify(demographics, never()).save(any(Demographic.class));
+        verify(extensions, never()).saveEntity(any());
+    }
+
+    @Test
     void shouldArchiveEveryPhoneInFull_whenOnlyTheCityWasEdited() throws Exception {
         databaseAfterAnotherSave();
         Demographic locked = stored("6045550123 x1234567890");

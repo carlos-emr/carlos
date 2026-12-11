@@ -1479,6 +1479,20 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        void shouldFindStoredInternationalNumbers_whenTheSearchSpellingHasATrunkMarker() {
+            first.setPhone("+442079460100");
+            demographicDao.save(first);
+            patientEntityManager.flush();
+            for (String typed : List.of("+44 (0) 20 7946 0100", "011 44 (0) 20 7946 0100",
+                    "0044 20 7946 0100 ext. 22")) {
+                assertThat(search("search_phone", typed, null, false, 0, 10))
+                        .extracting(Demographic::getDemographicNo).contains(first.getDemographicNo());
+                assertThat(demographicDao.findLabPatientChoices("search_phone", typed, "last_name", 0, 10))
+                        .extracting(DemographicDao.LabPatientChoice::id).contains(first.getDemographicNo().toString());
+            }
+        }
+
+        @Test
         void shouldIncludeUnknownStatus_whenAllStatusSearchMatchesOnlyMobile() {
             first.setPhone("different");
             first.setPhone2("different");

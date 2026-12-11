@@ -116,6 +116,50 @@ abstract class ProviderRecordPhoneFormTestSupport extends CarlosUnitTestBase {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void shouldSaveTheClinicChangeAndCredentialClear_withoutClearingAnOmittedFax() throws Exception {
+        existing.setComments("<xml_p_nbr>12</xml_p_nbr><xml_p_fax>+16045550100</xml_p_fax>"
+                + "<xml_p_slppassword>FAKE-old</xml_p_slppassword>");
+        request.setParameter("xml_p_nbr", "34");
+        request.setParameter("workphone", "604-555-0123 (desk)");
+        request.setParameter("xml_p_cell", "");
+        request.setParameter("xml_p_slppassword", "");
+
+        assertThat(submit()).isEqualTo("phoneError");
+        var inputs = (Map<String, String>) request.getAttribute("phoneRetryValues");
+        var hidden = (Map<String, List<String>>) request.getAttribute("phoneRetryHidden");
+        assertThat(inputs).containsEntry("xml_p_cell", "").doesNotContainKey("xml_p_fax");
+        assertThat(hidden).containsEntry("xml_p_nbr", List.of("34"))
+                .containsEntry("xml_p_slppassword", List.of(""));
+        assertThat(request.getAttribute("phoneRetryProviderPassword")).isNull();
+
+        request.removeAllParameters();
+        request.removeAttribute(ProviderRecordPhoneForm.class.getName());
+        inputs.forEach(request::setParameter);
+        hidden.forEach((name, values) -> request.setParameter(name, values.toArray(String[]::new)));
+        request.setParameter("workphone", "604-555-0123");
+        assertThat(submit()).isEqualTo(ActionSupport.SUCCESS);
+
+        var saved = org.mockito.ArgumentCaptor.forClass(Provider.class);
+        if (creating()) verify(providers).saveProvider(saved.capture());
+        else verify(providers).updateProvider(saved.capture());
+        String xml = saved.getValue().getComments();
+        assertThat(xml).contains("<xml_p_nbr>34</xml_p_nbr>").doesNotContain("xml_p_slppassword");
+        if (!creating()) assertThat(xml).contains("<xml_p_fax>+16045550100</xml_p_fax>");
+    }
+
+    @Test
+    void shouldNotEchoTheCredential_whenNonemptyPasswordNeedsReentry() throws Exception {
+        request.setParameter("workphone", "604-555-0123 (desk)");
+        request.setParameter("xml_p_slppassword", "FAKE-entered-secret");
+
+        assertThat(submit()).isEqualTo("phoneError");
+        assertThat(request.getAttribute("phoneRetryProviderPassword")).isEqualTo(true);
+        assertThat(request.getAttribute("phoneRetryHidden").toString()).doesNotContain("xml_p_slppassword",
+                "FAKE-entered-secret");
+    }
+
+    @Test
     void shouldArchiveBothFixedTagsOnce_inTheSameProviderTransaction() throws Exception {
         String before = "<custom>kept</custom>";
         existing.setComments(before);

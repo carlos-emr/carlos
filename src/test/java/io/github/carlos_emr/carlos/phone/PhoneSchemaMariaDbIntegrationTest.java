@@ -226,6 +226,28 @@ class PhoneSchemaMariaDbIntegrationTest extends CarlosTestBase {
         }
     }
 
+    @Test
+    void shouldCollateLegacyPreferenceSpelling_onThePublishedUniqueIndex() throws Exception {
+        String database = (String) em.createNativeQuery("SELECT DATABASE()").getSingleResult();
+        try (Connection connection = connect(database); Statement statement = connection.createStatement()) {
+            connection.setAutoCommit(false);
+            try {
+                statement.executeUpdate("INSERT INTO demographicExt (demographic_no, key_val, value)"
+                        + " VALUES (1934837923, 'PHONE_PREFERENCE', 'legacy data')");
+                assertThat(rows(connection, "SELECT key_val, value FROM demographicExt"
+                        + " WHERE demographic_no=1934837923 AND key_val='phone_preference'"))
+                        .containsExactly("PHONE_PREFERENCE | legacy data");
+                org.assertj.core.api.Assertions.assertThatThrownBy(() -> statement.executeUpdate(
+                        "INSERT INTO demographicExt (demographic_no, key_val, value)"
+                                + " VALUES (1934837923, 'phone_preference', 'work')"))
+                        .isInstanceOf(java.sql.SQLIntegrityConstraintViolationException.class)
+                        .hasMessageContaining("uk_demo_ext_single_value");
+            } finally {
+                connection.rollback();
+            }
+        }
+    }
+
     // ---- scratch schema and replay ----
 
     @FunctionalInterface

@@ -56,10 +56,11 @@ test('moves a matching inline extension and preserves a conflicting box', () => 
 });
 
 
-test('should route explicit international search terms without their access prefix', () => {
-    assert.equal(searchTerm('+44 20 7946 0100'), '+442079460100');
-    assert.equal(searchTerm('011 44 20 7946 0100'), '+442079460100');
-    assert.equal(searchTerm('0044 20 7946 0100 ext. 22'), '+442079460100');
+test('should route international searches with country-sensitive punctuation intact', () => {
+    assert.equal(searchTerm('+44 (0) 20 7946 0100'), '+44 (0) 20 7946 0100');
+    assert.equal(searchTerm('011 44 20 7946 0100'), '011 44 20 7946 0100');
+    assert.equal(searchTerm('0044 20 7946 0100 ext. 22'), '0044 20 7946 0100');
+    assert.equal(searchTerm('+49 (0) 1234567890123'), '+49 (0) 1234567890123');
     assert.equal(searchTerm('416-555-0100 ext. 22'), '416-555-0100');
     assert.equal(searchTerm('Jones'), null);
 });

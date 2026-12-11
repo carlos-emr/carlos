@@ -139,8 +139,8 @@ class RxFaxPipelineRegressionUnitTest {
     void shouldGatePharmacyFax_toProviderRules() throws IOException {
         String viewScript2 = Files.readString(VIEW_SCRIPT2_JSP);
         assertThat(viewScript2)
-                .contains("FaxDestination.forQueue(")
-                .contains("pharmacy == null ? null : pharmacy.getFax(), account.getProviderType()")
+                .containsPattern("FaxDestination\\.forQueue\\(\\s+.*FaxDestination\\.readTyped\\(\\s+"
+                        + "pharmacy == null \\? null : pharmacy\\.getFax\\(\\)\\), account\\.getProviderType\\(\\)\\)")
                 .contains("boolean hasPharmacyFax = !usableFaxSenderNumbers.isEmpty()")
                 .contains("usableFaxSenderNumbers.contains(faxConfig.getFaxNumber()) ? \"\" : \"disabled\"")
                 .doesNotContain("selected=\"<%=providerFax.equals");

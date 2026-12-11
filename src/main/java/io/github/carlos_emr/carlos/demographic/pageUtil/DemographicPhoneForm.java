@@ -45,7 +45,7 @@ final class DemographicPhoneForm {
     private static final String LABEL = "demographic.demographicaddrecordhtm.formPhone";
     static final Map<String, String> LABELS = Map.of("phone", LABEL + "Home", "phone2", LABEL + "Work",
             "demo_cell", LABEL + "Cell", "hPhoneExt", "web.record.details.homePhoneExt",
-            "wPhoneExt", "web.record.details.workPhoneExt");
+            "wPhoneExt", "web.record.details.workPhoneExt", PREFERENCE, "phone.preferred");
 
     private DemographicPhoneForm() {
     }
@@ -73,6 +73,19 @@ final class DemographicPhoneForm {
     private static String shown(Map<String, DemographicExt> extras, String key) {
         DemographicExt row = extras.get(key);
         return row == null ? null : row.storedValue();
+    }
+
+    /** The database's single-value index may equate keys that the editor must keep distinct. */
+    static PhoneFormResult checkPreferenceKey(int patientNo, Map<String, DemographicExt> extras,
+                                              PhoneFormResult result, DemographicExtDao dao) {
+        if (result.preferred() != null && !result.preferred().isEmpty() && !extras.containsKey(PREFERENCE)) {
+            DemographicExt existing = dao.getLatestDemographicExt(patientNo, PREFERENCE);
+            if (existing != null && !PREFERENCE.equals(existing.getKey())) {
+                return new PhoneFormResult(Map.of(), Map.of(PREFERENCE, "phone.error.preferenceKeyConflict"),
+                        Map.of(), null, List.of());
+            }
+        }
+        return result;
     }
 
     static void applyNumbers(Demographic patient, Map<String, String> changes) {

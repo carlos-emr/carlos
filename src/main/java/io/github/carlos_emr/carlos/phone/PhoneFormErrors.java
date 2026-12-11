@@ -41,7 +41,7 @@ public final class PhoneFormErrors {
         Map<String, String> values = new LinkedHashMap<>();
         for (String field : editableLabels.keySet()) {
             String value = request.getParameter(field);
-            values.put(field, value == null ? "" : value);
+            if (value != null) values.put(field, value);
         }
         Map<String, java.util.List<String>> hidden = new LinkedHashMap<>();
         for (String field : preserved) {

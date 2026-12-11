@@ -45,6 +45,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
+import io.github.carlos_emr.carlos.phone.PhoneNumberParser;
+import io.github.carlos_emr.carlos.phone.PhoneReadContext;
+import io.github.carlos_emr.carlos.phone.PhoneRoute;
 import io.github.carlos_emr.carlos.utils.Utility;
 import org.apache.commons.lang3.StringUtils;
 import jakarta.persistence.EntityManager;
@@ -290,8 +294,18 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     private static String phoneSearchDigits(String keyword) {
         if (keyword == null) return "";
         String term = keyword.strip();
-        String digits = term.replaceAll("[^0-9]", "");
-        if (term.startsWith("011") && digits.length() > 3) digits = digits.substring(3);
+        // Parse full explicit international numbers with the same country rules as writes.
+        // Keep digit-based matching for partial terms in the existing lookup modes.
+        String digits = "";
+        if (term.startsWith("+") || term.startsWith("011") || term.startsWith("00")) {
+            String e164 = PhoneNumberParser.read(term,
+                    PhoneReadContext.of(PhoneFieldKind.PHONE, PhoneRoute.FORM)).number().e164();
+            if (!e164.isEmpty()) digits = e164.substring(1);
+        }
+        if (digits.isEmpty()) {
+            digits = term.replaceAll("[^0-9]", "");
+            if (term.startsWith("011") && digits.length() > 3) digits = digits.substring(3);
+        }
         if (digits.length() == 11 && digits.charAt(0) == '1') digits = digits.substring(1);
         return digits;
     }

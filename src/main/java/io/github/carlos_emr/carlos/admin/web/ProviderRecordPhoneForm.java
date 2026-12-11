@@ -55,6 +55,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public final class ProviderRecordPhoneForm {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String ATTRIBUTE = ProviderRecordPhoneForm.class.getName();
+    private static final String SLP_PASSWORD = "xml_p_slppassword";
     private static final List<String> XML_FIELDS = List.of("xml_p_pager", "xml_p_cell", "xml_p_phone2", "xml_p_fax");
     private static final Map<String, String> LABELS = Map.of("phone", "admin.provider.formHomePhone",
             "workphone", "admin.provider.formWorkPhone", "xml_p_pager", "admin.provider.formPager",
@@ -124,18 +125,20 @@ public final class ProviderRecordPhoneForm {
         return provider;
     }
 
-    /** Null on success; otherwise the localized phone error page, with all posted parameters intact. */
+    /** Null on success; otherwise the localized phone error page with the allowlisted retry fields. */
     public String refusal(HttpServletRequest request, HttpServletResponse response) {
         if (!result.refused()) return null;
+        // Carry a clear, but never put a submitted credential into the response.
+        String password = request.getParameter(SLP_PASSWORD);
+        boolean passwordCleared = "".equals(password);
         PhoneFormErrors.retry(request, creating ? "/admin/ProviderAddARecord" : "/admin/ProviderUpdate", LABELS,
                 List.of("address", "billcenter", "billing_no", "dob", "email", "first_name", "hso_no", "last_name",
                         "officialFirstName", "officialLastName", "officialSecondName", "ohip_no", "practitionerNo",
                         "practitionerNoType", "provider_activity", "provider_no", "provider_type", "rma_no", "sex",
                         "signed_confidentiality", "sites", "specialty", "status", "supervisor", "team",
-                        "xml_p_billinggroup_no", "xml_p_slpusername", "xml_p_specialty_code"), Map.of());
-        // Never put a submitted credential into the response; let the operator re-enter it.
-        String password = request.getParameter("xml_p_slppassword");
-        if (password != null && !password.isBlank()) request.setAttribute("phoneRetryProviderPassword", true);
+                        "xml_p_billinggroup_no", "xml_p_nbr", "xml_p_slpusername", "xml_p_specialty_code"),
+                passwordCleared ? Map.of(SLP_PASSWORD, "") : Map.of());
+        if (password != null && !passwordCleared) request.setAttribute("phoneRetryProviderPassword", true);
         return PhoneFormErrors.refuse(request, response, result, LABELS);
     }
 
