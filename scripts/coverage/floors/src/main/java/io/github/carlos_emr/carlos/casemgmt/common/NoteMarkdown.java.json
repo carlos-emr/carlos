@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/NoteMarkdown.java",
   "kind": "floor",
   "floor": {
-    "lines": 98.63013698630137,
-    "instructions": 99.37694704049844,
-    "branches": 85.71428571428571,
-    "sourceBlob": "8fbda05134bee325d72a5d546756cb66ec959cb6"
+    "lines": 98.98989898989899,
+    "instructions": 99.58932238193019,
+    "branches": 90.54054054054055,
+    "sourceBlob": "6ad352cfce85b33a555bff72f29cb8e3725915cf"
   },
-  "evidenceSha256": "088c781abab19c3933647e05a9217f9b8ebdf785b2c7e330ae59340ed4be4b37"
+  "evidenceSha256": "96bae6e6541348389c30d5f95ac0743be4dfdbe006b694d6fac6a094af09106b"
 }
