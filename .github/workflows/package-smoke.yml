@@ -174,9 +174,15 @@ jobs:
             debian/fetch-carlos-ctl.sh "$DEBS_DIR"
             python3 scripts/ci/candidate_cli_package.py verify --destination "$DEBS_DIR"
           fi
+      - name: Read the published Beta 10 package metadata
+        if: ${{ inputs.beta10_upgrade }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api repos/carlos-emr/carlos/releases/tags/2026.08.0-beta10 > "$RUNNER_TEMP/beta10-release.json"
       - name: Upgrade a published Beta 10 installation with both chart filters enabled
         if: ${{ inputs.beta10_upgrade }}
         env:
+          RELEASE_METADATA: ${{ runner.temp }}/beta10-release.json
           VERIFY_CHART_FILTER_UPGRADE: '1'
         run: bash scripts/deb-docker-validation.sh upgrade 2026.08.0-beta10
       - name: Install complete packages and reset the initial account
