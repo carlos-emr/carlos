@@ -272,6 +272,43 @@ class DemographicMergeRecord2ActionMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseUnmergeBeforeLocking_whenTheStoredParentIdIsInvalid() {
+        request.setParameter("mergeAction", "unmerge");
+        request.setParameter("records", "11");
+        alreadyMerged(11, 0);
+
+        assertThat(execute()).isEqualTo("failureUnMerge");
+        verifyNoInteractions(demographicDao, privilegeDao, recycleBinDao);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldRefuseUnmergeWithoutWrites_whenTheStoredParentCannotBeLocked() {
+        request.setParameter("mergeAction", "unmerge");
+        request.setParameter("records", "11");
+        alreadyMerged(11, 10);
+        when(demographicDao.lockForMerge(10)).thenReturn(false);
+
+        assertThat(execute()).isEqualTo("failureUnMerge");
+        verify(dao, times(1)).findCurrentByDemographicNo(11);
+        verifyNoInteractions(privilegeDao, recycleBinDao);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldRefuseUnmergeWithoutWrites_whenTheLinkChangesBeforeThePatientsAreLocked() {
+        request.setParameter("mergeAction", "unmerge");
+        request.setParameter("records", "11");
+        alreadyMerged(11, 10);
+        when(dao.findCurrentByDemographicNo(11)).thenReturn(List.of(mergeRows.get(11)), List.of());
+
+        assertThat(execute()).isEqualTo("failureUnMerge");
+        verify(dao, times(2)).findCurrentByDemographicNo(11);
+        verifyNoInteractions(privilegeDao, recycleBinDao);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
     void shouldRefuseWholeWebMerge_whenASelectedChartIsRestricted() {
         when(security.isAllowedAccessToPatientRecord(info, 12)).thenReturn(false);
         assertThatThrownBy(() -> merge("10", "10", "11", "12"))
@@ -446,5 +483,11 @@ class DemographicMergeRecord2ActionMergeUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("mergeoutcome")).isEqualTo("failure");
 
         verify(dao, never()).persist(any());
+    }
+
+    @Test
+    void shouldRejectWithoutWrites_whenTheTargetIsOutsideTheSelection() {
+        assertThat(merge("10", "11", "12")).isEqualTo("failure");
+        verifyNoInteractions(demographicDao, dao, privilegeDao, recycleBinDao);
     }
 }
