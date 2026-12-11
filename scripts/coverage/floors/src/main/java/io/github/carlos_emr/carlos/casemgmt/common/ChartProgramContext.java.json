@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/ChartProgramContext.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 78.57142857142857,
+    "instructions": 75.38461538461539,
+    "branches": 75.0,
+    "missedLines": [
+      180,
+      182,
+      183
+    ],
+    "missedBranchLines": [
+      175,
+      177,
+      179
+    ],
+    "executableLines": 14,
+    "sourceBlob": "0055d8f785d08a6baa4841f47018a1b6a86d7a79"
+  },
+  "evidenceSha256": "4bbfd4241fd0428bd3db2997cc8d52e39445ef53d0e86634b79724f88404d0bd"
+}

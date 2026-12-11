@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
-  "sourceTree": "dd215770794e960039d1db6fcb6e848aee08c5b6",
-  "comparisonSha256": "448c7cf055b602b51dd1de7693f65b043932986087de270d5d420db620c9461e",
-  "baselineCommit": "c68edaea8ff3850a6622803f5a2ef9971a9ce90f",
-  "baselineSourceTree": "dd215770794e960039d1db6fcb6e848aee08c5b6",
-  "baselineReportSha256": "79ba8a00512b5e46d255745e6bf0517c970f41e3c24e9c85ac27e08fa75f7ea5",
+  "sourceTree": "0de0dd1cab941cb486dacba723e49890ce1aa7b7",
+  "comparisonSha256": "c3901ec19694c4289bcf3e13ef2a1bcd4e71300c37c3484caa873c86721074e2",
+  "baselineCommit": "b98816171bfad1d7998c21b9b6b2776e4b8354ba",
+  "baselineSourceTree": "0de0dd1cab941cb486dacba723e49890ce1aa7b7",
+  "baselineReportSha256": "3d7868f39a6ec7986a640cae5e4a4b80c8c944c6d9a83b6619a8f407039dcfcb",
   "baselineLane": "Focused Java 25 Maven authorization and CSRF regression tests on Debian 13, including generated-schema MariaDB 11.8.8 merge and unmerge tests",
   "baselineTestCounts": {
-    "tests": 1857,
+    "tests": 1953,
     "failures": 0,
     "errors": 0,
     "skipped": 0
@@ -22,6 +22,8 @@
     "io.github.carlos_emr.carlos.app.CsrfGuardContainerPathTomcatIntegrationTest",
     "io.github.carlos_emr.carlos.app.MultiReadHttpServletRequestUnitTest",
     "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContextFilterUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContextUnitTest",
     "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementCppRevisionTransactionIntegrationTest",
     "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementLegacyNoteRevisionIntegrationTest",
     "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDaoIntegrationTest",
@@ -60,39 +62,43 @@
     "io.github.carlos_emr.carlos.webserv.rest.NotesServiceUnitTest",
     "io.github.carlos_emr.carlos.webserv.rest.TicklerNotePatientAccessEndpointTest"
   ],
-  "baselineTestReportsSha256": "6dfc38820c50e018cf58c8a8ee6a0d29d4aec210217058665ef92b5559a9faed",
+  "baselineTestReportsSha256": "6d11abb30e1f10843faf85edfade2932645c7a258874df8844b6d2ae78593790",
   "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
   "files": {
     "src/main/java/io/github/carlos_emr/carlos/app/CarlosCsrfGuardFilter.java": {
-      "lines": 94.33962264150944,
-      "instructions": 96.3157894736842,
-      "branches": 92.85714285714286,
-      "missedLines": [
-        206,
-        207,
-        209
-      ],
-      "missedBranchLines": [
-        193,
-        215
-      ],
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
       "executableLines": 53,
       "sourceBlob": "caac860384cbe2aca57d248e5a8bb9555133fbc7"
     },
     "src/main/java/io/github/carlos_emr/carlos/app/MultiReadHttpServletRequest.java": {
-      "lines": 94.33962264150944,
-      "instructions": 97.14285714285714,
-      "branches": 97.5,
-      "missedLines": [
-        358,
-        359,
-        363
-      ],
-      "missedBranchLines": [
-        362
-      ],
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
       "executableLines": 53,
       "sourceBlob": "d4e5dff689001c5d232b03efba9e66b0917a20bf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/ChartProgramContext.java": {
+      "lines": 78.57142857142857,
+      "instructions": 75.38461538461539,
+      "branches": 75.0,
+      "missedLines": [
+        180,
+        182,
+        183
+      ],
+      "missedBranchLines": [
+        175,
+        177,
+        179
+      ],
+      "executableLines": 14,
+      "sourceBlob": "0055d8f785d08a6baa4841f47018a1b6a86d7a79"
     },
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementManager.java": {
       "lines": 100.0,
@@ -181,9 +187,9 @@
       "sourceBlob": "7662521549e19354c992fc8d2de134fccc248022"
     },
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java": {
-      "lines": 32.914572864321606,
-      "instructions": 33.788878416588126,
-      "branches": 26.73611111111111,
+      "lines": 33.7468982630273,
+      "instructions": 35.2670349907919,
+      "branches": 30.263157894736842,
       "missedLines": [
         119,
         120,
@@ -448,10 +454,10 @@
         4094,
         4379,
         4380,
-        4393,
-        4394,
-        4422,
-        4423
+        4400,
+        4401,
+        4429,
+        4430
       ],
       "missedBranchLines": [
         377,
@@ -546,20 +552,20 @@
         4092,
         4358,
         4378,
-        4387,
-        4388,
-        4392,
-        4415,
-        4419,
-        4421,
-        4470,
-        4471,
-        4472,
-        4488,
-        4489
+        4389,
+        4390,
+        4391,
+        4399,
+        4422,
+        4426,
+        4428,
+        4477,
+        4478,
+        4479,
+        4495
       ],
-      "executableLines": 398,
-      "sourceBlob": "2a4cdba686d461bec471611c64ddcc080891dbf5"
+      "executableLines": 403,
+      "sourceBlob": "d68e786d9296de922a6820ac1560857b7c98b2e9"
     },
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicContactDao.java": {
       "lines": 100.0,
@@ -683,37 +689,37 @@
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/AddDemographicRelationship2Action.java": {
       "lines": 100.0,
-      "instructions": 94.28571428571429,
-      "branches": 60.0,
+      "instructions": 94.9367088607595,
+      "branches": 66.66666666666667,
       "missedLines": [],
       "missedBranchLines": [
-        91,
-        141,
-        146
+        97,
+        147,
+        156
       ],
-      "executableLines": 15,
-      "sourceBlob": "9a19f42d7e5990e7bd1222db3c07832ed45fb33f"
+      "executableLines": 18,
+      "sourceBlob": "7634c7f53c367b7c12138453b08c0fde9a5d77c2"
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DeleteDemographicRelationship2Action.java": {
       "lines": 76.0,
       "instructions": 79.79797979797979,
       "branches": 57.142857142857146,
       "missedLines": [
-        78,
-        79,
-        80,
-        84,
-        85,
-        86
+        90,
+        91,
+        92,
+        96,
+        97,
+        98
       ],
       "missedBranchLines": [
-        68,
-        77,
-        83,
-        84
+        80,
+        89,
+        95,
+        96
       ],
       "executableLines": 25,
-      "sourceBlob": "56f5196d5528924798b7cc6b0a24db29be21ee8d"
+      "sourceBlob": "6d4b3fdd218d90991e40afdeefb09831796268bc"
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicMergeRecord2Action.java": {
       "lines": 100.0,
@@ -730,49 +736,54 @@
       "sourceBlob": "4ef769a7f4312bd7d0f3b7638f39cc9ca646d207"
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/service/DemographicRelationshipService.java": {
-      "lines": 88.65979381443299,
-      "instructions": 90.18612521150592,
-      "branches": 60.638297872340424,
+      "lines": 90.98360655737704,
+      "instructions": 90.06802721088435,
+      "branches": 62.06896551724138,
       "missedLines": [
-        63,
-        87,
-        133,
-        135,
-        136,
+        105,
         137,
-        138,
-        146,
-        147,
-        153,
-        154
+        186,
+        210,
+        212,
+        213,
+        214,
+        215,
+        224,
+        230,
+        231
       ],
       "missedBranchLines": [
-        51,
-        57,
-        61,
-        62,
-        78,
-        83,
-        86,
-        92,
-        94,
-        108,
-        109,
-        117,
-        119,
-        120,
-        126,
-        129,
-        132,
-        144,
-        152,
-        160,
+        90,
+        98,
+        100,
+        101,
+        104,
+        128,
+        133,
+        136,
+        140,
+        154,
+        155,
         164,
-        169,
-        170
+        165,
+        172,
+        181,
+        182,
+        184,
+        192,
+        193,
+        203,
+        206,
+        209,
+        221,
+        229,
+        237,
+        241,
+        246,
+        247
       ],
-      "executableLines": 97,
-      "sourceBlob": "8331776f4b55685670595872067c99e7f7b27e7c"
+      "executableLines": 122,
+      "sourceBlob": "1532ae801e2061c466e2fde4e7d61039408959e4"
     },
     "src/main/java/io/github/carlos_emr/carlos/managers/DemographicManagerImpl.java": {
       "lines": 95.47511312217195,
@@ -819,9 +830,9 @@
       "sourceBlob": "44cbd9af188b313cc10fe28920e0137ff816b2a4"
     },
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/NotesService.java": {
-      "lines": 80.38461538461539,
-      "instructions": 76.7373811265545,
-      "branches": 60.20942408376963,
+      "lines": 80.75471698113208,
+      "instructions": 77.85663591199432,
+      "branches": 61.30653266331658,
       "missedLines": [
         373,
         435,
@@ -869,11 +880,11 @@
         1688,
         1691,
         1711,
-        1735,
-        1744,
-        1765,
-        1766,
-        1767
+        1741,
+        1750,
+        1771,
+        1772,
+        1773
       ],
       "missedBranchLines": [
         420,
@@ -921,13 +932,15 @@
         1726,
         1728,
         1732,
-        1743,
-        1760,
-        1761,
-        1764
+        1734,
+        1735,
+        1749,
+        1766,
+        1767,
+        1770
       ],
-      "executableLines": 260,
-      "sourceBlob": "fe47bd865f8503d5bb77e5326660517358f34d1e"
+      "executableLines": 265,
+      "sourceBlob": "2a6b9c913a8e7566a637bec1b99ed095a9ecbbf3"
     }
   }
 }
