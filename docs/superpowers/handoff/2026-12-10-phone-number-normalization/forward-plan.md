@@ -78,20 +78,28 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   all five findings and the clinic-default versus lab-supplied creation case in
   `58fe5032b4e`. All 861 regression tests passed. A separate MariaDB 11.8.8
   check confirmed rollback and that a finalized run report cannot be overwritten.
-- **B12 in progress.** Patient and provider forms, provider preferences, contacts and specialists passed their area tests. Authenticated Chromium confirmed both patient refusals retained input and performed no writes; correcting them produced one chart or one history row. On pharmacy commit `75f78dd115c`, Chromium and MariaDB confirmed that a refused Rx edit returns HTTP 400 with the chosen localized message for just the refused field, retains the entered phone and address, and changes neither the row nor the archive. An address-only save preserved both native number strings and the SQL NULL alternate phone. The remaining directories, billing forms and machine re-saves are under verification before the independent B12 review.
-- **Parallel work in progress.** B13's browser script is implemented locally in
-  `fa51b23d1b3`. It passed 8,826 Node cases, 67 Java regressions and 35 Chromium
-  assertions. B14's page validators in `0e878a0a23a` passed 8,828 Node cases,
-  74 Java tests and fresh Jasper compilation. A real pharmacy Save with the
-  shared script blocked displayed the localized refusal and saved the corrected
-  edit in a combined B12/B14 build. B15 is implementing send-time fax entry. B17's BC billing and history change in `0b82b20cba8` passed all 978
-  scoped and 39 native BC tests. Both 426-byte billing outputs matched the
-  baseline. B19 is implementing raw readers in its own B17-based worktree.
-  B20's preference implementation in `48c7f507588` passed all 319 Java tests
-  and compilation of 1,003 JSPs and eight fragments. B21 is implementing
-  machine intake from that commit. Its shared intake and note API at
-  `72d1ba43c39` passed 12 targeted tests. B18 (search) and B25 (conversion
-  core) are in progress. Integration and independent review proceed in plan order.
+- **B12 implementation is on the branch.** Patient, provider, contact, pharmacy,
+  directory and billing writers now run the shared form check. New-site and
+  new-program tests verified the generated physical archive keys and rollback.
+  Billing passed 414 focused tests. The last source commit, `1d79a1a2872`,
+  preserves native patient numbers on reassignment and OBEC whole-record copies.
+  In Chromium, both patient forms retained submitted values and saved one
+  corrected retry. On `75f78dd115c` the real Rx editor refused without any
+  database writes and preserved both native numbers and SQL NULL on an address
+  edit. The consolidated B12 run and independent review are still pending.
+- **Parallel work.** B13 browser input (`fa51b23d1b3`), B14 page validators
+  (`0e878a0a23a`), and B15 send-time fax entry (`f3eeef19539`) are implemented.
+  B15 passed 870 Java tests, 8,833 Node cases and 1,433 Chromium assertions.
+  The real pharmacy Save button with the shared script blocked showed B12's
+  localized refusal and accepted a corrected retry on the combined B14 build.
+  B17 BC billing (`0b82b20cba8`) passed 978 scoped and 39 native BC tests;
+  both 426-byte files matched baseline. B18 search (`64925383585`) passed
+  308 Java tests and 55 browser assertions including Canadian 310 numbers.
+  B20 preference (`48c7f507588`) passed 319 tests and fresh Jasper compilation.
+  These local implementations await ordered integration and independent review.
+  B16 fax dialling, B19 raw readers, B21 machine intake, B22 HL7/FHIR and
+  B25 conversion core are in progress. B21's tested intake API (`72d1ba43c39`)
+  is available to its dependent worktrees.
 - **Earlier notes:** B8 (`76b3f3842`..`3df2b7f40`) built the converters, `PhoneColumn`, the
   shape check and the loader. B7 (`b33ed2a5c`..`f28c15c5c`) took the OSCAR 19 source from
   the repository's pinned Bitbucket commit `a7900d56` (oscargalaxy.org was unreachable);
