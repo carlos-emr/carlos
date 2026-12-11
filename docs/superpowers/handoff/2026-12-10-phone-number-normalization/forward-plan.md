@@ -104,13 +104,19 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   checks passed. B15 is complete at `0c74710473a`. Independent re-review approved native Cancel,
   pending copies and the refusal forms. Both authenticated endpoints queued no
   jobs on refusal or Cancel and queued each corrected destination exactly once.
-  All 8,835 Node 22 cases passed and the generator recorded their inventory. B16 fax handling (`5215982d5ac`) passed
+  All 8,835 Node 22 cases passed and the generator recorded their inventory.
+  B30 found that eForm Save, fax preparation and recipient selection can throw
+  when the shared reader alone is missing. A scoped fix and blocked-reader
+  browser retest are underway. B16 fax handling (`5215982d5ac`) passed
   1,162 Maven tests with zero skips. Both PDF paths retain a displayed
   extension and send only the base. B16's independent review reproduced a directory
   ambiguity and related sender and imported-line matching errors. Its first fix
   round proved safe provider grouping and the actual consultation Send covers.
-  Round 2 covers a retained ten-digit protocol line that begins with an
-  international access prefix. The separate wire policy awaits the owner. B17 BC billing (`0b82b20cba8`) passed
+  Round 2 (`3715d7f9425`) passed 216 paired tests. Independent re-review
+  verified the protocol line, sender, receipt and queue results. The next
+  round separates contact-derived sender preferences from posted account
+  values. The separate wire policy awaits the owner. B17 BC billing
+  (`0b82b20cba8`) passed
   978 scoped checks and 39 native checks. Both billing files were byte-identical.
   Independent review of the private integration `1fb03da5a9f` found three
   history and WCB edge cases. Scoped re-review approved all three fixes at `7b515210cad`. The final
@@ -118,7 +124,10 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   pages and both billing byte comparisons passed. Ordered integration remains.
 - **Search, readers and intake (B18–B24).** B18 search (`64925383585`)
   passed 308 Java and 55 browser tests. Review found four exact lookup and
-  combined-search issues. B18 is verifying its first fix round. B19 readers (`2e8799f9894`) classified
+  combined-search issues. Independent re-review approved `5ca25eb2d89` after
+  322 Java and 55 browser tests passed. Unsupported mixed-case mode already
+  fails the REST allowlist. The native lookup and Node inventory need the final
+  integrated source. B19 readers (`2e8799f9894`) classified
   all 39 paths. Its 264 native dashboard checks, seven PDF labels and 58 eForm
   cases passed. The six font configurations and Jasper passed. The one
   DAO test skipped by the H2 suite passed separately on native MariaDB.
@@ -128,9 +137,13 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   encoding fix `67268cbedc7` passed all six policy tests, Jasper and 64 actual
   DOM checks. Independent re-review approved the scoped fix. Full B20 review
   found two remaining issues in clearing a legacy preference and showing a
-  stale form difference. The original implementer is fixing them.
+  stale form difference. Fix `9c5a9118571` passed 87 focused tests and awaits
+  independent re-review.
   B21 machine intake (`b692e1ba995`) passed all 271 Maven tests across 20
-  suites. B22 HL7/FHIR (`425766dc9b5`) passed all 300 Maven tests and the
+  suites. Independent review found four issues involving collated key lookup,
+  surviving preference marks, REST extra history and metadata, and concurrent
+  writes of moved notes. The first fix round uses B20's explicit-clear behavior.
+  B22 HL7/FHIR (`425766dc9b5`) passed all 300 Maven tests and the
   combined database-backed ADT/MFN cases. B23 import (`44d456f6540`) and
   B24 export (`906062d943e`) passed their combined native import-to-export
   chart fixture on ON and BC at the preceding import checkpoint. Final B23 and B24 suites each passed on fresh Ontario and BC databases. The
@@ -151,8 +164,10 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   migration. It found a release-candidate incompatibility with the Java
   migration hash and an existing SQL-NULL note. The staged Part A candidate `99ab60e8bf0` passed all 2,414 pinned cases
   across its full and optional runs. Its Ubuntu 26.04 Debian asset is
-  byte-identical to the earlier candidate. Upgrade/import route tests are
-  running in the installed systemd environment. B29's administration
+  byte-identical to the earlier candidate. The original beta10 packages
+  installed 101 migrations in the isolated Ubuntu systemd guest. Its OpenJDK
+  crashed compiling a string method under CPU emulation. Both versions use the
+  same guest-only JVM options for upgrade and import verification. B29's administration
   page passed 17 native tests per province at `edccfc51a4d`. For B30, the owner
   approved 5,000–15,000 synthetic patients. The ON database has 10,000 synthetic
   charts. Conversion took 62.103 s, authenticated review
