@@ -317,14 +317,10 @@ public class BatchBill2Action extends ActionSupport {
             }
             try {
                 batchBillingRemovalService.removeAll(rows);
-            } catch (BatchBillingRemovalService.RemovalRowMissingException missing) {
+            } catch (BatchBillingRemovalService.RemovalRowMissingException _) {
                 // A row ticked on a stale page: nothing was removed (the removal is atomic). Show the batch
                 // again with the explanation and the other ticks kept, not a blank error page.
-                MiscUtils.getLogger().error(
-                        "BatchBilling remove rolled back; row not found: demographicNo={} serviceCode={}",
-                        LogSafe.sanitize(String.valueOf(missing.row().demographicNo())),
-                        LogSafe.sanitize(missing.row().serviceCode()),
-                        missing);
+                MiscUtils.getLogger().info("BatchBilling remove refused because a selected row is no longer in the batch");
                 ResourceBundle oscarResource = ResourceBundle.getBundle("oscarResources", request.getLocale());
                 return showRefusedBatch(oscarResource.getString("billing.batchbilling.rowNotInBatch"),
                         billingInfo, Set.of(), null);

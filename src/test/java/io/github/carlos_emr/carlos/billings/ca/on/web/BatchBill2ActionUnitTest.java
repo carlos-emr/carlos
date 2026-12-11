@@ -34,9 +34,11 @@ import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BatchBillingViewMode
 import io.github.carlos_emr.carlos.commn.dao.BatchBillingDAO;
 import io.github.carlos_emr.carlos.commn.model.BatchBilling;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import org.apache.logging.log4j.Level;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -465,9 +467,15 @@ class BatchBill2ActionUnitTest extends CarlosUnitTestBase {
         BatchBillingViewModel shown = BatchBillingViewModel.builder().build();
         when(batchBillingAssembler.assembleAfterRefusal(any(), any())).thenReturn(shown);
 
-        String result = action().execute();
-
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        try (LogCapture logs = LogCapture.forLogger(BatchBill2Action.class)) {
+            assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(logs.events()).singleElement().satisfies(event -> {
+                assertThat(event.getLevel()).isEqualTo(Level.INFO);
+                assertThat(event.getThrown()).isNull();
+                assertThat(event.getMessage().getFormattedMessage())
+                        .isEqualTo("BatchBilling remove refused because a selected row is no longer in the batch");
+            });
+        }
         assertThat((String) request.getAttribute("error")).startsWith("A selected row is no longer in the batch list");
         assertThat(request.getAttribute("batchModel")).isSameAs(shown);
         assertThat(refusalShown().selected()).containsExactly("Z999Z;100;9999;999998");
