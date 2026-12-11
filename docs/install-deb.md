@@ -110,7 +110,7 @@ files and their checksums out of the directory before running the command.
 
 ```bash
 sudo apt update
-(set -e; for deb in ./*.deb; do sha256sum -c "$deb.sha256"; done) &&
+(for deb in ./*.deb; do sha256sum -c "$deb.sha256" || exit 1; done) &&
   sudo apt install --no-remove ./*.deb
 ```
 
@@ -131,6 +131,9 @@ The ModSecurity packages also carry CARLOS provenance attestations. The
 3.0.17 backport includes the fixes for CVE-2026-52747 and CVE-2026-104269.
 `dpkg-query -W libmodsecurity3t64 libmodsecurity-dev` reports the installed
 versions.
+If nginx is still running with a stale library, the package configuration
+fails. Fix any nginx configuration or service-policy error and run
+`sudo dpkg --configure -a` to retry activation and verify the library.
 
 > **Releases up to and including 2026.08.0-alpha15** shipped `carlos-ctl`
 > inside `carlos-emr`; there is no separate file to download for them, and

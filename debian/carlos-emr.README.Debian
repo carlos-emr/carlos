@@ -81,8 +81,12 @@ out of the directory before running the command.
 
 Verify and install the release's packages in one transaction.
 
-  (set -e; for deb in ./*.deb; do sha256sum -c "$deb.sha256"; done) &&
+  (for deb in ./*.deb; do sha256sum -c "$deb.sha256" || exit 1; done) &&
     sudo apt install --no-remove ./*.deb
+
+If nginx is still running with a stale library, Debian reports an unfinished
+package configuration. Fix any nginx configuration or service-policy error,
+then run 'sudo dpkg --configure -a' to retry activation and verify the library.
 
 Releases up to and including 2026.08.0-alpha13 publish carlos-emr as _all.deb
 and the renderer as a real carlos-emr-eform-renderer_<version>_amd64.deb; adjust

@@ -2445,10 +2445,6 @@ OAUTH_ACCESS_DEFAULTS
                         fi
                     fi
                 fi
-                if [ -n "${NGINX_ACTION}" ] && ! nginx_uses_installed_modsecurity; then
-                    echo "carlos-emr: WARNING: nginx has not loaded the installed ModSecurity library (systemctl status nginx; journalctl -u nginx)." >&2
-                    mark_incomplete "nginx is not using the installed ModSecurity library"
-                fi
             fi
         else
             echo "carlos-emr: the nginx configuration test FAILED; the front door was not reloaded." >&2
@@ -2876,6 +2872,21 @@ if [ "$1" = configure ] && { [ "${INSTALL_INCOMPLETE}" = 1 ] || [ -e "${INCOMPLE
     db_fset carlos-emr/install-incomplete seen false || true
     db_input critical carlos-emr/install-incomplete || true
     db_go || true
+fi
+
+# Leave the Debian transaction incomplete if a live nginx still maps the old
+# WAF engine. A later dpkg configure repeats the restart and this verification.
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+    case "$(systemctl is-active nginx.service 2>/dev/null || true)" in
+        inactive | failed) ;; # A stopped unit will load the library on its next start.
+        *)
+            if ! nginx_uses_installed_modsecurity; then
+                echo "carlos-emr: ERROR: could not verify the installed ModSecurity library in nginx." >&2
+                echo "carlos-emr: check nginx configuration and service policy, then run: sudo dpkg --configure -a" >&2
+                exit 1
+            fi
+            ;;
+    esac
 fi
 
 exit 0

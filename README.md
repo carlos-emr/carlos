@@ -35,7 +35,7 @@ If a newer fixed ModSecurity pair is already installed, move both backport
 `.deb` files and their checksums out of that directory before installing.
 
 ```bash
-(set -e; for deb in ./*.deb; do sha256sum -c "$deb.sha256"; done) &&
+(for deb in ./*.deb; do sha256sum -c "$deb.sha256" || exit 1; done) &&
   sudo apt install --no-remove ./*.deb
 sudo carlos-ctl check
 ```

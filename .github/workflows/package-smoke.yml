@@ -210,7 +210,8 @@ jobs:
         run: |
           docker exec "$CONTAINER" bash -eu -c '
             install -d -m 0700 /root/package-smoke-faults
-            printf "%s\n" "export CARLOS_PACKAGE_FAULT_RECEIPTS=/root/package-smoke-faults" >> /root/suite-env.sh
+            printf "%s\n" "export CARLOS_PACKAGE_FAULT_RECEIPTS=/root/package-smoke-faults" \
+              "export EFORM_FAX_PREVIEW_CHECK=true" >> /root/suite-env.sh
           '
           cpp_checks=(--only cpp-note-extension-archive)
           if [[ "$CARLOS_PROVINCE" == on ]]; then

@@ -74,7 +74,8 @@ test('an unfinished install is announced through debconf, not only on stderr', (
     /db_fset carlos-emr\/install-incomplete seen false[\s\S]{0,200}db_input critical carlos-emr\/install-incomplete/);
   // Outside the `[ -d /run/systemd/system ]` guard the other trailing blocks
   // sit in: a chroot or image build that provisioned nothing needs it too.
-  const notice = postinst.slice(postinst.indexOf('db_input critical carlos-emr/install-incomplete'));
+  const noticeStart = postinst.indexOf('db_input critical carlos-emr/install-incomplete');
+  const notice = postinst.slice(noticeStart, postinst.indexOf('\nfi\n', noticeStart));
   assert.ok(!notice.includes('/run/systemd/system'));
   assert.ok(postinst.includes('[ "${INSTALL_INCOMPLETE}" = 1 ] || [ -e "${INCOMPLETE_MARKER}" ]'));
   const templates = read('debian', 'carlos-emr.templates');
@@ -529,24 +530,32 @@ ${block}
     }
   }
 
-  // Even a successful restart and listener check must prove library activation.
-  for (const mappingAfterRestart of [0, 1]) {
+  // Debian must leave a live stale nginx upgrade pending, even if a
+  // policy-rc.d denial reports success or the configuration cannot reload.
+  const completion = postinst.slice(postinst.indexOf('# Leave the Debian transaction incomplete'));
+  assert.match(completion, /sudo dpkg --configure -a/);
+  for (const [state, syntax, mappingAfterRestart, expectedAction, exit] of [
+    ['active', 0, 0, 'service:restart', 0],
+    ['active', 0, 1, 'service:restart', 1],
+    ['active', 1, 1, 'incomplete:the nginx configuration test failed', 1],
+    ['inactive', 0, 1, '', 0],
+  ]) {
     const result = spawnSync('sh', ['-c', `set -eu
 set -- configure 2026.08.0~beta10
 mapping_current=1
-nginx() { return 0; }
-systemctl() { echo active; }
+nginx() { return ${syntax}; }
+systemctl() { echo ${state}; }
 nginx_limit_zones_changed() { return 1; }
 nginx_uses_installed_modsecurity() { return "$mapping_current"; }
 sd_invoke() { echo "service:$1"; mapping_current=${mappingAfterRestart}; }
 front_door_listening() { return 0; }
 mark_incomplete() { echo "incomplete:$1"; }
 ${block}
+${completion.replaceAll('/run/systemd/system', '/tmp')}
 `], { encoding: 'utf8' });
-    assert.equal(result.status, 0, result.stderr);
-    const lines = ['service:restart'];
-    if (mappingAfterRestart) lines.push('incomplete:nginx is not using the installed ModSecurity library');
-    assert.deepEqual(result.stdout.trim().split('\n'), lines);
+    assert.equal(result.status, exit, result.stderr);
+    assert.equal(result.stdout.trim(), expectedAction);
+    if (exit) assert.match(result.stderr, /sudo dpkg --configure -a/);
   }
 });
 

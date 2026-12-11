@@ -700,12 +700,17 @@ gate.write_json(directory/'lifecycle-result.json',{'schemaVersion':1,'assertions
             'resultContract': {'file': 'lifecycle-result.json', 'assertions': ['complete-lifecycle-core']}}
         helper.plan['checks'].append(check)
         helper.plan['workstreams'][0]['requiredChecks'].append(check['id'])
+        (helper.root / 'debian').mkdir()
+        (helper.root / 'debian/modsecurity.pin').write_text('deb_version=3.0.17-1~carlos26.04.1\n')
         helper.save_plan(); helper.commit(); helper.seed()
         packages = {name: {'path': '/FAKE/' + name + '.deb', 'sha256': 'd' * 64}
                     for name in ('emr', 'drugref', 'ctl')}
         config = {'runtimeImage': 'sha256:' + 'a' * 64, 'caFile': '/FAKE/ca.pem',
             'browserDirectory': '/FAKE/browser', 'packages': {key: packages for key in
                 ('target', *BASELINE_TAGS.values())}}
+        config['packages']['target'] = {**packages, **{
+            name: {'path': f'/FAKE/{name}.deb', 'sha256': 'b' * 64}
+            for name in ('libmodsecurity3t64', 'libmodsecurity-dev')}}
         config_path = helper.base / 'config.json'; gate.write_json(config_path, config)
         def collect():
             with patch.dict(os.environ, {'CARLOS_PACKAGE_LIFECYCLE_CONFIG': str(config_path)}):
@@ -727,3 +732,9 @@ gate.write_json(directory/'lifecycle-result.json',{'schemaVersion':1,'assertions
         refused = collect()
         self.assertEqual(refused['outcome'], 'FAIL')
         self.assertIn('target package', refused['reason'])
+
+        config['packages']['target'].pop('libmodsecurity-dev')
+        config_path.write_text(json.dumps(config))
+        refused = collect()
+        self.assertEqual(refused['outcome'], 'FAIL')
+        self.assertIn('package set is incomplete', refused['reason'])
