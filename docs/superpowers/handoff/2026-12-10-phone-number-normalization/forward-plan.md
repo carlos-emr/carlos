@@ -89,8 +89,8 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   accepted all four findings. The expanded Maven run passed all 574 tests
   with zero failures, errors or skips. The actual rendered preference form, with the phone script blocked, passed
   unchanged inheritance, explicit clear, reload, repeat submission and canonical
-  replacement on `a3b74336482`. A later JSP encoding guard fix is reviewed
-  and awaits integration.
+  replacement on `a3b74336482`. The reviewed JSP encoding guard fix is on
+  the topic at `6ade6d51215`. All 51 tests and four Jasper pages passed.
 - **B13 complete.** The shared browser input is on the topic at `5f087c7923b`.
   Independent re-review verified the four original findings and the follow-up
   international trunk-zero case. The final fix passed 106 Chromium fixture

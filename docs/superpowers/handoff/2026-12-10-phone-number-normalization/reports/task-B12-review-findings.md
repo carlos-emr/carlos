@@ -10,3 +10,7 @@ Spec compliance: issues found. Task quality: needs fixes. No Critical issues.
 Minor (deferred): The final Maven log includes warnings about unrecognized Checkstyle options and conflicting Ant properties. The lifecycle passed. See /workspace/work/b12-final-writer-run/maven.log:11 and :17.
 
 The selected authenticated refusal checks and all 1,924 tests support the remaining reviewed contracts. The acceptance plan assigns the exhaustive script-blocked browser matrix to B30 at line 2798.
+
+## Encoding cross-check acceptance
+
+Fix `6ade6d51215` passed the full-template policy and 51 targeted tests covering encoded and authorized retries, plus Jasper compilation for four affected JSPs. Independent review approved both findings and the generator’s strict two-count reduction. An optional include-order test improvement remains in the final review ledger. The inherited-fax browser retest passed on the provider fix with scripts blocked.
