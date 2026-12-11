@@ -130,6 +130,17 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldWithholdClinicalData_whenTheProviderOrPatientIdentityIsMissing() {
+        assertThat(manager.permitsPatientRead(null, 42)).isFalse();
+        assertThat(manager.permitsPatientRead(loggedInInfo, null)).isFalse();
+        assertThat(manager.permitsPatientRead(loggedInInfo, 0)).isFalse();
+        assertThat(manager.permitsPatientRead(loggedInInfo, 42)).isFalse();
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("  ");
+        assertThat(manager.permitsPatientRead(loggedInInfo, 42)).isFalse();
+        verifyNoInteractions(mockConsentDao, mockConsentTypeDao);
+    }
+
+    @Test
     void shouldRefuseAnEditedConsentQuery_whenTheConsentTypeIsAbsent() {
         Date editedAfter = new Date(0);
         assertThatThrownBy(() -> manager.getConsentsByTypeAndEditDate(loggedInInfo, null, editedAfter))

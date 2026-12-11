@@ -105,6 +105,9 @@ public class MeasurementManagerImpl implements MeasurementManager {
 
     @Override
     public List<Measurement> getMeasurementByType(LoggedInInfo loggedInInfo, Integer id, List<String> types) {
+        if (!patientConsentManager.permitsPatientRead(loggedInInfo, id)) {
+            return List.of();
+        }
         List<Measurement> results = measurementDao.findByType(id, types);
         if (results.size() > 0) {
             LogAction.addLogSynchronous(loggedInInfo, "MeasurementManager.getMeasurementByType", "id=" + id);
@@ -129,9 +132,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
 
     @Override
     public List<Measurement> getLatestMeasurementsByDemographicIdObservedAfter(LoggedInInfo loggedInInfo, Integer demographicId, Date observedDate) {
-        //If the consent type does not exist in the table assume this consent type is not being managed by the clinic, otherwise ensure patient has consented
-        boolean hasConsent = patientConsentManager.hasProviderSpecificConsent(loggedInInfo) || patientConsentManager.getConsentType(ConsentType.PROVIDER_CONSENT_FILTER) == null;
-        if (!hasConsent) {
+        if (!patientConsentManager.permitsPatientRead(loggedInInfo, demographicId)) {
             return Collections.emptyList();
         }
 

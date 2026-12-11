@@ -41,6 +41,7 @@ import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
@@ -80,6 +81,7 @@ import io.github.carlos_emr.carlos.managers.AllergyManager;
 import io.github.carlos_emr.carlos.managers.DemographicExtensionNotFoundException;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
+import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.NoteManager;
 import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -176,6 +178,9 @@ public class DemographicService extends AbstractServiceImpl {
 
     @Autowired
     private MeasurementManager measurementManager;
+
+    @Autowired
+    private PatientConsentManager patientConsentManager;
 
     @Autowired
     private WaitingListDao waitingListDao;
@@ -322,6 +327,9 @@ public class DemographicService extends AbstractServiceImpl {
         }
         if (!categories.isEmpty() && !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo))
             throw new SecurityException("Access Denied");
+        if (includes.contains(IncludeType.MEASUREMENTS.value) && !patientConsentManager.permitsPatientRead(loggedInInfo, demographicNo)) {
+            throw new ForbiddenException("Access Denied");
+        }
         return Set.copyOf(categories);
     }
 
@@ -477,7 +485,8 @@ public class DemographicService extends AbstractServiceImpl {
             List<Measurement> weights = measurementManager.getMeasurementByType(loggedInInfo, demo.getDemographicNo(), weightType);
             Calendar calendar = Calendar.getInstance();
             calendar.add(Calendar.YEAR, -3);
-            List<Measurement> measurements = measurementManager.getLatestMeasurementsByDemographicIdObservedAfter(loggedInInfo, demo.getDemographicNo(), calendar.getTime());
+            List<Measurement> measurements = new ArrayList<>(measurementManager.getLatestMeasurementsByDemographicIdObservedAfter(
+                    loggedInInfo, demo.getDemographicNo(), calendar.getTime()));
             //Just send most recent height and weight
             if (!heights.isEmpty() && !measurements.contains(heights.get(0))) {
                 measurements.add(heights.get(0));
@@ -485,7 +494,7 @@ public class DemographicService extends AbstractServiceImpl {
             if (!weights.isEmpty() && !measurements.contains(weights.get(0))) {
                 measurements.add(weights.get(0));
             }
-            result.setMeasurements(new MeasurementConverter().getAllAsTransferObjects(loggedInInfo, new ArrayList<>(measurements)));
+            result.setMeasurements(new MeasurementConverter().getAllAsTransferObjects(loggedInInfo, measurements));
         }
 
         if (include.contains(IncludeType.NOTES.getValue())) {

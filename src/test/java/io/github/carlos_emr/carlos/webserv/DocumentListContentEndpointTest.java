@@ -8,6 +8,8 @@ import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
+import io.github.carlos_emr.carlos.managers.DocumentManagerImpl;
+import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosSoapTestBase;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -159,6 +161,25 @@ class DocumentListContentEndpointTest extends CarlosSoapTestBase {
                 .hasMessageContaining("Document access could not be verified")
                 .hasMessageNotContaining("Queue policy backend");
         verify(stored, never()).getDocumentFileContentsAsBytes();
+    }
+
+    @Test void shouldReturnOnlyConsentedDocuments_throughThePatientSoapRead() throws Exception {
+        var consent = mock(PatientConsentManager.class);
+        var manager = new DocumentManagerImpl();
+        injectDependency(manager, "patientConsentManager", consent);
+        injectDependency(manager, "documentDao", metadata);
+        when(documents.getDocumentsByDemographicIdUpdateAfterDate(any(), any(), any()))
+                .thenAnswer(call -> manager.getDocumentsByDemographicIdUpdateAfterDate(
+                        call.getArgument(0), call.getArgument(1), call.getArgument(2)));
+        when(consent.permitsPatientRead(mockLoggedInInfo, 42)).thenReturn(true);
+        var stored = readable(71, (byte) 1);
+        when(metadata.findByDemographicUpdateAfterDate(eq(42), any())).thenReturn(List.of(stored));
+
+        var client = proxy();
+        assertThat(client.getDocumentsByDemographicIdAfter(Calendar.getInstance(), 42)).hasSize(1);
+        assertThat(client.getDocumentsByDemographicIdAfter(Calendar.getInstance(), 43)).isEmpty();
+        verify(consent).permitsPatientRead(mockLoggedInInfo, 43);
+        verify(metadata, never()).findByDemographicUpdateAfterDate(eq(43), any());
     }
 
     @Test void shouldWriteDenialAuditInAnIndependentTransaction() {

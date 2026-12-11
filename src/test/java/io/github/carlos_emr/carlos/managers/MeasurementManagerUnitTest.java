@@ -274,6 +274,11 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
     @DisplayName("getMeasurementByType")
     @Tag("read")
     class GetMeasurementByType {
+        @BeforeEach
+        void allowPatientRead() {
+            when(mockPatientConsentManager.permitsPatientRead(mockLoggedInInfo, TEST_DEMO_NO)).thenReturn(true);
+        }
+
 
         @Test
         @DisplayName("should return measurements matching the requested types")
@@ -432,128 +437,30 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
     /**
      * Tests for {@link MeasurementManagerImpl#getLatestMeasurementsByDemographicIdObservedAfter(io.github.carlos_emr.carlos.utility.LoggedInInfo, Integer, Date)}.
      *
-     * <p>Verifies consent-gated retrieval with a dual consent check:
-     * access is granted if the provider has specific consent OR if the consent type
-     * is not managed by the clinic at all.</p>
      */
     @Nested
-    @DisplayName("getLatestMeasurementsByDemographicIdObservedAfter (consent-gated)")
+    @DisplayName("Patient-specific measurement consent")
     @Tag("read")
-    class GetLatestMeasurementsByDemographicIdObservedAfter {
-
+    class PatientMeasurementConsent {
         @Test
-        @DisplayName("should return measurements when provider has specific consent")
-        void shouldReturnMeasurements_whenProviderHasSpecificConsent() {
-            // Given
-            Date observedDate = new Date();
-            List<Measurement> expected = List.of(createTestMeasurementWithId(1));
+        void shouldReturnLatestMeasurements_whenConsentPermitsThePatient() {
+            Date observed = new Date();
+            List<Measurement> expected = List.of(createTestMeasurementWithId(1), createTestMeasurementWithId(2));
+            when(mockPatientConsentManager.permitsPatientRead(mockLoggedInInfo, TEST_DEMO_NO)).thenReturn(true);
+            when(mockMeasurementDao.findLatestByDemographicObservedAfterDate(TEST_DEMO_NO, observed)).thenReturn(expected);
 
-            when(mockPatientConsentManager.hasProviderSpecificConsent(mockLoggedInInfo)).thenReturn(true);
-            when(mockMeasurementDao.findLatestByDemographicObservedAfterDate(TEST_DEMO_NO, observedDate))
-                    .thenReturn(expected);
-
-            // When
-            List<Measurement> results = measurementManager.getLatestMeasurementsByDemographicIdObservedAfter(
-                    mockLoggedInInfo, TEST_DEMO_NO, observedDate);
-
-            // Then
-            assertThat(results).hasSize(1);
-            assertThat(results).isSameAs(expected);
+            assertThat(measurementManager.getLatestMeasurementsByDemographicIdObservedAfter(
+                    mockLoggedInInfo, TEST_DEMO_NO, observed)).containsExactlyElementsOf(expected);
         }
 
         @Test
-        @DisplayName("should return measurements when consent type is not managed by clinic")
-        void shouldReturnMeasurements_whenConsentTypeNotManaged() {
-            // Given - provider does NOT have specific consent, but consent type doesn't exist in system
-            Date observedDate = new Date();
-            List<Measurement> expected = List.of(createTestMeasurementWithId(2));
-
-            when(mockPatientConsentManager.hasProviderSpecificConsent(mockLoggedInInfo)).thenReturn(false);
-            when(mockPatientConsentManager.getConsentType(ConsentType.PROVIDER_CONSENT_FILTER)).thenReturn(null);
-            when(mockMeasurementDao.findLatestByDemographicObservedAfterDate(TEST_DEMO_NO, observedDate))
-                    .thenReturn(expected);
-
-            // When
-            List<Measurement> results = measurementManager.getLatestMeasurementsByDemographicIdObservedAfter(
-                    mockLoggedInInfo, TEST_DEMO_NO, observedDate);
-
-            // Then
-            assertThat(results).hasSize(1);
-            assertThat(results).isSameAs(expected);
-        }
-
-        @Test
-        @DisplayName("should return empty list when no consent and consent type is managed")
-        void shouldReturnEmptyList_whenNoConsentAndConsentTypeIsManaged() {
-            // Given - provider does NOT have specific consent AND consent type exists in system
-            Date observedDate = new Date();
-            ConsentType managedConsentType = new ConsentType();
-
-            when(mockPatientConsentManager.hasProviderSpecificConsent(mockLoggedInInfo)).thenReturn(false);
-            when(mockPatientConsentManager.getConsentType(ConsentType.PROVIDER_CONSENT_FILTER))
-                    .thenReturn(managedConsentType);
-
-            // When
-            List<Measurement> results = measurementManager.getLatestMeasurementsByDemographicIdObservedAfter(
-                    mockLoggedInInfo, TEST_DEMO_NO, observedDate);
-
-            // Then
-            assertThat(results).isEmpty();
-        }
-
-        @Test
-        @DisplayName("should not query DAO when consent is denied")
-        void shouldNotQueryDao_whenConsentDenied() {
-            // Given
-            Date observedDate = new Date();
-            ConsentType managedConsentType = new ConsentType();
-
-            when(mockPatientConsentManager.hasProviderSpecificConsent(mockLoggedInInfo)).thenReturn(false);
-            when(mockPatientConsentManager.getConsentType(ConsentType.PROVIDER_CONSENT_FILTER))
-                    .thenReturn(managedConsentType);
-
-            // When
-            measurementManager.getLatestMeasurementsByDemographicIdObservedAfter(
-                    mockLoggedInInfo, TEST_DEMO_NO, observedDate);
-
-            // Then
-            verify(mockMeasurementDao, never()).findLatestByDemographicObservedAfterDate(anyInt(), any(Date.class));
-        }
-
-        @Test
-        @DisplayName("should return empty list from DAO when no measurements observed after date")
-        void shouldReturnEmptyList_whenNoMeasurementsObservedAfterDate() {
-            // Given
-            Date observedDate = new Date();
-
-            when(mockPatientConsentManager.hasProviderSpecificConsent(mockLoggedInInfo)).thenReturn(true);
-            when(mockMeasurementDao.findLatestByDemographicObservedAfterDate(TEST_DEMO_NO, observedDate))
-                    .thenReturn(Collections.emptyList());
-
-            // When
-            List<Measurement> results = measurementManager.getLatestMeasurementsByDemographicIdObservedAfter(
-                    mockLoggedInInfo, TEST_DEMO_NO, observedDate);
-
-            // Then
-            assertThat(results).isEmpty();
-        }
-
-        @Test
-        @DisplayName("should short-circuit on first consent check when provider has consent")
-        void shouldShortCircuit_whenProviderHasConsent() {
-            // Given - provider HAS consent, so getConsentType should never be called
-            Date observedDate = new Date();
-
-            when(mockPatientConsentManager.hasProviderSpecificConsent(mockLoggedInInfo)).thenReturn(true);
-            when(mockMeasurementDao.findLatestByDemographicObservedAfterDate(TEST_DEMO_NO, observedDate))
-                    .thenReturn(Collections.emptyList());
-
-            // When
-            measurementManager.getLatestMeasurementsByDemographicIdObservedAfter(
-                    mockLoggedInInfo, TEST_DEMO_NO, observedDate);
-
-            // Then - getConsentType should not be called due to short-circuit OR evaluation
-            verify(mockPatientConsentManager, never()).getConsentType(anyString());
+        void shouldWithholdLatestAndHistoricalVitals_whenConsentRestrictsThePatient() {
+            assertThat(measurementManager.getLatestMeasurementsByDemographicIdObservedAfter(
+                    mockLoggedInInfo, TEST_DEMO_NO, new Date())).isEmpty();
+            assertThat(measurementManager.getMeasurementByType(mockLoggedInInfo, TEST_DEMO_NO,
+                    List.of(TEST_TYPE_HT, TEST_TYPE_WT))).isEmpty();
+            verify(mockPatientConsentManager, times(2)).permitsPatientRead(mockLoggedInInfo, TEST_DEMO_NO);
+            verifyNoInteractions(mockMeasurementDao);
         }
     }
 
@@ -1122,6 +1029,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
         void shouldReturnEmptyList_whenTypesListIsEmpty() {
             // Given
             List<String> emptyTypes = Collections.emptyList();
+            when(mockPatientConsentManager.permitsPatientRead(mockLoggedInInfo, TEST_DEMO_NO)).thenReturn(true);
             when(mockMeasurementDao.findByType(TEST_DEMO_NO, emptyTypes)).thenReturn(Collections.emptyList());
 
             // When

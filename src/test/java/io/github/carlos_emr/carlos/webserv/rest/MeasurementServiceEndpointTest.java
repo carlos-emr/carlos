@@ -48,6 +48,7 @@ import org.mockito.Mock;
 
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
+import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -67,10 +68,29 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
     private io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService projections;
 
     @Mock
+    private PatientConsentManager patientConsentManager;
+
+    @Mock
     private SecurityInfoManager mockSecurityInfoManager;
 
     @Mock
     private MeasurementManager mockMeasurementManager;
+
+    @org.junit.jupiter.api.BeforeEach
+    void allowPatientRead() {
+        when(patientConsentManager.permitsPatientRead(any(LoggedInInfo.class), any(Integer.class))).thenReturn(true);
+    }
+
+    @Test
+    void shouldWithholdMeasurementAndProjectionData_whenPatientConsentIsRestricted() {
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_measurement"), eq("r"), eq("123"))).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(123))).thenReturn(true);
+        when(patientConsentManager.permitsPatientRead(any(), eq(123))).thenReturn(false);
+        try (Response response = request().path("/measurements/123").post(Entity.json("{\"types\":[\"BP\"]}"))) {
+            assertThat(response.getStatus()).isEqualTo(403);
+        }
+        verifyNoInteractions(mockMeasurementManager, projections);
+    }
 
     @Test
     void shouldReturnConflictInsteadOfEmptySubset_whenStructuredCareCannotBeProjected() {
@@ -89,6 +109,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         MeasurementService service = new MeasurementService();
         injectDependency(service,"projections",projections);
         injectDependency(service, "securityInfoManager", mockSecurityInfoManager);
+        injectDependency(service, "patientConsentManager", patientConsentManager);
         injectDependency(service, "measurementManager", mockMeasurementManager);
         return service;
     }

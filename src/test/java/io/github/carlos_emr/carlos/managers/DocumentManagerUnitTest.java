@@ -311,41 +311,20 @@ class DocumentManagerUnitTest extends CarlosUnitTestBase {
     class GetDocumentsByDemographicIdUpdateAfterDate {
 
         @Test
-        @DisplayName("should return documents when provider has consent")
-        void shouldReturnDocuments_whenProviderHasConsent() {
-            when(mockPatientConsentManager.hasProviderSpecificConsent(loggedInInfo)).thenReturn(true);
+        void shouldReturnDocuments_whenConsentPermitsThisPatient() {
+            when(mockPatientConsentManager.permitsPatientRead(loggedInInfo, 100)).thenReturn(true);
             Date cutoff = new Date();
-            List<Document> expected = List.of(createTestDocument(1, "doc.pdf"));
-            when(mockDocumentDao.findByDemographicUpdateAfterDate(100, cutoff)).thenReturn(expected);
+            Document document = createTestDocument(1, "doc.pdf");
+            when(mockDocumentDao.findByDemographicUpdateAfterDate(100, cutoff)).thenReturn(List.of(document));
 
-            List<Document> result = manager.getDocumentsByDemographicIdUpdateAfterDate(loggedInInfo, 100, cutoff);
-
-            assertThat(result).hasSize(1);
+            assertThat(manager.getDocumentsByDemographicIdUpdateAfterDate(loggedInInfo, 100, cutoff))
+                    .containsExactly(document);
         }
 
         @Test
-        @DisplayName("should return documents when consent type not managed")
-        void shouldReturnDocuments_whenConsentTypeNotManaged() {
-            when(mockPatientConsentManager.hasProviderSpecificConsent(loggedInInfo)).thenReturn(false);
-            when(mockPatientConsentManager.getConsentType(ConsentType.PROVIDER_CONSENT_FILTER)).thenReturn(null);
-            Date cutoff = new Date();
-            List<Document> expected = List.of(createTestDocument(1, "doc.pdf"));
-            when(mockDocumentDao.findByDemographicUpdateAfterDate(100, cutoff)).thenReturn(expected);
-
-            List<Document> result = manager.getDocumentsByDemographicIdUpdateAfterDate(loggedInInfo, 100, cutoff);
-
-            assertThat(result).hasSize(1);
-        }
-
-        @Test
-        @DisplayName("should return empty list when no consent and consent type managed")
-        void shouldReturnEmptyList_whenNoConsentAndConsentTypeManaged() {
-            when(mockPatientConsentManager.hasProviderSpecificConsent(loggedInInfo)).thenReturn(false);
-            when(mockPatientConsentManager.getConsentType(ConsentType.PROVIDER_CONSENT_FILTER)).thenReturn(new ConsentType());
-
-            List<Document> result = manager.getDocumentsByDemographicIdUpdateAfterDate(loggedInInfo, 100, new Date());
-
-            assertThat(result).isEmpty();
+        void shouldReturnEmptyBeforeQueryingDocuments_whenConsentRestrictsThisPatient() {
+            assertThat(manager.getDocumentsByDemographicIdUpdateAfterDate(loggedInInfo, 100, new Date())).isEmpty();
+            verify(mockPatientConsentManager).permitsPatientRead(loggedInInfo, 100);
             verify(mockDocumentDao, never()).findByDemographicUpdateAfterDate(anyInt(), any(Date.class));
         }
     }

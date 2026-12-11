@@ -188,7 +188,21 @@ public interface PatientConsentManager {
      */
     void deleteConsent(LoggedInInfo loggedinInfo, int demographic_no, int consentTypeId);
 
+    /** Whether a filter is configured, independent of an individual patient's decision. */
     boolean hasProviderSpecificConsent(LoggedInInfo loggedInInfo);
+
+    /** An authenticated provider without an active filter may read. With a filter, the patient must consent to that filter. */
+    default boolean permitsPatientRead(LoggedInInfo caller, Integer demographicId) {
+        if (caller == null || demographicId == null || demographicId <= 0) {
+            return false;
+        }
+        String providerNo = caller.getLoggedInProviderNo();
+        if (providerNo == null || providerNo.isBlank()) {
+            return false;
+        }
+        ConsentType filter = getProviderSpecificConsent(caller);
+        return filter == null || hasPatientConsented(demographicId, filter);
+    }
 
     ConsentType getProviderSpecificConsent(LoggedInInfo loggedInInfo);
 

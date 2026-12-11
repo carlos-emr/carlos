@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.AllergyManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
+import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.NoteManager;
 import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -110,6 +111,9 @@ import static org.mockito.Mockito.*;
 class DemographicServiceUnitTest extends CarlosUnitTestBase {
 
     @Mock
+    private PatientConsentManager patientConsentManager;
+
+    @Mock
     private SecurityInfoManager securityInfoManager;
 
     private DemographicService service;
@@ -129,6 +133,7 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
                 return loggedInInfo;
             }
         };
+        injectDependency(result, "patientConsentManager", patientConsentManager);
         injectDependency(result, "securityInfoManager", securityInfoManager);
         return result;
     }
@@ -245,7 +250,10 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             for (String include : includes) {
                 String securityObject = switch (include) {
                     case "allergies" -> "_allergy";
-                    case "measurements" -> "_measurement";
+                    case "measurements" -> {
+                        when(patientConsentManager.permitsPatientRead(loggedInInfo, 42)).thenReturn(true);
+                        yield "_measurement";
+                    }
                     case "medications" -> "_rx";
                     case "notes" -> "_casemgmt.notes";
                     default -> throw new IllegalArgumentException("Not a clinical include");
@@ -370,13 +378,17 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             var measurement = new Measurement();
             measurement.setDemographicId(42); measurement.setType("wt");
             measurement.setDataField("72.4"); measurement.setDateObserved(observed);
+            var other = new Measurement();
+            other.setDemographicId(42); other.setType("ht"); other.setDataField("162"); other.setDateObserved(observed);
+            when(measurements.getLatestMeasurementsByDemographicIdObservedAfter(eq(loggedInInfo), eq(42), any()))
+                    .thenReturn(List.of(other));
             when(measurements.getMeasurementByType(eq(loggedInInfo), eq(42), any()))
                     .thenAnswer(call -> List.of("wt").equals(call.getArgument(2)) ? List.of(measurement) : List.of());
             when(medications.getCurrentSingleLineMedications(loggedInInfo, 42)).thenReturn(List.of("Existing medication"));
             var result = service.getDemographicData(42, List.of("allergies", "measurements", "notes", "medications"));
-            assertThat(result.getMeasurements()).hasSize(1);
+            assertThat(result.getMeasurements()).hasSize(2);
             assertThat(result.getMeasurements().getFirst().getDateObserved()).isEqualTo(observed);
-            assertThat(result.getMeasurements().getFirst().getDataField()).isEqualTo("72.4");
+            assertThat(result.getMeasurements()).extracting(row -> row.getDataField()).containsExactly("162", "72.4");
             assertThat(result.getMedicationSummary()).containsExactly("Existing medication");
             var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
             var wire = mapper.readTree(mapper.writeValueAsBytes(result.getMeasurements().getFirst()));
