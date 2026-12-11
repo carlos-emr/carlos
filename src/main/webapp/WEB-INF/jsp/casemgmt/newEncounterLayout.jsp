@@ -334,8 +334,8 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
             } catch (e) {
                 console.warn('[newEncounterLayout] BroadcastChannel not available:', e);
             }
-            window.addEventListener('unload', function() {
-                if (ticklerChannel) { ticklerChannel.close(); }
+            window.addEventListener('pagehide', function(event) {
+                if (!event.persisted && ticklerChannel) { ticklerChannel.close(); }
             });
 
             function addPrintOption(name, bean) {
