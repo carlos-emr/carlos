@@ -185,14 +185,12 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
 - **eformbox:** 923 preset fax numbers (264 distinct). Two are not one whole number
   (`705-` EDITH and `833-9588-3539` Ruxience), and 5 are empty. List them in the PR.
 
-## Open questions for the owner
+## Owner decision on the form message
 
-1. A bracketed value with two area codes, such as `(250) 778-716-8990` or
-   `(250) 604-555-0123`, is refused on a form with the note-beside-number message.
-   - The unbracketed `250-778-716-8990` gets the ten-digit message.
-   - Either way the value is refused and never turned into a number.
-   - A general sentence in the spec (about line 836) suggests the ten-digit message for
-     every two-area-code value. Changing it would also change `(+44) 604-555-0123`.
+On 2026-12-11 the owner confirmed the note-beside-number message for a value with
+two area codes when the first is in parentheses. The unbracketed form uses the
+ten-digit message. Both are refused. The spec, plan and existing
+`PhoneFixUnitTest.shouldRefuseTwoAreaCodes_onEveryRoute` agree.
 
 ## Deferred minor findings for the final review
 
