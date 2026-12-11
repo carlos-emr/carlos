@@ -195,6 +195,10 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   - `=`, `_` and backtick join digits (`604-555-0123=4` gives notANumber);
   - the fixture step goes in `script-regressions.yml` with its `workflowSha256`; check
     which contract file is current.
+- **B15/B16 (fax queue):** the shared typed path passes the number object's
+  dial digits, omitting an extension. Keep ten domestic digits for legacy
+  middleware. Preserve SRFax's compact international queue form for long
+  country numbers, so its existing transmission boundary expands `011` once.
 - **B17 (BC billing):** confirm that `Misc.areaCode` and `Misc.phoneNumber` split the new
   form correctly for WCB. The WCB area and phone columns are records in a fixed format: not
   widened, and filled from the object's parts.
@@ -205,12 +209,19 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   Equality on a full number without an extension finds a row with that base
   number. If the caller supplies an extension, match it too. Preserve the
   existing prefix and contains semantics of their respective entry points.
+  A complete Canadian `310-XXXX` number also finds its `+1310XXXX` stored
+  form. Preserve ordinary seven/eight-digit behavior and area-code 310
+  prefix matches for full NANP numbers.
 - **B19 (raw readers):**
   - every line of `src/test/resources/policy/phone-raw-readers.txt` must leave `pending`;
   - give `release/019toCARLOS.sql` and `release/demo.sql`, which only write, a handling
     other than `pending`;
   - `DemographicReportColumns` is found only through its exception-message literal; if
     that literal changes, move it to `[by-hand]`.
+  The two `clinic_multi_*` eForm variables return a physical pipe-delimited
+  cell. Their explicit `delimited:|` mark formats each entry. It preserves empty
+  positions and separators. The multisite variables separately join SQL rows.
+  Keep the printed contents of labels that select an unused phone field.
 - **B21 (machine interfaces):**
   - `Demographic.PHONE_MAX_LENGTH` rises from 20 (B7 sets it to 32);
   - `CdsDemographicCarriedValuesResolver` L646 follows that constant, and L356 (25) needs
