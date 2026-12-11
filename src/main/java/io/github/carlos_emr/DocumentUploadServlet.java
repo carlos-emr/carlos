@@ -31,10 +31,12 @@ package io.github.carlos_emr;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URLDecoder;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletException;
@@ -315,13 +317,20 @@ public class DocumentUploadServlet extends HttpServlet {
      * reads it more than once: a taken name means its bytes are compared and then written
      * again under another name, and the inbox copy is made from it too.
      */
-    private static Path spool(Part part) throws IOException {
-        Path spool = Files.createTempFile("carlos-moh-upload-", ".tmp");
-        try (InputStream in = part.getInputStream()) {
-            Files.copy(in, spool, StandardCopyOption.REPLACE_EXISTING);
+    static Path spool(Part part) throws IOException {
+        Path spool = PathValidationUtils.createSecureTempFile("carlos-moh-upload-", ".tmp").toPath();
+        // Write into the existing private file. Files.copy with REPLACE_EXISTING creates a new file.
+        try (InputStream in = part.getInputStream();
+             OutputStream out = Files.newOutputStream(spool, StandardOpenOption.WRITE,
+                     StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS)) {
+            in.transferTo(out);
             return spool;
         } catch (IOException | RuntimeException e) {
-            Files.deleteIfExists(spool);
+            try {
+                Files.deleteIfExists(spool);
+            } catch (IOException | RuntimeException cleanupFailure) {
+                e.addSuppressed(cleanupFailure);
+            }
             throw e;
         }
     }

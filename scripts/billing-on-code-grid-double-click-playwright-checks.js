@@ -34,7 +34,8 @@ async function workflow(s) {
   const { page } = await openOntarioBillForm(s, 'bill-form');
   // The first row in each table is its heading. Read each code's actual
   // position within its grid, including on the unfixed page.
-  const codes = page.locator('div[id^="group"] table span[ondblclick]');
+  const mode = await page.locator('form[name="titlesearch"]').getAttribute('data-single-click');
+  const codes = page.locator('div[id^="group"] table :is(button[data-service-code], span[ondblclick])');
   const positions = await codes.evaluateAll(nodes => nodes.flatMap((node, index) => {
     const row = node.closest('tr');
     const grid = node.closest('div[id^="group"]')?.id;
@@ -52,20 +53,51 @@ async function workflow(s) {
   if (!await page.locator(`[id="${late.grid}"]`).isVisible()) {
     await page.evaluate(form => window.toggleDiv(form, form, ''), late.form);
   }
-  const codeSpan = entry => codes.nth(entry.index);
+  const codeControl = entry => codes.nth(entry.index);
   const box = n => page.locator(`input[name="serviceCode${n}"]`);
+  const gridCheckbox = entry => codeControl(entry).locator('xpath=ancestor::tr[1]').getByRole('checkbox');
+  const selectedCount = () => page.locator('input[name="services_checked"]').inputValue().then(Number);
+
+  if (mode === 'true') {
+    await s.step('repeated direct checkbox and code button clicks select and add each code only once', async () => {
+      const count = await selectedCount();
+      const checkbox = gridCheckbox(first);
+      h.assert(!await checkbox.isChecked() && !await gridCheckbox(late).isChecked(), 'The test codes are already checked');
+      await checkbox.dblclick();
+      h.assert(await checkbox.isChecked() && await selectedCount() === count + 1, 'The direct double click reversed the first selection');
+      h.assert(await box(0).inputValue() === first.code && await box(1).inputValue() === '', 'The direct double click did not insert exactly one code');
+      await codeControl(late).dblclick();
+      h.assert(await gridCheckbox(late).isChecked() && await selectedCount() === count + 2, 'The code button double click reversed the first selection');
+      h.assert(await box(1).inputValue() === late.code && await box(2).inputValue() === '', 'The code button double click did not insert exactly one code');
+    });
+    await page.close();
+    return;
+  }
 
   await s.step('double-clicking the first row\'s code fills the first service code box', async () => {
     h.assert(await box(0).inputValue() === '' && await box(1).inputValue() === '', 'The new bill form\'s service code boxes are not empty');
-    await codeSpan(first).dblclick();
+    await codeControl(first).dblclick();
     h.assert(await box(0).inputValue() === first.code, `The first box holds "${await box(0).inputValue()}", not ${first.code}`);
   });
 
   await s.step(`double-clicking row ${late.row + 1}'s code fills the next box with that code`, async () => {
-    await codeSpan(late).dblclick();
+    await codeControl(late).dblclick();
     const value = await box(1).inputValue();
     h.assert(value === late.code, `Double-clicking ${late.code} in row ${late.row + 1} put "${value}" in the bill`);
   });
+  if (mode === 'false') {
+    await s.step('Tab, Enter and Space activate the code buttons in double-click mode', async () => {
+      const count = await selectedCount();
+      await gridCheckbox(first).focus();
+      await page.keyboard.press('Tab');
+      h.assert(await codeControl(first).evaluate(button => document.activeElement === button), 'Tab did not focus the code button');
+      await page.keyboard.press('Enter');
+      await codeControl(late).press('Space');
+      h.assert(await box(2).inputValue() === first.code && await box(3).inputValue() === late.code
+        && await box(4).inputValue() === '', 'Keyboard activation did not insert each exact code once');
+      h.assert(await selectedCount() === count, 'Keyboard insertion also toggled a selection checkbox');
+    });
+  }
   await page.close();
 }
 

@@ -253,7 +253,7 @@
                     <input type="text" name="billingservice_date" id="billingservice_date"
                            class="form-control" value="<carlos:encode value="${addEditModel.prop['billingservice_date']}" context="htmlAttribute"/>"
                            pattern="^\d{4}-((0\d)|(1[012]))-(([012]\d)|3[01])$" autocomplete="off"/>
-                    <input type="text" hidden id="issued-date-picker"/>
+                    <input type="hidden" hidden id="issued-date-picker"/>
                     <button type="button" id="open-issued-date-picker" class="input-group-text"
                             aria-label="Choose issued date"><i class="fa-solid fa-calendar"></i></button>
                 </div>

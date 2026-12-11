@@ -109,7 +109,7 @@ public class BillingOnPayments2Action extends ActionSupport {
     private BillingOnTransactionDao billingOnTransactionDao;
     private BillingPaymentSaveService billingPaymentSaveService;
     private BillingPaymentDeletionService billingPaymentDeletionService;
-    private PlatformTransactionManager transactionManager;
+    private final PlatformTransactionManager transactionManager;
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 

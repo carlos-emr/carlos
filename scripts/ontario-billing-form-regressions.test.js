@@ -261,24 +261,48 @@ test('an unselected provider and a missing admission date are still refused with
   assert.deepEqual(alerts, ['Need an admission date.']);
 });
 
-test('single-click grid inputs carry exactly one onclick attribute', () => {
+test('service grid checkboxes keep their posted keys and use the guarded native click handler', () => {
   const blocks = form.match(/<input[^>]*name="xml_\$\{carlos:forHtmlAttribute\(entry\.serviceCode\)\}"[\s\S]*?\/>/g) || [];
   assert.equal(blocks.length, 3);
   for (const block of blocks) {
     assert.equal((block.match(/\bonclick\s*=/gi) || []).length, 1);
-    assert.ok(block.includes('if (this.checked) onClickServiceCode(this);'));
+    assert.ok(block.includes('onclick="return activateGridCheckbox(event, this);"'));
+    assert.match(block, /aria-label="\$\{carlos:forHtmlAttribute\(entry\.serviceCode\)\}"/);
   }
 });
 
-test('double-click grid labels use their encoded service code without a shared DOM ID', () => {
-  const labels = form.match(/<span data-service-code=[\s\S]*?<\/span>/g) || [];
-  assert.equal(labels.length, 3);
-  for (const label of labels) {
-    assert.doesNotMatch(label, /\bid\s*=/i);
-    assert.ok(label.includes("if (event.detail > 1) return;"));
-    assert.ok(label.includes('not formModel.visit.singleClickEnabled}">ondblclick="onDblClickServiceCode(this)"'));
-    assert.match(label, /data-service-code="\$\{carlos:forHtmlAttribute\(entry\.serviceCode\)\}"/);
+test('every service grid uses native non-submit buttons for its code and description', () => {
+  const codes = form.match(/<button type="button" class="service-grid-button" data-service-code=[\s\S]*?<\/button>/g) || [];
+  const descriptions = form.match(/<button type="button" class="service-grid-button service-grid-description"[\s\S]*?<\/button>/g) || [];
+  assert.equal(codes.length, 3);
+  assert.equal(descriptions.length, 3);
+  for (const button of [...codes, ...descriptions]) {
+    assert.doesNotMatch(button, /\bid\s*=/i);
+    assert.ok(button.includes('onclick="activateGridButton(event, this);"'));
   }
+  for (const button of codes) {
+    assert.ok(button.includes('not formModel.visit.singleClickEnabled}">ondblclick="doubleClickGridCode(event, this);"'));
+    assert.match(button, /data-service-code="\$\{carlos:forHtmlAttribute\(entry\.serviceCode\)\}"/);
+  }
+});
+
+test('a repeated native checkbox click is cancelled before changing the grid counter or code slots', () => {
+  const fields = { serviceCode0: { value: '' }, serviceCode1: { value: '' } };
+  const grid = { dataset: { singleClick: 'true' }, elements: fields };
+  const box = { form: grid, name: 'xml_A007A', checked: true };
+  const updates = [];
+  const context = load(form, ['activateGridCheckbox', 'addGridServiceCode', 'isRepeatedGridClick'], {
+    refreshServicesChecked: item => updates.push(item.checked),
+  });
+  context.activateGridCheckbox({ detail: 1 }, box);
+  box.checked = false; // Browsers tentatively toggle before the click callback.
+  assert.equal(context.activateGridCheckbox({ detail: 2 }, box), false);
+  assert.deepEqual(updates, [true]);
+  assert.equal(fields.serviceCode0.value, 'A007A');
+  assert.equal(fields.serviceCode1.value, '');
+  context.activateGridCheckbox({ detail: 2 }, { form: grid, name: 'xml_A008A', checked: true });
+  assert.deepEqual(updates, [true, true]);
+  assert.equal(fields.serviceCode1.value, 'A008A');
 });
 
 test('every SLI option re-selects from the echoed value', () => {
@@ -289,5 +313,5 @@ test('every SLI option re-selects from the echoed value', () => {
 
 test('favourites header has no inert help icon and the pen labels the Edit link', () => {
   assert.ok(!form.includes('fa-circle-question'));
-  assert.match(form, /<a[^>]*ViewBillingONFavourite[^>]*>\s*<i class="fa-solid fa-pen-to-square" aria-hidden="true"><\/i>/);
+  assert.match(form, /<a href="\$\{carlos:forHtmlAttribute\(pageContext\.request\.contextPath\)\}\/billing\/CA\/ON\/ViewBillingONFavourite"[^>]*>\s*<i class="fa-solid fa-pen-to-square" aria-hidden="true"><\/i>/);
 });

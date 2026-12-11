@@ -90,7 +90,7 @@
 </head>
 
 <body>
-<%-- No static POST form here, so seed the token the postTo() links need. --%>
+<%-- No static POST form here, so seed the token the postTo() buttons need. --%>
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
 <h3><fmt:message key="admin.admin.btnBillingReconciliation"/></h3>
 
@@ -180,20 +180,25 @@
                 <td align="center" class="report-print-hide">
                     <a href="${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAError?rano=<carlos:encode value='${row.raNo}' context='uriComponent'/>&proNo="
                        target="_blank">Error</a>
-                    | <a href="#" onclick="postTo('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRASummary','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>','_blank');return false;">Summary</a>
-                    | <a href="#" onclick="postTo('${pageContext.request.contextPath}/billing/CA/ON/ViewGenRADesc','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>','_blank');return false;">Report</a>
+                    | <button type="button" class="btn btn-link border-0 p-0 align-baseline"
+                              onclick="postTo('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRASummary','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>','_blank');">Summary</button>
+                    | <button type="button" class="btn btn-link border-0 p-0 align-baseline"
+                              onclick="postTo('${pageContext.request.contextPath}/billing/CA/ON/ViewGenRADesc','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>','_blank');">Report</button>
                 </td>
                 <td>
                     <c:choose>
                         <c:when test="${row.status == 'N'}">
                             <span class="report-print-hide">
-                            <a href="#" onclick="checkReconcile('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>')">Settle</a>
-                            <a href="#" onclick="checkReconcile('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle35','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>')">S35</a>
+                            <button type="button" class="btn btn-link border-0 p-0 align-baseline"
+                                    onclick="checkReconcile('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>')">Settle</button>
+                            <button type="button" class="btn btn-link border-0 p-0 align-baseline"
+                                    onclick="checkReconcile('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle35','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>')">S35</button>
                             </span>
                         </c:when>
                         <c:when test="${row.status == 'S'}">
                             <span class="report-print-hide">
-                            <a href="#" onclick="checkReconcile('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle35','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>')">S35</a>
+                            <button type="button" class="btn btn-link border-0 p-0 align-baseline"
+                                    onclick="checkReconcile('${pageContext.request.contextPath}/billing/CA/ON/ViewOnGenRAsettle35','<carlos:encode value="${row.raNo}" context="javaScriptAttribute"/>')">S35</button>
                             </span>
                         </c:when>
                         <c:otherwise>

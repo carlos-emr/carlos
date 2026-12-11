@@ -170,7 +170,7 @@ async function b1(s) {
     'The RA did not retain its two linked claim payments');
   const frame = await openAdminFrame(admin, '/billing/CA/ON/ViewGenRA', 'table');
   const row = raRow(frame, ra.payable);
-  const summary = await observePost(s.context, '/ViewOnGenRASummary', () => s.popup(frame.page(), row.getByRole('link', { name: 'Summary', exact: true }), 'B1-summary'));
+  const summary = await observePost(s.context, '/ViewOnGenRASummary', () => s.popup(frame.page(), row.getByText('Summary', { exact: true }), 'B1-summary'));
   await summary.locator('select[name=proNo]').selectOption(billing.ohipNo);
   await observePost(s.context, '/ViewOnGenRASummary', () => clickAndAwaitReload(summary, summary.locator('input[type=submit][value=Generate]')));
   const displayed = await summary.locator('#ra_table tbody tr').evaluateAll(rows => rows.map(r => Array.from(r.cells, c => c.innerText.trim())));
@@ -181,7 +181,7 @@ async function b1(s) {
   const storedOb = number(/<xml_ob_total>([0-9.]+)<\/xml_ob_total>/.exec(saved)?.[1]);
   const storedCo = number(/<xml_co_total>([0-9.]+)<\/xml_co_total>/.exec(saved)?.[1]);
   await summary.close();
-  const report = await observePost(s.context, '/ViewGenRADesc', () => s.popup(frame.page(), row.getByRole('link', { name: 'Report', exact: true }), 'B1-report'));
+  const report = await observePost(s.context, '/ViewGenRADesc', () => s.popup(frame.page(), row.getByText('Report', { exact: true }), 'B1-report'));
   const body = await textOf(report.locator('body'));
   const reportOb = number(/OB Total\s*:\s*([0-9.]+)/i.exec(body)?.[1]);
   const reportCo = number(/Colposcopy Total\s*:\s*([0-9.]+)/i.exec(body)?.[1]);

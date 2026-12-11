@@ -81,6 +81,22 @@
             border: 1px solid lightgray
 
         }
+
+        .service-grid-button {
+            background: none;
+            border: 0;
+            padding: 0;
+            color: inherit;
+            font: inherit;
+            text-align: inherit;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+
+        .service-grid-description {
+            display: block;
+            width: 100%;
+        }
     </style>
 
     <!-- calendar stylesheet -->
@@ -380,28 +396,51 @@
             //awnd.focus();
         }
 
-        function onDblClickServiceCode(item) {
-            // Read the service code from data-service-code. The old ID also contained a row index (#6946).
-            var code = item.dataset.serviceCode;
-            if (document.forms[0].serviceCode0.value == "") {
-                document.forms[0].serviceCode0.value = code;
+        function addGridServiceCode(form, code) {
+            for (var index = 0; index < 12; index++) {
+                var field = form.elements["serviceCode" + index];
+                if (field.value === "") {
+                    field.value = code;
+                    return;
+                }
             }
-                <c:forEach var="i" begin="1" end="11">
-            else if (document.forms[0]['serviceCode' + ${i}].value == "") {
-                document.forms[0]['serviceCode' + ${i}].value = code;
-            }
-            </c:forEach>
         }
 
-        function onClickServiceCode(item) {
-            if (document.forms[0].serviceCode0.value == "") {
-                document.forms[0].serviceCode0.value = item.id.substring(4);
+        function isRepeatedGridClick(event, control) {
+            if (event.detail === 0) return false;
+            // A rapid tap on a nearby, different control can also carry detail greater than one.
+            var repeated = event.detail > 1 && isRepeatedGridClick.previousControl === control;
+            isRepeatedGridClick.previousControl = control;
+            return repeated;
+        }
+
+        function activateGridCheckbox(event, checkbox) {
+            var singleClick = checkbox.form.dataset.singleClick === "true";
+            // Cancel the second native toggle before it changes the checked count.
+            if (singleClick && isRepeatedGridClick(event, checkbox)) return false;
+            refreshServicesChecked(checkbox);
+            if (singleClick && checkbox.checked) {
+                addGridServiceCode(checkbox.form, checkbox.name.substring(4));
             }
-                <c:forEach var="i" begin="1" end="11">
-            else if (document.forms[0]['serviceCode' + ${i}].value == "") {
-                document.forms[0]['serviceCode' + ${i}].value = item.id.substring(4);
+        }
+
+        function activateGridButton(event, button) {
+            var singleClick = button.form.dataset.singleClick === "true";
+            var touch = event.pointerType === "touch";
+            if ((singleClick || touch) && isRepeatedGridClick(event, button)) return;
+
+            // A keyboard activation or tap on the code provides the same insertion as a double click.
+            if (!singleClick && button.dataset.serviceCode && (event.detail === 0 || touch)) {
+                addGridServiceCode(button.form, button.dataset.serviceCode);
+                return;
             }
-            </c:forEach>
+            button.closest("tr").querySelector('input[type="checkbox"]').click();
+        }
+
+        function doubleClickGridCode(event, button) {
+            if (!event.sourceCapabilities || !event.sourceCapabilities.firesTouchEvents) {
+                addGridServiceCode(button.form, button.dataset.serviceCode);
+            }
         }
 
         function changeCut(dropdown) {
@@ -829,7 +868,7 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
 
 </div>
 
-<form method="post" id="titlesearch" name="titlesearch"
+<form method="post" id="titlesearch" name="titlesearch" data-single-click="${formModel.visit.singleClickEnabled}"
       action="<carlos:encode value='${pageContext.request.contextPath}/billing/CA/ON/ViewBillingONReview' context='htmlAttribute'/>" onsubmit="return onNext();">
     <input type="hidden" name="checkFlag" id="checkFlag"
            value="<carlos:encode value='${formModel.requestContext.requestParamEchoes[\"checkFlag\"]}' context='htmlAttribute'/>"/>
@@ -846,7 +885,8 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
            style="width: 100%; background-color: silver;">
         <tr>
             <td><H4><i class="fa-solid fa-money-bill" style="margin-left:10px;"></i>&nbsp;<fmt:message key="oscar.billing.ca.on.billingON.headerTitle"/></H4></td>
-            <td style="text-align: right"><a href="javascript:void(0);"
+            <td style="text-align: right"><a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/ViewBillingONFavourite"
+                                              target="billingfavourite"
                                               onclick="popupPage(800,700,billingContextPath + '/billing/CA/ON/ViewBillingONFavourite'); return false;">
                     <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> <fmt:message key="oscar.billing.ca.on.billingON.edit"/>
                 </a> <select name="cutlist" id="cutlist" onchange="changeCut(this)">
@@ -1276,17 +1316,19 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                             <input
                                                     type="checkbox" id="xml_${carlos:forHtmlAttribute(entry.serviceCode)}"
                                                     name="xml_${carlos:forHtmlAttribute(entry.serviceCode)}" value="checked"
-                                                    onclick="refreshServicesChecked(this);<c:if test='${formModel.visit.singleClickEnabled}'> if (this.checked) onClickServiceCode(this);</c:if>"
+                                                    aria-label="${carlos:forHtmlAttribute(entry.serviceCode)}"
+                                                    onclick="return activateGridCheckbox(event, this);"
                                                     <c:if test="${param[xmlParamKey] eq 'checked'}">checked</c:if> />
-                                            <span data-service-code="${carlos:forHtmlAttribute(entry.serviceCode)}"
-                                                  onclick="<c:if test='${formModel.visit.singleClickEnabled}'>if (event.detail > 1) return;</c:if>getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();"
-                                                  <c:if test="${not formModel.visit.singleClickEnabled}">ondblclick="onDblClickServiceCode(this)"</c:if>><carlos:encode value='${entry.serviceCode}' context='html'/></span>
+                                            <button type="button" class="service-grid-button" data-service-code="${carlos:forHtmlAttribute(entry.serviceCode)}"
+                                                    onclick="activateGridButton(event, this);"
+                                                    <c:if test="${not formModel.visit.singleClickEnabled}">ondblclick="doubleClickGridCode(event, this);"</c:if>><carlos:encode value='${entry.serviceCode}' context='html'/></button>
                                         </td>
                                         <td style="${entry.displayStyle} ${bgcolor}"
                                                 title="${carlos:forHtmlAttribute(fn:length(entry.serviceDesc) gt 30 ? entry.serviceDesc : '')}"
                                                 class="${entry.displayStyle eq '' ? 'smallFont' : ''}">
-                                            <div onclick="<c:if test='${formModel.visit.singleClickEnabled}'>if (event.detail > 1) return;</c:if>getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();"><c:choose><c:when test="${fn:length(entry.serviceDesc) gt 30}"><carlos:encode value="${fn:substring(entry.serviceDesc, 0, 30)}"/>...</c:when><c:otherwise><carlos:encode value="${entry.serviceDesc}"/></c:otherwise></c:choose>
-                                            </div>
+                                            <button type="button" class="service-grid-button service-grid-description"
+                                                    onclick="activateGridButton(event, this);"><c:choose><c:when test="${fn:length(entry.serviceDesc) gt 30}"><carlos:encode value="${fn:substring(entry.serviceDesc, 0, 30)}"/>...</c:when><c:otherwise><carlos:encode value="${entry.serviceDesc}"/></c:otherwise></c:choose>
+                                            </button>
                                         </td>
                                         <td style="text-align: right; ${entry.displayStyle} ${bgcolor}">
                                             <div class="smallFont"><carlos:encode value='${entry.serviceDisp}' context='html'/>
@@ -1327,18 +1369,20 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                             <input
                                                     type="checkbox" id="xml_${carlos:forHtmlAttribute(entry.serviceCode)}"
                                                     name="xml_${carlos:forHtmlAttribute(entry.serviceCode)}" value="checked"
-                                                    onclick="refreshServicesChecked(this);<c:if test='${formModel.visit.singleClickEnabled}'> if (this.checked) onClickServiceCode(this);</c:if>"
+                                                    aria-label="${carlos:forHtmlAttribute(entry.serviceCode)}"
+                                                    onclick="return activateGridCheckbox(event, this);"
                                                     <c:if test="${param[xmlParamKey] eq 'checked'}">checked</c:if> />
-                                            <span data-service-code="${carlos:forHtmlAttribute(entry.serviceCode)}"
-                                                  onclick="<c:if test='${formModel.visit.singleClickEnabled}'>if (event.detail > 1) return;</c:if>getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();"
-                                                  <c:if test="${not formModel.visit.singleClickEnabled}">ondblclick="onDblClickServiceCode(this)"</c:if>><carlos:encode value='${entry.serviceCode}' context='html'/></span>
+                                            <button type="button" class="service-grid-button" data-service-code="${carlos:forHtmlAttribute(entry.serviceCode)}"
+                                                    onclick="activateGridButton(event, this);"
+                                                    <c:if test="${not formModel.visit.singleClickEnabled}">ondblclick="doubleClickGridCode(event, this);"</c:if>><carlos:encode value='${entry.serviceCode}' context='html'/></button>
                                         </td>
                                         <td style="${entry.displayStyle} ${bgcolor}"
                                                 title="${carlos:forHtmlAttribute(fn:length(entry.serviceDesc) gt 30 ? entry.serviceDesc : '')}"
                                                 class="${entry.displayStyle eq '' ? 'smallFont' : ''}">
-                                            <div onclick="<c:if test='${formModel.visit.singleClickEnabled}'>if (event.detail > 1) return;</c:if>getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();">
+                                            <button type="button" class="service-grid-button service-grid-description"
+                                                    onclick="activateGridButton(event, this);">
                                                 <c:choose><c:when test="${fn:length(entry.serviceDesc) gt 30}"><carlos:encode value="${fn:substring(entry.serviceDesc, 0, 30)}"/>...</c:when><c:otherwise><carlos:encode value="${entry.serviceDesc}"/></c:otherwise></c:choose>
-                                            </div>
+                                            </button>
                                         </td>
                                         <td style="text-align: right;${entry.displayStyle}  ${bgcolor}">
                                             <div class="smallFont"><carlos:encode value='${entry.serviceDisp}' context='html'/>
@@ -1379,18 +1423,20 @@ var _billingForms = [<c:forEach var="bf" items="${formModel.billForm.forms}" var
                                             <input
                                                     type="checkbox" id="xml_${carlos:forHtmlAttribute(entry.serviceCode)}"
                                                     name="xml_${carlos:forHtmlAttribute(entry.serviceCode)}" value="checked"
-                                                    onclick="refreshServicesChecked(this);<c:if test='${formModel.visit.singleClickEnabled}'> if (this.checked) onClickServiceCode(this);</c:if>"
+                                                    aria-label="${carlos:forHtmlAttribute(entry.serviceCode)}"
+                                                    onclick="return activateGridCheckbox(event, this);"
                                                     <c:if test="${param[xmlParamKey] eq 'checked'}">checked</c:if> />
-                                            <span data-service-code="${carlos:forHtmlAttribute(entry.serviceCode)}"
-                                                  onclick="<c:if test='${formModel.visit.singleClickEnabled}'>if (event.detail > 1) return;</c:if>getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();"
-                                                  <c:if test="${not formModel.visit.singleClickEnabled}">ondblclick="onDblClickServiceCode(this)"</c:if>><carlos:encode value='${entry.serviceCode}' context='html'/></span>
+                                            <button type="button" class="service-grid-button" data-service-code="${carlos:forHtmlAttribute(entry.serviceCode)}"
+                                                    onclick="activateGridButton(event, this);"
+                                                    <c:if test="${not formModel.visit.singleClickEnabled}">ondblclick="doubleClickGridCode(event, this);"</c:if>><carlos:encode value='${entry.serviceCode}' context='html'/></button>
                                         </td>
                                         <td style="${entry.displayStyle} ${bgcolor} "
                                                 title="${carlos:forHtmlAttribute(fn:length(entry.serviceDesc) gt 30 ? entry.serviceDesc : '')}"
                                                 class="${entry.displayStyle eq '' ? 'smallFont' : ''}">
-                                            <div onclick="<c:if test='${formModel.visit.singleClickEnabled}'>if (event.detail > 1) return;</c:if>getElementById('xml_${carlos:forJavaScriptAttribute(entry.serviceCode)}').click();">
+                                            <button type="button" class="service-grid-button service-grid-description"
+                                                    onclick="activateGridButton(event, this);">
                                                 <c:choose><c:when test="${fn:length(entry.serviceDesc) gt 30}"><carlos:encode value="${fn:substring(entry.serviceDesc, 0, 30)}"/>...</c:when><c:otherwise><carlos:encode value="${entry.serviceDesc}"/></c:otherwise></c:choose>
-                                            </div>
+                                            </button>
                                         </td>
                                         <td style="text-align: right; ${entry.displayStyle}  ${bgcolor}">
                                             <div class="smallFont"><carlos:encode value='${entry.serviceDisp}' context='html'/>
