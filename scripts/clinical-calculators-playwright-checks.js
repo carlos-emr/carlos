@@ -385,10 +385,9 @@ async function checkCoronaryRisk(context, chartPage, recorder, timeout) {
   }
 }
 
-/** Every computed figure cell on the riskcalc page and which one is highlighted. */
-/** Both saved calculator entry points must refuse the signed-in clinician before loading a risk figure. */
+/** Neither saved calculator nor the script that renders their counseling text may be served. */
 async function assertRetiredRiskBookmarks(context, baseUrl) {
-  for (const file of ['index.html', 'diabetic.html']) {
+  for (const file of ['index.html', 'diabetic.html', 'js/js.js']) {
     const url = appCalculatorUrl(baseUrl, file);
     const response = await context.request.get(url, {maxRedirects: 0});
     assert(response.status() === 403, 'A saved Framingham/UKPDS bookmark still serves the calculator: ' + file);
@@ -457,7 +456,7 @@ async function main() {
       `Only ${arithmetic.length} arithmetic sequence(s) ran; the table holds more, so the loop did not execute`);
     assertStrictPage(recorder);
     console.log(`  verified ${fracture.computed.length} fracture-risk scenario(s), refused ${fracture.refused.length} `
-      + `fracture and ${coronary.refused.length} coronary age(s), ${arithmetic.length} arithmetic sequences and both retired bookmarks`);
+      + `fracture and ${coronary.refused.length} coronary age(s), ${arithmetic.length} arithmetic sequences, both retired bookmarks and their counseling script`);
     return { fracture, coronary, arithmetic };
   } finally {
     await closeBrowserWithChartCleanup(browser, config.baseUrl);
