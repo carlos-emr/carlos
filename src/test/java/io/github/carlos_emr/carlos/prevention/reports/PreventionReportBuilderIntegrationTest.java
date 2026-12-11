@@ -94,8 +94,10 @@ class PreventionReportBuilderIntegrationTest extends CarlosTestBase {
 
     private Set<Integer> candidates(String asOf, String mode, String start, String end, Set<Integer> seeded) {
         PreventionSearchTo1 criteria = new PreventionSearchTo1();
-        criteria.setAgeAsOf(Date.valueOf(asOf));
-        criteria.setAgeCalc("1");
+        if (asOf != null) {
+            criteria.setAgeAsOf(Date.valueOf(asOf));
+            criteria.setAgeCalc("1");
+        }
         criteria.setAgeStyle(mode);
         criteria.setAge1(start);
         criteria.setAge2(end);
@@ -142,6 +144,19 @@ class PreventionReportBuilderIntegrationTest extends CarlosTestBase {
         // Calendar-year equality is independent of the stored month and day.
         assertThat(candidates("2024-01-01", "3", "24", null, seeded)).containsExactlyInAnyOrder(leap, partial, impossible, missing);
         assertThat(candidates("2024-03-31", "4", "1m", "2M", seeded)).containsExactlyInAnyOrder(lower, aboveUpper);
+    }
+
+    @Test
+    void shouldUseStrictCalendarYearBounds_forYoungerAndUnspecifiedRangeModes() {
+        int older = born("1999", "12", "31");
+        int middle = born("2000", "02", "30");
+        int younger = born("2001", "12", "31");
+        entityManager.flush();
+        Set<Integer> seeded = Set.of(older, middle, younger);
+        assertThat(candidates("2024-01-01", "1", "24", null, seeded)).containsExactly(younger);
+        int currentYear = ((Number) entityManager.createNativeQuery("SELECT YEAR(CURRENT_DATE)").getSingleResult()).intValue();
+        assertThat(candidates(null, "4", Integer.toString(currentYear - 2001), Integer.toString(currentYear - 1999), seeded))
+                .containsExactly(middle);
     }
 
     @Nested
