@@ -180,7 +180,7 @@
 			}
 		</script>
 	</head>
-	<body onunload="updateAjax()" >
+	<body onpagehide="if (!event.persisted) updateAjax()" >
 	<%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
 	<div class="container">
 	<div id="heading">

@@ -13,6 +13,8 @@ import textwrap
 import unittest
 import zipfile
 
+from modsecurity_packages import versions as modsecurity_versions
+
 ROOT = Path(__file__).resolve().parents[2]
 REPO = "test/release"
 PUBLISH = "Publish the release"
@@ -81,6 +83,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
         pin = next(line[4:] for line in (ROOT / "debian/carlos-ctl.pin").read_text().splitlines() if line.startswith("tag="))
         names = [f"carlos-{tag}.war", f"carlos-{tag}-cyclonedx.json", f"carlos-emr_{version}_amd64.deb",
                  f"carlos-emr-drugref_{version}_all.deb", f"carlos-ctl_{pin.replace('-', '.')}_all.deb"]
+        names += [f"{name}_{version.replace('~', '.')}_amd64.deb" for name, version in modsecurity_versions().items()]
         remote = []
         for name in names:
             contents = f"synthetic {name}\n".encode()
@@ -180,6 +183,16 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.envfile.read_text().strip(), "SKIP=true")
         self.assertEqual(json.loads(self.state.read_text())["edits"], state["edits"])
+
+    def test_published_release_missing_one_backport_is_incomplete(self):
+        tag = "2030.08.0-beta1"
+        state = self.draft(tag)
+        state["draft"] = False
+        state["assets"] = [asset for asset in state["assets"] if not asset["name"].startswith("libmodsecurity-dev_")]
+        self.state.write_text(json.dumps(state))
+        result = self.run_step(SKIP, tag)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("libmodsecurity-dev_", result.stdout)
 
     def test_late_missing_or_changed_draft_asset_prevents_publication_until_a_valid_retry(self):
         tag = "2030.08.0-rc1"

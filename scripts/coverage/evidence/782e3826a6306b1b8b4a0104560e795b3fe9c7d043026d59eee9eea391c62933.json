@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2f066ff576c4a74dcb193a04b22707a2b54b4150",
+  "comparisonSha256": "bb6cf1d3d8f35a04874e3bf5cfa6ec5a6ba6dc6d9df2124d3f4fcef4b174f118",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/CarlosCsrfGuardFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "caac860384cbe2aca57d248e5a8bb9555133fbc7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/MultiReadHttpServletRequest.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d4e5dff689001c5d232b03efba9e66b0917a20bf"
+    }
+  },
+  "baselineCommit": "2bda18044d16ad77ea7f69aa68f6f063956cfacb",
+  "baselineSourceTree": "2f066ff576c4a74dcb193a04b22707a2b54b4150",
+  "baselineReportSha256": "c9cb4df62e637344c02530bdda424267b1a88c7b9144dac6322ec480a8ad2b7b",
+  "baselineLane": "Focused JaCoCo 0.8.16 run under Maven 3.9.11 and Temurin 25.0.3. The eight suites were CarlosCsrfGuardFilterMultipartIntegrationTest, CarlosCsrfGuardFilterValidationFailureIntegrationTest, MultiReadHttpServletRequestUnitTest, CsrfGuardContainerPathIntegrationTest, CsrfGuardContainerPathTomcatIntegrationTest, MalformedRequestParametersTomcatIntegrationTest, Alpha20MutationCsrfIntegrationTest, and ResponseFilterLifecycleIntegrationTest. Both selected classes covered all 53 changed executable lines and every changed instruction and branch. This run refreshes the two records made stale by the multipart cleanup merge in #7165.",
+  "baselineTestCounts": {
+    "tests": 660,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "da7f78a23a205de9a8e35cd3dd562642bbe59660956a1d293ab363c157f826df",
+  "baselineTestReportsHashFormat": "SHA-256 of the sorted Surefire XML report manifest, with one '<sha256>  <file name>' line per report",
+  "baselineTestRunCommit": "2bda18044d16ad77ea7f69aa68f6f063956cfacb"
+}

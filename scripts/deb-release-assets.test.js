@@ -14,12 +14,18 @@ for number in range(1,18):
     try:module.select_packages({'tag_name':old_tag,'draft':False,'assets':[]},old_tag)
     except ValueError as error:assert 'unsupported' in str(error)
     else:raise AssertionError('legacy package set was accepted')
-for mutation in ['tag','draft','duplicate','missing','url','digest','traversal']:
+for name in ('libmodsecurity3t64_3.0.17-1.carlos26.04.1_amd64.deb', 'libmodsecurity-dev_3.0.17-1.carlos26.04.1_amd64.deb'):
+    release['assets'].append({'name':name,'browser_download_url':f'https://github.com/carlos-emr/carlos/releases/download/{tag}/{name}','digest':'sha256:'+'a'*64})
+assert len(module.select_packages(release,tag))==5
+for mutation in ['tag','draft','duplicate','missing','mixed-backport','url','digest','traversal']:
     changed=copy.deepcopy(release)
     if mutation=='tag':changed['tag_name']='2026.08.0-beta3'
     elif mutation=='draft':changed['draft']=True
     elif mutation=='duplicate':changed['assets'].append(copy.deepcopy(changed['assets'][0]))
     elif mutation=='missing':changed['assets'].pop()
+    elif mutation=='mixed-backport':
+        changed['assets'][-1]['name']=changed['assets'][-1]['name'].replace('26.04.1','26.04.2')
+        changed['assets'][-1]['browser_download_url']=changed['assets'][-1]['browser_download_url'].replace('26.04.1','26.04.2')
     elif mutation=='url':changed['assets'][0]['browser_download_url']='https://other.invalid/evil.deb'
     elif mutation=='digest':changed['assets'][0]['digest']='md5:'+'a'*32
     elif mutation=='traversal':changed['assets'][0]['name']='../'+names[0]

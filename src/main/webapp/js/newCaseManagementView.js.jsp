@@ -5177,19 +5177,12 @@ function autoSave() {
         }
     }
 
-    function printInfo(img, item) {
-        var selected = ctx + "/encounter/graphics/printerGreen.png";
-        var unselected = ctx + "/encounter/graphics/printer.png";
-
-
-        if ($F(item) == "true") {
-            $(img).src = unselected;
-            $(item).value = "false";
-        } else {
-            $(img).src = selected;
-            $(item).value = "true";
-        }
-
+    function printInfo(control, item) {
+        var field = $(item);
+        var selected = field.value !== "true";
+        var icon = selected ? "printerGreen.png" : "printer.png";
+        setPrintControlSelected($(control), selected, ctx + "/encounter/graphics/" + icon);
+        field.value = String(selected);
         return false;
     }
 
