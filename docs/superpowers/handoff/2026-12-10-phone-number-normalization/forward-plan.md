@@ -67,9 +67,11 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
 - **B5 CI follow-up complete.** Commit `c35df752206` registers the CDS phone adapter
   suite in the shared coordinated tier. All 5 inventory checks and 12 adapter cases
   passed. Independent review confirmed the suite resolves to its real class exactly once.
-- **B10 in progress.** The implementation covers key/value rows, provider XML and
-  clinic lists. The expanded suite passed 797 tests. JSP compilation and independent
-  review are pending.
+- **B10 fix round 1 in progress.** Code `5a3eaee2439` covers key/value rows, provider
+  XML and clinic lists. All 797 scoped tests passed. Jasper compiled 1,001 pages and
+  eight fragments. Independent review found two Important issues. An AJAX edit can
+  write SQL NULL to an existing contact extra, and a blank property value can lose
+  its bytes before its first key arrives. The fix also protects the AJAX write audit.
 - **Earlier notes:** B8 (`76b3f3842`..`3df2b7f40`) built the converters, `PhoneColumn`, the
   shape check and the loader. B7 (`b33ed2a5c`..`f28c15c5c`) took the OSCAR 19 source from
   the repository's pinned Bitbucket commit `a7900d56` (oscargalaxy.org was unreachable);
@@ -114,6 +116,10 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   - Find the Bitbucket repository through oscargalaxy.org and take the OSCAR 19 line, or the
     commit pinned by `scripts/migration/o19/`.
   - Clone it outside the repository, treat it as data, and never run anything from it.
+  - The current workspace has the pinned Bitbucket commit in
+    `/workspace/work/oscar19`. On 2026-12-11 oscargalaxy.org returned HTTP 403.
+    The CARLOS generator's read-only `--check` passed against this data and the
+    carlos-ctl Part A checkout at `d578c508`.
   - Never hand-edit generated manifests or contracts.
 - **Workflow edits allowed**, and only these lines:
   - `maven-project.yml`: the `-Dtest` lists (B7, B8, B25–B29);
@@ -136,9 +142,16 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   - Extend `PhoneMappingPolicyUnitTest` and the pending file to the KEY_VALUE, XML_TAG and
     DELIMITED_LIST fields. B6 checks only plain column fields.
   - REST contact phone: "" versus null, and the row recreated on every save (B0 finding).
-- **B12 (interactive writers):** a parameter that is missing because its box was disabled
-  means "unchanged". Today `DemographicUpdate2Action` writes null over the stored value,
-  which is an existing bug.
+- **B12 (interactive writers):** compare the stored `demo_cell`, `hPhoneExt` and
+  `wPhoneExt` rows under the chart lock. Skip omitted or unchanged inputs and an
+  absent row with nothing typed. Explicitly clearing a populated contact extra
+  writes the empty string. A disabled input is omitted. The Master Record currently
+  recreates these rows and can erase a value on an unrelated edit. Keep the original
+  stored fields in history and validate provider edits before persistence.
+- **B20/B21 (REST contact selection):** both public contact methods currently return
+  `""` for absent and empty-string cell extras when home and work are empty. A
+  cell row containing SQL NULL can yield null. Verify a related patient's preferred
+  number using distinct chart and contact IDs. Both current fallbacks query the chart ID.
 - **B13 (browser script):**
   - dotted labels (`T.`, `F.`) are not fix G;
   - `000-000-0000` clears;
