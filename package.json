@@ -1029,6 +1029,7 @@
     "test:rx-renal-correction-playwright": "node scripts/rx-renal-correction-playwright-checks.js",
     "test:rx-minor-interaction-levels-playwright": "node scripts/rx-minor-interaction-levels-playwright-checks.js",
     "test:document-metadata-controls-playwright": "node scripts/document-metadata-controls-playwright-checks.js",
+    "test:document-chart-move-playwright": "node scripts/document-chart-move-playwright-checks.js",
     "test:appointment-email-option-playwright": "node scripts/appointment-email-option-playwright-checks.js",
     "test:document-public-visibility-playwright": "node scripts/document-public-visibility-playwright-checks.js",
     "test:login-no-pin-playwright": "node scripts/login-no-pin-playwright-checks.js",

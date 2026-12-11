@@ -18657,6 +18657,18 @@
       "notes": "Issue 5271: minor markers and all offered provider levels, patient override and facility fallback."
     },
     {
+      "name": "document-chart-move",
+      "script": "scripts/document-chart-move-playwright-checks.js",
+      "tiers": ["extended"],
+      "assertsDatabase": true,
+      "provinces": ["all"],
+      "timeoutSec": 600,
+      "env": ["DOCUMENT_DIR"],
+      "mutates": ["ctl_document", "patientLabRouting", "casemgmt_note", "casemgmt_note_link"],
+      "fixtures": "Two owned patients, two PDFs and independent clinical notes. Run with EXCLUSIVE=1.",
+      "notes": "Issue 7184. Move a filed document through its viewer, repeat the accepted submission, reopen both charts and query both patient inboxes."
+    },
+    {
       "name": "document-metadata-controls",
       "script": "scripts/document-metadata-controls-playwright-checks.js",
       "tiers": [
