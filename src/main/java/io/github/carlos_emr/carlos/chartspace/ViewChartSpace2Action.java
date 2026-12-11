@@ -197,7 +197,7 @@ public class ViewChartSpace2Action extends ActionSupport {
                     request.getLocale(), List.of(fields));
             response.setHeader("Cache-Control", "no-store");
             response.setContentType("application/json;charset=UTF-8");
-            response.getOutputStream().write(HEADER_JSON.writeValueAsBytes(ChartSpaceHeaderViewModelAssembler.asJson(values)));
+            HEADER_JSON.writeValue(response.getOutputStream(), ChartSpaceHeaderViewModelAssembler.asJson(values));
             return NONE;
         }
         // Each widget's key, which the page sends back with the widget's reads, so a box reads the
