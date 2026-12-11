@@ -59,7 +59,7 @@ public class ServiceCodePersister {
             "The selected Service Code has an entry for this Issue Date. <br> Select new issue date, or use 'Save' to update the existing entry.";
     private static final String MSG_EDIT_DATE_EXISTS =
             "Another entry for this service code already uses that Issue Date. Choose a different date. Nothing was saved.";
-    private static final String MSG_EDIT_LIMITS_DATE_EXISTS =
+    private static final String MSG_LIMITS_DATE_EXISTS =
             "This service code already has percentage limits on that Issue Date. Choose a different date. Nothing was saved.";
     private static final String MSG_SEARCH_FIRST =
             "You can not save the service code. Please search the service code first.";
@@ -396,13 +396,14 @@ public class ServiceCodePersister {
             return refuseServiceCodeChange(request, serviceCode, invalidLimits, Map.of(), "");
         }
 
+        Date issueDate = MyDateFormat.getSysDate(request.billingserviceDate());
         BillingService bs = new BillingService();
         bs.setServiceCompositecode("");
         bs.setServiceCode(serviceCode);
         bs.setDescription(request.description());
         bs.setValue(value);
         bs.setPercentage(request.percentage());
-        bs.setBillingserviceDate(MyDateFormat.getSysDate(request.billingserviceDate()));
+        bs.setBillingserviceDate(issueDate);
         bs.setSpecialty("");
         bs.setRegion("ON");
         bs.setAnaesthesia("00");
@@ -427,13 +428,16 @@ public class ServiceCodePersister {
                     Map.of(MyDateFormat.getMyStandardDate(existing.getBillingserviceDate()),
                             existing.getId().toString()));
         }
+        if (issueDate != null && billingPercLimitDao.findByServiceCodeAndEffectiveDate(serviceCode, issueDate) != null) {
+            return refuseServiceCodeChange(request, serviceCode, MSG_LIMITS_DATE_EXISTS, Map.of(), "");
+        }
 
         if (hasPercentageLimits(request)) {
             BillingPercLimit bpl = new BillingPercLimit();
             bpl.setService_code(serviceCode);
             bpl.setMin(request.min());
             bpl.setMax(request.max());
-            bpl.setEffective_date(MyDateFormat.getSysDate(request.billingserviceDate()));
+            bpl.setEffective_date(issueDate);
             billingPercLimitDao.persist(bpl);
         }
 
@@ -452,7 +456,7 @@ public class ServiceCodePersister {
         }
         // Historical limits can exist without a matching fee row. A move must not adopt or overwrite them.
         return billingPercLimitDao.findByServiceCodeAndEffectiveDate(serviceCode, issueDate) == null
-                ? "" : MSG_EDIT_LIMITS_DATE_EXISTS;
+                ? "" : MSG_LIMITS_DATE_EXISTS;
     }
 
     private void upsertPercLimit(AddEditServiceCodeRequest request, String serviceCode, Date effectiveDate, boolean movingDate) {

@@ -627,6 +627,37 @@ class ServiceCodePersisterUnitTest {
         verifyNoInteractions(percLimitDao);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepTheAddForm_whenTheDateHasHistoricalLimits(boolean typedLimits) {
+        var issueDate = MyDateFormat.getSysDate("2026-05-01");
+        var historical = new BillingPercLimit();
+        historical.setMin("5");
+        historical.setMax("9");
+        when(dao.findByServiceCodeAndDate("A001A", issueDate)).thenReturn(List.of());
+        when(percLimitDao.findByServiceCodeAndEffectiveDate("A001A", issueDate)).thenReturn(historical);
+        String min = typedLimits ? "1" : "";
+        String max = typedLimits ? "3" : "";
+        var request = new ServiceCodePersister.AddEditServiceCodeRequest("Add Service Code", "addA001A", "A001A", null,
+                "Typed description", "", "1", "2026-05-01", "9999-12-31", true, "7,color:red;", min, max);
+
+        var result = persister.saveOrAdd(request);
+
+        assertThat(result.alert()).isEqualTo("danger");
+        assertThat(result.message()).contains("already has percentage limits", "Nothing was saved.");
+        assertThat(result.action()).isEqualTo("addA001A");
+        assertThat(result.action2()).isEmpty();
+        assertThat(result.codes()).isEmpty();
+        assertThat(result.prop()).containsEntry("service_code", "A001A").containsEntry("description", "Typed description")
+                .containsEntry("billingservice_date", "2026-05-01").containsEntry("percentage", "1")
+                .containsEntry("min", min).containsEntry("max", max).containsEntry("displaystyle", "7");
+        assertThat(historical.getMin()).isEqualTo("5");
+        assertThat(historical.getMax()).isEqualTo("9");
+        verify(dao, never()).persist(any(BillingService.class));
+        verify(percLimitDao, never()).persist(any(BillingPercLimit.class));
+        verify(percLimitDao, never()).merge(any(BillingPercLimit.class));
+    }
+
     @Test
     void shouldKeepTheAddForm_whenAPartialLimitIsRefused() {
         ServiceCodePersister.AddEditServiceCodeResult result =
