@@ -59,6 +59,28 @@ test('shared lab script remains usable when channel construction is blocked', ()
 const searchPage = fs.readFileSync('src/main/webapp/WEB-INF/jsp/oscarMDS/PatientSearch.jsp', 'utf8');
 const selectPatient = searchPage.slice(searchPage.indexOf('function selectPatient(demoNo)'),
   searchPage.indexOf('// Legacy addName compatibility'));
+test('a stale patient match displays the assignment conflict and keeps the form open', async () => {
+  const notice = { style: { display: 'none' }, scrollIntoView() {} };
+  const message = { textContent: '' };
+  let closed = false;
+  let sent;
+  const context = {
+    document: { querySelector: () => ({ value: 'csrf' }), getElementById: id =>
+      ({ patientMatchError: notice, patientMatchErrorMessage: message })[id] },
+    window: { close() { closed = true; } },
+    console: { error() {} },
+    fetch: async (url, options) => { sent = new URLSearchParams(options.body); return { ok: false, status: 409 }; },
+  };
+  const source = selectPatient.replace('${carlos:forJavaScript(assignmentRevision)}', 'opened-revision')
+    .replace('${carlos:forJavaScript(assignmentConflict)}', 'Reopen the report to review the assignment.');
+  vm.runInNewContext(source, context);
+  await context.selectPatient('100');
+  assert.equal(sent.get('assignmentRevision'), 'opened-revision');
+  assert.equal(notice.style.display, 'block');
+  assert.equal(message.textContent, 'Reopen the report to review the assignment.');
+  assert.equal(closed, false);
+});
+
 for (const failure of ['none', 'constructor', 'post']) {
   test(`saved match consumes confirmation and closes despite ${failure} notification failure`, async () => {
     let consumed = false;

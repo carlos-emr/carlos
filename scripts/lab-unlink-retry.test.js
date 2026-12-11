@@ -8,7 +8,9 @@ const jsp = fs.readFileSync('src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplay.j
 const start = jsp.indexOf('        function unlinkDemographic(labNo)');
 const end = jsp.indexOf('        function addComment(');
 assert.ok(start >= 0 && end > start, 'unlinkDemographic markers missing or out of order in labDisplay.jsp');
-const source = jsp.slice(start, end).replace("${carlos:forJavaScript(assignmentRevision)}", 'visible-revision');
+const conflictMessage = 'Reopen the report to review the assignment.';
+const source = jsp.slice(start, end).replace("${carlos:forJavaScript(assignmentRevision)}", 'visible-revision')
+  .replace("${carlos:forJavaScript(assignmentConflict)}", conflictMessage);
 
 function fixture() {
   const prompts = [], answers = [], alerts = [], requests = [];
@@ -22,7 +24,7 @@ function fixture() {
     fetch(url, options) {
       requests.push(options);
       if (result instanceof Error) return Promise.reject(result);
-      return Promise.resolve({ok: result.ok, json: async () => ({success: result.success})});
+      return Promise.resolve({ok: result.ok, status: result.status, json: async () => ({success: result.success})});
     }
   };
   vm.runInNewContext(source, context);
@@ -30,6 +32,15 @@ function fixture() {
     result(value) { result = value; }, reloads() { return reloads; },
     async unlink(id, answer) { answers.push(answer); context.unlinkDemographic(id); await new Promise(setImmediate); }};
 }
+
+test('a stale unlink keeps its reason and shows the assignment conflict without reloading', async () => {
+  const f = fixture();
+  f.result({ok: false, status: 409});
+  await f.unlink(17, 'incorrect chart');
+  assert.deepEqual(f.alerts, [conflictMessage]);
+  assert.equal(f.context.unlinkDemographic.reasons['17'], 'incorrect chart');
+  assert.equal(f.reloads(), 0);
+});
 
 test('failed unlink reasons belong only to their own report', async () => {
   const f = fixture();
