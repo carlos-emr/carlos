@@ -1,0 +1,386 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+
+  This software is published under the GPL GNU General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU General Public License
+  as published by the Free Software Foundation; either version 2
+  of the License, or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program; if not, write to the Free Software
+  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+  CARLOS EMR Project
+  https://github.com/carlos-emr/carlos
+-->
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:schemaLocation="http://www.springframework.org/schema/beans
+                           http://www.springframework.org/schema/beans/spring-beans.xsd"
+       default-lazy-init="true">
+
+    <!--
+      Ontario ONE ID Identity & Shared ONE Access Provider Gateway context.
+
+      Explicitly imported by applicationContext.xml because OscarSpringContextLoader does not
+      resolve classpath:applicationContext*.xml wildcards. Every bean here is lazy-init so
+      non-Ontario (BC) deployments and pre-Flyway Ontario installs boot cleanly without touching
+      any oneid_* database table or external keystore.
+    -->
+
+    <bean id="oneIdClock"
+          class="java.time.Clock"
+          factory-method="systemUTC"
+          lazy-init="true"/>
+
+    <bean id="oneIdDeploymentTrustRoots"
+          class="io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots"
+          factory-method="fromCarlosProperties"
+          lazy-init="true"/>
+
+    <bean id="oneIdRegistrationProfileValidator"
+          class="io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfileValidator"
+          lazy-init="true"/>
+
+    <bean id="oneIdFeatureAvailability"
+          class="io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability"
+          lazy-init="true"/>
+
+    <bean id="oneIdSchemaReadinessVerifier"
+          class="io.github.carlos_emr.carlos.integration.oneid.config.OneIdSchemaReadinessVerifier"
+          lazy-init="true">
+        <constructor-arg ref="dataSource"/>
+    </bean>
+
+    <bean id="oneIdKeyring"
+          class="io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdKeyringLoader"
+          factory-method="loadFromCarlosProperties"
+          lazy-init="true"
+          autowire-candidate="false">
+        <constructor-arg ref="oneIdDeploymentTrustRoots"/>
+    </bean>
+
+    <bean id="oneIdEnvelopeCipher"
+          class="io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdEnvelopeCipher"
+          lazy-init="true"
+          autowire-candidate="false">
+        <constructor-arg ref="oneIdKeyring"/>
+    </bean>
+
+    <bean id="oneIdPinnedHttpsTransport"
+          class="io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdPinnedHttpsTransport"
+          destroy-method="close"
+          lazy-init="true"
+          autowire-candidate="false">
+        <constructor-arg ref="oneIdDeploymentTrustRoots"/>
+    </bean>
+
+    <bean id="oneIdKeystoreAccess"
+          class="io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAccess"
+          lazy-init="true">
+        <constructor-arg ref="oneIdDeploymentTrustRoots"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdClientAssertionSigner"
+          class="io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdClientAssertionSigner"
+          lazy-init="true">
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdDiscoveryClient"
+          class="io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdDiscoveryClient"
+          lazy-init="true">
+        <constructor-arg ref="oneIdPinnedHttpsTransport"/>
+        <constructor-arg ref="oneIdDeploymentTrustRoots"/>
+    </bean>
+
+    <bean id="oneIdTokenExchangeClient"
+          class="io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenExchangeClient"
+          lazy-init="true">
+        <constructor-arg ref="oneIdPinnedHttpsTransport"/>
+        <constructor-arg ref="oneIdClientAssertionSigner"/>
+    </bean>
+
+    <bean id="oneIdRevocationClient"
+          class="io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdRevocationClient"
+          lazy-init="true">
+        <constructor-arg ref="oneIdPinnedHttpsTransport"/>
+        <constructor-arg ref="oneIdClientAssertionSigner"/>
+    </bean>
+
+    <bean id="oneIdJwksCacheService"
+          class="io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdJwksCacheService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdPinnedHttpsTransport"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdTokenValidator"
+          class="io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator"
+          lazy-init="true">
+        <constructor-arg ref="oneIdJwksCacheService"/>
+        <constructor-arg ref="oneIdConsumedTokenJtiDaoImpl"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdNotificationOutboxService"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdNotificationOutboxService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdNotificationOutboxDaoImpl"/>
+        <constructor-arg ref="oneIdEnvelopeCipher"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdTokenCleanupService"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdTokenCleanupService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdTokenCleanupQueueDaoImpl"/>
+        <constructor-arg ref="oneIdEnvelopeCipher"/>
+        <constructor-arg ref="oneIdRevocationClient"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdAccountLinkService"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountLinkService"
+          lazy-init="true">
+        <constructor-arg ref="securityDao"/>
+        <constructor-arg ref="oneIdSecurityEpochDaoImpl"/>
+        <constructor-arg ref="oneIdAccountLinkDaoImpl"/>
+        <constructor-arg ref="oneIdAccountLinkHistoryDaoImpl"/>
+        <constructor-arg ref="oneIdBrowserGrantDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupQueueDaoImpl"/>
+        <constructor-arg ref="oneIdSecurityAuditService"/>
+        <constructor-arg ref="oneIdNotificationOutboxService"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="primarySessionCompletionService"
+          class="io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService"
+          lazy-init="true">
+        <constructor-arg ref="providerManager"/>
+        <constructor-arg ref="facilityDaoImpl"/>
+        <constructor-arg ref="providerPreferenceDao"/>
+        <constructor-arg ref="providerDao"/>
+        <constructor-arg ref="UserPropertyDAO"/>
+        <constructor-arg ref="userSessionManagerImpl"/>
+        <constructor-arg ref="oneIdBrowserGrantDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupQueueDaoImpl"/>
+        <constructor-arg ref="oneIdSecurityAuditService"/>
+        <constructor-arg ref="oneIdAccountLinkDaoImpl"/>
+        <constructor-arg ref="oneIdSecurityEpochDaoImpl"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdRateLimiter"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdRateLimiter"
+          lazy-init="true"/>
+
+    <bean id="oneIdProfileRuntimeLoader"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader"
+          lazy-init="true">
+        <constructor-arg ref="oneIdProfileConfigDaoImpl"/>
+        <constructor-arg ref="oneIdDeploymentTrustRoots"/>
+        <constructor-arg ref="oneIdFeatureAvailability"/>
+        <constructor-arg ref="oneIdEnvelopeCipher"/>
+        <constructor-arg ref="cdsImportMaintenanceService"/>
+    </bean>
+
+    <bean id="oneIdUaoService"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdUaoAuthorityDaoImpl"/>
+        <constructor-arg ref="oneIdBrowserGrantDaoImpl"/>
+        <constructor-arg ref="oneIdEnvelopeCipher"/>
+        <constructor-arg ref="oneIdSecurityAuditService"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <!-- Reads a verified grant's sealed launch parameters (toolbar addresses, inheritance
+         identifier, professional designations) for provincial service calls. -->
+    <bean id="oneIdLaunchContextResolver"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdLaunchContextResolver"
+          lazy-init="true">
+        <constructor-arg ref="oneIdEnvelopeCipher"/>
+    </bean>
+
+    <bean id="oneIdStepUpService"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdStepUpService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdAccountLinkDaoImpl"/>
+        <constructor-arg ref="oneIdSecurityEpochDaoImpl"/>
+        <constructor-arg ref="oneIdBrowserGrantDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupQueueDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupService"/>
+        <constructor-arg ref="oneIdUaoService"/>
+        <constructor-arg ref="oneIdEnvelopeCipher"/>
+        <constructor-arg ref="oneIdSecurityAuditService"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdDirectLoginService"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdAccountLinkDaoImpl"/>
+        <constructor-arg ref="oneIdSecurityEpochDaoImpl"/>
+        <constructor-arg ref="oneIdBrowserGrantDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupQueueDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupService"/>
+        <constructor-arg ref="oneIdUaoService"/>
+        <constructor-arg ref="oneIdRateLimiter"/>
+        <constructor-arg ref="oneIdSecurityAuditService"/>
+        <constructor-arg ref="securityDao"/>
+        <constructor-arg ref="providerDao"/>
+        <constructor-arg ref="secUserRoleDao"/>
+        <constructor-arg ref="securityManager"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="mfaManagerImpl"/>
+        <constructor-arg ref="primarySessionCompletionService"/>
+        <constructor-arg ref="accountAccessRevocationService"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdAuthorizationFlowService"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdProfileRuntimeLoader"/>
+        <constructor-arg ref="oneIdAuthAttemptDaoImpl"/>
+        <constructor-arg ref="oneIdRateLimiter"/>
+        <constructor-arg ref="oneIdEnvelopeCipher"/>
+        <constructor-arg ref="oneIdKeystoreAccess"/>
+        <constructor-arg ref="oneIdTokenExchangeClient"/>
+        <constructor-arg ref="oneIdTokenValidator"/>
+        <constructor-arg ref="oneIdTokenCleanupService"/>
+        <constructor-arg ref="oneIdDirectLoginService"/>
+        <constructor-arg ref="oneIdStepUpService"/>
+        <constructor-arg ref="oneIdSecurityAuditService"/>
+        <constructor-arg ref="oneIdClock"/>
+        <constructor-arg ref="transactionManager"/>
+    </bean>
+
+    <bean id="oneIdFederatedDenyLatch"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdFederatedDenyLatch"
+          lazy-init="true"/>
+
+    <bean id="oneIdGrantEnforcementService"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdProfileRuntimeLoader"/>
+        <constructor-arg ref="oneIdBrowserGrantDaoImpl"/>
+        <constructor-arg ref="oneIdAccountLinkDaoImpl"/>
+        <constructor-arg ref="oneIdSecurityEpochDaoImpl"/>
+        <constructor-arg ref="oneIdFederatedDenyLatch"/>
+        <constructor-arg ref="securityDao"/>
+        <constructor-arg ref="providerDao"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="cdsImportMaintenanceService"/>
+        <constructor-arg ref="oneIdUaoAuthorityDaoImpl"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdLogoutService"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdProfileRuntimeLoader"/>
+        <constructor-arg ref="oneIdBrowserGrantDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupQueueDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupService"/>
+        <constructor-arg ref="oneIdAccountLinkService"/>
+        <constructor-arg ref="oneIdTokenValidator"/>
+        <constructor-arg ref="oneIdKeystoreAccess"/>
+        <constructor-arg ref="oneIdFederatedDenyLatch"/>
+        <constructor-arg ref="oneIdSecurityAuditService"/>
+        <constructor-arg ref="securityDao"/>
+        <constructor-arg ref="securityManager"/>
+        <constructor-arg ref="cdsImportMaintenanceService"/>
+        <constructor-arg ref="oneIdAuthAttemptDaoImpl"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdLifecycleInvalidationService"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdFeatureAvailability"/>
+        <constructor-arg ref="oneIdProfileRuntimeLoader"/>
+        <constructor-arg ref="oneIdProfileConfigDaoImpl"/>
+        <constructor-arg ref="oneIdAccountLinkDaoImpl"/>
+        <constructor-arg ref="oneIdAccountLinkHistoryDaoImpl"/>
+        <constructor-arg ref="oneIdSecurityEpochDaoImpl"/>
+        <constructor-arg ref="oneIdBrowserGrantDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupQueueDaoImpl"/>
+        <constructor-arg ref="oneIdFederatedDenyLatch"/>
+        <constructor-arg ref="oneIdSecurityAuditService"/>
+        <constructor-arg ref="securityDao"/>
+        <constructor-arg ref="providerDao"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdProfileConfigService"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileConfigService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdProfileConfigDaoImpl"/>
+        <constructor-arg ref="oneIdBrowserGrantDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupQueueDaoImpl"/>
+        <constructor-arg ref="oneIdAccountLinkDaoImpl"/>
+        <constructor-arg ref="oneIdProfileRuntimeLoader"/>
+        <constructor-arg ref="oneIdRegistrationProfileValidator"/>
+        <constructor-arg ref="oneIdSchemaReadinessVerifier"/>
+        <constructor-arg ref="oneIdKeystoreAccess"/>
+        <constructor-arg ref="oneIdSecurityAuditService"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdCleanupScheduler"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdCleanupScheduler"
+          lazy-init="false"
+          init-method="start"
+          destroy-method="stop">
+        <constructor-arg ref="oneIdFeatureAvailability"/>
+        <constructor-arg ref="oneIdProfileRuntimeLoader"/>
+        <constructor-arg ref="oneIdAuthAttemptDaoImpl"/>
+        <constructor-arg ref="oneIdConsumedTokenJtiDaoImpl"/>
+        <constructor-arg ref="oneIdBrowserGrantDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupQueueDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupService"/>
+        <constructor-arg ref="oneIdNotificationOutboxService"/>
+        <constructor-arg ref="oneIdKeystoreAccess"/>
+        <constructor-arg ref="oneIdFederatedDenyLatch"/>
+        <constructor-arg ref="oneIdSecurityAuditService"/>
+        <constructor-arg ref="cdsImportMaintenanceService"/>
+        <constructor-arg ref="mailSender"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneAccessGatewayTransactionLogService"
+          class="io.github.carlos_emr.carlos.integration.oneid.audit.OneAccessGatewayTransactionLogService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdGatewayTransactionLogDaoImpl"/>
+        <constructor-arg ref="oneIdBrowserGrantDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupQueueDaoImpl"/>
+    </bean>
+
+    <bean id="oneAccessGatewayClient"
+          class="io.github.carlos_emr.carlos.integration.oneid.gateway.OneAccessGatewayClient"
+          lazy-init="true"
+          destroy-method="close">
+        <constructor-arg ref="oneIdFeatureAvailability"/>
+        <constructor-arg ref="oneIdProfileRuntimeLoader"/>
+        <constructor-arg ref="oneIdGrantEnforcementService"/>
+        <constructor-arg ref="oneIdEnvelopeCipher"/>
+        <constructor-arg ref="oneIdKeystoreAccess"/>
+        <constructor-arg ref="oneAccessGatewayTransactionLogService"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="cdsImportMaintenanceService"/>
+        <constructor-arg ref="oneIdFederatedDenyLatch"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+</beans>

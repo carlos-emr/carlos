@@ -15,11 +15,12 @@ from pathlib import Path
 import stat
 import signal
 import subprocess
+import traceback
 import uuid
 
 import release_verification as gate
 from junit_evidence import EvidenceError
-from lifecycle_baselines import candidate_cli, required_baselines
+from lifecycle_baselines import BASELINE_TAGS, candidate_cli, required_baselines
 from package_lifecycle import validate_config, validate_inventory, require_checkout_playwright
 from process_group import run_process_group
 
@@ -101,7 +102,7 @@ def run_lifecycle():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--profile', choices=('ON', 'BC'), required=True)
-    parser.add_argument('--role', choices=('all', 'clean', 'main', 'historical'), default='all')
+    parser.add_argument('--role', choices=('all', 'clean', *BASELINE_TAGS, 'o19-resume'), default='all')
     parser.add_argument('--artifact', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
@@ -110,27 +111,31 @@ def run_lifecycle():
     directory = args.output.parent.resolve()
     if directory.stat().st_mode & 0o077 or directory.is_relative_to(gate.ROOT):
         raise EvidenceError('Lifecycle evidence must be private and outside the source checkout')
-    source = gate.source_identity()
-    if not source['clean']: raise EvidenceError('Lifecycle requires frozen committed source')
-    require_checkout_playwright(gate.ROOT, gate.read_json)
-    config_path = checked_file(os.environ['CARLOS_PACKAGE_LIFECYCLE_CONFIG'])
-    config = validate_config(gate.read_json(config_path))
-    pins = gate.read_json(gate.ROOT / 'docs/testing/release-2026.08-lifecycle-baselines.json')
-    baselines = required_baselines(pins); package_inputs(config, baselines, candidate_cli(pins))
-    artifact = checked_file(args.artifact); artifact_hash = gate.digest(artifact)
-    checked_file(config['caFile']); checked_file(Path(config['browserDirectory']) / 'chrome')
-    image = json.loads(docker('image', 'inspect', config['runtimeImage'], capture=True))
-    if len(image) != 1 or image[0].get('Id') != config['runtimeImage']:
-        raise EvidenceError('Lifecycle runtime image differs from its immutable identity')
-    selected = [(role, baseline) for role, baseline in [('clean', None), ('main', baselines[0]),
-                ('historical', baselines[1])] if args.role in ('all', role)]
-    roles = [role for role, _baseline in selected]
-    document = {'schemaVersion': 1, 'source': source, 'profile': args.profile, 'requestedRoles': roles,
-                'warSha256': artifact_hash, 'targetPackageSha256': config['packages']['target']['emr']['sha256'],
-                'runtimeImage': config['runtimeImage'], 'cells': []}
+    document = {'schemaVersion': 1, 'profile': args.profile, 'cells': []}
     passed = False
     active_container = None
     try:
+        source = gate.source_identity()
+        if not source['clean']: raise EvidenceError('Lifecycle requires frozen committed source')
+        require_checkout_playwright(gate.ROOT, gate.read_json)
+        config_path = checked_file(os.environ['CARLOS_PACKAGE_LIFECYCLE_CONFIG'])
+        config = validate_config(gate.read_json(config_path))
+        pins = gate.read_json(gate.ROOT / 'docs/testing/release-2026.08-lifecycle-baselines.json')
+        baselines = required_baselines(pins)
+        target_cli = candidate_cli(pins)
+        package_inputs(config, baselines, target_cli)
+        artifact = checked_file(args.artifact); artifact_hash = gate.digest(artifact)
+        checked_file(config['caFile']); checked_file(Path(config['browserDirectory']) / 'chrome')
+        image = json.loads(docker('image', 'inspect', config['runtimeImage'], capture=True))
+        if len(image) != 1 or image[0].get('Id') != config['runtimeImage']:
+            raise EvidenceError('Lifecycle runtime image differs from its immutable identity')
+        cells = {'clean': None, **dict(zip(BASELINE_TAGS, baselines, strict=True))}
+        cells['o19-resume'] = cells['beta10']
+        selected = [(role, baseline) for role, baseline in cells.items() if args.role in ('all', role)]
+        roles = [role for role, _baseline in selected]
+        document.update(source=source, requestedRoles=roles, warSha256=artifact_hash,
+                        targetPackageSha256=config['packages']['target']['emr']['sha256'],
+                        runtimeImage=config['runtimeImage'])
         for role, baseline in selected:
             cell = directory / role; cell.mkdir(mode=0o700)
             context = {'schemaVersion': 1, 'role': role, 'profile': args.profile,
@@ -165,6 +170,11 @@ def run_lifecycle():
                 # Wait for systemd's explicit ready/degraded state, never a blind sleep.
                 code = docker('exec', name, 'systemctl', 'is-system-running', '--wait', timeout=90)
                 if code not in (0, 1): raise EvidenceError('Lifecycle systemd did not become ready')
+                # Use the same policy interface as the installed-package smoke runner so the
+                # package can load its Chromium profile on kernels that restrict user namespaces.
+                if docker('exec', '-e', 'CARLOS_DISPOSABLE_HOST=true', name,
+                          'bash', '/source/scripts/ci/prepare-container-securityfs.sh'):
+                    raise EvidenceError('Could not prepare the lifecycle cell for the sandboxed renderer')
                 code = docker('exec', '-w', '/source', name, 'python3',
                     'scripts/ci/run-package-lifecycle-cell.py', '--context', '/qualification/context.json', timeout=5400)
                 # Return only this owned evidence tree to the host user. No
@@ -182,11 +192,17 @@ def run_lifecycle():
                            target_package_hash=config['packages']['target']['emr']['sha256'])
         if gate.source_identity() != source or gate.digest(artifact) != artifact_hash:
             raise EvidenceError('Lifecycle source or artifact changed during execution')
-        package_inputs(config, baselines)
+        package_inputs(config, baselines, target_cli)
         passed = True
     except (Exception, KeyboardInterrupt) as failure:
         document['failureType'] = type(failure).__name__
-        if isinstance(failure, EvidenceError): document['failureReason'] = str(failure)
+        if isinstance(failure, EvidenceError):
+            document['failureReason'] = str(failure)
+        else:
+            # Identify the controller operation without recording private subprocess arguments.
+            frame = next(frame for frame in reversed(traceback.extract_tb(failure.__traceback__))
+                         if frame.filename == __file__)
+            document['failureReason'] = f'{type(failure).__name__} at {Path(frame.filename).name}:{frame.lineno}'
         if active_container:
             document['reconciliation'] = {'container': active_container,
                 'containerStopped': stop_failed_cell(active_container),

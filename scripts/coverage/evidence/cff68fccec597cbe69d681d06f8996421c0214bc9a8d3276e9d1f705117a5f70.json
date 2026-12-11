@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "41284a3bec2e52633409bb36e6e2f50400179019",
+  "comparisonSha256": "00617909a41d8c41183388cd3f5feec4f6de9de8ea05471ee1d1a9b431dbabcb",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "38112a8c3a798c81027612082ff86d9929168032",
+  "baselineSourceTree": "41284a3bec2e52633409bb36e6e2f50400179019",
+  "baselineReportSha256": "a4a0a0b47cc898178a5a22a1178d1b937aa3da05da0a4977778d22b0ce3fe0d5",
+  "baselineLane": "Focused run, not a complete release lane: the one Java source that commit 38112a8c3a7 changed, RecordUxService. Its chart print's CdsLegacyProjectionService is now set through an @Autowired setter instead of field injection (SonarCloud S6813); runtime behaviour is unchanged. Measured on commit 38112a8c3a7, run locally and not in CI. Production and test classes were compiled from 38112a8c3a7 after mvn clean (mvn test-compile, release 25). Then: mvn -B -ntp jacoco:prepare-agent surefire:test with -Dtest naming the same 19 test classes as the earlier CaseManagementPrint and RecordUxService runs: the eleven CaseManagementPrint*Test classes, DefaultNoteServiceIntegrationTest, ChartPrintReadAccessUnitTest, MsgEncounterPdfComposerChartPrintUnitTest, MsgEncounterPdfComposerUnitTest, RecordUxServiceUnitTest, RecordUxServiceEndpointTest, RestAuthorizationMappingEndpointTest and RestPrivilegeGuardContractUnitTest (H2; OpenJDK 25 and Maven 3.9.11 on Ubuntu 24.04): 346 cases in the Surefire reports, no failures, errors or skips. jacoco.xml was generated with the pinned JaCoCo CLI 0.8.16 (scripts/coverage/jacoco-cli-0.8.16.sha256). Against the fixed comparison base RecordUxService has 48 changed executable lines; the run executed 41, including the setter this commit added (the unit and endpoint tests set the check through it) and every line and branch the earlier chart print commits changed. The 7 it did not execute are getSummary's left-hand summary checks, which no test in this run calls and none of these commits changed. Only this source is recorded, and the importer keeps any higher earlier floor.",
+  "baselineTestCounts": {
+    "tests": 346,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "9dad3995536e5da2bc841395c10c38514ac7fc1e7debe0b594fdc110c0ff2930",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "38112a8c3a798c81027612082ff86d9929168032",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RecordUxService.java": {
+      "lines": 85.41666666666667,
+      "instructions": 67.60925449871465,
+      "branches": 37.83783783783784,
+      "sourceBlob": "7611a7f8c95249c96726afdbe5d91dfdcb08e689"
+    }
+  }
+}

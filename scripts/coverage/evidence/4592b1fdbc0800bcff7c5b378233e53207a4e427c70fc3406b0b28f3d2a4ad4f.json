@@ -1,0 +1,144 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "031c3fe4a4d53f50eac6d8331b63a532f090aea1",
+  "baselineLane": "Focused medication suite on Java 25, generated JaCoCo XML and source-level fixed-base comparison for the medication and BPMH paths changed in PR #6424.",
+  "baselineReportSha256": "f9ed1cb4f2e992c2b656be3a3a86a8cc02a85572f9cedb6a34447bc32bcdbbdc",
+  "baselineSourceTree": "90983f671b2e25fff0266bb858e560558765be2b",
+  "baselineTestSourceTree": "9b6db91d4589e8bb84592fb08e4293bf907c50c1",
+  "comparisonSha256": "a1ecb345331c76a02a3da585b9741459908958d0415a2b8c225ff69d426880a8",
+  "exclusions": {},
+  "executionDataSha256": "44f2e451f4a23409e4f6d80182cbfb2a45e391ea24d060351f1a027ccca8aa81",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": {
+      "branches": 94.6969696969697,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "2620d119ee3808c5afc25c1b169f192d1b580f8f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Favorite.java": {
+      "branches": 83.33333333333333,
+      "instructions": 96.29629629629629,
+      "lines": 100.0,
+      "sourceBlob": "51a2347ef43050e400cd7ebfccfc2c0af5048164"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Favorites.java": {
+      "branches": 66.66666666666667,
+      "instructions": 91.48936170212765,
+      "lines": 100.0,
+      "sourceBlob": "44dd05d143e0c7d2fa421136cd703b9df4ffb058"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrug.java": {
+      "branches": 97.05882352941177,
+      "instructions": 99.46751863684771,
+      "lines": 98.83720930232558,
+      "sourceBlob": "33259f978590d7a6e22fdcb254f55c1300e1d1a1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": {
+      "branches": 90.69767441860465,
+      "instructions": 97.10982658959537,
+      "lines": 96.80851063829788,
+      "sourceBlob": "8ee628e1833515d5bb7fc9f17fe7a86138d1ee07"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFController.java": {
+      "branches": 95.71428571428571,
+      "instructions": 98.45303867403315,
+      "lines": 96.27329192546584,
+      "sourceBlob": "f220bd10876aab25e6c38457820baece3d7abfad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": {
+      "branches": 95.16129032258064,
+      "instructions": 96.73913043478261,
+      "lines": 100.0,
+      "sourceBlob": "9aa7f3797cbe4a9e181aa82a200d5e83c8b1ec14"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "branches": 86.11111111111111,
+      "instructions": 98.27115559599636,
+      "lines": 100.0,
+      "sourceBlob": "a5b641cb466b9c93cf94c15ffbe178cd4e73a1ad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRePrescribe2Action.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "01537ba0387c4d5fd7dcbd8277aae0f11be308e3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUpdateFavorite2Action.java": {
+      "branches": 89.39393939393939,
+      "instructions": 99.51690821256038,
+      "lines": 100.0,
+      "sourceBlob": "9b11a2d2eca2c2091d340209b390cd123c0f6a52"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "branches": 85.17110266159696,
+      "instructions": 92.29805886036318,
+      "lines": 93.18568994889267,
+      "sourceBlob": "33b63692a51c439b176e1e7b0e2fcc05da15b900"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java": {
+      "branches": 91.84652278177458,
+      "instructions": 98.7416987067459,
+      "lines": 99.09638554216868,
+      "sourceBlob": "8df06bb271b36c2d51bcdfbee103142093b5d48f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java": {
+      "branches": 96.19565217391305,
+      "instructions": 99.62504686914136,
+      "lines": 100.0,
+      "sourceBlob": "f2fec74583defe8720770590454e92bde450fe56"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "branches": 82.27642276422765,
+      "instructions": 89.95802389409106,
+      "lines": 92.98969072164948,
+      "sourceBlob": "2979dd8cbb4e5c80c855d4ceca4bacf6a15d8772"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "592b39afc78598a317cc0ac387691271bf54202d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DrugConverterImpl.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "9f32bc3ee0d58eac7731a591ddf0047df4525f97"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/DrugTo1.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "f10583ea2204a2eafd03aa183c1bbe1d857f3059"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java": {
+      "branches": 74.19354838709677,
+      "instructions": 93.10344827586206,
+      "lines": 92.40506329113924,
+      "sourceBlob": "df15a1c6badb1df45699d984d48131ea80a67cf5"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "prBaseCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "90983f671b2e25fff0266bb858e560558765be2b",
+  "testEvidence": {
+    "result": "Passing. Surefire reports 28 skipped cases when running this selection outside the installed and physical-database release lanes.",
+    "selection": "All tracked Java test classes ending in Test whose class name contains Rx, Drug, Favorite, Medication, Bpmh, BPMH, PDFController, Omp, Prescription, Prescrib, or Dose.",
+    "surefireCaseCounts": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 28,
+      "tests": 4550
+    },
+    "surefireReportManifestSha256": "a1b9383e65f2231afd6aa147245e37f49b0bc0d0591d823e1c350c42f8596588",
+    "surefireSuiteTotals": {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 28,
+      "tests": 4540
+    },
+    "surefireXmlFiles": 170
+  },
+  "zeroCoverageWaivers": {}
+}

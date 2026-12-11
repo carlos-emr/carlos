@@ -73,15 +73,13 @@ class CppNoteBlockLoaderUnitTest {
         info = mock(LoggedInInfo.class);
         when(info.getLoggedInProviderNo()).thenReturn("999998");
         security = mock(SecurityInfoManager.class);
-        when(security.hasPrivilege(info, "_casemgmt.notes", "r", "2")).thenReturn(true);
         notes = mock(CaseManagementManager.class);
         roles = mock(ChartSpaceRoleChecks.class);
-        when(roles.hasReadAccess("_RiskFactors", ROLES)).thenReturn(true);
-        when(roles.hasObjectPrivilege("_newCasemgmt.riskFactors", ROLES)).thenReturn(true);
+        when(roles.canReadIssue(info, "RiskFactors", "2")).thenReturn(true);
         Issue issue = new Issue();
         issue.setId(7L);
         when(notes.getIssueInfoByCode(eq("999998"), any(String[].class))).thenReturn(List.of(issue));
-        loader = new CppNoteBlockLoader("riskFactors", "RiskFactors", "_newCasemgmt.riskFactors", security, notes, roles);
+        loader = new CppNoteBlockLoader("riskFactors", "RiskFactors", notes, roles);
     }
 
     private static CaseManagementNote note(String text) {
@@ -142,34 +140,22 @@ class CppNoteBlockLoaderUnitTest {
     }
 
     @Test
-    @DisplayName("should answer no access without _casemgmt.notes for the patient, reading nothing")
-    void shouldAnswerNoAccess_withoutNotesPrivilege() {
-        when(security.hasPrivilege(info, "_casemgmt.notes", "r", "2")).thenReturn(false);
+    @DisplayName("should answer no access when the legacy chart's check refuses the section, reading nothing")
+    void shouldAnswerNoAccess_whenLegacyIssueCheckRefuses() {
+        when(roles.canReadIssue(info, "RiskFactors", "2")).thenReturn(false);
 
         assertThat(load(null).status()).isEqualTo(BlockStatus.NO_ACCESS);
+        verify(notes, never()).getIssueInfoByCode(anyString(), any(String[].class));
         verify(notes, never()).getActiveNotes(any(LoggedInInfo.class), anyString(), any());
     }
 
     @Test
-    @DisplayName("should answer no access without the role-based read of the issue")
-    void shouldAnswerNoAccess_withoutIssueRead() {
-        when(roles.hasReadAccess("_RiskFactors", ROLES)).thenReturn(false);
+    @DisplayName("should ask the legacy check for the patient even without the request's details")
+    void shouldAskLegacyCheck_withoutRequestDetails() {
+        when(roles.canReadIssue(info, "RiskFactors", "2")).thenReturn(false);
 
-        assertThat(load(null).status()).isEqualTo(BlockStatus.NO_ACCESS);
-    }
-
-    @Test
-    @DisplayName("should answer no access without the box's _newCasemgmt object privilege")
-    void shouldAnswerNoAccess_withoutObjectPrivilege() {
-        when(roles.hasObjectPrivilege("_newCasemgmt.riskFactors", ROLES)).thenReturn(false);
-
-        assertThat(load(null).status()).isEqualTo(BlockStatus.NO_ACCESS);
-    }
-
-    @Test
-    @DisplayName("should answer no access without the request's role names")
-    void shouldAnswerNoAccess_withoutRoleNames() {
         assertThat(loader.load(info, 2).status()).isEqualTo(BlockStatus.NO_ACCESS);
+        verify(roles).canReadIssue(info, "RiskFactors", "2");
     }
 
     @Test
@@ -189,7 +175,7 @@ class CppNoteBlockLoaderUnitTest {
     }
 
     @Test
-    @DisplayName("should register one box per CPP issue with the legacy box's object privilege")
+    @DisplayName("should register one box per CPP issue, by its legacy issue code")
     void shouldRegisterOneBoxPerIssue_withLegacyPrivileges() {
         ChartSpaceCppBlocks config = new ChartSpaceCppBlocks();
         Map<String, CppNoteBlockLoader> boxes = Stream.of(
@@ -208,12 +194,6 @@ class CppNoteBlockLoaderUnitTest {
         assertThat(boxes.get("familyHistory").issueCode()).isEqualTo("FamHistory");
         assertThat(boxes.get("otherMeds").issueCode()).isEqualTo("OMeds");
         assertThat(boxes.get("riskFactors").issueCode()).isEqualTo("RiskFactors");
-        assertThat(boxes.get("medicalHistory").objectPrivilege()).isEqualTo("_newCasemgmt.medicalHistory");
-        assertThat(boxes.get("familyHistory").objectPrivilege()).isEqualTo("_newCasemgmt.familyHistory");
-        assertThat(boxes.get("otherMeds").objectPrivilege()).isEqualTo("_newCasemgmt.otherMeds");
-        assertThat(boxes.get("riskFactors").objectPrivilege()).isEqualTo("_newCasemgmt.riskFactors");
-        assertThat(Stream.of("socialHistory", "concerns", "reminders").map(id -> boxes.get(id).objectPrivilege()))
-                .containsOnlyNulls();
         // Every id is a valid block id, so the resolver accepts them all together.
         assertThat(new ChartSpaceBlockResolver(List.copyOf(boxes.values())).blockIds()).hasSize(7);
     }

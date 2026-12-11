@@ -37,11 +37,13 @@
 <fmt:setBundle basename="oscarResources"/>
 
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
+<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <% TeleplanUserPassDAO dao = new TeleplanUserPassDAO();
     String superUser = (String) session.getAttribute("user");
+    String roleName = session.getAttribute("userrole") + "," + superUser;
 %>
 <!DOCTYPE html>
 <html>
@@ -49,7 +51,7 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="admin.admin.manageTeleplan"/></title>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
 
         <style type="text/css">
@@ -83,6 +85,7 @@
         </div>
         <%}%>
 
+        <security:oscarSec roleName="<%=roleName%>" objectName="_billing,_admin.billing" rights="w">
         <oscar:oscarPropertiesCheck property="BILLING_SUPERUSER" value="<%=superUser%>">
             <h4>Manually Set Sequence #</h4>
             <form action="${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan" method="post">
@@ -130,15 +133,17 @@
             <input class="btn btn-secondary" type="submit" value="update"/>
         </form>
 
-        <h4>Change Teleplan Password</h4>
-        <form action="${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan" method="post">
-            <input type="hidden" name="method" value="changePass"/>
-            Current Password: <input type="password" name="oldpass"/>
-            <br>
-            New Password: <input type="password" name="newpass"/>
-            Confirm Password: <input type="password" name="confpass"/>
-            <input class="btn btn-secondary" type="submit" value="save"/>
-        </form>
+        <oscar:oscarPropertiesCheck property="BILLING_SUPERUSER" value="<%=superUser%>">
+            <h4>Change Teleplan Password</h4>
+            <form action="${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan" method="post">
+                <input type="hidden" name="method" value="changePass"/>
+                Current Password: <input type="password" name="oldpass"/>
+                <br>
+                New Password: <input type="password" name="newpass"/>
+                Confirm Password: <input type="password" name="confpass"/>
+                <input class="btn btn-secondary" type="submit" value="save"/>
+            </form>
+        </oscar:oscarPropertiesCheck>
 
         <%-- Overwrites the stored Teleplan password, so only for the billing superuser, as the action requires. --%>
         <oscar:oscarPropertiesCheck property="BILLING_SUPERUSER" value="<%=superUser%>">
@@ -156,8 +161,7 @@
             <input class="btn btn-secondary" type="submit" value="Get Remittance"/>
         </form>
         <%}%>
-
-        </form>
+        </security:oscarSec>
     </div>
     </body>
 </html>

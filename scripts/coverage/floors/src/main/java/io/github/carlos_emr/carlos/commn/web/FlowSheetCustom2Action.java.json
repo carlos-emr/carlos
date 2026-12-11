@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/web/FlowSheetCustom2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "8a5a9b47212a7797b5544c364c89fb637b009feb"
+  },
+  "evidenceSha256": "3f7f6ac5a82bb43450be2a1053f026faa801efa3af3ddf67abd6809ead862197"
+}

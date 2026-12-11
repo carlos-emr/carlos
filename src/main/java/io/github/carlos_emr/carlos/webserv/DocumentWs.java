@@ -37,24 +37,31 @@ import java.util.List;
 import jakarta.jws.WebParam;
 import jakarta.jws.WebService;
 
+import io.github.carlos_emr.carlos.documentManager.DocumentListAccess;
+import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
+
 import org.apache.commons.lang3.time.DateFormatUtils;
-import org.apache.cxf.annotations.GZIP;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DocumentTransfer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @WebService(targetNamespace = "http://ws.oscarehr.org/")
 @Component
+// Authorize and materialize each response against one snapshot of the document and its links.
+@Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
 @org.apache.cxf.interceptor.OutInterceptors(interceptors = {"io.github.carlos_emr.carlos.webserv.DocumentListProfileOutInterceptor"})
 @org.apache.cxf.interceptor.OutFaultInterceptors(interceptors = {"io.github.carlos_emr.carlos.webserv.DocumentListProfileOutInterceptor"})
-@GZIP(threshold = AbstractWs.GZIP_THRESHOLD)
 public class DocumentWs extends AbstractWs {
     private static final Logger logger = MiscUtils.getLogger();
     private static final String EDOC_OBJECT = "_edoc";
@@ -76,8 +83,12 @@ public class DocumentWs extends AbstractWs {
     public DocumentTransfer getDocument(Integer documentId) {
         requirePrivilege(EDOC_OBJECT, "r");
         DocumentListProfile.current();
+        if (documentId == null || documentId <= 0) {
+            throw new SecurityException("Document read access is required");
+        }
+        LoggedInInfo loggedInInfo = getLoggedInInfo();
+        IncomingDocumentCapacityResponse.requireStoredDocumentReadAccess(getSecurityInfoManager(), loggedInInfo, documentId);
         try {
-            LoggedInInfo loggedInInfo = getLoggedInInfo();
             Document document = documentManager.getDocument(loggedInInfo, documentId);
             CtlDocument ctlDocument = documentManager.getCtlDocumentByDocumentId(loggedInInfo, documentId);
             requireDocumentReadPrivilege(ctlDocument);
@@ -93,25 +104,51 @@ public class DocumentWs extends AbstractWs {
         requirePrivilege(EDOC_OBJECT, "r");
         DocumentListProfile.current();
         LoggedInInfo loggedInInfo = getLoggedInInfo();
-        List<Document> documents = documentManager.getDocumentsUpdateAfterDate(loggedInInfo, updatedAfterThisDateExclusive, itemsToReturn);
-        return (DocumentTransfer.getTransfers(loggedInInfo, filterReadableDocuments(loggedInInfo, documents)));
+        List<Document> documents = documentManager.getDocumentsUpdateAfterDateForSync(loggedInInfo,
+                updatedAfterThisDateExclusive, itemsToReturn, rows -> readableDocuments(loggedInInfo, rows));
+        return DocumentTransfer.getTransfers(loggedInInfo, documents);
     }
 
     public DocumentTransfer[] getDocumentsByProgramProviderDemographicDate(Integer programId, String providerNo, Integer demographicId, Calendar updatedAfterThisDateExclusive, int itemsToReturn) {
-        requirePrivilege(EDOC_OBJECT, "r", demographicId != null ? String.valueOf(demographicId) : null);
+        requirePrivilege(EDOC_OBJECT, "r");
+        if (demographicId != null) {
+            requirePatientAccess(EDOC_OBJECT, "r", demographicId);
+        }
         DocumentListProfile.current();
         LoggedInInfo loggedInInfo = getLoggedInInfo();
-        List<Document> documents = documentManager.getDocumentsByProgramProviderDemographicDate(loggedInInfo, programId, providerNo, demographicId, updatedAfterThisDateExclusive, itemsToReturn);
+        List<Document> documents = documentManager.getDocumentsByProgramProviderDemographicDateForSync(loggedInInfo,
+                programId, providerNo, demographicId, updatedAfterThisDateExclusive.getTime(), itemsToReturn,
+                rows -> readableDocuments(loggedInInfo, rows));
         logger.debug("programId=" + programId + ", providerNo=" + providerNo + ", demographicId=" + demographicId + ", updatedAfterThisDateExclusive=" + DateFormatUtils.ISO_DATETIME_FORMAT.format(updatedAfterThisDateExclusive) + ", itemsToReturn=" + itemsToReturn + ", results=" + documents.size());
-        return (DocumentTransfer.getTransfers(loggedInInfo, documents));
+        return DocumentTransfer.getTransfers(loggedInInfo, documents);
     }
 
     public DocumentTransfer[] getDocumentsByDemographicIdAfter(@WebParam(name = "lastUpdate") Calendar lastUpdate, @WebParam(name = "demographicId") Integer demographicId) {
-        requirePrivilege(EDOC_OBJECT, "r", demographicId != null ? String.valueOf(demographicId) : null);
+        requirePrivilege(EDOC_OBJECT, "r");
+        if (demographicId == null || demographicId <= 0) {
+            return new DocumentTransfer[0];
+        }
+        requirePatientAccess(EDOC_OBJECT, "r", demographicId);
         DocumentListProfile.current();
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         List<Document> documents = documentManager.getDocumentsByDemographicIdUpdateAfterDate(loggedInInfo, demographicId, lastUpdate.getTime());
-        return (DocumentTransfer.getTransfers(loggedInInfo, documents));
+        List<Document> readable = readableDocuments(loggedInInfo, documents);
+        return DocumentTransfer.getTransfers(loggedInInfo, readable);
+    }
+
+    @Override
+    protected void writeDenialAudit(LoggedInInfo caller, String data) {
+        // A denied request rolls its document snapshot back. The denial audit must still commit.
+        LogAction.addLogSynchronousInNewTransaction(caller, "ws.accessDenied", data);
+    }
+
+    private List<Document> readableDocuments(LoggedInInfo caller, List<Document> documents) {
+        try {
+            return DocumentListAccess.readableStoredDocuments(caller, getSecurityInfoManager(), documents);
+        } catch (RuntimeException failure) {
+            throw new org.apache.cxf.binding.soap.SoapFault("Document access could not be verified",
+                    failure, org.apache.cxf.binding.soap.SoapFault.FAULT_CODE_SERVER);
+        }
     }
 
     /**

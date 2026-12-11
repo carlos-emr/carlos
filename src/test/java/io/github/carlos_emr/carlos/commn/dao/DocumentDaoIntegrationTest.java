@@ -211,6 +211,46 @@ public class DocumentDaoIntegrationTest extends CarlosTestBase {
     // findActiveByDocumentNo
     // ========================================================================
 
+    @Test
+    void mergedDocumentSearchKeepsTheDateAndProviderModuleBoundaries() {
+        int head = 73120, child = 73121;
+        MergedClinicHistoryFixture.link(entityManager, head, child);
+        var earlier = createDocumentWithCtl("lab", PROVIDER_NO, 'A', head);
+        var clinical = createDocumentWithCtl("lab", PROVIDER_NO, 'A', child);
+        var own = createAndPersist("lab", PROVIDER_NO, 'A');
+        var foreign = createAndPersist("lab", PROVIDER_NO, 'A');
+        createCtlDocument("provider", head, own.getDocumentNo());
+        createCtlDocument("provider", child, foreign.getDocumentNo());
+        var shared = createDocumentWithCtl("lab", PROVIDER_NO, 'A', child);
+        shared.setPublic1(1);
+        entityManager.flush();
+        // Document stamps the current time on every ORM update. Model an older
+        // persisted row after flushing so the date boundary is exercised.
+        entityManager.createNativeQuery("UPDATE document SET updatedatetime=:date WHERE document_no=:id")
+                .setParameter("date", new java.sql.Timestamp(0)).setParameter("id", earlier.getDocumentNo()).executeUpdate();
+        var merged = new DocumentMergeDemographicDAOImpl();
+        merged.entityManager = entityManager;
+        assertThat(merged.findDocuments("demographic", String.valueOf(head), "lab", false, false, true,
+                EDocSort.DATE, new Date(1000))).extracting(row -> (Document) row[1]).containsExactly(clinical);
+        assertThat(merged.findDocuments("provider", String.valueOf(head), "lab", false, false, true,
+                EDocSort.DATE, null)).extracting(row -> (Document) row[1]).containsExactly(own);
+        assertThat(merged.findDocuments("demographic", String.valueOf(head), "lab", true, false, true,
+                EDocSort.DATE, null)).extracting(row -> (Document) row[1]).containsOnlyOnce(shared);
+    }
+
+    @Test
+    void reportsReceivedExcludeDeletedFilesAndRetiredPatientLinks() {
+        entityManager.persist(new io.github.carlos_emr.carlos.commn.model.Provider(
+                PROVIDER_NO, "Reviewer", "doctor", "F", "", "Synthetic"));
+        Document visible = createDocumentWithCtl("lab", PROVIDER_NO, 'A', DEMO_ID);
+        createDocumentWithCtl("lab", PROVIDER_NO, 'D', DEMO_ID);
+        Document moved = createAndPersist("lab", PROVIDER_NO, 'A');
+        createCtlDocument("demographic", DEMO_ID, moved.getDocumentNo()).setStatus("D");
+        entityManager.flush();
+        assertThat(documentDao.findConstultDocsDocsAndProvidersByModule(DocumentDao.Module.DEMOGRAPHIC, DEMO_ID))
+                .extracting(row -> ((Document) row[0]).getDocumentNo()).containsExactly(visible.getDocumentNo());
+    }
+
     @Nested
     @DisplayName("findActiveByDocumentNo")
     @Tag("read")
@@ -369,6 +409,8 @@ public class DocumentDaoIntegrationTest extends CarlosTestBase {
 
             // Then
             assertThat(result).hasSize(1);
+            assertThat(documentDao.findByUpdateDateAndId(yesterday, Integer.MAX_VALUE, 10))
+                    .containsExactlyElementsOf(result);
             assertThat(result.get(0).getDoctype()).isEqualTo("lab");
         }
 
@@ -833,6 +875,41 @@ public class DocumentDaoIntegrationTest extends CarlosTestBase {
             assertThat(documentDao.findByProgramProviderDemographicUpdateDate(
                     1, PROVIDER_NO, DEMO_ID, yesterday, 10))
                     .extracting(Document::getDocumentNo).containsExactly(authorized.getDocumentNo());
+        }
+
+        @Test
+        void shouldResumeScopedBatchWithinTheSameTimestamp() {
+            Document first = createDocumentWithCtl("lab", PROVIDER_NO, 'A', DEMO_ID);
+            first.setProgramId(1);
+            Document second = createDocumentWithCtl("consult", PROVIDER_NO, 'A', DEMO_ID);
+            second.setProgramId(-1);
+            Document otherProgram = createDocumentWithCtl("lab", PROVIDER_NO, 'A', DEMO_ID);
+            otherProgram.setProgramId(2);
+            createDocumentWithCtl("lab", "999002", 'A', DEMO_ID);
+            createDemographic(DEMO_ID + 1);
+            createDocumentWithCtl("lab", PROVIDER_NO, 'A', DEMO_ID + 1);
+            Document older = createDocumentWithCtl("lab", PROVIDER_NO, 'A', DEMO_ID);
+            entityManager.flush();
+            // JPA stamps the current update time on insert and edit, so set the fixture dates after the flush.
+            entityManager.createNativeQuery("""
+                    update document set updatedatetime = :date where document_no in (:first, :second)
+                    """)
+                    .setParameter("date", today)
+                    .setParameter("first", first.getDocumentNo())
+                    .setParameter("second", second.getDocumentNo())
+                    .executeUpdate();
+            entityManager.createNativeQuery("update document set updatedatetime = :date where document_no = :docNo")
+                    .setParameter("date", yesterday)
+                    .setParameter("docNo", older.getDocumentNo())
+                    .executeUpdate();
+            entityManager.clear();
+
+            assertThat(documentDao.findByProgramProviderDemographicUpdateDateAndId(
+                    1, PROVIDER_NO, DEMO_ID, yesterday, Integer.MAX_VALUE, 1))
+                    .extracting(Document::getDocumentNo).containsExactly(first.getDocumentNo());
+            assertThat(documentDao.findByProgramProviderDemographicUpdateDateAndId(
+                    1, PROVIDER_NO, DEMO_ID, today, first.getDocumentNo(), 10))
+                    .extracting(Document::getDocumentNo).containsExactly(second.getDocumentNo());
         }
 
         @Test

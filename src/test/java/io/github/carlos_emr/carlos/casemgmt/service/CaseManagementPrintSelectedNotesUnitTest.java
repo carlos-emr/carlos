@@ -30,9 +30,13 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.never;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.Collections;
@@ -160,6 +164,45 @@ class CaseManagementPrintSelectedNotesUnitTest extends CarlosUnitTestBase {
             verify(measurements, never()).findByDemographicId(OTHER_PATIENT);
             assertThat(request.getParameter("demographicNo")).isEqualTo(String.valueOf(OTHER_PATIENT));
         }
+    }
+
+    @Test
+    @DisplayName("should check the same selected notes doPrint keeps before a print streams")
+    void shouldCheckOnlyThePrintedPatientsNotes_whenRequiringAPrintableSelection() {
+        CaseManagementManager notes = createAndRegisterMock(CaseManagementManager.class);
+        createAndRegisterMock(AllergyDao.class);
+        createAndRegisterMock(PreventionManager.class);
+        CaseManagementNote own = note(11L, PATIENT);
+        CaseManagementNote unassigned = note(13L, PATIENT);
+        unassigned.setProviderNo("");
+        CaseManagementNote system = note(14L, PATIENT);
+        system.setProviderNo("-1");
+        CaseManagementNote providerless = note(15L, PATIENT);
+        providerless.setProviderNo(null);
+        when(notes.getNote("11")).thenReturn(own);
+        when(notes.getNote("12")).thenReturn(note(12L, OTHER_PATIENT));
+        when(notes.getNote("13")).thenReturn(unassigned);
+        when(notes.getNote("14")).thenReturn(system);
+        when(notes.getNote("15")).thenReturn(providerless);
+        LoggedInInfo login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn("999998");
+        when(notes.filterNotes(eq(login), eq("999998"), any(), eq("7")))
+                .thenAnswer(call -> new ArrayList<>(call.<Collection<CaseManagementNote>>getArgument(2)));
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("demographicNo", Integer.toString(PATIENT));
+        ChartProgramContext.remember(request, "7");
+
+        // Another patient's note, notes with no provider or the system provider, a missing note and
+        // ids that are not positive numbers are left out, as doPrint leaves them out; none is refused.
+        new CaseManagementPrint().requirePrintable(login, PATIENT, false,
+                new String[]{"11", "12", "13", "14", "15", "16", "0", "FAKE"}, request);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Collection<CaseManagementNote>> checked = ArgumentCaptor.forClass(Collection.class);
+        verify(notes).filterNotes(eq(login), eq("999998"), checked.capture(), eq("7"));
+        assertThat(checked.getValue()).containsExactly(own, unassigned);
+        verify(notes).getNote("16");
+        verify(notes, never()).getNote("0");
     }
 
     private static CaseManagementNote note(long id, int demographicNo) {

@@ -104,8 +104,8 @@
         form.submit();
 	}
 </script>
-<html:hidden property="clientId" />
-<html:hidden property="queueId" />
+<input type="hidden" name="clientId" value="${carlos:forHtmlAttribute(param.clientId)}" />
+<input type="hidden" name="queueId" value="${carlos:forHtmlAttribute(param.queueId)}" />
 
 <%
 	ProgramProviderDAO ppd =(ProgramProviderDAO)SpringUtils.getBean("programProviderDAO");
@@ -164,13 +164,13 @@ String reason ="";
 		<caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
 			<input type="button" value="Admit"
 				<c:if test="${queue_entry.headClientId != null || requestScope.userIsProgramProvider != 'true'}">disabled</c:if>
-				onclick="select_client('${carlos:forJavaScript(queue_entry.clientId)}','<%=action %>','${carlos:forJavaScript(queue_entry.id)}')" />
+				onclick="select_client('${carlos:forJavaScriptAttribute(queue_entry.clientId)}','<carlos:encode value='<%= action %>' context="javaScriptAttribute"/>','${carlos:forJavaScriptAttribute(queue_entry.id)}')" />
 		</caisi:isModuleLoad>
 
 		<caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="false">
 			<input type="button" value="Admit"
 				<c:if test="${queue_entry.headClientId != null || sessionScope.performAdmissions !='true' || requestScope.userIsProgramProvider != 'true'}">disabled</c:if>
-				onclick="select_client('${carlos:forJavaScript(queue_entry.clientId)}','<%=action %>','${carlos:forJavaScript(queue_entry.id)}')" />
+				onclick="select_client('${carlos:forJavaScriptAttribute(queue_entry.clientId)}','<carlos:encode value='<%= action %>' context="javaScriptAttribute"/>','${carlos:forJavaScriptAttribute(queue_entry.id)}')" />
 		</caisi:isModuleLoad>
 
     </td>
@@ -178,13 +178,13 @@ String reason ="";
 		<caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
 			<input type="button" value="Reject"
 				<c:if test="${queue_entry.headClientId != null || requestScope.userIsProgramProvider != 'true'}">disabled</c:if>
-				onclick="select_client('${carlos:forJavaScript(queue_entry.clientId)}','reject','${carlos:forJavaScript(queue_entry.id)}')" />
+				onclick="select_client('${carlos:forJavaScriptAttribute(queue_entry.clientId)}','reject','${carlos:forJavaScriptAttribute(queue_entry.id)}')" />
 		</caisi:isModuleLoad>
 
 		<caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="false">
 			<input type="button" value="Reject"
 				<c:if test="${queue_entry.headClientId != null || sessionScope.performAdmissions !='true' || requestScope.userIsProgramProvider != 'true'}">disabled</c:if>
-				onclick="select_client('${carlos:forJavaScript(queue_entry.clientId)}','reject','${carlos:forJavaScript(queue_entry.id)}')" />
+				onclick="select_client('${carlos:forJavaScriptAttribute(queue_entry.clientId)}','reject','${carlos:forJavaScriptAttribute(queue_entry.id)}')" />
 		</caisi:isModuleLoad>
     </td>
 
@@ -270,29 +270,24 @@ String reason ="";
 <c:if test="${requestScope.do_reject != null}">
 	<table width="100%" border="1" cellspacing="2" cellpadding="3">
 		<tr>
-			<td width="5%"><html:radio property="radioRejectionReason"
-				value="1" /></td>
-			<td>Client requires acute care</td>
+			<td style="width: 5%;"><input type="radio" name="radioRejectionReason" id="rejection-acute-care" value="1" /></td>
+			<td><label for="rejection-acute-care">Client requires acute care</label></td>
 		</tr>
 		<tr>
-			<td width="5%"><html:radio property="radioRejectionReason"
-				value="2" /></td>
-			<td>Client not interested</td>
+			<td style="width: 5%;"><input type="radio" name="radioRejectionReason" id="rejection-not-interested" value="2" /></td>
+			<td><label for="rejection-not-interested">Client not interested</label></td>
 		</tr>
 		<tr>
-			<td width="5%"><html:radio property="radioRejectionReason"
-				value="3" /></td>
-			<td>Client does not fit program criteria</td>
+			<td style="width: 5%;"><input type="radio" name="radioRejectionReason" id="rejection-criteria" value="3" /></td>
+			<td><label for="rejection-criteria">Client does not fit program criteria</label></td>
 		</tr>
 		<tr>
-			<td width="5%"><html:radio property="radioRejectionReason"
-				value="4" /></td>
-			<td>Program does not have space available</td>
+			<td style="width: 5%;"><input type="radio" name="radioRejectionReason" id="rejection-no-space" value="4" /></td>
+			<td><label for="rejection-no-space">Program does not have space available</label></td>
 		</tr>
 		<tr>
-			<td width="5%"><html:radio property="radioRejectionReason"
-				value="5" /></td>
-			<td>Other</td>
+			<td style="width: 5%;"><input type="radio" name="radioRejectionReason" id="rejection-other" value="5" /></td>
+			<td><label for="rejection-other">Other</label></td>
 		</tr>
 		<tr class="b">
 			<td width="20%">Rejection Note:</td>
@@ -337,10 +332,10 @@ String reason ="";
 
 
         <td>
-			<input type="button" value="Admit" onclick="admitFromRemote('${carlos:forJavaScript(queue_entry.referral.referralId)}')" />
+			<input type="button" value="Admit" onclick="admitFromRemote('${carlos:forJavaScriptAttribute(queue_entry.referral.referralId)}')" />
         </td>
         <td>
-			<input type="button" value="Reject" onclick="removeFromRemoteQueue('${carlos:forJavaScript(queue_entry.referral.referralId)}')" />
+			<input type="button" value="Reject" onclick="removeFromRemoteQueue('${carlos:forJavaScriptAttribute(queue_entry.referral.referralId)}')" />
         </td>
         <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(queue_entry.clientName))}" data-sort-type="${carlos:tableSortType(queue_entry.clientName)}">${carlos:forHtml(queue_entry.clientName)}</td>
         <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(queue_entry.referral.referralDate))}" data-sort-type="${carlos:tableSortType(queue_entry.referral.referralDate)}">${carlos:forHtml(queue_entry.referral.referralDate)}</td>

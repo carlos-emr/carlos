@@ -208,4 +208,47 @@ class RootEntryRedirectFilterUnitTest {
         verify(chain).doFilter(request, response);
         verify(response, never()).sendRedirect(anyString());
     }
+    @Test
+    @DisplayName("should forward an encoded alias of the index path to the login JSP")
+    void shouldForwardEncodedIndexAlias_toLoginJsp() throws Exception {
+        when(request.getContextPath()).thenReturn("/carlos");
+        when(request.getRequestURI()).thenReturn("/carlos/%69ndex");
+        when(request.getServletPath()).thenReturn("/index");
+        when(request.getMethod()).thenReturn("GET");
+        when(request.getRequestDispatcher("/WEB-INF/jsp/login/index.jsp")).thenReturn(dispatcher);
+
+        filter.doFilter(request, response, chain);
+
+        verify(dispatcher).forward(request, response);
+        verify(chain, never()).doFilter(request, response);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/carlos/forcepasswordreset;x", "/carlos/forc%65passwordreset"})
+    @DisplayName("should refuse a POST to an alias of the force password reset view")
+    void shouldRejectForcePasswordResetAlias_whenMethodIsPost(String requestUri) throws Exception {
+        when(request.getContextPath()).thenReturn("/carlos");
+        when(request.getRequestURI()).thenReturn(requestUri);
+        when(request.getServletPath()).thenReturn("/forcepasswordreset");
+        when(request.getMethod()).thenReturn("POST");
+
+        filter.doFilter(request, response, chain);
+
+        verify(response).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        verify(chain, never()).doFilter(request, response);
+    }
+
+    @Test
+    @DisplayName("should pass a request whose raw URI only looks like the index path")
+    void shouldPassThrough_whenContainerPathIsNotIndex() throws Exception {
+        when(request.getContextPath()).thenReturn("/carlos");
+        when(request.getRequestURI()).thenReturn("/carlos/index");
+        when(request.getServletPath()).thenReturn("/provider");
+        when(request.getPathInfo()).thenReturn("/providercontrol");
+
+        filter.doFilter(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+        verify(dispatcher, never()).forward(request, response);
+    }
 }

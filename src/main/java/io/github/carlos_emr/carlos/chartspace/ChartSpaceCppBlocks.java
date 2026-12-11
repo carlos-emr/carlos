@@ -44,44 +44,44 @@ public class ChartSpaceCppBlocks {
     public static final String OTHER_MEDS = "otherMeds";
     public static final String RISK_FACTORS = "riskFactors";
 
-    private static CppNoteBlockLoader box(String blockId, String issueCode, String objectPrivilege,
+    private static CppNoteBlockLoader box(String blockId, String issueCode,
                                           SecurityInfoManager security, CaseManagementManager notes) {
-        return new CppNoteBlockLoader(blockId, issueCode, objectPrivilege, security, notes,
-                ChartSpaceRoleChecks.legacy());
+        // The section's own object (_newCasemgmt.riskFactors...) is the legacy check's, which knows it.
+        return new CppNoteBlockLoader(blockId, issueCode, notes, ChartSpaceRoleChecks.legacy(security));
     }
 
     @Bean
     public ChartSpaceBlockLoader socialHistoryBlock(SecurityInfoManager security, CaseManagementManager notes) {
-        return box(SOCIAL_HISTORY, "SocHistory", null, security, notes);
+        return box(SOCIAL_HISTORY, "SocHistory", security, notes);
     }
 
     @Bean
     public ChartSpaceBlockLoader medicalHistoryBlock(SecurityInfoManager security, CaseManagementManager notes) {
-        return box(MEDICAL_HISTORY, "MedHistory", "_newCasemgmt.medicalHistory", security, notes);
+        return box(MEDICAL_HISTORY, "MedHistory", security, notes);
     }
 
     @Bean
     public ChartSpaceBlockLoader concernsBlock(SecurityInfoManager security, CaseManagementManager notes) {
-        return box(CONCERNS, "Concerns", null, security, notes);
+        return box(CONCERNS, "Concerns", security, notes);
     }
 
     @Bean
     public ChartSpaceBlockLoader remindersBlock(SecurityInfoManager security, CaseManagementManager notes) {
-        return box(REMINDERS, "Reminders", null, security, notes);
+        return box(REMINDERS, "Reminders", security, notes);
     }
 
     @Bean
     public ChartSpaceBlockLoader familyHistoryBlock(SecurityInfoManager security, CaseManagementManager notes) {
-        return box(FAMILY_HISTORY, "FamHistory", "_newCasemgmt.familyHistory", security, notes);
+        return box(FAMILY_HISTORY, "FamHistory", security, notes);
     }
 
     @Bean
     public ChartSpaceBlockLoader otherMedsBlock(SecurityInfoManager security, CaseManagementManager notes) {
-        return box(OTHER_MEDS, "OMeds", "_newCasemgmt.otherMeds", security, notes);
+        return box(OTHER_MEDS, "OMeds", security, notes);
     }
 
     @Bean
     public ChartSpaceBlockLoader riskFactorsBlock(SecurityInfoManager security, CaseManagementManager notes) {
-        return box(RISK_FACTORS, "RiskFactors", "_newCasemgmt.riskFactors", security, notes);
+        return box(RISK_FACTORS, "RiskFactors", security, notes);
     }
 }

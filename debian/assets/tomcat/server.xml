@@ -59,6 +59,29 @@
       server="CARLOS" replaces the default Apache-Coyote/1.1 banner. Clients
       only ever see nginx's header, but a local scan should not read the
       servlet container version either.
+
+      rejectSuspiciousURIs="true" answers 400 to the request paths the Servlet
+      specification calls suspicious: an empty or dot segment carrying a path
+      parameter (/carlos/;x/login, /carlos/x/.;y/../login), an encoded dot
+      segment (%2e, %2e%2e) and an encoded control character or "/". Without
+      it Tomcat strips the parameter and normalises such a path into one nginx
+      never saw, so /carlos/;x/login ran the login action while missing the
+      login rate limit, the monitoring refusal and every other path rule at
+      the front door. nginx refuses the same shapes first (the raw-path guard
+      in the site file); this is the second gate, for anything that reaches
+      the connector by another route. Tomcat 11.0.27, the libtomcat11-java
+      floor in debian/control, has the attribute.
+
+      relaxedQueryChars lets these characters through raw in a query string;
+      Tomcat answers 400 to any other character the URI grammar forbids there.
+      "[" and "]" are needed: the Ocean Toolbar sends them raw (cme_js=ocean,
+      see the devcontainer server.xml). "|{}^" are kept from the original
+      list. The quote, "<", ">" and backtick are no longer admitted: browsers
+      percent-encode the first three in a query string, no shipped CARLOS
+      client or integration sends any of them raw, and the devcontainer
+      connector (which admits only "[]") has always refused them. Admitting
+      them only carried raw markup and script quotes into request logs, error
+      pages and any parameter echoed without encoding.
     -->
     <Connector port="18080" protocol="HTTP/1.1"
                maxHttpHeaderSize="16384"
@@ -67,7 +90,8 @@
                maxPostSize="52428800"
                maxSwallowSize="52428800"
                maxParameterCount="10000"
-               relaxedQueryChars="[]|{}^&#x60;&quot;&lt;&gt;"
+               relaxedQueryChars="[]|{}^"
+               rejectSuspiciousURIs="true"
                server="CARLOS"
                URIEncoding="UTF-8"/>
 
@@ -94,21 +118,25 @@
 
         <!--
           Trust X-Forwarded-* from nginx so the application builds https://
-          redirects and marks its session cookie Secure. internalProxies is
-          pinned to the loopback addresses only — nginx is the sole proxy and
-          it is on this host. Tomcat's default regex also trusts RFC1918
-          ranges, which would let a client on the clinic LAN inject a spoofed
-          X-Forwarded-For and have it recorded as the PHI-access source IP.
+          redirects, marks its session cookie Secure, and sees the public
+          non-default port (e.g. :8443) in getServerPort() for same-origin
+          checks. internalProxies is pinned to the loopback addresses only —
+          nginx is the sole proxy and it is on this host. Tomcat's default
+          regex also trusts RFC1918 ranges, which would let a client on the
+          clinic LAN inject a spoofed X-Forwarded-For and have it recorded as
+          the PHI-access source IP.
 
           LOGIN DEPENDS ON THIS VALVE. If it stops matching nginx's source
-          address, Tomcat loses X-Forwarded-Proto, drops the https scheme and
-          the Secure cookie flag, and login breaks. Re-test a real login after
-          any change here.
+          address, Tomcat loses X-Forwarded-Proto and X-Forwarded-Port, drops
+          the https scheme and Secure cookie flag, and breaks login and
+          non-default-port same-origin checks. Re-test a real login after any
+          change here.
         -->
         <Valve className="org.apache.catalina.valves.RemoteIpValve"
                remoteIpHeader="X-Forwarded-For"
                protocolHeader="X-Forwarded-Proto"
                protocolHeaderHttpsValue="https"
+               portHeader="X-Forwarded-Port"
                internalProxies="127\.0\.0\.1|0:0:0:0:0:0:0:1|::1"/>
 
         <!--

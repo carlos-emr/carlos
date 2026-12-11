@@ -61,6 +61,7 @@ import io.github.carlos_emr.carlos.commn.printing.FontSettings;
 import io.github.carlos_emr.carlos.commn.printing.PdfWriterFactory;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
@@ -149,10 +150,8 @@ public class EFormPDFServlet extends HttpServlet {
         // the calling action now performs.
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(req);
         SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-        if (!securityInfoManager.hasPrivilege(
-                loggedInInfo, "_eform", "r", req.getParameter("demographic_no"))) {
-            throw new SecurityException("missing required sec object (_eform)");
-        }
+        PatientRecordAccess.requireCanonicalOrGeneral(
+                securityInfoManager, loggedInInfo, req.getParameter("demographic_no"), "_eform", "r");
 
         ByteArrayOutputStream baosPDF = null;
         FileInputStream fis = null;
@@ -173,7 +172,7 @@ public class EFormPDFServlet extends HttpServlet {
                     intermediateFiles.add(tmpFile);
                 }
                 tmpFile = PathValidationUtils.createSecureTempFile(PathValidationUtils.validateGeneratedFileName("formpdf"), ".pdf");
-                ConcatPDF.concat(files, tmpFile.getAbsolutePath());
+                ConcatPDF.concatRequired(files, tmpFile.getAbsolutePath());
                 for (File intermediateFile : intermediateFiles) {
                     if (!intermediateFile.delete()) {
                         intermediateFile.deleteOnExit();
@@ -189,8 +188,11 @@ public class EFormPDFServlet extends HttpServlet {
             }
             String filename = "filename_.pdf";
 
-            // set the Cache-Control header
-            res.setHeader("Cache-Control", "max-age=0");
+            // The PDF is patient data, so no browser or intermediary may store it. This is the
+            // value ResponseDefaultsFilter gives an extensionless route; it is set here as well
+            // because that default depends on the request path. The max-age=0 it replaces let a
+            // browser write the PDF to its disk cache.
+            res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
             res.setDateHeader("Expires", 0);
             res.setContentType("application/pdf");
 

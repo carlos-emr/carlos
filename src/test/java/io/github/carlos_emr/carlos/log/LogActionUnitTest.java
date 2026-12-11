@@ -210,6 +210,30 @@ class LogActionUnitTest {
 
     @Test
     @Tag("create")
+    void shouldRefuseWithAReasonAndWriteNothing_whenThereIsNoSignedInUser() {
+        // A caller that asks the session for its user after the session ended passes null. The
+        // entry would name nobody, so it is refused with a reason rather than on a field read.
+        OscarLogDao oscarLogDao = mock(OscarLogDao.class);
+        LogAction.setOscarLogDaoForTesting(oscarLogDao);
+        LogAction.setExecutorServiceForTesting(new RejectingExecutorService());
+        LoggedInInfo nobody = null;
+
+        List<org.assertj.core.api.ThrowableAssert.ThrowingCallable> audits = List.of(
+                () -> LogAction.addLogStrict(nobody, "read", "note", "501", "42", null),
+                () -> LogAction.addLog(nobody, "read", "note", "501", "42", null),
+                () -> LogAction.addLogSynchronous(nobody, "read", "note", "501", "42", null),
+                () -> LogAction.addLogSynchronousInNewTransaction(nobody, "read", "note", "501", "42", null));
+        for (org.assertj.core.api.ThrowableAssert.ThrowingCallable audit : audits) {
+            assertThatThrownBy(audit).isInstanceOf(IllegalStateException.class)
+                    .hasMessage("An audit entry needs the signed-in user it is recorded for");
+        }
+
+        verify(oscarLogDao, never()).persist(any());
+        verify(oscarLogDao, never()).persistInNewTransaction(any());
+    }
+
+    @Test
+    @Tag("create")
     void shouldSwallowPersistenceFailure_fromBestEffortAuditFallback() {
         OscarLogDao oscarLogDao = mock(OscarLogDao.class);
         doThrow(new IllegalStateException("synthetic persistence failure")).when(oscarLogDao).persist(any());
@@ -239,6 +263,64 @@ class LogActionUnitTest {
                     || event.getMessage().getFormattedMessage().contains("chest pain")
                     || event.getMessage().getFormattedMessage().contains("chest-pain-501")
                     || event.getMessage().getFormattedMessage().contains("101"));
+        }
+    }
+
+    @Test
+    @Tag("create")
+    void shouldWriteInItsOwnTransaction_whenCallerTransactionIsReadOnly() {
+        // #6995: a read-only transaction cannot hold the row. MariaDB refuses the insert, and the
+        // refusal marks the caller's transaction rollback-only even though it is swallowed.
+        OscarLogDao oscarLogDao = mock(OscarLogDao.class);
+        LogAction.setOscarLogDaoForTesting(oscarLogDao);
+        OscarLog entry = new OscarLog();
+        entry.setAction("DemographicManager.getHealthCareTeam");
+
+        org.springframework.transaction.support.TransactionSynchronizationManager.setCurrentTransactionReadOnly(true);
+        try {
+            LogAction.addLogSynchronous(entry);
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.setCurrentTransactionReadOnly(false);
+        }
+
+        verify(oscarLogDao).persistInNewTransaction(entry);
+        verify(oscarLogDao, never()).persist(any());
+    }
+
+    @Test
+    @Tag("create")
+    void shouldJoinCallerTransaction_whenCallerTransactionIsNotReadOnly() {
+        OscarLogDao oscarLogDao = mock(OscarLogDao.class);
+        LogAction.setOscarLogDaoForTesting(oscarLogDao);
+        OscarLog entry = new OscarLog();
+        entry.setAction("update");
+
+        LogAction.addLogSynchronous(entry);
+
+        // A writing caller keeps the old contract: the row commits and rolls back with its work.
+        verify(oscarLogDao).persist(entry);
+        verify(oscarLogDao, never()).persistInNewTransaction(any());
+    }
+
+    @Test
+    @Tag("create")
+    void shouldSwallowPersistenceFailure_whenCallerTransactionIsReadOnly() {
+        OscarLogDao oscarLogDao = mock(OscarLogDao.class);
+        doThrow(new IllegalStateException("synthetic persistence failure")).when(oscarLogDao)
+                .persistInNewTransaction(any());
+        LogAction.setOscarLogDaoForTesting(oscarLogDao);
+        OscarLog entry = new OscarLog();
+        entry.setAction("read");
+        entry.setData(NOTE_TEXT_WITH_PHI);
+
+        org.springframework.transaction.support.TransactionSynchronizationManager.setCurrentTransactionReadOnly(true);
+        try (LogCapture capture = LogCapture.forLogger(LogAction.class)) {
+            assertThatCode(() -> LogAction.addLogSynchronous(entry)).doesNotThrowAnyException();
+
+            assertThat(capture.events()).noneMatch(
+                    event -> event.getMessage().getFormattedMessage().contains("chest pain"));
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.setCurrentTransactionReadOnly(false);
         }
     }
 

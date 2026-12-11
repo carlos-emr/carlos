@@ -360,7 +360,8 @@ class ListBlockLoadersUnitTest {
     @DisplayName("eForms")
     class EForms {
 
-        private final List<String> rolesChecked = new ArrayList<>();
+        private final List<LoggedInInfo> rolesChecked = new ArrayList<>();
+        private boolean restrictedVisible = true;
 
         private EFormData eform(int id, String name, String subject, String roleType, boolean latestOnly) {
             EFormData form = new EFormData();
@@ -381,10 +382,10 @@ class ListBlockLoadersUnitTest {
                 }
 
                 @Override
-                public List<EFormData> allowedForRoles(List<EFormData> forms, String roleNames) {
-                    rolesChecked.add(roleNames);
-                    // Stands in for the legacy role check: a role type is visible only to "doctor".
-                    return forms.stream().filter(f -> f.getRoleType() == null || roleNames.contains("doctor")).toList();
+                public List<EFormData> allowedForRoles(List<EFormData> forms, LoggedInInfo login) {
+                    rolesChecked.add(login);
+                    // Stands in for the legacy role check on the login's live roles.
+                    return forms.stream().filter(f -> f.getRoleType() == null || restrictedVisible).toList();
                 }
 
                 @Override
@@ -395,7 +396,7 @@ class ListBlockLoadersUnitTest {
         }
 
         @Test
-        @DisplayName("should filter by the request's role names and drop superseded show-latest-only copies")
+        @DisplayName("should filter by the login's roles and drop superseded show-latest-only copies")
         void shouldFilterByRoles_andDropSupersededCopies() {
             allow("_eform");
             EFormBlockLoader loader = loader(List.of(
@@ -406,7 +407,7 @@ class ListBlockLoadersUnitTest {
 
             RowBlockDto dto = loader.load(new ChartSpaceBlockContext(info, 2, "doctor,999998"));
 
-            assertThat(rolesChecked).containsExactly("doctor,999998");
+            assertThat(rolesChecked).containsExactly(info);
             assertThat(dto.items()).extracting(RowBlockDto.Row::title)
                     .containsExactly("Intake: FAKE visit", "Restricted: FAKE note", "Latest only: new");
             assertThat(dto.items().get(0).path()).isEqualTo("/eform/efmshowform_data?fdid=1");
@@ -416,13 +417,14 @@ class ListBlockLoadersUnitTest {
         }
 
         @Test
-        @DisplayName("should leave role-restricted eForms out when loaded without role names")
-        void shouldFailClosed_withoutRoleNames() {
+        @DisplayName("should leave role-restricted eForms out when the legacy role check refuses them")
+        void shouldLeaveRestrictedOut_whenRoleCheckRefuses() {
             allow("_eform");
+            restrictedVisible = false;
             EFormBlockLoader loader = loader(List.of(eform(2, "Restricted", "FAKE note", "doctor", false)), Set.of());
 
             assertThat(loader.load(info, 2).status()).isEqualTo(BlockStatus.EMPTY);
-            assertThat(rolesChecked).containsExactly("");
+            assertThat(rolesChecked).containsExactly(info);
         }
 
         @Test

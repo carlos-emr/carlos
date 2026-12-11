@@ -33,6 +33,7 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.Collection;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
@@ -50,6 +51,8 @@ public interface QueueDocumentLinkDao extends AbstractDao<QueueDocumentLink> {
 
     public List<QueueDocumentLink> getQueueFromDocument(Integer docId);
 
+    List<QueueDocumentLink> findQueueLinksByDocumentIds(Collection<Integer> documentIds);
+
     public List<QueueDocumentLink> getDocumentFromQueue(Integer qId);
 
     public boolean hasQueueBeenLinkedWithDocument(Integer dId, Integer qId);
@@ -60,4 +63,3 @@ public interface QueueDocumentLinkDao extends AbstractDao<QueueDocumentLink> {
 
     public void addToQueueDocumentLink(Integer qId, Integer dId);
 }
- 

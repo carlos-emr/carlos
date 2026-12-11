@@ -24,15 +24,21 @@ package io.github.carlos_emr.carlos.utility;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockFilterConfig;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Unit tests for {@link ResponseDefaultsFilter}.
+ * Unit tests for {@link ResponseDefaultsFilter} and {@link ResponseDefaultsFilterResponseWrapper}.
  *
  * @since 2026-05-30
  */
@@ -57,10 +63,331 @@ class ResponseDefaultsFilterUnitTest {
         assertThat(response.getHeader("Referrer-Policy")).isEqualTo("same-origin");
     }
 
+    /**
+     * Tomcat strips a path parameter before mapping, so {@code consultationClinicalData;.png} runs
+     * the clinical-data action (Struts 7.5 dispatches it). The cache decision must follow the path
+     * that runs, not the raw URI's static-looking suffix.
+     */
+    @Test
+    @DisplayName("should disable caching when a path parameter makes an action URI look static")
+    void shouldDisableCaching_whenPathParameterGivesActionStaticSuffix() throws Exception {
+        ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET",
+                "/carlos/oscarConsultationRequest/consultationClinicalData;.png");
+        request.setContextPath("/carlos");
+        request.setServletPath("/oscarConsultationRequest/consultationClinicalData");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (servletRequest, servletResponse) -> { });
+
+        assertThat(response.getHeader("Cache-Control")).contains("no-store");
+    }
+
+    @Test
+    @DisplayName("should leave caching alone for a real static file")
+    void shouldLeaveCachingUnset_forStaticImage() throws Exception {
+        ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/images/Logo.png");
+        request.setContextPath("/carlos");
+        request.setServletPath("/images/Logo.png");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (servletRequest, servletResponse) -> { });
+
+        assertThat(response.getHeader("Cache-Control")).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/provider/providercontrol",
+            "/schedule/scheduleDisplay",
+            "/form/createpdf",
+            "/ws/rs/status/checkIfAuthed",
+            "/images/Logo.png",
+            "/common/OntarioMDRedirectEvil",
+            "/ws/oauth/authorizeEvil"
+    })
+    @DisplayName("should enforce baseline Content-Security-Policy across Struts, basic-stack, non-Struts and static routes")
+    void shouldEnforceBaselineCsp_forStandardApplicationRoutes(String servletPath) throws Exception {
+        ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos" + servletPath);
+        request.setContextPath("/carlos");
+        request.setServletPath(servletPath);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> {
+            HttpServletResponse httpRes = (HttpServletResponse) res;
+            assertThat(httpRes.getHeaders(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
+                    .containsExactly(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
+        });
+
+        assertThat(response.getHeaders(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
+                .containsExactly(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
+    }
+
+    @Test
+    @DisplayName("should preserve stricter downstream sandbox CSP alongside invariant baseline even when committed")
+    void shouldPreserveStricterDownstreamCsp_whenResponseCommitsDuringChain() throws Exception {
+        ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/report/DownloadLetter");
+        request.setContextPath("/carlos");
+        request.setServletPath("/report/DownloadLetter");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> {
+            HttpServletResponse httpRes = (HttpServletResponse) res;
+            httpRes.setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, "sandbox; default-src 'none'");
+            httpRes.getOutputStream().write("template".getBytes(StandardCharsets.UTF_8));
+            httpRes.flushBuffer();
+        });
+
+        assertThat(response.isCommitted()).isTrue();
+        assertThat(response.getHeaders(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
+                .containsExactly(
+                        "sandbox; default-src 'none'",
+                        ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
+    }
+
+    @Test
+    @DisplayName("should prevent downstream setHeader or addHeader from erasing or weakening baseline CSP")
+    void shouldPreventWeakeningOrClearingBaselineCsp_byDownstreamHandlers() throws Exception {
+        ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
+        MockFilterConfig config = new MockFilterConfig();
+        config.addInitParameter("forceStrongETag", "false");
+        config.addInitParameter("warnCharsetCacheChange", "false");
+        filter.init(config);
+
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/provider/providercontrol");
+        request.setContextPath("/carlos");
+        request.setServletPath("/provider/providercontrol");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> {
+            HttpServletResponse httpRes = (HttpServletResponse) res;
+            httpRes.setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, "   ");
+            httpRes.setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, null);
+            httpRes.addHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, "");
+            httpRes.addHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, null);
+            assertThat(httpRes.getHeaders(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
+                    .containsExactly(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
+
+            httpRes.setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, "default-src *");
+            httpRes.addHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, "img-src 'self'");
+        });
+
+        assertThat(response.getHeaders(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
+                .contains("default-src *", ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY, "img-src 'self'");
+    }
+
+    @Test
+    @DisplayName("should restore baseline CSP and security headers when downstream calls response.reset()")
+    void shouldRestoreBaselineCspAndSecurityHeaders_whenResponseIsReset() throws Exception {
+        ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/casemgmt/print");
+        request.setContextPath("/carlos");
+        request.setServletPath("/casemgmt/print");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> {
+            HttpServletResponse httpRes = (HttpServletResponse) res;
+            httpRes.reset();
+            assertThat(httpRes.getHeader("X-Frame-Options")).isEqualTo("SAMEORIGIN");
+            assertThat(httpRes.getHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
+                    .isEqualTo(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
+            httpRes.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        });
+
+        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(response.getHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
+                .isEqualTo(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
+    }
+
+    @Test
+    @DisplayName("should restore baseline CSP after chain if raw response lost CSP headers")
+    void shouldRestoreBaselineCspAfterChain_whenRawResponseLacksCspHeader() throws Exception {
+        ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/someAction");
+        request.setContextPath("/carlos");
+        request.setServletPath("/someAction");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> response.setHeader(
+                ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, ""));
+
+        assertThat(response.getHeaders(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
+                .containsExactly(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
+    }
+
+    @Test
+    @DisplayName("should scope form-action to OntarioMD origin only on /common/OntarioMDRedirect")
+    void shouldScopeFormActionToOntarioMd_forOntarioMdRedirectRoute() throws Exception {
+        ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/common/OntarioMDRedirect");
+        request.setContextPath("/carlos");
+        request.setServletPath("/common/OntarioMDRedirect");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> { });
+
+        assertThat(response.getHeaders(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
+                .containsExactly(ResponseDefaultsFilter.ONTARIO_MD_FORM_ACTION_CSP);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/ws/oauth/authorize", "/ws/oauth/authorize/"})
+    @DisplayName("should allow exact-origin form-action override on GET/HEAD /ws/oauth/authorize while keeping base directives invariant")
+    void shouldAllowScopedFormActionOverride_onOAuthAuthorizeRoute(String authorizePath) throws Exception {
+        ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
+        String scopedPolicy = ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION
+                + "; form-action 'self' https://partner.example";
+
+        for (String method : new String[]{"GET", "HEAD"}) {
+            MockHttpServletRequest request = new MockHttpServletRequest(method, "/carlos" + authorizePath);
+            request.setContextPath("/carlos");
+            request.setServletPath(authorizePath);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            filter.doFilter(request, response, (req, res) -> {
+                HttpServletResponse httpRes = (HttpServletResponse) res;
+                assertThat(httpRes.getHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
+                        .isEqualTo(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
+                httpRes.setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, scopedPolicy);
+            });
+
+            assertThat(response.getHeaders(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
+                    .containsExactly(scopedPolicy);
+        }
+    }
+
+    @Test
+    @DisplayName("should keep strict baseline form-action on POST /ws/oauth/authorize and when GET sets a partial CSP without form-action")
+    void shouldRetainStrictBaselineCsp_whenOAuthAuthorizeIsPostOrLacksFormAction() throws Exception {
+        ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
+        String scopedPolicy = ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION
+                + "; form-action 'self' https://partner.example";
+
+        // POST /ws/oauth/authorize must never drop form-action 'self'
+        MockHttpServletRequest postRequest = new MockHttpServletRequest("POST", "/carlos/ws/oauth/authorize");
+        postRequest.setContextPath("/carlos");
+        postRequest.setServletPath("/ws/oauth/authorize");
+        MockHttpServletResponse postResponse = new MockHttpServletResponse();
+        filter.doFilter(postRequest, postResponse, (req, res) -> ((HttpServletResponse) res)
+                .setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, scopedPolicy));
+        assertThat(postResponse.getHeaders(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
+                .containsExactly(scopedPolicy, ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
+
+        // GET /ws/oauth/authorize setting a policy without '; form-action ' must retain baselineCsp (including form-action 'self')
+        for (String partialPolicy : new String[]{
+                "sandbox",
+                ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION,
+                ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION + "; img-src 'self'",
+                "form-action 'self' https://partner.example"
+        }) {
+            MockHttpServletRequest getRequest = new MockHttpServletRequest("GET", "/carlos/ws/oauth/authorize");
+            getRequest.setContextPath("/carlos");
+            getRequest.setServletPath("/ws/oauth/authorize");
+            MockHttpServletResponse getResponse = new MockHttpServletResponse();
+            filter.doFilter(getRequest, getResponse, (req, res) -> ((HttpServletResponse) res)
+                    .setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, partialPolicy));
+            assertThat(getResponse.getHeaders(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
+                    .as("partial policy %s on GET /ws/oauth/authorize", partialPolicy)
+                    .containsExactly(partialPolicy, ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
+        }
+
+        // Setting the exact baseline on GET /ws/oauth/authorize must not duplicate the header
+        MockHttpServletRequest exactRequest = new MockHttpServletRequest("GET", "/carlos/ws/oauth/authorize");
+        exactRequest.setContextPath("/carlos");
+        exactRequest.setServletPath("/ws/oauth/authorize");
+        MockHttpServletResponse exactResponse = new MockHttpServletResponse();
+        filter.doFilter(exactRequest, exactResponse, (req, res) -> ((HttpServletResponse) res)
+                .setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER,
+                        ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY));
+        assertThat(exactResponse.getHeaders(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
+                .containsExactly(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
+    }
+
+    @Test
+    @DisplayName("should match CSP header name and OAuth GET/HEAD methods using ASCII-only case folding")
+    void shouldMatchCspHeaderAndHttpMethods_usingAsciiCaseFoldingOnly() {
+        assertThat(ResponseDefaultsFilter.isContentSecurityPolicyHeader("Content-Security-Policy")).isTrue();
+        assertThat(ResponseDefaultsFilter.isContentSecurityPolicyHeader("content-security-policy")).isTrue();
+        assertThat(ResponseDefaultsFilter.isContentSecurityPolicyHeader("CONTENT-SECURITY-POLICY")).isTrue();
+        assertThat(ResponseDefaultsFilter.isContentSecurityPolicyHeader(null)).isFalse();
+        assertThat(ResponseDefaultsFilter.isContentSecurityPolicyHeader("X-Other")).isFalse();
+        assertThat(ResponseDefaultsFilter.isContentSecurityPolicyHeader("Content-Security-PolicX")).isFalse();
+        // Unicode long s (\u017F) must not case-fold to ASCII 's'
+        assertThat(ResponseDefaultsFilter.isContentSecurityPolicyHeader("Content-\u017Fecurity-Policy")).isFalse();
+
+        String baseline = ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY;
+        assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/ws/oauth/authorize", "get", baseline))
+                .isEqualTo(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION);
+        assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/ws/oauth/authorize", "head", baseline))
+                .isEqualTo(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION);
+        assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/ws/oauth/authorize", "PUT", baseline))
+                .isEqualTo(baseline);
+        assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/ws/oauth/authorize", null, baseline))
+                .isEqualTo(baseline);
+    }
+
+    @Test
+    @DisplayName("should preserve ETag stripping and null-safe setContentType on wrapper")
+    void shouldStripWeakETagAndHandleNullContentType_onResponseWrapper() {
+        MockHttpServletResponse raw = new MockHttpServletResponse();
+        ResponseDefaultsFilterResponseWrapper wrapper = new ResponseDefaultsFilterResponseWrapper(raw, true, true);
+
+        wrapper.setHeader("ETag", "W/\"abc123\"");
+        wrapper.setContentType(null);
+        wrapper.setContentType("text/html; charset=UTF-8");
+        wrapper.setCharacterEncoding("UTF-8");
+        wrapper.setHeader("Content-Type", null);
+        wrapper.setHeader("Content-Type", "text/plain");
+        wrapper.setHeader("Content-Type", "text/plain; charset=UTF-8");
+        wrapper.setHeader("Content-Type", "text/plain; charset=ISO-8859-1");
+        wrapper.setHeader("Cache-Control", "no-store");
+        wrapper.addHeader("X-Test-Header", "1");
+        wrapper.reset();
+
+        assertThat(raw.getHeader("ETag")).isNull();
+        wrapper.setHeader("ETag", "W/\"def456\"");
+        assertThat(raw.getHeader("ETag")).isEqualTo("\"def456\"");
+
+        MockHttpServletResponse rawWithCsp = new MockHttpServletResponse();
+        ResponseDefaultsFilterResponseWrapper cspWrapper = new ResponseDefaultsFilterResponseWrapper(
+                rawWithCsp, false, false,
+                ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY,
+                ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY,
+                null);
+        cspWrapper.setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER,
+                ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
+        cspWrapper.addHeader("X-Other", "val");
+        assertThat(rawWithCsp.getHeaders(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER))
+                .containsExactly(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY);
+        assertThat(rawWithCsp.getHeader("X-Other")).isEqualTo("val");
+    }
+
+    @Test
+    @DisplayName("should map ResponseDefaultsFilter ahead of Struts on REQUEST and ERROR dispatches in web.xml")
+    void shouldMapResponseDefaultsFilterBeforeStrutsOnRequestAndError_inWebXml() throws Exception {
+        String webXml = Files.readString(Path.of("src/main/webapp/WEB-INF/web.xml"), StandardCharsets.UTF_8);
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("<filter-name>ResponseDefaultsFilter</filter-name>\\s*<url-pattern>/\\*</url-pattern>")
+                .matcher(webXml);
+        assertThat(matcher.find()).isTrue();
+        int filterMappingIdx = matcher.start();
+        int strutsMappingIdx = webXml.indexOf("<filter-name>struts2-execute</filter-name>");
+        assertThat(filterMappingIdx).isLessThan(strutsMappingIdx);
+        int mappingEnd = webXml.indexOf("</filter-mapping>", filterMappingIdx);
+        String mappingBlock = webXml.substring(filterMappingIdx, mappingEnd);
+        assertThat(mappingBlock)
+                .contains("<dispatcher>REQUEST</dispatcher>")
+                .contains("<dispatcher>ERROR</dispatcher>");
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
             "GET, /carlos, /carlos/encounter/chartspace, camera=(self)",
             "GET, '', /encounter/chartspace, camera=(self)",
+            "GET, /carlos, /carlos/encounter/chartspace;jsessionid=FAKE, camera=(self)",
             "POST, /carlos, /carlos/encounter/chartspace, camera=()",
             "GET, /carlos, /carlos/encounter/chartspace/photo, camera=()",
             "GET, /carlos, /carlos/encounter/chartspace/block, camera=()",

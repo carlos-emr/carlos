@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFor
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
+import io.github.carlos_emr.carlos.security.NoteLockSessionHandoff;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -42,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /**
@@ -58,6 +61,7 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
     private CaseManagementManager manager;
     private SecurityInfoManager security;
     private CasemgmtNoteLockDao locks;
+    private CasemgmtNoteLock submittedLock;
     private CaseManagementNote note;
     private LoggedInInfo user;
 
@@ -85,12 +89,18 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         locks = mock(CasemgmtNoteLockDao.class);
         injectDependency(action, "casemgmtNoteLockDao", locks);
-        CasemgmtNoteLock lock = new CasemgmtNoteLock();
+        submittedLock = new CasemgmtNoteLock();
+        CasemgmtNoteLock lock = submittedLock;
         lock.setId(10L);
         lock.setNoteId(501L);
+        lock.setDemographicNo(101);
+        lock.setProviderNo("999998");
         lock.setSessionId(request.getSession().getId());
+        lock.setLockAcquired(new java.util.Date());
         request.getSession().setAttribute("casemgmtNoteLock101", lock);
         when(locks.find(10L)).thenReturn(lock);
+        when(manager.replaceTmpSaveWithOwnedLock(any(CasemgmtNoteLock.class), anyString(), any(), anyString()))
+                .thenReturn(true);
         note = new CaseManagementNote();
         note.setId(501L);
         note.setDemographic_no("101");
@@ -111,7 +121,7 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         action.autosave();
 
         assertThat(response.getStatus()).isEqualTo(200);
-        verify(manager).replaceTmpSave("999998", "101", "11", "501", "Current unsaved text");
+        verify(manager).replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text");
         verify(manager).getNote("501");
         verify(manager).filterNotes(user, "999998", java.util.List.of(note), "11");
         verify(manager).hasAccessRight("note-read-only", "access", "999998", "101", "11");
@@ -120,9 +130,321 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepAutosaveRetryable_whenTheLockLookupTemporarilyFails() {
+        var cached = (CasemgmtNoteLock) request.getSession().getAttribute("casemgmtNoteLock101");
+        when(locks.find(10L)).thenThrow(new IllegalStateException("Synthetic lookup failure")).thenReturn(cached);
+
+        action.autosave();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isNull();
+        assertThat(note.getNote()).isEqualTo("Previous persisted text");
+
+        response.reset();
+        action.autosave();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(manager).replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text");
+    }
+
+    @Test
+    void shouldRetryThePendingLockHandoff_beforeDecidingTheLockIsLost() {
+        String rotatedFrom = request.getSession().getId();
+        request.changeSessionId();
+        String current = request.getSession().getId();
+        request.getSession().setAttribute(NoteLockSessionHandoff.PENDING_ATTRIBUTE,
+                new java.util.ArrayList<>(java.util.List.of(rotatedFrom)));
+        when(locks.transferSessionOwnership(rotatedFrom, current))
+                .thenThrow(new IllegalStateException("Synthetic transfer failure"))
+                .thenReturn(java.util.List.of(10L));
+
+        action.autosave();
+
+        // Still pending: the lease is not known to be lost, so the editor keeps retrying.
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isNull();
+        assertThat(note.getNote()).isEqualTo("Previous persisted text");
+        verify(manager, never()).replaceTmpSaveWithOwnedLock(any(), any(), any(), any());
+
+        response.reset();
+        action.autosave();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(submittedLock.getSessionId()).isEqualTo(current);
+        assertThat(request.getSession().getAttribute(NoteLockSessionHandoff.PENDING_ATTRIBUTE)).isNull();
+        verify(manager).replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text");
+    }
+
+    @Test
+    void shouldReportConfirmedLoss_whenTakeoverCommitsBeforeLockedDraftSave() {
+        when(manager.replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text"))
+                .thenReturn(false);
+
+        action.autosave();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isEqualTo("true");
+        assertThat(note.getNote()).isEqualTo("Previous persisted text");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldReturnAnUnmarkedConflict_whenToolbarRetargetsTheEditor(boolean duringLockedSave) {
+        var form = new CaseManagementEntryFormBean();
+        form.setCaseNote(note);
+        request.getSession().setAttribute(ChartProgramContext.formKey(request, "101"), form);
+        var replacement = new CaseManagementNote();
+        replacement.setId(600L);
+        replacement.setProgram_no("11");
+        replacement.setNote("New editor text");
+
+        if (duringLockedSave) {
+            when(manager.replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text"))
+                    .thenAnswer(invocation -> {
+                        form.setCaseNote(replacement);
+                        return false;
+                    });
+        } else {
+            when(locks.find(10L)).thenAnswer(invocation -> {
+                form.setCaseNote(replacement);
+                return null;
+            });
+        }
+
+        action.autosave();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isNull();
+        assertThat(note.getNote()).isEqualTo("Previous persisted text");
+        assertThat(replacement.getNote()).isEqualTo("New editor text");
+    }
+
+    /** A draft save proves the editor is open, so it keeps the lock from going idle (#3423). */
+    @Test
+    void shouldRenewTheLease_whenTheHolderSavesADraftAfterAQuietSpell() {
+        java.util.Date quiet = new java.util.Date(System.currentTimeMillis() - 120_000L);
+        submittedLock.setLockAcquired(quiet);
+        String session = request.getSession().getId();
+        when(locks.renewForSession(eq(10L), eq("999998"), eq(session), any(java.util.Date.class))).thenReturn(1);
+
+        action.autosave();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(locks).renewForSession(eq(10L), eq("999998"), eq(session), any(java.util.Date.class));
+        assertThat(submittedLock.getLockAcquired()).isAfter(quiet);
+        verify(manager).replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text");
+    }
+
+    @Test
+    void shouldNotWriteTheLeaseAgain_whenItWasRenewedMomentsAgo() {
+        action.autosave();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(locks, never()).renewForSession(any(), any(), any(), any());
+    }
+
+    /** Another editor took the idle lock between this request's read of it and its renewal. */
+    @Test
+    void shouldReportTheLockLost_whenTheRenewalFindsItTakenOver() {
+        submittedLock.setLockAcquired(new java.util.Date(System.currentTimeMillis() - 120_000L));
+        when(locks.renewForSession(any(), any(), any(), any())).thenReturn(0);
+
+        action.autosave();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isEqualTo("true");
+        assertThat(note.getNote()).isEqualTo("Previous persisted text");
+        verify(manager, never()).replaceTmpSaveWithOwnedLock(any(), any(), any(), any());
+    }
+
+    /**
+     * The classic chart sends no note id and has its patient's cached lock moved to this window.
+     * A cached lock that was never stored has no row to move, and none is looked up by a null id.
+     */
+    @Test
+    void shouldMoveNothing_whenTheClassicChartsCachedLockWasNeverStored() {
+        when(security.hasPrivilege(user, "_demographic", "w", null)).thenReturn(true);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        submittedLock.setId(null);
+
+        assertThat(action.updateNoteLock()).isNull();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(submittedLock.getSessionId()).isEqualTo(request.getSession().getId());
+        verifyNoInteractions(locks);
+    }
+
+    /**
+     * The row was this provider's when it was read. Another provider, asking for the note after
+     * its lease ran out, was handed it before the move was written: the move leaves it with them.
+     */
+    @Test
+    void shouldRefuseTheMove_whenTheLockChangedHandsAfterItWasRead() {
+        when(security.hasPrivilege(user, "_demographic", "w", null)).thenReturn(true);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        submittedLock.setSessionId("another-window");
+        submittedLock.setIpAddress("192.0.2.9");
+        java.util.Date acquired = submittedLock.getLockAcquired();
+        when(locks.moveToSession(any(), any(), any(), any(), any(), any())).thenReturn(0);
+
+        assertThat(action.updateNoteLock()).isEqualTo("none");
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        verify(locks).moveToSession(eq(10L), eq("999998"), eq("another-window"), eq(request.getRemoteAddr()),
+                eq(request.getSession().getId()), any(java.util.Date.class));
+        verify(locks, never()).merge(any());
+        assertThat(submittedLock.getSessionId()).isEqualTo("another-window");
+        assertThat(submittedLock.getIpAddress()).isEqualTo("192.0.2.9");
+        assertThat(submittedLock.getLockAcquired()).isSameAs(acquired);
+    }
+
+    @Test
+    void shouldMoveTheLockToThisWindow_whenItIsStillTheRowThatWasRead() {
+        when(security.hasPrivilege(user, "_demographic", "w", null)).thenReturn(true);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        submittedLock.setSessionId("another-window");
+        java.util.Date quiet = new java.util.Date(System.currentTimeMillis() - 120_000L);
+        submittedLock.setLockAcquired(quiet);
+        String session = request.getSession().getId();
+        when(locks.moveToSession(eq(10L), eq("999998"), eq("another-window"), eq(request.getRemoteAddr()),
+                eq(session), any(java.util.Date.class))).thenReturn(1);
+
+        assertThat(action.updateNoteLock()).isNull();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        // The row is written by the one conditional statement and never as a whole.
+        verify(locks, never()).merge(any());
+        assertThat(submittedLock.getSessionId()).isEqualTo(session);
+        assertThat(submittedLock.getIpAddress()).isEqualTo(request.getRemoteAddr());
+        assertThat(submittedLock.getLockAcquired()).isAfter(quiet);
+        assertThat(request.getSession().getAttribute("casemgmtNoteLock101")).isSameAs(submittedLock);
+    }
+
+    /**
+     * "Continue in this window" moves the lock (updateNoteLock) while the chart opens the note (edit) in a
+     * second request. An edit that read the row just before the move can store its copy, still naming the
+     * window the lock came from, just after the move stored its own. Whichever request stored its copy last,
+     * the row is this window's: the draft is saved under it and a stale copy is replaced by the row.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSaveUnderTheMovedLock_whicheverRequestStoredItsCopyLast(boolean editStoredLast) {
+        String session = request.getSession().getId();
+        CasemgmtNoteLock row = lockCopy(session);
+        CasemgmtNoteLock cachedCopy = lockCopy(editStoredLast ? "another-window" : session);
+        request.getSession().setAttribute("casemgmtNoteLock101", cachedCopy);
+        when(locks.find(10L)).thenReturn(row);
+
+        action.autosave();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isNull();
+        verify(manager).replaceTmpSaveWithOwnedLock(row, "11", "501", "Current unsaved text");
+        Object nowCached = request.getSession().getAttribute("casemgmtNoteLock101");
+        if (editStoredLast) {
+            assertThat(nowCached).isSameAs(row);
+        } else {
+            assertThat(nowCached).isSameAs(cachedCopy);
+        }
+        assertThat(((CasemgmtNoteLock) nowCached).getSessionId()).isEqualTo(session);
+    }
+
+    /** Until the move is written the row still names the other window: nothing is saved here and the copy stays. */
+    @Test
+    void shouldRefuseTheDraft_whenTheLockHasNotYetBeenMovedToThisWindow() {
+        CasemgmtNoteLock row = lockCopy("another-window");
+        CasemgmtNoteLock cachedCopy = lockCopy("another-window");
+        request.getSession().setAttribute("casemgmtNoteLock101", cachedCopy);
+        when(locks.find(10L)).thenReturn(row);
+
+        action.autosave();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isEqualTo("true");
+        verify(manager, never()).replaceTmpSaveWithOwnedLock(any(), any(), any(), any());
+        assertThat(request.getSession().getAttribute("casemgmtNoteLock101")).isSameAs(cachedCopy);
+    }
+
+    private CasemgmtNoteLock lockCopy(String sessionId) {
+        CasemgmtNoteLock copy = new CasemgmtNoteLock();
+        copy.setId(10L);
+        copy.setNoteId(501L);
+        copy.setDemographicNo(101);
+        copy.setProviderNo("999998");
+        copy.setSessionId(sessionId);
+        copy.setLockAcquired(new java.util.Date());
+        return copy;
+    }
+
+    @Test
+    void shouldMarkConfirmedLockLoss_whenTheSelectedEditorsCachedLockNoLongerExists() {
+        when(locks.find(10L)).thenReturn(null);
+
+        action.autosave();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isEqualTo("true");
+        assertThat(note.getNote()).isEqualTo("Previous persisted text");
+        verify(manager, never()).replaceTmpSaveWithOwnedLock(any(), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false", "true,false", "true,true"})
+    void shouldUseTheSelectedNoteLock_whenAnotherProgramOwnsThePatientCache(boolean selectedStillOwned,
+                                                                            boolean takenOverAtRenewal) {
+        var session = request.getSession();
+        var selected = (CasemgmtNoteLock) session.getAttribute("casemgmtNoteLock101");
+        if (takenOverAtRenewal) {
+            // The row still names this session when it is read, and is gone when its renewal runs.
+            selected.setLockAcquired(new java.util.Date(System.currentTimeMillis() - 120_000L));
+            when(locks.renewForSession(any(), any(), any(), any())).thenReturn(0);
+        }
+        var selectedForm = new CaseManagementEntryFormBean();
+        selectedForm.setCaseNote(note);
+        session.setAttribute(ChartProgramContext.formKey(request, "101"), selectedForm);
+        var other = new MockHttpServletRequest();
+        other.setSession(session);
+        other.setParameter("demographicNo", "101");
+        ChartProgramContext.remember(other, "22");
+        CaseManagementNote otherNote = new CaseManagementNote();
+        otherNote.setId(502L);
+        otherNote.setDemographic_no("101");
+        otherNote.setProgram_no("22");
+        var otherForm = new CaseManagementEntryFormBean();
+        otherForm.setCaseNote(otherNote);
+        session.setAttribute(ChartProgramContext.formKey(other, "101"), otherForm);
+        var otherLock = new CasemgmtNoteLock();
+        otherLock.setId(11L);
+        otherLock.setNoteId(502L);
+        otherLock.setDemographicNo(101);
+        otherLock.setProviderNo("999998");
+        otherLock.setSessionId(session.getId());
+        otherLock.setLockAcquired(new java.util.Date());
+        session.setAttribute("casemgmtNoteLock101", otherLock);
+        when(locks.find(11L)).thenReturn(selectedStillOwned ? null : otherLock);
+        when(locks.findBySession(session.getId())).thenReturn(java.util.List.of(selectedStillOwned ? selected : otherLock));
+
+        action.autosave();
+
+        if (selectedStillOwned && !takenOverAtRenewal) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isNull();
+            verify(manager).replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text");
+        } else {
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isEqualTo("true");
+            assertThat(note.getNote()).isEqualTo("Previous persisted text");
+            verify(manager, never()).replaceTmpSaveWithOwnedLock(any(), any(), any(), any());
+        }
+        verify(locks).findBySession(session.getId());
+        verify(locks, never()).find(11L);
+        assertThat(session.getAttribute("casemgmtNoteLock101")).isSameAs(otherLock);
+    }
+
+    @Test
     void shouldReportFailureWithoutChangingEditorModel_whenDraftReplacementFails() {
         doThrow(new IllegalStateException("database unavailable")).when(manager)
-                .replaceTmpSave("999998", "101", "11", "501", "Current unsaved text");
+                .replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text");
 
         action.autosave();
 
@@ -137,7 +459,7 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         action.autosave();
 
         assertThat(response.getStatus()).isEqualTo(200);
-        verify(manager).replaceTmpSave("999998", "101", "11", "501", "");
+        verify(manager).replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "");
         assertThat(note.getNote()).isEmpty();
     }
 
@@ -192,8 +514,8 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         assertThat(note.getNote()).isEqualTo("Current unsaved text");
         assertThat(note.getProgram_no()).isEqualTo("11");
         verify(manager).hasAccessRight("note-read-only", "access", "999998", "101", "22");
-        verify(manager).replaceTmpSave("999998", "101", "22", "501", "Current unsaved text");
-        verify(manager, never()).replaceTmpSave("999998", "101", "11", "501", "Current unsaved text");
+        verify(manager).replaceTmpSaveWithOwnedLock(submittedLock, "22", "501", "Current unsaved text");
+        verify(manager, never()).replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text");
     }
 
     @Test
@@ -203,7 +525,7 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         action.autosave();
 
         assertThat(response.getStatus()).isEqualTo(403);
-        verify(manager, never()).replaceTmpSave(anyString(), anyString(), anyString(), anyString(), anyString());
+        verify(manager, never()).replaceTmpSaveWithOwnedLock(any(), anyString(), anyString(), anyString());
         assertThat(note.getNote()).isEqualTo("Previous persisted text");
     }
 
@@ -214,7 +536,7 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         action.autosave();
 
         assertThat(response.getStatus()).isEqualTo(403);
-        verify(manager, never()).replaceTmpSave(anyString(), anyString(), anyString(), anyString(), anyString());
+        verify(manager, never()).replaceTmpSaveWithOwnedLock(any(), anyString(), anyString(), anyString());
     }
 
     @Test
@@ -229,7 +551,7 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         action.autosave();
 
         assertThat(response.getStatus()).isEqualTo(409);
-        verify(manager, never()).replaceTmpSave(anyString(), anyString(), anyString(), anyString(), anyString());
+        verify(manager, never()).replaceTmpSaveWithOwnedLock(any(), anyString(), anyString(), anyString());
     }
 
     @Test
@@ -242,7 +564,7 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         action.autosave();
 
         assertThat(response.getStatus()).isEqualTo(200);
-        verify(manager).replaceTmpSave("999998", "101", "11", "501", "Current unsaved text");
+        verify(manager).replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text");
         assertThat(note.getProgram_no()).isEqualTo("22");
     }
 

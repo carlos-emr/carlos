@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.report.pageUtil;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -40,6 +41,8 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.report.data.AgeMonthsParser;
+import io.github.carlos_emr.carlos.report.data.DemographicReportColumns;
 import io.github.carlos_emr.carlos.report.data.DemographicSets;
 import io.github.carlos_emr.carlos.report.data.RptDemographicQuery2Builder;
 import io.github.carlos_emr.carlos.report.data.RptDemographicQuery2Loader;
@@ -55,6 +58,9 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 public class RptDemographicReport2Action extends ActionSupport implements ModelDriven<RptDemographicReport2Form> {
+    private static final Set<String> QUERY_CRITERIA_INTENTS = Set.of(
+            "Run Query", "Save Query", "Add to Study", "Run Query And Save to Patient Set");
+
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -80,6 +86,19 @@ public class RptDemographicReport2Action extends ActionSupport implements ModelD
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
+        if (query != null && QUERY_CRITERIA_INTENTS.contains(query)) {
+            try {
+                DemographicReportColumns.requireKnown(form.getSelect());
+                AgeMonthsParser.requireDemographicBounds(form.getAge(), form.getStartYear(), form.getEndYear());
+            } catch (IllegalArgumentException invalidCriteria) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, invalidCriteria.getMessage());
+                return NONE;
+            }
+        }
+        return executeQuery(loggedInInfo, query);
+    }
+
+    private String executeQuery(LoggedInInfo loggedInInfo, String query) {
         String[] select = form.getSelect();
         String studyId = form.getStudyId();
 
@@ -107,8 +126,6 @@ public class RptDemographicReport2Action extends ActionSupport implements ModelD
             ArrayList searchedArray = demoQ.buildQuery(loggedInInfo, form);
             auditListing(loggedInInfo, query, searchedArray.size());
             request.setAttribute("searchedArray", searchedArray);
-            MiscUtils.getLogger().info("SELECT ARRAY IS NULL " + String.valueOf(select == null));
-            MiscUtils.getLogger().info("STUDY ID IS " + studyId);
             request.setAttribute("selectArray", select);
             request.setAttribute("studyId", studyId);
             return "addToStudy";

@@ -1,0 +1,117 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "89b9a8c500dc814d0c952bdd6088d0ded97df013",
+  "baselineLane": "Java 25 prescribing and clinical exchange verification ran 5,319 tests across 109 suites with zero skips. Tests verify the signing clinician on the stored renewal and header, medication history and PDF instructions, and verified catalogue identifiers in the HL7 prescription. All 16 prescribing transaction cases passed on each of the generated, Ontario Flyway and BC Flyway MariaDB schemas. Existing coverage requirements are preserved.",
+  "baselineReportSha256": "6c8b26f585244090006b0c4622c24645885f38c5d426f44ab07ca2980d2aa98c",
+  "baselineSourceTree": "3b1b9af58299192c98bb87764257d3f990c88f67",
+  "baselineTestSourceTree": "64be764bf457bf765b653162660e478d4da17173",
+  "comparisonSha256": "a85cc96d60a3879737d6e6ad886ffa06896f6ff05adbebdea15df0257ac930ed",
+  "exclusions": {},
+  "executionDataSha256": "4010e893ca1bab9c9fec9d5bab65017767685db33a11e68ab30c62ee26456c1d",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": {
+      "branches": 100.0,
+      "instructions": 98.75259875259876,
+      "lines": 97.61904761904762,
+      "sourceBlob": "f16af1e5098dc84694d444ca62b4434b24b1f243"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrug.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "24b403904557afab614052d8d5ea7e2e4cea3cf7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "ac4cf8fc73daa20593b865a0916d1ce56bbffd56"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": {
+      "previousEvidenceSha256": "194175c8bcd1ec0a06cc12528a80a480ee8a944f3668c678cec104174b1fba70",
+      "previousSourceBlob": "19ad69b23352ce56c8510620080a88470d7ecfbb",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrug.java": {
+      "previousEvidenceSha256": "a03300f1f62eeb69a9014334e642c6b7fe87d86ee421a89f48a307243054dfd2",
+      "previousSourceBlob": "617c2404b66099c958d07684c3699286e2de5b38",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "previousEvidenceSha256": "194175c8bcd1ec0a06cc12528a80a480ee8a944f3668c678cec104174b1fba70",
+      "previousSourceBlob": "6ea9b1aed4f032b7a0b510ca4a2c7a46302e3088",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "3b1b9af58299192c98bb87764257d3f990c88f67",
+  "verificationInputs": [
+    {
+      "executionDataSha256": "fde2d2f67a81febf5c93cb6f6949a0957009dc376a974b5e698596184cb870fb",
+      "name": "Prescribing and clinical exchange regression suites",
+      "selectedProductionClassCount": 6,
+      "selectedProductionClassSetSha256": "7f25b174e2b3fc800323844cedbec4c55191a10b5dcbc07d0f1636afad0dbeb1",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 5319
+      },
+      "surefireReportSetSha256": "51f7748685a2fc56c05229c08a4bb684127e02bc6919990bae242ee4ec34acb9",
+      "surefireXmlFiles": 109
+    },
+    {
+      "executionDataSha256": "2299def4c506ee151ade685dff9e2057ada02c1fdb7f040e0b82ffd3ec0f598a",
+      "name": "java-native-generated physical prescribing transactions including imported renewal attribution",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 16
+      },
+      "surefireReportSha256": "b716887ebd2e4123b7494fbf7a781fe932c782b668f1254812f12dbd3d4a93c9",
+      "testClass": "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest"
+    },
+    {
+      "executionDataSha256": "3151f1dc861e9bdf6ca3a9b3ce7ed34784f32f1d4747570efd30cd2791cadc47",
+      "name": "java-native-flyway physical prescribing transactions including imported renewal attribution",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 16
+      },
+      "surefireReportSha256": "4c62553abaf55979a493b2b050c61170dea265a9315bfa0eb2554670daf358c1",
+      "testClass": "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest"
+    },
+    {
+      "executionDataSha256": "74ac37fae66d894e34afc325b2aa1aa47a2c992561c29f51c2ba5c2845b9040e",
+      "name": "java-native-bc-flyway physical prescribing transactions including imported renewal attribution",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 16
+      },
+      "surefireReportSha256": "5b475c57853c87d9629178a357770083683ed06390b1515a4595ce844eb4fc40",
+      "testClass": "io.github.carlos_emr.carlos.managers.RxPrescribeMariaDbIntegrationTest"
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

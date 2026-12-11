@@ -1,5 +1,6 @@
 
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
@@ -8,8 +9,7 @@
 
         <title><fmt:setBundle basename="oscarResources"/><fmt:message key="encounter.Index.title"/> - <oscar:nameage
                 demographicNo="${bean.demographicNo}"/></title>
-        <%-- S5131: getServerName() returns the Host header — safe when deployed behind a reverse proxy that validates the Host header (required for production) --%>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>"> <%-- NOSONAR --%>
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
 
         <link rel="stylesheet" type="text/css" media="all" href="${ctx}/share/css/extractedFromPages.css"/>
         <link rel="stylesheet" type="text/css" href="${ctx}/encounter/encounterStyles.css">

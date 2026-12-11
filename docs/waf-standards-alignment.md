@@ -4,17 +4,18 @@ This document maps each WAF component in CARLOS EMR to the security standards an
 
 ## WAF Architecture Overview
 
-The WAF layer consists of servlet filters that run before all application logic. All components are **disabled by default** and enabled individually via `carlos.properties`.
+The WAF layer consists of servlet filters that run before all application logic. Today it has two filters. `XforwardHeaderFilter` runs first and takes the client address from `X-Forwarded-For` only when the immediate peer is a trusted proxy (`WAF_TRUSTED_PROXY_IPS` / `WAF_TRUSTED_PROXY_CIDRS`); otherwise the client is the peer itself. `RateLimitFilter` then counts requests against that address, and rate limiting is **enforced by default**. `GeoIpFilter` and `WafFilter` below are planned and **not yet implemented**: no setting turns them on, and the `WAF_GEOIP_ENABLED` and `WAF_ENABLED` keys named in the tables below have no effect yet.
 
 ```
 Filter Chain Order (first to last):
-1. RateLimitFilter      — per-IP rate limiting with path tiers
-2. GeoIpFilter          — GeoIP country filtering (not yet implemented)
-3. WafFilter            — request inspection: SQLi, XSS, traversal, bots (not yet implemented)
-4. [Application filters: CSRF, LoginFilter, session management, etc.]
+1. XforwardHeaderFilter — client address: X-Forwarded-For from a trusted proxy only
+2. RateLimitFilter      — per-IP rate limiting with path tiers
+3. GeoIpFilter          — GeoIP country filtering (not yet implemented)
+4. WafFilter            — request inspection: SQLi, XSS, traversal, bots (not yet implemented)
+5. [Application filters: CSRF, LoginFilter, session management, etc.]
 ```
 
-Rate limiting runs first because it is the cheapest check (counter increment) and provides the earliest rejection of abusive traffic before more expensive processing.
+`XforwardHeaderFilter` comes first so that a client behind the reverse proxy is limited by its own address rather than the proxy's, and so that a client talking to Tomcat directly cannot pick its address with a forged header. Rate limiting comes next because it is the cheapest check (a counter increment) and rejects abusive traffic before more expensive processing.
 
 Multipart upload size enforcement is currently handled by `CarlosCsrfGuardFilter`
 and `MultiReadHttpServletRequest`, which reject multipart request bodies larger
@@ -43,8 +44,8 @@ than 50 MB before upload handlers execute.
 | **A01** | Broken Access Control | `SecurityInfoManager.hasPrivilege()` required on every action; `PathValidationUtils` for file path operations. |
 | **A02** | Cryptographic Failures | Bouncy Castle / Spring Security Crypto for password hashing; PHI encryption. |
 | **A03** | Injection | Parameterized queries throughout; `WafFilter` SQLi rule group 942xxx. *(WafFilter not yet implemented)* |
-| **A05** | Security Misconfiguration | All WAF components disabled by default; opt-in activation via `carlos.properties`. |
-| **A07** | Identification and Authentication Failures | `RateLimitFilter` brute-force protection on `/login` (10 req/60s) and `/mfa/` (10 req/60s); MFA enabled by default. |
+| **A05** | Security Misconfiguration | Rate limiting enforced by default; the other WAF components are opt-in via `carlos.properties`. |
+| **A07** | Identification and Authentication Failures | `RateLimitFilter` brute-force protection, enforced by default, on `/login` (30 req/60s), `/mfa/` (30 req/60s), the forced password reset (10 req/60s) and the SOAP and OAuth login routes; MFA enabled by default. |
 
 ---
 
@@ -62,7 +63,7 @@ than 50 MB before upload handlers execute.
 
 | Section | Requirement | CARLOS Implementation |
 |---------|-------------|-----------------------|
-| **§11.1.4** | Rate limiting on authentication endpoints | `RateLimitFilter` path tier `/login=10/60` and `/mfa/=10/60`. |
+| **§11.1.4** | Rate limiting on authentication endpoints | `RateLimitFilter` path tiers `/login=30/60`, `/mfa/=30/60`, `/forcepasswordreset=10/60` and `/forcepasswordresetSubmit=10/60`, enforced by default. |
 
 ---
 
@@ -70,42 +71,78 @@ than 50 MB before upload handlers execute.
 
 All configuration via `carlos.properties`. See also `src/main/webapp/WEB-INF/waf-rules.properties`.
 
-The shipped defaults are intentionally non-blocking: rate limiting is disabled, and enabling it
-without changing `WAF_RATE_LIMIT_MODE` runs in detect-only mode. Production deployments that rely
-on this control for brute-force or DoS protection must set both `WAF_RATE_LIMIT_ENABLED=true` and
-`WAF_RATE_LIMIT_MODE=enforce`.
+Rate limiting is enforced by default, so a deployment with no WAF in front of Tomcat still
+throttles credential guessing on the pre-authentication routes. Counters are kept per IPv4 `/32`
+address (with IPv4-mapped IPv6 literals unwrapped to IPv4) and per IPv6 network prefix
+(`WAF_RATE_LIMIT_IPV6_PREFIX_LENGTH`, default `/64`) so hosts sharing an IPv6 prefix share one
+counter bucket. Behind a reverse proxy on another host, set `WAF_TRUSTED_PROXY_IPS` or
+`WAF_TRUSTED_PROXY_CIDRS` so `XforwardHeaderFilter` restores the client address; otherwise every
+user shares the proxy's counter. A same-host proxy connects from loopback, which is exempt, so
+there the proxy's own limits apply (the Debian nginx site ships `limit_req` zones keyed by IPv4
+`/32` and IPv6 `/64` for these routes). To observe before blocking, set `WAF_RATE_LIMIT_MODE=detect`.
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `WAF_RATE_LIMIT_ENABLED` | `false` | Master toggle. Set to `true`, `yes`, or `on` to enable. |
-| `WAF_RATE_LIMIT_MODE` | `detect` | `enforce` = block with HTTP 429; `detect` = log only. |
-| `WAF_RATE_LIMIT_DEFAULT_REQUESTS` | `2000` | Global per-IP cap, incremented on every request (stacks with path tiers). Sized as a coarse volumetric flood backstop because the filter covers `/*` (including static assets) and clinics typically share one NAT IP — not a per-user limit. |
+| `WAF_RATE_LIMIT_ENABLED` | `true` | Master toggle. `true`, `yes`, or `on` enables it. |
+| `WAF_RATE_LIMIT_MODE` | `enforce` | `enforce` = block with HTTP 429; `detect` = log only. |
+| `WAF_RATE_LIMIT_DEFAULT_REQUESTS` | `3000` | Global max requests per window for every path, static assets included. A request that also matches a path tier must pass both counters, unless that tier is listed in `WAF_RATE_LIMIT_INDEPENDENT_PATHS`. A flood backstop sized for a clinic sharing one NAT address, not a per-user limit. |
 | `WAF_RATE_LIMIT_DEFAULT_WINDOW_SECONDS` | `60` | Global window duration in seconds. |
 | `WAF_RATE_LIMIT_PATHS` | *(see below)* | Comma-separated path tiers: `path=requests/windowSeconds`. |
-| `WAF_RATE_LIMIT_EXEMPT_IPS` | `127.0.0.1,::1,0:0:0:0:0:0:0:1` | IPs exempt from rate limiting. |
-| `WAF_RATE_LIMIT_CLEANUP_INTERVAL_SECONDS` | `300` | Stale counter eviction interval. |
+| `WAF_RATE_LIMIT_INDEPENDENT_PATHS` | `/ws/rs/soapTokens` | Comma-separated tiers, each written exactly as in `WAF_RATE_LIMIT_PATHS`, counted on their own counter alone: a request on one takes nothing from the global allowance and is not refused when that allowance is used up. An entry that is not a tier is skipped with a warning, and its requests keep the global counter. A missing key lists none. |
+| `WAF_RATE_LIMIT_EXEMPT_IPS` | `127.0.0.1,::1,0:0:0:0:0:0:0:1` | Exact-host IPs exempt from rate limiting (never prefix-masked). |
+| `WAF_RATE_LIMIT_IPV6_PREFIX_LENGTH` | `64` | IPv6 prefix length (`1`–`128`) used to aggregate client counters so all hosts within that prefix share one bucket. IPv4 addresses (including IPv4-mapped IPv6 literals) always remain `/32`. The default `64` matches the packaged nginx `/64` zones. |
+| `WAF_RATE_LIMIT_MAX_COUNTERS` | `50000` | Maximum retained counters in the bounded Caffeine cache (W-TinyLFU eviction + idle access expiry). |
+| `WAF_RATE_LIMIT_CLEANUP_INTERVAL_SECONDS` | `300` | Periodic Caffeine cache maintenance interval in seconds. |
 
 **Default path tiers (`WAF_RATE_LIMIT_PATHS`):**
 
 ```
-/login=10/60               — brute force protection
-/mfa/=10/60                — MFA brute force protection
-/forcepasswordreset=5/60   — password reset abuse prevention
-/forcepasswordresetSubmit=5/60 — password reset submit abuse
-/lab/CMLlabUpload=30/60    — external lab integration
-/lab/newLabUpload=30/60    — external lab integration
-/ws/oauth=15/60            — OAuth initiate/token (credential-bearing)
-/ws/=120/60                — server-to-server SOAP/REST API traffic
+/login=30/60                     — password guessing (shared by staff behind one NAT)
+/mfa/=30/60                      — MFA code guessing
+/forcepasswordreset=10/60        — forced reset page
+/forcepasswordresetSubmit=10/60  — forced reset submit abuse
+/ws/LoginService=30/60           — SOAP password login
+/ws/oauth/=60/60                 — OAuth 1.0a token endpoints
+/lab/CMLlabUpload=30/60          — external lab integration
+/lab/newLabUpload=30/60          — external lab integration
+/ws/rs/soapTokens=30/60          — SOAP token revocation (independent of the global counter)
+/ws/=1200/60                     — REST and SOAP API traffic
 ```
 
-Each tier stacks with the global cap and is checked after it, so a tier only
-constrains traffic when set **below** `WAF_RATE_LIMIT_DEFAULT_REQUESTS`; a tier
-set above the global cap is inert. Because the global cap is a loose flood
-backstop, these tiers — not the global cap — are what actually protect
-individual endpoints.
+`/ws/rs/soapTokens` has its own counter, and is listed in `WAF_RATE_LIMIT_INDEPENDENT_PATHS`, so
+that an administrator can still revoke a SOAP token while other traffic from the same address has
+used up that address's allowances. A stolen token flooding `/ws/` from inside a clinic network uses
+up the address's `/ws/` tier, and it can use up the global counter too, alone or together with the
+clinic's own pages and static assets. A revocation request is counted on neither: its own tier,
+30 a minute, is the only limit it meets in this filter. The front doors keep the same
+separation: the Debian nginx site and the carlos-podman WAF give `/carlos/ws/rs/soapTokens` its own
+`limit_req` zone (`carlos_wsrevoke`), apart from the `carlos_wsrest` zone the rest of `/ws/rs`
+shares. Otherwise the edge would answer the revocation with 429 before this filter saw it.
+
+Both limits are counted per address and before authentication. Neither the edge nor this filter can
+tell an authorized responder from an anonymous caller: an attacker can rotate any key that would
+separate them, such as a session cookie. So a flood aimed at the revocation route itself, from the
+administrator's own address, can still exhaust it. The fallback does not use that route. Changing
+the account's password invalidates every SOAP token it holds for good, because `SoapTokenService`
+binds each token to the stored password hash, provider and user name. Setting the account's expiry
+date to today or earlier stops every token at once, because the service refuses an account whose
+expiry date has arrived, but it is only a block: the tokens are not deleted, and they work again if
+the date is cleared or moved later while they are still live. Change the password or revoke the
+tokens before restoring the date. A future expiry date stops nothing until it arrives. Tokens live
+at most 24 hours.
+
+The fallback page is not on an independent tier: the global counter counts it, so a flood that has
+used up the address's global allowance refuses it too. An independent tier would not help, for the
+reason above: a flood aimed at it from the same address could exhaust it as well. Use the page from
+an address the flood is not coming from. As a last resort, set `WAF_RATE_LIMIT_MODE=detect` and
+restart: this filter then refuses no address until it is set back to `enforce`, while the front
+door's limits and the login lockout stay.
+
+Tiers are matched on the container-decoded path, so an encoded alias such as `/%6cogin` counts
+against `/login`.
 
 ### Deployment Notes
 
-- **Reverse proxy:** If CARLOS is behind a reverse proxy (nginx, Apache), ensure `XforwardHeaderFilter` is mapped before `RateLimitFilter` in `web.xml` so that rate limiting uses the real client IP, not the proxy's IP.
+- **Reverse proxy:** If CARLOS is behind a reverse proxy (nginx, Apache) on another host, list it in `WAF_TRUSTED_PROXY_IPS` or `WAF_TRUSTED_PROXY_CIDRS`. `XforwardHeaderFilter`, mapped before `RateLimitFilter` in `web.xml`, then counts the real client IP rather than the proxy's, which would otherwise throttle every user together.
 - **Shared hosting:** If multiple CARLOS instances share a reverse proxy, per-IP rate limiting is applied independently per instance (no shared state).
 - **Monitoring probes:** Add monitoring probe IPs to `WAF_RATE_LIMIT_EXEMPT_IPS` to prevent false positives.

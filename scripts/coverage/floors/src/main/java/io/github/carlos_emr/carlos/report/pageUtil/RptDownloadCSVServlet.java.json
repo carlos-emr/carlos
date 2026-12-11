@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVServlet.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 99.62,
+    "sourceBlob": "1a18ee36a59b391bb5dbf1b5755d19e4c1574f1c",
+    "instructions": 99.21875,
+    "branches": 84.0909090909091
+  },
+  "evidenceSha256": "dab691a635850e0c66b751638dc5b143781ca3818600b28e1aec5ef300e5c548"
+}

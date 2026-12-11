@@ -52,10 +52,26 @@ public class AddTickler2Action extends ActionSupport {
     HttpServletResponse response = ServletActionContext.getResponse();
 
 
-    private TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient TicklerManager ticklerManager;
+    private final transient SecurityInfoManager securityInfoManager;
 
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
     public AddTickler2Action() {
+        this(SpringUtils.getBean(TicklerManager.class),
+                SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param ticklerManager TicklerManager the injected collaborator
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public AddTickler2Action(TicklerManager ticklerManager, SecurityInfoManager securityInfoManager) {
+        this.ticklerManager = ticklerManager;
+        this.securityInfoManager = securityInfoManager;
     }
 
     public String execute() {

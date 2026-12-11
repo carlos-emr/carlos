@@ -65,12 +65,16 @@ public class EchartClinicSettingsPersister {
 
     /**
      * @param displayOcean   whether the clinic allows the Ocean toolbar
-     * @param defaultLayout  the clinic's default ChartSpace layout, already validated
+     * @param defaultLayout  the clinic's default ChartSpace layout, already validated; {@code null}
+     *                       leaves it, and the clinic's customised layout, as stored
      * @param providerNo     the administrator saving, for the Ocean audit columns
      */
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     public void save(boolean displayOcean, ChartSpacePreset defaultLayout, String providerNo) {
         oceanSettingDao.saveDisplayPreference(displayOcean, providerNo);
+        if (defaultLayout == null) {
+            return;
+        }
         SystemPreferences previous = systemPreferencesDao.findPreferenceByName(
                 SystemPreferences.CHARTSPACE_PREFERENCE_KEYS.chartspace_default_layout);
         // What the page showed as chosen: the stored choice, or the built-in default when there is

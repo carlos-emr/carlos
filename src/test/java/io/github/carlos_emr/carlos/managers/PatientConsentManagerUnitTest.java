@@ -72,6 +72,42 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
     private PatientConsentManagerImpl manager;
     private LoggedInInfo loggedInInfo;
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"add", "edit", "optout", "byType", "all", "delete"})
+    void shouldPreserveLegacyDenialResponse_forConsentOperations(String operation) {
+        lenient().when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class),
+                eq("_demographic"), anyString(), anyInt())).thenReturn(false);
+        lenient().when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class),
+                eq("_demographic"), anyString(), nullable(String.class))).thenReturn(false);
+        Throwable denied = catchThrowable(() -> {
+            switch (operation) {
+                case "add" -> manager.addConsent(loggedInInfo, 100, 1, true, false);
+                case "edit" -> manager.addEditConsentRecord(loggedInInfo, 100, 1, true, false);
+                case "optout" -> manager.optoutConsent(loggedInInfo, 10);
+                case "byType" -> manager.getConsentByDemographicAndConsentType(loggedInInfo, 100, new ConsentType());
+                case "all" -> manager.getAllConsentsByDemographic(loggedInInfo, 100);
+                case "delete" -> manager.deleteConsent(loggedInInfo, 100, 1);
+                default -> throw new AssertionError("Unknown test operation");
+            }
+        });
+        assertThat(denied).isInstanceOf(RuntimeException.class)
+                .isNotInstanceOf(SecurityException.class).isNotInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Unauthorised Access. Object[_demographic]");
+        verifyNoInteractions(mockConsentDao, mockConsentTypeDao);
+        var mapper = new io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.GeneralExceptionMapper();
+        try (var actual = mapper.toResponse((Exception) denied);
+             var legacy = mapper.toResponse(new RuntimeException("Unauthorised Access. Object[_demographic]"))) {
+            assertThat(actual.getStatus()).isEqualTo(legacy.getStatus()).isEqualTo(500);
+            assertThat(actual.getMediaType()).isEqualTo(legacy.getMediaType());
+            assertThat(actual.getEntity()).usingRecursiveComparison().ignoringFields("timestamp")
+                    .isEqualTo(legacy.getEntity());
+            assertThat(actual.getEntity()).extracting("timestamp").asString()
+                    .matches("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z");
+            assertThat(legacy.getEntity()).extracting("timestamp").asString()
+                    .matches("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z");
+        }
+    }
+
     @BeforeEach
     void setUp() {
         registerMock(ConsentDao.class, mockConsentDao);
@@ -151,6 +187,53 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
                 loggedInInfo, "PatientConsentManager.getAllConsentsByDemographic", null, null,
                 "101", " Demographic: 101")).thenThrow(failure);
         assertThatThrownBy(() -> manager.getAllConsentsByDemographic(loggedInInfo, 101)).isSameAs(failure);
+    }
+
+    @Test
+    void shouldCheckGeneralDemographicRead_forNoPatientSentinel() {
+        // eForm template previews ask for consent on demographic -1. SecurityInfoManager refuses a
+        // non-positive patient number, so the read must fall back to the general object.
+        ConsentType type = createActiveConsentType(3, "FAKE email consent");
+
+        assertThat(manager.getConsentByDemographicAndConsentType(loggedInInfo, -1, type)).isNull();
+        assertThat(manager.getAllConsentsByDemographic(loggedInInfo, 0)).isEmpty();
+
+        verify(mockSecurityInfoManager, times(2)).hasPrivilege(loggedInInfo, "_demographic",
+                SecurityInfoManager.READ, (String) null);
+        verify(mockSecurityInfoManager, never()).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"),
+                anyString(), anyInt());
+    }
+
+    @Test
+    void shouldRefuseSentinelRead_whenGeneralDemographicReadDenied() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), anyString(),
+                nullable(String.class))).thenReturn(false);
+
+        assertThatThrownBy(() -> manager.getAllConsentsByDemographic(loggedInInfo, -1))
+                .isInstanceOf(RuntimeException.class).hasMessage("Unauthorised Access. Object[_demographic]");
+        verifyNoInteractions(mockConsentDao);
+    }
+
+    @Test
+    void shouldKeepPatientScopedRead_forRealDemographic() {
+        when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, 101))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> manager.getAllConsentsByDemographic(loggedInInfo, 101))
+                .isInstanceOf(RuntimeException.class).hasMessage("Unauthorised Access. Object[_demographic]");
+        verifyNoInteractions(mockConsentDao);
+    }
+
+    @Test
+    void shouldKeepSentinelWriteStrict_forAddEditConsentRecord() {
+        // Recording a consent for no patient must still go through the patient-scoped write check,
+        // which SecurityInfoManager refuses for a non-positive number.
+        when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.WRITE, -1))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> manager.addEditConsentRecord(loggedInInfo, -1, 3, true, false))
+                .isInstanceOf(RuntimeException.class).hasMessage("Unauthorised Access. Object[_demographic]");
+        verifyNoInteractions(mockConsentDao);
     }
 
     private void setConsentId(Consent consent, Integer id) {
@@ -347,8 +430,8 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
                     .thenReturn(false);
 
             assertThatThrownBy(() -> manager.addEditConsentRecord(loggedInInfo, 100, 1, true, false))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_demographic)");
+                    .isInstanceOf(RuntimeException.class)
+                    .hasMessage("Unauthorised Access. Object[_demographic]");
         }
     }
 
@@ -617,7 +700,8 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
                     .thenReturn(false);
 
             assertThatThrownBy(() -> manager.optoutConsent(loggedInInfo, 10))
-                    .isInstanceOf(SecurityException.class);
+                    .isInstanceOf(RuntimeException.class)
+                    .hasMessage("Unauthorised Access. Object[_demographic]");
         }
     }
 
@@ -709,6 +793,36 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
     @Nested
     @DisplayName("addConsentType")
     class AddConsentType {
+
+        @Test
+        void shouldAuditThePersistedConsentTypeId_afterIdentityAssignment() {
+            ConsentType consentType = new ConsentType();
+            consentType.setType("FAKE_AUDIT_TYPE");
+            when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin"),
+                    eq(SecurityInfoManager.WRITE), nullable(String.class))).thenReturn(true);
+            when(loggedInInfo.getLoggedInProviderNo()).thenReturn("900001");
+            doAnswer(call -> { consentType.setId(817); return null; }).when(mockConsentTypeDao).persist(consentType);
+
+            manager.addConsentType(loggedInInfo, consentType);
+
+            var data = org.mockito.ArgumentCaptor.forClass(String.class);
+            logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLog(eq("900001"),
+                    eq("PatientConsentManager.addConsentType"), eq("FAKE_AUDIT_TYPE"), data.capture()));
+            assertThat(data.getValue()).isEqualTo("consentTypeId=817");
+        }
+
+        @Test
+        void shouldWriteNoCreationAudit_whenConsentTypePersistenceFails() {
+            ConsentType consentType = new ConsentType();
+            consentType.setType("FAKE_AUDIT_TYPE");
+            when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin"),
+                    eq(SecurityInfoManager.WRITE), nullable(String.class))).thenReturn(true);
+            doThrow(new IllegalStateException("FAKE persistence failure")).when(mockConsentTypeDao).persist(consentType);
+
+            assertThatThrownBy(() -> manager.addConsentType(loggedInInfo, consentType))
+                    .isInstanceOf(IllegalStateException.class);
+            logActionMock.verifyNoInteractions();
+        }
 
         @Test
         @DisplayName("should persist consent type and return it")
@@ -817,8 +931,8 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
                     .thenReturn(false);
 
             assertThatThrownBy(() -> manager.deleteConsent(loggedInInfo, 100, 1))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_demographic)");
+                    .isInstanceOf(RuntimeException.class)
+                    .hasMessage("Unauthorised Access. Object[_demographic]");
             verifyNoInteractions(mockConsentDao);
         }
     }
@@ -870,8 +984,8 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
                     .thenReturn(false);
 
             assertThatThrownBy(() -> manager.getAllConsentsByDemographic(loggedInInfo, 100))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_demographic)");
+                    .isInstanceOf(RuntimeException.class)
+                    .hasMessage("Unauthorised Access. Object[_demographic]");
             verifyNoInteractions(mockConsentDao);
         }
     }

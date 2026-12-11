@@ -35,6 +35,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
@@ -225,6 +228,19 @@ public class ConsultationManagerImpl implements ConsultationManager {
 
     @Override
     public boolean hasOutstandingConsultations(LoggedInInfo loggedInInfo, Integer demographicNo) {
+        return hasOutstandingConsultations(loggedInInfo, demographicNo, new Date());
+    }
+
+    /**
+     * Checks whether a patient has incomplete consultation requests strictly older than one
+     * calendar month relative to the supplied {@code referenceDate}.
+     *
+     * @param loggedInInfo LoggedInInfo the current user's session info
+     * @param demographicNo Integer the patient demographic number
+     * @param referenceDate Date the reference timestamp used for threshold comparison
+     * @return boolean {@code true} if at least one incomplete consultation referral exceeds one month
+     */
+    boolean hasOutstandingConsultations(LoggedInInfo loggedInInfo, Integer demographicNo, Date referenceDate) {
         //Outstanding consultations = Incomplete consultation requests > 1 month
         ConsultationRequestSearchFilter filter = new ConsultationRequestSearchFilter();
         filter.setDemographicNo(demographicNo);
@@ -234,17 +250,39 @@ public class ConsultationManagerImpl implements ConsultationManager {
         List<ConsultationRequestSearchResult> results = search(loggedInInfo, filter);
         boolean outstanding = false;
         for (ConsultationRequestSearchResult result : results) {
-            if (result.getReferralDate() != null) {
-                Calendar cal = Calendar.getInstance();
-                cal.setTime(result.getReferralDate());
-                cal.roll(Calendar.MONTH, true);
-                if (new Date().after(cal.getTime())) {
-                    outstanding = true;
-                    break;
-                }
+            if (isReferralOlderThanOneMonth(result.getReferralDate(), referenceDate)) {
+                outstanding = true;
+                break;
             }
         }
         return outstanding;
+    }
+
+    /**
+     * Checks whether a consultation referral date is strictly more than one calendar month
+     * earlier than the supplied reference date at calendar-date precision, advancing across
+     * year boundaries (for example, December into the following January) without treating a
+     * midnight-stored {@code TemporalType.DATE} referral as overdue on the threshold date itself.
+     *
+     * @param referralDate Date the consultation referral date to evaluate; may be {@code null}
+     * @param referenceDate Date the comparison timestamp (typically current time); may be {@code null}
+     * @return boolean {@code true} if both dates are non-null and {@code referenceDate}'s calendar date
+     *         is strictly after {@code referralDate} plus one calendar month; {@code false} otherwise
+     */
+    static boolean isReferralOlderThanOneMonth(Date referralDate, Date referenceDate) {
+        if (referralDate == null || referenceDate == null) {
+            return false;
+        }
+        LocalDate referralLocalDate = toLocalDate(referralDate);
+        LocalDate referenceLocalDate = toLocalDate(referenceDate);
+        return referenceLocalDate.isAfter(referralLocalDate.plusMonths(1));
+    }
+
+    private static LocalDate toLocalDate(Date date) {
+        if (date instanceof java.sql.Date sqlDate) {
+            return sqlDate.toLocalDate();
+        }
+        return Instant.ofEpochMilli(date.getTime()).atZone(ZoneId.systemDefault()).toLocalDate();
     }
 
     /**
@@ -631,7 +669,7 @@ public class ConsultationManagerImpl implements ConsultationManager {
         result.setLastFollowUp(consultRequest.getFollowUpDate());
         result.setMrpSnapshot(io.github.carlos_emr.carlos.webserv.rest.conversion.EmbeddedRecordSnapshots.provider(loggedInInfo, provider));
         result.setReferralDate(consultRequest.getReferralDate());
-        result.setServiceName(consultationServices.getServiceDesc());
+        result.setServiceName(consultationServices == null ? null : consultationServices.getServiceDesc());
         result.setStatus(consultRequest.getStatus());
         result.setUrgency(consultRequest.getUrgency());
 
@@ -825,6 +863,12 @@ public class ConsultationManagerImpl implements ConsultationManager {
     @Override
     public ArrayList<HashMap<String, ? extends Object>> getAttachedHRMDocuments(LoggedInInfo loggedInInfo,
             String demographicNo, String requestId, List<ConsultDocs> attachedHRMDocuments) {
+        // An optional attachment lookup is not an attempted direct HRM access. Match HRMUtil's
+        // global gate without generating a false denial audit during an ordinary consult view.
+        if (attachedHRMDocuments.isEmpty()
+                || !securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.READ, (String) null)) {
+            return new ArrayList<>();
+        }
         //TODO: refactor HRMUtil so that it's possible to call a function, pass in a particular HRM ID, and return the same information for that HRM that listHRMDocuments does
         //		once this is done, would be possible to simply iterate over attachedHRMDocuments
         //		In the absence of the above refactoring, the following gets the full listHRMDocuments and then filters for only the items that are actually attached to the consult

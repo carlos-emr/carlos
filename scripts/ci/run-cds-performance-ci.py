@@ -14,6 +14,7 @@ whitelisted hashes/counts/resource evidence are copied to the public artifact.
 
 from __future__ import annotations
 import argparse
+from functools import partial
 import hashlib
 import importlib.util
 import json
@@ -22,9 +23,10 @@ from pathlib import Path
 import secrets
 import shutil
 import subprocess
-import time
 import uuid
 import zipfile
+
+from cds_database_readiness import database_client, run_logged, wait_for_database
 
 _MANIFEST_SPEC = importlib.util.spec_from_file_location(
     "cds_war_manifest", Path(__file__).with_name("cds_war_manifest.py")
@@ -114,6 +116,7 @@ def main() -> int:
     )
     parser.add_argument("--cli-source", type=Path, required=True)
     parser.add_argument("--build-container", default="carlos-tomcat-dev")
+    parser.add_argument("--maven", default="mvn")
     args = parser.parse_args()
     repository = Path(__file__).resolve().parents[2]
     nonce = uuid.uuid4().hex
@@ -147,14 +150,7 @@ def main() -> int:
     try:
         with log_path.open("w") as log:
 
-            def execute(command, *, capture=False, check=True):
-                return subprocess.run(
-                    command,
-                    text=True,
-                    stdout=subprocess.PIPE if capture else log,
-                    stderr=log,
-                    check=check,
-                )
+            execute = partial(run_logged, log=log)
 
             def build(command, **kw):
                 return execute(
@@ -204,7 +200,7 @@ def main() -> int:
                               "-t", image, str(context)])
             # One Maven writer and a real WAR: no substitutions of test classes in the installed engine.
             status["stage"] = "CANDIDATE_WAR_BUILD"
-            build(["mvn", "-B", "-DskipTests", "package"])
+            build([args.maven, "-B", "-DskipTests", "package"])
             wars = list((repository / "target").glob("carlos-*.war"))
             if len(wars) != 1 or wars[0].is_symlink():
                 raise RuntimeError("one exact packaged candidate WAR is required")
@@ -242,6 +238,28 @@ def main() -> int:
                 raise RuntimeError(
                     "real runner storage prerequisite failed; a larger ephemeral runner is required"
                 )
+            status["stage"] = "FIXTURE_COMPILATION"
+            save()
+            # Compile against the same verified WAR the installed runtime will load.
+            # Finish dependency resolution and compilation before creating the database credentials.
+            container_base = "/workspace/target/" + base.name
+            web_inf = container_base + "/webapp/WEB-INF"
+            cp = web_inf + "/classes:" + web_inf + "/lib/*"
+            helper = container_base + "/bootstrap"
+            build(["mkdir", "-p", helper])
+            build(
+                [
+                    "javac",
+                    "-proc:none",
+                    "-cp",
+                    cp,
+                    "-d",
+                    helper,
+                    "scripts/ci/CdsImportMariaDbBootstrap.java",
+                    "scripts/ci/CdsWorkloadValidator.java",
+                    *(["scripts/ci/CdsExportScalingFixture.java"] if export else []),
+                ]
+            )
             password = secrets.token_hex(32)
             status["stage"] = "OWNED_DATABASE_BOOTSTRAP"
             for name, value in {
@@ -294,17 +312,8 @@ def main() -> int:
                 ]
             )
             created_database = True
-            mysql = docker + [
-                "exec",
-                database,
-                "mariadb",
-                "--defaults-extra-file=/run/cds-test/client.cnf",
-            ]
-            deadline = time.monotonic() + 90
-            while execute(mysql + ["-e", "SELECT 1"], check=False).returncode:
-                if time.monotonic() > deadline:
-                    raise RuntimeError("owned database did not become ready")
-                time.sleep(1)
+            mysql = database_client(docker, database, "/run/cds-test/client.cnf")
+            wait_for_database(mysql, execute)
             execute(
                 mysql
                 + [
@@ -312,37 +321,7 @@ def main() -> int:
                     "CREATE DATABASE carlos_cds_test CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci",
                 ]
             )
-            cp_file = "/workspace/target/cds-performance-dependencies.txt"
-            build(
-                [
-                    "mvn",
-                    "-B",
-                    "-q",
-                    "dependency:build-classpath",
-                    "-Dmdep.outputFile=" + cp_file,
-                ]
-            )
-            cp = (
-                "/workspace/target/classes:"
-                + (repository / "target/cds-performance-dependencies.txt")
-                .read_text()
-                .strip()
-            )
-            helper = "/workspace/target/" + base.name + "/bootstrap"
-            build(["mkdir", "-p", helper])
-            build(
-                [
-                    "javac",
-                    "-cp",
-                    cp,
-                    "-d",
-                    helper,
-                    "scripts/ci/CdsImportMariaDbBootstrap.java",
-                    "scripts/ci/CdsWorkloadValidator.java",
-                    *(["scripts/ci/CdsExportScalingFixture.java"] if export else []),
-                ]
-            )
-            credentials = "/workspace/target/" + base.name + "/private/jdbc.properties"
+            credentials = container_base + "/private/jdbc.properties"
             build(
                 [
                     "java",

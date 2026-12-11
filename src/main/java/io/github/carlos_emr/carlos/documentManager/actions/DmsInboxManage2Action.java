@@ -75,7 +75,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class DmsInboxManage2Action extends ActionSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
@@ -83,11 +83,47 @@ public class DmsInboxManage2Action extends ActionSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    private ProviderInboxRoutingDao providerInboxRoutingDAO = SpringUtils.getBean(ProviderInboxRoutingDao.class);
-    private QueueDocumentLinkDao queueDocumentLinkDAO = SpringUtils.getBean(QueueDocumentLinkDao.class);
-    private SecObjectNameDao secObjectNameDao = SpringUtils.getBean(SecObjectNameDao.class);
-    private SecUserRoleDao secUserRoleDao = SpringUtils.getBean(SecUserRoleDao.class);
-    private QueueDao queueDAO = SpringUtils.getBean(QueueDao.class);
+    private final transient ProviderInboxRoutingDao providerInboxRoutingDAO;
+    private final transient QueueDocumentLinkDao queueDocumentLinkDAO;
+    private final transient SecObjectNameDao secObjectNameDao;
+    private final transient SecUserRoleDao secUserRoleDao;
+    private final transient QueueDao queueDAO;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public DmsInboxManage2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(ProviderInboxRoutingDao.class),
+                SpringUtils.getBean(QueueDocumentLinkDao.class),
+                SpringUtils.getBean(SecObjectNameDao.class),
+                SpringUtils.getBean(SecUserRoleDao.class),
+                SpringUtils.getBean(QueueDao.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param providerInboxRoutingDAO ProviderInboxRoutingDao the injected collaborator
+     * @param queueDocumentLinkDAO QueueDocumentLinkDao the injected collaborator
+     * @param secObjectNameDao SecObjectNameDao the injected collaborator
+     * @param secUserRoleDao SecUserRoleDao the injected collaborator
+     * @param queueDAO QueueDao the injected collaborator
+     */
+    public DmsInboxManage2Action(SecurityInfoManager securityInfoManager,
+            ProviderInboxRoutingDao providerInboxRoutingDAO,
+            QueueDocumentLinkDao queueDocumentLinkDAO,
+            SecObjectNameDao secObjectNameDao,
+            SecUserRoleDao secUserRoleDao,
+            QueueDao queueDAO) {
+        this.securityInfoManager = securityInfoManager;
+        this.providerInboxRoutingDAO = providerInboxRoutingDAO;
+        this.queueDocumentLinkDAO = queueDocumentLinkDAO;
+        this.secObjectNameDao = secObjectNameDao;
+        this.secUserRoleDao = secUserRoleDao;
+        this.queueDAO = queueDAO;
+    }
 
     
     private static final ObjectMapper objectMapper = new ObjectMapper();
@@ -95,7 +131,7 @@ public class DmsInboxManage2Action extends ActionSupport {
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     private boolean redirectUnauthenticated(HttpSession session) {
-        if (session.getAttribute("userrole") != null) {
+        if (session != null && session.getAttribute("userrole") != null) {
             return false;
         }
         try {
@@ -300,7 +336,12 @@ public class DmsInboxManage2Action extends ActionSupport {
             request.setAttribute("categoryData", cData);
 
             return "dms_index";
-        } catch (SQLException | java.time.format.DateTimeParseException e) {
+        } catch (java.time.format.DateTimeParseException e) {
+            response.setStatus(400);
+            return "error";
+        } catch (SQLException | org.springframework.dao.DataAccessException | IllegalStateException e) {
+            response.setStatus(500);
+            MiscUtils.getLogger().error("Could not populate inbox counts", e);
             return "error";
         }
     }
@@ -429,8 +470,11 @@ public class DmsInboxManage2Action extends ActionSupport {
         ArrayList<LabResultData> labdocs = new ArrayList<LabResultData>();
 
         if (!"labs".equals(view)) {
-            labdocs = inboxResultsDao.populateDocumentResultsData(searchProviderNo, demographicNo, patientFirstName,
-                    patientLastName, patientHealthNumber, ackStatus, true, page, pageSize, mixLabsAndDocs, isAbnormal, startDate, endDate);
+            var documents = inboxResultsDao.readDocumentResults(searchProviderNo, demographicNo, patientFirstName,
+                    patientLastName, patientHealthNumber, ackStatus, true, page, pageSize, mixLabsAndDocs,
+                    isAbnormal, startDate, endDate, null);
+            labdocs.addAll(documents.items());
+            request.setAttribute("inboxDocumentsIncomplete", documents.omittedRows() != 0);
         }
         if (!"documents".equals(view)) {
             labdocs.addAll(comLab.populateLabResultsData(loggedInInfo, searchProviderNo, demographicNo, patientFirstName,
@@ -842,17 +886,13 @@ public class DmsInboxManage2Action extends ActionSupport {
                 MiscUtils.getLogger().error("Failed to audit cross-provider inbox access", e);
             }
         }
-        StringBuilder roleName = new StringBuilder();
+        List<String> activeRoleNames = new ArrayList<>();
         List<SecUserRole> roles = secUserRoleDao.getUserRoles(searchProviderNo);
         for (SecUserRole r : roles) {
-            if (roleName.length() != 0) {
-                roleName.append(',');
-            }
             if (r.getRoleName() != null) {
-                roleName.append(r.getRoleName());
+                activeRoleNames.add(r.getRoleName());
             }
         }
-        roleName.append("," + searchProviderNo);
 
         String patientIdNamesStr = "";
         List<QueueDocumentLink> qs = queueDocumentLinkDAO.getActiveQueueDocLink();
@@ -872,9 +912,12 @@ public class DmsInboxManage2Action extends ActionSupport {
         List<Integer> ListDocIds = new ArrayList<Integer>();
         for (QueueDocumentLink q : qs) {
             int qid = q.getQueueId();
-            List<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp("_queue." + qid);
-            // if queue is not default and providers doesn't have access to it, continue
-            if (qid != Queue.DEFAULT_QUEUE_ID && !OscarRoleObjectPrivilege.checkPrivilege(roleName.toString(), (Properties) vec.get(0), (List) vec.get(1))) {
+            String queueObject = "_queue." + qid;
+            List<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp(queueObject);
+            // if queue is not default and provider doesn't have priority-honored read access to it, continue
+            if (qid != Queue.DEFAULT_QUEUE_ID && !OscarRoleObjectPrivilege.evaluateRows(
+                    OscarRoleObjectPrivilege.extractRows(vec, queueObject), queueObject,
+                    searchProviderNo, activeRoleNames, false, SecurityInfoManager.READ)) {
                 continue;
             }
             int docid = q.getDocId();

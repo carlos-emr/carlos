@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEForm2Action;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -62,7 +63,7 @@ public class EFormBlockLoader implements ChartSpaceBlockLoader {
 
     @Autowired
     public EFormBlockLoader(SecurityInfoManager securityInfoManager) {
-        this(securityInfoManager, new LegacyEFormReads());
+        this(securityInfoManager, new LegacyEFormReads(securityInfoManager));
     }
 
     /** Test seam: {@code reads} replaces the eForm reads. */
@@ -76,7 +77,6 @@ public class EFormBlockLoader implements ChartSpaceBlockLoader {
         return BLOCK_ID;
     }
 
-    /** Without the request's role names: role-restricted eForms are left out. */
     @Override
     public RowBlockDto load(LoggedInInfo info, int demographicNo) {
         return load(new ChartSpaceBlockContext(info, demographicNo, ""));
@@ -88,7 +88,7 @@ public class EFormBlockLoader implements ChartSpaceBlockLoader {
         if (!securityInfoManager.hasPrivilege(context.loggedInInfo(), "_eform", "r", String.valueOf(demographicNo))) {
             return new RowBlockDto(BlockStatus.NO_ACCESS, List.of());
         }
-        List<EFormData> visible = reads.allowedForRoles(reads.currentEForms(demographicNo), context.roleNames());
+        List<EFormData> visible = reads.allowedForRoles(reads.currentEForms(demographicNo), context.loggedInInfo());
         List<RowBlockDto.Row> rows = new ArrayList<>();
         for (EFormData form : visible) {
             if (form.isShowLatestFormOnly() && !reads.isLatestOfShowLatestOnly(form.getId())) {
@@ -108,8 +108,8 @@ public class EFormBlockLoader implements ChartSpaceBlockLoader {
 
         List<EFormData> currentEForms(int demographicNo);
 
-        /** The forms whose role type {@code roleNames} may see, as the legacy box filters them. */
-        List<EFormData> allowedForRoles(List<EFormData> forms, String roleNames);
+        /** The forms whose role type the caller may see, as the legacy box filters them. */
+        List<EFormData> allowedForRoles(List<EFormData> forms, LoggedInInfo login);
 
         boolean isLatestOfShowLatestOnly(Integer fdid);
     }
@@ -117,14 +117,24 @@ public class EFormBlockLoader implements ChartSpaceBlockLoader {
     /** The legacy box's reads. */
     static final class LegacyEFormReads implements EFormReads {
 
+        private final SecurityInfoManager securityInfoManager;
+
+        LegacyEFormReads(SecurityInfoManager securityInfoManager) {
+            this.securityInfoManager = securityInfoManager;
+        }
+
         @Override
         public List<EFormData> currentEForms(int demographicNo) {
             return EFormUtil.listPatientEformsCurrent(demographicNo, true, 0, MAX_ROWS);
         }
 
         @Override
-        public List<EFormData> allowedForRoles(List<EFormData> forms, String roleNames) {
-            return EctDisplayEForm2Action.filterRoles(forms, roleNames);
+        public List<EFormData> allowedForRoles(List<EFormData> forms, LoggedInInfo login) {
+            // As the legacy box: the provider number and the login's live roles. Without a provider
+            // number no role-restricted eForm is listed.
+            String providerNo = login == null || login.getLoggedInProviderNo() == null ? "" : login.getLoggedInProviderNo();
+            return EctDisplayEForm2Action.filterRoles(forms, providerNo,
+                    OscarRoleObjectPrivilege.resolveActiveRoleNames(securityInfoManager, login));
         }
 
         @Override

@@ -94,6 +94,28 @@ class LogoutBroadcastFilterUnitTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(strings = {"none", "writer", "stream"})
+    void shouldNotManufactureHeadBody_whenNoDownstreamChannelWasUsed(String channel) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("HEAD", "/gpl.htm");
+        request.getSession().setAttribute("user", "FAKE-5936");
+        MockHttpServletResponse response = spy(new MockHttpServletResponse());
+        filter.doFilter(request, response, (req, res) -> {
+            res.setContentType("text/html;charset=UTF-8");
+            res.setContentLength(4);
+            if ("writer".equals(channel)) res.getWriter().write("body");
+            if ("stream".equals(channel)) res.getOutputStream().write("body".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        });
+        if ("none".equals(channel)) {
+            assertThat(response.getContentAsByteArray()).isEmpty();
+            verify(response).setHeader("Content-Length", null);
+        } else if ("writer".equals(channel)) {
+            assertThat(response.getContentAsString()).startsWith("body").contains("window.__carlosLogoutActive=true;");
+        } else {
+            assertThat(response.getContentAsString()).isEqualTo("body");
+        }
+    }
+
     @Test
     @DisplayName("should not inject twice across request and forward dispatches")
     void shouldNotInjectTwice_acrossRequestAndForwardDispatches() throws Exception {
@@ -262,8 +284,31 @@ class LogoutBroadcastFilterUnitTest {
         // The injected script stores the context path in a `cp` variable and concatenates it
         // onto the heartbeat URL at runtime. Encoder 1.6 escapes the slash and terminal script letter.
         assertThat(content).contains("var cp='\\/carlo\\x73';");
-        assertThat(content).contains("fetch(cp+'/status/SessionHeartbeat?autoRefresh=true')");
+        assertThat(content).contains("fetch(cp+'/status/SessionHeartbeat?autoRefresh=true',");
         assertThat(response.getLastRequestedBufferSize()).isEqualTo(HTML_INJECTION_BUFFER_SIZE_BYTES);
+    }
+
+    @Test
+    @DisplayName("should retire heartbeat requests on pagehide and renew the signal for a restored page")
+    void shouldRetireHeartbeatRequests_whenAPageLeavesAndReturns() throws Exception {
+        MockHttpServletRequest request = authenticatedRequest("/provider/providercontrol");
+        TrackingMockHttpServletResponse response = new TrackingMockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> {
+            res.setContentType("text/html;charset=UTF-8");
+            res.getWriter().write("<html><body>schedule</body></html>");
+        });
+
+        assertThat(response.getContentAsString()).contains(
+                "window.addEventListener('pagehide',function(){heartbeatPage.retired=true;",
+                "window.addEventListener('pageshow',function(){",
+                "if(heartbeatPage.retired)heartbeatPage=heartbeatLifetime()",
+                "fetch(cp+'/status/SessionHeartbeat?autoRefresh=true',signal?{signal:signal}:{})",
+                "if(heartbeatPage.controller)heartbeatPage.controller.abort()");
+        assertThat(response.getContentAsString()).contains(
+                ".catch(function(err){" +
+                "if(owner.retired&&err&&(err.name==='AbortError'||(!signal&&err.name==='TypeError')))return;" +
+                "if(typeof console!=='undefined'&&console.warn)console.warn('CARLOS session heartbeat error:',err)");
     }
 
     @Test
@@ -525,7 +570,7 @@ class LogoutBroadcastFilterUnitTest {
             String content = response.getContentAsString();
             assertThat(content).contains("<html><body>schedule</body></html>");
             assertThat(content).contains("window.__carlosLogoutActive=true;");
-            assertThat(content).contains("fetch(cp+'/status/SessionHeartbeat?autoRefresh=true')");
+            assertThat(content).contains("fetch(cp+'/status/SessionHeartbeat?autoRefresh=true',");
         } finally {
             eformAwareFilter.destroy();
         }
@@ -610,7 +655,7 @@ class LogoutBroadcastFilterUnitTest {
             String content = response.getContentAsString();
             assertThat(content).contains("<html><body>schedule</body></html>");
             assertThat(content).contains("window.__carlosLogoutActive=true;");
-            assertThat(content).contains("fetch(cp+'/status/SessionHeartbeat?autoRefresh=true')");
+            assertThat(content).contains("fetch(cp+'/status/SessionHeartbeat?autoRefresh=true',");
         } finally {
             eformAwareFilter.destroy();
         }

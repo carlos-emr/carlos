@@ -22,6 +22,10 @@
  * its cleanup, so a run leaves the install as it found it. It opens one FAKE- patient of its own
  * (runWorkflow) to render the encounter.
  *
+ * The same form carries the clinic's calculator switches (echart_calculator_*), and every Save
+ * writes one row per calculator. The check never changes a switch, but its saves create those
+ * rows on an install that had none, so they are recorded and restored with the Ocean row.
+ *
  * Environment (see docs/ui-tests/deb-install-validation.md section 6):
  *   BASE_URL, CHROME_PATH, TEST_USER, TEST_PASSWORD, TEST_PIN, MYSQL_*
  */
@@ -44,6 +48,21 @@ const PREF_ROWS = `SELECT id, \`value\`, IF(\`value\` IS NULL,1,0), updateDate, 
 // snapshotted and restored the same way.
 const LAYOUT_PREF = 'chartspace_default_layout';
 const LAYOUT_ROWS = PREF_ROWS.replace(`'${PREF}'`, `'${LAYOUT_PREF}'`);
+
+// The calculator switches the same Save writes. LEFT(), not LIKE: "_" is a LIKE wildcard.
+const CALCULATOR_ROWS = `SELECT id, \`value\`, IF(\`value\` IS NULL,1,0), updateDate, IF(updateDate IS NULL,1,0)`
+  + ` FROM SystemPreferences WHERE LEFT(name, 18)='echart_calculator_' ORDER BY id`;
+
+/** Put back the rows a snapshot recorded, and remove the ones a save added since. */
+function restoreRows(s, original, where) {
+  const ids = original.map((row) => row[0]);
+  h.assert(ids.every((id) => /^[1-9]\d*$/.test(id)), 'Invalid SystemPreferences fixture identity');
+  s.sql.execute(`DELETE FROM SystemPreferences WHERE ${where}${ids.length ? ` AND id NOT IN(${ids.join(',')})` : ''}`);
+  for (const [id, value, valueIsNull, updateDate, updateDateIsNull] of original) {
+    s.sql.execute(`UPDATE SystemPreferences SET \`value\`=${valueIsNull === '1' ? 'NULL' : h.sqlString(value)},`
+      + ` updateDate=${updateDateIsNull === '1' ? 'NULL' : h.sqlString(updateDate)} WHERE id=${id}`);
+  }
+}
 
 async function openSettings(s) {
   const { page: admin } = await ui.clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#admin-panel, #admin2').first(),
@@ -94,19 +113,17 @@ async function placeholderCount(s) {
 
 async function workflow(s) {
   const originalRows = s.sql.rows(PREF_ROWS);
+  const originalCalculatorRows = s.sql.rows(CALCULATOR_ROWS);
   // A save updates the existing rows, or inserts one when there are none.
   const expectedRows = String(Math.max(originalRows.length, 1));
   const hadSingleton = s.sql.value('SELECT COUNT(*) FROM OceanSetting WHERE id=1') === '1';
   s.cleanup(() => {
-    const ids = originalRows.map((row) => row[0]);
-    h.assert(ids.every((id) => /^[1-9]\d*$/.test(id)), 'Invalid SystemPreferences fixture identity');
-    s.sql.execute(`DELETE FROM SystemPreferences WHERE name='${PREF}'${ids.length ? ` AND id NOT IN(${ids.join(',')})` : ''}`);
-    for (const [id, value, valueIsNull, updateDate, updateDateIsNull] of originalRows) {
-      s.sql.execute(`UPDATE SystemPreferences SET \`value\`=${valueIsNull === '1' ? 'NULL' : h.sqlString(value)},`
-        + ` updateDate=${updateDateIsNull === '1' ? 'NULL' : h.sqlString(updateDate)} WHERE id=${id}`);
-    }
+    restoreRows(s, originalRows, `name='${PREF}'`);
+    restoreRows(s, originalCalculatorRows, "LEFT(name, 18)='echart_calculator_'");
     if (!hadSingleton) s.sql.execute('DELETE FROM OceanSetting WHERE id=1 AND settings IS NULL');
     h.assert(JSON.stringify(s.sql.rows(PREF_ROWS)) === JSON.stringify(originalRows), 'Ocean preference restore failed');
+    h.assert(JSON.stringify(s.sql.rows(CALCULATOR_ROWS)) === JSON.stringify(originalCalculatorRows),
+      'Calculator switch restore failed');
   });
   const originalLayoutRows = s.sql.rows(LAYOUT_ROWS);
   s.cleanup(() => {

@@ -359,19 +359,19 @@ class RecordBlockLoadersUnitTest {
     @DisplayName("Decision Support Alerts")
     class DecisionSupport {
 
-        private ChartSpaceRoleChecks roles;
+        private SecurityInfoManager dsSecurity;
         private DSService dsService;
 
         @BeforeEach
         void setUp() {
-            roles = mock(ChartSpaceRoleChecks.class);
+            dsSecurity = mock(SecurityInfoManager.class);
             dsService = mock(DSService.class);
         }
 
         @Test
         @DisplayName("should list each guideline's warnings, marking strong ones, and skip a guideline that fails")
         void shouldListWarnings_skippingFailures() throws Exception {
-            when(roles.hasObjectPrivilege("_newCasemgmt.decisionSupportAlerts", "doctor,999998")).thenReturn(true);
+            when(dsSecurity.hasPrivilege(info, "_newCasemgmt.decisionSupportAlerts", "r", "2")).thenReturn(true);
             DSGuideline diabetes = guideline(7, "Diabetes follow-up");
             when(diabetes.evaluate(info, "2")).thenReturn(List.of(
                     consequence(DSConsequence.ConsequenceType.warning, DSConsequence.ConsequenceStrength.warning, "A1C overdue"),
@@ -380,7 +380,7 @@ class RecordBlockLoadersUnitTest {
             when(broken.evaluate(info, "2")).thenThrow(new IllegalStateException("bad guideline"));
             when(dsService.getDsGuidelinesByProvider("999998")).thenReturn(List.of(broken, diabetes));
 
-            RowBlockDto dto = new DecisionSupportBlockLoader(dsService, roles)
+            RowBlockDto dto = new DecisionSupportBlockLoader(dsService, dsSecurity)
                     .load(new ChartSpaceBlockContext(info, 2, "doctor,999998"));
 
             assertThat(titles(dto)).containsExactly("Diabetes follow-up");
@@ -391,9 +391,9 @@ class RecordBlockLoadersUnitTest {
         }
 
         @Test
-        @DisplayName("should answer no access without the object privilege, evaluating nothing")
+        @DisplayName("should answer no access without read of the object for the patient, evaluating nothing")
         void shouldAnswerNoAccess_withoutPrivilege() {
-            assertThat(new DecisionSupportBlockLoader(dsService, roles).load(info, 2).status()).isEqualTo(BlockStatus.NO_ACCESS);
+            assertThat(new DecisionSupportBlockLoader(dsService, dsSecurity).load(info, 2).status()).isEqualTo(BlockStatus.NO_ACCESS);
             verify(dsService, never()).getDsGuidelinesByProvider(anyString());
         }
 

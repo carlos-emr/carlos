@@ -85,7 +85,7 @@ class ChartSpaceBlock2ActionIntegrationTest extends CarlosWebTestBase {
         allergyManager = mock(AllergyManager.class);
         action = new ChartSpaceBlock2Action(
                 new ChartSpaceRequestValidator(mockSecurityInfoManager, caseManagementManager),
-                allergiesOnly(), mock(ChartSpaceWidgetResolver.class));
+                allergiesOnly(), mock(ChartSpaceWidgetResolver.class), mockSecurityInfoManager);
     }
 
     /** A resolver holding only the real Allergies loader, wired to the deny-all security mock. */

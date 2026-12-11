@@ -28,6 +28,7 @@ import java.util.Vector;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
@@ -52,12 +53,14 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -73,6 +76,7 @@ class LogReport2ActionUnitTest extends CarlosUnitTestBase {
 
     private MockedStatic<ServletActionContext> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
+    private MockedStatic<IsPropertiesOn> features;
 
     @Mock
     private SecurityInfoManager securityInfoManager;
@@ -117,16 +121,79 @@ class LogReport2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(loggedInInfo);
 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)).thenReturn(true);
+        features = mockStatic(IsPropertiesOn.class);
+        features.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
     }
 
     @AfterEach
     void tearDown() {
+        features.close();
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
         if (servletActionContextMock != null) {
             servletActionContextMock.close();
         }
+    }
+
+    @Test
+    void shouldListAndReportAllProviders_forSingleSiteReportingAdminWithSiteGrant() throws Exception {
+        features.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)).thenReturn(false);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", "r", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(true);
+        when(providerDataDao.findAllOrderByLastName()).thenReturn(
+                new ArrayList<>(List.of(createProvider("prov-target", "Target", "Provider"))));
+        request.setParameter("providerNo", "*");
+
+        assertThat(new LogReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat((Properties) request.getAttribute("propName")).containsKey("prov-target");
+        verify(oscarLogDao).findForReport(any(), any(), eq("%"), isNull(), isNull());
+        verify(providerDataDao, never()).findByProviderSite(any());
+    }
+
+    @Test
+    void shouldRequireAdminOrReportingRead_evenWhenSitePrivacyIsGranted() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)).thenReturn(false);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(true);
+        LogReport2Action action = new LogReport2Action();
+
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(providerDataDao, oscarLogDao);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldSortProviderNamesIgnoringCase_withoutChangingSiteScopeOrNullOrdering(boolean siteRestricted) throws Exception {
+        request.removeParameter("submit");
+        var providers = new ArrayList<>(List.of(
+                createProvider("alice-z", "alice", "Zebra"),
+                createProvider("bob-a", "Bob", "Able"),
+                createProvider("alice-a", "Alice", "able"),
+                createProvider("bob-z", "bob", "zebra"),
+                createProvider("alice-null", "ALICE", null),
+                createProvider("null-both", null, null),
+                createProvider("null-first", null, "Z"),
+                createProvider("equal-name", "aLiCe", "ABLE")));
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(siteRestricted);
+        if (siteRestricted) when(providerDataDao.findByProviderSite("site-user")).thenReturn(providers);
+        else when(providerDataDao.findAllOrderByLastName()).thenReturn(providers);
+
+        assertThat(new LogReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        @SuppressWarnings("unchecked")
+        Vector<Properties> choices = (Vector<Properties>) request.getAttribute("vecProvider");
+        assertThat(choices).extracting(row -> row.getProperty("providerNo"))
+                .containsExactly("null-both", "null-first", "alice-null", "alice-a", "equal-name", "alice-z", "bob-a", "bob-z");
+        if (siteRestricted) {
+            verify(providerDataDao).findByProviderSite("site-user");
+            verify(providerDataDao, never()).findAllOrderByLastName();
+        } else {
+            verify(providerDataDao).findAllOrderByLastName();
+            verify(providerDataDao, never()).findByProviderSite(any());
+        }
+        org.mockito.Mockito.verifyNoInteractions(oscarLogDao);
     }
 
     @Test
@@ -169,7 +236,7 @@ class LogReport2ActionUnitTest extends CarlosUnitTestBase {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> siteProviderNosCaptor = ArgumentCaptor.forClass(List.class);
-        verify(oscarLogDao).findForReport(any(), any(), eq("admin"), isNull(), siteProviderNosCaptor.capture());
+        verify(oscarLogDao).findForReport(any(), any(), eq("%"), isNull(), siteProviderNosCaptor.capture());
         assertThat(siteProviderNosCaptor.getValue()).containsExactlyInAnyOrder("prov-a", "prov-b");
     }
 
@@ -225,6 +292,43 @@ class LogReport2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(new LogReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
 
         verify(oscarLogDao).findForReport(eq(java.sql.Date.valueOf(start)), eq(java.sql.Date.valueOf(exclusiveEnd)),
-                eq("admin"), isNull(), isNull());
+                eq("%"), isNull(), isNull());
+    }
+
+    @Test
+    @DisplayName("should read the page's Admin choice as every content type, as OSCAR 19 did (#6940)")
+    void shouldQueryEveryContentType_whenAdminContentIsChosen() throws Exception {
+        // No log row has the content "admin"; matching it literally listed nothing,
+        // so chart-access audit rows could not be listed from the page.
+        request.setParameter("providerNo", "*");
+        request.setParameter("content", "admin");
+        when(providerDataDao.findAllOrderByLastName()).thenReturn(new ArrayList<>());
+        OscarLog chartAccess = new OscarLog();
+        chartAccess.setAction("read");
+        chartAccess.setContent("eChart");
+        chartAccess.setProviderNo("prov-target");
+        when(oscarLogDao.findForReport(any(), any(), eq("%"), isNull(), isNull())).thenReturn(List.of(chartAccess));
+
+        assertThat(new LogReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        verify(oscarLogDao).findForReport(any(), any(), eq("%"), isNull(), isNull());
+        @SuppressWarnings("unchecked")
+        Vector<Properties> vec = (Vector<Properties>) request.getAttribute("vec");
+        assertThat(vec).singleElement()
+                .satisfies(row -> assertThat(row.getProperty("content")).isEqualTo("eChart"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"login, login", "'', %", "'%', %", "other, %"}, nullValues = "NULL")
+    @DisplayName("should pass only login through literally and read anything else as every content type")
+    void shouldAllowlistContentParameter_forReportQuery(String posted, String expected) throws Exception {
+        request.setParameter("providerNo", "*");
+        request.setParameter("content", posted);
+        when(providerDataDao.findAllOrderByLastName()).thenReturn(new ArrayList<>());
+        when(oscarLogDao.findForReport(any(), any(), any(), any(), any())).thenReturn(List.of());
+
+        assertThat(new LogReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        verify(oscarLogDao).findForReport(any(), any(), eq(expected), isNull(), isNull());
     }
 }

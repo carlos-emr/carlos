@@ -24,6 +24,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -112,6 +113,16 @@ class EchartClinicSettingsPersisterUnitTest {
         // changing only the Ocean switch saves that, and must not lose the clinic's layout.
         persister.save(false, ChartSpacePreset.DEFAULT, "999998");
 
+        verify(storedLayouts, never()).deleteClinic();
+    }
+
+    @Test
+    @DisplayName("should save only Ocean when no default layout is given, keeping the layout and the customised one")
+    void shouldSaveOnlyOcean_whenNoLayoutGiven() {
+        persister.save(true, null, "999998");
+
+        verify(ocean).saveDisplayPreference(true, "999998");
+        verifyNoInteractions(preferences);
         verify(storedLayouts, never()).deleteClinic();
     }
 }

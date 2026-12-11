@@ -67,6 +67,10 @@
 
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"
 "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<%@ page import="io.github.carlos_emr.carlos.eform.EFormLibraryAccess" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
 <html>
@@ -436,16 +440,18 @@
                     <li><a href="#"
                            onclick='popupPage(500,1000,"${pageContext.request.contextPath}/form/formXmlUpload");return false;'><fmt:message key="admin.admin.btnImportFormData"/></a></li>
                 </security:oscarSec>
-                <li><a href="${pageContext.request.contextPath}/eform/efmformmanager">
-                    <fmt:message key="admin.admin.btnUploadForm"/>
-                </a></li>
-                <li><a href="${pageContext.request.contextPath}/eform/efmimagemanager">
-                    <fmt:message key="admin.admin.btnUploadImage"/>
-                </a></li>
-                <li><a href="${pageContext.request.contextPath}/eform/efmmanageformgroups">
-                    <fmt:message key="admin.admin.frmGroups"/>
-                </a></li>
-
+                <% if (EFormLibraryAccess.canWrite(SpringUtils.getBean(SecurityInfoManager.class),
+                        LoggedInInfo.getLoggedInInfoFromSession(request))) { %>
+                    <li><a href="${pageContext.request.contextPath}/eform/efmformmanager">
+                        <fmt:message key="admin.admin.btnUploadForm"/>
+                    </a></li>
+                    <li><a href="${pageContext.request.contextPath}/eform/efmimagemanager">
+                        <fmt:message key="admin.admin.btnUploadImage"/>
+                    </a></li>
+                    <li><a href="${pageContext.request.contextPath}/eform/efmmanageformgroups">
+                        <fmt:message key="admin.admin.frmGroups"/>
+                    </a></li>
+                <% } %>
 
                 <li><a href="${pageContext.request.contextPath}/eform/efmmanageindependent">
                     <fmt:message key="admin.admin.frmIndependent"/>
@@ -636,8 +642,15 @@
                                onclick="popupPage(700,1000,this.href);return false;"
                                title="<fmt:message key="admin.admin.scheduleSettingTitle"/>"><fmt:message key="admin.admin.appointmentLocationSetting"/></a></li>
 
+                        <%-- AppointmentType2Action needs _admin.schedule or _admin write: offer the link to no one it refuses.
+                             The role name is roleName$, written in EL so the page gains no raw expression. --%>
+                        <% boolean canEditAppointmentTypes = false; %>
+                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.schedule" rights="w"><% canEditAppointmentTypes = true; %></security:oscarSec>
+                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="w"><% canEditAppointmentTypes = true; %></security:oscarSec>
+                        <% if (canEditAppointmentTypes) { %>
                         <li><a href="#"
                                onclick="popupPage(500,screen.width,'${pageContext.request.contextPath}/appointment/appointmentTypeAction'); return false;"><fmt:message key="admin.admin.appointmentTypeList"/></a></li>
+                        <% } %>
 
                         <security:oscarSec roleName="<%=roleName$%>" objectName="_admin.schedule.groupCreate"
                                            rights="w" reverse="<%=false%>">
@@ -648,8 +661,11 @@
                                onclick='popupPage(360,600, "${pageContext.request.contextPath}/admin/ViewAdminDisplayMyGroup");return false;'><fmt:message key="admin.admin.btnSearchGroupNoRecords"/></a></li>
                         <li><a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/GroupNoAcl"
                                onclick='popupPage(360,600, "${carlos:forJavaScriptAttribute(pageContext.request.contextPath)}/admin/GroupNoAcl");return false;'><fmt:message key="admin.admin.btnGroupNoAcl"/></a></li>
+                        <%-- GroupPreference2Action needs _admin write. --%>
+                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="w">
                         <li><a href="#"
                                onclick='popupPage(360,600, "${pageContext.request.contextPath}/admin/GroupPreference")'><fmt:message key="admin.admin.btnGroupPreference"/></a></li>
+                        </security:oscarSec>
                         <li><a href="#" onclick='popupPage(800, 700, "${pageContext.request.contextPath}/prevention/ViewPreventionManager");return false;'
                                title="Customize prevention notifications."><fmt:message key="admin.admin.preventionNotification.title"/></a></li>
                     </security:oscarSec>

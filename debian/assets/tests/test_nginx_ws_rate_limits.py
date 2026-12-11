@@ -19,6 +19,31 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 SITE = ROOT / "debian" / "assets" / "nginx" / "carlos-emr.conf"
 LIMITS = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-limits.conf"
+SITE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-site-http.conf"
+# Declarations added after 2026.08.0-beta11 shipped carlos-emr-site-http.conf.
+ONEID_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-oneid-http.conf"
+# Every http-level file the package installs in /etc/nginx/conf.d.
+HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP)
+
+# The zones carlos-emr-limits.conf declared in the last published release
+# (2026.08.0-beta10). The file is a conffile: an operator who edited it keeps
+# that copy across upgrades, so a zone the site needs that is added to it later
+# is missing on their install and nginx refuses the site. New declarations go
+# in a file no published release has shipped (carlos-emr-site-http.conf).
+PUBLISHED_LIMITS_ZONES = frozenset({
+    "carlos_login", "carlos_login_conn", "carlos_wsapi", "carlos_wsauth",
+    "carlos_wsauth_conn", "carlos_wsrest", "carlos_wsrevoke", "carlos_wssoap",
+    "carlos_wssoap_conn",
+})
+
+# Zones builds of 2026.08 that were never released declared in their
+# carlos-emr-limits.conf. Such a build's edited copy can be kept on upgrade, and
+# nginx refuses a zone declared twice, so these names are never declared again.
+UNRELEASED_LIMITS_ZONES = frozenset({"carlos_wsapi_conn", "carlos_wsconsent_conn",
+                                     # 2026.09 development builds (ONE ID, #6440)
+                                     "carlos_oneid", "carlos_oneid_conn"})
+# Log formats such builds declared there: nginx refuses a log format declared twice too.
+UNRELEASED_LOG_FORMATS = frozenset({"carlos_redacted"})
 
 
 def strip_comments(text):
@@ -52,7 +77,7 @@ def route_throttle(path):
 class TestWsRateLimits(unittest.TestCase):
 
     def test_declared_zones_cover_every_zone_in_use(self):
-        limits = strip_comments(LIMITS.read_text(encoding="utf-8"))
+        limits = "\n".join(strip_comments(f.read_text(encoding="utf-8")) for f in HTTP_FILES)
         req_zones = set(re.findall(r"limit_req_zone\s+\S+\s+zone=(\w+):", limits))
         conn_zones = set(re.findall(r"limit_conn_zone\s+\S+\s+zone=(\w+):", limits))
         for _, body in throttled_locations():
@@ -60,6 +85,28 @@ class TestWsRateLimits(unittest.TestCase):
                 self.assertIn(z, req_zones)
             for z in re.findall(r"limit_conn\s+(\w+)\s", body):
                 self.assertIn(z, conn_zones)
+
+    def test_every_zone_is_declared_once_and_the_published_conffile_gains_none(self):
+        declared = []
+        for f in HTTP_FILES:
+            text = strip_comments(f.read_text(encoding="utf-8"))
+            declared += re.findall(r"limit_(?:req|conn)_zone\s+\S+\s+zone=(\w+):", text)
+        # nginx refuses a zone declared twice
+        self.assertEqual(len(declared), len(set(declared)))
+        limits = strip_comments(LIMITS.read_text(encoding="utf-8"))
+        in_limits = set(re.findall(r"limit_(?:req|conn)_zone\s+\S+\s+zone=(\w+):", limits))
+        self.assertLessEqual(in_limits, PUBLISHED_LIMITS_ZONES)
+        self.assertNotRegex(limits, r"(?m)^\s*map\s",
+                            "a map the site needs belongs in carlos-emr-site-http.conf")
+        self.assertFalse(set(declared) & UNRELEASED_LIMITS_ZONES)
+        log_formats = []
+        for f in HTTP_FILES:
+            log_formats += re.findall(r"(?m)^\s*log_format\s+(\w+)", strip_comments(f.read_text(encoding="utf-8")))
+        self.assertEqual(len(log_formats), len(set(log_formats)))
+        self.assertFalse(set(log_formats) & UNRELEASED_LOG_FORMATS)
+        # nginx uses the last of two maps for one variable: the new file must be
+        # read after a kept limits file that still carries a stale copy.
+        self.assertGreater(SITE_HTTP.name, LIMITS.name)
 
     def test_issue_4429_routes_are_throttled(self):
         for path in (
@@ -82,9 +129,11 @@ class TestWsRateLimits(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertIn("limit_req ", route_throttle(path) or "")
 
-    def test_session_rest_and_assets_are_not_throttled(self):
+    def test_pages_and_assets_are_not_throttled(self):
         # The NAT "waiting room" rule: ordinary application traffic is unthrottled.
-        for path in ("/carlos/ws/rs/schedule/x", "/carlos/loginResource/a.js",
+        # (The session REST API, /carlos/ws/rs, has a generous zone of its own:
+        # test_nginx_front_door.TestSessionRestThrottle.)
+        for path in ("/carlos/loginResource/a.js",
                      "/carlos/provider/providercontrol", "/carlos/ws/servicesfoo"):
             with self.subTest(path=path):
                 self.assertNotIn("limit_req ", route_throttle(path) or "")
@@ -93,6 +142,41 @@ class TestWsRateLimits(unittest.TestCase):
         body = route_throttle("/carlos/ws/services/x")
         self.assertNotIn("zone=carlos_login", body)
         self.assertNotIn("zone=carlos_wsauth", body)
+
+    def test_oauth_and_services_enforce_connection_ceilings_and_body_caps(self):
+        for path in ("/carlos/ws/oauth/initiate", "/carlos/ws/oauth/token", "/carlos/ws/oauth/authorize"):
+            with self.subTest(path=path):
+                body = route_throttle(path) or ""
+                self.assertIn("client_max_body_size 16k;", body)
+                self.assertIn("limit_conn ", body)
+                self.assertIn("limit_conn_status 429;", body)
+
+        authorize_body = route_throttle("/carlos/ws/oauth/authorize") or ""
+        self.assertIn("limit_conn carlos_wsauthorize_conn ", authorize_body)
+
+        services_body = route_throttle("/carlos/ws/services/demographics") or ""
+        self.assertIn("limit_conn carlos_wsservices_conn ", services_body)
+        self.assertIn("limit_conn_status 429;", services_body)
+
+    def test_connection_zones_are_not_shared_between_ws_routes(self):
+        # nginx counts a limit_conn zone per key across every location using it, so
+        # two routes sharing a zone starve each other (#6677 review): held
+        # /ws/services connections would 429 the consent page from the same address.
+        zones_by_route = {}
+        for path in ("/carlos/ws/oauth/authorize", "/carlos/ws/services/demographics",
+                     "/carlos/ws/oauth/token", "/carlos/ws/LoginService",
+                     "/carlos/ws/DemographicService"):
+            body = route_throttle(path) or ""
+            zones = re.findall(r"limit_conn\s+(\w+)\s+\d+;", body)
+            with self.subTest(path=path):
+                self.assertEqual(len(zones), 1, f"{path} should use exactly one connection zone")
+            zones_by_route[path] = zones[0] if zones else None
+        self.assertNotEqual(zones_by_route["/carlos/ws/oauth/authorize"],
+                            zones_by_route["/carlos/ws/services/demographics"])
+        self.assertNotIn(zones_by_route["/carlos/ws/oauth/authorize"],
+                         {zones_by_route["/carlos/ws/DemographicService"]})
+        self.assertNotIn(zones_by_route["/carlos/ws/services/demographics"],
+                         {zones_by_route["/carlos/ws/oauth/token"], zones_by_route["/carlos/ws/DemographicService"]})
 
 
 if __name__ == "__main__":

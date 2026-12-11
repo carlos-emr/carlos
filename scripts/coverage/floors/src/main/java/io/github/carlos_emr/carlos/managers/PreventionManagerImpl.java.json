@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/PreventionManagerImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "c30baab7fa3ee77dca4302f85e538909c0903d5d"
+  },
+  "evidenceSha256": "47204caa52ca647f4cd69664e519a25646fda5c381ed0017489de36fdcb8b872"
+}

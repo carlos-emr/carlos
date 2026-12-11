@@ -21,7 +21,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from carlos_ctl import o19etl, o19manifest, o19map_props, o19map_schema
+from carlos_ctl import o19etl, o19manifest, o19map_props, o19map_schema, o19props
 
 
 def load_generator():
@@ -57,6 +57,17 @@ VALID_DISPOSITIONS = {
 
 
 class TestPackagedTargetSchemaColumns(unittest.TestCase):
+
+    def test_document_import_leaves_the_unrecorded_received_date_unset(self):
+        for province in o19map_schema.SUPPORTED_PROVINCES:
+            with self.subTest(province=province):
+                profile = profile_data(province)
+                document = profile["TABLES"]["document"]
+                self.assertIn("receivedDate", profile["CARLOS_COLUMNS"]["document"])
+                self.assertNotIn("receivedDate", document["cols"])
+                self.assertNotIn("receivedDate", document.get("value_exprs", {}))
+                self.assertIn("observationdate", document["cols"])
+                self.assertIn("contentdatetime", document["cols"])
 
     def test_target_column_inventory_matches_current_migrations_for_every_profile(self):
         # The pinned upstream checkout is unavailable in normal CI. The target side
@@ -124,6 +135,7 @@ class TestSchemaManifest(unittest.TestCase):
         cls.seed_row_counts = data["SEED_ROW_COUNTS"]
         cls.schema_map_version = data["SCHEMA_MAP_VERSION"]
         cls.stock_role_names = data["STOCK_ROLE_NAMES"]
+        cls.primitive_columns = data["PRIMITIVE_COLUMNS"]
 
     def test_oauth_access_tokens_remain_live_with_their_original_credentials(self):
         entry = self.tables["ServiceAccessToken"]
@@ -327,14 +339,16 @@ class TestSchemaManifest(unittest.TestCase):
         self.assertNotIn("'_admin.pmm'", exclude)  # seeded by CARLOS
 
     def test_prevention_map_case_collisions_are_the_known_ones(self):
-        # 'dTaP'/'dTap' -> 'Tdap' collide case-insensitively with the valid
+        # 'dTap' -> 'Tdap' collides case-insensitively with the valid
         # pediatric code 'DTaP'; the importer and preflight compare BINARY,
         # so the collision is harmless — pin it so a new one is noticed
         known = {k.casefold(): k for k in o19map_schema.KNOWN_PREVENTION_TYPES}
         case_only = sorted(k for k in o19map_schema.PREVENTION_TYPE_MAP
                            if k.casefold() in known and known[k.casefold()]
                            != k)
-        self.assertEqual(case_only, ["dTaP", "dTap"])
+        self.assertEqual(case_only, ["dTap"])
+        for ambiguous in ("Pneumococcus", "Pneu", "dTaP", "Pneu-C-7"):
+            self.assertNotIn(ambiguous, o19map_schema.PREVENTION_TYPE_MAP)
         self.assertEqual(o19map_schema.PREVENTION_TYPE_MAP["Flu"], "Inf")
 
     def test_startup_created_rows_name_copy_tables(self):
@@ -417,25 +431,17 @@ class TestSchemaManifest(unittest.TestCase):
         self.assertEqual(v.split("+")[0], p.split("+")[0])
 
     def test_the_version_suffix_tracks_the_classification(self):
-        """The token digests the tables AND the province they were
-        curated for.
-
-        The province is inside the digest, not merely alongside it:
-        `--resume` and `--cleanup` compare this string, and two profiles
-        whose table classifications happened to coincide would otherwise
-        share a version while differing in everything else a profile
-        carries -- primitive columns, seed floors, CARLOS column lists.
-        A workspace staged under one set of rulings could then be
-        resumed under the other."""
+        """The digest must match this profile's emitted table and null-coercion rules."""
         import hashlib
         digest = hashlib.sha256(
-            repr([("__province__", self.province)]
+            repr([("__province__", self.province),
+                  ("__primitive_columns__", sorted(self.primitive_columns.items()))]
                  + sorted(self.tables.items()))
             .encode("utf-8")).hexdigest()[:8]
         self.assertEqual(
             self.schema_map_version.split("+", 1)[1], digest,
             "regenerate the manifests: the shipped token does not "
-            "describe the shipped TABLES and province")
+            "describe the shipped TABLES, PRIMITIVE_COLUMNS and province")
 
 
 class TestDroppedPrefixesTrackTheFileRules(unittest.TestCase):
@@ -504,8 +510,11 @@ class TestPreflightDriftLock(unittest.TestCase):
             {t: e["charset_scan"] for t, e in schema["TABLES"].items()
              if e.get("charset_scan")})
         self.assertEqual(pf.STOCK_ROLE_NAMES, schema["STOCK_ROLE_NAMES"])
-        self.assertEqual(pf.LEGACY_PREVENTION_TYPES,
-                         sorted(schema["PREVENTION_TYPE_MAP"]))
+        generator = load_generator()
+        historical = generator.parse_prevention_type_map(generator.read_sql(generator.PREVENTION_TYPE_SCRIPT))
+        self.assertEqual(pf.LEGACY_PREVENTION_TYPES, sorted(historical))
+        self.assertEqual(schema["PREVENTION_TYPE_MAP"], {old: new for old, new in historical.items()
+                         if generator.EQUIVALENT_PREVENTION_CODES.get(old) == new})
 
     def _assert_all_profiles(self, pf, schema):
         default = schema["O19_PROFILE"]
@@ -547,15 +556,24 @@ class TestPreflightDriftLock(unittest.TestCase):
             self._assert_all_profiles(self._load_preflight(path), schema)
 
     def test_previous_program_and_token_policies_cannot_resume_an_import(self):
-        """Reject prior mappings whose program or credential decisions differ."""
+        """Reject older program, credential and nullable billing mappings."""
         from carlos_ctl import o19import
         schema = o19manifest.load("o19map-schema")
         for profile in [schema] + list(schema["PROFILES"].values()):
             current = profile["SCHEMA_MAP_VERSION"]
             with self.subTest(province=profile["O19_PROFILE"]):
-                self.assertEqual(current.split("+", 1)[0], "o19map-8")
-                for previous_base in ("o19map-3", "o19map-4", "o19map-5", "o19map-6", "o19map-7"):
-                    previous = previous_base + "+" + current.split("+", 1)[1]
+                self.assertEqual(current.split("+", 1)[0], "o19map-9")
+                prior_versions = [base + "+" + current.split("+", 1)[1] for base in
+                                  ("o19map-3", "o19map-4", "o19map-5", "o19map-6", "o19map-7",
+                                   "o19map-8")]
+                # Released beta 8 used the same base and coerced billing.appointment_no to zero.
+                prior_versions.append({"on": "o19map-8+37a29865", "bc": "o19map-8+bfb0898a"}[
+                    profile["O19_PROFILE"]])
+                # o19map-8 as last shipped: it replaced clinic appointment statuses,
+                # lab mappings and diagnosis codes with CARLOS's (issue #6479)
+                prior_versions.append({"on": "o19map-8+96f81676", "bc": "o19map-8+8d3f9b03"}[
+                    profile["O19_PROFILE"]])
+                for previous in prior_versions:
                     state = {"inputs": {"schema_map_version": previous},
                              "phases": {"etl": {"status": "done"}}}
                     refusal = o19import.manifest_change_refusal(state, current)
@@ -600,6 +618,36 @@ class TestPropsManifest(unittest.TestCase):
     def test_prefix_dispositions_are_valid(self):
         for prefix, spec in o19map_props.PREFIX_RULES:
             self.assertIn(spec["d"], VALID_DISPOSITIONS, prefix)
+
+    def test_explicit_multisites_survives_dry_run_and_import_without_changing_live_properties(self):
+        cases = (("multisites=on", "on"), ("multisites=YeS", "YeS"), ("multisites=true", "true"),
+                 ("multisites=on\nmultisites=off", "off"), ("# multisites=on", None), ("", None))
+        for province in ("on", "bc"):
+            for source_setting, expected in cases:
+                with self.subTest(province=province, source_setting=source_setting), tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    source = root / "oscar.properties"
+                    source.write_text("multioffice.formalize.provider.id=true\n" + source_setting + "\n")
+                    target = root / "carlos.properties"
+                    target_config = "billregion=" + province.upper() + "\nmultisites=off\n"
+                    target.write_text(target_config)
+                    fragment = root / "o19-derived-carlos.properties"
+                    fragment.write_text("# previously reviewed\n")
+                    ctx = {"properties": str(source), "deploy_properties": str(target),
+                           "state_dir": tmp, "state": {}, "province": province}
+
+                    for dry_run in (True, False):
+                        ctx["dry_run"] = dry_run
+                        with contextlib.redirect_stdout(io.StringIO()):
+                            o19props.run_props(ctx)
+                        output = root / (fragment.name + ".dry-run") if dry_run else fragment
+                        translated = dict(o19props.load_clinic_properties(str(output)))
+                        self.assertEqual(translated.get("multisites"), expected)
+                        self.assertEqual(translated["multioffice.formalize.provider.id"], "true")
+                        if dry_run:
+                            self.assertEqual(fragment.read_text(), "# previously reviewed\n")
+                        self.assertEqual(target.read_text(), target_config)
+                    self.assertEqual(ctx["state"]["phases"]["props"]["unknown"], 0)
 
     def test_translate_keys_name_a_translator(self):
         for key, spec in o19map_props.KEYS.items():
@@ -1069,6 +1117,179 @@ class TestTheShippedManifestRanksConsent(unittest.TestCase):
                     self.assertIn(column, entry["cols"])
 
 
+class TestAdaptiveAndHeldColumns(unittest.TestCase):
+
+    """The generated rulings on the CARLOS columns a map leaves unfilled
+    (generate_manifests.py, "adaptive column mapping"): `adaptive` ones
+    carlos-ctl may fill from a source's same-named column, `held` ones it
+    may not. Read as plain manifest data, so these hold whichever
+    carlos-ctl release is pinned."""
+
+    def profiles(self):
+        return [(p, profile_data(p)) for p in ("on", "bc")]
+
+    def test_rulings_sit_only_on_tables_whose_rows_land(self):
+        for province, data in self.profiles():
+            for table, entry in data["TABLES"].items():
+                with self.subTest(province=province, table=table):
+                    if entry.get("adaptive"):
+                        self.assertEqual(entry["class"], "copy")
+                    if entry.get("held"):
+                        self.assertIn(entry["class"], ("copy", "merge"))
+
+    def test_every_ruled_column_is_a_carlos_column_the_map_leaves_alone(self):
+        for province, data in self.profiles():
+            carlos = data["CARLOS_COLUMNS"]
+            for table, entry in data["TABLES"].items():
+                adaptive = set(entry.get("adaptive") or {})
+                held = set(entry.get("held") or {})
+                if not adaptive and not held:
+                    continue
+                with self.subTest(province=province, table=table):
+                    self.assertFalse(adaptive & held)
+                    self.assertLessEqual(adaptive | held, set(carlos[table]))
+                    mapped = {c.lower() for c in entry.get("cols", [])}
+                    mapped.update(c.lower() for c in entry.get("dropped", {}))
+                    mapped.update(c.lower()
+                                  for c in entry.get("value_exprs", {}))
+                    mapped.update(c.lower()
+                                  for c in entry.get("renames", {}).values())
+                    self.assertFalse(
+                        {c.lower() for c in adaptive | held} & mapped)
+
+    def test_every_adaptive_rule_names_a_type_and_its_origin(self):
+        for province, data in self.profiles():
+            for table, entry in data["TABLES"].items():
+                for col, rule in (entry.get("adaptive") or {}).items():
+                    with self.subTest(province=province,
+                                      column=table + "." + col):
+                        # CARLOS's declaration: its type, its nullability
+                        # (null only where the server decides it, a bare
+                        # TIMESTAMP) and `primitive` only when an entity
+                        # reads the column as a Java primitive
+                        self.assertLessEqual({"origin", "type", "nullable"},
+                                             set(rule))
+                        self.assertLessEqual(set(rule), {
+                            "origin", "type", "nullable", "primitive"})
+                        self.assertIn(rule["nullable"], (True, False, None))
+                        if rule["nullable"] is None:
+                            self.assertRegex(rule["type"].lower(),
+                                             r"^timestamp\b")
+                        self.assertIs(rule.get("primitive", True), True)
+                        self.assertTrue(rule["type"])
+                        self.assertEqual(rule["type"], rule["type"].strip())
+                        self.assertRegex(
+                            rule["origin"],
+                            r"^(|update-\d{4}-\d{2}-\d{2}.*\.sql)$")
+
+    def test_every_adaptive_rule_states_the_migrated_declaration(self):
+        # carlos-ctl decides an adaptive copy from the ruling's type and
+        # nullability, not from the target's (o19etl.adaptive_decisions),
+        # so they must be what a migrated CARLOS database declares. The
+        # physical contract is exported from one, independently of the
+        # generator's model of the migrations: a guarded widening that
+        # model misses (DDL built with CONCAT) would archive a column that
+        # fits and report drift on every packaged import.
+        root = Path(__file__).resolve().parents[4]
+        for province, data in self.profiles():
+            contract = json.loads(
+                (root / "database" / "mysql" / "schema-contract"
+                 / (province + ".json")).read_text(encoding="utf-8"))
+            physical = {(row[0], row[1]): row
+                        for row in contract["schema"]["columns"]}
+            for table, entry in data["TABLES"].items():
+                for col, rule in (entry.get("adaptive") or {}).items():
+                    with self.subTest(province=province,
+                                      column=table + "." + col):
+                        row = physical.get((table, col))
+                        self.assertIsNotNone(row)
+                        self.assertEqual(rule["type"], row[2])
+                        if rule["nullable"] is not None:
+                            self.assertEqual(rule["nullable"],
+                                             row[3] == "YES")
+
+    def test_every_adaptive_text_rule_lands_in_utf8mb4(self):
+        # carlos-ctl measures a TEXT source in bytes once in utf8mb4 and
+        # copies text only into a utf8mb4 column, which stores any
+        # character of any source as it was: P4 refuses a target column
+        # in another character set (o19etl.adaptive_target_refusal). The
+        # physical contract records what a migrated database declares
+        # (CHARACTER_SET_NAME, the seventh field: scripts/schema-contract.py),
+        # so a ruling onto a column in another set would refuse every
+        # packaged import that carries the column.
+        root = Path(__file__).resolve().parents[4]
+        text = ("char", "varchar", "tinytext", "text", "mediumtext",
+                "longtext")
+        for province, data in self.profiles():
+            contract = json.loads(
+                (root / "database" / "mysql" / "schema-contract"
+                 / (province + ".json")).read_text(encoding="utf-8"))
+            physical = {(row[0], row[1]): row
+                        for row in contract["schema"]["columns"]}
+            ruled = 0
+            for table, entry in data["TABLES"].items():
+                for col, rule in (entry.get("adaptive") or {}).items():
+                    if rule["type"].split("(")[0].lower() not in text:
+                        continue
+                    ruled += 1
+                    with self.subTest(province=province,
+                                      column=table + "." + col):
+                        self.assertEqual(physical[(table, col)][6], "utf8mb4")
+            # the rule has text columns to fill in both provinces, so the
+            # check above is never vacuous
+            self.assertGreater(ruled, 0, province)
+
+    def test_login_and_credential_tables_copy_nothing_new(self):
+        for province, data in self.profiles():
+            for table in (tuple(load_overrides().ADAPTIVE_LOGIN_TABLES)
+                          + tuple(o19map_schema.CREDENTIAL_TABLES)):
+                entry = data["TABLES"].get(table) or {}
+                self.assertFalse(entry.get("adaptive"),
+                                 "{0}: {1}".format(province, table))
+
+    def test_the_rulings_this_was_built_for(self):
+        # the columns a clinic on an older OSCAR or on Open-O brings and
+        # CARLOS has, and the ones it must not fill from them
+        for province, data in self.profiles():
+            tables = data["TABLES"]
+            with self.subTest(province=province):
+                self.assertEqual(
+                    tables["preventions"]["adaptive"]["snomedId"]["origin"],
+                    "update-2018-01-08.sql")
+                self.assertIn("practitionerNoType",
+                              tables["provider"]["adaptive"])
+                self.assertIn("login table",
+                              tables["security"]["held"]["mfaSecret"])
+                self.assertIn(
+                    "added by CARLOS",
+                    tables["HRMDocumentToProvider"]["held"]
+                    ["mrpDemographicNo"])
+                self.assertIn("merge table",
+                              tables["HRMCategory"]["held"]
+                              ["sendingFacilityId"])
+                # Open-O's gender and pronoun: the text lands, the ids of
+                # the source's own lists do not
+                for table in ("demographic", "demographicArchive"):
+                    for text in ("gender", "pronoun"):
+                        self.assertIn(text, tables[table]["adaptive"])
+                    for ident in ("genderId", "pronounId"):
+                        self.assertIn("own", tables[table]["held"][ident])
+
+    def test_every_curated_hold_is_in_the_manifest(self):
+        # the overlay's hand-written holds reach both provinces' rulings,
+        # each with its reason, and none is also adaptive
+        curated = load_overrides().ADAPTIVE_HELD_COLUMNS
+        self.assertTrue(curated)
+        for province, data in self.profiles():
+            for table, cols in curated.items():
+                entry = data["TABLES"][table]
+                for col, reason in cols.items():
+                    with self.subTest(province=province,
+                                      column=table + "." + col):
+                        self.assertEqual(entry["held"][col], reason)
+                        self.assertNotIn(col, entry.get("adaptive") or {})
+
+
 class TestTheOntarioProfile(unittest.TestCase):
 
     """What is true of the Ontario profile ALONE.
@@ -1184,6 +1405,48 @@ class TestTheBritishColumbiaProfile(unittest.TestCase):
         for table in ("billingreferral", "pharmacyInfo",
                       "professionalSpecialists"):
             self.assertTrue(self.tables[table].get("replace_seed"), table)
+
+    def test_the_bc_billing_reference_seed_gives_way_to_the_clinics_rows(self):
+        """The eight lists bc/V1.0.59.70 seeds for a fresh install (#6997).
+
+        They used to be empty on a Flyway-built target, so a plain copy
+        carried the clinic's rows in. Seeded and still plain `copy`, P0
+        would refuse every BC host ("16 row(s), expected 0") and an
+        id-intact copy would collide on the primary key. Counted and
+        replace_seed keeps both the gate and the import's result: the
+        clinic's own lists, whole. A merge is deliberately not used:
+        OSCAR 19's seed differs (fewer time and age rules, 281
+        explanatory codes worded differently), so merging would change
+        how an imported clinic's claims validate.
+
+        The counts are the rows the migration writes as literal VALUES,
+        which is what a fresh BC install holds."""
+        seeded = {
+            "billingstatus_types": 16,
+            "billingtypes": 4,
+            "billing_msp_servicecode_times": 47,
+            "billing_service_code_conditions": 8,
+            "billing_cdm_service_codes": 3,
+            "ctl_billingservice_age_rules": 149,
+            "teleplan_adj_codes": 70,
+            "teleplan_refusal_code": 698,
+        }
+        tolerated = self.data["PRISTINE_TOLERATED_TABLES"]
+        for table, rows in seeded.items():
+            with self.subTest(table=table):
+                self.assertEqual(self.tables[table]["class"], "copy")
+                self.assertTrue(self.tables[table].get("replace_seed"))
+                self.assertEqual(self.data["SEED_ROW_COUNTS"].get(table), rows)
+                # counted exactly, so P0 still tells a used table from a
+                # fresh one, and a dump without the table keeps the seed
+                self.assertNotIn(table, tolerated)
+        # Ontario has no such tables to seed: the ruling is BC's alone.
+        on = profile_data("on")
+        for table in seeded:
+            with self.subTest(table=table, province="on"):
+                self.assertNotIn(table, on["SEED_ROW_COUNTS"])
+                self.assertFalse(
+                    on["TABLES"].get(table, {}).get("replace_seed"))
 
     def test_privilege_seed_floor_is_counted_from_the_bc_migrations(self):
         # BC seeds two more privilege tuples and one more object than

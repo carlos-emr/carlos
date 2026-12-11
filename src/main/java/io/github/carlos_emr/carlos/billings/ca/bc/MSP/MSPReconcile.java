@@ -1303,6 +1303,7 @@ public class MSPReconcile {
                 b.reason = this.getStatusDesc(b.reason);
                 Provider accountProvider = this.getProvider(b.accountNo, 0);
                 b.accountName = accountProvider.getFullName();
+                b.acctInit = accountProvider.getInitials();
                 b.payeeName = accountProvider.getInitials();
                 b.provName = this.getProvider(b.apptDoctorNo, 1).getInitials();
 
@@ -1475,7 +1476,7 @@ public class MSPReconcile {
         if (!failOnReadError) log.debug("amtPaid = totalPaidFromHistory + totalPaidFromS00; " + totalPaidFromHistory + "+" + totalPaidFromS00);
         double amtPaid = totalPaidFromHistory + totalPaidFromS00;
         if (!failOnReadError) log.debug("amtPaid " + amtPaid);
-        double dblAmountOwing = amtPaid < 0 ? dbltBilled + amtPaid : dbltBilled - amtPaid;
+        double dblAmountOwing = dbltBilled - amtPaid;
         dblAmountOwing = UtilMisc.toCurrencyDouble(dblAmountOwing);
         if (!Double.isFinite(dblAmountOwing)) throw new NumberFormatException("Billing balance is unavailable");
         return dblAmountOwing;

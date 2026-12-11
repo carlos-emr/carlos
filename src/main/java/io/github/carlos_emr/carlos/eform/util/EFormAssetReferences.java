@@ -22,9 +22,12 @@
 package io.github.carlos_emr.carlos.eform.util;
 
 import java.io.File;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -38,6 +41,7 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.DataNode;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Range;
+import org.jsoup.select.Elements;
 import org.jsoup.parser.Parser;
 
 import io.github.carlos_emr.carlos.eform.actions.DisplayImage2Action;
@@ -96,6 +100,18 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
  * lookup the asset route itself uses. Rewriting is idempotent: the rewritten value contains
  * {@code ${...}}, so a second pass skips it.</p>
  *
+ * <h3>Marker twins stay as authored</h3>
+ * <p>Most published packages load each script twice, once through the marker and once by bare name
+ * ({@code <script src="${oscar_image_path}datecalculator.js">} followed by
+ * {@code <script src="datecalculator.js">}), so the same file works both from the package folder and
+ * inside OSCAR. On OSCAR 19 the bare copy 404s and the script runs once. Rewriting that twin made
+ * CARLOS run it twice, and a script that is not idempotent breaks: the Datejs build several imaging
+ * requisitions ship aliases {@code Date.prototype._toString} to the native {@code toString}, so a
+ * second evaluation aliases its own override and every date conversion recurses until the stack
+ * overflows. A bare {@code <script src>} whose name the document already loads through the marker
+ * is therefore left as authored. The PDF renderer already treats that twin's 404 as a by-design
+ * duplicate ({@code EFormBrowserPdfService}), exactly as it did before this class existed.</p>
+ *
  * @since 2026-09-20
  */
 public final class EFormAssetReferences {
@@ -107,8 +123,24 @@ public final class EFormAssetReferences {
      */
     static final String IMAGE_PATH_MARKER = "${oscar_image_path}";
 
+    /** Classic-script {@code type} values: the browser executes these. */
+    private static final String SCRIPT = "script";
+    private static final String EXECUTABLE_SCRIPT_TYPE = "(?i)(?:text|application)/(?:x-)?(?:java|ecma)script";
+
+    /** The literal {@code ${oscar_image_path}/}, followed by anything but a second slash. */
+    private static final Pattern LITERAL_MARKER_LEADING_SLASH = Pattern.compile(
+            "(\\$\\{oscar_image_path\\})/(?!/)", Pattern.CASE_INSENSITIVE);
+
+    /** {@code ${oscar_image_path}/} or its URL-encoded spelling, followed by anything but a second slash. */
+    private static final Pattern MARKER_LEADING_SLASH = Pattern.compile(
+            "(\\$\\{oscar_image_path\\}|\\$%7Boscar_image_path%7D)/(?!/)", Pattern.CASE_INSENSITIVE);
+
+    /** A script src already expanded onto the viewer's or the PDF renderer's eForm asset route. */
+    private static final Pattern ASSET_ROUTE_SCRIPT = Pattern.compile(
+            "/(?:eform/displayImage(?:\\.do)?|EFormImageViewForPdfGenerationServlet)\\?imagefile=([^&#]+)$");
+
     private static final Set<String> SRC_ELEMENTS = Set.of(
-            "script", "img", "iframe", "frame", "embed", "audio", "video", "source", "track");
+            SCRIPT, "img", "iframe", "frame", "embed", "audio", "video", "source", "track");
     private static final Set<String> SCRIPT_ATTRIBUTES = Set.of(
             "onload", "onerror", "onclick", "onchange", "oninput", "onmouseover", "onmouseout",
             "onmouseenter", "onmouseleave", "onfocus", "onblur", "onkeydown", "onkeyup", "onkeypress",
@@ -171,17 +203,25 @@ public final class EFormAssetReferences {
         Set<Integer> insertions = new TreeSet<>();
         // Use the parser only for source positions. Never serialize the document: that would
         // normalize unrelated hand-authored markup, quotes and whitespace.
-        for (Element element : Jsoup.parse(html, "", Parser.htmlParser().setTrackPosition(true)).getAllElements()) {
+        Elements elements = Jsoup.parse(html, "", Parser.htmlParser().setTrackPosition(true)).getAllElements();
+        Set<String> markerLoadedScripts = markerLoadedScriptNames(elements);
+        for (Element element : elements) {
             String tag = element.normalName();
-            if (SRC_ELEMENTS.contains(tag) || ("input".equals(tag) && Ascii.equalsIgnoreCase("image", element.attr("type")))) {
+            // The bare twin of a script the document already loads through the marker keeps its
+            // authored src: see "Marker twins stay as authored" above. Rewriting it would execute
+            // the file twice.
+            boolean markerTwin = SCRIPT.equals(tag) && isExecutableScript(element)
+                    && markerLoadedScripts.contains(element.attr("src"));
+            if (!markerTwin && (SRC_ELEMENTS.contains(tag)
+                    || ("input".equals(tag) && Ascii.equalsIgnoreCase("image", element.attr("type"))))) {
                 collectAttribute(html, element, "src", insertions, resolved, assetExists);
             }
             if ("link".equals(tag) && isStylesheetRelation(element.attr("rel"))) {
                 collectAttribute(html, element, "href", insertions, resolved, assetExists);
             }
-            if ("script".equals(tag) && !element.hasAttr("src")
+            if (SCRIPT.equals(tag) && !element.hasAttr("src")
                     && (element.attr("type").isBlank()
-                        || element.attr("type").matches("(?i)(?:text|application)/(?:x-)?(?:java|ecma)script"))) {
+                        || element.attr("type").matches(EXECUTABLE_SCRIPT_TYPE))) {
                 for (DataNode data : element.dataNodes()) {
                     Range range = data.sourceRange();
                     if (range.isTracked()) {
@@ -210,6 +250,112 @@ public final class EFormAssetReferences {
             previous = position;
         }
         return rewritten.append(html, previous, html.length()).toString();
+    }
+
+    /**
+     * Names of the scripts the document already loads from the eForm asset directory: through the
+     * marker ({@code <script src="${oscar_image_path}name">}) or through a route the marker has
+     * already been expanded to. The PDF composer expands attribute markers onto its render servlet
+     * before {@code EFormBase.setImagePath} runs this class, so on that path the marker copy of a
+     * twin is only recognisable by its route.
+     */
+    private static Set<String> markerLoadedScriptNames(Elements elements) {
+        Set<String> names = new HashSet<>();
+        for (Element element : elements) {
+            String reference = assetScriptReference(element);
+            if (reference != null) {
+                addAssetName(names, reference);
+            }
+        }
+        return names;
+    }
+
+    /**
+     * The eForm asset an executable script element loads, as its marker or route spells it, or
+     * {@code null} when it loads none.
+     */
+    private static String assetScriptReference(Element element) {
+        // An inert copy (type="text/template", a JSON block, ...) loads nothing, so it cannot
+        // make an executable bare twin redundant.
+        if (!SCRIPT.equals(element.normalName()) || !isExecutableScript(element)) {
+            return null;
+        }
+        String src = element.attr("src").trim();
+        if (src.regionMatches(true, 0, IMAGE_PATH_MARKER, 0, IMAGE_PATH_MARKER.length())
+                && src.length() > IMAGE_PATH_MARKER.length()) {
+            String name = src.substring(IMAGE_PATH_MARKER.length());
+            // OSCAR 19 joined "${oscar_image_path}/name" onto the image directory (#7050).
+            return name.startsWith("/") ? name.substring(1) : name;
+        }
+        // Only this webapp's own routes: a root- or page-relative path, never another origin
+        // whose URL merely contains the same route text.
+        if (src.startsWith("//") || src.indexOf(':') >= 0) {
+            return null;
+        }
+        Matcher route = ASSET_ROUTE_SCRIPT.matcher(src);
+        return route.find() ? route.group(1) : null;
+    }
+
+    /**
+     * Adds the file name a marker or route reference resolves to, in the form a bare twin spells
+     * it: without a fragment, and with percent escapes decoded ({@code setImagePath} percent-encodes
+     * URL-hostile characters; it never form-encodes, so {@code +} stays literal).
+     */
+    private static void addAssetName(Set<String> names, String reference) {
+        int fragment = reference.indexOf('#');
+        String name = fragment >= 0 ? reference.substring(0, fragment) : reference;
+        try {
+            name = URLDecoder.decode(name.replace("+", "%2B"), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException _) {
+            // A malformed escape is compared as written; no bare twin spells it that way.
+        }
+        if (!name.isEmpty()) {
+            names.add(name);
+        }
+    }
+
+    /** Whether a script element is executed as classic JavaScript (no type, or a JavaScript MIME type). */
+    private static boolean isExecutableScript(Element script) {
+        String type = script.attr("type").trim();
+        return type.isEmpty() || type.matches(EXECUTABLE_SCRIPT_TYPE);
+    }
+
+    /**
+     * Drops the slash in {@code ${oscar_image_path}/name} and in its URL-encoded spelling, which
+     * OSCAR 19 eForms such as the NDDS follow-ups write (#7050). For the PDF composer, which expands
+     * both spellings inside attributes.
+     *
+     * <p>OSCAR 19 joined the name onto the image directory, where the extra slash was harmless.
+     * CARLOS expands the marker to {@code displayImage?imagefile=}, whose name check rightly refuses
+     * anything that is not a base name, so the slash cost those forms their image, stylesheet and
+     * script. Folding it into the marker keeps that check strict. Only a single slash followed by
+     * something other than another slash is folded, so nothing protocol-relative can be formed.</p>
+     *
+     * @param html stored eForm HTML before marker expansion; null is returned as-is
+     * @return the HTML with each marker-adjacent slash removed, or the same instance when none
+     */
+    public static String foldMarkerLeadingSlash(String html) {
+        return fold(html, MARKER_LEADING_SLASH);
+    }
+
+    /**
+     * The same fold for the literal {@code ${oscar_image_path}} spelling only, for the viewer:
+     * {@code EFormBase.setImagePath} expands only that spelling, and the URL-encoded one appears in
+     * the viewer solely inside script string literals, which must stay as authored.
+     *
+     * @param html stored eForm HTML before marker expansion; null is returned as-is
+     * @return the HTML with each literal-marker slash removed, or the same instance when none
+     */
+    public static String foldLiteralMarkerLeadingSlash(String html) {
+        return fold(html, LITERAL_MARKER_LEADING_SLASH);
+    }
+
+    private static String fold(String html, Pattern markerWithSlash) {
+        if (html == null || html.isEmpty()) {
+            return html;
+        }
+        Matcher matcher = markerWithSlash.matcher(html);
+        return matcher.find() ? matcher.replaceAll("$1") : html;
     }
 
     private static void collectAttribute(String html, Element element, String attribute,

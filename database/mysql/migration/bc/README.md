@@ -7,10 +7,11 @@ The frozen British Columbia slice of the V1 genesis baseline:
 Forward deltas (not part of the frozen baseline):
 - `V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql` — restored live BC legacy tables/reference data and corrected reporting grants
 - `V1.0.19__bc_billingmaster_indexes.sql` — `billingmaster` indexes for the BC billing DAO query shapes (see `docs/database-index-review-2026-09-04.md`)
+- `V1.0.59.70__seed_bc_billing_reference_data.sql` — the billing reference lists `V1.0.6` created empty (#6997): claim status and bill types, MSP start-time codes, service code conditions, CDM service codes, age rules, and the Teleplan adjustment and explanatory codes. Rows are the legacy BC build's; an entry a clinic already holds is left as it is. Checked by `scripts/test-bc-billing-reference-migration.py`
 
 Applied together with `common/` for a BC install (`flyway.locations=filesystem:.../migration/common,filesystem:.../migration/bc` (see `flyway.conf` for the real paths)). New BC-only
 changes go here as `V1.0.N__short_description.sql` (sequential, next free version number). The
-version line is global across every location, so the next free BC-only number is `V1.0.82` (the
-global high-water mark is `common/V1.0.81`; numbers used only by Ontario are still taken) — see
-`../README.md` for migration ordering, and why a number at or below the global high-water mark
-must never be reused.
+version line is global across every location. See [the migration inventory](../README.md) for the highest assigned migration and the next unallocated version.
+Numbers used only by Ontario are still taken — see
+`../README.md` for migration ordering, and why numbers at or below the global high-water
+mark must never be reused.

@@ -45,6 +45,11 @@ public interface DrugConverter {
 
     public DrugTo1 getAsTransferObject(LoggedInInfo loggedInInfo, Drug d) throws ConversionException;
 
+    /** Converters that do not implement the source-aware projection retain the legacy refusal. */
+    default DrugTo1 getImportedMedication(Drug drug) throws ConversionException {
+        throw new io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException();
+    }
+
     public List<DrugTo1> getAllAsTransferObjects(LoggedInInfo loggedInInfo, List<Drug> ds) throws ConversionException;
 
 }

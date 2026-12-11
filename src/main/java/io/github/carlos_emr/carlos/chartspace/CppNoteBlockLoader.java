@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.chartspace;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import java.util.ArrayList;
@@ -38,10 +37,11 @@ import java.util.List;
  * <p>It reads what the legacy box reads ({@code CaseManagementView?method=listNotes}): the active
  * notes linked to the issue (not archived, latest revision of each note), in the legacy order
  * (position, then newest observation date), filtered by the chart's CAISI program when there is
- * one. It makes the legacy box's checks: {@code _casemgmt.notes} read for the patient, the
- * role-based read of {@code _<issue code>}, and for four of the boxes a {@code _newCasemgmt.*}
- * object privilege. ({@code _eChart} and {@code _demographic} reads are already checked by the
- * shared endpoint.) A box the user may not read answers {@link BlockStatus#NO_ACCESS}.</p>
+ * one. It makes the legacy box's own check, by calling it
+ * ({@code CaseManagementView2Action.canReadIssueCode}): {@code _casemgmt.notes} read for the patient
+ * with the issue's optional {@code _<issue code>} override, and for four of the boxes the section's
+ * {@code _newCasemgmt.*} object. ({@code _eChart} and {@code _demographic} reads are already checked
+ * by the shared endpoint.) A box the user may not read answers {@link BlockStatus#NO_ACCESS}.</p>
  *
  * <p>Notes are read-only here. A row shows the note's first line; the whole note is its tooltip.
  * Rows have no link, since the legacy box opens an inline editor rather than a page.</p>
@@ -55,26 +55,19 @@ public class CppNoteBlockLoader implements ChartSpaceBlockLoader {
 
     private final String blockId;
     private final String issueCode;
-    private final String objectPrivilege;
-    private final SecurityInfoManager securityInfoManager;
     private final CaseManagementManager caseManagementManager;
     private final ChartSpaceRoleChecks roles;
 
     /**
      * @param blockId               the block id in layouts and on the page
      * @param issueCode             the CPP issue code, such as {@code SocHistory}
-     * @param objectPrivilege       the extra legacy object privilege ({@code _newCasemgmt.riskFactors}),
-     *                              or {@code null} when the legacy box has none
-     * @param securityInfoManager   patient-level privilege checks
      * @param caseManagementManager the notes
-     * @param roles                 the legacy role-based checks
+     * @param roles                 the legacy chart's checks on a CPP section
      */
-    CppNoteBlockLoader(String blockId, String issueCode, String objectPrivilege, SecurityInfoManager securityInfoManager,
-                       CaseManagementManager caseManagementManager, ChartSpaceRoleChecks roles) {
+    CppNoteBlockLoader(String blockId, String issueCode, CaseManagementManager caseManagementManager,
+                       ChartSpaceRoleChecks roles) {
         this.blockId = blockId;
         this.issueCode = issueCode;
-        this.objectPrivilege = objectPrivilege;
-        this.securityInfoManager = securityInfoManager;
         this.caseManagementManager = caseManagementManager;
         this.roles = roles;
     }
@@ -89,17 +82,12 @@ public class CppNoteBlockLoader implements ChartSpaceBlockLoader {
         return issueCode;
     }
 
-    /** @return the extra legacy object privilege the box checks, or {@code null} */
-    String objectPrivilege() {
-        return objectPrivilege;
-    }
 
     @Override
     public boolean needsProgram() {
         return true;
     }
 
-    /** Without the request's role names the role-based checks cannot pass: no access. */
     @Override
     public RowBlockDto load(LoggedInInfo info, int demographicNo) {
         return load(new ChartSpaceBlockContext(info, demographicNo, ""));
@@ -109,9 +97,9 @@ public class CppNoteBlockLoader implements ChartSpaceBlockLoader {
     public RowBlockDto load(ChartSpaceBlockContext context) {
         LoggedInInfo info = context.loggedInInfo();
         String patient = String.valueOf(context.demographicNo());
-        if (!securityInfoManager.hasPrivilege(info, "_casemgmt.notes", "r", patient)
-                || !roles.hasReadAccess("_" + issueCode, context.roleNames())
-                || (objectPrivilege != null && !roles.hasObjectPrivilege(objectPrivilege, context.roleNames()))) {
+        // The legacy chart's own check: _casemgmt.notes read with the issue's optional override,
+        // and the section's object where it has one (CaseManagementView2Action.canReadIssueCode).
+        if (!roles.canReadIssue(info, issueCode, patient)) {
             return new RowBlockDto(BlockStatus.NO_ACCESS, List.of());
         }
         String providerNo = info.getLoggedInProviderNo();

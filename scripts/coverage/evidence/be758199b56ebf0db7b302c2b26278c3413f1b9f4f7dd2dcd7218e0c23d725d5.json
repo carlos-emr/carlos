@@ -1,0 +1,290 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "7d3d20e2af54bd0a4f2620353be05b69cbc9c35d",
+  "baselineLane": "Java 25 prescription edits, imported renewals, medication history, favourite persistence and chart transfer tests. All 3660 cases across 60 suites passed. The measured production class files match a separate compilation. Existing release thresholds are retained.",
+  "baselineReportSha256": "c0c6ca5b26d8e055f648f1b28fe9137165a5e13734288424a760f49e2ad2b516",
+  "baselineSourceTree": "8912ad45283e4be6c2c6784073da6298e631a110",
+  "baselineTestSourceTree": "7aa56e0c4a25a4612acb6e333f48db8677009686",
+  "comparisonSha256": "e79ce32223d1b3ab63faf09eb8e006efff4684bdff20ff3b04984aeb5418512b",
+  "exclusions": {},
+  "executionDataSha256": "f428b129b7aa95c97845f162be27de6617d7604c243cb9b4699f8d997cff9a27",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FavoriteDaoImpl.java": {
+      "branches": 88.63636363636364,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "0f3dcc3be1cce7f9f0881e334e2c349a5c70e629"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": {
+      "branches": 98.79518072289157,
+      "instructions": 99.002849002849,
+      "lines": 100.0,
+      "sourceBlob": "5caec23f6f5665a907700699a83a996b9d21068b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Favorite.java": {
+      "branches": 80.0,
+      "instructions": 95.0,
+      "lines": 100.0,
+      "sourceBlob": "41a16b6a1125938bde6f3afc0642457e52a944c4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Favorites.java": {
+      "branches": 50.0,
+      "instructions": 89.0909090909091,
+      "lines": 100.0,
+      "sourceBlob": "cb8298f2d8aef860097d63f75ce81b56ac00369d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": {
+      "branches": 89.33333333333333,
+      "instructions": 97.59152215799615,
+      "lines": 98.38709677419355,
+      "sourceBlob": "553c40bc8a2af010a8d604412ebf5c4c71d8b035"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2Action.java": {
+      "branches": 77.46478873239437,
+      "instructions": 85.74057037718491,
+      "lines": 86.23853211009174,
+      "sourceBlob": "e2820f83451560f0450f6f802a6438e62141802f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "bae6e9b639c3682cd64725107968f9a788f8f1c2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "branches": 83.9622641509434,
+      "instructions": 87.90470372632865,
+      "lines": 92.83489096573209,
+      "sourceBlob": "3dc5851ba474dbf4db973b60fda469a1ef0a7633"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUpdateFavorite2Action.java": {
+      "branches": 98.30508474576271,
+      "instructions": 99.2094861660079,
+      "lines": 100.0,
+      "sourceBlob": "7a4e7f57dde229a5ad2949541ad74de71f897b99"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "branches": 72.33727810650888,
+      "instructions": 79.23893347139528,
+      "lines": 78.40440165061898,
+      "sourceBlob": "30185dc823be6d6d88d4334c31a7b55ae2f1974d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java": {
+      "branches": 96.51972157772622,
+      "instructions": 99.83027834351664,
+      "lines": 100.0,
+      "sourceBlob": "187c35069f9b4d838c58ded43f4af0637ad557db"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java": {
+      "branches": 94.40298507462687,
+      "instructions": 99.41520467836257,
+      "lines": 100.0,
+      "sourceBlob": "dc66547ebbe6ad7c39bb4c81bd2440b39ade0e33"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "branches": 89.57703927492447,
+      "instructions": 98.65196078431373,
+      "lines": 99.62476547842401,
+      "sourceBlob": "746949e6ef96ae01c056594f1a5ee9dcfd7e7564"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "branches": 100.0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "ecaa314a0a906608409a28714eb6250fa9ebfa41"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DrugConverterImpl.java": {
+      "branches": 94.73684210526316,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "f8fefc496e0b654ffcba893980418306d3966e29"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": {
+      "branches": 96.42857142857143,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "sourceBlob": "3a50530f0e7195966a8d3ff39a18f6b72a2e101c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java": {
+      "branches": 87.23404255319149,
+      "instructions": 95.50359712230215,
+      "lines": 96.36363636363636,
+      "sourceBlob": "5f6d2920564e949df9a92a99d7b719ee8d5e05d1"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FavoriteDaoImpl.java": {
+      "previousEvidenceSha256": "67568a9055996d368bc6045cec635c3cebbc6cd68eb3f168bc1910101f712c31",
+      "previousSourceBlob": "cf1161716aa51ee0a27729e2ec3e4a1fabba267d",
+      "previouslyRequired": {
+        "branches": 88.63636363636364,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": {
+      "previousEvidenceSha256": "ee893e46e94bfd961f4b9ca6c2d9ba8eec84687084812be1b34da20509d0ebeb",
+      "previousSourceBlob": "9414d113ccf0316da3aaf11d022fd101e2b88282",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Favorite.java": {
+      "previousEvidenceSha256": "67568a9055996d368bc6045cec635c3cebbc6cd68eb3f168bc1910101f712c31",
+      "previousSourceBlob": "d6f13605e7415241f8284addcbbd5b7339ff9cba",
+      "previouslyRequired": {
+        "branches": 90.0,
+        "instructions": 97.36842105263158,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Favorites.java": {
+      "previousEvidenceSha256": "67568a9055996d368bc6045cec635c3cebbc6cd68eb3f168bc1910101f712c31",
+      "previousSourceBlob": "039f624c26010bd5777fab24405c045a70112a22",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": {
+      "previousEvidenceSha256": "65df73039a2a6b6fb72bb31fc5a616596a078fcb2c2e2b48c7bed6bd2aa73c33",
+      "previousSourceBlob": "b397014604c878f433025eb182060ca9ffb75ac4",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2Action.java": {
+      "previousEvidenceSha256": "65df73039a2a6b6fb72bb31fc5a616596a078fcb2c2e2b48c7bed6bd2aa73c33",
+      "previousSourceBlob": "0ea741125d99ad2c3da92a07908b8cc1fb9aaf75",
+      "previouslyRequired": {
+        "branches": 76.86567164179104,
+        "instructions": 87.53993610223642,
+        "lines": 88.95027624309392
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": {
+      "previousEvidenceSha256": "821cc4ce7e0f8342920174d6ac2d9ec805feb40d125168448c1f3a232784fef0",
+      "previousSourceBlob": "1c710fe3b83003574701e7bb467d8a845cf68a8b",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "previousEvidenceSha256": "ee893e46e94bfd961f4b9ca6c2d9ba8eec84687084812be1b34da20509d0ebeb",
+      "previousSourceBlob": "e67d98829f3b0d49ac48088dc965dbfcbe0a0984",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUpdateFavorite2Action.java": {
+      "previousEvidenceSha256": "4ebdc287a7591da528c76a9a944c060b8b4af73f7c3f678a6e707c846029f000",
+      "previousSourceBlob": "297a9861943720aa63dbc261d7a29c303ed9078a",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "previousEvidenceSha256": "1fb0447a551c873f35077ddfc1f7505bad20f269e77139a7d5a006695848542d",
+      "previousSourceBlob": "379acc3dad1da5176ba00c3026625b5bd7b59e22",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 92.73162939297124,
+        "lines": 93.37094499294781
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java": {
+      "previousEvidenceSha256": "4ebdc287a7591da528c76a9a944c060b8b4af73f7c3f678a6e707c846029f000",
+      "previousSourceBlob": "dcdd457e49faf6162eec8b32051237e833f5f064",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java": {
+      "previousEvidenceSha256": "1fb0447a551c873f35077ddfc1f7505bad20f269e77139a7d5a006695848542d",
+      "previousSourceBlob": "e2d5b2f516b11594fe7cdd339f8bbb0dca17710d",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "previousEvidenceSha256": "83fca99206ae8d4c92ddc77bbff3bb679084ffe26df894f887b1808b38bb335a",
+      "previousSourceBlob": "a536d252d269ea1e2e6fe6f231a284b2383003a4",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "previousEvidenceSha256": "c5b98324c19f9085e815f9f714adf9eee96549b571d10abc2fb83de4479b5ea9",
+      "previousSourceBlob": "e6fe14638030c8ff0aa1e2ecb61d6a89bb83417a",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DrugConverterImpl.java": {
+      "previousEvidenceSha256": "ee893e46e94bfd961f4b9ca6c2d9ba8eec84687084812be1b34da20509d0ebeb",
+      "previousSourceBlob": "2b9133702a4093681a2814ad0befc3741363c544",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": {
+      "previousEvidenceSha256": "a03300f1f62eeb69a9014334e642c6b7fe87d86ee421a89f48a307243054dfd2",
+      "previousSourceBlob": "35febf0ddf5c88fe1970aebe11373dfda80d978b",
+      "previouslyRequired": {
+        "branches": 100.0,
+        "instructions": 100.0,
+        "lines": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java": {
+      "previousEvidenceSha256": "c5b98324c19f9085e815f9f714adf9eee96549b571d10abc2fb83de4479b5ea9",
+      "previousSourceBlob": "620c433906555832d268328e7863c12734831875",
+      "previouslyRequired": {
+        "branches": 87.77777777777777,
+        "instructions": 96.8063872255489,
+        "lines": 96.84210526315789
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "8912ad45283e4be6c2c6784073da6298e631a110",
+  "verificationInputs": [
+    {
+      "name": "Prescribing and chart transfer, favourite storage, nullable dispensing, strength echoes, retained ingredients, BPMH capacity, replay, saved history and installed JSP rendering",
+      "selectedProductionClassCount": 63,
+      "selectedProductionClassSetSha256": "056857d93b76ac463f74fb4a9f9421736e092d37c7a657521773ed95421f3285",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 3660
+      },
+      "surefireReportSetSha256": "e921c56cf73af528249f4b0ae46f7e9fb32ea52b0edbd31eb3d415b976f5276e",
+      "surefireXmlFiles": 60
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

@@ -6,6 +6,8 @@ import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.*;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.time.Instant;
+import java.util.Date;
 import java.util.List;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -16,11 +18,13 @@ import static org.mockito.Mockito.*;
 @Tag("unit") @Tag("security")
 class DemographicProviderReassignmentServiceUnitTest {
     DemographicManager demographics; ProviderManager2 providers; SecurityInfoManager security;
+    UserAdminTargetValidator targetValidator;
     LoggedInInfo user; DemographicProviderReassignmentService service;Provider old;
     @BeforeEach void prepare() {
         demographics=mock(DemographicManager.class);providers=mock(ProviderManager2.class);
-        security=mock(SecurityInfoManager.class);user=mock(LoggedInInfo.class);old=new Provider();
-        service=new DemographicProviderReassignmentService(demographics,providers,security);
+        security=mock(SecurityInfoManager.class);targetValidator=mock(UserAdminTargetValidator.class);
+        user=mock(LoggedInInfo.class);old=new Provider();
+        service=new DemographicProviderReassignmentService(demographics,providers,security,targetValidator);
         when(security.hasPrivilege(user,"_admin.misc","w",null)).thenReturn(true);
         when(providers.getProvider(user,"999998")).thenReturn(old);
         when(providers.getProvider(user,"999997")).thenReturn(new Provider());
@@ -61,6 +65,20 @@ class DemographicProviderReassignmentServiceUnitTest {
         assertThat(service.reassign(user,"UpdateMrp","999998","999997","A","Z")).isEqualTo(1);
         verify(demographics).updateDemographic(eq(user),argThat(saved -> saved != patient && saved.getProviderNo().equals("999997")));
     }
+    @Test void shouldPreserveTheRevision_whenTheMrpIsUnchanged() {
+        allowPatient(101);
+        Date previousUpdate = Date.from(Instant.parse("2023-01-01T00:00:00Z"));
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(101);
+        patient.setProviderNo("999998");
+        patient.setLastUpdateDate(previousUpdate);
+        when(demographics.getDemographicsNameRangeByProvider(user, old, "^[A-Z]")).thenReturn(List.of(patient));
+
+        assertThat(service.reassign(user, "UpdateMrp", "999998", "999998", "A", "Z")).isEqualTo(1);
+
+        verify(demographics).updateDemographic(eq(user), argThat(saved -> saved != patient
+                && "999998".equals(saved.getProviderNo()) && previousUpdate.equals(saved.getLastUpdateDate())));
+    }
     @Test void shouldRejectReversedRange_beforeQueries() {
         assertThatThrownBy(()->service.reassign(user,"UpdateMrp","999998","999997","Z","A")).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(demographics);
@@ -89,5 +107,42 @@ class DemographicProviderReassignmentServiceUnitTest {
         assertThat(extension.getValue()).isEqualTo("999998");
         verify(demographics).updateExtension(eq(user),argThat(saved -> saved != extension && saved.getValue().isEmpty()));
     }
-
+    @Test void shouldRejectCrossSiteOldProvider_whenActorIsSiteScoped() {
+        when(targetValidator.isSiteScoped(user)).thenReturn(true);
+        when(targetValidator.sharesActiveSiteWith(user,"999998")).thenReturn(false);
+        assertThatThrownBy(()->service.reassign(user,"UpdateMrp","999998","999997","A","Z"))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+        verifyNoInteractions(demographics);
+    }
+    @Test void shouldRejectCrossSiteNewProvider_whenActorIsSiteScoped() {
+        when(targetValidator.isSiteScoped(user)).thenReturn(true);
+        when(targetValidator.sharesActiveSiteWith(user,"999998")).thenReturn(true);
+        when(targetValidator.sharesActiveSiteWith(user,"999997")).thenReturn(false);
+        assertThatThrownBy(()->service.reassign(user,"UpdateMrp","999998","999997","A","Z"))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+        verifyNoInteractions(demographics);
+    }
+    @Test void shouldAllowSameSiteProviders_whenActorIsSiteScoped() {
+        when(targetValidator.isSiteScoped(user)).thenReturn(true);
+        when(targetValidator.sharesActiveSiteWith(user,"999998")).thenReturn(true);
+        when(targetValidator.sharesActiveSiteWith(user,"999997")).thenReturn(true);
+        allowPatient(101);Demographic patient=new Demographic();patient.setDemographicNo(101);
+        when(demographics.getDemographicsNameRangeByProvider(user,old,"^[A-Z]")).thenReturn(List.of(patient));
+        assertThat(service.reassign(user,"UpdateMrp","999998","999997","A","Z")).isEqualTo(1);
+    }
+    @Test void shouldAllowEmptyReplacementOnMrpAndRejectBlankOldProviderOnNonMrp_whenActorIsSiteScoped() {
+        when(targetValidator.isSiteScoped(user)).thenReturn(true);
+        when(targetValidator.sharesActiveSiteWith(user,"999998")).thenReturn(true);
+        when(targetValidator.sharesActiveSiteWith(user,"999997")).thenReturn(true);
+        allowPatient(101);Demographic patient=new Demographic();patient.setDemographicNo(101);
+        when(demographics.getDemographicsNameRangeByProvider(user,old,"^[A-Z]")).thenReturn(List.of(patient));
+        assertThat(service.reassign(user,"UpdateMrp","999998","","A","Z")).isEqualTo(1);
+        assertThat(service.reassign(user,"UpdateMrp","","999997","A","Z")).isZero();
+        assertThat(service.reassign(user,"UpdateResident","999998","999997","A","Z")).isZero();
+        assertThatThrownBy(()->service.reassign(user,"UpdateResident","","999997","A","Z"))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+    }
 }

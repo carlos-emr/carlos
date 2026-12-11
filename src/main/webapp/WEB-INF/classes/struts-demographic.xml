@@ -66,6 +66,11 @@
         <action name="demographic/portalBookingPrompt" class="io.github.carlos_emr.carlos.integration.patientportal.web.PortalBookingPrompt2Action"/>
         <action name="demographic/portalInvite" class="io.github.carlos_emr.carlos.integration.patientportal.web.PortalInvite2Action"/>
         <action name="demographic/portalAccount" class="io.github.carlos_emr.carlos.integration.patientportal.web.PortalAccount2Action"/>
+        <action name="demographic/PortalDelivery" class="io.github.carlos_emr.carlos.integration.patientportal.web.PortalDelivery2Action">
+            <result name="success">/WEB-INF/jsp/demographic/mycarlosSend.jsp</result>
+        </action>
+
+        <action name="demographic/portalDeviceApproval" class="io.github.carlos_emr.carlos.integration.patientportal.web.PortalDeviceApproval2Action"/>
         <action name="demographic/portalPanel" class="io.github.carlos_emr.carlos.integration.patientportal.web.PortalPanel2Action"/>
         <!-- The staff page for a patient's portal access (issue #3854); it drives the JSON routes above. -->
         <action name="demographic/portalManage" class="io.github.carlos_emr.carlos.integration.patientportal.web.PortalManage2Action">
@@ -227,7 +232,9 @@
             <result name="success">/WEB-INF/jsp/demographic/demographicCohort.jsp</result>
         </action>
         <action name="demographic/ViewDemographicAddARecordHtm" class="io.github.carlos_emr.carlos.demographic.gate.ViewDemographicAddARecordHtm2Action">
-            <result name="success">/WEB-INF/jsp/demographic/demographicaddarecordhtm.jsp</result>
+            <!-- Chained inside this request (#6918): the search pages' "Create new patient" POSTs the
+                 appointment being booked and the search terms, and a redirect carried none of them. -->
+            <result name="success" type="chain">demographic/DemographicAdd</result>
         </action>
         <action name="demographic/ViewDemographicEditDemographicJs" class="io.github.carlos_emr.carlos.demographic.gate.ViewDemographicEditDemographicJs2Action">
             <result name="success">/WEB-INF/jsp/demographic/demographiceditdemographic.js.jsp</result>

@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.casemgmt.model.*;
 import io.github.carlos_emr.carlos.casemgmt.service.*;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
-import io.github.carlos_emr.carlos.services.security.SecurityManager;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import org.apache.struts2.ActionSupport;
 import io.github.carlos_emr.carlos.model.security.Secrole;
@@ -105,28 +104,106 @@ public class CaseManagementView2Action extends ActionSupport {
     private static final Integer MAX_INVOICES = 20;
     private static Logger logger = MiscUtils.getLogger();
 
+    private static final Map<String, String> CPP_SECTION_PRIVILEGES = Map.of(
+            "omeds", "_newCasemgmt.otherMeds",
+            "riskfactors", "_newCasemgmt.riskFactors",
+            "famhistory", "_newCasemgmt.familyHistory",
+            "medhistory", "_newCasemgmt.medicalHistory");
+
     /** Valid tab names for whitelist validation (CWE-501). */
     private static final Set<String> VALID_TABS = Set.of(CaseManagementViewFormBean.tabs);
 
     /** Expected format for check_issue parameters: two numeric parts separated by a dot, each up to 10 digits. */
     private static final Pattern CHECK_ISSUE_PATTERN = Pattern.compile("\\d{1,10}\\.\\d{1,10}");
 
-    private CaseManagementManager caseManagementManager = (CaseManagementManager) SpringUtils.getBean(CaseManagementManager.class);
-    private IssueDAO issueDao = (IssueDAO) SpringUtils.getBean(IssueDAO.class);
-    private CaseManagementNoteDAO caseManagementNoteDao = (CaseManagementNoteDAO) SpringUtils.getBean(CaseManagementNoteDAO.class);
-    private SecUserRoleDao secUserRoleDao = (SecUserRoleDao) SpringUtils.getBean(SecUserRoleDao.class);
-    private GroupNoteDao groupNoteDao = (GroupNoteDao) SpringUtils.getBean(GroupNoteDao.class);
-    private DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
-    private CaseManagementIssueNotesDao cmeIssueNotesDao = (CaseManagementIssueNotesDao) SpringUtils.getBean(CaseManagementIssueNotesDao.class);
-    private BillingONCHeader1Dao billingONCHeader1Dao = (BillingONCHeader1Dao) SpringUtils.getBean(BillingONCHeader1Dao.class);
-    private NoteService noteService = SpringUtils.getBean(NoteService.class);
-    private TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
-    protected CaseManagementManager caseManagementMgr = SpringUtils.getBean(CaseManagementManager.class);
-    protected ClientImageManager clientImageMgr = SpringUtils.getBean(ClientImageManager.class);
-    protected RolesManager roleMgr = SpringUtils.getBean(RolesManager.class);
-    protected ProgramManager programMgr = SpringUtils.getBean(ProgramManager.class);
-    protected AdmissionManager admissionMgr = SpringUtils.getBean(AdmissionManager.class);
-    protected transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private transient IssueDAO issueDao;
+    private transient CaseManagementNoteDAO caseManagementNoteDao;
+    private transient SecUserRoleDao secUserRoleDao;
+    private transient GroupNoteDao groupNoteDao;
+    private transient DemographicDao demographicDao;
+    private transient CaseManagementIssueNotesDao cmeIssueNotesDao;
+    private transient BillingONCHeader1Dao billingONCHeader1Dao;
+    private transient NoteService noteService;
+    private transient TicklerManager ticklerManager;
+    protected transient CaseManagementManager caseManagementMgr;
+    protected transient ClientImageManager clientImageMgr;
+    protected transient RolesManager roleMgr;
+    protected transient ProgramManager programMgr;
+    protected transient AdmissionManager admissionMgr;
+    protected transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Constructs a {@code CaseManagementView2Action} resolving collaborators via {@link SpringUtils}.
+     */
+    public CaseManagementView2Action() {
+        this(SpringUtils.getBean(IssueDAO.class),
+                SpringUtils.getBean(CaseManagementNoteDAO.class),
+                SpringUtils.getBean(SecUserRoleDao.class),
+                SpringUtils.getBean(GroupNoteDao.class),
+                SpringUtils.getBean(DemographicDao.class),
+                SpringUtils.getBean(CaseManagementIssueNotesDao.class),
+                SpringUtils.getBean(BillingONCHeader1Dao.class),
+                SpringUtils.getBean(NoteService.class),
+                SpringUtils.getBean(TicklerManager.class),
+                SpringUtils.getBean(CaseManagementManager.class),
+                SpringUtils.getBean(ClientImageManager.class),
+                SpringUtils.getBean(RolesManager.class),
+                SpringUtils.getBean(ProgramManager.class),
+                SpringUtils.getBean(AdmissionManager.class),
+                SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Constructs a {@code CaseManagementView2Action} with explicit collaborator dependencies.
+     *
+     * @param issueDao IssueDAO for clinical issue lookups
+     * @param caseManagementNoteDao CaseManagementNoteDAO for clinical note queries
+     * @param secUserRoleDao SecUserRoleDao for security role lookups
+     * @param groupNoteDao GroupNoteDao for group note persistence
+     * @param demographicDao DemographicDao for patient demographic lookups
+     * @param cmeIssueNotesDao CaseManagementIssueNotesDao for issue-note associations
+     * @param billingONCHeader1Dao BillingONCHeader1Dao for Ontario billing lookups
+     * @param noteService NoteService for note operations
+     * @param ticklerManager TicklerManager for tickler operations
+     * @param caseManagementMgr CaseManagementManager for case management operations
+     * @param clientImageMgr ClientImageManager for patient photo lookups
+     * @param roleMgr RolesManager for role management
+     * @param programMgr ProgramManager for program management
+     * @param admissionMgr AdmissionManager for admission lookups
+     * @param securityInfoManager SecurityInfoManager for authorization checks
+     */
+    @SuppressWarnings("java:S107")
+    public CaseManagementView2Action(IssueDAO issueDao,
+            CaseManagementNoteDAO caseManagementNoteDao,
+            SecUserRoleDao secUserRoleDao,
+            GroupNoteDao groupNoteDao,
+            DemographicDao demographicDao,
+            CaseManagementIssueNotesDao cmeIssueNotesDao,
+            BillingONCHeader1Dao billingONCHeader1Dao,
+            NoteService noteService,
+            TicklerManager ticklerManager,
+            CaseManagementManager caseManagementMgr,
+            ClientImageManager clientImageMgr,
+            RolesManager roleMgr,
+            ProgramManager programMgr,
+            AdmissionManager admissionMgr,
+            SecurityInfoManager securityInfoManager) {
+        this.issueDao = issueDao;
+        this.caseManagementNoteDao = caseManagementNoteDao;
+        this.secUserRoleDao = secUserRoleDao;
+        this.groupNoteDao = groupNoteDao;
+        this.demographicDao = demographicDao;
+        this.cmeIssueNotesDao = cmeIssueNotesDao;
+        this.billingONCHeader1Dao = billingONCHeader1Dao;
+        this.noteService = noteService;
+        this.ticklerManager = ticklerManager;
+        this.caseManagementMgr = caseManagementMgr;
+        this.clientImageMgr = clientImageMgr;
+        this.roleMgr = roleMgr;
+        this.programMgr = programMgr;
+        this.admissionMgr = admissionMgr;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /** A container service is not action state; reacquire it if the action was deserialized. */
     private SecurityInfoManager securityInfoManager() {
@@ -281,7 +358,7 @@ public class CaseManagementView2Action extends ActionSupport {
         // Whitelist tab against known tab identifiers to prevent trust boundary violation (CWE-501)
         String tab = getValidatedTab(request.getParameter("tab"));
         HttpSession se = request.getSession();
-        if (se.getAttribute("userrole") == null) return "expired";
+        if (se == null || se.getAttribute("userrole") == null) return "expired";
 
         String demoNo = requestPatientOrBadRequest();
         if (demoNo == null) return NONE;
@@ -322,7 +399,8 @@ public class CaseManagementView2Action extends ActionSupport {
         // Read newCaseManagement from session (trusted) first; fall back to request parameter.
         // Keep the two sources separate to avoid trust boundary contamination (CWE-501).
         // Boolean.parseBoolean() is inherently safe: returns false for any non-"true" value.
-        String useNewCaseMgmtString = (String) request.getSession().getAttribute("newCaseManagement");
+        HttpSession viewSession = request.getSession(false);
+        String useNewCaseMgmtString = viewSession == null ? null : (String) viewSession.getAttribute("newCaseManagement");
         if (useNewCaseMgmtString != null) {
             useNewCaseMgmt = Boolean.parseBoolean(useNewCaseMgmtString);
         } else {
@@ -333,7 +411,7 @@ public class CaseManagementView2Action extends ActionSupport {
         // Whitelist tab against known tab identifiers to prevent trust boundary violation (CWE-501)
         String tab = getValidatedTab(request.getParameter("tab"));
         HttpSession se = request.getSession();
-        if (se.getAttribute("userrole") == null) return "expired";
+        if (se == null || se.getAttribute("userrole") == null) return "expired";
 
         String demoNo = requestPatientOrBadRequest();
         if (demoNo == null) return NONE;
@@ -477,8 +555,10 @@ public class CaseManagementView2Action extends ActionSupport {
         // UCF
         /* ISSUES */
         if (tab.equals("Current Issues")) {
-            if (useNewCaseMgmt) viewCurrentIssuesTab_newCme(demoNo, programId);
-            else viewCurrentIssuesTab_oldCme(demoNo, programId);
+            // view() has already refused a missing login (PatientRecordAccess.require), so hand on that login
+            // rather than reading the session again.
+            if (useNewCaseMgmt) viewCurrentIssuesTab_newCme(loggedInInfo, demoNo, programId);
+            else viewCurrentIssuesTab_oldCme(loggedInInfo, demoNo, programId);
         } // end Current Issues Tab
 
         logger.debug("Get CPP");
@@ -588,10 +668,10 @@ public class CaseManagementView2Action extends ActionSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private void viewCurrentIssuesTab_oldCme(String demoNo, String programId) throws Exception {
+    // Package-private so a unit test can confirm view() hands it the login view() authorized.
+    void viewCurrentIssuesTab_oldCme(LoggedInInfo loggedInInfo, String demoNo, String programId) throws Exception {
         long startTime = System.currentTimeMillis();
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         int demographicNo = Integer.parseInt(demoNo);
@@ -819,8 +899,8 @@ public class CaseManagementView2Action extends ActionSupport {
             addGroupNotes(loggedInInfo, notesToDisplay, demographicId, null);
 
             // add eforms to notes list as single line items
-            String roleName = (String) request.getSession().getAttribute("userrole") + "," + (String) request.getSession().getAttribute("user");
-            ArrayList<HashMap<String, ? extends Object>> eForms = EFormUtil.listPatientEForms(EFormUtil.DATE, EFormUtil.CURRENT, demoNo, roleName);
+            ArrayList<HashMap<String, ? extends Object>> eForms = EFormUtil.listPatientEForms(
+                    loggedInInfo, EFormUtil.DATE, EFormUtil.CURRENT, demoNo, null);
 
             // add forms to notes list as single line items
             ArrayList<PatientForm> allPatientForms = EctFormData.getGroupedPatientFormsFromAllTables(demographicId);
@@ -850,8 +930,8 @@ public class CaseManagementView2Action extends ActionSupport {
     /**
      * New CME
      */
-    private void viewCurrentIssuesTab_newCme(String demoNo, String programId) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    // Package-private so a unit test can confirm view() hands it the login view() authorized.
+    void viewCurrentIssuesTab_newCme(LoggedInInfo loggedInInfo, String demoNo, String programId) throws Exception {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         int demographicId = Integer.parseInt(demoNo);
@@ -1017,7 +1097,7 @@ public class CaseManagementView2Action extends ActionSupport {
 
 
     protected void addLocalIssues(String providerNo, ArrayList<CheckBoxBean> checkBoxBeanList, Integer demographicNo, boolean hideInactiveIssues, Integer programId) {
-        List<CaseManagementIssue> localIssues = caseManagementManager.getIssues(demographicNo, hideInactiveIssues ? false : null);
+        List<CaseManagementIssue> localIssues = caseManagementMgr.getIssues(demographicNo, hideInactiveIssues ? false : null);
 
         for (CaseManagementIssue cmi : localIssues) {
             CheckBoxBean checkBoxBean = new CheckBoxBean();
@@ -1066,6 +1146,8 @@ public class CaseManagementView2Action extends ActionSupport {
      * @throws SecurityException if patient, record or chart-program access is refused
      * @throws IOException if an invalid or missing note response cannot be written
      */
+    // FindSecBugs XSS_SERVLET: JSON response sets application/json, UTF-8, and Cache-Control: no-store and serializes via Jackson ObjectNode; not an HTML XSS sink. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "JSON response sets application/json, UTF-8, and Cache-Control: no-store and serializes via Jackson ObjectNode; not an HTML XSS sink")
     public String viewNote() throws IOException {
         String patient = requestPatientOrBadRequest();
         if (patient == null) return NONE;
@@ -1111,10 +1193,21 @@ public class CaseManagementView2Action extends ActionSupport {
                 List.of(note), programId).isEmpty()) {
             throw new SecurityException("Note access denied");
         }
+        boolean raw = Boolean.parseBoolean(request.getParameter("raw"));
+        if (raw && "json".equals(request.getParameter("format"))) {
+            response.setContentType("application/json");
+            response.setCharacterEncoding("UTF-8");
+            response.setHeader("Cache-Control", "no-store");
+            ObjectNode editorNote = objectMapper.createObjectNode();
+            editorNote.put("noteId", note.getId().toString());
+            editorNote.put("patient", patient);
+            editorNote.put("text", Objects.toString(note.getNote(), ""));
+            response.getWriter().write(editorNote.toString());
+            return NONE;
+        }
         request.setAttribute("noteStr", note.getNote());
         // Documents, eForms and emails are shown as stored, as the notes list shows them (#4349).
         request.setAttribute("noteFormatted", NoteMarkdown.appliesTo(note));
-        boolean raw = Boolean.parseBoolean(request.getParameter("raw"));
         request.setAttribute("raw", raw);
         return "displayNote";
     }
@@ -1161,36 +1254,19 @@ public class CaseManagementView2Action extends ActionSupport {
         String appointmentNo = request.getParameter("appointment_no");
 
         String[] codes = request.getParameterValues("issue_code");
-        SecurityManager securityManager = new SecurityManager();
-        //these are the ones on the right nav bar. - generic implementation of view access
-        if (codes != null && codes.length > 0) {
-            if (!securityManager.hasReadAccess("_" + codes[0], request.getSession().getAttribute("userrole") + "," + request.getSession().getAttribute("user"))) {
-                return null;
-            }
+        if (codes == null || codes.length == 0) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
         }
-
-        String roleName = (String) request.getSession().getAttribute("userrole") + "," + (String) request.getSession().getAttribute("user");
-
-        boolean a = true;
-        if (codes[0].equalsIgnoreCase("OMeds")) {
-            a = hasPrivilege("_newCasemgmt.otherMeds", roleName);
-            if (!a) {
-                return SUCCESS; // The link of Other Meds won't show up on new CME screen.
+        Set<String> checkedCodes = new HashSet<>();
+        for (String code : codes) {
+            if (StringUtils.isBlank(code)) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
             }
-        } else if (codes[0].equalsIgnoreCase("RiskFactors")) {
-            a = hasPrivilege("_newCasemgmt.riskFactors", roleName);
-            if (!a) {
-                return SUCCESS; // The link of Risk Factors won't show up on new CME screen.
-            }
-        } else if (codes[0].equalsIgnoreCase("FamHistory")) {
-            a = hasPrivilege("_newCasemgmt.familyHistory", roleName);
-            if (!a) {
-                return SUCCESS; // The link of Family History won't show up on new CME screen.
-            }
-        } else if (codes[0].equalsIgnoreCase("MedHistory")) {
-            a = hasPrivilege("_newCasemgmt.medicalHistory", roleName);
-            if (!a) {
-                return SUCCESS; // The link of Medical History won't show up on new CME screen.
+            if (checkedCodes.add(code) && !canReadIssueCode(loggedInInfo, demoNo, code)) {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                return NONE;
             }
         }
 
@@ -1205,6 +1281,13 @@ public class CaseManagementView2Action extends ActionSupport {
         String[] issueIds = new String[issues.size()];
         int idx = 0;
         for (Issue issue : issues) {
+            // The issue lookup uses the database collation. Authorize the stored code as well
+            // when its spelling differs from the request before using its ID to read any notes.
+            String code = issue.getCode();
+            if (checkedCodes.add(code) && !canReadIssueCode(loggedInInfo, demoNo, code)) {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                return NONE;
+            }
             checked_issues.append("&issue_id=" + String.valueOf(issue.getId()));
             if (idx > 0) {
                 cppIssues.append(";");
@@ -1279,8 +1362,7 @@ public class CaseManagementView2Action extends ActionSupport {
         // only maps the Struts filter for REQUEST+FORWARD (not INCLUDE), so an action target
         // on RequestDispatcher.include() would not route through Struts.
         // The viewNotes.jsp render just outputs the notes this method already filtered —
-        // listNotes() applies the per-issue-code hasReadAccess("_" + codes[0], ...)
-        // check above before populating the request attributes the JSP reads, so the
+        // listNotes() checks each requested and resolved issue code before reading notes, so the
         // include does not widen authorization.
         // RequestNegotiation.isAjax, not an exact header match: CSRFGuard's client script
         // appends its own marker to X-Requested-With, so a jQuery $.ajax call arrives as
@@ -1294,8 +1376,44 @@ public class CaseManagementView2Action extends ActionSupport {
         return "listNotes";
     }
 
+    private boolean canReadIssueCode(LoggedInInfo loggedInInfo, String demoNo, String code) {
+        return canReadIssueCode(securityInfoManager(), loggedInInfo, demoNo, code);
+    }
+
+    /**
+     * Whether the caller may read a patient's notes of one CPP issue code: {@code _casemgmt.notes}
+     * read with the issue's optional {@code "_" + code} override, and the CPP section's own object
+     * where it has one. Shared with ChartSpace's CPP boxes (#4349), which must hide exactly what the
+     * legacy chart hides.
+     *
+     * @param securityInfoManager the privilege evaluator
+     * @param loggedInInfo        the caller
+     * @param demoNo              the patient
+     * @param code                the issue code, such as {@code RiskFactors}
+     * @return whether the notes may be read
+     */
+    public static boolean canReadIssueCode(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo,
+                                           String demoNo, String code) {
+        String sectionPrivilege = CPP_SECTION_PRIVILEGES.get(OscarRoleObjectPrivilege.asciiLowerCase(code));
+        boolean issueAllowed = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                securityInfoManager, loggedInInfo, "_casemgmt.notes", "_" + code,
+                SecurityInfoManager.READ, demoNo);
+        return issueAllowed && (sectionPrivilege == null
+                || securityInfoManager.hasPrivilege(loggedInInfo, sectionPrivilege, SecurityInfoManager.READ, demoNo));
+    }
+
+    private String resolveLiveRoleCsv(LoggedInInfo loggedInInfo) {
+        StringJoiner joiner = new StringJoiner(",");
+        for (io.github.carlos_emr.carlos.model.security.Secuserrole role : securityInfoManager().getRoles(loggedInInfo)) {
+            if (StringUtils.isNotBlank(role.getRoleName())) {
+                joiner.add(role.getRoleName().trim());
+            }
+        }
+        return joiner.toString();
+    }
+
     public String search() throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         String programId = ChartProgramContext.resolve(request);
@@ -1422,8 +1540,9 @@ public class CaseManagementView2Action extends ActionSupport {
      * Retrieve CPP issuesIf not in session, load them
      */
     protected Map<String, Issue> getCPPIssues(HttpServletRequest request, String providerNo) {
+        HttpSession session = request.getSession(false);
         @SuppressWarnings("unchecked")
-        Map<String, Issue> issues = (HashMap<String, Issue>) request.getSession().getAttribute("CPPIssues");
+        Map<String, Issue> issues = session == null ? null : (Map<String, Issue>) session.getAttribute("CPPIssues");
         if (issues == null) {
             String[] issueCodes = {"SocHistory", "MedHistory", "Concerns", "Reminders", "FamHistory", "RiskFactors"};
             issues = new HashMap<String, Issue>();
@@ -1432,7 +1551,9 @@ public class CaseManagementView2Action extends ActionSupport {
                 issues.put(issue, i.get(0));
             }
 
-            request.getSession().setAttribute("CPPIssues", issues); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
+            if (session != null) {
+                session.setAttribute("CPPIssues", issues); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
+            }
         }
         return issues;
     }
@@ -1471,10 +1592,9 @@ public class CaseManagementView2Action extends ActionSupport {
         return view();
     }
 
-    @SuppressWarnings({"rawtypes", "unchecked"})
     public boolean hasPrivilege(String objectName, String roleName) {
-        Vector v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-        return OscarRoleObjectPrivilege.checkPrivilege(roleName, (Properties) v.get(0), (Vector) v.get(1));
+        Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
+        return OscarRoleObjectPrivilege.checkPrivilege(roleName, v, SecurityInfoManager.READ);
     }
 
     public static String getNoteColour(NoteDisplay noteDisplay) {
@@ -1674,8 +1794,8 @@ public class CaseManagementView2Action extends ActionSupport {
     public String viewNotesOpt() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        HttpSession se = request.getSession();
-        if (se.getAttribute("userrole") == null) {
+        HttpSession se = request.getSession(false);
+        if (loggedInInfo == null || se == null || se.getAttribute("userrole") == null) {
             return "expired";
         }
 
@@ -1705,8 +1825,8 @@ public class CaseManagementView2Action extends ActionSupport {
             criteria.setFirstResult(ConversionUtils.fromIntString(offset));
         }
         criteria.setDemographicId(ConversionUtils.fromIntString(demoNo));
-        criteria.setUserRole((String) request.getSession().getAttribute("userrole"));
-        criteria.setUserName((String) request.getSession().getAttribute("user"));
+        criteria.setUserRole(resolveLiveRoleCsv(loggedInInfo));
+        criteria.setUserName(loggedInInfo.getLoggedInProviderNo());
 
         // The editor's handoff is this patient's own: unkeyed, another chart's note list consumed
         // it (issue #4673). The filters applied here used to be copied into login-wide session
@@ -1773,11 +1893,13 @@ public class CaseManagementView2Action extends ActionSupport {
         HttpSession session = request.getSession();
         String handoff = ChartSessionKeys.noteFilterHandoff(name, demoNo);
         String val = request.getParameter(name);
-        if (val == null) {
-            val = (String) session.getAttribute(handoff);
+        if (session != null) {
+            if (val == null) {
+                val = (String) session.getAttribute(handoff);
+            }
+            // Consume this patient's handoff even when an explicit filter overrides it.
+            session.removeAttribute(handoff);
         }
-        // This is a one-use handoff from this patient's editor, even when the request overrides it.
-        session.removeAttribute(handoff);
         return Optional.ofNullable(val).filter(s -> !s.isEmpty());
     }
 
@@ -1787,13 +1909,18 @@ public class CaseManagementView2Action extends ActionSupport {
         HttpSession session = request.getSession();
         String handoff = ChartSessionKeys.noteFilterHandoff(name, demoNo);
         String[] vals = request.getParameterValues(name);
-        if (vals == null) {
-            Object o = session.getAttribute(handoff);
-            if      (o instanceof String[]) vals = (String[]) o;
-            else if (o instanceof String)   vals = new String[]{(String) o};
+        if (session != null) {
+            if (vals == null) {
+                Object saved = session.getAttribute(handoff);
+                if (saved instanceof String[] filters) {
+                    vals = filters;
+                } else if (saved instanceof String filter) {
+                    vals = new String[]{filter};
+                }
+            }
+            // Consume this patient's handoff even when an explicit filter overrides it.
+            session.removeAttribute(handoff);
         }
-        // Do not let an overridden filter reappear when a later request clears it.
-        session.removeAttribute(handoff);
         return Optional.ofNullable(vals).map(Arrays::asList);
     }
 
@@ -1849,7 +1976,8 @@ public class CaseManagementView2Action extends ActionSupport {
         return imageFile;
     }
 
-    @StrutsParameter
+    // Not a @StrutsParameter: Struts 7 never binds an uploaded file from request parameters, so the
+    // annotation bound nothing, and a request value must never name a server-side file (#2212).
     public void setImageFile(File imageFile) {
         this.imageFile = imageFile;
     }

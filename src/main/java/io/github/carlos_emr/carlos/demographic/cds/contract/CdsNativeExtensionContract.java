@@ -324,6 +324,7 @@ public final class CdsNativeExtensionContract {
 
     private static final com.fasterxml.jackson.databind.ObjectMapper NARRATIVE_JSON =
             new com.fasterxml.jackson.databind.ObjectMapper()
+                    .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
                     .enable(
                             com.fasterxml.jackson.databind.DeserializationFeature
                                     .FAIL_ON_TRAILING_TOKENS);
@@ -363,6 +364,7 @@ public final class CdsNativeExtensionContract {
      * fixed statement.
      */
     public static final String MEDICATION_LONG_NAME_LABEL = "Drug name: ";
+    public static final String MEDICATION_LONG_NAME = "Drug name longer than 120 characters (see Notes)";
 
     /**
      * Separates the SIG from the pharmacy instructions in PrescriptionInstructions when both are
@@ -406,6 +408,187 @@ public final class CdsNativeExtensionContract {
      * written from the same row agree (#6198); every other column stays retained source.
      */
     public static final String MEDICATION_SOURCE_CONTEXT = "CARLOS.Medication.Source.v1";
+    /** Alongside the historical 0/1 qualifier, retain a stored unit whose origin requires review. */
+    public static final String UNCONFIRMED_DISPENSE_UNIT_ORIGIN = "UNCONFIRMED";
+
+    /** The amount, dispensing unit, patient directions and pharmacy note in a CARLOS CDS 4 archive. */
+    public static final String MEDICATION_ARCHIVE_REGIMEN = "CARLOS.Medication.ArchiveRegimen.v1";
+
+    private static final java.util.regex.Pattern CDS4_STRENGTH = archiveStrengthPattern();
+
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "REDOS",
+            justification = "Full match limited to 1024 characters. Digits, unit letters and separators consume disjoint tokens without backtracking.")
+    private static java.util.regex.Pattern archiveStrengthPattern() {
+        return java.util.regex.Pattern.compile(
+                "([0-9]++(?:\\.[0-9]++)?+(?:/[0-9]++)?+)\\s*+([\\p{L}%]++)"
+                        + "(?:\\s*+/\\s*+(?:([0-9]++(?:\\.[0-9]++)?+)\\s*+)?+([\\p{L}%]++))?+");
+    }
+
+    /** A standard CDS 4 product strength. An ambiguous or nonpositive strength has no projection. */
+    public record ArchiveStrength(String amount, String unit) {
+        public static ArchiveStrength from(String recorded, String form) {
+            if (recorded == null || recorded.length() > 1024) return null;
+            var match = CDS4_STRENGTH.matcher(recorded.strip());
+            if (!match.matches()) return null;
+            String amount = match.group(1);
+            for (String part : amount.split("/")) if (new java.math.BigDecimal(part).signum() == 0) return null;
+            String unit = match.group(2);
+            if (match.group(4) != null) {
+                var strength = io.github.carlos_emr.carlos.prescript.util.DrugStrength.fromDosage(recorded, form, null);
+                if (strength.amount() == null || strength.unit() == null || !strength.unit().contains("/")) return null;
+                String denominator = java.util.Objects.toString(match.group(3), "1");
+                if (new java.math.BigDecimal(denominator).signum() == 0) return null;
+                amount += "/" + denominator;
+                unit += "/" + match.group(4);
+            }
+            return new ArchiveStrength(amount, unit);
+        }
+    }
+
+    /** Data-dictionary limit used for newly projected CDS 5.2 Quantity elements. */
+    public static final int MEDICATION_QUANTITY_MAXIMUM = 1000;
+
+    public static final java.util.Set<String> MEDICATION_TREATMENTS = java.util.Set.of("CHRON", "ACU", "ONET", "PRN Long-term", "PRN Short-term");
+    public static final java.util.Set<String> PRESCRIPTION_STATUSES = java.util.Set.of("New", "Active", "Suspended", "Aborted", "Completed", "Obsolete", "Nullified");
+
+    public static String treatmentType(String stored) {
+        if ("PRNL".equals(stored)) return "PRN Long-term";
+        if ("PRNS".equals(stored)) return "PRN Short-term";
+        return "--".equals(stored) ? null : stored;
+    }
+
+    public static boolean conflictingMedicationStatus(String status, Boolean past) {
+        return "Active".equals(status) && Boolean.TRUE.equals(past)
+                || Boolean.FALSE.equals(past) && ("Aborted".equals(status) || "Completed".equals(status)
+                        || "Obsolete".equals(status) || "Nullified".equals(status));
+    }
+
+
+    /** The schedule and the separately stored as-needed box on a CDS 4 prescription. */
+    public record ArchiveFrequency(String recorded, boolean asNeeded) {
+        private static final java.util.regex.Pattern AS_NEEDED = java.util.regex.Pattern.compile(
+                "(?i)(?<![\\p{L}\\p{N}])(?:PRN|as\\h+needed)(?![\\p{L}\\p{N}])");
+
+        public boolean mentionsAsNeeded() {
+            return recorded != null && AS_NEEDED.matcher(recorded).find();
+        }
+
+        public String standard() {
+            if (!io.github.carlos_emr.carlos.util.StringUtils.filled(recorded)) return asNeeded ? "PRN" : null;
+            String base = ArchiveRegimen.standardElement(recorded, 120);
+            if (base == null || !asNeeded || mentionsAsNeeded()) return base;
+            String qualified = base.stripTrailing() + " PRN";
+            return qualified.codePointCount(0, qualified.length()) <= 120 ? qualified : base;
+        }
+
+        @Override
+        public String toString() { return "ArchiveFrequency[protected]"; }
+    }
+
+    public record ArchiveRegimen(String name, String din, String quantity, String dispenseUnit,
+                                String patientDirections, String pharmacyInstructions, String unconfirmedDispenseUnit,
+                                @com.fasterxml.jackson.annotation.JsonIgnore boolean requiresReconciliation,
+                                @com.fasterxml.jackson.annotation.JsonIgnore String recordedStrength,
+                                @com.fasterxml.jackson.annotation.JsonIgnore boolean longBrandName,
+                                @com.fasterxml.jackson.annotation.JsonIgnore ArchiveFrequency frequency,
+                                @com.fasterxml.jackson.annotation.JsonIgnore String medicationComponents) {
+        public ArchiveRegimen(String name, String din, String quantity, String dispenseUnit, String directions,
+                              String pharmacy, String unconfirmed, boolean reconcile, String strength,
+                              boolean longBrand, ArchiveFrequency frequency) {
+            this(name, din, quantity, dispenseUnit, directions, pharmacy, unconfirmed, reconcile, strength, longBrand, frequency, null);
+        }
+
+        public ArchiveRegimen(String name, String din, String quantity, String dispenseUnit, String directions,
+                              String pharmacy, String unconfirmed, boolean reconcile, String strength) {
+            this(name, din, quantity, dispenseUnit, directions, pharmacy, unconfirmed, reconcile, strength, false, null);
+        }
+
+        public ArchiveRegimen(String name, String din, String quantity, String dispenseUnit, String directions,
+                              String pharmacy, String unconfirmedDispenseUnit, boolean requiresReconciliation) {
+            this(name, din, quantity, dispenseUnit, directions, pharmacy, unconfirmedDispenseUnit, requiresReconciliation, null);
+        }
+
+        public ArchiveRegimen(String name, String din, String quantity, String dispenseUnit, String directions,
+                             String pharmacy, String unconfirmedDispenseUnit) {
+            this(name, din, quantity, dispenseUnit, directions, pharmacy, unconfirmedDispenseUnit, false);
+        }
+
+        public ArchiveRegimen(String name, String din, String quantity, String dispenseUnit, String directions, String pharmacy) {
+            this(name, din, quantity, dispenseUnit, directions, pharmacy, null);
+        }
+
+        /** Encodes the original fields without exposing whitespace to xs:token normalization. */
+        public String encode() {
+            var document = NARRATIVE_JSON.createObjectNode().put("version", 1);
+            document.set("fields", NARRATIVE_JSON.valueToTree(this));
+            if (requiresReconciliation) document.put("requiresReconciliation", true);
+            if (recordedStrength != null) document.put("recordedStrength", recordedStrength);
+            if (medicationComponents != null) document.withObject("/fields").put("medication_components", medicationComponents);
+            if (longBrandName) document.put("nameField", "BN");
+            if (frequency != null) {
+                document.putObject("frequency").put("recorded", frequency.recorded()).put("asNeeded", frequency.asNeeded());
+            }
+            try {
+                return NARRATIVE_JSON.writer().with(com.fasterxml.jackson.core.json.JsonWriteFeature.ESCAPE_NON_ASCII.mappedFeature())
+                        .writeValueAsString(document).replace(" ", "\\u0020");
+            } catch (com.fasterxml.jackson.core.JsonProcessingException impossible) {
+                throw new IllegalStateException("CDS_MEDICATION_ARCHIVE_ENCODING_INVALID", impossible);
+            }
+        }
+
+        /** XML-safe displayed identity, limited by Unicode code points so supplementary letters stay intact. */
+        public static String displayedName(String original, int maximum) {
+            if (original == null) return null;
+            String text = xmlElementText(original);
+            return text.codePointCount(0, text.length()) <= maximum
+                    ? text : text.substring(0, text.offsetByCodePoints(0, maximum));
+        }
+
+        /** The archive only places verbatim, in-capacity text into a standard element. */
+        public static String standardElement(String value, int capacity) {
+            return io.github.carlos_emr.carlos.util.StringUtils.filled(value)
+                    && value.codePointCount(0, value.length()) <= capacity && value.equals(xmlElementText(value))
+                    ? value.replace("\r\n", "\n").replace('\r', '\n') : null;
+        }
+
+        /** Both authored fields can travel in one standard element when their roles remain explicit. */
+        public static String combinedDirections(String directions, String pharmacy) {
+            String patient = standardElement(directions, 32768);
+            String dispensary = standardElement(pharmacy, 32768);
+            if (patient == null || dispensary == null || patient.equals(dispensary)) return patient;
+            return standardElement(patient + MEDICATION_PHARMACY_INSTRUCTIONS_LABEL + dispensary, 32768);
+        }
+
+        /** Accepts the XML 1.0 line endings and surrounding whitespace used by the archive writer. */
+        public static boolean matchesDirections(String recorded, String published) {
+            return matchesElement(recorded, published, 32768);
+        }
+
+        public static boolean matchesElement(String recorded, String published, int capacity) {
+            String standard = standardElement(recorded, capacity);
+            if (standard == null) return published == null;
+            return standard.equals(published) || standard.trim().equals(published) || recorded.equals(published);
+        }
+
+        @Override
+        public String toString() { return "ArchiveRegimen[protected]"; }
+    }
+
+    /** Binds the exact ingredient list to the product elements actually emitted by this sender. */
+    public static String ingredientFingerprint(String name, String din, String description, String amount, String unit, String ingredients) {
+        var digest = org.apache.commons.codec.digest.DigestUtils.getSha256Digest();
+        for (String value : new String[] {name, din, description, amount, unit, ingredients}) {
+            if (value == null) {
+                digest.update((byte) 0);
+            } else {
+                byte[] bytes = value.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                digest.update((byte) 1);
+                digest.update(java.nio.ByteBuffer.allocate(Integer.BYTES).putInt(bytes.length).array());
+                digest.update(bytes);
+            }
+        }
+        return java.util.HexFormat.of().formatHex(digest.digest());
+    }
 
     /**
      * The complete current native row of an imported prescription that was changed in CARLOS after

@@ -29,7 +29,7 @@
 
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
-import io.github.carlos_emr.carlos.services.security.SecurityManager;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import org.apache.struts2.ActionSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -48,12 +48,14 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
@@ -104,10 +106,23 @@ public class EctDisplayAction extends ActionSupport {
     private LoggedInInfo moduleLogin;
     private String moduleRoleNames;
 
-    protected SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    protected transient SecurityInfoManager securityInfoManager;
 
+    /**
+     * Constructs an {@code EctDisplayAction} resolving {@link SecurityInfoManager} via {@link SpringUtils}.
+     */
     public EctDisplayAction() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Constructs an {@code EctDisplayAction} with an explicit {@link SecurityInfoManager}.
+     *
+     * @param securityInfoManager SecurityInfoManager used for patient and privilege checks
+     */
+    public EctDisplayAction(SecurityInfoManager securityInfoManager) {
         super();
+        this.securityInfoManager = securityInfoManager;
         if (Actions == null) {
             Actions = new HashMap<String, String>();
             Actions.put("labs", "/encounter/displayLabs");
@@ -132,7 +147,6 @@ public class EctDisplayAction extends ActionSupport {
                 logger.debug("Instantiated encounter display actions: " + Actions);
             }
         }
-
     }
 
     /**
@@ -415,7 +429,7 @@ public class EctDisplayAction extends ActionSupport {
 
         NavBarDisplayDAO dao = resolveDisplayDao(cmd);
         String roleNames = resolveRoleNames(login);
-        if (!hasReadAccessForDisplayCommand(new SecurityManager(), cmd, roleNames)) {
+        if (!hasReadAccessForDisplayCommand(login, cmd, bean.demographicNo)) {
             return null;
         }
         // Module loaders must use the same identity even if logout invalidates the session
@@ -443,16 +457,23 @@ public class EctDisplayAction extends ActionSupport {
         return moduleLogin != null ? moduleLogin : LoggedInInfo.getLoggedInInfoFromSession(moduleRequest);
     }
 
-    /** Returns the authorized module's active roles and provider, or the direct caller's session roles. */
+    /** Returns the authorized module's active roles and provider, resolving live active DB roles when called directly. */
     protected String getRoleNames(HttpServletRequest moduleRequest) {
-        return moduleRoleNames != null ? moduleRoleNames
-                : moduleRequest.getSession().getAttribute("userrole") + "," + moduleRequest.getSession().getAttribute("user");
+        if (moduleRoleNames != null) {
+            return moduleRoleNames;
+        }
+        LoggedInInfo directLogin = getLoggedInInfo(moduleRequest);
+        if (directLogin != null && securityInfoManager != null && directLogin.getLoggedInProvider() != null) {
+            return resolveRoleNames(directLogin);
+        }
+        HttpSession session = LoggedInInfo.requireHttpSession(moduleRequest);
+        return session.getAttribute("userrole") + "," + session.getAttribute("user");
     }
 
     /** Returns the authorized module provider, preserving session lookup for direct module callers. */
     protected String getProviderNo(HttpServletRequest moduleRequest) {
         return moduleLogin != null ? moduleLogin.getLoggedInProvider().getProviderNo()
-                : (String) moduleRequest.getSession().getAttribute("user");
+                : (String) LoggedInInfo.requireHttpSession(moduleRequest).getAttribute("user");
     }
 
     private NavBarDisplayDAO resolveDisplayDao(String cmd) {
@@ -619,11 +640,44 @@ public class EctDisplayAction extends ActionSupport {
         return roles.toString();
     }
 
-    /** Applies legacy module rights using the authorized login's active roles and provider number. */
-    // FindSecBugs IMPROPER_UNICODE: case-fold in a trust path; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-fold in a trust path; locale-safe hardening tracked in #2496")
-    private boolean hasReadAccessForDisplayCommand(SecurityManager securityMgr, String cmd, String roleNames) {
-        return securityMgr.hasReadAccess("_" + cmd.toLowerCase(), roleNames);
+    /**
+     * Enforces module-level read access through {@link SecurityInfoManager} using live active DB roles:
+     * {@code _eChart} read was already verified by {@link #ensureChartReadPrivilege}; if a module-specific
+     * security object ({@code "_" + cmd}) has general or patient-specific privilege rows,
+     * it is enforced fail-closed.
+     */
+    private boolean hasReadAccessForDisplayCommand(LoggedInInfo login, String cmd, String demographicNo) {
+        return isModuleReadable(securityInfoManager, login, cmd, demographicNo);
+    }
+
+    /**
+     * The module read check of {@link #hasReadAccessForDisplayCommand}, for another page that shows
+     * the same modules (ChartSpace's boxes, #4349) and must hide exactly what this page hides.
+     *
+     * @param securityInfoManager the privilege evaluator
+     * @param login               the caller
+     * @param cmd                 the display command; its security object is {@code "_" + cmd}, lower case
+     * @param demographicNo       the patient
+     * @return whether the caller may read the module for this patient
+     */
+    public static boolean isModuleReadable(SecurityInfoManager securityInfoManager, LoggedInInfo login, String cmd,
+                                           String demographicNo) {
+        if (cmd == null || cmd.isBlank()) {
+            return true;
+        }
+        String moduleObject = "_" + OscarRoleObjectPrivilege.asciiLowerCase(cmd);
+        if (OscarRoleObjectPrivilege.getPrivilegeRows(moduleObject).isEmpty()) {
+            // An unconfigured module is shown unless a row for this patient applies to this
+            // login. Patient rows that name only other roles or providers do not hide it, and an
+            // _all read-only cap (e.g. a merged chart's |or|) still leaves the module readable.
+            List<OscarRoleObjectPrivilege.PrivilegeRow> applicable = OscarRoleObjectPrivilege.rowsAppliedToCaller(
+                    OscarRoleObjectPrivilege.getPrivilegeRows(moduleObject + "$" + demographicNo),
+                    OscarRoleObjectPrivilege.resolveCallerTokens(securityInfoManager, login));
+            if (applicable.isEmpty() || OscarRoleObjectPrivilege.isOnlyEveryoneReadOnlyCap(applicable)) {
+                return true;
+            }
+        }
+        return securityInfoManager.hasPrivilege(login, moduleObject, SecurityInfoManager.READ, demographicNo);
     }
 
     public String getCmd() {

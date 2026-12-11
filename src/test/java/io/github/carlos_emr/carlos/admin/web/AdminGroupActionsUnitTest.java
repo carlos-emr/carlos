@@ -41,7 +41,9 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -72,10 +74,13 @@ class AdminGroupActionsUnitTest extends CarlosWebTestBase {
             Path.of("src/main/webapp/WEB-INF/jsp/admin/admindisplaymygroup.jsp");
 
     private MyGroupMembershipService membershipService;
+    private io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator targetValidator;
 
     @BeforeEach
     void setUpMembershipService() {
         membershipService = mock(MyGroupMembershipService.class);
+        targetValidator = mock(io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator.class);
+        replaceSpringUtilsBean(io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator.class, targetValidator);
     }
 
     private AdminNewGroup2Action newGroupAction() {
@@ -134,13 +139,13 @@ class AdminGroupActionsUnitTest extends CarlosWebTestBase {
         mockRequest.addParameter("PWa1b2c3d4999998", "PWa1b2c3d4");
         mockRequest.addParameter("submit", "Delete");
         mockRequest.addParameter("CSRF-TOKEN", "Q1W2-E3R4-T5Y6-U7I8-O9P0-A1S2-D3F4-G5H6");
-        when(membershipService.deleteSelectedMembers(anyMap())).thenReturn(1);
+        when(membershipService.deleteSelectedMembers(same(mockLoggedInInfo), anyMap())).thenReturn(1);
 
         assertThat(executeAction(newGroupAction())).isEqualTo(ActionSupport.SUCCESS);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, String[]>> posted = ArgumentCaptor.forClass(Map.class);
-        verify(membershipService).deleteSelectedMembers(posted.capture());
+        verify(membershipService).deleteSelectedMembers(same(mockLoggedInInfo), posted.capture());
         // The whole form is handed over; the service, not the action, ignores the control fields.
         assertThat(posted.getValue()).containsKeys("PWa1b2c3d4999998", "submit", "CSRF-TOKEN");
         assertThat(mockRequest.getAttribute(AdminNewGroup2Action.MEMBERS_DELETED_ATTRIBUTE)).isEqualTo(1);

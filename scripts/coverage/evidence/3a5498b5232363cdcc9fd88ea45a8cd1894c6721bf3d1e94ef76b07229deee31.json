@@ -1,0 +1,182 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "070fa5551940a393d2c732c943532264a5f5a264",
+  "comparisonSha256": "3dd68927f65094da0d616486d1f306fd8588839f2a9f59685f1b49d2877d4d57",
+  "baselineCommit": "6e1019b0674543523aa17589e2ca0227c315a42d",
+  "baselineSourceTree": "070fa5551940a393d2c732c943532264a5f5a264",
+  "baselineReportSha256": "eb31420cf16ce317b9003bbb6b7dab404bda764eec31db099a0a55b4a60be22e",
+  "baselineLane": "Focused Ubuntu 26.04 OpenJDK 25 Maven and JaCoCo run for PR #6531. The run measures only the affected Java sources and does not certify the full release coverage union. Historical floors are retained.",
+  "baselineTestCounts": {
+    "tests": 636,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "6d8af87864b80b5dbca88cf06803358c6174ccd75592492cc9a67be3408ea7b6",
+  "baselineTestReportsHashFormat": "SHA-256 of a filename-to-SHA-256 JSON object with sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.HttpMethodGuardFilterUnitTest",
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.FlowSheetCustom2ActionTest",
+    "io.github.carlos_emr.carlos.decisionSupport.prevention.DSPreventionDroolsUnitTest",
+    "io.github.carlos_emr.carlos.drools.DrlGeneratorManifestUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowsheetCopyRuleRetentionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.ShippedFlowsheetRuleTextGoldenUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.DrlLiteralUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RecommendationUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RuleBaseCreatorUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColourUnitTest",
+    "io.github.carlos_emr.carlos.flowsheet.Flowsheet2ActionTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.ClinicalReportManagerUnknownIdUnitTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.ClinicalReportOperandsUnitTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.ClinicalReportSqlJdbcUnitTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.DroolsNumeratorLifecycleTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.ClinicalReportsCsvFormulaGuardJspRegressionTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.ClinicalReportsJspEncodingRegressionTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.ClinicalReportsLinksJspRegressionTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2ActionPostedValuesUnitTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2ActionUnitTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.ReportEvaluatorUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 87.5,
+      "sourceBlob": "5ca57d1c11512b5cb15f1d7c4f47b4e6f30385f0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/FlowSheetCustom2Action.java": {
+      "lines": 47.22222222222222,
+      "instructions": 52.5,
+      "branches": 27.77777777777778,
+      "sourceBlob": "6d8d68879ea18534b638e357b1f313d6f3b4d350"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/decisionSupport/prevention/DSPreventionDrools.java": {
+      "lines": 86.84210526315789,
+      "instructions": 86.69724770642202,
+      "branches": 50.0,
+      "sourceBlob": "e4418e0dfb1bc2212416c55ec0b4a16d83e054ed"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementFlowSheet.java": {
+      "lines": 84.0909090909091,
+      "instructions": 80.64516129032258,
+      "branches": 96.66666666666667,
+      "sourceBlob": "3ead5e6d3ec435c799299e59d2ef7724ea4d9292"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementTemplateFlowSheetConfig.java": {
+      "lines": 55.55555555555556,
+      "instructions": 55.24475524475525,
+      "branches": 42.30769230769231,
+      "sourceBlob": "4de6a5809344715f1537c3a061c40f50d50ffe43"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/DSCondition.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 87.5,
+      "sourceBlob": "de8739bada17408ed2604eb066a8c9de3aa0dd1a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/DrlLiteral.java": {
+      "lines": 94.28571428571429,
+      "instructions": 92.85714285714286,
+      "branches": 79.41176470588235,
+      "sourceBlob": "27a3f0048e4c04bb2c1232967d0d049dae5789c4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/FlowsheetRuleValidator.java": {
+      "lines": 66.66666666666667,
+      "instructions": 75.0,
+      "branches": 100.0,
+      "sourceBlob": "6eddb651bdec5bc73daa95c165d15272d6811628"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/InvalidRuleDefinitionException.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "05f593aa353d707e8538c2c005fdee18fb30666a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/Recommendation.java": {
+      "lines": 93.33333333333333,
+      "instructions": 93.37748344370861,
+      "branches": 84.61538461538461,
+      "sourceBlob": "38e0a863871951f5270986a92846740e2a88d35b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/RecommendationCondition.java": {
+      "lines": 73.6842105263158,
+      "instructions": 76.42857142857143,
+      "branches": 65.21739130434783,
+      "sourceBlob": "14d95192b6cef2e256c0d8655f39ce4b778d51b8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/RuleBaseCreator.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ea33526e7937f1dfe9ed54391b19feb2f7578c44"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/RuleThreshold.java": {
+      "lines": 86.20689655172414,
+      "instructions": 90.54054054054055,
+      "branches": 87.5,
+      "sourceBlob": "77ddc8f50d71aed191c7dea2120bdb3ab57fe644"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/TargetColour.java": {
+      "lines": 85.71428571428571,
+      "instructions": 87.5,
+      "branches": 78.57142857142857,
+      "sourceBlob": "a9b8620c0936932ab60808d2a62b28cb1150f72b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/TargetCondition.java": {
+      "lines": 81.81818181818181,
+      "instructions": 81.52866242038216,
+      "branches": 58.62068965517241,
+      "sourceBlob": "79f4c7dc405eef2bd279e09244bd3beb3c66d4bc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/flowsheet/Flowsheet2Action.java": {
+      "lines": 69.38775510204081,
+      "instructions": 67.97020484171323,
+      "branches": 61.76470588235294,
+      "sourceBlob": "ae40503c8c6cba61a3c974b7b80355951b271215"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/ClinicalReportOperands.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 90.0,
+      "sourceBlob": "362c80296c94ba0246acd1c9b5c1e94b030c759d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/DroolsNumerator2.java": {
+      "lines": 50.0,
+      "instructions": 37.5,
+      "branches": 100.0,
+      "sourceBlob": "01720042f8d68e33402584a3e9fc05db70d7de62"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/DroolsNumerator3.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8e2666252334f7ba935ab9a4998832b05fdccbc1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/DroolsNumerator4.java": {
+      "lines": 50.0,
+      "instructions": 37.5,
+      "branches": 100.0,
+      "sourceBlob": "e1b531a1e2eb4ce2c93042a4fd2ff4f29a40a32a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/DroolsNumerator5.java": {
+      "lines": 50.0,
+      "instructions": 37.5,
+      "branches": 100.0,
+      "sourceBlob": "37ffd04d7aad049baaeaaabce8fa003f2ea6df67"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/Numerator.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3ad6f97fc78cca5030172246e2501e4b27edaf55"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReport2Action.java": {
+      "lines": 91.89189189189189,
+      "instructions": 88.73239436619718,
+      "branches": 85.71428571428571,
+      "sourceBlob": "2d28ab1583643abc732e102f658e143d74436df1"
+    }
+  }
+}

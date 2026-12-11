@@ -40,6 +40,12 @@
     the layout of providers who have not chosen their own in Preferences > eChart. The action
     validates it against ChartSpacePreset and saves both settings in one transaction; an unknown
     value saves nothing and shows csLayoutInvalid.
+    Calculators: one clinic-wide switch per entry of the chart's Calculators menu
+    (encounter/ViewCalculators), from the EchartCalculator list. Every provider sees the
+    same menu; a calculator with no saved value is on. Each ticked box posts its
+    EchartCalculator name as a "calculator" value; unticked ones are saved as off.
+    The hidden "calculatorSwitches" field tells the action this form showed the switches:
+    an unticked box posts nothing, so a form without them must not read as "all off".
 
     Gated on the general "_admin" privilege (see EchartDisplaySettings2Action for why
     "_admin.encounter" is not used).
@@ -125,6 +131,29 @@
                 <c:if test="${csDefaultLayoutStoredInvalid}">
                     <div class="text-warning-emphasis"><fmt:message key="admin.echartDisplaySettings.chartSpaceLayoutStoredInvalid"/></div>
                 </c:if>
+            </div>
+        </div>
+
+        <div class="card mt-3" style="max-width: 640px;">
+            <div class="card-body">
+                <h5 class="card-title"><fmt:message key="admin.echartDisplaySettings.calculatorsHeading"/></h5>
+                <p class="form-text text-muted">
+                    <fmt:message key="admin.echartDisplaySettings.calculatorsHelp"/>
+                </p>
+                <input type="hidden" name="calculatorSwitches" value="shown">
+                <c:forEach var="entry" items="${calculatorAvailability}">
+                    <div class="form-check mb-1">
+                        <input class="form-check-input" type="checkbox"
+                               id="calculator_${entry.key.name()}" name="calculator"
+                               value="${entry.key.name()}" ${entry.value ? "checked" : ""} />
+                        <label class="form-check-label" for="calculator_${entry.key.name()}">
+                            <fmt:message key="${entry.key.labelKey}"/>
+                            <c:if test="${entry.key.external}">
+                                <span class="text-muted small">(<fmt:message key="admin.echartDisplaySettings.calculatorExternal"/>)</span>
+                            </c:if>
+                        </label>
+                    </div>
+                </c:forEach>
             </div>
         </div>
 

@@ -90,7 +90,7 @@ class ChartSpaceBlock2ActionUnitTest {
         securityInfoManager = mock(SecurityInfoManager.class);
         roles = mock(ChartSpaceRoleChecks.class);
         widgets = mock(ChartSpaceWidgetResolver.class);
-        when(roles.hasReadAccess(anyString(), anyString())).thenReturn(true);
+        when(roles.canShowModule(any(), anyString(), anyString())).thenReturn(true);
         caseManagementManager = mock(CaseManagementManager.class);
         // Everything the validator checks after _eChart r is granted here; each test still grants _eChart itself.
         when(info.getLoggedInProviderNo()).thenReturn("999998");
@@ -234,9 +234,7 @@ class ChartSpaceBlock2ActionUnitTest {
 
     @Test
     void shouldAnswerNoAccessWithoutLoading_whenTheLegacyNavbarGateDeniesTheBox() throws Exception {
-        request.getSession().setAttribute("userrole", "receptionist");
-        request.getSession().setAttribute("user", "999998");
-        when(roles.hasReadAccess("_allergies", "receptionist,999998")).thenReturn(false);
+        when(roles.canShowModule(any(), eq("allergies"), eq("2"))).thenReturn(false);
         request.setParameter("demographicNo", "2");
         allowEChartRead();
 
@@ -396,7 +394,7 @@ class ChartSpaceBlock2ActionUnitTest {
         @org.junit.jupiter.api.DisplayName("should apply each box's navbar gate, as alone")
         void shouldApplyGate_perBox() throws Exception {
             allowEChartRead();
-            when(roles.hasReadAccess(anyString(), anyString())).thenReturn(false);
+            when(roles.canShowModule(any(), anyString(), anyString())).thenReturn(false);
             request.setParameter("ids", "allergies");
 
             action.execute();

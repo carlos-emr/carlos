@@ -62,6 +62,9 @@ import org.xml.sax.InputSource;
  */
 public class SimpleXmlRpcClient {
 
+    // XML-RPC parse error. Code zero is reserved for an explicit no-result fault from DrugRef.
+    private static final int PARSE_ERROR = -32700;
+
     private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
             .proxy(ProxySelector.getDefault())
             .connectTimeout(Duration.ofSeconds(30))
@@ -224,7 +227,9 @@ public class SimpleXmlRpcClient {
             Element faultValue = getFirstChildElement(faultList.item(0));
             @SuppressWarnings("unchecked")
             Hashtable<String, Object> fault = (Hashtable<String, Object>) parseValue(faultValue);
-            int code = fault.get("faultCode") instanceof Integer i ? i : 0;
+            if (!(fault.get("faultCode") instanceof Integer code)) {
+                throw new IOException("DrugRef XML-RPC fault has no integer faultCode");
+            }
             String msg = fault.get("faultString") instanceof String s ? s : "Unknown fault";
             throw new XmlRpcFaultException(code, msg);
         }
@@ -267,7 +272,7 @@ public class SimpleXmlRpcClient {
                 try {
                     yield Integer.parseInt(text);
                 } catch (NumberFormatException e) {
-                    throw new XmlRpcFaultException(0, "Invalid <" + tag + "> value: '" + text + "'");
+                    throw new XmlRpcFaultException(PARSE_ERROR, "Invalid <" + tag + "> value: '" + text + "'");
                 }
             }
             case "boolean" -> "1".equals(text);
@@ -275,7 +280,7 @@ public class SimpleXmlRpcClient {
                 try {
                     yield Double.parseDouble(text);
                 } catch (NumberFormatException e) {
-                    throw new XmlRpcFaultException(0, "Invalid <double> value: '" + text + "'");
+                    throw new XmlRpcFaultException(PARSE_ERROR, "Invalid <double> value: '" + text + "'");
                 }
             }
             case "dateTime.iso8601" -> parseDateTimeIso8601(text);
@@ -310,7 +315,7 @@ public class SimpleXmlRpcClient {
                 // try next format
             }
         }
-        throw new XmlRpcFaultException(0, "Cannot parse dateTime.iso8601 value: '" + text + "'");
+        throw new XmlRpcFaultException(PARSE_ERROR, "Cannot parse dateTime.iso8601 value: '" + text + "'");
     }
 
     /** Parses an XML-RPC {@code <array>} element into a {@link Vector}. */

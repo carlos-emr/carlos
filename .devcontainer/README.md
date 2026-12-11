@@ -109,7 +109,7 @@ Exploded WAR".
     * Password: carlos2026
     * PIN: 2026
     * This account has the receptionist role and synthetic provider number `999996`; use `carlosdoc` for administration itself.
-    * The devcontainer sets `login_lock=true` so lockout is tracked by username: after `login_max_failed_times` (10) wrong passwords, `locktest` appears under **Administration → Unlock Account** and `carlosdoc` stays usable from the same browser. Clients whose address starts with `login_local_ip` (`192.168`) are exempt from lockout altogether.
+    * The devcontainer sets `login_lock=true` so lockout is tracked by username at the client address: after `login_max_failed_times` (10) wrong passwords from one address, `locktest` appears under **Administration → Unlock Account**, `carlosdoc` stays usable from the same browser, and `locktest` itself can still sign in from a different address. Letter-case variants of the username count as the same account. Failed SOAP passwords count toward the same lockout. Clients whose address starts with `login_local_ip` (`192.168`) are exempt from lockout altogether.
 * Administration seed fixtures (`admin_test_data.sql`, labelled `Local Test -`) include current and deleted patient-independent eForms under **Forms/eForms → Patient-independent eForm**. The same file ships with the deb demo dataset (`carlos-ctl demo-data`); only the `locktest` login (`admin_test_account.sql`) is devcontainer-only.
 
 ### Subsequent Compilations
@@ -320,19 +320,39 @@ because the server answered. The container healthcheck therefore runs a real aut
 instead of a ping.
 
 ### **Database Volume Management:**
+The dev seed includes all 50 NHS England synthetic patients, searchable as
+`FAKE-NHS` or by chart numbers `NHSSYN001` through `NHSSYN050`, with 1,602 clinical
+notes; 19 of them have two hospital stays in one chart. They are added on fresh initialization and existing-container bootstrap
+without replacing existing charts. See the [source provenance and seed instructions](db/scripts/nhs-synthetic/README.md).
+
 Database volumes persist data between container restarts. This means that even after rebuilding containers, your database may contain old data unless the volume is explicitly removed.
 
+An existing `develop` devcontainer needs a fresh database after the
+[beta10 forward merge](../database/mysql/migration/README.md#rebuild-pre-merge-develop-databases).
+Update the checkout first. The commands below rebuild the image with the new
+migrations and remove the existing local database volume, including custom
+data in `carlos`, `carlos_test` and `drugref2`. Back up anything you need
+from those databases before proceeding.
+
+Run this from `.devcontainer` for the same Compose project that created the
+existing `db` service.
+
 ```bash
-# Check database state
-docker exec -e MYSQL_PWD=password carlos-mariadb-dev mariadb -u root carlos -e "SHOW TABLES;" | wc -l
-
-# Force complete database rebuild from SQL files
-docker-compose stop db
-docker volume ls --format '{{.Name}}' | grep -E 'mariadb-11-flyway-files$' | while read -r vol; do docker volume rm "$vol"; done
-docker-compose up db -d
-
-# Wait for initialization, then verify clean state
-docker logs carlos-mariadb-dev | grep "ready for connections"
+(
+  set -eu
+  db_container=$(docker compose ps --all --quiet db)
+  test -n "$db_container"
+  db_volume=$(docker inspect --type container --format \
+    '{{range .Mounts}}{{if and (eq .Type "volume") (eq .Destination "/var/lib/mysql")}}{{.Name}}{{end}}{{end}}' "$db_container")
+  test -n "$db_volume"
+  test "$(docker volume inspect --format '{{index .Labels "com.docker.compose.volume"}}' "$db_volume")" = mariadb-11-flyway-files
+  docker compose build db
+  docker compose stop carlos drugref db
+  docker compose rm -f db
+  docker volume rm "$db_volume"
+  docker compose up -d --wait db
+  docker compose up -d
+)
 ```
 
 **When to remove database volume:**

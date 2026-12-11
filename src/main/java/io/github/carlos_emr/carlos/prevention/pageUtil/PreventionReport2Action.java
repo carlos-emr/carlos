@@ -45,6 +45,7 @@ import java.util.Hashtable;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
@@ -74,9 +75,22 @@ public class PreventionReport2Action extends ActionSupport {
 
     private static Logger log = MiscUtils.getLogger();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
 
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
     public PreventionReport2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public PreventionReport2Action(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
     }
 
     public String execute() {
@@ -124,8 +138,10 @@ public class PreventionReport2Action extends ActionSupport {
         log.debug("set size " + list.size());
 
         if (asDate == null) {
-            Calendar today = Calendar.getInstance();
-            asDate = today.getTime();
+            // An empty as-of field means today, as a calendar date like a typed one. The reports derive
+            // their due and cutoff days from it and compare them with prevention dates read at midnight,
+            // so this moment's time of day would turn a test on the cutoff day into "Overdue".
+            asDate = DateUtils.truncate(new Date(), Calendar.DAY_OF_MONTH);
         }
         request.setAttribute("asDate", asDate);
 

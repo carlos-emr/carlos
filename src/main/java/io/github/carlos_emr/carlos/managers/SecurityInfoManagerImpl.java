@@ -36,7 +36,6 @@ import java.util.*;
 import java.util.function.Function;
 
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.Strings;
 import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -44,6 +43,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege.PrivilegeRow;
 
 import io.github.carlos_emr.carlos.daos.security.SecobjprivilegeDao;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
@@ -51,7 +51,6 @@ import io.github.carlos_emr.carlos.model.security.Secobjprivilege;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 
 import jakarta.servlet.http.HttpSession;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @Service
 public class SecurityInfoManagerImpl implements SecurityInfoManager {
@@ -61,6 +60,19 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
 
     @Autowired
     private SecobjprivilegeDao secobjprivilegeDao;
+
+    /** The group a patient-specific privilege row applies to everyone through. */
+    static final String EVERYONE = OscarRoleObjectPrivilege.EVERYONE;
+
+    private record ResolvedIdentity(String providerNo, List<String> activeRoles) {
+        boolean matchesRow(PrivilegeRow row) {
+            String rowRole = row.normalizedRole();
+            if (EVERYONE.equals(rowRole)) {
+                return false;
+            }
+            return providerNo.equals(rowRole) || activeRoles.contains(rowRole);
+        }
+    }
 
     @Override
     public List<Secuserrole> getRoles(LoggedInInfo loggedInInfo) {
@@ -91,33 +103,21 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
     }
 
     /**
-     * Checks to see if this provider has the privilege to the sec object being
-     * requested.
-     * <p>
-     * The way it's coded now
-     * <p>
-     * get all the roles associated with the logged in providers, including the
-     * roleName=providerNo.
-     * find the privileges using the roles list.
-     * <p>
-     * Loop through all the rights, if we find one that can evaluate to true, we
-     * exit..else we keep checking
-     * <p>
-     * if r then an entry with r | u |w | x is required
-     * if u then an entry with u | w | x is required
-     * if w then an entry with w | x is required
-     * if d then an entry with d | x is required
-     * <p>
-     * Privileges priority is taken care of by
-     * OscarRoleObjectPrivilege.checkPrivilege()
-     * <p>
-     * If patient-specific privileges are present, it takes priority over the
-     * general privileges.
-     * For checking non-patient-specific object privileges, call with
-     * demographicNo==null.
+     * Checks whether this provider holds the requested privilege on the given security object.
+     *
+     * <p>Evaluates the provider's active database roles ({@code activeyn = 1}) and provider number
+     * through {@link OscarRoleObjectPrivilege#evaluateRows}, enforcing:</p>
+     * <ul>
+     *   <li>Strict canonical positive integer validation when {@code demographicNo} is supplied.</li>
+     *   <li>Patient-specific overrides ({@code objectName$demographicNo}) taking precedence over
+     *       general object rules when any patient-specific row matches the provider or roles, plus
+     *       {@code _all} read-only ({@code |or|}) and {@code _all} {@code o} lockouts.</li>
+     *   <li>Explicit {@code o} ({@code NORIGHTS}) overrides across both general and patient-scoped
+     *       checks (per-provider {@code o} at any priority, {@code _all} {@code o}, priority-elevated
+     *       role {@code o}, and patient-specific role {@code o}).</li>
+     *   <li>Privilege hierarchy {@code x > w > u > r} with independent {@code d} delete.</li>
+     * </ul>
      */
-    // FindSecBugs IMPROPER_UNICODE: case-fold in a trust path; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-fold in a trust path; locale-safe hardening tracked in #2496")
     @Override
     public boolean hasPrivilege(LoggedInInfo loggedInInfo, String objectName, String privilege, String demographicNo) {
         return evaluatePrivilege(loggedInInfo, objectName, privilege, demographicNo, true);
@@ -128,13 +128,25 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
         return evaluatePrivilege(loggedInInfo, objectName, privilege, demographicNo, false);
     }
 
-    // Existing shared privilege evaluator; locale-safe hardening tracked in #2496.
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Existing shared privilege evaluator; locale-safe hardening tracked in #2496")
+    @Override
+    public boolean hasPrivilegeOrThrow(LoggedInInfo loggedInInfo, String objectName,
+            String privilege, String demographicNo) {
+        return evaluatePrivilege(loggedInInfo, objectName, privilege, demographicNo, true,
+                resolveIdentity(loggedInInfo), OscarRoleObjectPrivilege::getPrivilegeProp);
+    }
+
+    @Override
+    public boolean hasPrivilegeReadOnlyOrThrow(LoggedInInfo loggedInInfo, String objectName,
+            String privilege, String demographicNo) {
+        return evaluatePrivilege(loggedInInfo, objectName, privilege, demographicNo, false,
+                resolveIdentity(loggedInInfo), OscarRoleObjectPrivilege::getPrivilegeProp);
+    }
+
     private boolean evaluatePrivilege(LoggedInInfo loggedInInfo, String objectName, String privilege,
                                       String demographicNo, boolean markAccountLocked) {
         try {
             return evaluatePrivilege(loggedInInfo, objectName, privilege, demographicNo, markAccountLocked,
-                    roleNames(loggedInInfo), OscarRoleObjectPrivilege::getPrivilegeProp);
+                    resolveIdentity(loggedInInfo), OscarRoleObjectPrivilege::getPrivilegeProp);
 
         } catch (PatientDirectiveException ex) {
             throw (ex);
@@ -145,11 +157,17 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
         return false;
     }
 
-    private String roleNames(LoggedInInfo loggedInInfo) {
-        List<String> names = new ArrayList<>();
-        for (Secuserrole role : getRoles(loggedInInfo)) names.add(role.getRoleName());
-        names.add(loggedInInfo.getLoggedInProviderNo());
-        return StringUtils.join(names, ",");
+    private ResolvedIdentity resolveIdentity(LoggedInInfo loggedInInfo) {
+        Objects.requireNonNull(loggedInInfo, "loggedInInfo");
+        String providerNo = OscarRoleObjectPrivilege.normalizeRole(loggedInInfo.getLoggedInProviderNo());
+        List<String> roles = new ArrayList<>();
+        for (Secuserrole role : getRoles(loggedInInfo)) {
+            String normalized = OscarRoleObjectPrivilege.normalizeRole(role.getRoleName());
+            if (!normalized.isEmpty()) {
+                roles.add(normalized);
+            }
+        }
+        return new ResolvedIdentity(providerNo, List.copyOf(roles));
     }
 
     /** Uses the same patient policy and session effects with one operation-local role/privilege snapshot. */
@@ -158,14 +176,14 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
         if (demographicNos.isEmpty()) return true;
         try {
             Set<Integer> ids = new LinkedHashSet<>(demographicNos);
-            String roles = roleNames(loggedInInfo);
+            ResolvedIdentity identity = resolveIdentity(loggedInInfo);
             List<String> objects = new ArrayList<>();
             objects.add("_demographic");
             for (Integer id : ids) objects.add("_demographic$" + Objects.requireNonNull(id));
             Map<String, Vector<Object>> privileges = OscarRoleObjectPrivilege.getPrivilegeProps(objects);
             for (Integer id : ids) {
                 if (!evaluatePrivilege(loggedInInfo, "_demographic", READ, id.toString(), true,
-                        roles, privileges::get)) return false;
+                        identity, privileges::get)) return false;
             }
             return true;
         } catch (PatientDirectiveException ex) {
@@ -182,98 +200,149 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
         Set<Integer> result = new LinkedHashSet<>();
         if (demographicNos.isEmpty()) return result;
         Set<Integer> ids = new LinkedHashSet<>(demographicNos);
-        String roles = roleNames(info);
+        ResolvedIdentity identity = resolveIdentity(info);
         List<String> objects = new ArrayList<>();
         objects.add("_demographic");
         for (Integer id : ids) objects.add("_demographic$" + Objects.requireNonNull(id));
         Map<String, Vector<Object>> privileges = OscarRoleObjectPrivilege.getPrivilegeProps(objects);
         for (Integer id : ids) {
-            if (evaluatePrivilege(info, "_demographic", READ, id.toString(), false, roles, privileges::get)) {
+            if (evaluatePrivilege(info, "_demographic", READ, id.toString(), false, identity, privileges::get)) {
                 result.add(id);
             }
         }
         return result;
     }
 
-    @SuppressWarnings("unchecked")
-    // Shared privilege policy; locale-safe hardening tracked in #2496.
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Shared privilege policy; locale-safe hardening tracked in #2496")
     private boolean evaluatePrivilege(LoggedInInfo loggedInInfo, String objectName, String privilege,
-                                      String demographicNo, boolean markAccountLocked, String roleNames,
+                                      String demographicNo, boolean markAccountLocked, ResolvedIdentity identity,
                                       Function<String, ? extends List<Object>> privilegeLookup) {
-        boolean noMatchingRoleToSpecificPatient = true;
-        List<Object> v = null;
-        if (demographicNo != null) {
-            v = privilegeLookup.apply(objectName + "$" + demographicNo);
-            List<String> roleInObj = (List<String>) v.get(1);
+        if (StringUtils.isBlank(objectName) || StringUtils.isBlank(privilege)) {
+            return false;
+        }
+        String trimmedObjectName = objectName.trim();
+        String normalizedPrivilege = OscarRoleObjectPrivilege.asciiLowerCase(privilege.trim());
+        boolean requestingNoRights = NORIGHTS.equals(normalizedPrivilege);
 
-            for (String objRole : roleInObj) {
-                String trimmedObjRole = StringUtils.trim(objRole);
-                boolean matchedRole = Arrays.stream(roleNames.split(","))
-                    .map(StringUtils::trim)
-                    .anyMatch(roleName -> Strings.CI.equals(roleName, trimmedObjRole));
-                if (matchedRole) {
-                    noMatchingRoleToSpecificPatient = false;
+        String canonicalDemoNo = null;
+        if (demographicNo != null && !demographicNo.isEmpty()) {
+            canonicalDemoNo = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(demographicNo);
+            if (canonicalDemoNo == null) {
+                // Non-canonical numeric aliases ("00123", "+123", " 123") or comma-smuggled IDs
+                // ("42,_demographic") must fail closed rather than missing object$N lockouts.
+                return false;
+            }
+        }
+
+        // Each object of a comma-separated list is an alternative, evaluated (and looked up) on its
+        // own, with or without a patient: a grant or denial on one never reaches another (#6955).
+        if (trimmedObjectName.indexOf(',') >= 0) {
+            for (String singleObject : trimmedObjectName.split(",")) {
+                String trimmed = singleObject.trim();
+                if (!trimmed.isEmpty() && evaluatePrivilege(loggedInInfo, trimmed, privilege,
+                        canonicalDemoNo, markAccountLocked, identity, privilegeLookup)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        if (canonicalDemoNo != null) {
+            String patientObjectName = trimmedObjectName + "$" + canonicalDemoNo;
+            List<Object> patientVec = privilegeLookup.apply(patientObjectName);
+            // getPrivilegeProp() always returns a 4-element structural vector even when zero DB rows exist;
+            // null or <2 elements indicates a malformed lookup response and fails closed.
+            if (patientVec == null || patientVec.size() < 2) {
+                return false;
+            }
+            List<PrivilegeRow> patientRows = OscarRoleObjectPrivilege.extractRows(patientVec, patientObjectName);
+            if (OscarRoleObjectPrivilege.hasEveryoneNoRights(patientRows)) {
+                lockSessionIfRequested(loggedInInfo, markAccountLocked);
+                return false;
+            }
+
+            boolean matchedSpecificPatient = false;
+            for (PrivilegeRow row : patientRows) {
+                if (identity.matchesRow(row)) {
+                    matchedSpecificPatient = true;
                     break;
                 }
             }
-        }
-
-        if (noMatchingRoleToSpecificPatient) {
-            v = privilegeLookup.apply(objectName);
-        }
-
-        if (!noMatchingRoleToSpecificPatient && OscarRoleObjectPrivilege.checkPrivilege(roleNames,
-                (Properties) v.get(0), (List<String>) v.get(1), (List<String>) v.get(2), NORIGHTS)) {
-            if (markAccountLocked) {
-                HttpSession returnSession = loggedInInfo.getSession();
-                // nosemgrep: tainted-session-from-http-request -- value is hardcoded boolean true, not user input
-                returnSession.setAttribute("accountLocked", true);
-                loggedInInfo.setSession(returnSession);
+            if (matchedSpecificPatient && OscarRoleObjectPrivilege.evaluateRows(patientRows, patientObjectName,
+                    identity.providerNo(), identity.activeRoles(), true, NORIGHTS)) {
+                lockSessionIfRequested(loggedInInfo, markAccountLocked);
+                return false;
             }
-        } else if (OscarRoleObjectPrivilege.checkPrivilege(roleNames, (Properties) v.get(0),
-                (List<String>) v.get(1), (List<String>) v.get(2), "x")) {
-            return true;
-        } else if (OscarRoleObjectPrivilege.checkPrivilege(roleNames, (Properties) v.get(0),
-                (List<String>) v.get(1), (List<String>) v.get(2), WRITE)) {
-            return ((READ + UPDATE + WRITE).contains(privilege));
-        } else if (OscarRoleObjectPrivilege.checkPrivilege(roleNames, (Properties) v.get(0),
-                (List<String>) v.get(1), (List<String>) v.get(2), UPDATE)) {
-            return ((READ + UPDATE).contains(privilege));
-        } else if (OscarRoleObjectPrivilege.checkPrivilege(roleNames, (Properties) v.get(0),
-                (List<String>) v.get(1), (List<String>) v.get(2), READ)) {
-            return (READ.equals(privilege));
-        } else if (OscarRoleObjectPrivilege.checkPrivilege(roleNames, (Properties) v.get(0),
-                (List<String>) v.get(1), (List<String>) v.get(2), DELETE)) {
-            return (DELETE.equals(privilege));
+            if (!READ.equals(normalizedPrivilege) && OscarRoleObjectPrivilege.isReadOnlyForEveryone(patientRows)) {
+                return false;
+            }
+            if (matchedSpecificPatient) {
+                if (requestingNoRights) {
+                    return false;
+                }
+                return OscarRoleObjectPrivilege.evaluateRows(patientRows, patientObjectName,
+                        identity.providerNo(), identity.activeRoles(), true, normalizedPrivilege);
+            }
         }
 
-        return false;
+        if (requestingNoRights) {
+            return false;
+        }
+
+        List<Object> generalVec = privilegeLookup.apply(trimmedObjectName);
+        if (generalVec == null || generalVec.size() < 2) {
+            return false;
+        }
+        List<PrivilegeRow> generalRows = OscarRoleObjectPrivilege.extractRows(generalVec, trimmedObjectName);
+        return OscarRoleObjectPrivilege.evaluateRows(generalRows, trimmedObjectName,
+                identity.providerNo(), identity.activeRoles(), false, normalizedPrivilege);
+    }
+
+    private static void lockSessionIfRequested(LoggedInInfo loggedInInfo, boolean markAccountLocked) {
+        HttpSession session = markAccountLocked ? loggedInInfo.getSession() : null;
+        if (session != null) {
+            // nosemgrep: tainted-session-from-http-request -- value is hardcoded boolean true, not user input
+            session.setAttribute("accountLocked", true);
+            loggedInInfo.setSession(session);
+        }
     }
 
     @Override
     public boolean isAllowedAccessToPatientRecord(LoggedInInfo loggedInInfo, Integer demographicNo) {
         return allowedAccessToPatientRecord(
-                roleNames(loggedInInfo), OscarRoleObjectPrivilege::getPrivilegeProp, demographicNo);
+                resolveIdentity(loggedInInfo), OscarRoleObjectPrivilege::getPrivilegeProp, demographicNo);
     }
 
-    /** The patient-record lockout rule, over the given role names and privilege rows. */
-    @SuppressWarnings("unchecked")
-    private static boolean allowedAccessToPatientRecord(String roleNames,
+    /** The patient-record lockout rule, over the given identity and privilege rows. */
+    private static boolean allowedAccessToPatientRecord(ResolvedIdentity identity,
             Function<String, ? extends List<Object>> privilegeLookup, Integer demographicNo) {
-        List<Object> v = privilegeLookup.apply("_demographic$" + demographicNo);
-        if (OscarRoleObjectPrivilege.checkPrivilege(roleNames, (Properties) v.get(0), (List<String>) v.get(1),
-                (List<String>) v.get(2), "o")) {
+        if (demographicNo == null || demographicNo <= 0) {
+            return false;
+        }
+        String demoObj = "_demographic$" + demographicNo;
+        if (isPatientObjectLockedOut(identity, privilegeLookup, demoObj)) {
             return false;
         }
 
-        v = privilegeLookup.apply("_eChart$" + demographicNo);
-        if (OscarRoleObjectPrivilege.checkPrivilege(roleNames, (Properties) v.get(0), (List<String>) v.get(1),
-                (List<String>) v.get(2), "o")) {
+        String eChartObj = "_eChart$" + demographicNo;
+        if (isPatientObjectLockedOut(identity, privilegeLookup, eChartObj)) {
             return false;
         }
 
         return true;
+    }
+
+    private static boolean isPatientObjectLockedOut(ResolvedIdentity identity,
+            Function<String, ? extends List<Object>> privilegeLookup, String patientObjectName) {
+        List<Object> v = privilegeLookup.apply(patientObjectName);
+        // getPrivilegeProp() always returns a 4-element structural vector even when zero DB rows exist;
+        // null or <2 elements indicates a malformed lookup response and fails closed as locked out.
+        if (v == null || v.size() < 2) {
+            return true;
+        }
+        List<PrivilegeRow> rows = OscarRoleObjectPrivilege.extractRows(v, patientObjectName);
+        return OscarRoleObjectPrivilege.hasEveryoneNoRights(rows)
+                || OscarRoleObjectPrivilege.evaluateRows(rows, patientObjectName,
+                        identity.providerNo(), identity.activeRoles(), true, NORIGHTS);
     }
 
     @Override
@@ -289,13 +358,13 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
      * {@link #hasPrivilegeReadOnly} answers it, and is tried again by the next question.
      */
     private final class Snapshot implements PrivilegeSnapshot {
-        private final LoggedInInfo identity;
+        private final LoggedInInfo identityInfo;
         private final List<String> expected;
-        private String roles;
+        private ResolvedIdentity resolvedIdentity;
         private Map<String, Vector<Object>> rows;
 
         private Snapshot(LoggedInInfo identity, Collection<String> objectNames) {
-            this.identity = Objects.requireNonNull(identity);
+            this.identityInfo = Objects.requireNonNull(identity);
             List<String> names = new ArrayList<>();
             for (String name : new LinkedHashSet<>(objectNames)) {
                 // A comma separates several objects in the single-object reader; never batch one.
@@ -306,7 +375,7 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
 
         private void load() {
             if (rows != null) return;
-            String names = roleNames(identity);
+            ResolvedIdentity resolved = resolveIdentity(identityInfo);
             Map<String, Vector<Object>> read;
             try {
                 read = OscarRoleObjectPrivilege.getPrivilegeProps(expected);
@@ -322,7 +391,7 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
             }
             // Both reads succeeded, or neither is kept.
             rows = read;
-            roles = names;
+            resolvedIdentity = resolved;
         }
 
         /** The object's rows from this snapshot; an object not read ahead is read once, now. */
@@ -341,7 +410,8 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
         public boolean hasPrivilege(String objectName, String privilege, String demographicNo) {
             try {
                 load();
-                return evaluatePrivilege(identity, objectName, privilege, demographicNo, false, roles, this::rows);
+                return evaluatePrivilege(identityInfo, objectName, privilege, demographicNo, false,
+                        resolvedIdentity, this::rows);
             } catch (PatientDirectiveException ex) {
                 throw ex;
             } catch (Exception ex) {
@@ -353,7 +423,7 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
         @Override
         public boolean isAllowedAccessToPatientRecord(Integer demographicNo) {
             load();
-            return allowedAccessToPatientRecord(roles, this::rows, demographicNo);
+            return allowedAccessToPatientRecord(resolvedIdentity, this::rows, demographicNo);
         }
     }
 }

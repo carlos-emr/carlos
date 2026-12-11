@@ -271,7 +271,7 @@ public class LabDataController {
      * @param query InboxhubQuery the query object containing search filters including patient demographics,
      *              provider number, status filter, abnormal filter, and date range
      * @return CategoryData the populated category data object containing document counts and patient lists,
-     *         with counts set to zero if SQL errors occur during population
+     *         or throws if population fails
      */
     public CategoryData getCategoryData(InboxhubQuery query) {
         return getCategoryData(null, query);
@@ -301,7 +301,7 @@ public class LabDataController {
         try {
             categoryData.populateCountsAndPatients();
         } catch (SQLException e) {
-            MiscUtils.getLogger().error(e);
+            throw new IllegalStateException("Could not read inbox category counts", e);
         }
         return categoryData;
     }
@@ -355,7 +355,7 @@ public class LabDataController {
         Boolean isPaged = true;
         Boolean mixLabsAndDocs = true;
         Date startDate = convertDate(query.getStartDate());
-        Date endDate= convertDate(query.getEndDate());
+        Date endDate = convertDate(query.getEndDate());
         CommonLabResultData comLab = new CommonLabResultData();
         InboxResultsDao inboxResultsDao = (InboxResultsDao) SpringUtils.getBean("inboxResultsDao");
         ArrayList<LabResultData> labDocs = new ArrayList<LabResultData>();
@@ -364,8 +364,11 @@ public class LabDataController {
         mixLabsAndDocs = query.getDoc() && query.getLab();
         Date acknowledgedSince = acknowledgedSince(query);
         if (query.getDoc() || all) {
-            labDocs.addAll(inboxResultsDao.populateDocumentResultsData(query.getSearchProviderNo(), query.getDemographicNo(), query.getPatientFirstName(),
-                query.getPatientLastName(), query.getPatientHealthNumber(), query.getStatusFilter().getValue(), isPaged, page, pageSize, mixLabsAndDocs, query.getAbnormalBool(), startDate, endDate, acknowledgedSince));
+            var documents = inboxResultsDao.readDocumentResults(query.getSearchProviderNo(), query.getDemographicNo(), query.getPatientFirstName(),
+                query.getPatientLastName(), query.getPatientHealthNumber(), query.getStatusFilter().getValue(), isPaged, page, pageSize, mixLabsAndDocs, query.getAbnormalBool(), startDate, endDate, acknowledgedSince);
+            labDocs.addAll(documents.items());
+            if (documents.omittedRows() != 0) org.apache.struts2.ServletActionContext.getRequest()
+                    .setAttribute("inboxDocumentsIncomplete", true);
         }
         if (query.getLab() || all) {
             List<LabResultData> labs = comLab.populateLabResultsData(loggedInInfo, query.getSearchProviderNo(), query.getDemographicNo(), query.getPatientFirstName(),
@@ -378,10 +381,13 @@ public class LabDataController {
             labDocs.addAll(labs);
         }
         if ((query.getHrm() || all) && (query.getAbnormalBool() == null || !query.getAbnormalBool())) {
+            // HRM compares timestamps directly. The clinic date picker includes the whole final day.
+            Date newest = endDate == null ? null : Date.from(endDate.toInstant().atZone(ZoneId.systemDefault())
+                    .toLocalDate().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().minusMillis(1));
             HRMResultsData hrmResult = new HRMResultsData();
             String searchProvider = query.getProviderSearchFilter().equals(ProviderSearchFilter.ANY_PROVIDER) ? "" : query.getSearchProviderNo();
             labDocs.addAll(hrmResult.populateHRMdocumentsResultsData(loggedInInfo, searchProvider, query.getPatientFirstName(),
-                query.getPatientLastName(), query.getPatientHealthNumber(), query.getDemographicNo(), query.getStatusFilter().getValue(), startDate, endDate, isPaged, page, pageSize, acknowledgedSince));
+                query.getPatientLastName(), query.getPatientHealthNumber(), query.getDemographicNo(), query.getStatusFilter().getValue(), newest, startDate, isPaged, page, pageSize, acknowledgedSince));
         }
         return labDocs;
     }
@@ -454,7 +460,9 @@ public class LabDataController {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public void sanitizeInboxFormQuery(LoggedInInfo loggedInInfo, InboxhubQuery query, String demographicFilter, String typeFilterValue) {
-        String loggedInProviderNo = (String) loggedInInfo.getSession().getAttribute("user");
+        // Callers pass the session login; without one there is no provider to scope the inbox to.
+        if (loggedInInfo == null) throw new SecurityException("missing session");
+        String loggedInProviderNo = loggedInInfo.getLoggedInProviderNo();
         Provider loggedInProvider = ProviderData.getProvider(loggedInProviderNo);
 
         //Checking unclaimed vs claimed physician. If no searchAll/providers search filter is provided reset search to logged in providers.
@@ -593,6 +601,11 @@ public class LabDataController {
     }
 
     private String encodeURL(String url) {
+        // An HRM report without a ResultStatus element has no status at all (#7001). One such
+        // report must not stop the links for every other result on the page from being built.
+        if (url == null) {
+            return "";
+        }
         String encodedUrl = "";
         try {
             encodedUrl = URLEncoder.encode(url, StandardCharsets.UTF_8.toString());

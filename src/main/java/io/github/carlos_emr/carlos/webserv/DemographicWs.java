@@ -31,7 +31,6 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -40,7 +39,6 @@ import jakarta.jws.WebMethod;
 import jakarta.jws.WebParam;
 import jakarta.jws.WebService;
 
-import org.apache.cxf.annotations.GZIP;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.Gender;
 import io.github.carlos_emr.carlos.commn.model.Consent;
@@ -57,7 +55,6 @@ import org.springframework.stereotype.Component;
 
 @WebService(targetNamespace = "http://ws.oscarehr.org/")
 @Component
-@GZIP(threshold = AbstractWs.GZIP_THRESHOLD)
 public class DemographicWs extends AbstractWs {
     private static final Logger logger = MiscUtils.getLogger();
     private static final String DEMOGRAPHIC_OBJECT = "_demographic";
@@ -69,13 +66,13 @@ public class DemographicWs extends AbstractWs {
     private PatientConsentManager patientConsentManager;
 
     public DemographicTransfer getDemographic(Integer demographicId) {
-        requirePrivilege(DEMOGRAPHIC_OBJECT, "r", demographicId != null ? String.valueOf(demographicId) : null);
+        requirePatientAccess(DEMOGRAPHIC_OBJECT, "r", demographicId);
         Demographic demographic = demographicManager.getDemographicWithExt(getLoggedInInfo(), demographicId);
         return (DemographicTransfer.toTransfer(demographic));
     }
 
     public DemographicTransfer2 getDemographic2(Integer demographicId) {
-        requirePrivilege(DEMOGRAPHIC_OBJECT, "r", demographicId != null ? String.valueOf(demographicId) : null);
+        requirePatientAccess(DEMOGRAPHIC_OBJECT, "r", demographicId);
         Demographic demographic = demographicManager.getDemographic(getLoggedInInfo(), demographicId);
         return (DemographicTransfer2.toTransfer(demographic));
     }
@@ -105,14 +102,21 @@ public class DemographicWs extends AbstractWs {
         requirePrivilege(DEMOGRAPHIC_OBJECT, "r");
         logger.debug("programId=" + programId + ", providerNo=" + providerNo);
         List<Integer> results = demographicManager.getAdmittedDemographicIdsByProgramAndProvider(getLoggedInInfo(), programId, providerNo);
-        return (results.toArray(new Integer[0]));
+        return results.stream().filter(patientRows(DEMOGRAPHIC_OBJECT, id -> id)).toArray(Integer[]::new);
     }
 
 
     public DemographicTransfer[] getDemographics(Integer[] demographicIds) {
-        ArrayList<Integer> ids = new ArrayList<Integer>(Arrays.asList(demographicIds));
+        requirePrivilege(DEMOGRAPHIC_OBJECT, "r");
+        if (demographicIds == null || demographicIds.length == 0) {
+            return new DemographicTransfer[0];
+        }
+        ArrayList<Integer> ids = new ArrayList<Integer>();
+        for (Integer i : demographicIds) {
+            requirePatientAccess(DEMOGRAPHIC_OBJECT, "r", i);
+            ids.add(i);
+        }
 
-        requireReadPrivilege(ids);
         List<Demographic> demographics = demographicManager.getDemographics(getLoggedInInfo(), ids);
         return (DemographicTransfer.toTransfers(demographics));
     }
@@ -180,40 +184,10 @@ public class DemographicWs extends AbstractWs {
      * cannot see" is exactly what a {@code _demographic$<id>} override exists to hide. Callers reach
      * this only after the coarse {@code _demographic r} check at the endpoint, so a caller with no
      * demographic rights at all still gets a fault rather than a silently empty result list.</p>
-     *
-     * <p>Known limit: {@code SecurityInfoManagerImpl.hasPrivilege} catches its own infrastructure
-     * exceptions and returns false, so a transient database failure during one patient's check is
-     * indistinguishable here from a deliberate deny, and that patient drops out of the results.
-     * Only the manager can tell those two apart; fixing it belongs there, not in this loop.</p>
      */
     private List<Demographic> filterReadableDemographics(List<Demographic> demographics) {
-        List<Demographic> readableDemographics = new ArrayList<Demographic>();
-        if (demographics == null) {
-            return readableDemographics;
-        }
-
-        for (Demographic demographic : demographics) {
-            Integer demographicId = demographic != null ? demographic.getDemographicNo() : null;
-            if (hasReadPrivilege(demographicId)) {
-                readableDemographics.add(demographic);
-            }
-        }
-
-        return readableDemographics;
-    }
-
-    private void requireReadPrivilege(List<Integer> demographicIds) {
-        for (Integer demographicId : demographicIds) {
-            requireReadPrivilege(demographicId);
-        }
-    }
-
-    private void requireReadPrivilege(Integer demographicId) {
-        requirePrivilege(DEMOGRAPHIC_OBJECT, "r", demographicId != null ? String.valueOf(demographicId) : null);
-    }
-
-    private boolean hasReadPrivilege(Integer demographicId) {
-        return hasPrivilege(DEMOGRAPHIC_OBJECT, "r", demographicId);
+        return demographics == null ? List.of()
+                : readableRows(DEMOGRAPHIC_OBJECT, demographics, Demographic::getDemographicNo);
     }
 
     /**
@@ -228,9 +202,9 @@ public class DemographicWs extends AbstractWs {
     public Integer[] getConsentedDemographicIdsAfter(@WebParam(name = "lastUpdate") Calendar lastUpdate) {
         requirePrivilege(DEMOGRAPHIC_OBJECT, "r");
         LoggedInInfo loggedInInfo = getLoggedInInfo();
-        var visibility = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
-                io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
-        if (loggedInInfo == null || !visibility.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
+        var visibility = loggedInInfo == null ? null : getSecurityInfoManager();
+        if (visibility == null || !visibility.hasPrivilege(loggedInInfo, DEMOGRAPHIC_OBJECT, "r", null)) {
+            auditDenial(loggedInInfo, DEMOGRAPHIC_OBJECT, "r", null);
             throw new SecurityException("Patient discovery is not authorized");
         }
         if (lastUpdate == null) throw new IllegalArgumentException("lastUpdate is required");

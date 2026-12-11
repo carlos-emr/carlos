@@ -27,8 +27,12 @@ const {authenticatedProbe,authenticationStateProbe}=require('./authenticated-pro
 
 const APPLICATION_HEADER = 'x-permitted-cross-domain-policies';
 
-/** One request through a login's browser context; never follows redirects. */
-async function probeWithTransport(context, url, { method = 'GET', allowPost = false, needles = [], baseUrl = h.validateBaseUrl(process.env.BASE_URL || 'http://127.0.0.1:8080/carlos') } = {}, transport) {
+/**
+ * One request through a login's browser context; never follows redirects. With `keepText`, the answer also carries
+ * `text`, its readable text (markup, scripts and styles removed), for a check that compares two refusals; never pass it
+ * for an answer that may carry patient data, since a failure message could print it.
+ */
+async function probeWithTransport(context, url, { method = 'GET', allowPost = false, needles = [], keepText = false, baseUrl = h.validateBaseUrl(process.env.BASE_URL || 'http://127.0.0.1:8080/carlos') } = {}, transport) {
   try {
     const response = await transport({context,config:{baseUrl}},url,
       {method,allowPost,timeout:40000,allowSecurityErrorRedirect:true});
@@ -55,6 +59,7 @@ async function probeWithTransport(context, url, { method = 'GET', allowPost = fa
       // diagnostic response fingerprint only; not used for authentication or integrity decisions.
       // nosemgrep: javascript.node-stdlib.cryptography.crypto-weak-algorithm.crypto-weak-algorithm
       hash: crypto.createHash('sha1').update(body).digest('hex').slice(0, 10),
+      ...(keepText ? { text: plain } : {}),
     };
   } catch (error) {
     // Playwright call logs can embed several patient-bearing request URLs.
@@ -93,12 +98,15 @@ function forbiddenByApp(result) {
 /**
  * The application's deliberate refusal: HTTP 403 ("Security Exception") carrying the application's
  * own response header, or the redirect a <security:oscarSec> block in a view sends to
- * /securityError?type=_object or /noRights.html. A bare 3xx (a login redirect, a session timeout)
- * and an unmarked 403 (WAF block) are NOT refusals here.
+ * /securityError?type=_object or /noRights.html, also carrying that header (ResponseDefaultsFilter
+ * marks every application response, redirects included; the front-door proxy adds no such header).
+ * A bare 3xx (a login redirect, a session timeout), an unmarked redirect to a refusal page and an
+ * unmarked 403 (WAF block) are NOT refusals here.
  */
 function refusedByApp(result) {
   if (forbiddenByApp(result)) return true;
-  return result.status >= 300 && result.status < 400 && /securityError|noRights/i.test(result.location || '');
+  return result.status >= 300 && result.status < 400 && result.fromApp === true
+    && /securityError|noRights/i.test(result.location || '');
 }
 
 /** The refusal expected for HEAD: the application's refusal, or its own 405 where the route is GET-only. */

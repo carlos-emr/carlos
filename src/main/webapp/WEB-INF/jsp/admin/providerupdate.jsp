@@ -39,7 +39,7 @@
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
 %>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.userAdmin" rights="r" reverse="<%=true%>">
+<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.userAdmin" rights="w" reverse="<%=true%>">
     <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.userAdmin");%>
     <%authed = false; %>
 </security:oscarSec>
@@ -48,7 +48,8 @@
     if (!authed) {
         return;
     }
-    if (!"POST".equalsIgnoreCase(request.getMethod())) {
+    if (!"POST".equals(request.getMethod())) {
+        response.setHeader("Allow", "POST");
         response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
         return;
     }
@@ -75,9 +76,35 @@
 <%@ page import="io.github.carlos_emr.SxmlMisc" %>
 <%@ page import="io.github.carlos_emr.MyDateFormat" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
+<%@ page import="io.github.carlos_emr.carlos.security.AccountAccessRevocationService" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
 <%
     ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
     ProviderSiteDao providerSiteDao = SpringUtils.getBean(ProviderSiteDao.class);
+    UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
+    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    String targetProviderNo = request.getParameter("provider_no");
+    if (!targetValidator.mayAdministerProvider(loggedInInfo, targetProviderNo)) {
+        throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+    }
+    boolean siteScopedActor = IsPropertiesOn.isMultisitesEnable() && targetValidator.isSiteScoped(loggedInInfo);
+    Set<Integer> allowedActorSiteIds = siteScopedActor
+            ? targetValidator.assignedActiveSiteIds(loggedInInfo.getLoggedInProviderNo())
+            : Collections.emptySet();
+    if (siteScopedActor) {
+        String[] requestedSites = request.getParameterValues("sites");
+        if (requestedSites != null) {
+            List<Integer> requestedSiteIds = new ArrayList<>();
+            for (String rawSite : requestedSites) {
+                requestedSiteIds.add(Integer.valueOf(rawSite.trim()));
+            }
+            if (!targetValidator.mayAssignSites(loggedInInfo, requestedSiteIds)) {
+                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+            }
+        }
+    }
 %>
 <html>
     <head>
@@ -112,6 +139,7 @@
                 CarlosProperties props = CarlosProperties.getInstance();
 
                 String[] provider_sites = {};
+                int effectiveSiteCount = 0;
 
                 // get providers id ranger
                 if (request.getParameter("provider_type").equalsIgnoreCase("doctor")) {
@@ -119,20 +147,33 @@
                     min_value = new Integer(props.getProperty("multioffice.formalize.doctor.minimum.provider.id", ""));
                     max_value = new Integer(props.getProperty("multioffice.formalize.doctor.maximum.provider.id", ""));
                 } else {
-                    //non-doctor role
+                    //non-doctor role: validate effective union of retained out-of-scope sites + submitted sites
                     provider_sites = request.getParameterValues("sites");
                     provider_sites = (provider_sites == null ? new String[]{} : provider_sites);
+                    Set<Integer> effectiveSites = new LinkedHashSet<>();
+                    if (siteScopedActor) {
+                        for (ProviderSite existingPs : providerSiteDao.findByProviderNo(StrProviderId)) {
+                            Integer existingSiteId = existingPs.getId().getSiteId();
+                            if (!allowedActorSiteIds.contains(existingSiteId)) {
+                                effectiveSites.add(existingSiteId);
+                            }
+                        }
+                    }
+                    for (String submittedSite : provider_sites) {
+                        effectiveSites.add(Integer.valueOf(submittedSite.trim()));
+                    }
+                    effectiveSiteCount = effectiveSites.size();
 
-                    if (provider_sites.length > 1) {
+                    if (effectiveSiteCount > 1) {
                         //non-doctor can only have one site
                         isProviderFormalize = false;
                         errMsgProviderFormalize = "admin.provideraddrecord.msgFormalizeProviderIdMultiSiteFailure";
                     } else {
-                        if (provider_sites.length == 1) {
+                        if (effectiveSiteCount == 1) {
                             //get providers id range from site
-                            String provider_site_id = provider_sites[0];
+                            Integer provider_site_id = effectiveSites.iterator().next();
                             SiteDao siteDao = (SiteDao) WebApplicationContextUtils.getWebApplicationContext(application).getBean(SiteDao.class);
-                            Site provider_site = siteDao.getById(new Integer(provider_site_id));
+                            Site provider_site = siteDao.getById(provider_site_id);
                             min_value = provider_site.getProviderIdFrom();
                             max_value = provider_site.getProviderIdTo();
                         }
@@ -143,7 +184,7 @@
                     try {
                         Integer providerId = Integer.parseInt(StrProviderId);
 
-                        if (request.getParameter("provider_type").equalsIgnoreCase("doctor") || provider_sites.length == 1) {
+                        if (request.getParameter("provider_type").equalsIgnoreCase("doctor") || effectiveSiteCount == 1) {
                             if (!(providerId >= min_value && providerId <= max_value)) {
                                 // providerId is not in the range
                                 isProviderFormalize = false;
@@ -172,6 +213,7 @@
 
                 Provider p = providerDao.getProvider(request.getParameter("provider_no"));
                 if (p != null) {
+                    String statusBefore = p.getStatus();
                     p.setLastName(request.getParameter("last_name"));
                     p.setFirstName(request.getParameter("first_name"));
                     p.setProviderType(request.getParameter("provider_type"));
@@ -203,6 +245,16 @@
                     }
 
                     providerDao.updateProvider(p);
+                    try {
+                        SpringUtils.getBean(AccountAccessRevocationService.class).revokeIfDeactivated(
+                                LoggedInInfo.getLoggedInInfoFromSession(request),
+                                p.getProviderNo(),
+                                statusBefore,
+                                p.getStatus(),
+                                session);
+                    } catch (RuntimeException revocationFailure) {
+                        MiscUtils.getLogger().error("Provider updated, but active access revocation failed", revocationFailure);
+                    }
 
 
                     UserPropertyDAO userPropertyDAO = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
@@ -221,13 +273,22 @@
                         String provider_no = request.getParameter("provider_no");
                         List<ProviderSite> pss = providerSiteDao.findByProviderNo(provider_no);
                         for (ProviderSite ps : pss) {
-                            providerSiteDao.remove(ps.getId());
+                            if (!siteScopedActor || allowedActorSiteIds.contains(ps.getId().getSiteId())) {
+                                providerSiteDao.remove(ps.getId());
+                            }
                         }
                         if (sites != null) {
+                            Set<Integer> persistedSites = new LinkedHashSet<>();
                             for (int i = 0; i < sites.length; i++) {
-                                ProviderSite ps = new ProviderSite();
-                                ps.setId(new ProviderSitePK(provider_no, Integer.parseInt(sites[i])));
-                                providerSiteDao.persist(ps);
+                                Integer siteId = Integer.valueOf(sites[i].trim());
+                                if (siteScopedActor && !allowedActorSiteIds.contains(siteId)) {
+                                    throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+                                }
+                                if (persistedSites.add(siteId)) {
+                                    ProviderSite ps = new ProviderSite();
+                                    ps.setId(new ProviderSitePK(provider_no, siteId));
+                                    providerSiteDao.persist(ps);
+                                }
                             }
                         }
                     }

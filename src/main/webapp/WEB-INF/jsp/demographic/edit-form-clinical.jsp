@@ -4,6 +4,7 @@
 <%@ page import="java.text.DecimalFormat" %>
 
 <%@ page import="org.apache.commons.lang3.StringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.demographic.DemographicCustomFieldSelect" %>
 
 <%@ page import="io.github.carlos_emr.AppointmentMainBean" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
@@ -47,6 +48,7 @@
 
 
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.ProvinceNames" %>
+<%@ page import="io.github.carlos_emr.carlos.demographic.pageUtil.CareTeamProviderOptions" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditHelper" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.pageUtil.Util" %>
 
@@ -91,6 +93,12 @@
     List<Provider> doctors = (List<Provider>) request.getAttribute("doctors");
     List<Provider> nurses = (List<Provider>) request.getAttribute("nurses");
     List<Provider> midwifes = (List<Provider>) request.getAttribute("midwifes");
+    // Care-team lists: active providers plus the provider this patient is assigned to (#7003).
+    List<CareTeamProviderOptions.Option> mrpOptions = (List<CareTeamProviderOptions.Option>) request.getAttribute("mrpOptions");
+    List<CareTeamProviderOptions.Option> nurseOptions = (List<CareTeamProviderOptions.Option>) request.getAttribute("nurseOptions");
+    List<CareTeamProviderOptions.Option> midwifeOptions = (List<CareTeamProviderOptions.Option>) request.getAttribute("midwifeOptions");
+    List<CareTeamProviderOptions.Option> residentOptions = (List<CareTeamProviderOptions.Option>) request.getAttribute("residentOptions");
+    List<CareTeamProviderOptions.Option> enrolledToOptions = (List<CareTeamProviderOptions.Option>) request.getAttribute("enrolledToOptions");
     List<CountryCode> countryList = (List<CountryCode>) request.getAttribute("countryList");
     boolean hasImportExtra = Boolean.TRUE.equals(request.getAttribute("hasImportExtra"));
     String usSigned = (String) request.getAttribute("usSigned");
@@ -255,13 +263,10 @@
                                                                                      name="provider_no" <%=getDisabled("provider_no")%>
                                                                                      style="width: 200px">
                                                                 <option value=""></option>
-                                                                <%
-                                                                    for (Provider p : doctors) {
-
-                                                                %>
-                                                                <option value="<%=SafeEncode.forHtmlAttribute(p.getProviderNo())%>"
-                                                                        <%=p.getProviderNo().equals(demographic.getProviderNo()) ? "selected" : ""%>>
-                                                                    <%=SafeEncode.forHtmlContent(p.getLastName() + "," + p.getFirstName())%>
+                                                                <% for (CareTeamProviderOptions.Option option : mrpOptions) { %>
+                                                                <option value="<%=SafeEncode.forHtmlAttribute(option.providerNo())%>"
+                                                                        <%=option.selected() ? "selected" : ""%>>
+                                                                    <%=SafeEncode.forHtmlContent(option.name())%><% if (option.inactive()) { %> (<fmt:message key="admin.provider.formStatusInactive"/>)<% } %>
                                                                 </option>
                                                                 <% } %>
                                                             </select></td>
@@ -271,14 +276,10 @@
                                                                     name="nurse" <%=getDisabled("nurse")%>
                                                                     style="width: 200px">
                                                                 <option value=""></option>
-                                                                <%
-
-
-                                                                    for (Provider p : nurses) {
-                                                                %>
-                                                                <option value="<%=SafeEncode.forHtmlAttribute(p.getProviderNo())%>"
-                                                                        <%=p.getProviderNo().equals(nurse) ? "selected" : ""%>>
-                                                                    <%=SafeEncode.forHtmlContent(p.getLastName() + "," + p.getFirstName())%>
+                                                                <% for (CareTeamProviderOptions.Option option : nurseOptions) { %>
+                                                                <option value="<%=SafeEncode.forHtmlAttribute(option.providerNo())%>"
+                                                                        <%=option.selected() ? "selected" : ""%>>
+                                                                    <%=SafeEncode.forHtmlContent(option.name())%><% if (option.inactive()) { %> (<fmt:message key="admin.provider.formStatusInactive"/>)<% } %>
                                                                 </option>
                                                                 <% } %>
                                                             </select></td>
@@ -290,12 +291,10 @@
                                                                     name="midwife" <%=getDisabled("midwife")%>
                                                                     style="width: 200px">
                                                                 <option value=""></option>
-                                                                <%
-                                                                    for (Provider p : midwifes) {
-                                                                %>
-                                                                <option value="<%=SafeEncode.forHtmlAttribute(p.getProviderNo())%>"
-                                                                        <%=p.getProviderNo().equals(midwife) ? "selected" : ""%>>
-                                                                    <%=SafeEncode.forHtmlContent(p.getLastName() + "," + p.getFirstName())%>
+                                                                <% for (CareTeamProviderOptions.Option option : midwifeOptions) { %>
+                                                                <option value="<%=SafeEncode.forHtmlAttribute(option.providerNo())%>"
+                                                                        <%=option.selected() ? "selected" : ""%>>
+                                                                    <%=SafeEncode.forHtmlContent(option.name())%><% if (option.inactive()) { %> (<fmt:message key="admin.provider.formStatusInactive"/>)<% } %>
                                                                 </option>
                                                                 <% } %>
                                                             </select></td>
@@ -304,12 +303,10 @@
                                                             <td align="left"><select name="resident"
                                                                                      style="width: 200px" <%=getDisabled("resident")%>>
                                                                 <option value=""></option>
-                                                                <%
-                                                                    for (Provider p : doctors) {
-                                                                %>
-                                                                <option value="<%=SafeEncode.forHtmlAttribute(p.getProviderNo())%>"
-                                                                        <%=p.getProviderNo().equals(resident) ? "selected" : ""%>>
-                                                                    <%=SafeEncode.forHtmlContent(p.getLastName() + "," + p.getFirstName())%>
+                                                                <% for (CareTeamProviderOptions.Option option : residentOptions) { %>
+                                                                <option value="<%=SafeEncode.forHtmlAttribute(option.providerNo())%>"
+                                                                        <%=option.selected() ? "selected" : ""%>>
+                                                                    <%=SafeEncode.forHtmlContent(option.name())%><% if (option.inactive()) { %> (<fmt:message key="admin.provider.formStatusInactive"/>)<% } %>
                                                                 </option>
                                                                 <% } %>
                                                             </select></td>
@@ -495,13 +492,10 @@
                                                                         name="roster_enrolled_to" <%=getDisabled("roster_enrolled_to")%>
                                                                         style="width: 200px">
                                                                     <option value=""></option>
-                                                                    <%
-                                                                        for (Provider p : doctors) {
-
-                                                                    %>
-                                                                    <option value="<%=SafeEncode.forHtmlAttribute(p.getProviderNo())%>"
-                                                                            <%=p.getProviderNo().equals(demographic.getRosterEnrolledTo()) ? "selected" : ""%>>
-                                                                        <%=SafeEncode.forHtmlContent(p.getLastName() + "," + p.getFirstName())%>
+                                                                    <% for (CareTeamProviderOptions.Option option : enrolledToOptions) { %>
+                                                                    <option value="<%=SafeEncode.forHtmlAttribute(option.providerNo())%>"
+                                                                            <%=option.selected() ? "selected" : ""%>>
+                                                                        <%=SafeEncode.forHtmlContent(option.name())%><% if (option.inactive()) { %> (<fmt:message key="admin.provider.formStatusInactive"/>)<% } %>
                                                                     </option>
                                                                     <% } %>
                                                                 </select>
@@ -832,10 +826,10 @@
                                                     <tr valign="top">
                                                         <td align="right"><b><carlos:encode value='<%= propDemoExt[k] %>' context="html"/>
                                                             : </b></td>
-                                                        <td align="left">
+                                                        <td align="left" data-custom-select-name="<%=SafeEncode.forHtmlAttribute(propDemoExt[k].replace(' ', '_'))%>">
                                                             <% if (bExtForm) {
-                                                                if (propDemoExtForm[k].indexOf("<select") >= 0) {
-                                                                    out.println(propDemoExtForm[k].replace("value=\"" + StringUtils.trimToEmpty(demoExt.get(propDemoExt[k].replace(' ', '_'))) + "\"", "value=\"" + StringUtils.trimToEmpty(demoExt.get(propDemoExt[k].replace(' ', '_'))) + "\"" + " selected"));
+                                                                if (DemographicCustomFieldSelect.containsSelect(propDemoExtForm[k])) {
+                                                                    out.println(DemographicCustomFieldSelect.markSaved(propDemoExtForm[k], demoExt.get(propDemoExt[k].replace(' ', '_'))));
                                                                 } else {
                                                                     out.println(propDemoExtForm[k].replace("value=\"\"", "value=\"" + SafeEncode.forHtmlAttribute(StringUtils.trimToEmpty(demoExt.get(propDemoExt[k].replace(' ', '_')))) + "\""));
                                                                 }
@@ -852,10 +846,10 @@
                                                         <td align="right"><b>
                                                             <%out.println(SafeEncode.forHtmlContent(propDemoExt[k + 1]) + ":");%></b>
                                                         </td>
-                                                        <td align="left">
+                                                        <td align="left" data-custom-select-name="<%=SafeEncode.forHtmlAttribute(propDemoExt[k + 1].replace(' ', '_'))%>">
                                                             <% if (bExtForm) {
-                                                                if (propDemoExtForm[k + 1].indexOf("<select") >= 0) {
-                                                                    out.println(propDemoExtForm[k + 1].replace("value=\"" + StringUtils.trimToEmpty(demoExt.get(propDemoExt[k + 1].replace(' ', '_'))) + "\"", "value=\"" + StringUtils.trimToEmpty(demoExt.get(propDemoExt[k + 1].replace(' ', '_'))) + "\"" + " selected"));
+                                                                if (DemographicCustomFieldSelect.containsSelect(propDemoExtForm[k + 1])) {
+                                                                    out.println(DemographicCustomFieldSelect.markSaved(propDemoExtForm[k + 1], demoExt.get(propDemoExt[k + 1].replace(' ', '_'))));
                                                                 } else {
                                                                     out.println(propDemoExtForm[k + 1].replace("value=\"\"", "value=\"" + SafeEncode.forHtmlAttribute(StringUtils.trimToEmpty(demoExt.get(propDemoExt[k + 1].replace(' ', '_')))) + "\""));
                                                                 }

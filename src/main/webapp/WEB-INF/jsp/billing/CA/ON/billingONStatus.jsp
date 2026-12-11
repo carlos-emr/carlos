@@ -100,6 +100,14 @@
                     }
                     popup.focus();
                 }
+                return popup;
+            }
+
+            function openReportLink(event, link, width, rowCount) {
+                if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return true;
+                if (!popupPage(800, width, link.href)) return true;
+                if (rowCount !== undefined) nav_colour_swap(link.id, rowCount);
+                return false;
             }
 
             function check(stat) {
@@ -248,7 +256,7 @@
     <c:if test="${statusModel.partialTotal}">
         <div style="background:#fff3cd;color:#7a5b00;border:1px solid #d4a700;padding:8px;margin:4px 0;">
             <strong>Total may be incomplete.</strong>
-            ${statusModel.unreadableTotalRowCount} row(s) had unreadable amounts and were skipped — refresh, or contact admin if persistent.
+            ${statusModel.unreadableTotalRowCount} row(s) had unreadable amounts and were skipped &#8212; refresh, or contact admin if persistent.
         </div>
     </c:if>
     <h3>
@@ -611,7 +619,7 @@
                     </script>
                 </c:when>
                 <c:otherwise>
-                    <table class="table display nowrap" id="bListTable">
+                    <table class="table display nowrap" id="bListTable" data-export-types="explicit">
                         <thead>
                         <tr>
                             <th><a href="javascript:void(0);" onClick="updateSort('ServiceDate');return false;">SERVICE
@@ -638,69 +646,51 @@
                             <c:if test="${statusModel.multisites}">
                                 <th>SITE</th>
                             </c:if>
-                            <th class="d-print-none">
-                                <a href="#" onClick="checkAll(document.invoiceForm.invoiceAction)">
-                                    <fmt:message key="billing.billingStatus.action"/>
-                                </a>
-                            </th>
+                            <%-- CSV export reads textContent. Keep JSP indentation out of cell text, including when a value is empty. --%>
+                            <th class="d-print-none"><a href="#"
+                                onClick="checkAll(document.invoiceForm.invoiceAction)"><fmt:message key="billing.billingStatus.action"/></a></th>
                         </tr>
                         </thead>
                         <tbody>
                         <c:forEach var="bill" items="${statusModel.billRows}" varStatus="rowStat">
+                            <c:set var="demographicUrl">${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(bill.demographicNo)}</c:set>
+                            <c:set var="invoiceUrl">${pageContext.request.contextPath}/billing/CA/ON/BillingONCorrection?billing_no=${carlos:forUriComponent(bill.invoiceNo)}</c:set>
                             <tr class="${bill.rowClass}">
                                 <td style="text-align:center"><carlos:encode value='${bill.billingDate}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.demographicNo}' context='html'/></td>
-                                <td style="text-align:center" class="${statusModel.hideName ? 'd-print-none' : ''}">
-                                    <a href="#"
-                                       onclick="popupPage(800,740,'${pageContext.request.contextPath}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(bill.demographicNo)}');return false;">
-                                        <carlos:encode value='${bill.demographicName}' context='html'/>
-                                    </a>
-                                </td>
+                                <td style="text-align:center" class="${statusModel.hideName ? 'd-print-none' : ''}"><a href="${carlos:forHtmlAttribute(demographicUrl)}"
+                                    onclick="return openReportLink(event, this, 740)"><carlos:encode value='${bill.demographicName}' context='html'/></a></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.facilityNum}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.status}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.settleDate}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.code}' context='html'/></td>
-                                <td style="text-align:right"><carlos:encode value='${bill.billed}' context='html'/></td>
-                                <td style="text-align:right"><carlos:encode value='${bill.amountPaid}' context='html'/></td>
-                                <td style="text-align:center"><carlos:encode value='${bill.adjustment}' context='html'/></td>
+                                <td style="text-align:right" data-export-number="${carlos:forHtmlAttribute(bill.billed)}"><carlos:encode value='${bill.billed}' context='html'/></td>
+                                <td style="text-align:right" data-export-number="${carlos:forHtmlAttribute(bill.amountPaid)}"><carlos:encode value='${bill.amountPaid}' context='html'/></td>
+                                <td style="text-align:center" data-export-number="${carlos:forHtmlAttribute(bill.adjustment)}"><carlos:encode value='${bill.adjustment}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.recId}' context='html'/></td>
                                 <td style="text-align:center"><carlos:encode value='${bill.payProgram}' context='html'/></td>
-                                <td style="text-align:center">
-                                    <a href="#"
-                                       onclick="popupPage(800,700,'${pageContext.request.contextPath}/billing/CA/ON/BillingONCorrection?billing_no=${carlos:forUriComponent(bill.invoiceNo)}');nav_colour_swap(this.id, ${fn:length(statusModel.billRows)});return false;">
-                                        <carlos:encode value='${bill.invoiceNo}' context='html'/>
-                                    </a>
-                                </td>
-                                <td class="highlightBox">
-                                    <a id="A${rowStat.index}" href="#"
-                                       onclick="popupPage(800,700,'${pageContext.request.contextPath}/billing/CA/ON/BillingONCorrection?billing_no=${carlos:forUriComponent(bill.invoiceNo)}');nav_colour_swap(this.id, ${fn:length(statusModel.billRows)});return false;">Edit</a>
-                                    <carlos:encode value='${bill.errorCode}' context='html'/>
-                                </td>
-                                <td style="text-align:center">$<carlos:encode value='${bill.cash}' context='html'/></td>
-                                <td style="text-align:center">$<carlos:encode value='${bill.debit}' context='html'/></td>
-                                <td style="text-align:center">${bill.qty}</td>
+                                <td style="text-align:center"><a href="${carlos:forHtmlAttribute(invoiceUrl)}"
+                                    onclick="return openReportLink(event, this, 700, ${fn:length(statusModel.billRows)})"><carlos:encode value='${bill.invoiceNo}' context='html'/></a></td>
+                                <td class="highlightBox"><a id="A${rowStat.index}" href="${carlos:forHtmlAttribute(invoiceUrl)}"
+                                    onclick="return openReportLink(event, this, 700, ${fn:length(statusModel.billRows)})">Edit</a> <carlos:encode value='${bill.errorCode}' context='html'/></td>
+                                <td style="text-align:center" data-export-number="${carlos:forHtmlAttribute(bill.cash)}">$<carlos:encode value='${bill.cash}' context='html'/></td>
+                                <td style="text-align:center" data-export-number="${carlos:forHtmlAttribute(bill.debit)}">$<carlos:encode value='${bill.debit}' context='html'/></td>
+                                <td style="text-align:center" data-export-number="${carlos:forHtmlAttribute(bill.qty)}">${bill.qty}</td>
                                 <td style="text-align:center"><carlos:encode value='${bill.providerName}' context='html'/></td>
                                 <c:if test="${statusModel.multisites}">
                                     <c:choose>
                                         <c:when test="${not empty bill.clinicBgColor}">
-                                            <td style="background-color:<carlos:encode value='${bill.clinicBgColor}' context='cssString'/>;">
-                                                <carlos:encode value='${bill.clinicShortName}' context='html'/>
-                                            </td>
+                                            <td style="background-color:<carlos:encode value='${bill.clinicBgColor}' context='cssString'/>;"><carlos:encode value='${bill.clinicShortName}' context='html'/></td>
                                         </c:when>
                                         <c:otherwise>
-                                            <td>
-                                                <carlos:encode value='${bill.clinicShortName}' context='html'/>
-                                            </td>
+                                            <td><carlos:encode value='${bill.clinicShortName}' context='html'/></td>
                                         </c:otherwise>
                                     </c:choose>
                                 </c:if>
-                                <td style="text-align:center" class="d-print-none">
-                                    <c:if test="${bill.newInvoice and bill.thirdParty}">
-                                        <input type="checkbox" name="invoiceAction"
-                                               id="invoiceAction<carlos:encode value='${bill.invoiceNo}' context='htmlAttribute'/>"
-                                               value="<carlos:encode value='${bill.invoiceNo}' context='htmlAttribute'/>"/>
-                                    </c:if>
-                                </td>
+                                <td style="text-align:center" class="d-print-none"><c:if test="${bill.newInvoice and bill.thirdParty}"><input
+                                    type="checkbox" name="invoiceAction"
+                                    id="invoiceAction<carlos:encode value='${bill.invoiceNo}' context='htmlAttribute'/>"
+                                    value="<carlos:encode value='${bill.invoiceNo}' context='htmlAttribute'/>"/></c:if></td>
                             </tr>
                         </c:forEach>
                         </tbody>

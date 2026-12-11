@@ -68,6 +68,19 @@ public class MeasurementManagerImpl implements MeasurementManager {
     private PatientConsentManager patientConsentManager;
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public List<Measurement> getCreatedAfterDateForSync(LoggedInInfo caller, Date after, int limit,
+            java.util.function.Function<List<Measurement>, List<Measurement>> visible) {
+        List<Measurement> results = AppointmentUpdatePages.soapFeed(after, false, limit,
+                (position, batch) -> measurementDao.findByCreateDateAndId(new Date(position.millis()), position.id(), batch),
+                visible, Measurement::getCreateDate, Measurement::getId);
+        LogAction.addLogSynchronous(caller, "MeasurementManager.getCreatedAfterDate",
+                "updatedAfterThisDateExclusive=" + after);
+        return results;
+    }
+
+    @Override
     public List<Measurement> getCreatedAfterDate(LoggedInInfo loggedInInfo, Date updatedAfterThisDateExclusive,
                                                  int itemsToReturn) {
         List<Measurement> results = measurementDao.findByCreateDate(updatedAfterThisDateExclusive, itemsToReturn);
@@ -233,11 +246,11 @@ public class MeasurementManagerImpl implements MeasurementManager {
     @Override
     public void removeMeasurementGroupDS(String propKey) {
         PropertyDao propertyDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
-        // Looked up once: a remove that overlapped another one finds nothing left, and the removal is already done.
-        Property p = propertyDao.checkByName(propKey);
-        if (p != null) {
-            propertyDao.remove(p.getId());
-        }
+        // Every row of the key goes: property.name is not unique, and two overlapping first saves of a group's
+        // decision support can leave two rows. Removing only the row checkByName reads left the other behind, so
+        // the group still showed decision support after Remove (#6738). A remove that overlaps another finds
+        // nothing left to delete.
+        propertyDao.removeByName(propKey);
     }
 
 }

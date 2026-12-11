@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "49c5dbc13ca70034a54288e664d21343cc855f54",
+  "comparisonSha256": "5821143ae2d822a3ef1a6d61eba14dc145140dbcb022739fa60bdb47d14d0309",
+  "baselineCommit": "9dd73afab805b6e3ba91e60171807272e608a98a",
+  "baselineSourceTree": "49c5dbc13ca70034a54288e664d21343cc855f54",
+  "baselineReportSha256": "19235b68e2e503cae10cabc41195326abfa4f8ad0c9d850e5746ee65f1045bda",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 190,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.report.ReportActionSecurityMigrationUnitTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidatorUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolverUnitTest",
+    "io.github.carlos_emr.carlos.report.data.RptByExampleDataReportingAccountIntegrationTest",
+    "io.github.carlos_emr.carlos.report.data.RptByExampleDataUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.RptByExample2ActionAuditUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ThirdApptAndInrReporterSecurityUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ScheduleTemplateDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "88bba60ae80148ed11dc7f49889d47841e207fa8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/DemographicReportScope.java": {
+      "lines": 85.71428571428571,
+      "instructions": 93.38842975206612,
+      "branches": 61.76470588235294,
+      "sourceBlob": "6c6345d564ea714844958cfe0e1840249f97647f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/RptByExampleData.java": {
+      "lines": 100.0,
+      "instructions": 98.69451697127937,
+      "branches": 78.33333333333333,
+      "sourceBlob": "09ff5004c73f4e9ca04585ed2f9f226bf9d32927"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ThirdApptTimeReporter.java": {
+      "lines": 87.5,
+      "instructions": 89.16876574307305,
+      "branches": 64.86486486486487,
+      "sourceBlob": "53184302e60e67bd9abeb17d0750bee22598d1a3"
+    }
+  },
+  "exclusions": {}
+}

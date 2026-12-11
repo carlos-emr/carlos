@@ -45,15 +45,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 class WebXmlRequestBoundaryOrderUnitTest {
 
     /**
-     * The only mappings allowed outside the JDBC cleanup boundary: response sanitizing, the
-     * header-only COOP filter, monitoring and the WAF layer. None of them reaches application code.
+     * The only mappings allowed outside the JDBC cleanup boundary: response sanitizing, header-only
+     * defaults (COOP and ResponseDefaultsFilter), monitoring and the WAF layer. None of them reaches
+     * application code or JDBC.
      */
     private static final Set<String> OUTSIDE_CLEANUP_BOUNDARY = Set.of(
             "ResponseSanitizationFilter",
             "CrossOriginOpenerPolicyFilter",
-            "monitoring",
+            "ResponseDefaultsFilter",
             "XforwardHeader",
-            "RateLimitFilter");
+            "RateLimitFilter",
+            "CanonicalRequestPath",
+            "monitoring");
 
     private final List<Mapping> mappings = WebXmlFilterMappings.production();
 

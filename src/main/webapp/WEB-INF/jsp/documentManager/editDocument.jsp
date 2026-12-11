@@ -83,6 +83,12 @@
         editDocumentNo = request.getParameter("editDocumentNo");
     }
 
+    io.github.carlos_emr.carlos.documentManager.DocumentReviewService.Baseline editBaseline = null;
+    if (editDocumentNo != null && editDocumentNo.matches("[1-9][0-9]*")
+            && request.getAttribute("docerrors") == null && request.getAttribute("linkhtmlerrors") == null) {
+        editBaseline = SpringUtils.getBean(io.github.carlos_emr.carlos.documentManager.DocumentReviewService.class)
+            .baseline(io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request), Integer.parseInt(editDocumentNo));
+    }
     String module = "";
     String moduleid = "";
     if (request.getParameter("function") != null) {
@@ -123,7 +129,8 @@
         formdata.setContentDateTime(currentDoc.getContentDateTimeDisplay(EDocUtil.CONTENT_DATETIME_FORMAT));
         formdata.setRestrictToProgram(currentDoc.isRestrictToProgram());
         lastUpdate = currentDoc.getDateTimeStamp();
-        fileName = currentDoc.getFileName();
+        // A filed incoming PDF is stored under a unique name; show the name it arrived with.
+        fileName = io.github.carlos_emr.carlos.documentManager.IncomingDocumentStorageName.displayName(currentDoc.getFileName());
         formdata.setAbnormal((currentDoc.getAbnormal().equals("true")) ? "checked" : "");
         formdata.setReceivedDate(currentDoc.getReceivedDate());
 
@@ -175,6 +182,15 @@
     <link rel="stylesheet" type="text/css" media="all"
           href="<%= request.getContextPath() %>/share/calendar/calendar.css" title="win2k-cold-1"/>
     <style type="text/css">
+        span.warning {
+            color: #e26e6e;
+        }
+
+        span.comment {
+            font-size: 10px;
+            vertical-align: super;
+        }
+
         .autocomplete_style {
             background: #fff;
             text-align: left;
@@ -239,7 +255,13 @@
             //Rounded("div.leftplane","bottom","transparent","#EEEEFF","small border #ccccff");
         }
 
-        function submitUpload(object) {
+        // options.reviewing: the Reviewed button is posting this form. A review keeps the existing
+        // reviewer (the server records the current provider as an additional reviewer), so the
+        // "will remove reviewer information" warning applies to it only when a replacement file is
+        // chosen, which does invalidate the earlier attestations.
+        function submitUpload(object, options) {
+            var reviewing = Boolean(options && options.reviewing);
+            var replacesContent = Boolean(object.docFile && object.docFile.files && object.docFile.files.length);
             object.Submit.disabled = true;
             var ans = true;
             // document.docdesc counts code points (utf8mb4), as Array.from does; AddEditDocument2Action
@@ -249,7 +271,7 @@
                 object.docDesc.focus();
                 ans = false;
             }
-            if (ans && object.reviewerId.value != "") {
+            if (ans && object.reviewerId.value != "" && (!reviewing || replacesContent)) {
                 ans = confirm("Updating this document will remove reviewer information. Confirm?");
             }
             if (ans && !validDate("observationDate")) {
@@ -262,16 +284,21 @@
 
         function reviewed(ths) {
             var thisForm = ths.form;
-            // Ask for a review by the signed-in provider. The action decides from the stored
-            // document, under its row lock, whether this is the first review or an additional one,
-            // because the reviewer shown on this page can be out of date (issue #6081).
+            // The server decides the review mode; validation still runs, and the reviewer warning
+            // only when a replacement file is chosen (see submitUpload).
             thisForm.reviewDoc.value = true;
-            thisForm.submit();
+            if (submitUpload(thisForm, {reviewing: true}) && thisForm.reportValidity()) {
+                thisForm.submit();
+            } else {
+                thisForm.reviewDoc.value = false;
+            }
         }
 
         var docSubClassList = [
+            <%-- Issue #3057 (#2656): stored sub-classes are JavaScript-string encoded, as in
+                 documentReport.jsp and addedithtmldocument.jsp. --%>
             <% for (int i=0; i<subClasses.size(); i++) { %>
-            "<%=subClasses.get(i)%>"<%=(i<subClasses.size()-1)?",":""%>
+            "<carlos:encode value='<%= subClasses.get(i) %>' context='javaScript'/>"<%=(i<subClasses.size()-1)?",":""%>
             <% } %>
         ];
     </script>
@@ -280,9 +307,18 @@
 <div class="maindiv">
     <div class="maindivheading">Edit Document</div>
     <%-- Lists docerrors --%> <% for (String errorkey : docerrors.keySet()) {%>
-    <font class="warning">Error: <fmt:message key="<%=docerrors.get(errorkey)%>"/></font><br/>
-    <% } %> <form action="${pageContext.request.contextPath}/documentManager/addEditDocument" method="POST"
+    <span class="warning">Error: <fmt:message key="<%=docerrors.get(errorkey)%>"/></span><br/>
+    <% } %>
+    <% if (editBaseline != null && editBaseline.content().isEmpty()) { %>
+    <div role="alert" class="warning"><fmt:message key="documentMutation.sourceUnavailable"/></div>
+    <% } %>
+    <form action="${pageContext.request.contextPath}/documentManager/addEditDocument" method="POST"
                        enctype="multipart/form-data" onsubmit="return submitUpload(this);">
+    <input type="hidden" name="contentRevision" value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(
+        editBaseline == null ? request.getParameter("contentRevision") : editBaseline.content()) %>">
+    <input type="hidden" name="metadataRevision" value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(
+        editBaseline == null ? request.getParameter("metadataRevision") : editBaseline.metadata()) %>">
+
     <input type="hidden" name="function"
            value="<carlos:encode value='<%= formdata.getFunction() %>' context="htmlAttribute"/>" size="20"/>
     <input type="hidden" name="functionId"
@@ -366,7 +402,7 @@
                         String selected = "";
                         if (formdata.getResponsibleId().equals(pd.get("providerNo"))) selected = "selected";
                     %>
-                    <option value="<%=pd.get("providerNo")%>" <%=selected%>><carlos:encode value='<%= pd.get("lastName") %>' context="html"/>
+                    <option value="<carlos:encode value='<%= pd.get("providerNo") %>' context="htmlAttribute"/>" <%=selected%>><carlos:encode value='<%= pd.get("lastName") %>' context="html"/>
                         , <carlos:encode value='<%= pd.get("firstName") %>' context="html"/>
                     </option>
                     <% } %>
@@ -436,12 +472,12 @@
 
             <td>
                 <div style="<%=updatableContent==true?"":"visibility: hidden"%>">
-                    File: <font class="comment">(blank to keep file)</font>
+                    <label for="replacementDocFile">File: <span class="comment">(blank to keep file)</span></label>
                 </div>
             </td>
             <td>
                 <div style="<%=updatableContent==true?"":"visibility: hidden"%>">
-                    <input type="file" name="docFile" size="20"
+                    <input type="file" id="replacementDocFile" name="docFile" size="20" <%= editBaseline != null && editBaseline.content().isEmpty() ? "disabled" : "" %>
                             <% if (docerrors.containsKey("uploaderror")) {%> class="warning"
                             <%}%>>
                 </div>
@@ -473,7 +509,7 @@
 
                 <%if (!reviewedByMe) { %>
                 <br/>
-                <input type="button" value="Reviewed" title="Click to set Reviewed" onclick="reviewed(this);"/>
+                <input type="button" value="Reviewed" title="Click to set Reviewed" <%= editBaseline != null && editBaseline.content().isEmpty() ? "disabled" : "" %> onclick="reviewed(this);"/>
                 <% } %>
             </td>
         </tr>

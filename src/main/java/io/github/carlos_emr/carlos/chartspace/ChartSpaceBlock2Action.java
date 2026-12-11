@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.chartspace;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -76,13 +77,14 @@ public class ChartSpaceBlock2Action extends ActionSupport {
 
     public ChartSpaceBlock2Action() {
         this(SpringUtils.getBean(ChartSpaceRequestValidator.class),
-                SpringUtils.getBean(ChartSpaceBlockResolver.class), SpringUtils.getBean(ChartSpaceWidgetResolver.class));
+                SpringUtils.getBean(ChartSpaceBlockResolver.class), SpringUtils.getBean(ChartSpaceWidgetResolver.class),
+                SpringUtils.getBean(SecurityInfoManager.class));
     }
 
     @Autowired
     public ChartSpaceBlock2Action(ChartSpaceRequestValidator validator, ChartSpaceBlockResolver blocks,
-                                  ChartSpaceWidgetResolver widgets) {
-        this(validator, blocks, widgets, ChartSpaceRoleChecks.legacy());
+                                  ChartSpaceWidgetResolver widgets, SecurityInfoManager securityInfoManager) {
+        this(validator, blocks, widgets, ChartSpaceRoleChecks.legacy(securityInfoManager));
     }
 
     /** Test seam: {@code roles} replaces the legacy role checks of the navbar gate. */
@@ -183,10 +185,12 @@ public class ChartSpaceBlock2Action extends ActionSupport {
                     validated.demographicNo(), roleNames(request), program), widget.get().widget().settings()));
         }
 
-        // The legacy page's gate on every navbar box (LegacyNavbarCommands): a role denied the box's
-        // object sees "no access", whatever the box's own privileges, and nothing is read.
+        // The legacy page's gate on every navbar box (LegacyNavbarCommands), by calling it: a user
+        // denied the box's object sees "no access", whatever the box's own privileges, and nothing
+        // is read.
         Optional<String> gate = LegacyNavbarCommands.gateObject(loader.get().blockId());
-        if (gate.isPresent() && !roles.hasReadAccess(gate.get(), roleNames(request))) {
+        if (gate.isPresent() && !roles.canShowModule(validated.loggedInInfo(), gate.get().substring(1),
+                String.valueOf(validated.demographicNo()))) {
             return Optional.of(new RowBlockDto(BlockStatus.NO_ACCESS, List.of()));
         }
 

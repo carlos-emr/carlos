@@ -23,10 +23,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.ResourceBundle;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,7 +42,6 @@ class ConsultDirectoryReadMethodUnitTest extends CarlosUnitTestBase {
     private InstitutionDao institutions;
     private DepartmentDao departments;
     private ProfessionalSpecialistDao specialists;
-    private final Map<Class<?>, Object> previousSecurity = new HashMap<>();
 
     @BeforeEach
     void setUp() {
@@ -62,11 +59,6 @@ class ConsultDirectoryReadMethodUnitTest extends CarlosUnitTestBase {
         registerMock(DepartmentDao.class, departments);
         registerMock(ProfessionalSpecialistDao.class, specialists);
         when(security.hasPrivilege(login, "_admin,_admin.consult", "w", null)).thenReturn(true);
-        for (Class<?> type : List.of(EctConEditInstitutions2Action.class,
-                EctConEditDepartments2Action.class, EctConEditSpecialists2Action.class)) {
-            previousSecurity.put(type, ReflectionTestUtils.getField(type, "securityInfoManager"));
-            ReflectionTestUtils.setField(type, "securityInfoManager", security);
-        }
         servlet = mockStatic(ServletActionContext.class);
         servlet.when(ServletActionContext::getRequest).thenReturn(request);
         servlet.when(ServletActionContext::getResponse).thenReturn(response);
@@ -74,7 +66,6 @@ class ConsultDirectoryReadMethodUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void tearDown() {
-        previousSecurity.forEach((type, value) -> ReflectionTestUtils.setField(type, "securityInfoManager", value));
         servlet.close();
     }
 

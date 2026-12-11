@@ -54,7 +54,7 @@ class BillingOnHistoryBalanceServiceUnitTest {
         BillingONCHeader1 header = new BillingONCHeader1();
         header.setTotal(new BigDecimal("200.00"));
         when(headerDao.find(42)).thenReturn(header);
-        when(paymentDao.find3rdPartyPaymentsByBillingNo(42)).thenReturn(List.of(
+        when(paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(
                 payment("50.00", "10.00", "5.00"),
                 payment("25.00", null, "2.50")));
 

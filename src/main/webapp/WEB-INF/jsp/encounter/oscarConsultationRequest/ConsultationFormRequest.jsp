@@ -56,6 +56,7 @@
 <%@page import="io.github.carlos_emr.carlos.utility.WebUtils" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message key="consultation.hrm.removeFailed" var="hrmDetachFailureText"/>
 
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
@@ -114,8 +115,32 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.*" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHealthCareTeamViewModel" %>
 
 
+<%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationFormPatientResolver" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao" %>
+<%
+    Integer verifiedConsultPatient;
+    String suppliedPatient = request.getParameter("de");
+    if (suppliedPatient == null || suppliedPatient.isBlank()) suppliedPatient = (String) request.getAttribute("demographicId");
+    String suppliedRequest = request.getParameter("requestId");
+    if (suppliedRequest == null || suppliedRequest.isBlank()) suppliedRequest = (String) request.getAttribute("reqId");
+    try {
+        verifiedConsultPatient = new ConsultationFormPatientResolver(SpringUtils.getBean(ConsultationRequestDao.class),
+                SpringUtils.getBean(SecurityInfoManager.class)).resolve(
+                LoggedInInfo.getLoggedInInfoFromSession(request), suppliedRequest, suppliedPatient);
+    } catch (SecurityException deniedConsultPatient) {
+        response.sendError(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
+        return;
+    } catch (java.util.NoSuchElementException missingConsultation) {
+        response.sendError(jakarta.servlet.http.HttpServletResponse.SC_NOT_FOUND);
+        return;
+    } catch (IllegalArgumentException invalidConsultation) {
+        response.sendError(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
+        return;
+    }
+%>
 <jsp:useBean id="displayServiceUtil" scope="request"
              class="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConDisplayServiceUtil"/>
 <!DOCTYPE html>
@@ -155,8 +180,9 @@
             }
         }
         String demo_mrp = null;
-        String demo = StringUtils.isNullOrEmpty(request.getParameter("de")) ? ((String) request.getAttribute("demographicId")) : request.getParameter("de");
+        String demo = verifiedConsultPatient == null ? null : verifiedConsultPatient.toString();
         String requestId = StringUtils.isNullOrEmpty(request.getParameter("requestId")) ? ((String) request.getAttribute("reqId")) : request.getParameter("requestId");
+        if (requestId != null && (requestId.isBlank() || "null".equals(requestId))) requestId = null;
         // segmentId is != null when viewing a remote consultation request from an hl7 source
         String segmentId = request.getParameter("segmentId");
         String team = request.getParameter("teamVar");
@@ -307,6 +333,22 @@
             List<EctFormData.PatientForm> attachedForms = consultationManager.getAttachedForms(loggedInInfo, Integer.parseInt(requestId), Integer.parseInt(demo), storedForms);
             List<EFormData> attachedEForms = consultationManager.getAttachedEForms(requestId);
             ArrayList<HashMap<String, ? extends Object>> attachedHRMDocuments = consultationManager.getAttachedHRMDocuments(loggedInInfo, demo, requestId, storedHRMDocuments);
+            if (canWriteConsult && CarlosProperties.getInstance().isOntarioBillingRegion()
+                    && securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.READ, (String) null)) {
+                java.util.Set<String> availableHrmIds = attachedHRMDocuments.stream()
+                        .map(row -> String.valueOf(row.get("id"))).collect(java.util.stream.Collectors.toSet());
+                java.util.Map<Integer, ConsultDocs> unavailable = new java.util.LinkedHashMap<>();
+                for (ConsultDocs stored : storedHRMDocuments) {
+                    if (!availableHrmIds.contains(Integer.toString(stored.getDocumentNo())))
+                        unavailable.putIfAbsent(stored.getDocumentNo(), stored);
+                }
+                request.setAttribute("unavailableConsultHrms", unavailable.values());
+            }
+
+
+            pageContext.setAttribute("unavailableHrmSelection", SpringUtils.getBean(
+                io.github.carlos_emr.carlos.documentManager.UnavailableHrmAttachmentService.class)
+                .prepare(loggedInInfo, Integer.parseInt(requestId), storedHRMDocuments, request.getSession()));
 
             Collections.sort(attachedLabs);
             List<LabResultData> attachedLabsSortedByVersions = new ArrayList<>();
@@ -371,8 +413,6 @@
         if (demo != null && "true".equals(props.getProperty("ENABLE_HEALTH_CARE_TEAM_IN_CONSULTATION_REQUESTS"))) {
 
             List<DemographicContact> demographicContacts = demographicManager.getHealthCareTeam(loggedInInfo, Integer.parseInt(demo));
-            HashSet<ConsultationServices> consultationServices = new HashSet<ConsultationServices>();
-            List<DemographicContact> healthCareTeam = new ArrayList<DemographicContact>();
             DemographicContactDao demographicContactDao = SpringUtils.getBean(DemographicContactDao.class);
 
             // incoming professionalSpecialists can be added to the patient health care team.
@@ -416,10 +456,16 @@
                 consultUtil.setSpecialist(demographicContact.getId() + "");
             }
 
-            setHealthCareTeam(demographicContacts, healthCareTeam, consultationServices, consultationServiceDao);
+            // Which team members can be chosen, and why others cannot, is decided by
+            // ConsultationHealthCareTeamViewModel so it stays aligned with what the save accepts
+            // (ConsultationConsultantSelection). A missing CPSO/MSP/college number no longer hides
+            // a member (issue #6202); the form marks it instead.
+            ConsultationHealthCareTeamViewModel healthCareTeamChoices =
+                    ConsultationHealthCareTeamViewModel.from(demographicContacts, consultationServiceDao::findByDescription);
 
-            pageContext.setAttribute("consultationServices", consultationServices);
-            pageContext.setAttribute("healthCareTeam", healthCareTeam);
+            pageContext.setAttribute("consultationServices", healthCareTeamChoices.getServices());
+            pageContext.setAttribute("healthCareTeam", healthCareTeamChoices.getConsultants());
+            pageContext.setAttribute("healthCareTeamChoices", healthCareTeamChoices);
         }
 
         pageContext.setAttribute("consultUtil", consultUtil);
@@ -448,49 +494,19 @@
         }
     %>
 
-    <%!
-        private static void setHealthCareTeam(List<DemographicContact> demographicContacts,
-                                              List<DemographicContact> healthCareTeam, HashSet<ConsultationServices> consultationServices,
-                                              ConsultationServiceDao consultationServiceDao) {
-
-            for (DemographicContact demographicContact : demographicContacts) {
-                // ensure consent has been given to contact this specialist.
-                // ensure that this specialist has a cpso (specialist, msp, or college id)
-                if (!demographicContact.isDeleted() && demographicContact.isActive()
-                        && demographicContact.isConsentToContact()
-                        && demographicContact.getDetails() instanceof ProfessionalContact
-                        && !demographicContact.getDetails().isDeleted() &&
-                        (((ProfessionalContact) demographicContact.getDetails()).getCpso() != null) &&
-                        (!((ProfessionalContact) demographicContact.getDetails()).getCpso().isEmpty())
-                ) {
-                    healthCareTeam.add(demographicContact);
-
-                    // Get the specialty list for this group of specialist.
-                    // This is a hack. Do not expand on it. There are several specialty look up tables in Oscar
-                    // The health care team uses the ContactSpecialty table and this Consultation feature uses the consultatationServices
-                    ConsultationServices consultService = consultationServiceDao.findByDescription(demographicContact.getRole());
-                    if (consultService != null) {
-                        consultationServices.add(consultService);
-                    }
-                }
-            }
-
-        }
-
-    %>
     <%--
 	// Read the Health Care Team from the pageScope into a Javascript globalScope;
  --%>
+    <script type="text/javascript">
+        var consultationServices = [];
+    </script>
     <c:if test="${ not empty consultationServices }">
-        <script type="text/javascript">
-            var consultationServices = [];
-        </script>
         <c:forEach items="${ consultationServices }" var="consultationService" varStatus="loop">
             <script type="text/javascript">
                 //<!--
                 var service = {};
-                service.id = `${ consultationService.serviceId }`;
-                service.description = `${ consultationService.serviceDesc }`;
+                service.id = "${ carlos:forJavaScript(consultationService.serviceId) }";
+                service.description = "${ carlos:forJavaScript(consultationService.serviceDesc) }";
                 if (service) {
                     consultationServices.push(service);
                 }
@@ -505,23 +521,26 @@
         <script type="text/javascript">
             var healthCareTeam = [];
         </script>
+        <%-- Every value is JavaScript-string encoded: these are free-text contact fields, and
+             before #6202 they were spliced raw into template literals, so a backtick or
+             "${" in a note ran as script. A blank number stays "" (never "null"). --%>
         <c:forEach items="${ healthCareTeam }" var="demographicContact" varStatus="loop">
             <script type="text/javascript">
                 //<!--
                 var contact = {};
-                contact.contactId = `${ demographicContact.details.id }`;
-                contact.specNbr = `${ demographicContact.details.cpso }`;
-                contact.phoneNum = `${ demographicContact.details.workPhone }`;
-                contact.specName = `${ demographicContact.details.formattedName }`;
-                contact.service = `${ demographicContact.role }`;
-                contact.specFax = `${ demographicContact.details.fax }`;
-                contact.specAddress = `${ demographicContact.details.address }`;
-                contact.specAddress2 = `${ demographicContact.details.address2 }`;
-                contact.city = `${ demographicContact.details.city }`;
-                contact.province = `${ demographicContact.details.province }`;
-                contact.postal = `${ demographicContact.details.postal }`;
-                contact.note = `${ demographicContact.details.note }`;
-                healthCareTeam[`${ demographicContact.id }`] = contact;
+                contact.contactId = "${ carlos:forJavaScript(demographicContact.details.id) }";
+                contact.specNbr = "${ carlos:forJavaScript(demographicContact.details.cpso) }";
+                contact.phoneNum = "${ carlos:forJavaScript(demographicContact.details.workPhone) }";
+                contact.specName = "${ carlos:forJavaScript(demographicContact.details.formattedName) }";
+                contact.service = "${ carlos:forJavaScript(demographicContact.role) }";
+                contact.specFax = "${ carlos:forJavaScript(demographicContact.details.fax) }";
+                contact.specAddress = "${ carlos:forJavaScript(demographicContact.details.address) }";
+                contact.specAddress2 = "${ carlos:forJavaScript(demographicContact.details.address2) }";
+                contact.city = "${ carlos:forJavaScript(demographicContact.details.city) }";
+                contact.province = "${ carlos:forJavaScript(demographicContact.details.province) }";
+                contact.postal = "${ carlos:forJavaScript(demographicContact.details.postal) }";
+                contact.note = "${ carlos:forJavaScript(demographicContact.details.note) }";
+                healthCareTeam["${ carlos:forJavaScript(demographicContact.id) }"] = contact;
                 //-->
             </script>
         </c:forEach>
@@ -553,12 +572,10 @@
 
                 var service = healthCareTeam[specialistIndex].service;
 
-                if (!service) {
-
-                    form.service.value = '57';
-
-                } else {
-                    form.service.value = "";
+                // This variant has no service picker and posts 0 until a role maps
+                // to a service, matching the rendered hctService field's default.
+                form.service.value = "0";
+                if (service) {
                     for (var i = 0; i < consultationServices.length; i++) {
                         var specialistService = consultationServices[i];
                         if (specialistService.description === service) {
@@ -578,7 +595,7 @@
         <title>
             <fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.title"/>
         </title>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
         <script>
             var ctx = '<%=request.getContextPath()%>';
@@ -967,6 +984,35 @@
         //-------------------------------------------------------------------
 
         //-----------------disableDateFields() disables date fields if "Patient Will Book" selected
+        document.addEventListener('click', async function (event) {
+            const button = event.target.closest('.remove-unavailable-hrm');
+            if (!button || button.disabled) return;
+            event.preventDefault();
+            const result = button.parentElement.querySelector('.hrm-detach-result');
+            const token = document.querySelector('#EctConsultationFormRequest2Form input[name="CSRF-TOKEN"]');
+            button.disabled = true;
+            try {
+                if (!token || !token.value) throw new Error('Missing CSRF token');
+                const response = await fetch('<carlos:encode value='<%= request.getContextPath() + "/encounter/DetachConsultationHrm" %>' context="javaScript"/>', {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: {'Content-Type': 'application/x-www-form-urlencoded',
+                        'X-Requested-With': 'XMLHttpRequest', 'CSRF-TOKEN': token.value},
+                    body: new URLSearchParams({requestId: button.dataset.request, associationId: button.dataset.association})
+                });
+                if (response.status !== 204) throw new Error('Detach refused');
+                await response.text();
+                button.closest('tr').remove();
+                if (!document.querySelector('.remove-unavailable-hrm')) {
+                    document.querySelectorAll('#consultAttachmentsNotIncluded li[data-hrm-omission="true"]').forEach(row => row.remove());
+                    const notice = document.getElementById('consultAttachmentsNotIncluded');
+                    if (notice && !notice.querySelector('li')) notice.remove();
+                }
+            } catch (error) {
+                result.textContent = '<carlos:encode value="${hrmDetachFailureText}" context="javaScript"/>';
+                button.disabled = false;
+            }
+        });
+
         var readOnlyConsult = <%= canWriteConsult ? "false" : "true" %>;
         var disableFields = readOnlyConsult;
 
@@ -1736,7 +1782,11 @@
 
                 var msg = "Please select a Consultant. Or add a Consultant using edit Health Care Team.";
                 var specialistElement = document.EctConsultationFormRequest2Form.specialist.options;
-                if (!specialistElement || specialistElement.selectedIndex < 0) {
+                // The empty-team placeholder (#6202) is a disabled, pre-selected option with no
+                // value: selectedIndex is 0, yet nothing would be posted. Treat it as no choice.
+                var selectedSpecialist = specialistElement && specialistElement.selectedIndex >= 0
+                    ? specialistElement[specialistElement.selectedIndex] : null;
+                if (!selectedSpecialist || selectedSpecialist.disabled || !/^[1-9][0-9]*$/.test(selectedSpecialist.value)) {
                     document.EctConsultationFormRequest2Form.specialist.focus();
                     alert(msg);
                     return false;
@@ -1772,11 +1822,13 @@
         var consultDateMessage = '${carlos:forJavaScript(consultInvalidDateMessage)}';
 
         function checkForm(submissionVal, formName) {
-            // A typed name is not a directory selection. Validate the posted id on both pickers.
+            // A typed name is not a directory selection. The team picker has its own validation.
             var consultant = document.getElementById('specialist');
-            if (/^(Submit|Update)/.test(submissionVal) && consultant && !/^[1-9][0-9]*$/.test(consultant.value)) {
+            var consultantInput = document.getElementById('specialistInput');
+            if (/^(Submit|Update)/.test(submissionVal) && consultantInput && consultant
+                    && !/^[1-9][0-9]*$/.test(consultant.value)) {
                 alert('Please select an active consultant from the consultant directory before saving.');
-                (document.getElementById('specialistInput') || consultant).focus();
+                consultantInput.focus();
                 return false;
             }
             // A date the browser cannot read (an impossible day such as 30 February) posts as an
@@ -2460,9 +2512,6 @@ if (userAgent != null) {
 
                         if ("true".equalsIgnoreCase(props.getProperty("CONSULTATION_AUTO_INCLUDE_MEDICATIONS", "true"))) {
                             if (props.getProperty("currentMedications", "").equalsIgnoreCase("otherMedications")) {
-                                if (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, Integer.valueOf(demo))) {
-                                    throw new SecurityException("Patient record access denied");
-                                }
                                 if (securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", demo)
                                         && securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", demo)
                                         && securityInfoManager.hasPrivilege(loggedInInfo, "_casemgmt.notes", "r", demo)) {
@@ -2699,10 +2748,26 @@ if (userAgent != null) {
 
                                     <tr>
                                         <td>
+                                            <c:if test="${not empty unavailableHrmSelection}">
+                                                <button type="button" id="removeUnavailableHrm" data-selection="${carlos:forHtmlAttribute(unavailableHrmSelection)}"
+                                                    onclick="removeUnavailableHrmAttachments(this)"><fmt:message key="consult.removeUnavailable"/></button>
+                                                <output id="removeUnavailableHrmStatus" aria-live="polite"></output>
+                                            </c:if>
                                             <table id="attachedHRMDocumentsTable">
                                                 <tr>
                                                     <td><h3><fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.sectionHRM"/></h3></td>
                                                 </tr>
+                                                <c:forEach items="${unavailableConsultHrms}" var="unavailableHrm">
+                                                    <tr class="unavailable-consult-hrm"><td>
+                                                        <fmt:message key="consultation.hrm.unavailable"/>
+                                                        <button type="button" class="remove-unavailable-hrm btn btn-sm btn-outline-secondary"
+                                                            data-request="<carlos:encode value='<%= requestId %>' context="htmlAttribute"/>"
+                                                            data-association="${carlos:forHtmlAttribute(unavailableHrm.id)}">
+                                                            <fmt:message key="consultation.hrm.remove"/>
+                                                        </button>
+                                                        <span class="hrm-detach-result" role="status"></span>
+                                                    </td></tr>
+                                                </c:forEach>
                                                 <c:forEach items="${ attachedHRMDocuments }" var="attachedHrm">
                                                     <tr id="entry_hrmNo${ attachedHrm['id'] }">
                                                         <td>
@@ -2809,7 +2874,9 @@ if (userAgent != null) {
                                             <div class="col-md-4">
                                                 <small class="text-muted"><fmt:setBundle basename="oscarResources"/><fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.msgAddress"/></small><br>
                                                 <div>
-                                                <%= SafeEncode.forHtml(thisForm.getPatientAddress()).replace("&lt;br /&gt;","<br>") %>
+                                                <%-- The address is plain text with one line per part (#6946): encode all of it, then break
+                                                     every line, whatever its line ending. --%>
+                                                <%= SafeEncode.forHtml(thisForm.getPatientAddress()).replaceAll("\r\n|\r|\n", "<br>") %>
                                                 </div>
                                             </div>
                                             <div class="col-md-4">
@@ -2937,13 +3004,34 @@ if (userAgent != null) {
 
                                             <% } else if (CarlosProperties.getInstance().getBooleanProperty("ENABLE_HEALTH_CARE_TEAM_IN_CONSULTATION_REQUESTS", "true")) { %>
 
-                                            <select name="specialist" id="specialist" class="form-select form-select-sm">
+                                            <%-- Issue #6202: a member without a college, MSP or billing number is
+                                                 listed and marked, not dropped; members left out for want of
+                                                 consent to contact are counted, so an empty or short list is
+                                                 never unexplained. ConsultationHealthCareTeamViewModel decides. --%>
+                                            <%-- Each consultant control carries its own label: the row heading above
+                                                 is shared by three variants (an eReferral has no control). --%>
+                                            <label for="specialist" class="visually-hidden"><fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.formCons"/></label>
+                                            <select name="specialist" id="specialist" class="form-select form-select-sm"
+                                                    aria-describedby="hctConsultantHints">
+                                                <c:if test="${ empty healthCareTeam }">
+                                                    <option value="" disabled selected><fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.hctEmpty"/></option>
+                                                </c:if>
                                                 <c:forEach items="${ healthCareTeam }" var="contact" varStatus="loop">
-                                                    <option value="${ contact.id }" ${ specialist eq contact.id ? 'selected' : ''} >
-                                                            ${ contact.details.formattedName } ( ${ contact.role } )
+                                                    <c:set var="hctNoNumber" value="${ healthCareTeamChoices.withoutReferralNumber.contains(contact.id) }"/>
+                                                    <option value="${ carlos:forHtmlAttribute(contact.id) }" ${ specialist eq contact.id ? 'selected' : ''}
+                                                            data-referral-number="${ hctNoNumber ? 'missing' : 'present' }">
+                                                            <carlos:encode value="${ contact.details.formattedName }"/> ( <carlos:encode value="${ contact.role }"/> )<c:if test="${ hctNoNumber }"> &#8211; <fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.hctNoNumberMarker"/></c:if>
                                                     </option>
                                                 </c:forEach>
                                             </select>
+                                            <div id="hctConsultantHints" class="form-text">
+                                                <c:if test="${ not empty healthCareTeamChoices.withoutReferralNumber }">
+                                                    <div id="hctNoNumberHint"><fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.hctNoNumberHint"/></div>
+                                                </c:if>
+                                                <c:if test="${ healthCareTeamChoices.withoutConsentCount gt 0 }">
+                                                    <div id="hctNoConsentHint"><fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.hctNoConsentHint"><fmt:param value="${ healthCareTeamChoices.withoutConsentCount }"/></fmt:message></div>
+                                                </c:if>
+                                            </div>
 
                                             <% } else { %>
 
@@ -2951,6 +3039,7 @@ if (userAgent != null) {
                                                   class="consult-disclaimer-indicator"
                                                   title="When consult was saved this was the saved consultant but is no longer on this specialist list.">*</span>
                                             <input type="hidden" id="specialist" name="specialist" value=""/>
+                                            <label for="specialistInput" class="visually-hidden"><fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.formCons"/></label>
                                             <input type="text" id="specialistInput" class="form-control form-control-sm"
                                                    autocomplete="off"
                                                    placeholder="<fmt:message key='consultationList.header.consultant'/>"/>
@@ -3588,7 +3677,15 @@ if (userAgent != null) {
                                 const specialist = "${carlos:forJavaScript(empty consultationSubmittedValues ? consultUtil.specialist : EctConsultationFormRequest2Form.specialist)}";
                                 const servicevalue = "${carlos:forJavaScript(EctConsultationFormRequest2Form.service)}";
 
-                                document.EctConsultationFormRequest2Form.specialist.value = specialist;
+                                // Keep the empty-team placeholder (#6202) when the saved consultant is
+                                // no longer offered; otherwise a stale id still clears the selection,
+                                // so the user must choose again rather than silently get another member.
+                                var hctSelect = document.EctConsultationFormRequest2Form.specialist;
+                                var hctOnlyPlaceholder = hctSelect && hctSelect.options && hctSelect.options.length === 1
+                                    && hctSelect.options[0].disabled && hctSelect.options[0].value === "";
+                                if (hctSelect && !hctOnlyPlaceholder) {
+                                    hctSelect.value = specialist;
+                                }
                                 document.EctConsultationFormRequest2Form.service.value = servicevalue;
 
                                 if (typeof healthCareTeam !== 'undefined' && healthCareTeam !== null && healthCareTeam[specialist]) {
@@ -3651,7 +3748,30 @@ if (userAgent != null) {
     </script>
     <% } %>
     </form>
-    </body>
+    <fmt:message key="consult.removeUnavailableConfirm" var="removeHrmConfirm"/>
+<fmt:message key="consult.removeUnavailableDone" var="removeHrmDone"/>
+<fmt:message key="consult.removeUnavailableFailed" var="removeHrmFailed"/>
+<script>
+function removeUnavailableHrmAttachments(button) {
+    var csrf = document.querySelector('input[name="CSRF-TOKEN"]');
+    if (!csrf || !csrf.value) { window.alert('<carlos:encode value="${removeHrmFailed}" context="javaScript"/>'); return; }
+    if (!window.confirm('<carlos:encode value="${removeHrmConfirm}" context="javaScript"/>')) { return; }
+    button.disabled = true;
+    var data = new URLSearchParams({selection: button.dataset.selection, 'CSRF-TOKEN': csrf.value});
+    fetch('${carlos:forJavaScript(pageContext.request.contextPath)}/documentManager/removeUnavailableHrm', {
+        method:'POST', body:data, credentials:'same-origin', headers:{'CSRF-TOKEN':csrf.value}
+    })
+        .then(function(response) { if (!response.ok) throw new Error('unconfirmed'); return response.json(); })
+        .then(function(result) {
+            if (!result.success) throw new Error('unconfirmed');
+            button.hidden = true;
+            document.getElementById('removeUnavailableHrmStatus').textContent = '<carlos:encode value="${removeHrmDone}" context="javaScript"/>';
+        }).catch(function() {
+            document.getElementById('removeUnavailableHrmStatus').textContent = '<carlos:encode value="${removeHrmFailed}" context="javaScript"/>';
+        });
+}
+</script>
+</body>
 
     <fmt:message var="saveAndCloseText" key="encounter.oscarConsultationRequest.ConsultationFormRequest.btnSaveAndClose"/>
     <script type="text/javascript">

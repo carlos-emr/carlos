@@ -294,6 +294,40 @@ public interface CaseManagementManager {
      */
     void replaceTmpSave(String providerNo, String demographicNo, String programId, String noteId, String note);
 
+    /**
+     * Replaces a web editor's draft while holding its validated note lease.
+     *
+     * @return whether the observed lease was still owned and the draft was replaced
+     */
+    boolean replaceTmpSaveWithOwnedLock(CasemgmtNoteLock observed, String programId, String noteId, String note);
+
+    /**
+     * Runs a web editor's full save only while the editor still holds the note lock it was
+     * authorized under, inside the save's own transaction.
+     *
+     * <p>The editor's lock is checked before a save is called, but in a transaction of its own.
+     * An idle lock is handed to whoever asks for the note next
+     * ({@code CasemgmtNoteLockDao.claimIdle}), so a save that stalls for longer than the lease
+     * between that check and its commit could otherwise be stored after the note has gone to
+     * another editor. Here the lock row is read for update first: a takeover that came first
+     * refuses the save, and one that comes later waits until the save has committed. The lock is
+     * then pointed at the revision the save stored, in the same transaction, without writing any
+     * other column of it.</p>
+     *
+     * @param observed the lock as it was found for this editor: its id, patient, note, provider
+     *        and session
+     * @param save the save to run; it joins this transaction
+     * @param savedNoteId reads the stored revision's id from what {@code save} returned
+     * @param <T> what the save returns
+     * @return what {@code save} returned
+     * @throws NoteLockLostException when the lock no longer belongs to that provider and session;
+     *         the save is not run
+     * @throws Exception whatever {@code save} throws; the transaction is rolled back
+     * @since 2026-12-08
+     */
+    <T> T saveWithOwnedNoteLock(CasemgmtNoteLock observed, java.util.concurrent.Callable<T> save,
+                                java.util.function.Function<T, Long> savedNoteId) throws Exception;
+
     public void deleteTmpSave(String providerNo, String demographicNo, String programId);
 
     public CaseManagementTmpSave getTmpSave(String providerNo, String demographicNo, String programId);

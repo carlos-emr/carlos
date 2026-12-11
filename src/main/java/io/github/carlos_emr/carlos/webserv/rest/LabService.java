@@ -104,6 +104,8 @@ public class LabService extends AbstractServiceImpl {
             throw new AccessDeniedException("_lab", SecurityInfoManager.READ, demographicNo);
         }
 
+        // A negative or oversized page reached the DAO and surfaced as a 500 (#6038).
+        io.github.carlos_emr.carlos.webserv.rest.util.PatientApiPages.requireValidPage(offset, limit);
         LabResponse response = new LabResponse();
 
         List<Hl7TextMessage> hl7TextMessages = labManager.getHl7Messages(getLoggedInInfo(), demographicNo, offset, limit);
@@ -189,7 +191,7 @@ public class LabService extends AbstractServiceImpl {
                 return Response.status(Response.Status.CONFLICT).entity(createResponseMap(labT.getFileName(), "Failed", "The lab already exists", null, type)).build();
             }
             if (outcome != FileUploadCheck.StoreOutcome.STORED) {
-                return Response.status(Response.Status.BAD_REQUEST).entity(createResponseMap(labT.getFileName(), "Failed", "File processing failed. Invalid file", null, type)).build();
+                return Response.status(Response.Status.BAD_REQUEST).entity(createResponseMap(labT.getFileName(), "Failed", java.util.Objects.requireNonNullElse(msgHandler.getRejectionReason(), "File processing failed. Invalid file"), null, type)).build();
             }
         } catch (Exception e) {
             logger.error("Lab import failed: {}", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(e));

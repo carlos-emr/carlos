@@ -45,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -99,7 +100,7 @@ class DeleteMyGroupMembers2ActionUnitTest extends CarlosWebTestBase {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, String[]>> posted = ArgumentCaptor.forClass(Map.class);
-        verify(membershipService).deleteSelectedMembers(posted.capture());
+        verify(membershipService).deleteSelectedMembers(same(mockLoggedInInfo), posted.capture());
         assertThat(posted.getValue()).containsKeys("PWa1b2c3d4999998", "CSRF-TOKEN");
         assertThat(mockResponse.getRedirectedUrl()).isEqualTo("/carlos/provider/ViewProviderDisplayMyGroup");
         verifySecurityCheck("_admin", "w");

@@ -29,6 +29,7 @@
 
 --%>
 
+<%@ page import="io.github.carlos_emr.carlos.eform.EFormContentSecurityPolicy" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.data.*" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.util.LegacyMeasurementHistory" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.EFormSubmissionGuard" %>
@@ -151,7 +152,8 @@
     // replaces enforces _measurement, while this page requires only _eform read. Without the check a
     // user with eForm access alone received the patient's full dated HT/WT/HEAD series.
     boolean measurementsPermitted = SpringUtils.getBean(SecurityInfoManager.class).hasPrivilege(
-            LoggedInInfo.getLoggedInInfoFromSession(request), "_measurement", "r", thisEForm.getDemographicNo());
+            LoggedInInfo.getLoggedInInfoFromSession(request), "_measurement", "r",
+            LegacyMeasurementHistory.measurementPrivilegeDemographic(thisEForm.getDemographicNo()));
     thisEForm.setFormHtml(LegacyMeasurementHistory.embed(
             thisEForm.getFormHtml(), thisEForm, measurementsPermitted));
 
@@ -204,17 +206,9 @@
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     addHiddenEmailProperties(loggedInInfo, thisEForm, demographic_no);
 
-    // EForms are an intentional HTML rendering system — provider-authored templates are
-    // output unencoded and routinely contain inline <script> blocks and inline event
-    // handlers (onload=, onclick=, onchange=) that are essential to eform functionality
-    // (e.g. Xbox toggle scripts, signForm() autoload, etc.). 'unsafe-inline' is therefore
-    // required for script-src. As a result, CSP does not block inline script injection or
-    // inline event-handler XSS on these pages. Its remaining defense-in-depth benefit here
-    // is primarily restricting external script sources to 'self', blocking object/embed
-    // via object-src 'none', preventing <base> injection via base-uri 'none', and reducing
-    // clickjacking exposure via frame-ancestors 'self'.
-    // frame-src permits the blob: frames that carry attachment-preview PDFs (attachDocument.jsp).
-    response.setHeader("Content-Security-Policy", "script-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'self' blob:; base-uri 'none'; frame-ancestors 'self'");
+    // Existing templates use inline scripts, handlers, and styles. Library write access
+    // controls who can author templates. The shared policy limits the resources they can load.
+    response.setHeader("Content-Security-Policy", EFormContentSecurityPolicy.RENDERED_FORM);
     response.setHeader("X-Content-Type-Options", "nosniff");
     out.print(thisEForm.getFormHtml()); // CodeQL[java/xss] eform HTML is intentionally unencoded
 %>

@@ -177,9 +177,15 @@
         }
 
         jQuery(document).ready(function () {
+            // Keep the server's newest-first order; DataTables otherwise re-sorts by the first column,
+            // oldest first. A date header click sorts by each date cell's data-order (#6946).
             jQuery('#labResultsTbl').DataTable({
                 searching: true,
                 pageLength: 25,
+                order: [],
+                <%-- The select-all checkbox column, present on the same condition as its header cell
+                     (hasLabsAndNoDemographicNo). A scriptlet, not c:if, keeps the script parseable. --%>
+                <% if (demographicNo == null && !labs.isEmpty()) { %>columnDefs: [{ orderable: false, targets: 0 }],<% } %>
                 language: {
                     emptyTable: '<carlos:encode value='${labEmptyTableMessage}' context="javaScript"/>',
                     url: '${ctx}/library/DataTables/i18n/<fmt:message key="global.i18n.datatablescode"/>.json'
@@ -284,18 +290,19 @@
                                 if (result.isAbnormal()) rowClass += " table-danger";
 
                                 Date d1 = getServiceDate(loggedInInfo, result);
-                                String formattedDate = DateUtils.getDate(d1);
+                                // A lab with no date lists with an empty date instead of failing the page (#6946).
+                                String formattedDate = d1 == null ? "" : DateUtils.getDate(d1);
                     %>
                     <tr class="<%=rowClass%>">
                         <%  if (demographicNo == null) { %>
                         <td>
                             <%-- data-lab-type: the picker posts each checked lab as "<id>:<type>" (issue #4558). --%>
-                            <label for="flaggedLab<%= i %>" class="visually-hidden"><fmt:message key="dms.incomingDocs.select"/> — <fmt:message key="oscarMDS.index.msgDateTest"/>: <carlos:encode value='<%= formattedDate %>'/></label>
+                            <label for="flaggedLab<%= i %>" class="visually-hidden"><fmt:message key="dms.incomingDocs.select"/> &#8212; <fmt:message key="oscarMDS.index.msgDateTest"/>: <carlos:encode value='<%= formattedDate %>'/></label>
                             <input type="checkbox" id="flaggedLab<%= i %>" name="flaggedLabs" value="<carlos:encode value='<%= segmentID %>' context='htmlAttribute'/>"
                                    data-lab-type="<carlos:encode value='<%= result.labType %>' context='htmlAttribute'/>"/>
                         </td>
                         <% } %>
-                        <td><%=SafeEncode.forHtmlContent(formattedDate)%></td>
+                        <td data-order="<carlos:encode value='<%= d1 == null ? "0" : String.valueOf(d1.getTime()) %>' context="htmlAttribute"/>"><%=SafeEncode.forHtmlContent(formattedDate)%></td>
                         <td>
                             <%
                                 String labUrl = null;

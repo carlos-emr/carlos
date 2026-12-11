@@ -38,6 +38,7 @@
             <exception-mapping exception="java.lang.Exception" result="error"/>
         </global-exception-mappings>
 
+        <action name="documentManager/removeUnavailableHrm" class="io.github.carlos_emr.carlos.documentManager.actions.RemoveUnavailableHrm2Action"/>
         <action name="documentManager/inboxManage" class="io.github.carlos_emr.carlos.documentManager.actions.DmsInboxManage2Action" method="execute">
             <result name="dms_index">/WEB-INF/jsp/oscarMDS/Index.jsp</result>
             <result name="dms_page">/WEB-INF/jsp/oscarMDS/Page.jsp</result>
@@ -159,7 +160,7 @@
         <action name="documentManager/ViewShowDocument" class="io.github.carlos_emr.carlos.documentManager.gate.ViewStoredDocumentRead2Action">
             <result name="success">/WEB-INF/jsp/documentManager/showDocument.jsp</result>
         </action>
-        <action name="documentManager/ViewMultiPageDocDisplay" class="io.github.carlos_emr.carlos.documentManager.gate.ViewDocumentRead2Action">
+        <action name="documentManager/ViewMultiPageDocDisplay" class="io.github.carlos_emr.carlos.documentManager.gate.ViewStoredDocumentRead2Action">
             <result name="success">/WEB-INF/jsp/documentManager/MultiPageDocDisplay.jsp</result>
         </action>
         <action name="documentManager/ViewIncomingDocs" class="io.github.carlos_emr.carlos.documentManager.gate.ViewIncomingDocuments2Action">
@@ -185,6 +186,7 @@
 
         <!-- POST-only mutations (replace scriptlet vectors in documentBrowser.jsp + documentReport.jsp) -->
         <action name="documentManager/DocumentDelete" class="io.github.carlos_emr.carlos.documentManager.actions.DocumentDelete2Action">
+            <result name="closePopup">/WEB-INF/jsp/common/closenreload.jsp</result>
             <result name="methodNotAllowed" type="httpheader">
                 <param name="status">405</param>
             </result>

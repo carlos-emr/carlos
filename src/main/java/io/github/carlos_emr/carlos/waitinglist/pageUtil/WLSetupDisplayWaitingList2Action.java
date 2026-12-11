@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.waitinglist.pageUtil;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -41,6 +42,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.providers.bean.ProviderNameBean;
 import io.github.carlos_emr.carlos.providers.bean.ProviderNameBeanHandler;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
+import io.github.carlos_emr.carlos.waitinglist.bean.WLPatientWaitingListBean;
 import io.github.carlos_emr.carlos.waitinglist.bean.WLWaitingListBeanHandler;
 import io.github.carlos_emr.carlos.waitinglist.bean.WLWaitingListNameBeanHandler;
 import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
@@ -53,8 +55,11 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
+import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -108,6 +113,18 @@ public final class WLSetupDisplayWaitingList2Action extends ActionSupport {
 
 
     private Logger log = MiscUtils.getLogger();
+
+    /** Request attribute: why the page refused the posted note (#6141); DisplayWaitingList.jsp shows it. */
+    static final String NOTE_ERRORS = "waitingListNoteErrors";
+
+    /**
+     * Request attribute: the note text the user posted when the page refused it (#6139), so the refused row's
+     * note box shows what they typed. It is set only with {@link #NOTE_ERRORS}, from the validated row's own
+     * note parameter, and the page encodes it for the text-area body; the page never echoes a raw parameter.
+     */
+    static final String NOTE_SUBMITTED = "waitingListSubmittedNote";
+    /** Submitted date belonging to the same refused row as {@link #NOTE_SUBMITTED}. */
+    static final String DATE_SUBMITTED = "waitingListSubmittedDate";
 
     private final SecurityInfoManager securityInfoManager =
             SpringUtils.getBean(SecurityInfoManager.class);
@@ -222,6 +239,19 @@ public final class WLSetupDisplayWaitingList2Action extends ActionSupport {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                     return NONE;
                 }
+                int targetDemographicNo;
+                try {
+                    targetDemographicNo = Integer.parseInt(demographicNo.trim());
+                } catch (NumberFormatException _) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
+                if (targetDemographicNo <= 0 || ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
+                        .filterAllowedDemographics(loggedInInfo, List.of(targetDemographicNo),
+                                "_demographic", SecurityInfoManager.WRITE).isEmpty()) {
+                    response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                    return NONE;
+                }
             }
 //	        demographicNo = (String)wlForm.get(demographicNumSelected);
 //	        waitingListNote = (String)wlForm.get(wlNoteSelected);
@@ -231,20 +261,31 @@ public final class WLSetupDisplayWaitingList2Action extends ActionSupport {
                 waitingListId = (String) wlForm.get("selectedWL");
             }*/
 
-            try {
-                // A selected row is updated even when its note is empty: clearing the note
-                // is an edit, and treating the empty box as "no row selected" left the old
-                // note on the record.
-                if (anySelector) {
-                    WLWaitingListUtil.updateWaitingListRecord(waitingListId,
-                            waitingListNote == null ? "" : waitingListNote, demographicNo, onListSince);
-                } else {
-                    WLWaitingListUtil.rePositionWaitingList(waitingListId);
-                }
+            // A note longer than the column holds was cut there with only a warning while the page
+            // reported success (#6141). It is refused before any row changes, and the page says why.
+            List<String> noteErrors = anySelector ? WLWaitingListUtil.noteLengthErrors(waitingListNote) : List.of();
+            if (!noteErrors.isEmpty()) {
+                log.warn("WLSetupDisplayWaitingList2Action/execute(): refused a waiting-list note over its length limit"); // NOSONAR javasecurity:S5145 — fixed text, no request data
+                request.setAttribute(NOTE_ERRORS, noteErrors);
+                request.setAttribute(NOTE_SUBMITTED, waitingListNote);
+                request.setAttribute(DATE_SUBMITTED, onListSince);
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            } else {
+                try {
+                    // A selected row is updated even when its note is empty: clearing the note
+                    // is an edit, and treating the empty box as "no row selected" left the old
+                    // note on the record.
+                    if (anySelector) {
+                        WLWaitingListUtil.updateWaitingListRecord(waitingListId,
+                                waitingListNote == null ? "" : waitingListNote, demographicNo, onListSince);
+                    } else {
+                        WLWaitingListUtil.rePositionWaitingList(waitingListId);
+                    }
 
-            } catch (Exception ex) {
-                log.error("WLSetupDisplayWaitingList2Action/execute(): Exception: ({})", ex.getClass().getSimpleName());
-                return "failure";
+                } catch (Exception ex) {
+                    log.error("WLSetupDisplayWaitingList2Action/execute(): Exception: ({})", ex.getClass().getSimpleName());
+                    return "failure";
+                }
             }
         }//end of if ( !update.equalsIgnoreCase("Y") ) -- could be remove also ???
 
@@ -262,7 +303,6 @@ public final class WLSetupDisplayWaitingList2Action extends ActionSupport {
 
         log.debug("WLSetupDisplayWaitingList2Action/execute(): waitingListId = {}", LogSafe.sanitize(waitingListId));
         log.debug("WLSetupDisplayWaitingList2Action/execute(): demographicNo = {}", LogSafe.sanitize(demographicNo));
-        log.debug("WLSetupDisplayWaitingList2Action/execute(): waitingListNote = {}", LogSafe.sanitize(waitingListNote));
         log.debug("WLSetupDisplayWaitingList2Action/execute(): onListSince = {}", LogSafe.sanitize(onListSince));
 
         WLWaitingListBeanHandler hd = null;
@@ -278,6 +318,7 @@ public final class WLSetupDisplayWaitingList2Action extends ActionSupport {
             // to display in DisplayWaitingList.jsp
             hd = new WLWaitingListBeanHandler(waitingListId);
         }
+        filterWaitingListCohort(loggedInInfo, hd.getWaitingList());
 
         if (groupNo != null && providerNo != null) {
             wlNameHd = new WLWaitingListNameBeanHandler(groupNo, providerNo);
@@ -333,6 +374,29 @@ public final class WLSetupDisplayWaitingList2Action extends ActionSupport {
         session.setAttribute("today", today); // nosemgrep: tainted-session-from-http-request -- server-generated date string from new Date()
 
         return "continue";
+    }
+
+    private void filterWaitingListCohort(LoggedInInfo loggedInInfo, List<WLPatientWaitingListBean> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return;
+        }
+        List<Integer> ids = new ArrayList<>(rows.size());
+        for (WLPatientWaitingListBean row : rows) {
+            try {
+                ids.add(Integer.parseInt(row.getDemographicNo().trim()));
+            } catch (RuntimeException _) {
+                // Non-numeric demographic entry is removed below.
+            }
+        }
+        Set<Integer> allowed = ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
+                .filterAllowedDemographics(loggedInInfo, ids);
+        rows.removeIf(row -> {
+            try {
+                return !allowed.contains(Integer.parseInt(row.getDemographicNo().trim()));
+            } catch (RuntimeException _) {
+                return true;
+            }
+        });
     }
 
     private String selectedWL;

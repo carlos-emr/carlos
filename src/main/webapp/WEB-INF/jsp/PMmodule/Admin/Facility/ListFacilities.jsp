@@ -1,3 +1,4 @@
+<%@ page pageEncoding="UTF-8" contentType="text/html;charset=UTF-8" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%--
 
@@ -29,6 +30,13 @@
 
 --%>
 <%@ include file="/taglibs.jsp" %>
+<!DOCTYPE html>
+<html lang="${pageContext.request.locale.language}">
+<head>
+    <meta charset="UTF-8">
+    <title>Facilities management</title>
+</head>
+<body>
 
 <script>
     function ConfirmDelete(name) {
@@ -46,7 +54,6 @@
         </tr>
     </table>
 </div>
-<form action="${pageContext.request.contextPath}/PMmodule/FacilityManager" method="post">
     <%@ include file="/WEB-INF/jsp/common/carlosTableAssets.jspf" %>
 <c:if test="${not empty facilities}">
 <table class="carlos-table-spaced simple" id="facility" data-carlos-table data-page-size="0" data-default-sort="0" data-default-order="ascending">
@@ -84,7 +91,7 @@
         </td>
         <td>
             <a href="javascript:void(0)"
-                    onclick="if(ConfirmDelete('${carlos:forJavaScript(facility.name)}')){document.getElementById('deleteForm_${carlos:forJavaScript(facility.id)}').submit()}">
+                    onclick="if(ConfirmDelete('${carlos:forJavaScriptAttribute(facility.name)}')){document.getElementById('deleteForm_${carlos:forJavaScriptAttribute(facility.id)}').submit()}">
                 Disable </a>
             <form id="deleteForm_${carlos:forHtmlAttribute(facility.id)}" method="post"
                   action="<%=request.getContextPath() %>/PMmodule/FacilityManager" style="display:none">
@@ -103,9 +110,10 @@
 </table>
 </c:if>
 <c:if test="${empty facilities}">No facilities found.</c:if>
-</form>
 <div>
     <p><a
             href="<%=request.getContextPath() %>/PMmodule/FacilityManager?method=add">
         Add new facility </a></p>
 </div>
+</body>
+</html>

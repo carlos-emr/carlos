@@ -32,6 +32,9 @@
 
 <%@ page import="io.github.carlos_emr.carlos.login.UAgentInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.MfaManager" %>
+<%@ page import="io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri='jakarta.tags.core' prefix="c" %>
@@ -41,6 +44,14 @@
 <%@ page contentType="text/html;charset=UTF-8" pageEncoding="UTF-8" session="false" %>
 
 <%
+    // Pre-flush Direct ONE ID Login bootstrap: creates zero HttpSession and runs zero SQL
+    // when Direct ONE ID Login is disabled, outside Ontario, before startup readiness, or
+    // during an active CDS maintenance/chart hold.
+    OneIdLoginPageBootstrap.State oneIdBootstrap = OneIdLoginPageBootstrap.prepare(request);
+    pageContext.setAttribute("oneIdDirectLoginEnabled", oneIdBootstrap.directLoginEnabled());
+    pageContext.setAttribute("oneIdCsrfTokenName", oneIdBootstrap.csrfTokenName());
+    pageContext.setAttribute("oneIdCsrfTokenValue", oneIdBootstrap.csrfTokenValue());
+
     // detect if mobile device.
     String userAgent = request.getHeader("User-Agent");
     String accept = request.getHeader("Accept");
@@ -52,7 +63,9 @@
 <jsp:useBean id="LoginResourceBean" beanName="io.github.carlos_emr.carlos.login.LoginResourceBean" type="io.github.carlos_emr.carlos.login.LoginResourceBean"/>
 <c:set var="login_error" value="" scope="page"/>
 <!DOCTYPE html>
-<html>
+<%-- lang: the language the page's text is shown in (LocaleUtils.resolveBundleLocale, the locale
+     fmt:message resolves against), so screen readers pronounce it correctly. --%>
+<html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
 
     <head>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
@@ -61,7 +74,7 @@
         </title>
 
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <link href="${pageContext.request.contextPath}/css/Roboto.css" rel='stylesheet' type='text/css'/>
+        <%@ include file="/WEB-INF/jspf/login-shell-head.jspf" %>
         <script type="text/javascript">
 
             function showHideItem(id) {
@@ -113,11 +126,15 @@
             try {
                 var bc = new BroadcastChannel('carlos_logout');
                 bc.onmessage = function() {}; // consume and ignore stale broadcasts
-                // Close on form submit so the authenticated page gets a clean channel
-                var loginForm = document.querySelector('form[name="loginForm"]');
-                if (loginForm) {
-                    loginForm.addEventListener('submit', function() { try { bc.close(); } catch(e) {} });
-                }
+                // Close on form submit so the authenticated page gets a clean channel. The form
+                // is looked up once the page has parsed: this script runs in <head>, before the
+                // form exists, so an immediate lookup would find nothing and never attach.
+                document.addEventListener('DOMContentLoaded', function () {
+                    var loginForm = document.querySelector('form[name="loginForm"]');
+                    if (loginForm) {
+                        loginForm.addEventListener('submit', function() { try { bc.close(); } catch(e) {} });
+                    }
+                });
             } catch(e) {}
 
             function popupPage(vheight, vwidth, varpage) {
@@ -129,31 +146,49 @@
             function enhancedOrClassic(choice) {
                 document.getElementById("loginType").value = choice;
             }
+
+            // Warn while Caps Lock is on in the password field, a common cause of failed
+            // sign-ins. Browsers without getModifierState simply never show the warning.
+            function updateCapsLockWarning(event) {
+                const warning = document.getElementById('capsLockWarning');
+                const template = document.getElementById('capsLockText');
+                if (!warning || !template || !event.getModifierState) {
+                    return;
+                }
+                const text = event.getModifierState('CapsLock') ? template.content.textContent.trim() : '';
+                if (warning.textContent !== text) {
+                    warning.textContent = text;
+                }
+            }
+
+            document.addEventListener('DOMContentLoaded', function () {
+                const passwordInput = document.getElementById('password');
+                if (!passwordInput) {
+                    return;
+                }
+                passwordInput.addEventListener('keydown', updateCapsLockWarning);
+                passwordInput.addEventListener('keyup', updateCapsLockWarning);
+                passwordInput.addEventListener('blur', function () {
+                    const warning = document.getElementById('capsLockWarning');
+                    if (warning) {
+                        warning.textContent = '';
+                    }
+                });
+            });
         </script>
 
         <style media="all">
+            /* The split frame, brand panel, colours and phone layout come from
+               share/css/login-shell.css (login-shell-head.jspf). The rules below style this
+               page's own sign-in card. */
             body, html {
                 height: 100%;
-            }
-
-            body {
-                margin: 0;
-                font-family: 'Roboto', Helvetica, Arial, sans-serif;
-                font-size: 16px;
-                color: #333333;
-                background-color: #ffffff;
-                display: flex;
-                flex-direction: column;
             }
 
             * {
                 -webkit-box-sizing: border-box;
                 -moz-box-sizing: border-box;
                 box-sizing: border-box;
-            }
-
-            .content {
-                flex: 1 0 auto;
             }
 
             .extrasmall a {
@@ -185,9 +220,18 @@
             }
 
             .loginContainer .card-header {
-                margin: 0 auto;
-                padding-top: 25px;
-                padding-bottom: 10px;
+                margin: 0;
+                padding: 32px 40px 8px;
+                background: none;
+                border: none;
+                text-align: left;
+            }
+
+            .signin-title {
+                margin: 0;
+                font-size: 26px;
+                font-weight: 500;
+                color: var(--carlos-login-navy);
             }
 
             h1 {
@@ -250,20 +294,47 @@
 			text-align: center;
             }
 
+            /* 13px rather than the browser's x-small (about 10px), which is too small to read
+               comfortably. */
             .auaContainer .card-body {
-                font-size: x-small;
+                font-size: 13px;
             }
 
             .card {
                 background-color: #fff;
                 border: 1px solid transparent;
-                border-radius: 4px;
-                -webkit-box-shadow: 0 1px 1px rgba(0, 0, 0, .05);
-                box-shadow: 0 1px 1px rgba(0, 0, 0, .05);
+                border-radius: 8px;
+                -webkit-box-shadow: 0 4px 16px rgba(17, 24, 39, .08);
+                box-shadow: 0 4px 16px rgba(17, 24, 39, .08);
             }
 
             .card-body {
-                padding: 10px 40px 40px;
+                padding: 16px 40px 36px;
+            }
+
+            /* Failed sign-in box (colours from .login-error in login-shell.css), lined up
+               with the fields below it. */
+            .loginContainer .alert {
+                margin: 8px 40px 0;
+                text-align: left;
+            }
+
+            .caps-lock-warning {
+                display: block; /* <output> is inline by default */
+                font-size: 13px;
+                text-align: left;
+                color: var(--carlos-login-warning-text);
+            }
+
+            /* The box is drawn only while the warning has text. The element stays rendered when
+               empty, with no height: a live region hidden with display: none leaves the
+               accessibility tree, and some screen readers then miss the text that appears in it. */
+            .caps-lock-warning:not(:empty) {
+                margin: -4px 0 15px;
+                padding: 6px 10px;
+                background-color: var(--carlos-login-warning-bg);
+                border: 1px solid var(--carlos-login-warning-border);
+                border-radius: 4px;
             }
 
             .card.border-danger > .card-header {
@@ -286,7 +357,7 @@
             }
 
             .card {
-                border-color: #ddd;
+                border-color: #e3e7ee;
             }
 
             /* Bootstrap 5 migration: .form-group replaced by .mb-3 utility class.
@@ -298,8 +369,8 @@
             .form-control {
                 display: block;
                 width: 100%;
-                height: 34px;
-                padding: 6px 12px;
+                height: 40px;
+                padding: 8px 12px;
                 font-size: 14px;
                 line-height: 1.42857143;
                 color: #555;
@@ -348,8 +419,8 @@
 
             .btn-primary {
                 color: #fff;
-                background-color: #53b848;
-                border-color: #3f9336;
+                background-color: var(--carlos-login-navy);
+                border-color: var(--carlos-login-navy-dark);
             }
 
             button, html input[type=button], input[type=reset], input[type=submit] {
@@ -381,20 +452,20 @@
 
             .btn-primary.focus, .btn-primary:focus {
                 color: #fff;
-                background-color: #3f9336;
-                border-color: #3f9336;
+                background-color: var(--carlos-login-navy-dark);
+                border-color: var(--carlos-login-navy-dark);
             }
 
             .btn-primary:hover {
                 color: #fff;
-                background-color: #3f9336;
-                border-color: #3f9336;
+                background-color: var(--carlos-login-navy-dark);
+                border-color: var(--carlos-login-navy-dark);
             }
 
             .btn-primary.active, .btn-primary:active {
                 color: #fff;
-                background-color: #3f9336;
-                border-color: #3f9336;
+                background-color: var(--carlos-login-navy-dark);
+                border-color: var(--carlos-login-navy-dark);
             }
 
             .btn-primary.active, .btn-primary:active {
@@ -411,8 +482,8 @@
             .btn-primary.active.focus, .btn-primary.active:focus, .btn-primary.active:hover,
             .btn-primary:active.focus, .btn-primary:active:focus, .btn-primary:active:hover {
                 color: #fff;
-                background-color: #3f9336;
-                border-color: #3f9336;
+                background-color: var(--carlos-login-navy-dark);
+                border-color: var(--carlos-login-navy-dark);
             }
 
             span#buildInfo {
@@ -426,8 +497,10 @@
                 padding-right: 10px;
             }
 
+            /* Small print (the acceptable use agreement link): 12px rather than the browser's
+               x-small (about 10px), which is too small to read comfortably. */
             span.extrasmall {
-                font-size: x-small;
+                font-size: 12px;
             }
 
             .clinic-text {
@@ -435,53 +508,47 @@
                 font-weight: 400;
             }
 
-            @media ( min-width: 450px) {
-                .loginContainer, .powered, .auaContainer {
-                    width: 350px;
+            .loginContainer, .powered, .auaContainer {
+                width: 100%;
+                max-width: 440px;
+            }
+
+            #clinic_logo {
+                max-width: min(400px, 100%);
+            }
+
+            /* This page's sign-in column: the card is centred vertically beside the brand
+               panel, and placed near the top on phones (see the media query below). */
+            .content {
+                flex: 1 0 auto;
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+                padding-bottom: 24px;
+            }
+
+            /* Phone and narrow-tablet widths. The brand panel's banner form comes from
+               login-shell.css; these rules tighten the sign-in card to match. */
+            @media ( max-width: 767.98px) {
+                .content {
+                    justify-content: flex-start;
+                }
+
+                .loginContainer {
+                    padding: 20px 16px;
                 }
 
                 .loginContainer .card-header {
-                    width: 200px;
+                    padding: 24px 24px 4px;
                 }
 
-                #clinic_logo {
-                    width: 400px;
-                    margin: 0 auto;
+                .card-body {
+                    padding: 12px 24px 28px;
                 }
 
-            }
-
-            @media ( min-width: 768px) {
-                .loginContainer, .powered, .auaContainer {
-                    width: 450px;
+                .loginContainer .alert {
+                    margin: 8px 24px 0;
                 }
-
-                .loginContainer .card-header {
-                    width: 300px;
-                }
-
-                #clinic_logo {
-                    width: 500px;
-                    margin: 0 auto;
-                }
-            }
-
-            @media ( min-width: 992px) {
-            }
-
-            @media ( min-width: 1200px) {
-            }
-
-            footer {
-                padding: 5px 10px;
-                margin-top: 50px;
-                color: grey;
-                position: sticky;
-                flex-shrink: 0;
-            }
-
-            footer a {
-                color: blue;
             }
 
             .topbar {
@@ -522,18 +589,37 @@
             .input-wrapper { position: relative; display: inline-block; margin-bottom: 15px; width: 100%; }
             .toggle-input { width: 100%; padding-right: 35px; box-sizing: border-box; }
 
+            /* The show/hide buttons stay out of the Tab order (tabindex="-1"): many users type
+               username, Tab, password, Tab, PIN, Enter without looking, and a tabbable eye button
+               would swallow the PIN and, on Enter, show the password on a shared workstation. The
+               eye icon is drawn on ::before rather than as a mask on the button, so a focus ring
+               (e.g. after a click) is not clipped away by the mask. */
             .toggle-btn {
-              position: absolute; right: 10px; top: 17px; transform: translateY(-50%);
-              width: 26px; height: 26px; border: none;
+              position: absolute; right: 8px; top: 20px; transform: translateY(-50%);
+              display: inline-block;
+              width: 28px; height: 28px; /* 24px+ for click area WCAG SC 2.5.8 AA */
+              padding: 2px;
+              border: none;
+              border-radius: 4px;
+              background: transparent;
               cursor: pointer;
             }
 
-            /* Svg for "Hidden" state (Class-based OR Type-based) */
-            .toggle-input.secure-text + .toggle-btn,
-            .toggle-input[type="password"] + .toggle-btn {
-              display: inline-block;
-              width: 24px; /* 24px+ for click area WCAG SC 2.5.8 AA */
+            .toggle-btn:focus-visible {
+              outline: 2px solid var(--carlos-login-navy);
+              outline-offset: 1px;
+            }
+
+            .toggle-btn::before {
+              content: "";
+              display: block;
+              width: 24px;
               height: 24px;
+            }
+
+            /* Svg for "Hidden" state (Class-based OR Type-based) */
+            .toggle-input.secure-text + .toggle-btn::before,
+            .toggle-input[type="password"] + .toggle-btn::before {
               background-color: #959595; /* 3:1 contrast ratio as per WCAG, alternately use currentColor; to match text color */
               -webkit-mask-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>');
               mask-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>');
@@ -544,10 +630,7 @@
             }
 
             /* Svg for "Visible" state */
-            .toggle-input:not(.secure-text):not([type="password"]) + .toggle-btn {
-            display: inline-block;
-              width: 24px; /* NO SMALLER for best practice */
-              height: 24px;
+            .toggle-input:not(.secure-text):not([type="password"]) + .toggle-btn::before {
               background-color: #959595; /* lightest grey that gives 3:1 contrast ratio */
               -webkit-mask-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/><line x1="0" y1="24" x2="24" y2="0" /></svg>');
               mask-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/><line x1="0" y1="24" x2="24" y2="0" /></svg>');
@@ -557,19 +640,17 @@
               mask-position: center;
             }
         </style>
-<style>
-body {
-  background-image: url("${pageContext.request.contextPath}/images/cloud-bg.svg");
-  background-repeat: no-repeat;
-  background-size: cover;
-  background-position: center;
-  background-attachment: fixed;
-}
-</style>
     </head>
 
-    <body onLoad="setfocus()">
+    <body class="login-page" onLoad="setfocus()">
 
+    <div class="login-shell">
+
+    <%-- Left: CARLOS brand panel, shared with the rest of the sign-in flow. --%>
+    <%@ include file="/WEB-INF/jspf/login-brand-panel.jspf" %>
+
+    <%-- Right: clinic identity, sign-in form, acceptable use agreement and support details. --%>
+    <main class="form-panel">
 
     <div class="content">
         <div class="topbar">
@@ -592,11 +673,6 @@ body {
                 </a>
             </div>
 
-<div>
-<br>
-<span style="font-size: 40px; font-weight: bold; color: white; text-shadow: 2px 2px 5px rgba(0,0,0,0.7);">CARLOS</span>
-<br>
-</div>
             <!-- Clinic info -->
             <div id="clinic_text">
                 <h2 id="clinic_name">
@@ -615,23 +691,20 @@ body {
             <div class="card">
 
                 <div class="card-header">
-
-                        <%--			    	<div id="oscar_logo">--%>
-                        <%--				    	<!-- EMR logo -->--%>
-                        <%--			        	<img title="EMR Login" src="${pageContext.request.contextPath}/images/Logo.png"  alt="EMR Login"--%>
-                        <%--			        		onerror="document.getElementById('default_logo').style.display='block'; this.style.display='none'; " />--%>
-                        <%--		        	</div>--%>
-
-                    <!-- default text if logo is missing -->
-                    <h2 id="default_logo" style="display:none;">
-                        <fmt:message key="loginApplication.formLabel"/>
-                    </h2>
+                    <h1 class="signin-title"><fmt:message key="index.btnSignIn"/></h1>
                 </div>
 
                 <c:if test='${ param.login eq "failed" }'>
                     <c:set var="login_error" value="is-invalid" scope="page"/>
-                    <div class="alert">
+                    <%-- Deliberately generic: naming which credential was wrong would tell an
+                         attacker that the others were right. When the PIN is in use it is named
+                         too, because a wrong PIN fails the sign-in exactly like a wrong password. --%>
+                    <div class="alert login-error" role="alert">
+                        <% if (MfaManager.isOscarLegacyPinEnabled()) { %>
+                        <fmt:message key="loginApplication.formFailedLabelWithPin"/>
+                        <% } else { %>
                         <fmt:message key="loginApplication.formFailedLabel"/>
+                        <% } %>
                     </div>
                 </c:if>
 
@@ -659,11 +732,19 @@ body {
                               <button type="button" tabindex="-1"
                                       id="toggleBtn"
                                       class="toggle-btn"
-                                      aria-label="Show Password"
+                                      aria-label="Show password"
                                       aria-pressed="false"
                                       onclick="togglepwd();">
                               </button>
                             </div>
+
+                            <%-- Filled in by updateCapsLockWarning() while Caps Lock is on in the
+                                 password field; empty, and taking no space, otherwise. The text is
+                                 copied in rather than shown/hidden so screen readers announce it:
+                                 <output> is a polite live region (implicit role "status"). It has
+                                 no name, so it is never submitted with the form. --%>
+                            <output id="capsLockWarning" class="caps-lock-warning" aria-live="polite"></output>
+                            <template id="capsLockText"><fmt:message key="loginApplication.capsLockOn"/></template>
 
 							<% if (MfaManager.isOscarLegacyPinEnabled()) { %>
                             <div class="pin-wrapper">
@@ -678,9 +759,6 @@ body {
                                       aria-pressed="false"
                                       onclick="togglepin();">
                                     </button>
-                                    <span class="extrasmall">
-										    <fmt:message key="loginApplication.formCmt"/>
-                                    </span>
                                 </div>
                             </div>
 							<% } %>
@@ -705,6 +783,17 @@ body {
                             </div>
 
                         </form>
+
+                        <c:if test="${ oneIdDirectLoginEnabled }">
+                            <form action="${pageContext.request.contextPath}/oneId/login" method="POST" name="oneIdLoginForm" class="mt-2">
+                                <c:if test="${ not empty oneIdCsrfTokenValue }">
+                                    <input type="hidden" name="${carlos:forHtmlAttribute(oneIdCsrfTokenName)}" value="${carlos:forHtmlAttribute(oneIdCsrfTokenValue)}"/>
+                                </c:if>
+                                <button type="submit" id="oneIdSignInBtn" class="btn btn-outline-primary w-100 mb-2">
+                                    <fmt:message key="oneid.login.signInButton"/>
+                                </button>
+                            </form>
+                        </c:if>
 
                         <c:if test="${ LoginResourceBean.acceptableUseAgreementManager.auaAvailable }">
     			            <span class="extrasmall">
@@ -771,11 +860,9 @@ body {
         </div>
 
     </div>
-    <footer>
-     	<span id="license" class="extrasmall">
-     		<fmt:message key="loginApplication.leftRmk2"/>
-     	</span>
-    </footer>
+
+    </main>
+    </div>
 
     </body>
 </html>

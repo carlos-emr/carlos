@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/SecurityDelete2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "6e346a2c8cf0e63236ff286c8deaa3149fd76d8a"
+  },
+  "evidenceSha256": "180c705a3a770686c933b547ae129ce95c46a1cbd087546fe47e8f24b8b46eee"
+}

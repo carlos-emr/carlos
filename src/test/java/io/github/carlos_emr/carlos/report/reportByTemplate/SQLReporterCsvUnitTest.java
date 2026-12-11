@@ -10,7 +10,6 @@ import javax.sql.rowset.RowSetProvider;
 
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
-import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.apache.commons.csv.CSVFormat;
@@ -19,7 +18,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,7 +26,6 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 @DisplayName("Report template spreadsheet CSV exports")
@@ -55,13 +52,13 @@ class SQLReporterCsvUnitTest extends CarlosUnitTestBase {
         when(report.buildParameterizedSql(0, request.getParameterMap())).thenReturn(query);
         when(report.buildParameterizedSql(1, request.getParameterMap())).thenReturn(null);
 
+        ReportTemplateQueryService.Run run = mock(ReportTemplateQueryService.Run.class);
         try (CachedRowSet rows = syntheticRows(headers, values);
              MockedConstruction<ReportManager> managers = mockConstruction(ReportManager.class,
-                     (manager, context) -> when(manager.getReportTemplateNoParam("1")).thenReturn(report));
-             MockedStatic<LegacyJdbcQuery> jdbc = mockStatic(LegacyJdbcQuery.class)) {
-            jdbc.when(() -> LegacyJdbcQuery.getBoundedReportResultSet(any(ParameterizedSql.class), anyInt(), anyLong())).thenReturn(rows);
+                     (manager, context) -> when(manager.getReportTemplateNoParam("1")).thenReturn(report))) {
+            when(run.query(any(), any(Object[].class), anyInt(), anyLong())).thenReturn(rows);
 
-            assertThat(new SQLReporter().generateReport(request)).isTrue();
+            assertThat(reporter(run, ReportResultBudget.Limits.defaults(), System::nanoTime).generateReport(request)).isTrue();
             String csv = (String) request.getAttribute(sequenced ? "csv-0" : "csv");
             assertThat(csv).startsWith("\"\t=1+1\",\"\t+header\"").endsWith("\r\n");
             try (CSVParser parser = CSVParser.parse(csv, CSVFormat.DEFAULT)) {
@@ -100,5 +97,12 @@ class SQLReporterCsvUnitTest extends CarlosUnitTestBase {
         rows.moveToCurrentRow();
         rows.beforeFirst();
         return rows;
+    }
+
+    private static SQLReporter reporter(ReportTemplateQueryService.Run run, ReportResultBudget.Limits limits,
+            java.util.function.LongSupplier clock) {
+        ReportTemplateQueryService queries = mock(ReportTemplateQueryService.class);
+        when(queries.open(limits.timeoutSeconds())).thenReturn(run);
+        return new SQLReporter(limits, clock, queries);
     }
 }

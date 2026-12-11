@@ -96,6 +96,30 @@ class PreventionReport2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldSurfaceRefusal_whenTheSavedQueryHasAnInvalidColumn() {
+        request.addParameter("patientSet", "1");
+        request.addParameter("prevention", "Flu");
+        request.addParameter("asofDate", "2026-11-01");
+        PreventionReport report = (user, patients, asOf) -> {
+            throw new AssertionError("The report must not run after the saved query is refused");
+        };
+        try (var loaders = org.mockito.Mockito.mockConstruction(RptDemographicQueryLoader.class,
+                     (loader, context) -> when(loader.queryLoader(org.mockito.ArgumentMatchers.any()))
+                             .thenAnswer(call -> call.getArgument(0)));
+             var builders = org.mockito.Mockito.mockConstruction(RptDemographicQueryBuilder.class,
+                     (builder, context) -> when(builder.buildQuery(org.mockito.ArgumentMatchers.eq(loggedInInfo),
+                             org.mockito.ArgumentMatchers.any(RptDemographicReport2Form.class)))
+                             .thenThrow(new IllegalArgumentException("Unknown demographic report column")));
+             MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
+            factory.when(() -> PreventionReportFactory.getPreventionReport("Flu")).thenReturn(report);
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> new PreventionReport2Action().execute())
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("Unknown demographic report column");
+        }
+        assertThat(request.getAttribute("returnReport")).isNull();
+    }
+
+    @Test
     @DisplayName("should pass the count of unreadable patients to the page with the report")
     void shouldPublishUnreadableCount_whenTheReportCouldNotReadSomePatients() {
         request.addParameter("patientSet", "1");
@@ -129,6 +153,44 @@ class PreventionReport2ActionUnitTest extends CarlosUnitTestBase {
         // The page reads this to say, above the totals, that the report is incomplete.
         assertThat(request.getAttribute("unreadablePatients")).isEqualTo("1");
         assertThat(request.getAttribute("returnReport")).isSameAs(rows);
+    }
+
+    @Test
+    @DisplayName("should run the report as of today's date, not this moment, when the as-of field is empty")
+    void shouldRunTheReportAsOfTodaysDate_whenTheAsOfFieldIsEmpty() {
+        request.addParameter("patientSet", "1");
+        request.addParameter("prevention", "Flu");
+        request.addParameter("asofDate", "");
+        java.util.Hashtable<String, Object> ran = new java.util.Hashtable<>();
+        ran.put("returnReport", new java.util.ArrayList<PreventionReportDisplay>());
+        java.util.concurrent.atomic.AtomicReference<java.util.Date> asOfSeen = new java.util.concurrent.atomic.AtomicReference<>();
+        PreventionReport report = (user, patients, asOf) -> {
+            asOfSeen.set(asOf);
+            return ran;
+        };
+        java.time.LocalDate before = java.time.LocalDate.now();
+
+        try (var _ = org.mockito.Mockito.mockConstruction(RptDemographicQueryLoader.class,
+                     (loader, context) -> when(loader.queryLoader(org.mockito.ArgumentMatchers.any()))
+                             .thenAnswer(call -> call.getArgument(0)));
+             var _ = org.mockito.Mockito.mockConstruction(RptDemographicQueryBuilder.class,
+                     (builder, context) -> when(builder.buildQuery(org.mockito.ArgumentMatchers.eq(loggedInInfo),
+                             org.mockito.ArgumentMatchers.any(RptDemographicReport2Form.class)))
+                             .thenReturn(new java.util.ArrayList<>()));
+             var _ = org.mockito.Mockito.mockConstruction(
+                     io.github.carlos_emr.carlos.demographic.data.DemographicData.class);
+             MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
+            factory.when(() -> PreventionReportFactory.getPreventionReport("Flu")).thenReturn(report);
+
+            assertThat(new PreventionReport2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        // Midnight at the start of today, as a typed date parses: the reports' cutoff days then fall on whole days.
+        java.time.LocalDateTime asOf = java.time.LocalDateTime.ofInstant(asOfSeen.get().toInstant(),
+                java.time.ZoneId.systemDefault());
+        assertThat(asOf.toLocalTime()).isEqualTo(java.time.LocalTime.MIDNIGHT);
+        assertThat(asOf.toLocalDate()).isBetween(before, java.time.LocalDate.now());
+        assertThat(request.getAttribute("asDate")).isEqualTo(asOfSeen.get());
     }
 
     @Test

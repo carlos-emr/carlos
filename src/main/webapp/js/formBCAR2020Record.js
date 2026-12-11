@@ -423,14 +423,21 @@ fieldName: is the field to be disabled
 function disableField(fieldName) {
     var fieldList = $('[name=' + fieldName + '],#' + fieldName);
 
-    // Wipe the contents of any matching control thats not a button
-    fieldList.not(':input[type=button]').prop("value", "");
+    fieldList.each(function () {
+        if (this.type === 'checkbox' || this.type === 'radio') {
+            // Untick it, and leave its value alone. The value of a checkbox is what the browser
+            // sends when the box is ticked ("on" where the page gives none), and the save keeps
+            // a box only when that value arrives. Blanking it here meant a box that was disabled,
+            // enabled again and then ticked was sent empty and came back unticked (#7004).
+            this.checked = false;
+        } else if (this.type !== 'button') {
+            // Wipe the contents of any other control that is not a button
+            this.value = "";
+        }
 
-    // Uncheck any checkbox 
-    fieldList.find('[type=checkbox]').prop("checked", false);
-
-    // Disable any input
-    fieldList.prop("disabled", true);
+        // Disable any input
+        this.disabled = true;
+    });
 }
 
 /*

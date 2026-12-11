@@ -22,7 +22,9 @@
 package io.github.carlos_emr.carlos.chartspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -210,6 +212,7 @@ class ChartSpaceWidgetTypesUnitTest {
         void setUp() {
             eForms = mock(EFormDao.class);
             roles = mock(ChartSpaceRoleChecks.class);
+            when(roles.canReadEFormRole(any(), any())).thenReturn(true);
             // form() stubs a mock of its own, so each is built before it is handed to when().
             EForm echo = form(3, "Echo Requisition", true, null);
             EForm retired = form(4, "Retired form", false, null);
@@ -240,7 +243,7 @@ class ChartSpaceWidgetTypesUnitTest {
         @DisplayName("should link each chosen eForm to a new form for the patient, leaving out a form the role may not use")
         void shouldLinkChosenForms_respectingRoles() throws Exception {
             assertThat(widget.cleanSettings(json("{\"eforms\":[3,4,3,5]}"))).contains(Map.of("eforms", List.of(3, 5)));
-            when(roles.hasObjectPrivilege("_eform.admin", "doctor,999998")).thenReturn(false);
+            when(roles.canReadEFormRole(any(), eq("admin"))).thenReturn(false);
 
             RowBlockDto dto = widget.load(context(), Map.of("eforms", List.of(3, 5)));
 

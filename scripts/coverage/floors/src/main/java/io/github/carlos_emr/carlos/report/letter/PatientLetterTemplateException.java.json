@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/letter/PatientLetterTemplateException.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 68.57142857142857,
+    "instructions": 82.46753246753246,
+    "branches": 29.41176470588235,
+    "sourceBlob": "f8c8ec0552d7ea82ef1617a8b6f5a4d360d6907f"
+  },
+  "evidenceSha256": "2cdcad95995fd6e6c9b188d4c3b6b63f7fafd960fe180d6dcf0a31f3fa246d07"
+}

@@ -24,6 +24,9 @@ package io.github.carlos_emr.carlos.admin.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
+import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -45,6 +48,7 @@ import io.github.carlos_emr.carlos.www.admin.SecurityUpdatePasswordValidator;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Date;
+import java.util.Objects;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -63,19 +67,43 @@ import org.springframework.transaction.support.TransactionTemplate;
  * previous state is written to the security archive and an MFA switch is audited, inside the same
  * transaction that holds the row lock.</p>
  *
+ * <p>Target scope is enforced through {@link UserAdminTargetValidator}: the signed-in
+ * administrator must be allowed to administer the login and the submitted provider before anything
+ * is read, and again for the stored owner under the staff-administration lock, where only an
+ * unrestricted super-administrator may re-point a login to another provider. An edit that changes
+ * what the login may do revokes its persisted grants in the same transaction through
+ * {@link AccountAccessRevocationService#revokeAfterAdminEdit}; its sessions end after commit.</p>
+ *
  * @since 2026-04-05
  */
 public class SecurityUpdate2Action extends ActionSupport {
 
     private final transient CarlosMethodSecurity methodSecurity;
+    private final transient UserAdminTargetValidator targetValidator;
+    private final transient AccountAccessRevocationService accountAccessRevocationService;
 
+    /** Struts creates this action through its no-argument constructor when Spring does not. */
     public SecurityUpdate2Action() {
-        this(SpringUtils.getBean(CarlosMethodSecurity.class));
+        this(SpringUtils.getBean(CarlosMethodSecurity.class),
+                SpringUtils.getBean(UserAdminTargetValidator.class),
+                SpringUtils.getBean(AccountAccessRevocationService.class));
     }
 
+    /**
+     * Creates the action with explicit collaborators for Spring injection and testing.
+     *
+     * @param methodSecurity                 CarlosMethodSecurity the shared admin write policy
+     * @param targetValidator                UserAdminTargetValidator target login/provider scope validator
+     * @param accountAccessRevocationService AccountAccessRevocationService revokes the edited login's
+     *                                       access when the edit changes what it may do
+     */
     @Autowired
-    public SecurityUpdate2Action(CarlosMethodSecurity methodSecurity) {
+    public SecurityUpdate2Action(CarlosMethodSecurity methodSecurity,
+                                 UserAdminTargetValidator targetValidator,
+                                 AccountAccessRevocationService accountAccessRevocationService) {
         this.methodSecurity = methodSecurity;
+        this.targetValidator = targetValidator;
+        this.accountAccessRevocationService = accountAccessRevocationService;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -95,12 +123,24 @@ public class SecurityUpdate2Action extends ActionSupport {
         }
         response.setHeader("Cache-Control", "no-store");
 
+        // Admin write alone is not enough: the target is checked against this signed-in actor.
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null) {
+            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+
         // -1 sentinel covers missing, blank, non-numeric and out-of-range input alike.
         int id = NumberUtils.toInt(request.getParameter("security_no"), -1);
         if (id <= 0) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST,
                     "security_no is required and must be a positive integer");
             return NONE;
+        }
+        String submittedProviderNo = request.getParameter("provider_no");
+        if (!targetValidator.mayAdministerLogin(loggedInInfo, id)
+                || submittedProviderNo == null || submittedProviderNo.isBlank()
+                || !targetValidator.mayAdministerProvider(loggedInInfo, submittedProviderNo)) {
+            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
         int[] completion = {TransactionSynchronization.STATUS_UNKNOWN};
         try {
@@ -110,7 +150,7 @@ public class SecurityUpdate2Action extends ActionSupport {
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                     @Override public void afterCompletion(int value) { completion[0] = value; }
                 });
-                String outcome = update(request, response, id);
+                String outcome = update(request, response, loggedInInfo, id);
                 if (!SUCCESS.equals(outcome)) status.setRollbackOnly();
                 return outcome;
             });
@@ -121,6 +161,9 @@ public class SecurityUpdate2Action extends ActionSupport {
                 request.setAttribute("securityUpdateCommitted", true);
             }
             return result;
+        } catch (SecurityException outOfScope) {
+            // The scope re-check under the administration lock refuses; it is not a failed save.
+            throw outOfScope;
         } catch (RuntimeException e) {
             // Exception messages can contain submitted credentials or database values.
             MiscUtils.getLogger().error("Failed to confirm security edit: {}", e.getClass().getSimpleName());
@@ -128,10 +171,17 @@ public class SecurityUpdate2Action extends ActionSupport {
         }
     }
 
-    private String update(HttpServletRequest request, HttpServletResponse response, int id) {
+    private String update(HttpServletRequest request, HttpServletResponse response, LoggedInInfo loggedInInfo, int id) {
+        // Taken before the row lock, as every staff-administration write does, and re-reads the
+        // actor's own authority inside this transaction.
+        targetValidator.lockForStaffAdministration(loggedInInfo);
         SecurityDao dao = SpringUtils.getBean(SecurityDao.class);
         Security row = dao.findForUpdate(id);
         if (row == null) return refuse(request, response, id, 404, "admin.securityupdate.msgMissing");
+        // The pre-check above read the owner without a lock; it is re-checked on the locked row.
+        if (!targetValidator.mayAdministerProvider(loggedInInfo, row.getProviderNo())) {
+            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
         if (!SecurityEditVersion.of(row).equals(request.getParameter(SecurityEditVersion.PARAMETER))) {
             return refuse(request, response, id, 409, "admin.securityupdate.msgStale");
         }
@@ -165,6 +215,16 @@ public class SecurityUpdate2Action extends ActionSupport {
         } catch (IllegalArgumentException | DateTimeParseException e) {
             return refuse(request, response, id, 400, "admin.securityupdate.msgUpdateFailure");
         }
+        String previousProviderNo = row.getProviderNo();
+        // Security.providerNo is immutable for everyone but an unrestricted super-administrator.
+        if (!Objects.equals(previousProviderNo, provider) && !targetValidator.isSuperAdmin(loggedInInfo)) {
+            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+        String previousUserName = row.getUserName();
+        boolean previousUsingMfa = row.isUsingMfa();
+        boolean previousForceReset = Boolean.TRUE.equals(row.isForcePasswordReset());
+        boolean previouslyExpired = !AccountLivenessResolver.isSecurityUnexpired(row);
+        boolean pinRotated = false;
         // The row lock belongs to this transaction, not to the entity, so it holds after detaching.
         // Detaching keeps the edits below off the managed copy, which SecurityManager must read in
         // its original state to archive it.
@@ -194,12 +254,40 @@ public class SecurityUpdate2Action extends ActionSupport {
                 String hashed = pin.isEmpty() ? null : securityManager.encodePin(pin);
                 row.setPin(hashed);
                 row.setPinUpdateDate(hashed == null ? null : new Date());
+                pinRotated = true;
             }
         }
         // The manager reads the pre-edit row (detached above) for the archive and MFA audit, then
         // merges this edit onto it. Its completeness preconditions were checked above, so any
         // exception here is a failure, logged and refused by execute() with the transaction rolled back.
-        securityManager.updateSecurityRecord(LoggedInInfo.getLoggedInInfoFromSession(request), row);
+        securityManager.updateSecurityRecord(loggedInInfo, row);
+        if (new io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability().isOntarioBillingRegion()
+                && SpringUtils.getBeanFactory() != null
+                && SpringUtils.getBeanFactory().containsBean("oneIdLifecycleInvalidationService")) {
+            boolean expiredNow = io.github.carlos_emr.carlos.login.NativeLocalAuthBridge
+                    .isAccountExpired(row, java.time.Instant.now());
+            String actorProviderNo = (String) request.getSession().getAttribute("user");
+            SpringUtils.getBean(
+                    io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService.class)
+                    .onSecurityUpdated(
+                            id,
+                            previousProviderNo,
+                            row.getProviderNo(),
+                            expiredNow,
+                            actorProviderNo,
+                            request.getRemoteAddr());
+        }
+        // An edit that changes what the login may do deletes its persisted grants in this
+        // transaction, so a failure rolls the edit back; its sessions end only after commit.
+        boolean revokesAccess = !SecurityUpdatePasswordValidator.isUnchanged(password) || pinRotated
+                || !Objects.equals(previousUserName, row.getUserName())
+                || !Objects.equals(previousProviderNo, row.getProviderNo())
+                || previousUsingMfa != row.isUsingMfa()
+                || previousForceReset != Boolean.TRUE.equals(row.isForcePasswordReset())
+                || previouslyExpired || !AccountLivenessResolver.isSecurityUnexpired(row);
+        if (revokesAccess) {
+            accountAccessRevocationService.revokeAfterAdminEdit(loggedInInfo, id, previousProviderNo, row.getProviderNo());
+        }
         LogAction.addLogSynchronous((String) request.getSession().getAttribute("user"), LogConst.UPDATE, LogConst.CON_SECURITY,
                 id + "->" + row.getUserName(), request.getRemoteAddr());
         return SUCCESS;
