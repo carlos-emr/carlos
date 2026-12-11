@@ -99,7 +99,9 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   The independently reviewed directory alias fix `33e4f9aa02a` preserves
   professional contact names and keeps residence-phone writes within the
   checked form. The five new cases reproduced the defect and all 134 cases
-  passed after correction. The authenticated replay follows the package build.
+  passed after correction. The signed-in replay on the combined WAR passed
+  with the normal phone script and with the script blocked. Both modes kept
+  the native name and omitted residence value and wrote the expected archive.
 - **B13 complete.** The shared browser input is on the topic at `5f087c7923b`.
   Independent re-review verified the four original findings and the follow-up
   international trunk-zero case. The final fix passed 106 Chromium fixture
@@ -257,8 +259,11 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   Python modules matched the source receipt. The normal installed `--resume`
   passed on the preserved interrupted-import checkpoint. All 13 archive rows
   retained the original run and exact bytes with zero duplicates. Both patient
-  tables and property passed comparison. A fresh import with the same reviewed
-  package and the clean upgrade log audit continue.
+  tables and property passed comparison. A separate fresh import with the same
+  installed package passed P7 with all 64 report entries, 14 joins across both
+  synthetic charts, two inserted extra rows and zero content discrepancies.
+  All six independent content signatures matched the adopted donor. The clean
+  upgrade and strict log audit on the combined application package continue.
   B29's administration page passed 17 native tests per province at `edccfc51a4d`.
   Scoped re-review approved the final signed-ID Clinic fix at `9fe89846126`.
   It passed 31 focused JVM tests and 313 authorization and mutation tests.
@@ -281,7 +286,11 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   that appends a professional contact's last name to its first name on Save.
   MariaDB recorded the change on the first save and rejected repeated saves
   after the first name exceeded the column limit. The reviewed B12 change
-  is included in the next package. The full release and browser matrix continues.
+  is in the rebuilt Maven WAR `ee8012cf92bc` at `f57141213ce`. Only the two
+  contact action classes differ from the timed WAR. All other 11,301 package
+  entries matched, including the converter. All 135 combined contact action
+  tests passed against the rebuilt WAR, and the official CDS crosswalk verified
+  407 fields and 130 choice arms. The full release and browser matrix continues.
   The offline Podman guest ran a real smoke container, pulled the pinned Tomcat
   image and verified the CARLOS WAR checksum in its image build. The partial
   build was saved and verified when the two guests filled the workspace disk.
