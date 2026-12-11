@@ -935,6 +935,8 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         CaseManagementNote firstSibling = prepareCppSave();
         CaseManagementNote secondSibling = new CaseManagementNote();
         secondSibling.setId(503L);
+        secondSibling.setDemographic_no("101");
+        secondSibling.setProgram_no("7");
         note.setPosition(oldPosition);
         firstSibling.setPosition(oldPosition == 0 ? 1 : 0);
         secondSibling.setPosition(oldPosition == 0 ? 2 : 1);
@@ -1002,6 +1004,8 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         when(manager.getIssueInfoByCode("999998", "SocHistory")).thenReturn(List.of(issue));
         CaseManagementNote sibling = new CaseManagementNote();
         sibling.setId(502L);
+        sibling.setDemographic_no("101");
+        sibling.setProgram_no("7");
         sibling.setPosition(1);
         when(manager.getActiveNotes(eq("101"), any(String[].class))).thenReturn(List.of(note, sibling));
         return sibling;
