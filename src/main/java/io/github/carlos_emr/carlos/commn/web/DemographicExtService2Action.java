@@ -76,12 +76,14 @@ public class DemographicExtService2Action extends ActionSupport {
         }
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         int demographicNo = Integer.parseInt(request.getParameter("demographicNo"));
-        String key = request.getParameter("key");
+        String requestedKey = request.getParameter("key");
         String value = request.getParameter("value");
+        DemographicExt row = demographicExtDao.getDemographicExt(demographicNo, requestedKey);
+        // A case-insensitive database lookup can return a row with a different spelling.
+        String key = row == null ? requestedKey : row.getKey();
         PhoneField contact = PhoneFields.find("demographicExt", key)
                 .filter(field -> field.category() == PhoneField.Category.CONTACT).orElse(null);
 
-        DemographicExt row = demographicExtDao.getDemographicExt(demographicNo, key);
         if (contact == null || !unchangedContact(row, value, contact.kind())) {
             if (row == null) {
                 row = new DemographicExt(providerNo, demographicNo, key, value);

@@ -19,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
@@ -116,18 +117,20 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
         logActionMock.verify(() -> LogAction.addLog(PROVIDER, "write", "7", "demographicExt.value"));
     }
 
-    @Test
-    void shouldKeepExistingContactExtra_whenItsValueIsOmitted() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"demo_cell", "DEMO_CELL"})
+    void shouldKeepExistingContactExtra_whenItsValueIsOmitted(String requestedKey) throws Exception {
         request.setMethod("POST");
-        request.setParameter("key", "demo_cell");
+        request.setParameter("key", requestedKey);
         request.removeParameter("value");
         DemographicExt existing = new DemographicExt(7, PROVIDER, 42, "demo_cell", "(604) 555-0129");
-        when(dao.getDemographicExt(42, "demo_cell")).thenReturn(existing);
+        when(dao.getDemographicExt(42, requestedKey)).thenReturn(existing);
 
         assertThat(new DemographicExtService2Action().execute()).isEqualTo(ActionSupport.NONE);
         assertThat(existing.getValue()).isEqualTo("604-555-0129");
         assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("value").asText()).isEqualTo("7");
         verify(dao, never()).merge(any());
+        verify(dao, never()).persist(any());
         logActionMock.verifyNoInteractions();
     }
 
@@ -179,18 +182,35 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
         logActionMock.verifyNoMoreInteractions();
     }
 
-    @Test
-    void shouldAuditOnlyTheRegisteredField_whenSavingAPhone() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"demo_cell", "DEMO_CELL"})
+    void shouldAuditOnlyTheRegisteredField_whenSavingAPhone(String requestedKey) throws Exception {
         request.setMethod("POST");
-        request.setParameter("key", "demo_cell");
+        request.setParameter("key", requestedKey);
         request.setParameter("value", "(604) 555-0129");
         DemographicExt existing = new DemographicExt(7, PROVIDER, 42, "demo_cell", "");
-        when(dao.getDemographicExt(42, "demo_cell")).thenReturn(existing);
+        when(dao.getDemographicExt(42, requestedKey)).thenReturn(existing);
 
         assertThat(new DemographicExtService2Action().execute()).isEqualTo(ActionSupport.NONE);
         assertThat(existing.getValue()).isEqualTo("604-555-0129");
         verify(dao).merge(existing);
         logActionMock.verify(() -> LogAction.addLog(PROVIDER, "write", "7", "demo_cell"));
+        logActionMock.verifyNoMoreInteractions();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"INFORMEDCONSENT,informedConsent,yes", "informedConsent,INFORMEDCONSENT,demographicExt.value"})
+    void shouldUseTheStoredConsentKey_whenClassifyingAuditData(String requestedKey, String storedKey,
+                                                               String expectedDetail) throws Exception {
+        request.setMethod("POST");
+        request.setParameter("key", requestedKey);
+        request.setParameter("value", "yes");
+        DemographicExt existing = new DemographicExt(7, PROVIDER, 42, storedKey, "no");
+        when(dao.getDemographicExt(42, requestedKey)).thenReturn(existing);
+
+        assertThat(new DemographicExtService2Action().execute()).isEqualTo(ActionSupport.NONE);
+        verify(dao).merge(existing);
+        logActionMock.verify(() -> LogAction.addLog(PROVIDER, "write", "7", expectedDetail));
         logActionMock.verifyNoMoreInteractions();
     }
 
