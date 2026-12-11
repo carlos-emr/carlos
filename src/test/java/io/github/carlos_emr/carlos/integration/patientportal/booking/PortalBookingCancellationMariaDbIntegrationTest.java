@@ -9,6 +9,7 @@ import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.test.support.IntegrationTestSeedService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -164,10 +165,18 @@ class PortalBookingCancellationMariaDbIntegrationTest extends CarlosTestBase {
     void shouldRefuseAfterAConcurrentStaffTimeChange() throws Exception {
         var staffHasLock = new CountDownLatch(1);
         var cancellationReachedLock = new CountDownLatch(1);
+        var conflict = new java.util.concurrent.atomic.AtomicReference<SQLException>();
         OscarAppointmentDao observedAppointments = mock(OscarAppointmentDao.class);
         when(observedAppointments.findForUpdate(appointmentId)).thenAnswer(call -> {
             cancellationReachedLock.countDown();
-            return appointments.findForUpdate(appointmentId);
+            try {
+                return appointments.findForUpdate(appointmentId);
+            } catch (RuntimeException failure) {
+                for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+                    if (cause instanceof SQLException sql) conflict.set(sql);
+                }
+                throw failure;
+            }
         });
         doAnswer(call -> {
             appointments.merge(call.getArgument(0));
@@ -194,8 +203,13 @@ class PortalBookingCancellationMariaDbIntegrationTest extends CarlosTestBase {
             staff.get(60, TimeUnit.SECONDS);
             assertThat(patient.get(60, TimeUnit.SECONDS)).isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);
         }
+        assertThat(conflict.get()).isNotNull();
+        assertThat(conflict.get().getErrorCode()).isEqualTo(1020);
+        assertThat(conflict.get().getSQLState()).isEqualTo("HY000");
         tx().executeWithoutResult(status -> {
             assertThat(appointments.find(appointmentId).getStatus()).isEqualTo("t");
+            assertThat(((java.sql.Time) appointments.find(appointmentId).getStartTime()).toLocalTime())
+                    .isEqualTo(java.time.LocalTime.of(9, 1));
             assertThat(audit.findByActionAndData(PortalBookingCancellationService.AUDIT_ACTION, AUDIT_KEY)).isEmpty();
         });
     }

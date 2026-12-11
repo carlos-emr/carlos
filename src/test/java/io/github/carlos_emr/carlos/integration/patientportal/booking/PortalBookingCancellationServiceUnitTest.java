@@ -6,6 +6,7 @@ import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.PortalBookingOffer;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -76,6 +77,28 @@ class PortalBookingCancellationServiceUnitTest {
         when(appointments.findForUpdate(55)).thenReturn(appointment);
         when(audit.findByActionAndData(PortalBookingCancellationService.AUDIT_ACTION, "slot=FAKE-slot-1 choice=11"))
                 .thenReturn(List.of());
+    }
+
+    @Test
+    void shouldRefuseOnlyTheSpecificStaleAppointmentLockFailure() {
+        when(appointments.findForUpdate(55)).thenThrow(new IllegalStateException(new SQLException("changed", "HY000", 1020)));
+        assertThat(service.cancel(REQUEST, Duration.ZERO)).isEqualTo(PortalBookingCancellationService.Outcome.REFUSED);
+        verify(appointments, never()).merge(any());
+        verify(audit, never()).persist(any());
+    }
+
+    @Test
+    void shouldPropagateOtherAppointmentLockFailures() {
+        var failure = new IllegalStateException(new SQLException("other", "HY000", 1205));
+        when(appointments.findForUpdate(55)).thenThrow(failure);
+        assertThatThrownBy(() -> service.cancel(REQUEST, Duration.ZERO)).isSameAs(failure);
+    }
+
+    @Test
+    void shouldPropagateTheSameErrorFromAnAuditWrite() {
+        var failure = new IllegalStateException(new SQLException("audit", "HY000", 1020));
+        doThrow(failure).when(audit).persist(any());
+        assertThatThrownBy(() -> service.cancel(REQUEST, Duration.ZERO)).isSameAs(failure);
     }
 
     @Test
