@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntPredicate;
 import java.util.stream.Collectors;
 
 /** Read-side filtering uses the same stored-owner, program and queue gate as document bytes. */
@@ -61,6 +62,12 @@ public final class DocumentListAccess {
     /** Filters stored rows from the same database snapshot as their links and routing. */
     public static List<Document> readableStoredDocuments(LoggedInInfo info, SecurityInfoManager security,
             List<Document> candidates) {
+        return readableStoredDocuments(info, security, candidates, patient -> true);
+    }
+
+    /** Allows a service to apply its additional patient policy to every persisted owner. */
+    public static List<Document> readableStoredDocuments(LoggedInInfo info, SecurityInfoManager security,
+            List<Document> candidates, IntPredicate permitsPatient) {
         if (info == null || !security.hasPrivilegeReadOnlyOrThrow(info, "_edoc", "r", null)) {
             throw new SecurityException("Document read access is required");
         }
@@ -84,7 +91,8 @@ public final class DocumentListAccess {
                             links.getOrDefault(id, List.of()), routes.getOrDefault(id, List.of()),
                             queues.getOrDefault(id, List.of()));
                     if (patients.stream().allMatch(patient -> canReadPatient.computeIfAbsent(patient,
-                            number -> security.hasPrivilegeReadOnlyOrThrow(info, "_edoc", "r", number.toString())))) {
+                            number -> security.hasPrivilegeReadOnlyOrThrow(info, "_edoc", "r", number.toString())
+                                    && permitsPatient.test(number)))) {
                         visible.add(document);
                     }
                 } catch (DocumentPatientLink.AccessDenied denied) {

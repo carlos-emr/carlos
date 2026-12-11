@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
+import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DocumentTransfer;
@@ -69,6 +70,9 @@ public class DocumentWs extends AbstractWs {
     private DocumentManager documentManager;
 
     @Autowired
+    private PatientConsentManager patientConsentManager;
+
+    @Autowired
     private ProgramManager programManager;
 
     public DocumentTransfer getDocument(Integer documentId) {
@@ -78,7 +82,10 @@ public class DocumentWs extends AbstractWs {
             throw new SecurityException("Document read access is required");
         }
         LoggedInInfo loggedInInfo = getLoggedInInfo();
-        IncomingDocumentCapacityResponse.requireStoredDocumentReadAccess(getSecurityInfoManager(), loggedInInfo, documentId);
+        var patients = IncomingDocumentCapacityResponse.readableStoredDocumentPatients(getSecurityInfoManager(), loggedInInfo, documentId);
+        if (!patients.stream().allMatch(patient -> patientConsentManager.permitsPatientRead(loggedInInfo, patient))) {
+            throw new SecurityException("Document read access is required");
+        }
         try {
             Document document = documentManager.getDocument(loggedInInfo, documentId);
             CtlDocument ctlDocument = documentManager.getCtlDocumentByDocumentId(loggedInInfo, documentId);
@@ -134,7 +141,8 @@ public class DocumentWs extends AbstractWs {
 
     private List<Document> readableDocuments(LoggedInInfo caller, List<Document> documents) {
         try {
-            return DocumentListAccess.readableStoredDocuments(caller, getSecurityInfoManager(), documents);
+            return DocumentListAccess.readableStoredDocuments(caller, getSecurityInfoManager(), documents,
+                    patient -> patientConsentManager.permitsPatientRead(caller, patient));
         } catch (RuntimeException failure) {
             throw new org.apache.cxf.binding.soap.SoapFault("Document access could not be verified",
                     failure, org.apache.cxf.binding.soap.SoapFault.FAULT_CODE_SERVER);
