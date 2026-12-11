@@ -70,6 +70,7 @@
     </head>
 
     <body class="BodyStyle" vlink="#0000FF">
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
 
     <table class="MainTable" id="scrollNumber1" name="encounterTable">
         <tr class="MainTableTopRow">
@@ -102,7 +103,7 @@
                 <br/>
 
                 <label for="faxNumber"><fmt:message key="provider.editRxFax.msgProviderFaxNumber"/></label>
-                <input type="text" id="faxNumber" name="faxNumber" value="<carlos:encode value='<%= faxNum %>' context="htmlAttribute"/>" size="40"/>
+                <input data-carlos-phone="fax" type="text" id="faxNumber" name="faxNumber" value="<carlos:encode value='<%= faxNum %>' context="htmlAttribute"/>" size="40"/>
                 <br>
 
                 <input type="submit" onclick="return validate();"

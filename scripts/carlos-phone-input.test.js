@@ -1,0 +1,56 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+'use strict';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const {read} = require('../src/main/webapp/share/javascript/carlosPhoneInput');
+const {generate} = require('./generate-phone-entries');
+const generated = require('./fixtures/phone/phone-entry-generated.json');
+const cases = require('./fixtures/phone/phone-number-cases.json').cases;
+
+test('browser agrees with the shared phone cases', () => {
+    for (const c of cases.filter(c => c.browser)) {
+        const kind = {'patient-phone': 'patient', extension: 'ext'}[c.kind] || c.kind;
+        const answer = read(c.value, kind);
+        const foreign = c.outcome === 'number' && c.stored.startsWith('+') && !c.stored.startsWith('+1');
+        const outcome = foreign ? 'asTyped' : c.outcome === 'refused' ? 'flagged' : c.outcome;
+        assert.equal(answer.outcome, outcome, c.name);
+        assert.equal(answer.shown, foreign || outcome === 'flagged' ? c.value : c.shown || '', c.name);
+        assert.equal(answer.ext, kind === 'ext' ? null : c.stored?.split(';ext=')[1] || null, c.name);
+        assert.equal(answer.preferred, c.preferred, c.name);
+        assert.equal(answer.fix, c.fix, c.name);
+        assert.equal(answer.messageKey, c.refusal ? 'phone.error.' + c.refusal : c.fix ? 'phone.changedFrom' : null, c.name);
+    }
+});
+
+test('generated entries equal the tool output', () => {
+    assert.deepEqual(generated.map(({kind, value}) => ({kind, value})), generate());
+    assert.equal(generated.length, 5000);
+});
+
+test('never shows a number the server reads differently', () => {
+    for (const {kind, value, answer} of generated) {
+        const browser = read(value, kind);
+        if (browser.outcome === 'number') {
+            assert.equal(answer.outcome, 'number');
+            assert.equal(browser.shown, answer.shown);
+            assert.equal(answer.readBack, answer.stored);
+        }
+        if (browser.outcome === 'empty') assert.equal(answer.outcome, 'empty');
+    }
+});
+
+test('never flags what the server accepts on a form', () => {
+    for (const {kind, value, answer} of generated) {
+        if (read(value, kind).outcome === 'flagged') assert.equal(answer.outcome, 'refused');
+    }
+});
+
+test('moves a matching inline extension and preserves a conflicting box', () => {
+    assert.equal(read('6045550123 x022', 'phone', {extValue: '022'}).shown, '604-555-0123');
+    const conflict = read('6045550123 x022', 'phone', {extValue: '22'});
+    assert.equal(conflict.messageKey, 'phone.error.extensionConflict');
+    assert.equal(conflict.shown, '6045550123 x022');
+});

@@ -2519,6 +2519,7 @@ if (userAgent != null) {
     <%=WebUtils.popErrorMessagesAsAlert(session)%>
 
     <body onload="window.focus();disableDateFields();disableEditing();showSignatureImage();">
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <jsp:include page="/WEB-INF/jsp/includes/spinner.jspf" flush="true"/>
     <%
     java.util.List<String> actionErrors = (java.util.List<String>) request.getAttribute("actionErrors");
@@ -3480,7 +3481,7 @@ if (userAgent != null) {
                                                         placeholder="last, first"/>
                                         </td>
                                         <td class="consult-form-label">
-                                            Fax <input type="text" id="copytoSpecialistFax" placeholder="xxx-xxx-xxxx"
+                                            Fax <input data-carlos-phone="fax" type="text" id="copytoSpecialistFax" placeholder="xxx-xxx-xxxx"
                                                        value=""/>
                                         </td>
                                         <td class="consult-form-label">

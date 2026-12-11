@@ -236,6 +236,7 @@
 
 </head>
 <body>
+    <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
 <jsp:include page="/WEB-INF/jsp/includes/spinner.jspf" flush="true"/>
 <div id="bodyrow" class="container-fluid">
 
@@ -355,7 +356,7 @@
 								 </div>
 								 <div class="col-sm-4 mb-3">
 									<label for="searchProfessionalSpecialist_fax"><fmt:message key="coverPage.lbl.fax"/></label>
-									<input class="form-control" type="text" name="recipientFaxNumber" value="<carlos:encode value='${ not empty fax ? fax : param.fax }' context="htmlAttribute"/>"
+									<input data-carlos-phone="fax" class="form-control" type="text" name="recipientFaxNumber" value="<carlos:encode value='${ not empty fax ? fax : param.fax }' context="htmlAttribute"/>"
 										id="searchProfessionalSpecialist_fax" placeholder="${carlos:forHtmlAttribute(phFaxNumber)}" required/>
 								</div>
 							</div>
@@ -379,7 +380,7 @@
 								</div>
 									<div class="col-sm-3 mb-3">
                                     <label for="additionalRecipient_fax"><fmt:message key="coverPage.lbl.fax"/></label>
-                                    <input class="autocomplete form-control" name="additionalRecipient_fax" type="text" value=""
+                                    <input data-carlos-phone="fax" class="autocomplete form-control" name="additionalRecipient_fax" type="text" value=""
                                         id="additionalRecipient_fax" placeholder="${carlos:forHtmlAttribute(phFaxNumber)}"/>
 								</div>
 								<div class="col-sm-2 mb-3">

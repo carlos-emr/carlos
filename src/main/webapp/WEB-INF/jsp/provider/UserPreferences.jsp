@@ -155,6 +155,7 @@
 </head>
 
 <body style="font-family:sans-serif;margin:0px 5px 0px 5px">
+    <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
 <c:if test="${not empty preferenceValidationError}">
     <div role="alert" class="error">${carlos:forHtmlContent(preferenceValidationError)}</div>
 </c:if>
@@ -213,7 +214,7 @@
                     </tr>
                     <tr>
                         <td><fmt:message key="provider.pref.general.fax"/>:</td>
-                        <td><input type="text"
+                        <td><input data-carlos-phone="fax" type="text"
                                    size="25" <%=UserPreference2Action.getTextData(prefs, "pref." + UserProperty.FAX)%>/>
                         </td>
                     </tr>

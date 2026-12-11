@@ -245,7 +245,17 @@
         "shouldReleaseTheDialog_andKeepTheDraft_whenAnAcceptedPostTimesOut",
         "shouldRetryTheSavedRow_whenNewJobActivationFails"
       ]
+    },
+    {
+      "id": "phone-input-browser-check",
+      "command": [
+        "node",
+        "scripts/phone-input-browser-check.js"
+      ],
+      "source": "scripts/phone-input-browser-check.js",
+      "sourceSha256": "175c8e257a10d6abfd5a9fd607d57a54b2c7601e50a0e38fc0c52644295e630f",
+      "minimumAssertions": 35
     }
   ],
-  "workflowSha256": "2d006c3ceb08642ca0bfc50352de90ea2df19bb67decd3aa518bd7e2d26b5ae7"
+  "workflowSha256": "16030542603468ca795453bbec7e9821a3408e34d7da085ff3cf8bd257466455"
 }

@@ -72,6 +72,7 @@
     </head>
 
     <body class="BodyStyle" vlink="#0000FF">
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
 
     <table class="MainTable" id="scrollNumber1" name="encounterTable">
         <tr class="MainTableTopRow">
@@ -114,7 +115,7 @@
                      provider.editRxFax.msgProviderFaxNumber key, which is present in all five
                      locale bundles. --%>
                 <label for="faxNumber"><fmt:message key='provider.editRxFax.msgProviderFaxNumber'/></label>
-                <input type="text" id="faxNumber" name="faxNumber" value="<%= SafeEncode.forHtmlAttribute(phoneNum) %>" size="40"/>
+                <input data-carlos-phone="phone" type="text" id="faxNumber" name="faxNumber" value="<%= SafeEncode.forHtmlAttribute(phoneNum) %>" size="40"/>
                 <br>
 
                 <input type="submit" onclick="return validate();"

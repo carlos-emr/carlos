@@ -56,6 +56,7 @@
 <div id="eform_floating_toolbar" class="no-print DoNotPrint d-print-none"
 	data-print-save-unedited-confirm="${carlos:forHtmlAttribute(printSaveUneditedConfirm)}"
 	data-subject-not-an-option="${carlos:forHtmlAttribute(subjectNotAnOption)}">
+    <%@ include file="/WEB-INF/jspf/carlos-phone-messages.jspf" %>
 	<nav id="eform_floating_toolbar_nav" class="navbar bg-light no-print DoNotPrint d-print-none" data-bs-theme="light">
 		<form class="d-flex" onsubmit="return false;">
 			<div class="input-group">
@@ -101,7 +102,7 @@
                                 <div id="remoteFaxSuggestions" class="fax-ac-dropdown"></div>
                             </div>
                             <label for="remoteFaxNumber">Fax number</label>
-                            <input type="tel" class="form-control" id="remoteFaxNumber" placeholder="Enter a fax number">
+                            <input data-carlos-phone="fax" type="tel" class="form-control" id="remoteFaxNumber" placeholder="Enter a fax number">
                             <small>The eForm's selected fax number is used until you choose or enter another.</small>
                         </div>
                     </details>

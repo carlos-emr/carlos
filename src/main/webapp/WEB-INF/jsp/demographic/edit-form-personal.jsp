@@ -936,12 +936,12 @@
                                                         <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formPhoneH"/>: </b>
                                                         </td>
                                                         <td align="left">
-                                                            <input type="text" name="phone"
+                                                            <input data-carlos-phone="patient" data-carlos-phone-ext="hPhoneExt" data-carlos-phone-preferred="homePreferred" data-carlos-phone-notes="patientNotes" type="text" name="phone"
                                                                    onblur="formatPhoneNum(this);" <%=getDisabled("phone")%>
                                                                    style="display: inline; width: auto;"
                                                                    value="<carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.trimToEmpty(demographic.getPhone())) %>' context="htmlAttribute"/>">
                                                             <label for="hPhoneExt"><fmt:message key="demographic.demographiceditdemographic.msgExt"/>:</label>
-                                                            <input type="text" style="width:50% !important;"
+                                                            <input data-carlos-phone="ext" data-carlos-phone-notes="patientNotes" type="text" style="width:50% !important;"
                                                                    name="hPhoneExt"
                                                                    id="hPhoneExt" <%=getDisabled("hPhoneExt")%>
                                                                    value="<carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get("hPhoneExt"))) %>' context="htmlAttribute"/>"
@@ -951,13 +951,13 @@
                                                         </td>
                                                         <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formPhoneW"/>:</b>
                                                         </td>
-                                                        <td align="left"><input type="text"
+                                                        <td align="left"><input data-carlos-phone="patient" data-carlos-phone-ext="wPhoneExt" data-carlos-phone-preferred="workPreferred" data-carlos-phone-notes="patientNotes" type="text"
                                                                                 name="phone2" <%=getDisabled("phone2")%>
                                                                                 onblur="formatPhoneNum(this);"
                                                                                 style="display: inline; width: auto;"
                                                                                 value="<carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getPhone2()) %>' context="htmlAttribute"/>">
                                                             <label for="wPhoneExt"><fmt:message key="demographic.demographiceditdemographic.msgExt"/>:</label>
-                                                            <input type="text" style="width:50% !important;"
+                                                            <input data-carlos-phone="ext" data-carlos-phone-notes="patientNotes" type="text" style="width:50% !important;"
                                                                    name="wPhoneExt"
                                                                    id="wPhoneExt" <%=getDisabled("wPhoneExt")%>
                                                                    value="<carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get("wPhoneExt"))) %>' context="htmlAttribute"/>"
@@ -970,7 +970,7 @@
                                                         <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formPhoneC"/>: </b>
                                                         </td>
                                                         <td align="left">
-                                                            <input type="text" name="demo_cell"
+                                                            <input data-carlos-phone="patient" data-carlos-phone-preferred="cellPreferred" data-carlos-phone-notes="patientNotes" type="text" name="demo_cell"
                                                                    onblur="formatPhoneNum(this);"
                                                                    style="display: inline; width: auto;" <%=getDisabled("demo_cell")%>
                                                                    value="<carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("demo_cell")) %>' context="htmlAttribute"/>">

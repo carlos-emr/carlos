@@ -135,10 +135,7 @@ class PhoneFieldsContractUnitTest {
         assertThat(actual).containsExactlyElementsOf(SCOPE_TABLE);
         assertThat(actual).hasSize(46);
         assertThat(PhoneFields.contact().stream().map(PhoneField::table).distinct()).hasSize(14);
-        assertThat(PhoneFields.contact()).allSatisfy(f -> {
-            assertThat(f.category()).isEqualTo(Category.CONTACT);
-            assertThat(f.formControls()).as("form controls are filled in by a later task").isEmpty();
-        });
+        assertThat(PhoneFields.contact()).allSatisfy(f -> assertThat(f.category()).isEqualTo(Category.CONTACT));
     }
 
     @Test

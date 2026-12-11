@@ -27,6 +27,11 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page import="io.github.carlos_emr.carlos.phone.PhoneFieldKind" %>
+<%@ page import="io.github.carlos_emr.carlos.phone.PhoneNumberParser" %>
+<%@ page import="io.github.carlos_emr.carlos.phone.PhoneReadContext" %>
+<%@ page import="io.github.carlos_emr.carlos.phone.PhoneReading" %>
+<%@ page import="io.github.carlos_emr.carlos.phone.PhoneRoute" %>
 
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -696,6 +701,7 @@
     </head>
 
     <body>
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <div class="container-fluid py-2">
         <div class="card">
             <div class="card-header bg-primary text-white py-2">
@@ -712,6 +718,13 @@
                     <% String labPhone = request.getParameter("prefill_phone");
                        boolean fromLab = labPhone != null && !labPhone.isEmpty();
                        String shownHome = fromLab ? labPhone : oscarProps.getProperty("phoneprefix", "905-");
+                       if (fromLab) {
+                           PhoneReading reading = PhoneNumberParser.read(labPhone,
+                                   PhoneReadContext.of(PhoneFieldKind.PATIENT_PHONE, PhoneRoute.FORM));
+                           if (reading.outcome() != PhoneReading.Outcome.REFUSED && !reading.markedPreferred()) {
+                               shownHome = reading.number().toString();
+                           }
+                       }
                        String phoneBinding = fromLab ? "lab" : "clinic:" + shownHome;
                        String submissionToken = null;
                        if (request.getAttribute("phoneMessagesByInput") != null) {

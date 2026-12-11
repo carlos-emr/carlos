@@ -134,6 +134,7 @@
     </head>
     <body bgcolor="ivory" onLoad="setfocus()" topmargin="0" leftmargin="0"
           rightmargin="0">
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <table BORDER="0" CELLPADDING="0" CELLSPACING="0" WIDTH="100%">
         <tr>
             <td align="left">&nbsp;</td>
@@ -219,29 +220,29 @@
             <tr>
                 <td align="right"><b><fmt:message key="demographic.contactForm.resPhone"/></b></td>
                 <td>
-                    <input type="text" name="contact.residencePhone" value="${carlos:forHtmlAttribute(contact.residencePhone)}"
+                    <input data-carlos-phone="phone" data-carlos-phone-notes="contactNotes" type="text" name="contact.residencePhone" value="${carlos:forHtmlAttribute(contact.residencePhone)}"
                            size="30">
                 </td>
             </tr>
             <tr>
                 <td align="right"><b><fmt:message key="demographic.contactForm.cellPhone"/></b></td>
                 <td>
-                    <input type="text" name="contact.cellPhone" value="${carlos:forHtmlAttribute(contact.cellPhone)}" size="30">
+                    <input data-carlos-phone="phone" data-carlos-phone-notes="contactNotes" type="text" name="contact.cellPhone" value="${carlos:forHtmlAttribute(contact.cellPhone)}" size="30">
                 </td>
             </tr>
             <tr>
                 <td align="right"><b><fmt:message key="demographic.contactForm.workPhone"/></b></td>
                 <td>
-                    <input type="text" name="contact.workPhone" value="${carlos:forHtmlAttribute(contact.workPhone)}"
+                    <input data-carlos-phone="phone" data-carlos-phone-ext="contact.workPhoneExtension" data-carlos-phone-notes="contactNotes" type="text" name="contact.workPhone" value="${carlos:forHtmlAttribute(contact.workPhone)}"
                            size="15"/>
-                    <fmt:message key="demographic.contactForm.ext"/> <input type="text" name="contact.workPhoneExtension"
+                    <fmt:message key="demographic.contactForm.ext"/> <input data-carlos-phone="ext" data-carlos-phone-notes="contactNotes" type="text" name="contact.workPhoneExtension"
                                 value="${carlos:forHtmlAttribute(contact.workPhoneExtension)}" size="10"/>
                 </td>
             </tr>
             <tr>
                 <td align="right"><b><fmt:message key="demographic.contactForm.fax"/></b></td>
                 <td>
-                    <input type="text" name="contact.fax" value="${carlos:forHtmlAttribute(contact.fax)}" size="30">
+                    <input data-carlos-phone="fax" data-carlos-phone-notes="contactNotes" type="text" name="contact.fax" value="${carlos:forHtmlAttribute(contact.fax)}" size="30">
                 </td>
             </tr>
             <tr>

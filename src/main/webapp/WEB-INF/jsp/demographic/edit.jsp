@@ -1095,6 +1095,7 @@
 
     <body onLoad="setfocus(); checkONReferralNo(); formatPhoneNum(); checkRosterStatus2();"
           topmargin="0" leftmargin="0" rightmargin="0" id="demographiceditdemographic">
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <div><source:cdsSourceFields demographicNo="${requestScope.demographic_no}" category="Demographics"/></div>
     <!-- Bootstrap dismissible alert container -->
     <div id="carlos-alert-container" aria-live="polite"

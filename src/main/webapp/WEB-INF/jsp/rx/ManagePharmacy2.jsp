@@ -216,6 +216,7 @@
         </c:if>
     </head>
     <body topmargin="0" leftmargin="0" vlink="#0000FF">
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
 
     <table border="0" cellpadding="0" cellspacing="0"
            style="border-collapse: collapse" bordercolor="#111111" width="100%"
@@ -274,18 +275,18 @@
                                         <td><fmt:message key="ManagePharmacy.txtfld.label.phone1"/>
                                             :
                                         </td>
-                                        <td><input type="text" id="pharmacyPhone1" name="pharmacyPhone1"/></td>
+                                        <td><input data-carlos-phone="phone" data-carlos-phone-notes="pharmacyNotes" type="text" id="pharmacyPhone1" name="pharmacyPhone1"/></td>
                                     </tr>
                                     <tr>
                                         <td><fmt:message key="ManagePharmacy.txtfld.label.phone2"/>
                                             :
                                         </td>
-                                        <td><input type="text" id="pharmacyPhone2" name="pharmacyPhone2"/></td>
+                                        <td><input data-carlos-phone="phone" data-carlos-phone-notes="pharmacyNotes" type="text" id="pharmacyPhone2" name="pharmacyPhone2"/></td>
                                     </tr>
                                     <tr>
                                         <td><fmt:message key="ManagePharmacy.txtfld.label.fax"/> :
                                         </td>
-                                        <td><input type="text" id="pharmacyFax" name="pharmacyFax"/></td>
+                                        <td><input data-carlos-phone="fax" data-carlos-phone-notes="pharmacyNotes" type="text" id="pharmacyFax" name="pharmacyFax"/></td>
                                     </tr>
                                     <tr>
                                         <td><fmt:message key="ManagePharmacy.txtfld.label.email"/>

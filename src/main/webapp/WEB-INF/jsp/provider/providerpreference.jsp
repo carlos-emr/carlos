@@ -529,6 +529,7 @@
     </style>
 </head>
 <body>
+    <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
 <form name="UPDATEPRE" method="post" action="<%= request.getContextPath() %>/provider/ViewProviderUpdatePreference" onsubmit="return checkTypeInAll()">
 <input type="hidden" name="color_template" value="deepblue">
 <%-- Only this form carries every checkbox and list, so only it may save them (issue #6911).
@@ -758,14 +759,14 @@
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.phoneNumber"/> <span class="hint"><fmt:message key="provider.providerpreference.hint.phoneFormat"/></span></div>
                 <div class="pref-value">
-                    <input type="text" name="rxPhone" class="pref-input input-md"
+                    <input data-carlos-phone="phone" type="text" name="rxPhone" class="pref-input input-md"
                            value="<carlos:encode value='<%= rxPhone %>' context="htmlAttribute"/>">
                 </div>
             </div>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.faxNumber"/> <span class="hint"><fmt:message key="provider.providerpreference.hint.phoneFormat"/></span></div>
                 <div class="pref-value">
-                    <input type="text" name="faxnumber" class="pref-input input-md"
+                    <input data-carlos-phone="fax" type="text" name="faxnumber" class="pref-input input-md"
                            value="<carlos:encode value='<%= faxNum %>' context="htmlAttribute"/>">
                 </div>
             </div>
@@ -1214,14 +1215,14 @@
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.phoneNumber"/></div>
                 <div class="pref-value">
-                    <input type="text" name="appointmentCardPhone" class="pref-input input-md"
+                    <input data-carlos-phone="phone" type="text" name="appointmentCardPhone" class="pref-input input-md"
                            value="<carlos:encode value='<%= apptCardPhone %>' context="htmlAttribute"/>">
                 </div>
             </div>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.faxNumber"/></div>
                 <div class="pref-value">
-                    <input type="text" name="appointmentCardFax" class="pref-input input-md"
+                    <input data-carlos-phone="fax" type="text" name="appointmentCardFax" class="pref-input input-md"
                            value="<carlos:encode value='<%= apptCardFax %>' context="htmlAttribute"/>">
                 </div>
             </div>

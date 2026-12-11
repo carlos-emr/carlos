@@ -73,6 +73,7 @@
     </table>
 </div>
 
+<%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
 <form action="${pageContext.request.contextPath}/PMmodule/FacilityManager" method="post"
            onsubmit="return validateForm();">
     <input type="hidden" name="method" value="save"/>
@@ -107,7 +108,7 @@
         </tr>
         <tr class="b">
             <td width="20%">Primary Contact Phone:</td>
-            <td><input type="text" name="facility.contactPhone" id="facility.contactPhone" value="${carlos:forHtmlAttribute(facility.contactPhone)}"/></td>
+            <td><input data-carlos-phone="phone" type="text" name="facility.contactPhone" id="facility.contactPhone" value="${carlos:forHtmlAttribute(facility.contactPhone)}"/></td>
         </tr>
         <%
             Integer orgId = (Integer) request.getAttribute("orgId");
