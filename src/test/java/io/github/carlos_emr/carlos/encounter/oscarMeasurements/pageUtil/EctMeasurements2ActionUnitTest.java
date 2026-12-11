@@ -190,7 +190,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "123");
         request.setParameter("numType", "1");
         request.setParameter("ajax", "true");
-        request.setParameter("note", "Original draft.\n");
+        request.setParameter("note", "Original draft.");
         request.setParameter("note_id", "0");
         request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(request.getSession(),
                 FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, "123"));

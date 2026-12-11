@@ -80,6 +80,7 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.owasp.encoder.Encode;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 public class EctMeasurements2Action extends ActionSupport {
@@ -160,15 +161,17 @@ public class EctMeasurements2Action extends ActionSupport {
         if (readings.isEmpty()) addActionError(getText("oscarEncounter.measurements.enterReading"));
         if (hasActionErrors()) return errors(ajax);
 
-        String encounterText = describe(readings, demographicNo, providerNo);
+        String priorText = request.getParameter("note");
+        String separator = StringUtils.isNotEmpty(priorText) && !priorText.endsWith("\n") ? "\n" : "";
+        String encounterText = separator + describe(readings, demographicNo, providerNo);
         // Older clients explicitly requested readings alone. The shipped entry forms save either the
         // active encounter draft or a standalone chart note with the group.
-        boolean draft = request.getParameter("note") != null;
+        boolean draft = priorText != null;
         String token = request.getParameter(FormSubmissionGuard.PARAMETER);
         boolean standalone = !draft && (StringUtils.isNotBlank(token) || !Boolean.parseBoolean(request.getParameter("skipCreateNote")));
         String digest = DigestUtils.sha256Hex(objectMapper.writeValueAsBytes(java.util.Arrays.asList(providerNo,
                 draft, standalone, request.getParameter("chartContext"), request.getParameter("note_id"),
-                request.getParameter("note"), readings, encounterText)));
+                priorText, readings, encounterText)));
         var attempt = FormSubmissionGuard.attempt(session, token, FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS,
                 demographicNo, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         switch (attempt.verdict()) {
@@ -189,9 +192,12 @@ public class EctMeasurements2Action extends ActionSupport {
             if (draft && draftWriter == null) return NONE;
             CaseManagementNote note = standalone ? chartNote(session, demographicNo, providerNo, encounterText) : null;
             try {
-                new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
+                var transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+                // Only confirm the form once this clinical write has actually committed.
+                transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                transaction.executeWithoutResult(status -> {
                     if (claim != null) claim.storageStarted();
-                    if (draftWriter != null && !draftWriter.test(request.getParameter("note") + encounterText)) {
+                    if (draftWriter != null && !draftWriter.test(priorText + encounterText)) {
                         throw new NoteLockLostException();
                     }
                     MeasurementDao dao = SpringUtils.getBean(MeasurementDao.class);

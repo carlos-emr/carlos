@@ -215,7 +215,9 @@
                         showErrors(data.errors);
                         return;
                     }
-                    if (!response.ok || typeof data.encounterText !== 'string') throw new Error('Unconfirmed measurement save');
+                    if (!response.ok || data.submission !== params.get('carlosFormSubmission')
+                            || String(data.demographicNo) !== params.get('demographicNo')
+                            || typeof data.encounterText !== 'string') throw new Error('Unconfirmed measurement save');
                     if (opener != null && opener.opener != null) {
                         opener.opener.postMessage(data, window.location.origin);
                     }

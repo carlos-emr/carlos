@@ -28,7 +28,8 @@ async function workflow(s) {
       DELETE FROM casemgmt_note_link WHERE note_id IN (SELECT note_id FROM casemgmt_note WHERE demographic_no=${patient});
       DELETE FROM casemgmt_note_ext WHERE note_id IN (SELECT note_id FROM casemgmt_note WHERE demographic_no=${patient});
       DELETE FROM casemgmt_issue_notes WHERE note_id IN (SELECT note_id FROM casemgmt_note WHERE demographic_no=${patient});
-      DELETE FROM casemgmt_note WHERE demographic_no=${patient}`);
+      DELETE FROM casemgmt_note WHERE demographic_no=${patient};
+      DELETE FROM eChart WHERE demographicNo=${patient}`);
     const ids = sql.rows(`SELECT id FROM measurements WHERE demographicNo=${patient}`).map(row => row[0]);
     h.assert(ids.every(id => /^[1-9]\d*$/.test(id)), 'Owned measurement id is invalid');
     if (ids.length) {

@@ -5687,9 +5687,10 @@ function autoSave() {
         var editor = document.getElementById(caseNote);
         if (!editor || editor.readOnly) return null;
         var reference = heldNoteReference();
-        if (reference === null || editor.disabled || measurementDraftPending || autoSaveOperation
-                || noteSwitchSavePending || noteSignPreflightPending || issueUpdatesPending || noteLockIsSettling(reference)) {
-            throw new Error(draftSaveConflictMessage);
+        if (reference === null) throw new Error(draftSaveConflictMessage);
+        if (editor.disabled || measurementDraftPending || autoSaveOperation || noteSwitchSavePending
+                || noteSignPreflightPending || issueUpdatesPending || noteLockIsSettling(reference)) {
+            throw new Error(noteSavingMessage);
         }
         var original = editor.value;
         var token = params.get('carlosFormSubmission');

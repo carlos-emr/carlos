@@ -225,6 +225,9 @@
                             // Scroll to top to show validation errors
                             errorDiv.scrollIntoView({ behavior: 'smooth', block: 'start' });
                         } else {
+                            if (data.submission !== urlParams.get('carlosFormSubmission')
+                                    || String(data.demographicNo) !== urlParams.get('demographicNo')
+                                    || typeof data.encounterText !== 'string') throw new Error('Unconfirmed measurement save');
                             if (window.opener && !window.opener.closed) {
                                 window.opener.postMessage(data, window.location.origin);
                             }
