@@ -64,11 +64,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * Billing page carries a {@code FormSubmissionGuard.Scope.INR_BATCH} token, so a
  * double click, a reload or a second post of the same page bills nothing more
  * and redirects as the first post did; a post without a token is refused as
- * stale. The selected rows are locked in ascending id order, and if any of
- * them was already billed on the posted service date (status {@code A} with
- * that Last Bill Date) the whole batch is refused with HTTP 409 and the page is
- * shown again with a banner. A row last billed on an earlier date is billed
- * again, as before.</p>
+ * stale. Under the source row locks, an accepted Last Bill Date or a stored source/date receipt
+ * matching the request refuses the whole batch with an HTTP 409 banner. A previously unbilled
+ * date remains available.</p>
  *
  * @since 2026-04-26
  */
@@ -121,18 +119,14 @@ public class ViewOnInrBillingGeneration2Action extends ActionSupport {
         String clinicNo = request.getParameter("clinic_no");
         String clinicRefCode = request.getParameter("xml_location");
         String creator = loggedInInfo.getLoggedInProviderNo();
-        String appointmentDate = request.getParameter("xml_appointment_date");
 
         // The token, the row locks, the same-day check and the transaction are shared with the
         // legacy generator; only the claims written for each row are this action's.
-        return batches.generate(request, response, loggedInInfo, ids -> {
-            for (Integer billingInrNo : ids) {
-                for (Object[] row : billingInrDao.search_inrbilling_dt_billno(billingInrNo)) {
-                    BillingInr inr = (BillingInr) row[0];
-                    Demographic demo = (Demographic) row[1];
-                    persistOneClaim(inr, demo, billingInrNo, clinicNo, clinicRefCode,
-                                    creator, appointmentDate);
-                }
+        return batches.generate(request, response, loggedInInfo, (rows, serviceDate) -> {
+            String appointmentDate = serviceDate.toString();
+            for (var row : rows) {
+                persistOneClaim(row.billing(), row.demographic(), row.billing().getId(), clinicNo,
+                        clinicRefCode, creator, appointmentDate);
             }
         }, () -> SUCCESS);
     }

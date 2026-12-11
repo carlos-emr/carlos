@@ -23,12 +23,17 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingInrDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingInr;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnClaimPersister;
+import io.github.carlos_emr.carlos.billings.ca.on.service.InrBatchBillingService;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingInrReportViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingInrReportViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -52,9 +57,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.AdditionalAnswers;
 import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -74,18 +82,20 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 /**
- * Runs INR batch generation ({@link ViewInrBillingGeneration2Action}) against real
- * {@code billinginr}, {@code billing} and {@code billingdetail} rows with real commits and
- * rollbacks, and no ambient test transaction (#7154 A8). A mock cannot show that the DAOs join
- * the batch's one transaction, so that a refused or failed batch leaves every row as it was.
+ * Exercises both INR writers, their shared source/date receipts and the legacy Last Bill Date.
+ * Committed rows and fresh transactions exercise persistence, rollback and overlapping requests
+ * on H2 and in the MariaDB DAO lane (#7154 A8).
  *
  * @since 2026-12-10
  */
-@DisplayName("ViewInrBillingGeneration2Action on H2")
+@DisplayName("INR generation with committed invoices and source/date receipts")
 @Tag("integration")
 @Tag("billing")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class ViewInrBillingGeneration2ActionIntegrationTest extends CarlosTestBase {
+
+    // New INR rows carry their creation date even before their first bill (NOT NULL in MariaDB).
+    private static final String CREATED_DATE = "2026-01-01";
 
     @Autowired
     private PlatformTransactionManager transactions;
@@ -94,6 +104,8 @@ class ViewInrBillingGeneration2ActionIntegrationTest extends CarlosTestBase {
     @Autowired
     private BillingDao billingDao;
     @Autowired
+    private AutowireCapableBeanFactory beans;
+    @Autowired
     private BillingDetailDao billingDetailDao;
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entities;
@@ -101,6 +113,7 @@ class ViewInrBillingGeneration2ActionIntegrationTest extends CarlosTestBase {
     private final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
     private final BillingInrReportViewModelAssembler assembler = mock(BillingInrReportViewModelAssembler.class);
     private final LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+    private final List<Integer> sourceIds = new ArrayList<>();
     private final List<Integer> demographics = new ArrayList<>();
 
     private MockedStatic<ServletActionContext> servletActionContext;
@@ -136,7 +149,17 @@ class ViewInrBillingGeneration2ActionIntegrationTest extends CarlosTestBase {
     void removeOwnedRows() {
         try {
             new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                for (int id : sourceIds) {
+                    entities.createQuery("delete from ResourceStorage r where r.resourceType = 'ON_INR_BILLED_DATE_V1'"
+                                    + " and r.resourceName like :prefix")
+                            .setParameter("prefix", "billinginr/" + id + "/%").executeUpdate();
+                }
                 for (Integer demographicNo : demographics) {
+                    entities.createNativeQuery("DELETE FROM billing_on_item WHERE ch1_id IN"
+                                    + " (SELECT id FROM billing_on_cheader1 WHERE demographic_no = ?1)")
+                            .setParameter(1, demographicNo).executeUpdate();
+                    entities.createNativeQuery("DELETE FROM billing_on_cheader1 WHERE demographic_no = ?1")
+                            .setParameter(1, demographicNo).executeUpdate();
                     entities.createNativeQuery("DELETE FROM billingdetail WHERE billing_no IN"
                                     + " (SELECT billing_no FROM billing WHERE demographic_no = ?1)")
                             .setParameter(1, demographicNo).executeUpdate();
@@ -164,6 +187,7 @@ class ViewInrBillingGeneration2ActionIntegrationTest extends CarlosTestBase {
         int id = new TransactionTemplate(transactions).execute(tx -> {
             Demographic demographic = new Demographic();
             demographic.setFirstName("FAKE");
+            demographic.setPrefName("");
             demographic.setLastName("InrBatch");
             demographic.setYearOfBirth("1980");
             demographic.setMonthOfBirth("01");
@@ -189,11 +213,12 @@ class ViewInrBillingGeneration2ActionIntegrationTest extends CarlosTestBase {
             inr.setBillingAmount(amount);
             inr.setBillingUnit("1");
             inr.setStatus(status);
-            inr.setCreateDateTime(ConversionUtils.fromDateString(lastBilled));
+            inr.setCreateDateTime(ConversionUtils.fromDateString(lastBilled == null ? CREATED_DATE : lastBilled));
             entities.persist(inr);
             entities.flush();
             return inr.getId();
         });
+        sourceIds.add(id);
         request.setParameter("inrbilling" + id, "on");
         return id;
     }
@@ -229,6 +254,137 @@ class ViewInrBillingGeneration2ActionIntegrationTest extends CarlosTestBase {
         });
     }
 
+    private void assertOntarioClaims(long expected) {
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            String headers = "SELECT id FROM billing_on_cheader1 WHERE demographic_no IN (:patients)";
+            long headerCount = ((Number) entities.createNativeQuery("SELECT COUNT(*) FROM (" + headers + ") h")
+                    .setParameter("patients", demographics).getSingleResult()).longValue();
+            long itemCount = ((Number) entities.createNativeQuery("SELECT COUNT(*) FROM billing_on_item WHERE ch1_id IN (" + headers + ")")
+                    .setParameter("patients", demographics).getSingleResult()).longValue();
+            assertThat(headerCount).isEqualTo(expected);
+            assertThat(itemCount).isEqualTo(expected);
+        });
+    }
+
+    private List<String> receipts(int id) {
+        return new TransactionTemplate(transactions).execute(tx -> entities.createQuery(
+                        "select r.resourceName from ResourceStorage r where r.resourceType = 'ON_INR_BILLED_DATE_V1'"
+                                + " and r.resourceName like :prefix order by r.resourceName", String.class)
+                .setParameter("prefix", "billinginr/" + id + "/%").getResultList());
+    }
+
+    private String generate(boolean ontario, String day) throws Exception {
+        response = new MockHttpServletResponse();
+        request.setParameter(FormSubmissionGuard.PARAMETER,
+                FormSubmissionGuard.issue(request.getSession(), Scope.INR_BATCH, null));
+        request.setParameter("xml_appointment_date", day);
+        if (ontario) {
+            var claimWriter = beans.createBean(BillingOnClaimPersister.class);
+            return new ViewOnInrBillingGeneration2Action(securityInfoManager, billingInrDao, claimWriter,
+                    assembler, transactions).execute();
+        }
+        return newAction().execute();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseAnOlderBilledDateAcrossBothWriters_whenALaterMonthWasGenerated(boolean firstOntario)
+            throws Exception {
+        int id = committedInrRow("A", "2026-09-07", "33.70");
+        assertThat(generate(firstOntario, "2026-10-7"))
+                .isEqualTo(firstOntario ? ActionSupport.SUCCESS : ActionSupport.NONE);
+        assertThat(generate(!firstOntario, "2026-11-07"))
+                .isEqualTo(firstOntario ? ActionSupport.NONE : ActionSupport.SUCCESS);
+
+        assertThat(generate(!firstOntario, "2026-10-07")).isEqualTo("refused");
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(generate(firstOntario, "2026-9-7")).isEqualTo("refused");
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(receipts(id)).containsExactly("billinginr/" + id + "/2026-09-07",
+                "billinginr/" + id + "/2026-10-07", "billinginr/" + id + "/2026-11-07");
+        assertThat(billsForOwnedPatients()).isOne();
+        assertThat(detailLinesForOwnedPatients()).isOne();
+        assertOntarioClaims(1);
+        assertThat(reload(id).getCreateDateTime()).hasSameTimeAs(ConversionUtils.fromDateString("2026-11-07"));
+    }
+
+    @Test
+    void shouldBillASeparateSource_whenAnExistingSameDayInvoiceHasTheSamePatientAndCode() throws Exception {
+        int first = committedInrRow("O", null, "33.70");
+        assertThat(generate(true, "2026-10-07")).isEqualTo(ActionSupport.SUCCESS);
+        request.removeParameter("inrbilling" + first);
+        int second = committedInrRow("O", null, "33.70");
+        new TransactionTemplate(transactions).executeWithoutResult(tx ->
+                entities.find(BillingInr.class, second).setDemographicNo(demographics.getFirst()));
+        assertThat(generate(false, "2026-10-07")).isEqualTo(ActionSupport.NONE);
+        // A different service day, including an earlier day in the same month, remains billable.
+        assertThat(generate(false, "2026-10-06")).isEqualTo(ActionSupport.NONE);
+        assertThat(billsForOwnedPatients()).isEqualTo(2);
+        assertThat(receipts(first)).containsExactly("billinginr/" + first + "/2026-10-07");
+        assertThat(receipts(second)).containsExactly("billinginr/" + second + "/2026-10-06",
+                "billinginr/" + second + "/2026-10-07");
+    }
+
+    @Test
+    void shouldObserveTheCarriedReceipt_whenAnotherSessionMovesTheLastBillDate() throws Exception {
+        int id = committedInrRow("A", "2026-10-07", "33.70");
+        var batch = new InrBatchBillingService(billingInrDao, assembler, transactions);
+        var firstEntered = new CountDownLatch(1);
+        var secondStarted = new CountDownLatch(1);
+        var proceed = new CountDownLatch(1);
+        var secondResponse = new MockHttpServletResponse();
+        BillingInrDao waitingDao = mock(BillingInrDao.class, AdditionalAnswers.delegatesTo(billingInrDao));
+        doAnswer(call -> {
+            secondStarted.countDown();
+            return billingInrDao.findForUpdate(id);
+        }).when(waitingDao).findForUpdate(id);
+        var waitingBatch = new InrBatchBillingService(waitingDao, assembler, transactions);
+        try (var threads = Executors.newFixedThreadPool(2)) {
+            var first = threads.submit(() -> batch.generate(selection(id, "2026-11-07"),
+                    new MockHttpServletResponse(), loggedInInfo, (rows, date) -> {
+                        rows.getFirst().billing().setCreateDateTime(java.sql.Date.valueOf(date));
+                        firstEntered.countDown();
+                        awaitLatch(proceed);
+                    }, () -> "saved"));
+            try {
+                awaitLatch(firstEntered);
+                var second = threads.submit(() -> {
+                    return waitingBatch.generate(selection(id, "2026-10-07"), secondResponse, loggedInInfo,
+                            (rows, date) -> { throw new AssertionError("committed date was billed twice"); },
+                            () -> "saved");
+                });
+                awaitLatch(secondStarted);
+                assertThatThrownBy(() -> second.get(150, TimeUnit.MILLISECONDS))
+                        .isInstanceOf(java.util.concurrent.TimeoutException.class);
+                proceed.countDown();
+                assertThat(first.get(20, TimeUnit.SECONDS)).isEqualTo("saved");
+                assertThat(second.get(20, TimeUnit.SECONDS)).isEqualTo("refused");
+                assertThat(secondResponse.getStatus()).isEqualTo(409);
+            } finally {
+                proceed.countDown();
+            }
+        }
+        assertThat(receipts(id)).containsExactly("billinginr/" + id + "/2026-10-07",
+                "billinginr/" + id + "/2026-11-07");
+    }
+
+    private static MockHttpServletRequest selection(int id, String day) {
+        var form = new MockHttpServletRequest();
+        form.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(form.getSession(), Scope.INR_BATCH, null));
+        form.setParameter("xml_appointment_date", day);
+        form.setParameter("inrbilling" + id, "on");
+        return form;
+    }
+
+    private static void awaitLatch(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(20, TimeUnit.SECONDS)).as("concurrent INR request reached the lock").isTrue();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(interrupted);
+        }
+    }
+
     @Test
     void shouldBillEachRowOnce_whenTheSameRenderingIsPostedTwice() throws Exception {
         int first = committedInrRow("O", null, "33.70");
@@ -260,12 +416,39 @@ class ViewInrBillingGeneration2ActionIntegrationTest extends CarlosTestBase {
         assertThat(billsForOwnedPatients()).isZero();
         assertThat(detailLinesForOwnedPatients()).isZero();
         assertThat(reload(unbilled).getStatus()).isEqualTo("O");
-        assertThat(reload(unbilled).getCreateDateTime()).isNull();
+        assertThat(reload(unbilled).getCreateDateTime()).hasSameTimeAs(ConversionUtils.fromDateString(CREATED_DATE));
+    }
+
+    @Test
+    void shouldRollBackReceiptsAndBothOntarioClaims_whenTheSecondItemFails() throws Exception {
+        int first = committedInrRow("A", "2026-03-26", "33.70");
+        int second = committedInrRow("O", null, "33.70");
+        var actual = beans.createBean(BillingOnClaimPersister.class);
+        var failing = mock(BillingOnClaimPersister.class, AdditionalAnswers.delegatesTo(actual));
+        var items = new AtomicInteger();
+        doAnswer(call -> {
+            if (items.incrementAndGet() == 2) {
+                throw new IllegalStateException("synthetic failure on the second Ontario claim");
+            }
+            actual.addItemRecord(call.getArgument(0), call.getArgument(1));
+            return null;
+        }).when(failing).addItemRecord(org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.anyInt());
+        var action = new ViewOnInrBillingGeneration2Action(securityInfoManager, billingInrDao,
+                failing, assembler, transactions);
+
+        assertThatThrownBy(action::execute).hasMessage("synthetic failure on the second Ontario claim");
+        assertOntarioClaims(0);
+        assertThat(receipts(first)).isEmpty();
+        assertThat(receipts(second)).isEmpty();
+        assertThat(reload(first).getCreateDateTime()).hasSameTimeAs(ConversionUtils.fromDateString("2026-03-26"));
+        assertThat(reload(second).getStatus()).isEqualTo("O");
+        assertThat(generate(true, "2026-04-26")).isEqualTo(ActionSupport.SUCCESS);
+        assertOntarioClaims(2);
     }
 
     @Test
     void shouldRollBackTheRowsAlreadyBilled_whenALaterRowFails() throws Exception {
-        int first = committedInrRow("O", null, "33.70");
+        int first = committedInrRow("A", "2026-03-26", "33.70");
         int second = committedInrRow("O", null, "33.70");
         // The real DAO writes the first row's detail line; the second row's line fails on purpose,
         // after the first row's bill, its detail line and its INR stamp were all written.
@@ -286,12 +469,14 @@ class ViewInrBillingGeneration2ActionIntegrationTest extends CarlosTestBase {
                 .hasMessage("synthetic failure on the second row");
 
         assertThat(detailLines).hasValue(2);
+        assertThat(receipts(first)).isEmpty();
+        assertThat(receipts(second)).isEmpty();
         assertThat(billsForOwnedPatients()).isZero();
         assertThat(detailLinesForOwnedPatients()).isZero();
-        for (int id : List.of(first, second)) {
-            assertThat(reload(id).getStatus()).isEqualTo("O");
-            assertThat(reload(id).getCreateDateTime()).isNull();
-        }
+        assertThat(reload(first).getStatus()).isEqualTo("A");
+        assertThat(reload(first).getCreateDateTime()).hasSameTimeAs(ConversionUtils.fromDateString("2026-03-26"));
+        assertThat(reload(second).getStatus()).isEqualTo("O");
+        assertThat(reload(second).getCreateDateTime()).hasSameTimeAs(ConversionUtils.fromDateString(CREATED_DATE));
         // The rollback freed the token, so the same rendering bills both rows on a retry.
         assertThat(newAction().execute()).isEqualTo(ActionSupport.NONE);
         assertThat(billsForOwnedPatients()).isEqualTo(2);

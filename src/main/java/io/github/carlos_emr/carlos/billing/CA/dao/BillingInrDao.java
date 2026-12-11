@@ -32,6 +32,7 @@
 
 package io.github.carlos_emr.carlos.billing.CA.dao;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.billing.CA.model.BillingInr;
@@ -52,4 +53,10 @@ public interface BillingInrDao extends AbstractDao<BillingInr> {
      * @return the locked row, or null for a null id or a missing row
      */
     public BillingInr findForUpdate(Integer id);
+
+    /** Exact generation receipt. The caller holds the corresponding billinginr row lock. */
+    boolean hasBilledDate(int id, LocalDate serviceDate);
+
+    /** Records a previously unseen billed date inside the transaction holding the INR row lock. */
+    void recordBilledDate(int id, LocalDate serviceDate);
 }

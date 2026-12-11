@@ -19,6 +19,7 @@
  * Implements the gap-billing "INR calendar popup" workflow.
  */
 const h = require('./lib/playwright-harness');
+const { trackInrBillingReceipts } = require('./lib/inr-billing-receipts');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { createBillingFixture, openAdministration, openAdminFrame } = require('./billing-on-ohip-simulation-report-playwright-checks');
 const g = require('./lib/gap-billing-support');
@@ -75,6 +76,7 @@ async function workflow(s) {
   });
 
   await s.step('Generate INR Batch Billing bills the ticked row on the chosen date', async () => {
+    trackInrBillingReceipts(s, inrNo, `${marker},Workflow`, owned.providerNo, target);
     await row.locator(`input[name="inrbilling${inrNo}"]`).check();
     const [response] = await Promise.all([
       context.waitForEvent('response', { timeout: 30000, predicate: r => r.request().method() === 'POST'

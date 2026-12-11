@@ -189,6 +189,7 @@ class ViewInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
     void shouldPersistBillingAndDetail_perInrBillingParam() throws Exception {
         BillingInr inr = makeInr();
         Demographic demo = makeDemo();
+        when(mockBillingInrDao.findForUpdate(7)).thenReturn(inr);
         when(mockBillingInrDao.search_inrbilling_dt_billno(7))
                 .thenReturn(Collections.<Object[]>singletonList(new Object[]{inr, demo}));
         when(mockBillingInrDao.find(7)).thenReturn(inr);
@@ -263,6 +264,7 @@ class ViewInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
         BillingInr inr = makeInr();
         inr.setStatus("D");
         Demographic demo = makeDemo();
+        when(mockBillingInrDao.findForUpdate(7)).thenReturn(inr);
         when(mockBillingInrDao.search_inrbilling_dt_billno(7))
                 .thenReturn(Collections.<Object[]>singletonList(new Object[]{inr, demo}));
         when(mockBillingInrDao.find(7)).thenReturn(inr);
@@ -305,6 +307,10 @@ class ViewInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldThrowBillingValidationException_whenClinicNumberInvalid() {
+        BillingInr inr = makeInr();
+        when(mockBillingInrDao.findForUpdate(7)).thenReturn(inr);
+        when(mockBillingInrDao.search_inrbilling_dt_billno(7))
+                .thenReturn(Collections.singletonList(new Object[]{inr, makeDemo()}));
         mockRequest.setParameter("inrbilling7", "on");
         mockRequest.setParameter("clinic_no", "not-a-number");
         mockRequest.setParameter("xml_appointment_date", "2026-04-26");
@@ -314,7 +320,7 @@ class ViewInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
                 .hasMessageContaining("clinic_no");
 
         verify(mockBillingDao, never()).persist(any());
-        verify(mockBillingInrDao, never()).search_inrbilling_dt_billno(anyInt());
+        assertThat(transactions.commits).isZero();
     }
 
     @Test

@@ -32,16 +32,26 @@
 
 package io.github.carlos_emr.carlos.billing.CA.dao;
 
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.billing.CA.model.BillingInr;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
+import io.github.carlos_emr.carlos.commn.model.ResourceStorage;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class BillingInrDaoImpl extends AbstractDaoImpl<BillingInr> implements BillingInrDao {
+
+    // Both INR writers share these operational receipts. The indexed UUID is a lookup aid:
+    // the exact type and source/date name are also compared, independent of either invoice sequence.
+    private static final String RECEIPT_TYPE = "ON_INR_BILLED_DATE_V1";
 
     public BillingInrDaoImpl() {
         super(BillingInr.class);
@@ -82,5 +92,34 @@ public class BillingInrDaoImpl extends AbstractDaoImpl<BillingInr> implements Bi
         query.setParameter(1, id);
         List<BillingInr> rows = query.getResultList();
         return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean hasBilledDate(int id, LocalDate serviceDate) {
+        String name = receiptName(id, serviceDate);
+        return !entityManager.createQuery("select r.id from ResourceStorage r where r.uuid = :uuid"
+                        + " and r.resourceType = :type and r.resourceName = :name", Integer.class)
+                .setParameter("uuid", receiptUuid(name)).setParameter("type", RECEIPT_TYPE)
+                .setParameter("name", name).setMaxResults(1).getResultList().isEmpty();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordBilledDate(int id, LocalDate serviceDate) {
+        String name = receiptName(id, serviceDate);
+        ResourceStorage receipt = new ResourceStorage();
+        receipt.setResourceType(RECEIPT_TYPE);
+        receipt.setResourceName(name);
+        receipt.setUuid(receiptUuid(name));
+        entityManager.persist(receipt);
+    }
+
+    private static String receiptName(int id, LocalDate serviceDate) {
+        return "billinginr/" + id + "/" + serviceDate;
+    }
+
+    private static String receiptUuid(String name) {
+        return UUID.nameUUIDFromBytes((RECEIPT_TYPE + "/" + name).getBytes(StandardCharsets.UTF_8)).toString();
     }
 }

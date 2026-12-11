@@ -186,6 +186,7 @@ class ViewOnInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
     void shouldPersistClaim_perInrBillingParam() {
         BillingInr inr = makeInr();
         Demographic demo = makeDemo();
+        when(mockBillingInrDao.findForUpdate(7)).thenReturn(inr);
         when(mockBillingInrDao.search_inrbilling_dt_billno(7))
                 .thenReturn(Collections.<Object[]>singletonList(new Object[]{inr, demo}));
         when(mockBillingInrDao.find(7)).thenReturn(inr);
@@ -236,6 +237,7 @@ class ViewOnInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
         BillingInr inr = makeInr();
         Demographic demo = makeDemo();
         demo.setHcType("BC");
+        when(mockBillingInrDao.findForUpdate(7)).thenReturn(inr);
         when(mockBillingInrDao.search_inrbilling_dt_billno(7))
                 .thenReturn(Collections.<Object[]>singletonList(new Object[]{inr, demo}));
         when(mockBillingInrDao.find(7)).thenReturn(inr);
@@ -258,6 +260,7 @@ class ViewOnInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
         BillingInr inr = makeInr();
         inr.setStatus("D");
         Demographic demo = makeDemo();
+        when(mockBillingInrDao.findForUpdate(7)).thenReturn(inr);
         when(mockBillingInrDao.search_inrbilling_dt_billno(7))
                 .thenReturn(Collections.<Object[]>singletonList(new Object[]{inr, demo}));
         when(mockBillingInrDao.find(7)).thenReturn(inr);
@@ -596,14 +599,15 @@ class ViewOnInrBillingGeneration2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSkipAMissingRow_whenItCannotBeLocked() {
+    void shouldRefuseTheBatch_whenASelectedRowCannotBeLocked() {
         when(mockBillingInrDao.findForUpdate(7)).thenReturn(null);
         postBatchFor(7);
 
         String result = newAction().execute();
 
-        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(result).isEqualTo("refused");
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
         verify(mockPersistenceService, never()).addOneClaimHeaderRecord(any());
-        assertThat(transactions.commits).isEqualTo(1);
+        assertThat(transactions.commits).isZero();
     }
 }

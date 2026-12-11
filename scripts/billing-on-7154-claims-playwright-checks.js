@@ -9,6 +9,7 @@ const {
   randomInt
 } = require('node:crypto');
 const h = require('./lib/playwright-harness');
+const { trackInrBillingReceipts } = require('./lib/inr-billing-receipts');
 const {
   runWorkflow
 } = require('./lib/workflow-session');
@@ -543,6 +544,7 @@ async function generateInr(s, fixture, admin, expectRedirect = false) {
 }
 async function inrRepeats(s) {
   const fixture = inrFixture(s, 'A8');
+  trackInrBillingReceipts(s, fixture.id, fixture.name, s.provider, DAY);
   const admin = await openAdministration(s);
   const first = await generateInr(s, fixture, admin, true);
   const iframe = admin.locator('#dynamic-content iframe').first();

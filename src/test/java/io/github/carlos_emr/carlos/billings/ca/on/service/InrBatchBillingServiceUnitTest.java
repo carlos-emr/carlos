@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.billing.CA.dao.BillingInrDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingInr;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingInrReportViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingInrReportViewModel;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -78,6 +79,7 @@ class InrBatchBillingServiceUnitTest extends CarlosUnitTestBase {
     private final BillingInrReportViewModelAssembler assembler = mock(BillingInrReportViewModelAssembler.class);
     private final LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
     private final List<List<Integer>> billed = new ArrayList<>();
+    private final List<String> normalizedDates = new ArrayList<>();
     private final List<String> finishes = new ArrayList<>();
     private RecordingTransactionManager transactions;
     private InrBatchBillingService service;
@@ -96,10 +98,73 @@ class InrBatchBillingServiceUnitTest extends CarlosUnitTestBase {
     }
 
     private String generate() {
-        return service.generate(request, response, loggedInInfo, billed::add, () -> {
+        return service.generate(request, response, loggedInInfo, (rows, date) -> {
+            billed.add(rows.stream().map(row -> row.billing().getId()).toList());
+            normalizedDates.add(date.toString());
+        }, () -> {
             finishes.add(FINISHED);
             return FINISHED;
         });
+    }
+
+    @Test
+    void shouldPassTheCanonicalDateToTheWriter_whenTheFormDateIsUnpadded() {
+        request.setParameter("xml_appointment_date", "2026-5-7");
+        select(7);
+        lock(7, "N", null);
+
+        assertThat(generate()).isEqualTo(FINISHED);
+        assertThat(normalizedDates).containsExactly("2026-05-07");
+    }
+
+    @Test
+    void shouldRefuseTheBatch_whenTheServiceDateIsNotOnTheCalendar() {
+        request.setParameter("xml_appointment_date", "2026-2-30");
+        select(7);
+        lock(7, "N", null);
+
+        assertThat(generate()).isEqualTo(InrBatchBillingService.REFUSED_RESULT);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(billed).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseEveryRow_whenOneSelectedRowWasRemoved() {
+        lock(3, "N", null);
+        select(3, 7);
+
+        assertUnavailable();
+    }
+
+    @Test
+    void shouldRefuseEveryRow_whenOneSelectedRowWasSoftDeleted() {
+        lock(3, "N", null);
+        lock(7, "D", null);
+        select(3, 7);
+
+        assertUnavailable();
+    }
+
+    @Test
+    void shouldRefuseEveryRow_whenOneSelectedRowHasNoChart() {
+        lock(3, "N", null);
+        lock(7, "N", null);
+        when(billingInrDao.search_inrbilling_dt_billno(7)).thenReturn(List.of());
+        select(3, 7);
+
+        assertUnavailable();
+    }
+
+    private void assertUnavailable() {
+        stubRefusalPage();
+
+        assertThat(generate()).isEqualTo(InrBatchBillingService.REFUSED_RESULT);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(refusalMessage()).contains("7").contains("Nothing was billed.");
+        assertThat(billed).isEmpty();
+        assertThat(transactions.rollbacks).isEqualTo(1);
+        assertThat(transactions.commits).isZero();
+        assertThat(tokenVerdict()).isEqualTo(Verdict.PROCEED);
     }
 
     private void select(int... ids) {
@@ -114,6 +179,8 @@ class InrBatchBillingServiceUnitTest extends CarlosUnitTestBase {
         row.setStatus(status);
         row.setCreateDateTime(ConversionUtils.fromDateString(lastBilled));
         when(billingInrDao.findForUpdate(id)).thenReturn(row);
+        when(billingInrDao.search_inrbilling_dt_billno(id))
+                .thenReturn(java.util.Collections.singletonList(new Object[]{row, new Demographic()}));
         return row;
     }
 
@@ -259,7 +326,7 @@ class InrBatchBillingServiceUnitTest extends CarlosUnitTestBase {
         lock(7, "O", null);
         select(7);
 
-        assertThatThrownBy(() -> service.generate(request, response, loggedInInfo, ids -> {
+        assertThatThrownBy(() -> service.generate(request, response, loggedInInfo, (ids, date) -> {
             throw new IllegalStateException("synthetic writer failure");
         }, () -> FINISHED)).isInstanceOf(IllegalStateException.class).hasMessage("synthetic writer failure");
 
@@ -279,12 +346,9 @@ class InrBatchBillingServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldStillBillTheSelection_whenARowCannotBeLocked() {
+    void shouldRefuseASelection_whenNoneOfItsRowsCanBeLocked() {
         select(7);
 
-        String result = generate();
-
-        assertThat(result).isEqualTo(FINISHED);
-        assertThat(billed).containsExactly(List.of(7));
+        assertUnavailable();
     }
 }

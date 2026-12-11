@@ -24,9 +24,13 @@ package io.github.carlos_emr.carlos.billings.ca.on.validator;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 import io.github.carlos_emr.carlos.billing.CA.model.BillingInr;
 
@@ -36,12 +40,27 @@ import io.github.carlos_emr.carlos.billing.CA.model.BillingInr;
  * <p>Generating INR billing marks each row it bills {@code A} and stores the service date in
  * {@code createdatetime}, which the INR Batch Billing page shows as "Last Bill Date". A row in that
  * state for the very service date being generated was already billed for it, by an earlier run or
- * by another window. A row last billed on an earlier date is billed again, as before: INR rows are
- * recurring monthly bills.</p>
+ * by another window. The batch service also checks durable receipts for earlier service dates.</p>
  *
  * @since 2026-12-10
  */
 public final class InrBillingServiceDateValidator {
+
+    private static final DateTimeFormatter SERVICE_DATE = DateTimeFormatter.ofPattern("uuuu-M-d", Locale.ROOT)
+            .withResolverStyle(ResolverStyle.STRICT);
+
+    /** Parses the INR form's padded or unpadded date. A null result is a visible batch refusal. */
+    public static LocalDate parse(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            LocalDate date = LocalDate.parse(value.trim(), SERVICE_DATE);
+            return date.getYear() >= 1 && date.getYear() <= 9999 ? date : null;
+        } catch (DateTimeParseException invalidDate) {
+            return null;
+        }
+    }
 
     private InrBillingServiceDateValidator() {
     }
@@ -61,12 +80,17 @@ public final class InrBillingServiceDateValidator {
         }
         LocalDate serviceDay = localDay(serviceDate);
         for (BillingInr row : rows) {
-            Date lastBilled = row.getCreateDateTime();
-            if ("A".equals(row.getStatus()) && lastBilled != null && localDay(lastBilled).equals(serviceDay)) {
+            if (serviceDay.equals(lastBilledDay(row))) {
                 billed.add(row.getId());
             }
         }
         return billed;
+    }
+
+    /** Only an accepted row's stored date is evidence of an earlier service. */
+    public static LocalDate lastBilledDay(BillingInr row) {
+        return "A".equals(row.getStatus()) && row.getCreateDateTime() != null
+                ? localDay(row.getCreateDateTime()) : null;
     }
 
     private static LocalDate localDay(Date date) {

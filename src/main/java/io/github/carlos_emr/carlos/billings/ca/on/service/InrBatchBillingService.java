@@ -22,8 +22,8 @@
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import java.text.MessageFormat;
+import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.ResourceBundle;
@@ -39,11 +39,12 @@ import io.github.carlos_emr.carlos.billing.CA.dao.BillingInrDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingInr;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingInrReportViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.InrBillingServiceDateValidator;
-import io.github.carlos_emr.carlos.util.ConversionUtils;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -58,9 +59,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       refused as stale, because every rendering of the page carries one; a repeat of a billed
  *       rendering writes nothing and ends as the first post did;</li>
  *   <li>one transaction locks the rows in ascending id order ({@link BillingInrDao#findForUpdate}),
- *       refuses the whole batch when the service date cannot be read or a row was already billed on
- *       it ({@link InrBillingServiceDateValidator}), and otherwise runs the action's
- *       {@link BatchWriter}. A refusal or a failure rolls every row back and frees the token;</li>
+ *       refuses the whole batch for an invalid date, an unavailable row or chart, or a source
+ *       already billed on the requested date. Otherwise it stores source/date receipts and runs
+ *       the action's {@link BatchWriter}. A refusal or failure rolls the transaction back;</li>
  *   <li>a refusal answers HTTP 409 on the INR page with a banner
  *       ({@link #REFUSED_RESULT}).</li>
  * </ol>
@@ -76,6 +77,9 @@ public final class InrBatchBillingService {
 
     private static final Pattern INR_BILLING_PARAM = Pattern.compile("^inrbilling(\\d+)$");
 
+    /** A locked billing row and the chart that still exists for it. */
+    public record SelectedRow(BillingInr billing, Demographic demographic) {}
+
     /** What an action writes for the checked rows, inside the batch's transaction. */
     @FunctionalInterface
     public interface BatchWriter {
@@ -83,9 +87,10 @@ public final class InrBatchBillingService {
          * Bills the selected rows. Runs only after every row is locked and none was already billed
          * on the service date. Anything it throws rolls back the whole batch.
          *
-         * @param billingInrNos the selected {@code billinginr_no} values, distinct and ascending
+         * @param serviceDate the validated, normalized service date
+         * @param rows the selected rows, distinct and ordered by their {@code billinginr_no} values
          */
-        void bill(List<Integer> billingInrNos);
+        void bill(List<SelectedRow> rows, LocalDate serviceDate);
     }
 
     private final BillingInrDao billingInrDao;
@@ -138,31 +143,69 @@ public final class InrBatchBillingService {
         // One transaction for the whole batch: a refused or failed batch writes nothing, and the
         // rollback frees the token for the corrected retry.
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
-            String refusal = new TransactionTemplate(transactionManager).execute(status -> {
+            TransactionTemplate batch = new TransactionTemplate(transactionManager);
+            // A waiting generator must see receipts committed by the preceding owner of the INR lock.
+            batch.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+            String refusal = batch.execute(status -> {
                 claim.storageStarted();
                 if (ids.isEmpty()) {
                     return null;
                 }
                 ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
-                Date serviceDay = ConversionUtils.fromDateString(appointmentDate);
+                LocalDate serviceDay = InrBillingServiceDateValidator.parse(appointmentDate);
                 if (serviceDay == null) {
                     status.setRollbackOnly();
                     return bundle.getString("billing.inr.serviceDateMissing");
                 }
                 List<BillingInr> locked = new ArrayList<>(ids.size());
+                List<Integer> unavailable = new ArrayList<>();
                 for (Integer id : ids) {
                     BillingInr row = billingInrDao.findForUpdate(id);
-                    if (row != null) {
+                    if (row == null || "D".equals(row.getStatus())) {
+                        unavailable.add(id);
+                    } else {
                         locked.add(row);
                     }
                 }
-                List<Integer> billed = InrBillingServiceDateValidator.alreadyBilled(locked, serviceDay);
+                if (!unavailable.isEmpty()) {
+                    status.setRollbackOnly();
+                    return unavailableMessage(bundle, unavailable);
+                }
+                List<Integer> billed = new ArrayList<>();
+                for (BillingInr row : locked) {
+                    if (serviceDay.equals(InrBillingServiceDateValidator.lastBilledDay(row))
+                            || billingInrDao.hasBilledDate(row.getId(), serviceDay)) {
+                        billed.add(row.getId());
+                    }
+                }
                 if (!billed.isEmpty()) {
                     status.setRollbackOnly();
                     return MessageFormat.format(bundle.getString("billing.inr.alreadyBilledRows"),
                             String.valueOf(billed.size()), String.valueOf(ids.size()));
                 }
-                writer.bill(ids);
+                List<SelectedRow> rows = new ArrayList<>(locked.size());
+                for (BillingInr row : locked) {
+                    List<Object[]> matches = billingInrDao.search_inrbilling_dt_billno(row.getId());
+                    if (matches.size() == 1 && matches.getFirst()[1] instanceof Demographic demographic) {
+                        rows.add(new SelectedRow(row, demographic));
+                    } else {
+                        unavailable.add(row.getId());
+                    }
+                }
+                if (!unavailable.isEmpty()) {
+                    status.setRollbackOnly();
+                    return unavailableMessage(bundle, unavailable);
+                }
+                // Older installations can prove only the date still stamped on the source. Save it
+                // before either writer overwrites the stamp. A failed invoice rolls both receipts back.
+                for (BillingInr row : locked) {
+                    LocalDate previous = InrBillingServiceDateValidator.lastBilledDay(row);
+                    if (previous != null && !billingInrDao.hasBilledDate(row.getId(), previous)) {
+                        billingInrDao.recordBilledDate(row.getId(), previous);
+                    }
+                    billingInrDao.recordBilledDate(row.getId(), serviceDay);
+                }
+                writer.bill(rows, serviceDay);
                 return null;
             });
             if (refusal != null) {
@@ -174,6 +217,11 @@ public final class InrBatchBillingService {
             claim.saved("billed");
         }
         return finish.get();
+    }
+
+    private static String unavailableMessage(ResourceBundle bundle, List<Integer> ids) {
+        return MessageFormat.format(bundle.getString("billing.inr.rowsUnavailable"),
+                String.join(", ", ids.stream().map(String::valueOf).toList()));
     }
 
     /** The posted {@code inrbilling<id>} row ids, each once, in ascending order (the lock order). */
