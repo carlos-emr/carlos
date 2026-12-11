@@ -83,8 +83,13 @@ function attach({ template, buttons = [], opener, extra } = {}) {
     ChartSpace: { edit, layout: layoutApi, header }
   };
   if (win.opener && win.opener.ChartSpace) {
-    win.opener.ChartSpace.applyLayout = (json, saved, keys) => told.push(Object.assign({ layout: JSON.parse(json), saved },
-      keys === undefined ? {} : { widgetKeys: JSON.parse(keys) }));
+    win.opener.ChartSpace.applyLayout = (json, saved, keys) => {
+      const message = { layout: JSON.parse(json), saved };
+      if (keys !== undefined) {
+        message.widgetKeys = JSON.parse(keys);
+      }
+      told.push(message);
+    };
   }
   global.window = win;
   delete require.cache[require.resolve(EDITOR_PATH)];
@@ -184,8 +189,8 @@ test('from a chart, a checked change goes to that chart with the keys the server
   page.change();
   await page.tick();
   assert.equal(page.sent(0).method, 'check');
-  const checked = Object.assign(JSON.parse(page.sent(0).layout),
-    { widgets: { w1: { type: 'latestResult', title: 'Weight', settings: { types: ['WT'] } } } });
+  const checked = JSON.parse(page.sent(0).layout);
+  checked.widgets = { w1: { type: 'latestResult', title: 'Weight', settings: { types: ['WT'] } } };
   const widgetKeys = { w1: 'a'.repeat(64) };
   page.requests[0].resolve({ ok: true, headers: { get: () => 'application/json' },
     json: () => Promise.resolve({ layout: checked, checked: true, widgetKeys }) });
