@@ -73,10 +73,13 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   1,001 JSPs and eight fragments passed. Fix `43c33cb615a` passed 814 scoped tests.
   Final fix `b984ad73756` passed all 41 focused tests. Independent re-review
   approved classification by the saved row's key under MariaDB's collation.
-- **B11 in progress.** The shared form validator, five resource bundles and
-  transaction-bound archive writer are in development. A new patient's untouched
-  home prefill saves as empty. An identical existing chart value is preserved.
-  Validation handles a submitted number and its companion extension separately.
+- **B11 fix round 1 in progress.** Initial code `cd2b7901896` passed 830
+  regression tests, including 32 new validator and transaction tests, and all 65
+  localized messages passed substitution checks. Review found five Important
+  issues in legacy extension comparison, matching omitted extension digits,
+  handling an empty cell after removing a preference mark, default logging of
+  committed fixes, and protecting a finished run report. The fix also distinguishes a
+  lab-supplied home number from the clinic's add-patient prefill.
 - **Earlier notes:** B8 (`76b3f3842`..`3df2b7f40`) built the converters, `PhoneColumn`, the
   shape check and the loader. B7 (`b33ed2a5c`..`f28c15c5c`) took the OSCAR 19 source from
   the repository's pinned Bitbucket commit `a7900d56` (oscargalaxy.org was unreachable);
