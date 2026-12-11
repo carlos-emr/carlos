@@ -97,7 +97,7 @@ function harness(heartbeat = valid) {
   context.retakeNoteLockAfterLateRelease = (nId, done) => done();
   vm.runInContext(slice('    var ajaxRequest;', '    function submitIssue('), context);
   vm.runInContext(slice('function showAutosaveStatus(', 'function autosaveAcknowledged('), context);
-  vm.runInContext(slice('    // Text a template or a measurement window adds', '    var insertTemplateError;'), context);
+  vm.runInContext(slice('    var noteSignPreflightPending', '    var insertTemplateError;'), context);
   vm.runInContext(slice('    function saveNoteAjax(', '    var changeIssueMsg;'), context);
   const shortcut = source.match(/jQuery\(document\)\.on\('keydown', function\(e\) \{[\s\S]*?\n        \}\);/);
   assert.ok(shortcut, 'the production keyboard shortcut is present');
