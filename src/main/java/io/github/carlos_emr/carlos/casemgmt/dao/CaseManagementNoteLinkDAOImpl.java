@@ -166,7 +166,8 @@ public class CaseManagementNoteLinkDAOImpl extends AbstractJpaDao implements Cas
                 // clinical revisions visible on their own chart, without a link into another chart.
                 String text = note.getNote();
                 if (links.size() == 1 && note.isSigned() && text != null && text.equals(note.getHistory())
-                        && (CaseManagementNoteLink.DOCUMENT_ASSIGNMENT.equals(link.getOtherId())
+                        && ((CaseManagementNoteLink.DOCUMENT_ASSIGNMENT.equals(link.getOtherId())
+                            && text.equals("Document #" + documentId + " was filed on this chart."))
                         || ("-1".equals(note.getProviderNo()) && "-1".equals(note.getSigning_provider_no())
                             && text.startsWith("Document ") && text.contains(" created at ") && text.contains(" by ")))) {
                     note.setArchived(true);

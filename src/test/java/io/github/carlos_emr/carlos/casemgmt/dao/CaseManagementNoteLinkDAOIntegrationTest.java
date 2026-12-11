@@ -85,6 +85,10 @@ public class CaseManagementNoteLinkDAOIntegrationTest extends CarlosTestBase {
     private io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote createChartNote(String patient, String author, String text) {
         var note = new io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote();
         note.setDemographic_no(patient);
+        note.setObservation_date(new java.util.Date());
+        note.setProgram_no("0");
+        note.setReporter_caisi_role("1");
+        note.setReporter_program_team("0");
         note.setProviderNo(author);
         note.setSigning_provider_no(author);
         note.setSigned(true);
