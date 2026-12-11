@@ -53,9 +53,12 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 /**
  * Preview/apply service for Ontario Schedule of Benefits fee uploads.
@@ -106,6 +109,7 @@ public class FeeScheduleImportService {
         List<FeeScheduleValidationError> errors = new ArrayList<>();
         LocalDate today = importDate();
 
+        List<FeeScheduleLine> lines = new ArrayList<>();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
             String rawLine;
             int lineNumber = 0;
@@ -115,13 +119,18 @@ public class FeeScheduleImportService {
                 if (line == null) {
                     continue;
                 }
-                changes.addAll(previewLine(line, request, errors, today));
+                lines.add(line);
             }
         } catch (IOException e) {
             MiscUtils.getLogger().error("SOB Upload error", e);
             errors.add(new FeeScheduleValidationError(0, "", "stream", e.getMessage()));
         }
 
+        lines.sort(Comparator.comparing(FeeScheduleLine::serviceDate));
+        Map<String, List<BillingService>> timeline = new HashMap<>();
+        for (FeeScheduleLine line : lines) {
+            changes.addAll(previewLine(line, request, errors, today, timeline));
+        }
         return new FeeScheduleImportResult(changes, errors, request.forceUpdate());
     }
 
@@ -133,11 +142,12 @@ public class FeeScheduleImportService {
             billingServiceDao.lockForDatedFeeWrite();
         }
         List<FeeScheduleAppliedChange> applied = new ArrayList<>();
+        List<FeeScheduleValidationError> errors = new ArrayList<>();
         for (FeeScheduleChange change : changes) {
             addApplied(applied, persistBillingCode(change.feeCode(), change.newPrice(), change.effectiveDate(),
-                    change.terminationDate(), change.description(), today));
+                    change.terminationDate(), change.description(), today, errors));
         }
-        return new FeeScheduleApplyResult(applied, List.of());
+        return new FeeScheduleApplyResult(applied, errors);
     }
 
     /** Persist only the subset of preview rows the operator selected on the review page. */
@@ -148,34 +158,36 @@ public class FeeScheduleImportService {
             billingServiceDao.lockForDatedFeeWrite();
         }
         List<FeeScheduleAppliedChange> applied = new ArrayList<>();
+        List<FeeScheduleValidationError> errors = new ArrayList<>();
         for (FeeScheduleSelectedChange change : changes) {
             addApplied(applied, persistBillingCode(change.feeCode(), change.newPrice(), change.effectiveDate(),
-                    change.terminationDate(), change.description(), today));
+                    change.terminationDate(), change.description(), today, errors));
         }
-        return new FeeScheduleApplyResult(applied, List.of());
+        return new FeeScheduleApplyResult(applied, errors);
     }
 
     private List<FeeScheduleChange> previewLine(FeeScheduleLine line, FeeScheduleImportRequest request,
-                                                List<FeeScheduleValidationError> errors, LocalDate today) {
+                                                List<FeeScheduleValidationError> errors, LocalDate today,
+                                                Map<String, List<BillingService>> timeline) {
         List<FeeScheduleChange> changes = new ArrayList<>();
         String morePrices = line.pricesSummary();
         String defaultDescription = billingServiceDao.searchDescBillingCode(line.feeCode(), REGION_ON);
 
         BigDecimal newPrice = firstNonZero(line.gpFee(), line.specialistFee(), line.assistantCompFee());
-        addChange(changes, compareBillingCode(line, "A", newPrice, morePrices, defaultDescription, request, errors, today));
+        addChange(changes, compareBillingCode(line, "A", newPrice, morePrices, defaultDescription, request, errors, today, timeline));
 
         BigDecimal technicalFee = suffixFee(line.feeCode(), 'B', line.assistantCompFee(),
                 request.updateAssistantFeesValue());
         if (BillingMoney.isNonZero(technicalFee)) {
             addChange(changes, compareBillingCode(line, "B", technicalFee, morePrices,
-                    defaultDescription, request, errors, today));
+                    defaultDescription, request, errors, today, timeline));
         }
 
         BigDecimal professionalFee = suffixFee(line.feeCode(), 'C', line.nonAnaesthetistFee(),
                 request.updateAnaesthetistFeesValue());
         if (BillingMoney.isNonZero(professionalFee)) {
             addChange(changes, compareBillingCode(line, "C", professionalFee, morePrices,
-                    defaultDescription, request, errors, today));
+                    defaultDescription, request, errors, today, timeline));
         }
 
         return changes;
@@ -204,9 +216,19 @@ public class FeeScheduleImportService {
     private FeeScheduleChange compareBillingCode(FeeScheduleLine line, String feeType, BigDecimal fee,
                                                  String morePrices, String defaultDescription,
                                                  FeeScheduleImportRequest request,
-                                                 List<FeeScheduleValidationError> errors, LocalDate today) {
+                                                 List<FeeScheduleValidationError> errors, LocalDate today,
+                                                 Map<String, List<BillingService>> timeline) {
         String serviceCode = line.feeCode() + feeType;
-        List<BillingService> existingServices = ontarioVersions(serviceCode);
+        List<BillingService> existingServices = timeline.computeIfAbsent(serviceCode, code -> {
+            List<BillingService> copies = new ArrayList<>();
+            for (BillingService stored : ontarioVersions(code)) {
+                BillingService copy = new BillingService();
+                org.springframework.beans.BeanUtils.copyProperties(stored, copy, "billingserviceNo");
+                if (stored.getId() != null) copy.setBillingserviceNo(stored.getId());
+                copies.add(copy);
+            }
+            return copies;
+        });
         BillingService existing = settingsForDate(existingServices, line.serviceDate());
         // The row already stored for this line's effective date (a re-upload, a future-dated
         // file, or a same-date correction) is what the line is compared with, so it never
@@ -245,8 +267,11 @@ public class FeeScheduleImportService {
                 ? nullToEmpty(defaultDescription)
                 : existing.getDescription();
 
-        return new FeeScheduleChange(serviceCode, oldPrice, fee, diff, morePrices, line.effectiveDate(),
+        FeeScheduleChange change = new FeeScheduleChange(serviceCode, oldPrice, fee, diff, morePrices, line.effectiveDate(),
                 line.terminationDate(), description, existingServices.size(), newCode);
+        updatePeriod(serviceCode, fee, description, line.serviceDate(), line.terminationIso(), existing, reference,
+                ignored -> { }, existingServices::add);
+        return change;
     }
 
     /**
@@ -347,7 +372,8 @@ public class FeeScheduleImportService {
      * @return the applied change, or {@code null} when nothing was written
      */
     private FeeScheduleAppliedChange persistBillingCode(String code, BigDecimal value, String effectiveDate,
-                                                        String terminationDate, String description, LocalDate today) {
+                                                        String terminationDate, String description, LocalDate today,
+                                                        List<FeeScheduleValidationError> errors) {
         String serviceDate = BillingDates.ohipEffectiveDate(effectiveDate, today);
         String termDate = OhipScheduleDates.terminationDate(terminationDate);
         OhipScheduleDates.validatePeriod(serviceDate, termDate);
@@ -357,15 +383,24 @@ public class FeeScheduleImportService {
         if (protectsPercentageFee(versions, settings, today)) {
             MiscUtils.getLogger().warn("Schedule of Benefits update left percentage code {} unchanged",
                     LogSafe.sanitize(code));
+            errors.add(new FeeScheduleValidationError(0, code, "percentage", "The fee is now percentage-based."));
             return null;
         }
+        return updatePeriod(code, value, description, serviceDate, termDate, settings, period,
+                billingServiceDao::merge, billingServiceDao::persist);
+    }
+
+    private FeeScheduleAppliedChange updatePeriod(String code, BigDecimal value, String description,
+                                                  String serviceDate, String termDate, BillingService settings,
+                                                  BillingService period, Consumer<BillingService> update,
+                                                  Consumer<BillingService> insert) {
         FeeScheduleAppliedChange applied =
                 new FeeScheduleAppliedChange(code, value, OPEN_ENDED.equals(termDate) ? null : termDate);
 
         if (startsOn(period, serviceDate)) {
             period.setValue(BillingMoney.format(value));
             period.setTerminationDate(BillingDates.serviceDate(termDate));
-            billingServiceDao.merge(period);
+            update.accept(period);
             return applied;
         }
         if (period != null && period.getBillingserviceDate() != null && !OPEN_ENDED.equals(termDate)
@@ -376,7 +411,7 @@ public class FeeScheduleImportService {
             }
             if (endComparison < 0) {
                 period.setTerminationDate(BillingDates.serviceDate(termDate));
-                billingServiceDao.merge(period);
+                update.accept(period);
                 return applied;
             }
         }
@@ -404,7 +439,7 @@ public class FeeScheduleImportService {
             billingService.setGstFlag(Boolean.TRUE.equals(settings.getGstFlag()));
             billingService.setSliFlag(Boolean.TRUE.equals(settings.getSliFlag()));
         }
-        billingServiceDao.persist(billingService);
+        insert.accept(billingService);
         return applied;
     }
 

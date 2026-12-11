@@ -264,6 +264,7 @@ class FeeScheduleImportServiceUnitTest {
                 FeeScheduleSelectedChange.fromSubmittedValue("E409A|0.01|20260428|99999999|Evening premium")));
 
         assertThat(result.changes()).isEmpty();
+        assertThat(result.validationErrors()).singleElement().satisfies(error -> assertThat(error.rawLine()).isEqualTo("E409A"));
         verify(billingServiceDao, never()).persist(any(BillingService.class));
     }
 
@@ -821,6 +822,19 @@ class FeeScheduleImportServiceUnitTest {
         var inserted = ArgumentCaptor.forClass(BillingService.class);
         verify(dao).persist(inserted.capture());
         assertThat(BillingDates.formatIsoDate(inserted.getValue().getBillingserviceDate())).isEqualTo("2026-04-01");
+    }
+
+    @Test
+    void shouldPreviewBothFeeChanges_whenALaterPeriodRestoresAnEarlierRate() {
+        BillingServiceDao dao = mock(BillingServiceDao.class);
+        BillingService january = row("A765A", 11, "2026-01-01", "10.00", null);
+        when(dao.findByServiceCode("A765A")).thenReturn(List.of(january));
+        var result = newService(dao).preview(stream(datedLine("A765", "20260301", "99999999", "00000100000")
+                + datedLine("A765", "20260201", "99999999", "00000120000")),
+                new FeeScheduleImportRequest(false, true, false, null, null));
+        assertThat(result.changes()).extracting(change -> change.effectiveDate()).containsExactly("20260201", "20260301");
+        assertThat(result.changes().get(1).oldPrice()).isEqualByComparingTo("12");
+        assertThat(january.getValue()).isEqualTo("10.00");
     }
 
     @Test

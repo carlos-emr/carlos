@@ -240,6 +240,13 @@
             <%-- Selected changes the apply step refused (#7154 D3): named by fee code, or by
                  position among the selected changes when the posted text has none. Every value
                  is text, so fmt:param never groups a number. --%>
+            <c:if test="${not empty skippedChanges}">
+                <div class="alert alert-warning" role="alert"><ul class="mb-0">
+                    <c:forEach var="skipped" items="${skippedChanges}">
+                        <li><c:out value="${skipped.rawLine()}"/> — <c:out value="${skipped.message()}"/></li>
+                    </c:forEach>
+                </ul></div>
+            </c:if>
             <c:if test="${not empty invalidChanges}">
                 <div class="alert alert-danger" role="alert">
                     <ul class="mb-0">

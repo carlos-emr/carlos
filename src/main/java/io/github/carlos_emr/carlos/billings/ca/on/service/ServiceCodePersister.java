@@ -326,7 +326,7 @@ public class ServiceCodePersister {
             populatePropFromRequest(prop, request, serviceCode);
             return new AddEditServiceCodeResult("error",
                     SafeEncode.forHtml(serviceCode) + " is not updated. Action failed! Try edit it again.",
-                    "edit" + serviceCode, "", prop, Map.of());
+                    "search", "", prop, Map.of());
         }
         Date issueDate = parseIssuedDate(request.billingserviceDate());
         String selectedIssueDate = MyDateFormat.getMyStandardDate(bs.getBillingserviceDate());
@@ -339,12 +339,13 @@ public class ServiceCodePersister {
                 refusal = MSG_INVALID_ISSUE_DATE;
             }
         }
+        if (refusal.isEmpty()) refusal = terminationRefusal(request.terminationDate(), issueDate);
         if (refusal.isEmpty() && movingDate) {
             refusal = issueDateMoveRefusal(serviceCode, issueDate);
         }
         if (!refusal.isEmpty()) {
             return refuseServiceCodeChange(request, serviceCode, refusal,
-                    Map.of(selectedIssueDate, bs.getId().toString()), "add" + serviceCode);
+                    Map.of(bs.getId().toString(), selectedIssueDate), "add" + serviceCode);
         }
 
         bs.setDescription(request.description());
@@ -352,7 +353,7 @@ public class ServiceCodePersister {
         bs.setPercentage(request.percentage());
         bs.setBillingserviceDate(issueDate);
         bs.setSliFlag(request.sliFlag());
-        bs.setTerminationDate(MyDateFormat.getSysDate(request.terminationDate()));
+        bs.setTerminationDate(parseIssuedDate(request.terminationDate()));
         applyDisplayStyle(bs, request.servicecodeStyle());
 
         upsertPercLimit(request, serviceCode, issueDate, movingDate);
@@ -383,9 +384,10 @@ public class ServiceCodePersister {
             } catch (NumberFormatException nfe) {
                 throw new BillingValidationException("Invalid billingserviceNo: " + request.billingserviceNo(), nfe);
             }
-            return bs != null && request.serviceCode().equals(bs.getServiceCode()) ? bs : null;
+            return bs != null && "ON".equalsIgnoreCase(bs.getRegion()) && request.serviceCode().equals(bs.getServiceCode()) ? bs : null;
         }
-        List<BillingService> bsList = dao.findByServiceCode(request.serviceCode());
+        List<BillingService> bsList = dao.findByServiceCode(request.serviceCode()).stream()
+                .filter(row -> "ON".equalsIgnoreCase(row.getRegion())).toList();
         return bsList.size() == 1 ? bsList.get(0) : null;
     }
 
@@ -411,6 +413,8 @@ public class ServiceCodePersister {
         if (issueDate == null) {
             return refuseServiceCodeChange(request, serviceCode, MSG_INVALID_ISSUE_DATE, Map.of(), "");
         }
+        String invalidEnd = terminationRefusal(request.terminationDate(), issueDate);
+        if (!invalidEnd.isEmpty()) return refuseServiceCodeChange(request, serviceCode, invalidEnd, Map.of(), "");
         dao.lockForDatedFeeWrite();
         BillingService bs = new BillingService();
         bs.setServiceCompositecode("");
@@ -422,26 +426,33 @@ public class ServiceCodePersister {
         bs.setSpecialty("");
         bs.setRegion("ON");
         bs.setAnaesthesia("00");
-        bs.setTerminationDate(MyDateFormat.getSysDate(request.terminationDate()));
+        bs.setTerminationDate(parseIssuedDate(request.terminationDate()));
         bs.setSliFlag(request.sliFlag());
         applyDisplayStyle(bs, request.servicecodeStyle());
         bs.setGstFlag(false);
 
-        List<BillingService> scadList = dao.findByServiceCodeAndDate(bs.getServiceCode(), bs.getBillingserviceDate());
-        if (scadList != null && !scadList.isEmpty()) {
+        List<BillingService> scadList = dao.findByServiceCodeAndDate(bs.getServiceCode(), bs.getBillingserviceDate()).stream()
+                .filter(row -> "ON".equalsIgnoreCase(row.getRegion())).toList();
+        if (scadList.size() > 1) {
+            Properties prop = new Properties();
+            prop.setProperty("service_code", serviceCode);
+            return new AddEditServiceCodeResult("error", "Several fees have this issue date. Search and choose the entry to edit.",
+                    "search", "", prop, Map.of());
+        }
+        if (!scadList.isEmpty()) {
             // Refused before anything is saved. The codes map names the
             // same-date row so the page posts its id and the next Save
             // updates that row, not the code's newest one.
             BillingService existing = scadList.get(0);
             Properties prop = new Properties();
             populatePropFromBillingService(prop, bs, serviceCode);
+            prop.setProperty("billingservice_no", existing.getId().toString());
             // Nothing was saved, so render the typed limits again for that Save.
             setIfPresent(prop, "min", request.min());
             setIfPresent(prop, "max", request.max());
             return new AddEditServiceCodeResult("error", MSG_SAME_DATE_EXISTS,
                     "edit" + serviceCode, "add" + serviceCode, prop,
-                    Map.of(MyDateFormat.getMyStandardDate(existing.getBillingserviceDate()),
-                            existing.getId().toString()));
+                    Map.of(existing.getId().toString(), MyDateFormat.getMyStandardDate(existing.getBillingserviceDate())));
         }
         if (billingPercLimitDao.findByServiceCodeAndEffectiveDate(serviceCode, issueDate) != null) {
             return refuseServiceCodeChange(request, serviceCode, MSG_LIMITS_DATE_EXISTS, Map.of(), "");
@@ -465,6 +476,13 @@ public class ServiceCodePersister {
                 "search", "", prop, Map.of());
     }
 
+    private static String terminationRefusal(String text, Date issueDate) {
+        if (text == null || text.isBlank()) return "";
+        Date termination = parseIssuedDate(text);
+        if (termination == null) return "Enter a valid termination date.";
+        return issueDate != null && termination.before(issueDate) ? "Termination must be on or after the issue date." : "";
+    }
+
     private static Date parseIssuedDate(String text) {
         try {
             String normalized = BillingDates.normalizeIsoDateText(text, "issued date");
@@ -477,7 +495,7 @@ public class ServiceCodePersister {
     }
 
     private String issueDateMoveRefusal(String serviceCode, Date issueDate) {
-        if (!dao.findByServiceCodeAndDate(serviceCode, issueDate).isEmpty()) {
+        if (dao.findByServiceCodeAndDate(serviceCode, issueDate).stream().anyMatch(row -> "ON".equalsIgnoreCase(row.getRegion()))) {
             return MSG_EDIT_DATE_EXISTS;
         }
         // Historical limits can exist without a matching fee row. A move must not adopt or overwrite them.
@@ -542,6 +560,7 @@ public class ServiceCodePersister {
             String serviceCode, String message, Map<String, String> codes, String addAction) {
         Properties prop = new Properties();
         populatePropFromRequest(prop, request, serviceCode);
+        if (codes.size() == 1) prop.setProperty("billingservice_no", codes.keySet().iterator().next());
         return new AddEditServiceCodeResult("danger", message, request.action(), addAction, prop, codes);
     }
 

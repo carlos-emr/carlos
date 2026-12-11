@@ -209,7 +209,7 @@
                 Edit Entry<br>
                 <select name="billingservice_no" onchange="fetchBillService(this.options[this.selectedIndex].value);">
                     <c:forEach var="__c" items="${addEditModel.codes}">
-                    <option value="<carlos:encode value='${__c.value}' context='htmlAttribute'/>" <c:if test="${addEditModel.prop['billingservice_date'] == __c.key}">selected</c:if>><carlos:encode value="${__c.key}" context="html"/></option>
+                    <option value="<carlos:encode value='${__c.key}' context='htmlAttribute'/>" <c:if test="${addEditModel.prop['billingservice_no'] == __c.key}">selected</c:if>><carlos:encode value="${__c.value}" context="html"/> (#<carlos:encode value="${__c.key}" context="html"/>)</option>
                     </c:forEach>
                 </select>
                 </c:if>

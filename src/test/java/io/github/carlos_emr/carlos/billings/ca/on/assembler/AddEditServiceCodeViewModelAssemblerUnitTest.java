@@ -141,6 +141,7 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
 
     private static BillingService row(int id, String serviceCode, String issueDate) {
         BillingService bs = new BillingService();
+        bs.setRegion("ON");
         bs.setBillingserviceNo(id);
         bs.setServiceCode(serviceCode);
         bs.setDescription("Row " + id);
@@ -164,9 +165,26 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
         AddEditServiceCodeViewModel vm = assembler.assemble(req, null);
 
         assertThat(vm.getCodes()).containsExactly(
-                Map.entry("2026-01-01", "2"), Map.entry("2025-01-01", "1"));
+                Map.entry("2", "2026-01-01"), Map.entry("1", "2025-01-01"));
         assertThat(vm.getProp().getProperty("billingservice_date")).isEqualTo("2025-01-01");
         assertThat(vm.getAction()).isEqualTo("editA001A");
+    }
+
+    @Test
+    void shouldKeepBothOntarioRowsAndSelectById_whenSeveralFeesShareADate() {
+        BillingService chosen = row(17, "A001A", "2026-06-01");
+        BillingService other = row(23, "A001A", "2026-06-01");
+        BillingService bc = row(27, "A001A", "2026-06-01");
+        bc.setRegion("BC");
+        when(billingServiceDao.findByServiceCode("A001A")).thenReturn(List.of(other, bc, chosen));
+        when(billingServiceDao.find(17)).thenReturn(chosen);
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setParameter("action", "single17");
+        req.setParameter("service_code", "A001A");
+        req.setParameter("billingservice_no", "17");
+        var model = assembler.assemble(req, null);
+        assertThat(model.getCodes()).containsExactly(Map.entry("23", "2026-06-01"), Map.entry("17", "2026-06-01"));
+        assertThat(model.getProp().getProperty("billingservice_no")).isEqualTo("17");
     }
 
     @Test
@@ -202,7 +220,7 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
 
         assertThat(prior.getProp()).containsEntry("billingservice_date", "2025-01-01")
                 .containsEntry("min", "5").containsEntry("max", "9");
-        assertThat(prior.getCodes()).containsEntry("2025-01-01", "1").containsEntry("2026-01-01", "2");
+        assertThat(prior.getCodes()).containsEntry("1", "2025-01-01").containsEntry("2", "2026-01-01");
         verify(billingPercLimitDao, never()).merge(any(BillingPercLimit.class));
     }
 
@@ -329,8 +347,8 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
 
         assertThat(page.getAlert()).isEqualTo("error");
         assertThat(page.getAction()).isEqualTo("editA003A");
-        assertThat(page.getCodes()).containsExactly(Map.entry("2026-01-01", "42"));
-        // The JSP marks the option whose key equals prop billingservice_date as selected.
+        assertThat(page.getCodes()).containsExactly(Map.entry("42", "2026-01-01"));
+        // The JSP selects the submitted row ID.
         Properties rendered = page.getProp();
         assertThat(rendered.getProperty("billingservice_date")).isEqualTo("2026-01-01");
         assertThat(rendered.getProperty("displaystyle")).isEqualTo("3");
@@ -338,7 +356,7 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
         assertThat(rendered.getProperty("min")).isEqualTo("10.00");
         assertThat(rendered.getProperty("max")).isEqualTo("90.00");
         verify(billingPercLimitDao, never()).persist(any(BillingPercLimit.class));
-        String postedRowId = page.getCodes().get(rendered.getProperty("billingservice_date"));
+        String postedRowId = rendered.getProperty("billingservice_no");
 
         // The next Save posts what the page rendered.
         ServiceCodePersister.AddEditServiceCodeResult save = persister.saveOrAdd(
@@ -388,7 +406,7 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
             assertThat(page.getAlert()).as("row id %s", postedRowId).isEqualTo("error");
             assertThat(page.getMessage()).as("row id %s", postedRowId)
                     .isEqualTo("A001A is not updated. Action failed! Try edit it again.");
-            assertThat(page.getAction()).as("row id %s", postedRowId).isEqualTo("editA001A");
+            assertThat(page.getAction()).as("row id %s", postedRowId).isEqualTo("search");
             assertThat(page.getProp().getProperty("displaystyle")).as("row id %s", postedRowId).isEqualTo("3");
         }
         verify(billingServiceDao, never()).merge(any(BillingService.class));

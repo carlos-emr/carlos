@@ -85,6 +85,7 @@ public class ScheduleOfBenefitsUpdate2Action extends ActionSupport {
             FeeScheduleApplyResult result = feeScheduleImportService.applyAll(feeScheduleChanges(request));
             request.setAttribute("changes", result.viewMaps());
             request.setAttribute("validationErrors", result.validationErrors());
+            request.setAttribute("skippedChanges", result.validationErrors());
             request.setAttribute("warnings", null);
         } else {
             String[] changes = request.getParameterValues("change");
@@ -117,6 +118,7 @@ public class ScheduleOfBenefitsUpdate2Action extends ActionSupport {
                 FeeScheduleApplyResult result = feeScheduleImportService.applySelected(selectedChanges);
                 request.setAttribute("changes", result.viewMaps());
                 request.setAttribute("validationErrors", result.validationErrors());
+                request.setAttribute("skippedChanges", result.validationErrors());
             }
         }
         return SUCCESS;

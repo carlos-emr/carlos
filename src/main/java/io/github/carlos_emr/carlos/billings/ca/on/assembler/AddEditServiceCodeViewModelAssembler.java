@@ -144,8 +144,9 @@ public class AddEditServiceCodeViewModelAssembler {
         List<BillingService> bsList = billingServiceDao.findByServiceCode(serviceCode);
         int count = 0;
         for (BillingService bs : bsList) {
+            if (!"ON".equalsIgnoreCase(bs.getRegion())) continue;
             count++;
-            state.codes.put(MyDateFormat.getMyStandardDate(bs.getBillingserviceDate()), bs.getId().toString());
+            state.codes.put(bs.getId().toString(), MyDateFormat.getMyStandardDate(bs.getBillingserviceDate()));
             if (count == 1) {
                 populatePropFromBillingService(state.prop, bs, serviceCode);
                 state.message = MSG_EDIT_PROMPT;
@@ -181,12 +182,13 @@ public class AddEditServiceCodeViewModelAssembler {
         }
         BillingService bs = billingServiceDao.find(serviceNo);
         if (bs != null && bs.getId() != null && serviceNo == bs.getId().intValue()
-                && serviceCode.equals(bs.getServiceCode())) {
+                && "ON".equalsIgnoreCase(bs.getRegion()) && serviceCode.equals(bs.getServiceCode())) {
             // List every row of the code (as a search does) so the chosen
             // older row stays selectable and its id is the one posted.
             for (BillingService codeRow : billingServiceDao.findByServiceCode(serviceCode)) {
-                state.codes.put(MyDateFormat.getMyStandardDate(codeRow.getBillingserviceDate()),
-                        codeRow.getId().toString());
+                if ("ON".equalsIgnoreCase(codeRow.getRegion())) {
+                    state.codes.put(codeRow.getId().toString(), MyDateFormat.getMyStandardDate(codeRow.getBillingserviceDate()));
+                }
             }
             populatePropFromBillingService(state.prop, bs, serviceCode);
             state.message = MSG_EDIT_PROMPT;
@@ -221,6 +223,7 @@ public class AddEditServiceCodeViewModelAssembler {
 
     private static void populatePropFromBillingService(Properties prop, BillingService bs, String serviceCode) {
         prop.setProperty("service_code", serviceCode);
+        prop.setProperty("billingservice_no", bs.getId().toString());
         prop.setProperty("description", StringUtils.noNull(bs.getDescription()));
         prop.setProperty("value", StringUtils.noNull(bs.getValue()));
         prop.setProperty("percentage", StringUtils.noNull(bs.getPercentage()));
