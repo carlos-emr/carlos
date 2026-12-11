@@ -77,6 +77,23 @@ import static org.mockito.Mockito.*;
 @Tag("measurement")
 public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
 
+    @Test
+    void shouldReturnOnlyReadableRecords_fromAnOrderedSyncBatch() {
+        Date after = new Date(1000);
+        Measurement first = mock(Measurement.class);
+        Measurement second = mock(Measurement.class);
+        when(first.getId()).thenReturn(1);
+        when(second.getId()).thenReturn(2);
+        when(first.getCreateDate()).thenReturn(new Date(2000));
+        when(second.getCreateDate()).thenReturn(new Date(2000));
+        when(mockMeasurementDao.findByCreateDateAndId(after, Integer.MAX_VALUE, 3)).thenReturn(List.of(first, second));
+
+        List<Measurement> visible = measurementManager.getCreatedAfterDateForSync(mockLoggedInInfo, after, 2,
+                rows -> rows.stream().filter(row -> row == second).toList());
+
+        assertThat(visible).containsExactly(second);
+    }
+
     @Mock
     private MeasurementDao mockMeasurementDao;
 
@@ -869,6 +886,36 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
     }
 
     /**
+     * Tests for {@link MeasurementManagerImpl#removeMeasurementGroupDS(String)}.
+     *
+     * <p>Every row of the group's key is removed: {@code property.name} is not unique, and two overlapping
+     * first saves can leave two rows. Two Remove posts for the same group can overlap: the later one finds
+     * nothing left and is a no-op.</p>
+     */
+    @Nested
+    @DisplayName("removeMeasurementGroupDS")
+    @Tag("delete")
+    class RemoveMeasurementGroupDs {
+
+        @Test
+        @DisplayName("should remove every row of the group's decision support key")
+        void shouldRemoveEveryRow_ofTheKey() {
+            measurementManager.removeMeasurementGroupDS("mgroup.ds.html.14");
+
+            verify(mockPropertyDao).removeByName("mgroup.ds.html.14");
+            verify(mockPropertyDao, never()).remove(any(Object.class));
+        }
+
+        @Test
+        @DisplayName("should not fail when an overlapping remove already deleted the rows")
+        void shouldNotFail_whenTheRowsAreAlreadyGone() {
+            assertThatCode(() -> measurementManager.removeMeasurementGroupDS("mgroup.ds.html.14"))
+                    .doesNotThrowAnyException();
+            verify(mockPropertyDao).removeByName("mgroup.ds.html.14");
+        }
+    }
+
+    /**
      * Tests for {@link MeasurementManagerImpl#getDShtml(String)}.
      *
      * <p>Verifies flowsheet decision support HTML retrieval. This method chains findGroupId,
@@ -1059,58 +1106,6 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
             // here we verify merge was the final write operation
             verify(mockPropertyDao, never()).persist(argThat(p ->
                     p instanceof Property && "mgroup.ds.html.55".equals(((Property) p).getName())));
-        }
-    }
-
-    /**
-     * Tests for {@link MeasurementManagerImpl#removeMeasurementGroupDS(String)}.
-     *
-     * <p>Verifies removal of decision support HTML property by key.
-     * Only removes if the property exists.</p>
-     */
-    @Nested
-    @DisplayName("removeMeasurementGroupDS")
-    @Tag("delete")
-    class RemoveMeasurementGroupDS {
-
-        @Test
-        @DisplayName("should remove property when it exists")
-        void shouldRemoveProperty_whenPropertyExists() {
-            // Given
-            String propKey = "mgroup.ds.html.42";
-            Property existingProperty = new Property();
-            existingProperty.setName(propKey);
-
-            // Use reflection to set the ID since there's no public setter
-            try {
-                java.lang.reflect.Field idField = Property.class.getDeclaredField("id");
-                idField.setAccessible(true);
-                idField.set(existingProperty, 100);
-            } catch (Exception e) {
-                throw new RuntimeException("Failed to set property ID", e);
-            }
-
-            when(mockPropertyDao.checkByName(propKey)).thenReturn(existingProperty);
-
-            // When
-            measurementManager.removeMeasurementGroupDS(propKey);
-
-            // Then
-            verify(mockPropertyDao).remove(100);
-        }
-
-        @Test
-        @DisplayName("should not remove anything when property does not exist")
-        void shouldDoNothing_whenPropertyNotExists() {
-            // Given
-            String propKey = "mgroup.ds.html.999";
-            when(mockPropertyDao.checkByName(propKey)).thenReturn(null);
-
-            // When
-            measurementManager.removeMeasurementGroupDS(propKey);
-
-            // Then
-            verify(mockPropertyDao, never()).remove(anyInt());
         }
     }
 

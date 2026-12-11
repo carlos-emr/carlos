@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 CARLOS Contributors
+#
+# Protected-branch-only SLSA Build Provenance Attestation for Ontario ONE ID
+# Clean-Room Provenance Verification (Plan 6440).
+#
+# Triggered EXCLUSIVELY on push to protected branches (develop, main, release/**)
+# and workflow_dispatch on protected refs — NEVER on pull_request — so unreviewed
+# PR code never controls the verifier while holding attestations: write.
+
+name: ONE ID Clean-Room Provenance Attestation
+
+on:
+  push:
+    branches:
+      - develop
+      - main
+      - 'release/**'
+    paths:
+      - 'docs/security/cleanroom/oneid-6440/**'
+      - 'scripts/ci/verify-oneid-cleanroom-provenance.py'
+      - 'scripts/ci/export-cleanroom-session.py'
+      - '.github/workflows/oneid-cleanroom-attestation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oneid-cleanroom-attestation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-and-attest:
+    name: Verify Clean-Room Provenance & Emit SLSA Attestation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout protected branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Fetch shallow BASE_SHA for deterministic two-tree diff
+        id: base
+        run: |
+          set -euo pipefail
+          BASE_SHA="$(python3 -c 'import json; print(json.load(open("docs/security/cleanroom/oneid-6440/cleanroom-manifest.json"))["baseSha"])')"
+          if [[ ! "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Invalid baseSha in cleanroom-manifest.json: $BASE_SHA"
+            exit 1
+          fi
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          # Fetch intermediate commits between BASE_SHA and HEAD with bounded depth (never full history)
+          for depth in 25 75 150; do
+            if git merge-base --is-ancestor "$BASE_SHA" "$GITHUB_SHA" 2>/dev/null; then
+              break
+            fi
+            git fetch --no-tags --depth="$depth" origin "$GITHUB_SHA"
+          done
+          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Run offline clean-room provenance verifier
+        env:
+          BASE_SHA: ${{ steps.base.outputs.base_sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p target
+          python3 scripts/ci/verify-oneid-cleanroom-provenance.py \
+            --base-sha "$BASE_SHA" \
+            --output target/oneid-cleanroom-ci-audit-report.json
+
+      - name: Attest CI clean-room audit report provenance (SLSA)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: target/oneid-cleanroom-ci-audit-report.json
+
+      - name: Upload verified clean-room audit report artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oneid-cleanroom-ci-audit-report-${{ github.run_id }}
+          path: target/oneid-cleanroom-ci-audit-report.json
+          if-no-files-found: error
+          retention-days: 90

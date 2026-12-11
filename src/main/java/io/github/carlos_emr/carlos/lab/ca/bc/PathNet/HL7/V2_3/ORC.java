@@ -53,7 +53,7 @@ public class ORC extends Node {
         if (line.startsWith("ORC")) {
             return super.Parse(line, 0, 1);
         }
-        logger.error("Error During Parsing, Unknown Line - oscar.PathNet.HL7.V2_3.ORC - Message: " + line);
+        logger.error("Unrecognized HL7 segment ({} characters)", line.length());
         return null;
     }
 
@@ -67,6 +67,7 @@ public class ORC extends Node {
     public int ToDatabase(int parent) throws SQLException {
 
         Hl7Orc h = new Hl7Orc();
+        h.setPidId(parent);
         h.setOrderControl(get("order_control", ""));
         h.setPlacerOrderNumber1(get("placer_order_number1", ""));
         h.setFillerOrderNumber(get("filler_order_number", ""));

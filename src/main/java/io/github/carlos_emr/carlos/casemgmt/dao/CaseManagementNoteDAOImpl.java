@@ -27,6 +27,7 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications by CARLOS Contributors, 2026.
  */
 
 package io.github.carlos_emr.carlos.casemgmt.dao;
@@ -42,7 +43,6 @@ import java.util.GregorianCalendar;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.UUID;
 
 import java.util.Arrays;
@@ -55,6 +55,7 @@ import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.casemgmt.dto.CaseManagementNoteListDTO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementSearchBean;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -68,7 +69,64 @@ import io.github.carlos_emr.carlos.utility.JpqlQueryHelper;
 @Transactional
 public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseManagementNoteDAO {
 
+    @Override
+    public int replaceUnassignedReporterRole(int roleId) {
+        if (roleId <= 0) throw new IllegalArgumentException("Invalid reporter role");
+        return entityManager().createNativeQuery("UPDATE casemgmt_note SET reporter_caisi_role=?1 WHERE reporter_caisi_role='0'")
+                .setParameter(1, roleId).executeUpdate();
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto readCdsExportIssueLinkSchema() {
+        return io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport.schema(entityManager(), io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport.Plan.CASE_NOTE_ISSUE_LINK);
+    }
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public java.util.List<io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column> readCdsExportIssueLinkReceiptColumns() {
+        return io.github.carlos_emr.carlos.commn.dao.CdsExportNativeMetadataReadSupport.read(entityManager(), io.github.carlos_emr.carlos.commn.dao.CdsExportNativeMetadataReadSupport.Table.CASE_NOTE_ISSUE_LINK);
+    }
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public long countCdsExportIssueLinks(int patient) {
+        return io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport.noteIssueLinkCount(entityManager(), patient);
+    }
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public List<io.github.carlos_emr.carlos.casemgmt.dto.CdsExportNoteIssueLinkDto> findCdsExportIssueLinksAfter(
+            int patient, io.github.carlos_emr.carlos.casemgmt.dto.CdsExportNoteIssueLinkDto after, int limit) {
+        return io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport.noteIssueLinkPage(entityManager(), patient, after, limit);
+    }
+
+
     private static Logger log = MiscUtils.getLogger();
+
+    // The export caller owns authorization and one bounded read-only source snapshot. No managed note is loaded.
+    @Override
+    @Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public java.util.List<io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column> readCdsExportReceiptColumns() {
+        return io.github.carlos_emr.carlos.commn.dao.CdsExportNativeMetadataReadSupport.read(entityManager(), io.github.carlos_emr.carlos.commn.dao.CdsExportNativeMetadataReadSupport.Table.CASE_NOTES);
+    }
+    @Override
+    @Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto readCdsExportSourceSchema() {
+        return io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport.schema(entityManager(), io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport.Plan.CASE_NOTES);
+    }
+    @Override
+    @Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public long countCdsExportRows(int patient) {
+        return io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport.count(entityManager(), io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport.Plan.CASE_NOTES, patient);
+    }
+    @Override
+    @Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public java.util.List<io.github.carlos_emr.carlos.commn.dto.CdsExportRawRowDto> findCdsExportRowsAfter(int patient, Long afterId, int limit) {
+        return io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport.page(entityManager(), io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport.Plan.CASE_NOTES, patient, afterId, limit);
+    }
+    @Override
+    @Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public byte[] readCdsExportValueChunk(int patient, long rowId, String column, long offset, int length) {
+        return io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport.chunk(entityManager(), io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport.Plan.CASE_NOTES, patient, rowId, column, offset, length);
+    }
 
     @SuppressWarnings("unchecked")
     @Override
@@ -78,13 +136,94 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         return (List<CaseManagementNote>) JpqlQueryHelper.find(entityManager(), "FROM CaseManagementNote");
     }
 
+    /**
+     * Returns the distinct providers who edited this note's revision group.
+     * A missing or blank revision UUID limits the lookup to the recorded
+     * provider; if that provider is absent, the result is empty.
+     *
+     * @param note the non-null note whose recorded author or revision UUID identifies its editors
+     * @return a {@code List<Provider>} of matching editors, possibly empty
+     */
     @SuppressWarnings("unchecked")
     @Override
     public List<Provider> getEditors(CaseManagementNote note) {
         String uuid = note.getUuid();
-        if (uuid == null) return Collections.emptyList();
+        if (uuid == null || uuid.isBlank()) {
+            // Older OSCAR notes may have no revision UUID. Their recorded
+            // author still applies; an empty UUID must not join other notes.
+            String providerNo = note.getProviderNo();
+            if (providerNo == null || providerNo.isBlank()) return Collections.emptyList();
+            return (List<Provider>) JpqlQueryHelper.find(entityManager(),
+                    "select p from Provider p where p.providerNo = ?1", providerNo);
+        }
         String hql = "select distinct p from Provider p, CaseManagementNote cmn where p.providerNo = cmn.providerNo and cmn.uuid = ?1";
         return (List<Provider>) JpqlQueryHelper.find(entityManager(), hql, uuid);
+    }
+
+    // Load All requests may select far more notes than an ordinary 20-row page.
+    private static final int TIMELINE_BATCH_SIZE = 500;
+
+    @Override
+    public Map<Long, List<Provider>> getTimelineEditors(List<CaseManagementNote> notes) {
+        Map<Long, List<Provider>> result = new HashMap<>();
+        for (int start = 0; start < notes.size(); start += TIMELINE_BATCH_SIZE) {
+            List<CaseManagementNote> batch = notes.subList(start, Math.min(start + TIMELINE_BATCH_SIZE, notes.size()));
+            Map<Long, String> revisions = new HashMap<>();
+            Map<Long, String> authors = new HashMap<>();
+            for (CaseManagementNote note : batch) {
+                if (result.containsKey(note.getId())) continue;
+                if (note.getUuid() != null && !note.getUuid().isBlank()) {
+                    revisions.put(note.getId(), note.getUuid());
+                } else if (note.getProviderNo() != null && !note.getProviderNo().isBlank()) {
+                    authors.put(note.getId(), note.getProviderNo());
+                } else {
+                    result.put(note.getId(), new ArrayList<>());
+                }
+            }
+            loadTimelineEditors(revisions, true, result);
+            loadTimelineEditors(authors, false, result);
+            for (CaseManagementNote note : batch) {
+                // A row can change or disappear between loading its body and reading its
+                // editors. Preserve the original snapshot's author or UUID in that case.
+                result.computeIfAbsent(note.getId(), ignored -> getEditors(note));
+            }
+        }
+        return result;
+    }
+
+    private void loadTimelineEditors(Map<Long, String> keys, boolean revisions, Map<Long, List<Provider>> result) {
+        if (keys.isEmpty()) return;
+        // Group by the selected primary key. UUID and provider matching must use the
+        // database collation, including legacy values that differ only by case.
+        String hql = revisions
+                ? "select distinct n.id, n.uuid, p from CaseManagementNote n "
+                    + "left join CaseManagementNote r on r.uuid = n.uuid left join Provider p on p.providerNo = r.providerNo "
+                    + "where n.id in :ids"
+                : "select n.id, n.providerNo, p from CaseManagementNote n "
+                    + "left join Provider p on p.providerNo = n.providerNo where n.id in :ids";
+        for (Object[] row : entityManager().createQuery(hql, Object[].class).setParameter("ids", keys.keySet()).getResultList()) {
+            Long id = (Long) row[0];
+            if (keys.get(id).equals(row[1])) {
+                List<Provider> editors = result.computeIfAbsent(id, ignored -> new ArrayList<>());
+                if (row[2] != null) editors.add((Provider) row[2]);
+            }
+        }
+    }
+
+    @Override
+    public Map<Long, List<CaseManagementIssue>> getTimelineIssues(List<Long> noteIds) {
+        Map<Long, List<CaseManagementIssue>> result = new HashMap<>();
+        List<Long> ids = noteIds.stream().distinct().toList();
+        for (int start = 0; start < ids.size(); start += TIMELINE_BATCH_SIZE) {
+            List<Long> batch = ids.subList(start, Math.min(start + TIMELINE_BATCH_SIZE, ids.size()));
+            var rows = entityManager().createQuery(
+                    "select n.id, i from CaseManagementNote n join n.issues i left join fetch i.issue where n.id in :ids", Object[].class)
+                    .setParameter("ids", batch).getResultList();
+            for (Object[] row : rows) {
+                result.computeIfAbsent((Long) row[0], ignored -> new ArrayList<>()).add((CaseManagementIssue) row[1]);
+            }
+        }
+        return result;
     }
 
     @SuppressWarnings("unchecked")
@@ -95,11 +234,19 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         return (List<Provider>) JpqlQueryHelper.find(entityManager(), hql, demographicNo);
     }
 
+    /**
+     * Returns notes sharing the revision UUID, ordered by update date and ID.
+     * A missing or blank UUID yields no history, so unrelated legacy notes
+     * never become a shared revision group.
+     *
+     * @param note the non-null note whose revision UUID identifies its history
+     * @return a {@code List<CaseManagementNote>} in revision order, or empty when no UUID is recorded
+     */
     @SuppressWarnings("unchecked")
     @Override
     public List<CaseManagementNote> getHistory(CaseManagementNote note) {
         String uuid = note.getUuid();
-        if (uuid == null) return Collections.emptyList();
+        if (uuid == null || uuid.isBlank()) return Collections.emptyList();
         return (List<CaseManagementNote>) JpqlQueryHelper.find(entityManager(),
                 "from CaseManagementNote cmn where cmn.uuid = ?1 order by cmn.update_date asc, cmn.id asc", uuid);
     }
@@ -159,7 +306,10 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
     public List<CaseManagementNote> getNotes(List<Long> ids) {
         if (ids.size() == 0)
             return new ArrayList<CaseManagementNote>();
-        String hql = "SELECT n FROM CaseManagementNote n WHERE n.id IN (:ids)";
+        // A single collection join avoids multiplying extensions by issue links. Hibernate
+        // fetches the eager issue collections together for the selected body query.
+        String hql = "select n from CaseManagementNote n left join fetch n.provider "
+                + "left join fetch n.extend where n.id in (:ids)";
         Map<String, Object> params = new HashMap<>();
         params.put("ids", ids);
         @SuppressWarnings("unchecked")
@@ -221,7 +371,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
             d = cal.getTime();
         }
 
-        String hql = "select distinct cmn from CaseManagementNote cmn join cmn.issues i where i.issue_id = ?1 and cmn.demographic_no = ?2 and cmn.observation_date >= ?3  and cmn.id in (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.demographic_no = ?4 GROUP BY cmn2.uuid) ORDER BY cmn.observation_date asc";
+        String hql = "select distinct cmn from CaseManagementNote cmn join cmn.issues i where i.issue_id = ?1 and cmn.demographic_no = ?2 and (cmn.observation_date >= ?3 or cmn.observation_date is null) and cmn.id in (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.demographic_no = ?4 GROUP BY cmn2.uuid) ORDER BY cmn.observation_date asc, cmn.id asc";
 
         @SuppressWarnings("unchecked")
         List<CaseManagementNote> result = (List<CaseManagementNote>) JpqlQueryHelper.find(entityManager(), hql,
@@ -247,7 +397,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
             MiscUtils.getLogger().error("Error", e);
         }
 
-        String hql = "select distinct cmn from CaseManagementNote cmn join cmn.issues i where i.issue_id in (:issueIds) and cmn.demographic_no = :demoNo and cmn.id in (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.observation_date >= :staleDate GROUP BY cmn2.uuid) ORDER BY cmn.observation_date asc";
+        String hql = "select distinct cmn from CaseManagementNote cmn join cmn.issues i where i.issue_id in (:issueIds) and cmn.demographic_no = :demoNo and (cmn.observation_date >= :staleDate or cmn.observation_date is null) and cmn.id in (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.demographic_no = :demoNo GROUP BY cmn2.uuid) ORDER BY cmn.observation_date asc, cmn.id asc";
         Map<String, Object> params = new HashMap<>();
         params.put("issueIds", issueIdList);
         params.put("demoNo", demographic_no);
@@ -421,21 +571,22 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
                 }
             }
 
-        // make unique for uuid
+        // Keep the newest revision per UUID; database timestamp precision can leave tied updates.
         HashMap<String, CaseManagementNote> uniqueForUuid = new HashMap<String, CaseManagementNote>();
         for (CaseManagementNote note : notes) {
             CaseManagementNote existingNote = uniqueForUuid.get(note.getUuid());
-            if (existingNote == null || note.getUpdate_date().after(existingNote.getUpdate_date()))
+            if (existingNote == null || note.getUpdate_date().after(existingNote.getUpdate_date())
+                    || (note.getUpdate_date().compareTo(existingNote.getUpdate_date()) == 0
+                        && note.getId() > existingNote.getId()))
                 uniqueForUuid.put(note.getUuid(), note);
         }
 
-        // sort by observationdate
-        TreeMap<Date, CaseManagementNote> sortedResults = new TreeMap<Date, CaseManagementNote>();
-        for (CaseManagementNote note : uniqueForUuid.values()) {
-            sortedResults.put(note.getObservation_date(), note);
-        }
+        // Observation dates are sort keys, not note identities: distinct UUIDs can share one date.
+        List<CaseManagementNote> sortedResults = new ArrayList<>(uniqueForUuid.size());
+        sortedResults.addAll(uniqueForUuid.values());
+        sortedResults.sort(CaseManagementNote.observationDateComparator(true));
 
-        return (sortedResults.values());
+        return sortedResults;
     }
 
 

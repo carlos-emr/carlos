@@ -28,7 +28,7 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="http://displaytag.sf.net" prefix="display" %>
+
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
@@ -49,7 +49,7 @@
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext" %>
 <%
@@ -74,7 +74,7 @@
         <title><fmt:message key="form.vt.title"/></title>
         <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
 
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
 
         <style>
             .vt-screen-reader-only {
@@ -787,7 +787,7 @@
                                                     <td valign="top" width="25%" align="right">
                                                         <table>
                                                             <tr>
-                                                                <td>FP Visit Date</td>
+                                                                <td><fmt:message key="form.vt.visitDate"/></td>
                                                                 <td rowspan="2"><input type="text" size="8" name="value(visitCod)"/></td>
                                                             </tr>
                                                             <tr>

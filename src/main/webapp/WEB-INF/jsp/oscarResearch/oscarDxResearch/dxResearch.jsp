@@ -55,13 +55,15 @@
     @since 2006-01-01 (original OSCAR implementation)
 --%>
 
-<%@ page import="io.github.carlos_emr.carlos.dxresearch.util.dxResearchCodingSystem" %>
-<%@ page import="io.github.carlos_emr.carlos.services.security.SecurityManager" %>
+
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -80,10 +82,11 @@
     }
 
     boolean disable;
-    SecurityManager sm = new SecurityManager();
+    LoggedInInfo dxLoggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-    // Check to see if the currently logged in role has write access, if so, disable input fields present in the page
-    if (sm.hasWriteAccess("_dx.code", roleName$)) {
+    // Check to see if the currently logged in role has write access, if not, disable input fields present in the page
+    if (OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+            dxLoggedInInfo, roleName$, "_dxresearch", "_dx.code", SecurityInfoManager.WRITE, null)) {
         disable = false;
     } else {
         disable = true;
@@ -94,7 +97,8 @@
 
     boolean showQuicklist = false;
 
-    if (sm.hasWriteAccess("_dx.quicklist", roleName$)) {
+    if (OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+            dxLoggedInInfo, roleName$, "_dxresearch", "_dx.quicklist", SecurityInfoManager.WRITE, null)) {
         showQuicklist = true;
     }
 
@@ -269,6 +273,11 @@
                         <tr>
                             <td id="codeSelectorTable">
 
+                                <%-- The ICD-9 decimal-point hint (#3759) applies only where ICD-9 is a configured coding system. --%>
+                                <c:set var="icd9Configured" value="${false}"/>
+                                <c:forEach var="configuredSystem" items="${codingSystem.codingSystems}">
+                                    <c:if test="${configuredSystem.trim() eq 'icd9'}"><c:set var="icd9Configured" value="${true}"/></c:if>
+                                </c:forEach>
                                 <table>
                                     <tr>
                                         <td>
@@ -290,6 +299,7 @@
                                     </tr>
                                     <tr>
                                         <td><input type="text" class="form-control" name="xml_research1"
+                                                   <c:if test="${icd9Configured}">aria-describedby="icd9NoDecimalHint"</c:if>
                                                     <%=disabled%> />
                                             <input type="hidden" name="demographicNo"
                                                    value="${carlos:forHtmlAttribute(demographicNo)}">
@@ -298,20 +308,32 @@
                                     </tr>
                                     <tr>
                                         <td><input type="text" class="form-control" name="xml_research2"
+                                                   <c:if test="${icd9Configured}">aria-describedby="icd9NoDecimalHint"</c:if>
                                                        <%=disabled%>/></td>
                                     </tr>
                                     <tr>
                                         <td><input type="text" class="form-control" name="xml_research3"
+                                                   <c:if test="${icd9Configured}">aria-describedby="icd9NoDecimalHint"</c:if>
                                                        <%=disabled%>/></td>
                                     </tr>
                                     <tr>
                                         <td><input type="text" class="form-control" name="xml_research4"
+                                                   <c:if test="${icd9Configured}">aria-describedby="icd9NoDecimalHint"</c:if>
                                                        <%=disabled%>/></td>
                                     </tr>
                                     <tr>
                                         <td><input type="text" class="form-control" name="xml_research5"
+                                                   <c:if test="${icd9Configured}">aria-describedby="icd9NoDecimalHint"</c:if>
                                                        <%=disabled%>/></td>
                                     </tr>
+                                    <c:if test="${icd9Configured}">
+                                    <tr>
+                                        <td>
+                                            <%-- CARLOS stores almost all ICD-9 codes without the decimal point (151.9 is 1519), issue #3759 --%>
+                                            <div class="form-text" id="icd9NoDecimalHint"><fmt:message key="oscarResearch.oscarDxResearch.icd9NoDecimalHint"/></div>
+                                        </td>
+                                    </tr>
+                                    </c:if>
                                     <tr>
                                         <td>
                                             <input type="hidden" name="forward" value="none"/>

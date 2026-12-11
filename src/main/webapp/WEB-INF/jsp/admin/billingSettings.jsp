@@ -30,7 +30,7 @@
 --%>
 <!DOCTYPE HTML>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%
     String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
     boolean authed = true;
@@ -49,7 +49,7 @@
 
 
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-<%@ taglib prefix="c" uri="jakarta.tags.core" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.PropertyDao" %>
@@ -64,6 +64,10 @@
 <fmt:setBundle basename="oscarResources"/>
 
 
+<% boolean canSaveBillingSettings = false; %>
+<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w">
+    <% canSaveBillingSettings = true; %>
+</security:oscarSec>
 <jsp:useBean id="dataBean" class="java.util.Properties"/>
 <%!
     PropertyDao propertyDao = SpringUtils.getBean(PropertyDao.class);
@@ -80,7 +84,7 @@
      * Save on page reload.
      * TODO: not really the best method, but will work until there is time to refactor.
      */
-    if (request.getParameter("dboperation") != null && !request.getParameter("dboperation").isEmpty() && request.getParameter("dboperation").equals("Save")
+    if (canSaveBillingSettings && "Save".equals(request.getParameter("dboperation"))
             && "POST".equals(request.getMethod()) && "BC".equals(billRegion)) {
 
         request.setAttribute("success", false);
@@ -180,6 +184,7 @@
     <form name="billingSettingsForm" method="post" action="${pageContext.request.contextPath}/admin/BillingSettings">
 
         <input type="hidden" name="dboperation" value="">
+        <fieldset <%= canSaveBillingSettings ? "" : "disabled" %>>
         <table id="displaySettingsTable" class="table table-bordered table-striped table-hover table-sm">
             <tbody>
             <oscar:oscarPropertiesCheck property="billregion" value="BC">
@@ -271,10 +276,13 @@
             </oscar:oscarPropertiesCheck>
             </tbody>
         </table>
+        </fieldset>
         <oscar:oscarPropertiesCheck property="billregion" value="BC">
-        <input type="button"
-               onclick="document.forms['billingSettingsForm'].dboperation.value='Save'; document.forms['billingSettingsForm'].submit();"
-               name="saveBillingSettings" value="<fmt:message key='global.save'/>"/>
+            <security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w">
+                <input type="button"
+                       onclick="document.forms['billingSettingsForm'].dboperation.value='Save'; document.forms['billingSettingsForm'].submit();"
+                       name="saveBillingSettings" value="<fmt:message key='global.save'/>"/>
+            </security:oscarSec>
         </oscar:oscarPropertiesCheck>
         <%
             Boolean success = (Boolean) request.getAttribute("success");

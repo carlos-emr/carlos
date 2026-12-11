@@ -26,6 +26,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import io.github.carlos_emr.carlos.billing.web.BillingFormServiceCodeInput;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -56,9 +57,28 @@ public class ManageBillingFormService2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private BillingFormConfigurationService billingFormConfigurationService =
-            SpringUtils.getBean(BillingFormConfigurationService.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient BillingFormConfigurationService billingFormConfigurationService;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public ManageBillingFormService2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(BillingFormConfigurationService.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param billingFormConfigurationService BillingFormConfigurationService the injected collaborator
+     */
+    public ManageBillingFormService2Action(SecurityInfoManager securityInfoManager,
+            BillingFormConfigurationService billingFormConfigurationService) {
+        this.securityInfoManager = securityInfoManager;
+        this.billingFormConfigurationService = billingFormConfigurationService;
+    }
 
     /**
      * Replaces all service codes for the given Ontario billing service type.
@@ -93,37 +113,21 @@ public class ManageBillingFormService2Action extends ActionSupport {
         // every code in the affected group (which leaves the codes
         // visually unordered with no operator banner).
         List<String> orderParseFailures = new ArrayList<>();
-        for (int j = 1; j < 4; j++) {
-            String groupName = Objects.toString(request.getParameter("group" + j), "");
-            for (int i = 0; i < 20; i++) {
-                String serviceCode = request.getParameter("group" + j + "_service" + i);
-                if (serviceCode == null || serviceCode.isEmpty()) {
+        for (BillingFormServiceCodeInput input : BillingFormServiceCodeInput.read(request)) {
+            String orderStr = input.order();
+            int serviceOrder = 0;
+            if (orderStr != null && !orderStr.isEmpty()) {
+                try {
+                    serviceOrder = Integer.parseInt(orderStr);
+                } catch (NumberFormatException e) {
+                    MiscUtils.getLogger().warn(
+                            "Invalid serviceOrder value [{}] for group{}_service{} — aborting save",
+                            LogSafe.sanitize(orderStr), input.groupIndex(), input.rowIndex(), e);
+                    orderParseFailures.add(input.parameterName() + "=" + orderStr);
                     continue;
                 }
-                String orderStr = request.getParameter("group" + j + "_service" + i + "_order");
-                int serviceOrder = 0;
-                if (orderStr != null && !orderStr.isEmpty()) {
-                    try {
-                        serviceOrder = Integer.parseInt(orderStr);
-                    } catch (NumberFormatException e) {
-                        MiscUtils.getLogger().warn(
-                                "Invalid serviceOrder value [{}] for group{}_service{} — aborting save",
-                                LogSafe.sanitize(orderStr), j, i, e);
-                        orderParseFailures.add("group" + j + "_service" + i + "=" + orderStr);
-                        continue;
-                    }
-                }
-
-                CtlBillingService cbs = new CtlBillingService();
-                cbs.setServiceTypeName(type);
-                cbs.setServiceType(typeid);
-                cbs.setServiceCode(serviceCode);
-                cbs.setServiceGroupName(groupName);
-                cbs.setServiceGroup("Group" + j);
-                cbs.setStatus("A");
-                cbs.setServiceOrder(serviceOrder);
-                replacement.add(cbs);
             }
+            replacement.add(input.toRow(typeid, type, serviceOrder));
         }
 
         if (!orderParseFailures.isEmpty()) {

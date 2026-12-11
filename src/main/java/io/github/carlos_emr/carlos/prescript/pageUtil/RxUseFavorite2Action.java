@@ -40,12 +40,14 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 
 
@@ -103,7 +105,7 @@ public final class RxUseFavorite2Action extends ActionSupport {
             return NONE;
         }
 
-        // Favourites are provider-owned: only the caller's own may be staged (400/404/403 otherwise),
+        // Favourites are provider-owned: only the caller's own may be staged (400/404 otherwise),
         // so another provider's dosing and instruction text cannot be copied by guessing ids (#3908).
         try {
             RxPrescriptionData.Favorite fav = RxFavoriteAccess.loadOwned(request, response, this.getFavoriteId());
@@ -111,12 +113,8 @@ public final class RxUseFavorite2Action extends ActionSupport {
                 return NONE;
             }
             synchronized (bean) {
-                RxPrescriptionData rxData =
-                        new RxPrescriptionData();
-
-                // create Prescription
-                RxPrescriptionData.Prescription rx =
-                        rxData.newPrescription(bean.getProviderNo(), bean.getDemographicNo(), fav);
+                RxPrescriptionData.Prescription rx = prescriptionForStaging(bean, fav);
+                if (rx == null) return NONE;
 
                 bean.setStashIndex(bean.addStashItem(loggedInInfo, rx));
                 request.setAttribute("BoxNoFillFirstLoad", "true");
@@ -178,17 +176,10 @@ public final class RxUseFavorite2Action extends ActionSupport {
             synchronized (bean) {
                 String randomId = request.getParameter("randomId");
 
-                RxPrescriptionData rxData =
-                        new RxPrescriptionData();
-
-                // create Prescription
-                RxPrescriptionData.Prescription rx =
-                        rxData.newPrescription(bean.getProviderNo(), bean.getDemographicNo(), fav);
+                RxPrescriptionData.Prescription rx = prescriptionForStaging(bean, fav);
+                if (rx == null) return NONE;
                 // The page names the card's key; it must be unused in this stash (#3908).
                 rx.setRandomId(RxStashIds.acceptOrNext(bean, randomId, RxStashIds.DEFAULT_BOUND));
-
-                String spec = RxUtil.trimSpecial(rx);
-                rx.setSpecial(spec);
 
                 List<RxPrescriptionData.Prescription> listRxDrugs = new ArrayList();
                 if (RxUtil.isRxUniqueInStash(bean, rx)) {
@@ -202,6 +193,8 @@ public final class RxUseFavorite2Action extends ActionSupport {
                 }
 
 
+
+
                 request.setAttribute("listRxDrugs", listRxDrugs);
                 request.setAttribute("BoxNoFillFirstLoad", "true");
             }
@@ -212,6 +205,23 @@ public final class RxUseFavorite2Action extends ActionSupport {
         }
 
         return "useFav2";
+    }
+
+    /** Checks the stored favourite before either editor can add its prescription to the patient's draft. */
+    private RxPrescriptionData.Prescription prescriptionForStaging(RxSessionBean bean, RxPrescriptionData.Favorite favorite)
+            throws IOException {
+        try {
+            var prescription = new RxPrescriptionData().newPrescription(bean.getProviderNo(), bean.getDemographicNo(), favorite);
+            prescription.requireSafeImportedRenewal();
+            prescription.setSpecial(RxUtil.trimSpecial(prescription));
+            return prescription;
+        } catch (Drug.InvalidDoseRangeException invalid) {
+            response.setHeader("X-Carlos-Rx-Review", "dose-range");
+        } catch (PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {
+            response.setHeader("X-Carlos-Rx-Review", "dispensing");
+        }
+        response.sendError(HttpServletResponse.SC_CONFLICT);
+        return null;
     }
 
     private String favoriteId = null;

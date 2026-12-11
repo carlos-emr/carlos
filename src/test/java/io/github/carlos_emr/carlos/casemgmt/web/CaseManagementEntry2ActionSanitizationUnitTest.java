@@ -456,13 +456,15 @@ class CaseManagementEntry2ActionSanitizationUnitTest {
         original.setDemographic_no("1");
         original.setAppointmentNo(456);
         original.setHistory("Previous revision");
+        original.setNote("Stored clinical text");
         CaseManagementNote recovered = CaseManagementEntry2Action.restoreDraftNote(
                 original, "Recovered draft", "999998", "1");
-        assertThat(recovered).isSameAs(original);
+        assertThat(recovered).isNotSameAs(original);
         assertThat(recovered.getId()).isEqualTo(123L);
         assertThat(recovered.getAppointmentNo()).isEqualTo(456);
         assertThat(recovered.getHistory()).isEqualTo("Previous revision");
         assertThat(recovered.getNote()).isEqualTo("Recovered draft");
+        assertThat(original.getNote()).isEqualTo("Stored clinical text");
     }
 
     @Test
@@ -530,6 +532,8 @@ class CaseManagementEntry2ActionSanitizationUnitTest {
         var dao = mock(io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao.class);
         var lock = new io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock();
         lock.setNoteId(42L);
+        // Still being renewed. A lock nobody renews is handed on whoever owned it: NoteLockLeaseUnitTest.
+        lock.setLockAcquired(new java.util.Date());
         when(dao.findByNoteDemo(1, 42L)).thenReturn(lock);
         try (var spring = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
             spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(

@@ -10,8 +10,8 @@
  * report body; the attachment link downloads the embedded PDF byte-for-byte; and the list,
  * print and download routes refuse a report filed to a patient this provider is locked out of
  * (a provider-specific _demographic$N "o" privilege, proven by the eDoc report refusing it).
- * Fixtures: two owned patients (the second locked), three owned schema-valid HRM XML files in
- * DOCUMENT_DIR (one text, two binary PDF) with their HRMDocument, HRMDocumentToDemographic
+ * Fixtures: two owned patients (the second locked), four owned schema-valid HRM XML files in
+ * DOCUMENT_DIR (one text, two binary PDF and one RTF attachment) with their HRMDocument, HRMDocumentToDemographic
  * and HRMDocumentToProvider rows; all removed and verified gone. The demo report is not used,
  * because opening a report writes its provider link.
  * Implements docs/ui-tests/playwright-coverage-plan-2026.08.md HRM section
@@ -25,6 +25,7 @@ const { createHash } = require('node:crypto');
 const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
+const { hrmReportLink } = require('./lib/hrm-report-list');
 const { requirePoppler, pdfText } = require('./lib/stored-pdf-documents');
 
 /** One page of PDF text, so the downloaded attachment can be told apart from any other. */
@@ -43,9 +44,9 @@ function onePagePdf(text) {
 }
 
 /** A schema-valid (ontariomd_hrm 1.1.2) report, modelled on the shipped demo fixture. */
-function hrmXml({ lastName, reportNo, text, pdf }) {
+function hrmXml({ lastName, reportNo, text, pdf, extension = '.pdf' }) {
   const body = pdf ? `<Format>Binary</Format>
-      <FileExtensionAndVersion>.pdf</FileExtensionAndVersion>
+      <FileExtensionAndVersion>${extension}</FileExtensionAndVersion>
       <Content><cdsd:Media>${pdf.toString('base64')}</cdsd:Media></Content>`
     : `<Format>Text</Format>
       <FileExtensionAndVersion>.txt</FileExtensionAndVersion>
@@ -113,8 +114,9 @@ async function workflow(s) {
   const lockedName = `${marker}-LOCKED`;
   const reports = [
     { key: 'text', text: `${marker} HRM text Nguyễn Łukasz İstanbul ≥ 5 ≤ 9` },
-    { key: 'pdf', pdf: onePagePdf(`${marker} HRM attachment`) },
+    { key: 'pdf', extension: '.PDF', pdf: onePagePdf(`${marker} HRM attachment`) },
     { key: 'locked', pdf: onePagePdf(`${marker} HRM locked attachment`) },
+    { key: 'rich-text', extension: '.rtf', pdf: Buffer.from(`{\\rtf1 ${marker} original report}`, 'ascii') },
   ];
   for (const report of reports) {
     report.file = path.join(store, `${marker}-hrm-${report.key}.xml`);
@@ -154,7 +156,7 @@ async function workflow(s) {
   h.assert(/^[1-9]\d*$/.test(lockedPatient), 'The locked patient fixture was not created');
   for (const report of reports) {
     const lastName = report.key === 'locked' ? lockedName : marker;
-    fs.writeFileSync(report.file, hrmXml({ lastName, reportNo: `${marker}-${report.key}`, text: report.text, pdf: report.pdf }),
+    fs.writeFileSync(report.file, hrmXml({ lastName, reportNo: `${marker}-${report.key}`, text: report.text, pdf: report.pdf, extension: report.extension }),
       { flag: 'wx', mode: 0o640 });
     fs.chownSync(report.file, owner.uid, owner.gid);
     report.id = sql.value(`INSERT INTO HRMDocument (timeReceived,reportType,reportHash,reportStatus,reportFile,numDuplicatesReceived,
@@ -169,7 +171,7 @@ async function workflow(s) {
   }
   sql.execute(`INSERT INTO secObjPrivilege (roleUserGroup,objectName,privilege,priority,provider_no)
     VALUES (${h.sqlString(provider)},${lockObject()},'|o|',0,${h.sqlString(provider)})`);
-  const [textReport, pdfReport, lockedReport] = reports;
+  const [textReport, pdfReport, lockedReport, richText] = reports;
 
   let list;
   await s.step('E-Chart HRM Documents opens the list (ViewDocList) with exactly the owned reports', async () => {
@@ -177,12 +179,12 @@ async function workflow(s) {
     list = await s.popup(chart, chart.locator('#leftNavBar a[onclick*="/hospitalReportManager/ViewDocList"]').first(), 'hrm-list');
     const ids = await list.locator('#tblHRM a[onclick*="/hospitalReportManager/Display?id="]').evaluateAll(links =>
       links.map(link => new URL(link.getAttribute('onclick').match(/'([^']*Display\?id=[^']*)'/)[1], location.href).searchParams.get('id')));
-    h.assert(JSON.stringify(ids.sort()) === JSON.stringify([textReport.id, pdfReport.id].sort()),
+    h.assert(JSON.stringify(ids.sort()) === JSON.stringify([textReport.id, pdfReport.id, richText.id].sort()),
       'The HRM list does not show exactly the patient\'s owned reports');
   });
 
   const openReport = async (report, label) => {
-    const viewer = await s.popup(list, list.locator(`#tblHRM a[onclick*="Display?id=${report.id}'"]`), label);
+    const viewer = await s.popup(list, hrmReportLink(list, report.id), label);
     await viewer.locator(`#hrmdoc_${report.id}`).waitFor({ state: 'attached' });
     await expectValue(sql, `SELECT viewed FROM HRMDocumentToProvider WHERE hrmDocumentId=${report.id} AND providerNo=${h.sqlString(provider)}`,
       '1', 'Opening the report did not mark this provider\'s link viewed');
@@ -206,6 +208,23 @@ async function workflow(s) {
     const bytes = await download(viewer, link, 'hrm-download', s, path.join(scratch, 'attachment.pdf'));
     h.assert(bytes.equals(pdfReport.pdf), 'The downloaded attachment differs from the embedded report PDF');
     await viewer.close();
+  });
+
+  await s.step('A print packet includes both reports or returns an error with the original available', async () => {
+    const base = s.config.baseUrl + '/hospitalReportManager/';
+    const print = second => s.context.request.get(`${base}PrintHRMReport?hrmReportId=${textReport.id}&hrmReportId=${second}`);
+    const complete = await print(pdfReport.id);
+    h.assert(complete.ok(), 'Could not print the complete text and PDF packet');
+    const packet = path.join(scratch, 'combined.pdf');
+    fs.writeFileSync(packet, await complete.body());
+    const contents = pdfText(packet).replace(/\s+/g, ' ');
+    h.assert(contents.includes(textReport.text) && contents.includes(`${marker} HRM attachment`),
+      'The printed packet omitted a report');
+    const incomplete = await print(richText.id);
+    h.assert(incomplete.status() === 500 && !(incomplete.headers()['content-type'] || '').includes('application/pdf'),
+      'Print offered an incomplete clinical packet');
+    const original = await s.context.request.get(`${base}HRMDownloadFile?hash=${richText.hash}`);
+    h.assert(original.ok() && (await original.body()).equals(richText.pdf), 'The original attachment could not be downloaded');
   });
 
   await s.step('List, print and download refuse a report filed to a patient this provider is locked out of', async () => {

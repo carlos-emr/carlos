@@ -30,6 +30,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.Comparator;
+import java.util.Date;
 import java.util.List;
 
 /**
@@ -41,9 +43,19 @@ import java.util.List;
  *
  * @since 2026-10-08
  */
-// Extraction point: when a 2nd block exists, introduce ChartSpaceBlockLoader { blockId(); load(...) } and a registry.
 @Service
-public class AllergyBlockLoader {
+public class AllergyBlockLoader implements ChartSpaceBlockLoader {
+
+    /** The block's id in the layout, the page and {@code encounter/chartspace/block?id=}. */
+    public static final String BLOCK_ID = "allergies";
+
+    /**
+     * The legacy box's order (NavBarDisplayDAO.ChronologicAsc on the entry date): allergies with no
+     * entry date first, then the newest entered first. The sort is stable, so equal dates keep the
+     * manager's order.
+     */
+    static final Comparator<Allergy> LEGACY_ORDER = Comparator.comparing(Allergy::getEntryDate,
+            Comparator.nullsFirst(Comparator.<Date>reverseOrder()));
 
     private final SecurityInfoManager securityInfoManager;
     private final AllergyManager allergyManager;
@@ -76,6 +88,12 @@ public class AllergyBlockLoader {
      * @param demographicNo patient id, already validated by the caller
      * @return block response, never null
      */
+    @Override
+    public String blockId() {
+        return BLOCK_ID;
+    }
+
+    @Override
     public AllergyBlockDto load(LoggedInInfo info, int demographicNo) {
         if (!securityInfoManager.hasPrivilege(info, "_allergy", "r", String.valueOf(demographicNo))) {
             return new AllergyBlockDto(BlockStatus.NO_ACCESS, List.of());
@@ -93,6 +111,7 @@ public class AllergyBlockLoader {
         }
 
         List<AllergyBlockDto.Item> items = allergies.stream()
+                .sorted(LEGACY_ORDER)
                 .map(a -> {
                     // One query per allergy, same as the existing Rx code (RxPatientData).
                     PartialDate pd = partialDateDao.getPartialDate(

@@ -56,6 +56,7 @@
 package io.github.carlos_emr.carlos.casemgmt.service;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.encounter.data.EctProviderData;
 import org.openpdf.text.DocumentException;
 import org.apache.logging.log4j.Logger;
@@ -78,6 +79,7 @@ import io.github.carlos_emr.carlos.util.ConcatPDF;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import java.io.File;
 import java.nio.file.Files;
 import java.io.FileOutputStream;
@@ -87,9 +89,23 @@ import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.function.Predicate;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class CaseManagementPrint {
+
+    /** The selected notes or supplied chart context fail the print read boundary. */
+    public static final class NoteAccessDeniedException extends SecurityException {
+        private static final long serialVersionUID = 1L;
+
+        public NoteAccessDeniedException() {
+            super("Selected note access denied");
+        }
+
+        public NoteAccessDeniedException(SecurityException cause) {
+            super("Chart print context access denied", cause);
+        }
+    }
 
     private static Logger logger = MiscUtils.getLogger();
 
@@ -99,6 +115,139 @@ public class CaseManagementPrint {
     private PreventionManager preventionManager = SpringUtils.getBean(PreventionManager.class);
 
     private AllergyDao allergyDao = SpringUtils.getBean(AllergyDao.class);
+
+    /** Locked notes are left out of the notes body ({@link #leaveOutLockedNotes()}). */
+    private boolean leaveOutLockedNotes;
+
+    /**
+     * Archived notes, and CPP entries the CPP sections leave out, are left out of the notes body
+     * ({@link #leaveOutArchivedAndHiddenNotes()}).
+     */
+    private boolean leaveOutArchivedAndHiddenNotes;
+
+    /**
+     * The most bytes the finished PDF may have ({@link #limitCompletePdfBytes}); no limit unless a caller
+     * sets one, so the chart's own Print is unchanged.
+     */
+    private long completePdfMaxBytes = Long.MAX_VALUE;
+
+    /**
+     * Refuses a finished print longer than {@code maxBytes} with {@link CompletePdfTooLargeException}
+     * before any of it reaches the output stream (Messenger's chart notes, #6161 review). The print is
+     * still rendered and merged on disk first, as it always is.
+     *
+     * @param maxBytes the most bytes the caller can use
+     */
+    public void limitCompletePdfBytes(long maxBytes) {
+        this.completePdfMaxBytes = maxBytes;
+    }
+
+    /** The finished print is longer than {@link #limitCompletePdfBytes} allows; nothing was written. */
+    public static final class CompletePdfTooLargeException extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        public CompletePdfTooLargeException(long maxBytes) {
+            // Sizes only: never the patient or any of the print.
+            super("The finished chart print is larger than " + maxBytes + " bytes");
+        }
+    }
+
+    /**
+     * Leaves locked notes out of the notes body. The Messenger attachment of a patient's chart notes uses
+     * this (#5856).
+     */
+    public void leaveOutLockedNotes() {
+        this.leaveOutLockedNotes = true;
+    }
+
+    /**
+     * Leaves out of the notes body what the chart does not show as a current note: archived notes, and
+     * every CPP entry the CPP sections leave out (archived, locked, or hidden with "Hide Cpp"). Without
+     * it such an entry is not in its CPP section, so it falls through into the notes body, as the
+     * chart's own Print All has always printed it. The Messenger attachment of a patient's chart notes,
+     * sent to a third party as "current" notes, uses this (#5856); it asks for the CPP, which is
+     * where those entries are recognised, and a print with this switch but without the CPP is refused.
+     */
+    public void leaveOutArchivedAndHiddenNotes() {
+        this.leaveOutArchivedAndHiddenNotes = true;
+    }
+
+    /**
+     * Applies {@link #doPrint}'s read boundary before any output, so a caller that streams the PDF
+     * can refuse before its response starts: CXF logs any exception a {@code StreamingOutput} throws
+     * while it writes as a failed write, even one it then answers with HTTP 403. This resolves the
+     * chart context and, for a selected-notes print, loads the selected notes to check them; it
+     * reads nothing else and writes nothing. {@link #doPrint} applies the same checks again.
+     *
+     * @param loggedInInfo LoggedInInfo the authenticated print reader
+     * @param demographicNo Integer the patient the caller has already authorized
+     * @param printAllNotes boolean true for an all-notes or date-range print, which leaves unreadable
+     *                      notes out rather than refusing; only the chart context is checked then
+     * @param noteIds String[] the selected note ids, as passed to {@link #doPrint}; ignored when
+     *                printAllNotes is true
+     * @param request HttpServletRequest carrying the chart's optional authenticated context
+     * @throws NoteAccessDeniedException if the chart context is invalid or a selected note is not readable
+     */
+    public void requirePrintable(LoggedInInfo loggedInInfo, Integer demographicNo, boolean printAllNotes,
+                                 String[] noteIds, HttpServletRequest request) {
+        String program = printProgram(patientScopedRequest(request, demographicNo), loggedInInfo);
+        if (!printAllNotes) {
+            printableNotes(loggedInInfo, patientNotes(String.valueOf(demographicNo), noteIds), program, false);
+        }
+    }
+
+    /** The CDS history categories, which the CDS import keeps as CPP entries (issue-coded notes). */
+    private static final Set<String> CDS_HISTORY_CATEGORIES = Set.of("PersonalHistory", "FamilyHistory",
+            "PastHealth", "ProblemList", "RiskFactors", "AlertsAndSpecialNeeds");
+
+    /**
+     * Names the CDS record categories a {@link #doPrint} with these options shows, for the
+     * {@code CdsLegacyProjectionService} check both chart prints (the encounter's and the REST
+     * one) make before printing. A print that names a category the patient's imported CDS record
+     * holds data in that this print cannot show is refused rather than printed without it.
+     *
+     * <p>The history categories are named whenever the print shows notes, not only with the CPP:
+     * without the CPP sections, every history entry among the printed notes is printed in the notes
+     * body, by its narrative alone. Like {@code ClinicalNotes}, a selected-notes print names them
+     * for the patient, whichever notes were selected. A print that shows nothing names nothing; the
+     * caller must not pass an empty set to the check, which reads it as the whole chart.</p>
+     *
+     * @return a new mutable set of CDS category names, empty when the print shows nothing
+     */
+    public static Set<String> printedCdsCategories(boolean printAllNotes, String[] noteIds, boolean printCPP,
+                                                   boolean printRx, boolean printLabs, boolean printPreventions,
+                                                   boolean printAllergies) {
+        Set<String> categories = new HashSet<>();
+        boolean printsNotes = printAllNotes || noteIds.length > 0;
+        if (printsNotes) categories.add("ClinicalNotes");
+        if (printsNotes || printCPP) categories.addAll(CDS_HISTORY_CATEGORIES);
+        if (printRx) categories.add("MedicationsAndTreatments");
+        if (printLabs) categories.add("LaboratoryResults");
+        if (printPreventions) categories.add("Immunizations");
+        if (printAllergies) categories.add("AllergiesAndAdverseReactions");
+        return categories;
+    }
+
+    /**
+     * Names the first section a chart print with these options asks for that the reader may not read,
+     * for both chart prints (the encounter's and the REST one) to refuse before anything reads that
+     * section. The chart's own panels need the same objects: prescriptions {@code _rx}, labs
+     * {@code _lab}, preventions {@code _prevention}, allergies {@code _allergy}. The prints check them
+     * before the {@code CdsLegacyProjectionService} check too, whose answer would otherwise tell a
+     * reader without the object whether the patient's imported record holds data in that section.
+     *
+     * @param canRead answers whether the reader holds patient-scoped read on a security object
+     * @return the security object of the first refused section in print order, or {@code null} when
+     *         every asked-for section may be read
+     */
+    public static String unreadablePrintedSection(Predicate<String> canRead, boolean printRx, boolean printLabs,
+                                                  boolean printPreventions, boolean printAllergies) {
+        if (printRx && !canRead.test("_rx")) return "_rx";
+        if (printLabs && !canRead.test("_lab")) return "_lab";
+        if (printPreventions && !canRead.test("_prevention")) return "_prevention";
+        if (printAllergies && !canRead.test("_allergy")) return "_allergy";
+        return null;
+    }
 
     /**
      * Generates a comprehensive PDF printout of patient medical records.
@@ -145,13 +294,22 @@ public class CaseManagementPrint {
      *
      * @throws IOException if file I/O operations fail during PDF generation or cleanup
      * @throws DocumentException if PDF document creation or manipulation fails
+     * @throws NoteAccessDeniedException if the chart context is invalid or a selected note is not readable
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "PATH_TRAVERSAL_IN"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision; path validated for directory containment via PathValidationUtils before use")
     public void doPrint(LoggedInInfo loggedInInfo, Integer demographicNo, boolean printAllNotes, String[] noteIds, boolean printCPP, boolean printRx, boolean printLabs, boolean printPreventions, boolean printAllergies, boolean useDateRange, Calendar startDate, Calendar endDate, HttpServletRequest request, OutputStream os) throws IOException, DocumentException {
+        if (leaveOutArchivedAndHiddenNotes && !printCPP) {
+            // Hidden CPP entries are recognised in the CPP step; without it they would reach the notes body.
+            throw new IllegalStateException("Leaving out hidden CPP entries needs the CPP printed");
+        }
 
+        // Extensions read servlet parameters rather than this method's patient argument. Bind every
+        // parameter view to the authorized patient so a query string cannot select a second chart.
+        request = patientScopedRequest(request, demographicNo);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
+        String program = printProgram(request, loggedInInfo);
 
         ChartPrintDateRange printRange = useDateRange ? ChartPrintDateRange.from(startDate, endDate) : null;
 
@@ -181,24 +339,19 @@ public class CaseManagementPrint {
         request.setAttribute("demoDOB", dob);
 
 
-        List<CaseManagementNote> notes = new ArrayList<>();
-        for (String noteIdStr : noteIds) {
-            Long noteId = ConversionUtils.fromLongString(noteIdStr);
-            if (noteId != null && noteId > 0) {
-                CaseManagementNote note = this.caseManagementMgr.getNote(noteId.toString());
-                if (note != null && note.getProviderNo() != null
-                        && (note.getProviderNo().isEmpty() || Integer.parseInt(note.getProviderNo()) != -1)) {
-                    notes.add(note);
-                }
-            }
+        List<CaseManagementNote> notes = printableNotes(loggedInInfo, patientNotes(demono, noteIds), program, printAllNotes);
+        if (leaveOutLockedNotes) {
+            notes = notes.stream().filter(note -> !note.isLocked()).collect(Collectors.toList());
+        }
+        if (leaveOutArchivedAndHiddenNotes) {
+            notes = notes.stream().filter(note -> !note.isArchived()).collect(Collectors.toList());
         }
 
         // we're not guaranteed any ordering of notes given to us, so sort by observation date
         CarlosProperties p = CarlosProperties.getInstance();
         String noteSort = p.getProperty("CMESort", "");
         if (noteSort.trim().equalsIgnoreCase("UP")) {
-            Collections.sort(notes, CaseManagementNote.noteObservationDateComparator);
-            Collections.reverse(notes);
+            Collections.sort(notes, CaseManagementNote.observationDateComparator(true));
         } else {
             Collections.sort(notes, CaseManagementNote.noteObservationDateComparator);
         }
@@ -214,11 +367,24 @@ public class CaseManagementPrint {
         HashMap<String, List<CaseManagementNote>> cpp = null;
         if (printCPP) {
             cpp = new HashMap<>();
+            // Every CPP entry of the patient, printed in its section or left out of it, including those the
+            // program filter keeps from this reader. They are used only to take rows out of the notes body.
+            Set<Long> allCppIds = new HashSet<>();
+            List<CaseManagementNote> allCppEntries = new ArrayList<>();
             String[] issueCodes = {"OMeds", "SocHistory", "MedHistory", "Concerns", "Reminders", "FamHistory", "RiskFactors"};
             for (String issueCode : issueCodes) {
                 List<Issue> issues = caseManagementMgr.getIssueInfoByCode(providerNo, issueCode);
                 String[] issueIds = getIssueIds(issues);
-                tmpNotes = caseManagementMgr.getNotes(demono, issueIds);
+                List<CaseManagementNote> patientCppEntries = caseManagementMgr.getNotes(demono, issueIds);
+                // Recognise the entries before the program filter. filterNotes reads each revision row by the
+                // role that saved it, and an edit records the editing provider's role, so the body can hold a
+                // readable older revision of an entry whose latest row this reader may not read (#6324 review).
+                for (CaseManagementNote entry : patientCppEntries) {
+                    allCppIds.add(entry.getId());
+                    allCppEntries.add(entry);
+                }
+                // The CPP sections print only what the program filter lets this reader read.
+                tmpNotes = readableNotes(loggedInInfo, patientCppEntries, program);
                 issueNotes = new ArrayList<>();
                 for (CaseManagementNote tmpNote : tmpNotes) {
                     if (!tmpNote.isLocked() && !tmpNote.isArchived()) {
@@ -241,7 +407,24 @@ public class CaseManagementPrint {
             // CPP notes already rendered in their sections must not repeat in the notes body.
             Set<Long> printedCppIds = cpp.values().stream().flatMap(Collection::stream)
                     .map(CaseManagementNote::getId).collect(Collectors.toSet());
-            notes.removeIf(note -> printedCppIds.contains(note.getId()));
+            // A CPP entry left out of its section (archived, locked, "Hide Cpp") stays in the body of the
+            // chart's own print; the Messenger attachment leaves it out too.
+            Set<Long> notInBody = leaveOutArchivedAndHiddenNotes ? allCppIds : printedCppIds;
+            // The ids are revision rows: the body was collected first, and the CPP query keeps only the
+            // latest row of each note UUID. A CPP entry edited while this print runs can reach the body
+            // as an older revision whose id the CPP query never returns, so a hidden entry's text would
+            // survive (#6324 review). Classify the body's rows by note UUID as well as by row id.
+            // A row with no UUID (legacy data from before notes carried one) can only be classified by its row id,
+            // so such an older revision of a hidden entry is not recognised here; every current note has one.
+            Set<String> uuidsNotInBody = new HashSet<>();
+            for (List<CaseManagementNote> section : cpp.values()) {
+                section.forEach(entry -> addUuid(uuidsNotInBody, entry));
+            }
+            if (leaveOutArchivedAndHiddenNotes) {
+                allCppEntries.forEach(entry -> addUuid(uuidsNotInBody, entry));
+            }
+            notes.removeIf(note -> notInBody.contains(note.getId())
+                    || (note.getUuid() != null && uuidsNotInBody.contains(note.getUuid())));
         }
         String demoNo = null;
         List<CaseManagementNote> othermeds = null;
@@ -250,7 +433,7 @@ public class CaseManagementPrint {
             if (cpp == null) {
                 List<Issue> issues = caseManagementMgr.getIssueInfoByCode(providerNo, "OMeds");
                 String[] issueIds = getIssueIds(issues); // new String[issues.size()];
-                othermeds = caseManagementMgr.getNotes(demono, issueIds);
+                othermeds = readableNotes(loggedInInfo, caseManagementMgr.getNotes(demono, issueIds), program);
                 // Rx-only printing renders Other Meds here, so omit those notes from the body.
                 Set<Long> printedMedicationIds = othermeds.stream().map(CaseManagementNote::getId)
                         .collect(Collectors.toSet());
@@ -271,14 +454,6 @@ public class CaseManagementPrint {
                     .filter(allergy -> !allergy.getArchived()).toList();
         }
 
-        SimpleDateFormat headerFormat = new SimpleDateFormat("yyyy-MM-dd.hh.mm.ss");
-        Date now = new Date();
-        String headerDate = headerFormat.format(now);
-
-        // Create new file to save form to
-        File documentDir = PathValidationUtils.resolveConfiguredDirectory(CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"), "DOCUMENT_DIR");
-        File encounterFile = PathValidationUtils.validateGeneratedChildPath("EncounterForm-" + headerDate + ".pdf", documentDir);
-        String fileName = encounterFile.getAbsolutePath();
         File file = null;
         FileOutputStream out = null;
         File file2 = null;
@@ -293,8 +468,10 @@ public class CaseManagementPrint {
 
         try {
 
-            file = PathValidationUtils.resolveTrustedPath(new File(fileName));
-            out = new FileOutputStream(file);
+            // A timestamp shared by concurrent requests can overwrite another patient's PDF.
+            // Register the unique owner-only file before opening it so every failure is cleaned up.
+            file = PathValidationUtils.createSecureTempFile("chart-print-encounter-", ".pdf");
+            out = new FileOutputStream(PathValidationUtils.resolveTrustedPath(file));
 
             CaseManagementPrintPdf printer = new CaseManagementPrintPdf(request, out);
             printer.printDocHeaderFooter();
@@ -321,7 +498,7 @@ public class CaseManagementPrint {
             }
             printer.finish();
 
-            pdfDocs.add(fileName);
+            pdfDocs.add(file.getAbsolutePath());
 
             if (printLabs) {
                 // get the labs which fall into the date range which are attached to this patient
@@ -389,7 +566,11 @@ public class CaseManagementPrint {
                 }
 
             }
-            mergeCompletePdf(pdfDocs, os);
+            mergeCompletePdf(pdfDocs, os, completePdfMaxBytes);
+        } catch (CompletePdfTooLargeException tooLarge) {
+            // A size refusal the caller asked for, not a failure: passed on as it is, so the caller can
+            // answer it (Messenger: 413) instead of the generic print failure below.
+            throw tooLarge;
         } catch (IOException | RuntimeException e) {
             // Missing inputs fail before the response stream is written. Propagate assembly failures
             // instead of returning a successful incomplete PDF. The Struts direct-response caller
@@ -429,6 +610,94 @@ public class CaseManagementPrint {
             }
         }
 
+    }
+
+    /**
+     * Resolves the chart program whose note policy the print applies.
+     *
+     * @throws NoteAccessDeniedException if the request's chart context is invalid or the reader is missing
+     */
+    private static String printProgram(HttpServletRequest patientScopedRequest, LoggedInInfo loggedInInfo) {
+        try {
+            return ChartProgramContext.resolveForPrint(patientScopedRequest, loggedInInfo);
+        } catch (SecurityException invalidContext) {
+            throw new NoteAccessDeniedException(invalidContext);
+        }
+    }
+
+    /**
+     * Loads the requested notes that belong to the printed patient. Callers authorize the print
+     * against the patient, but the note ids arrive from the request: a note of another patient
+     * must never ride into this patient's chart PDF. Notes with no provider, and system notes
+     * (provider -1), are left out too.
+     */
+    private List<CaseManagementNote> patientNotes(String demono, String[] noteIds) {
+        List<CaseManagementNote> notes = new ArrayList<>();
+        for (String noteIdStr : noteIds) {
+            long noteId = ConversionUtils.fromLongString(noteIdStr); // 0 for a blank or non-numeric id
+            if (noteId > 0) {
+                CaseManagementNote note = this.caseManagementMgr.getNote(Long.toString(noteId));
+                if (note != null && demono.equals(note.getDemographic_no()) && note.getProviderNo() != null
+                        && (note.getProviderNo().isEmpty() || Integer.parseInt(note.getProviderNo()) != -1)) {
+                    notes.add(note);
+                }
+            }
+        }
+        return notes;
+    }
+
+    /**
+     * Keeps the notes the reader may see. A bulk print leaves the others out; an explicit
+     * selection that names one the reader may not see is refused as a whole.
+     *
+     * @throws NoteAccessDeniedException if a selected (not bulk) print names an unreadable note
+     */
+    private List<CaseManagementNote> printableNotes(LoggedInInfo login, List<CaseManagementNote> notes,
+                                                    String program, boolean printAllNotes) {
+        List<CaseManagementNote> readable = readableNotes(login, notes, program);
+        if (!printAllNotes && readable.size() != notes.size()) {
+            throw new NoteAccessDeniedException();
+        }
+        return readable;
+    }
+
+    /** Preserve legacy no-program visibility; configured charts use the same role/facility policy as their list. */
+    private List<CaseManagementNote> readableNotes(LoggedInInfo login, Collection<CaseManagementNote> notes,
+                                                  String program) {
+        if (program == null || "0".equals(program)) return new ArrayList<>(notes);
+        return new ArrayList<>(caseManagementMgr.filterNotes(login, login.getLoggedInProviderNo(), notes, program));
+    }
+
+    private static HttpServletRequest patientScopedRequest(HttpServletRequest request, Integer demographicNo) {
+        String patient = String.valueOf(demographicNo);
+        return new HttpServletRequestWrapper(request) {
+            @Override
+            public String getParameter(String name) {
+                return isPatientParameter(name) ? patient : super.getParameter(name);
+            }
+
+            @Override
+            public String[] getParameterValues(String name) {
+                return isPatientParameter(name) ? new String[]{patient} : super.getParameterValues(name);
+            }
+
+            @Override
+            public Map<String, String[]> getParameterMap() {
+                Map<String, String[]> parameters = new HashMap<>(super.getParameterMap());
+                parameters.put("demographicNo", new String[]{patient});
+                parameters.put("demographic_no", new String[]{patient});
+                return Collections.unmodifiableMap(parameters);
+            }
+
+            @Override
+            public Enumeration<String> getParameterNames() {
+                return Collections.enumeration(getParameterMap().keySet());
+            }
+
+            private boolean isPatientParameter(String name) {
+                return "demographicNo".equals(name) || "demographic_no".equals(name);
+            }
+        };
     }
 
     /**
@@ -532,7 +801,7 @@ public class CaseManagementPrint {
 
         EctProviderData.Provider prov = new EctProviderData().getProvider(providerNo);
         if (prov == null) return "";
-        return prov.getFirstName() + " " + prov.getSurname();
+        return (Objects.toString(prov.getFirstName(), "") + " " + Objects.toString(prov.getSurname(), "")).trim();
     }
 
     /**
@@ -576,10 +845,24 @@ public class CaseManagementPrint {
 
     /** Assemble completely before committing either HTTP endpoint's response. */
     static void mergeCompletePdf(List<Object> inputs, OutputStream response) throws IOException {
+        mergeCompletePdf(inputs, response, Long.MAX_VALUE);
+    }
+
+    /**
+     * {@link #mergeCompletePdf(List, OutputStream)} that refuses a finished PDF longer than
+     * {@code maxBytes} before copying a byte of it to {@code response}.
+     *
+     * @throws CompletePdfTooLargeException if the finished PDF is longer than {@code maxBytes}
+     */
+    static void mergeCompletePdf(List<Object> inputs, OutputStream response, long maxBytes) throws IOException {
         File complete = PathValidationUtils.createSecureTempFile("chart-print-complete-", ".pdf");
         try {
             try (OutputStream staged = Files.newOutputStream(complete.toPath())) {
                 ConcatPDF.concatRequired(inputs, staged);
+            }
+            // The finished PDF is on disk: refuse one its caller cannot use before any of it is copied.
+            if (Files.size(complete.toPath()) > maxBytes) {
+                throw new CompletePdfTooLargeException(maxBytes);
             }
             Files.copy(complete.toPath(), response);
         } finally {
@@ -604,6 +887,12 @@ public class CaseManagementPrint {
         } catch (IOException | RuntimeException ex) {
             logger.warn("Failed to delete {}; leaving it for the OS temp sweep ({})", description, ex.getClass().getSimpleName());
             return false;
+        }
+    }
+
+    private static void addUuid(Set<String> uuids, CaseManagementNote note) {
+        if (note.getUuid() != null) {
+            uuids.add(note.getUuid());
         }
     }
 }

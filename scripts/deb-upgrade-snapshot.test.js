@@ -7,6 +7,18 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
 
+// Execute the JDK-only shipped writer rather than assuming the package's fixed
+// /usr/lib helper exists on the test host. Ownership checks have native coverage.
+let preflightClasses;
+test.before(() => {
+  preflightClasses = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-preflight-classes-'));
+  const compiled = spawnSync('javac', ['--release', '25', '-d', preflightClasses,
+    path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/config/PackagedConfigurationPreflight.java'),
+    path.join(__dirname, '../debian/assets/tests/fixtures/ConfigurationPreflightFixture.java')], {encoding: 'utf8'});
+  assert.equal(compiled.status, 0, compiled.stderr);
+});
+test.after(() => fs.rmSync(preflightClasses, {recursive: true, force: true}));
+
 const fake = `#!/usr/bin/env python3
 import json, os, sys
 name=os.path.basename(sys.argv[0]); args=sys.argv[1:]
@@ -19,13 +31,14 @@ if name=='mariadb':
     if 'COUNT(*) FROM security' in sql: print(os.environ.get('ADMIN_COUNT','1'))
     elif 'SHA2' in sql: print(os.environ.get('PASSWORD_DIGEST','a'*64) if 'password:' in sql else 'b'*64)
     elif 'forcePasswordReset' in sql: print('0')
-    elif 'SELECT version' in sql: print('1.0.39')
+    elif 'SELECT version' in sql: print(os.environ.get('FLYWAY_VERSIONS','1.0.39'))
     elif 'SELECT HEX' in sql:
         body=os.environ.get('INLINE_BODY','')
         eligible=bool(body.strip(''.join(chr(n) for n in range(33))))
         print('example file.pdf'.encode().hex()+'\\t'+str(int(eligible)))
     elif 'WHERE success=0' in sql: print('0')
     elif 'SELECT CONCAT' in sql: print('NULL:1')
+    elif 'COUNT(*) FROM flyway_schema_history WHERE success=1' in sql: print(os.environ.get('FLYWAY_COUNT','1'))
     elif 'COUNT(*)' in sql: print('1')
     else: sys.exit('unexpected test query')
 elif name=='dpkg-query': print('1.0')
@@ -62,8 +75,24 @@ function setup(t) {
     fs.writeFileSync(path.join(root, 'bin', name), fake, { mode: 0o755 });
   }
   env.PATH = `${path.join(root, 'bin')}:${process.env.PATH}`;
-  const run = (script, overrides = {}) => spawnSync('bash', [path.join(__dirname, script)],
-    { env: { ...env, ...overrides }, encoding: 'utf8', timeout: 30000 });
+  const run = (script, overrides = {}) => {
+    // Model the real package configure between PRE and verification, using the
+    // shipped migration rather than duplicating its configuration writer.
+    if (script === 'deb-upgrade-verify.sh' && !overrides.TEST_SKIP_CUTOVER) {
+      const postinst = fs.readFileSync(path.join(__dirname, '../debian/carlos-emr.postinst'), 'utf8');
+      const block = postinst.match(/^        # BEGIN MODERN_CHART_CUTOVER\n[\s\S]*?^        # END MODERN_CHART_CUTOVER\n/m);
+      assert.ok(block, 'mandatory cutover block exists');
+      const executable = block[0].replace('/usr/lib/carlos-emr/carlos-emr-config-preflight reconcile',
+        'java -cp "$CARLOS_PREFLIGHT_TEST_CLASSES" io.github.carlos_emr.carlos.config.ConfigurationPreflightFixture reconcile "$PROPERTIES"');
+      const migration = spawnSync('sh', ['-c', 'set -e\n' + executable], {
+        env: { ...env, PROVISION_LOCK_HELD: '1',
+          CARLOS_PREFLIGHT_TEST_CLASSES: preflightClasses,
+          PROPERTIES: path.join(env.CARLOS_ETC_DIR, 'carlos.properties') }, encoding: 'utf8' });
+      assert.equal(migration.status, 0, migration.stderr);
+    }
+    return spawnSync('bash', [path.join(__dirname, script)],
+      { env: { ...env, ...overrides }, encoding: 'utf8', timeout: 30000 });
+  };
   const baseline = () => {
     const result = run('deb-upgrade-baseline.sh');
     assert.ifError(result.error); assert.equal(result.status, 0, result.stderr);
@@ -118,6 +147,49 @@ test('upgrade verifier accepts an unchanged install with snapshot paths containi
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /0 failed/);
   assert.match(result.stdout, /PIN digest unchanged/);
+});
+
+test('upgrade verifier derives target migrations by province and preserves an empty no-op difference', t => {
+  const fixture=setup(t);fixture.baseline();
+  const migration=path.join(fixture.env.CARLOS_SHARE_DIR,'schema','migration');
+  for(const location of ['common','on','bc'])fs.mkdirSync(path.join(migration,location),{recursive:true});
+  fs.writeFileSync(path.join(migration,'common','V1__baseline.sql'),'SELECT 1;');
+  fs.writeFileSync(path.join(migration,'common','V1.0.39__old.sql'),'SELECT 1;');
+  const automatic={EXPECT_FLYWAY:undefined,EXPECT_NEW:undefined};
+  let result=fixture.run('deb-upgrade-verify.sh',automatic);
+  assert.equal(result.status,0,result.stdout+result.stderr);
+  assert.match(result.stdout,/expected new migrations applied: $/m);
+  fs.writeFileSync(path.join(migration,'on','V1.0.40__new.sql'),'SELECT 1;');
+  fs.writeFileSync(path.join(migration,'bc','V1.0.41__other_province.sql'),'SELECT 1;');
+  result=fixture.run('deb-upgrade-verify.sh',{...automatic,FLYWAY_VERSIONS:'1.0.39\n1.0.40',FLYWAY_COUNT:'2'});
+  assert.equal(result.status,0,result.stdout+result.stderr);
+  assert.match(result.stdout,/expected new migrations applied: 1.0.40/);
+  assert.doesNotMatch(result.stdout,/expected '.*1.0.41/);
+  result=fixture.run('deb-upgrade-verify.sh',automatic);
+  assert.equal(result.status,1,'Missing target migration must fail verification');
+  assert.match(result.stdout,/new migrations were: '' \(expected '1.0.40'\)/);
+});
+
+test('automatic upgrade expectations refuse missing target locations and unpinned build identity', t=>{
+  const fixture=setup(t);fixture.baseline();
+  let result=fixture.run('deb-upgrade-verify.sh',{EXPECT_FLYWAY:undefined,EXPECT_NEW:undefined});
+  assert.equal(result.status,2);assert.match(result.stderr,/migration location is missing/);
+  result=fixture.run('deb-upgrade-verify.sh',{EXPECT_TAG:undefined,TARGET_BUILD_PROPERTIES:undefined});
+  assert.equal(result.status,2);assert.match(result.stderr,/EXPECT_TAG/);
+});
+
+test('automatic upgrade expectations map the supported other province to Ontario migrations', t=>{
+  const fixture=setup(t);
+  fs.writeFileSync(path.join(fixture.env.CARLOS_ETC_DIR,'carlos-emr.env'),
+    'CARLOS_PROVINCE="other"\nCARLOS_TZ="UTC"\nCARLOS_DB_NAME="renamed_fixture"\n');
+  fixture.baseline();
+  const migration=path.join(fixture.env.CARLOS_SHARE_DIR,'schema','migration');
+  for(const location of ['common','on'])fs.mkdirSync(path.join(migration,location),{recursive:true});
+  fs.writeFileSync(path.join(migration,'on','V1.0.40__ontario.sql'),'SELECT 1;');
+  const result=fixture.run('deb-upgrade-verify.sh',{EXPECT_FLYWAY:undefined,EXPECT_NEW:undefined,
+    FLYWAY_VERSIONS:'1.0.39\n1.0.40',FLYWAY_COUNT:'2'});
+  assert.equal(result.status,0,result.stdout+result.stderr);
+  assert.match(result.stdout,/expected new migrations applied: 1.0.40/);
 });
 
 test('upgrade verifier accepts the one-time OSCAR feature-defaults migration', t => {
@@ -259,6 +331,40 @@ test('upgrade verifier rejects a deleted lab filter when the skeleton lacks the 
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stdout, /FAIL cfg.carlos.properties.sha changed/);
 });
+
+test('upgrade verifier accepts only the removal of the stock report lease override', t => {
+  const fixture = setup(t);
+  const props = path.join(fixture.env.CARLOS_ETC_DIR, 'carlos.properties');
+  fs.writeFileSync(props, 'db_remove_abandoned_timeout = 15\nclinic=keep\n');
+  fixture.baseline();
+  fs.writeFileSync(path.join(fixture.env.CARLOS_STATE_DIR, '.report-lease-default-migrated'), '');
+  fs.writeFileSync(props, 'clinic=keep\n');
+  const migrated = fixture.run('deb-upgrade-verify.sh');
+  assert.equal(migrated.status, 0, migrated.stdout + migrated.stderr);
+  assert.match(migrated.stdout, /adopted the packaged report lease timeout/);
+  fs.writeFileSync(props, 'clinic=changed\n');
+  const overwritten = fixture.run('deb-upgrade-verify.sh');
+  assert.notEqual(overwritten.status, 0);
+  assert.match(overwritten.stdout, /FAIL cfg.carlos.properties.sha changed/);
+});
+
+for (const second of ['clinic second', String.raw`cl\u0069nic=second`]) {
+  test(`the report lease migration preserves duplicate property precedence for ${second}`, t => {
+    const fixture = setup(t);
+    const props = path.join(fixture.env.CARLOS_ETC_DIR, 'carlos.properties');
+    fs.writeFileSync(props, `db_remove_abandoned_timeout=15\nclinic=first\nsite=kept\n${second}\n`);
+    fixture.baseline();
+    fs.writeFileSync(path.join(fixture.env.CARLOS_STATE_DIR, '.report-lease-default-migrated'), '');
+    fs.writeFileSync(props, `site=kept\nclinic=first\n${second}\n`);
+    const migrated = fixture.run('deb-upgrade-verify.sh');
+    assert.equal(migrated.status, 0, migrated.stdout + migrated.stderr);
+    assert.match(migrated.stdout, /adopted the packaged report lease timeout/);
+    fs.writeFileSync(props, `site=kept\n${second}\nclinic=first\n`);
+    const reordered = fixture.run('deb-upgrade-verify.sh');
+    assert.equal(reordered.status, 1, reordered.stdout + reordered.stderr);
+    assert.match(reordered.stdout, /FAIL cfg.carlos.properties.sha changed/);
+  });
+}
 
 // The one-time Help-link rewrite: the old stock resource_base_url (a path that now returns 404) becomes the line the
 // package's skeleton carries. The old line is the postinst's HELP_URL_OLD; the new one is the shipped carlos.properties.
@@ -411,6 +517,75 @@ test('upgrade verifier rejects a changed properties value even when the key move
   assert.match(result.stdout, /FAIL cfg.carlos.properties.sha changed/);
 });
 
+// The Query by Example reporting account (#3372): carlos-ctl db-users appends its two
+// keys on the first upgrade whose package ships the grant list.
+function reportingFixture(t, { before = '', after = '', shipsGrantList = true } = {}) {
+  const fixture = setup(t);
+  const props = path.join(fixture.env.CARLOS_ETC_DIR, 'carlos.properties');
+  const grantList = path.join(fixture.env.CARLOS_SHARE_DIR, 'webapp/carlos/WEB-INF/classes/db/reporting/carlos_report_grants.sql');
+  fs.writeFileSync(props, `consultation_signature_enabled=true\n${before}`);
+  const snapshot = fixture.baseline();
+  fs.writeFileSync(props, `consultation_signature_enabled=true\n${after}`);
+  if (shipsGrantList) {
+    fs.mkdirSync(path.dirname(grantList), { recursive: true }); fs.writeFileSync(grantList, '-- fixture\n');
+  }
+  return { fixture, snapshot };
+}
+
+test('upgrade verifier accepts the reporting account recorded by the upgrade that ships the grant list', t => {
+  const secret = crypto.randomBytes(16).toString('hex');
+  const { fixture, snapshot } = reportingFixture(t,
+    { after: `db_reporting_username = carlos_report\ndb_reporting_password = ${secret}\n` });
+  const result = fixture.run('deb-upgrade-verify.sh');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /reporting account: added/);
+  assert.match(result.stdout, /records the Query by Example reporting account/);
+  assert.ok(!snapshot.includes(secret));
+  assert.ok(!fs.readFileSync(fixture.env.POST, 'utf8').includes(secret));
+});
+
+test('upgrade verifier keeps an already recorded reporting account as unchanged', t => {
+  const keys = `db_reporting_username=carlos_report\ndb_reporting_password=${crypto.randomBytes(16).toString('hex')}\n`;
+  const { fixture } = reportingFixture(t, { before: keys, after: keys });
+  const result = fixture.run('deb-upgrade-verify.sh');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /cfg\.carlos\.properties\.sha preserved/);
+});
+
+// Generated per run: the fixtures carry no credential-looking literal.
+const [firstPw, secondPw] = [crypto.randomBytes(16).toString('hex'), crypto.randomBytes(16).toString('hex')];
+for (const [name, before, after] of [
+  ['a reporting password replaced across the upgrade',
+    `db_reporting_username=carlos_report\ndb_reporting_password=${firstPw}\n`,
+    `db_reporting_username=carlos_report\ndb_reporting_password=${secondPw}\n`],
+  ['a reporting account renamed across the upgrade',
+    `db_reporting_username=carlos_report\ndb_reporting_password=${firstPw}\n`,
+    `db_reporting_username=someone_else\ndb_reporting_password=${firstPw}\n`],
+  ['a reporting account added under another name', '',
+    `db_reporting_username=carlos\ndb_reporting_password=${firstPw}\n`],
+]) {
+  test(`upgrade verifier rejects ${name}`, t => {
+    const { fixture } = reportingFixture(t, { before, after });
+    const result = fixture.run('deb-upgrade-verify.sh');
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /FAIL cfg\.carlos\.properties\.sha changed: .*reporting account: .*sanctioned=0/);
+  });
+}
+
+test('upgrade verifier fails when the package ships the grant list but no reporting account is recorded', t => {
+  const { fixture } = reportingFixture(t);
+  const result = fixture.run('deb-upgrade-verify.sh');
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /ships the Query by Example grant list but carlos\.properties does not record carlos_report/);
+});
+
+test('upgrade verifier asks nothing of a package without the grant list', t => {
+  const { fixture } = reportingFixture(t, { shipsGrantList: false });
+  const result = fixture.run('deb-upgrade-verify.sh');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.doesNotMatch(result.stdout, /reporting account/);
+});
+
 test('upgrade verifier refuses a POST hard link to PRE without overwriting the baseline', t => {
   const fixture = setup(t); const original = fixture.baseline();
   fs.linkSync(fixture.env.PRE, fixture.env.POST);
@@ -511,3 +686,58 @@ exit 0
     if (phase === 'baseline') assert.ok(!transactions.includes('new.deb'));
   });
 }
+
+
+test('upgrade verifier accepts only the mandatory appended cutover while preserving prior chart flags', t => {
+  const fixture = setup(t);
+  const props = path.join(fixture.env.CARLOS_ETC_DIR, 'carlos.properties');
+  const original = '# Operator history stays intact\nAbandonOldChart=false\nother=kept\n';
+  fs.writeFileSync(props, original);
+  const before = fixture.baseline();
+  const result = fixture.run('deb-upgrade-verify.sh');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /mandatory modern-chart cutover is durably configured/);
+  assert.ok(fs.readFileSync(props, 'utf8').startsWith(original));
+  const after = fs.readFileSync(fixture.env.POST, 'utf8');
+  const otherHash = text => text.match(/^cfg\.carlos\.properties\.otherKeys\.sha=(.*)$/m)[1];
+  assert.equal(otherHash(after), otherHash(before));
+  // Rewriting an original clinical/configuration key is not sanctioned merely
+  // because the mandatory suffix is present.
+  fs.writeFileSync(props, fs.readFileSync(props, 'utf8').replace('AbandonOldChart=false', 'AbandonOldChart=no'));
+  const changed = fixture.run('deb-upgrade-verify.sh');
+  assert.equal(changed.status, 1, changed.stdout + changed.stderr);
+  assert.match(changed.stdout, /FAIL cfg.carlos.properties.sha changed/);
+});
+
+test('upgrade verifier refuses a missing mandatory cutover even when other configuration is unchanged', t => {
+  const fixture = setup(t); fixture.baseline();
+  const result = fixture.run('deb-upgrade-verify.sh', { TEST_SKIP_CUTOVER: '1' });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /FAIL mandatory AbandonOldChart=true cutover is missing/);
+});
+
+
+test('upgrade verifier accepts an older format-2 PRE receipt without cutover metadata', t => {
+  const fixture = setup(t);
+  const before = fixture.baseline();
+  fs.writeFileSync(fixture.env.PRE, before.replace(/^cfg\.modernChartCutover=.*\n/m, '')
+    .replace(/^cfg\.carlos\.properties\.withoutCutover\.sha=.*\n/m, ''));
+  const result = fixture.run('deb-upgrade-verify.sh');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /mandatory modern-chart cutover is durably configured/);
+});
+
+
+test('upgrade verifier preserves the contract when layout is appended after a prior cutover', t => {
+  const fixture = setup(t);
+  // Establish a pre-existing package cutover before taking the next PRE receipt.
+  fixture.baseline();
+  const initial = fixture.run('deb-upgrade-verify.sh');
+  assert.equal(initial.status, 0, initial.stdout + initial.stderr);
+  fixture.baseline();
+  const props = path.join(fixture.env.CARLOS_ETC_DIR, 'carlos.properties');
+  fs.appendFileSync(props, '\n# Regenerated operator configuration layout\n');
+  const result = fixture.run('deb-upgrade-verify.sh');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /mandatory modern-chart cutover is durably configured/);
+});

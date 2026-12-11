@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService;
+import io.github.carlos_emr.carlos.chartspace.ChartSpacePreset;
 import io.github.carlos_emr.carlos.commn.dao.OceanSettingDao;
+import io.github.carlos_emr.carlos.encounter.display.EchartClinicSettingsPersister;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences.ECHART_CALCULATOR_KEYS;
+import io.github.carlos_emr.carlos.encounter.display.EchartCalculator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -12,9 +17,12 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import java.util.Map;
+
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -29,6 +37,8 @@ class EchartDisplaySettings2ActionUnitTest {
     private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<SpringUtils> spring;
     private MockedStatic<LoggedInInfo> login;
+    private ChartSpaceLayoutService layouts;
+    private EchartClinicSettingsPersister persister;
 
     @BeforeEach
     void setUp() {
@@ -47,6 +57,12 @@ class EchartDisplaySettings2ActionUnitTest {
         spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
         spring.when(() -> SpringUtils.getBean(OceanSettingDao.class)).thenReturn(ocean);
         spring.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(preferences);
+        layouts = mock(ChartSpaceLayoutService.class);
+        when(layouts.clinicDefault()).thenReturn(
+                new ChartSpaceLayoutService.ClinicDefault(ChartSpacePreset.DEFAULT, false, false));
+        persister = mock(EchartClinicSettingsPersister.class);
+        spring.when(() -> SpringUtils.getBean(ChartSpaceLayoutService.class)).thenReturn(layouts);
+        spring.when(() -> SpringUtils.getBean(EchartClinicSettingsPersister.class)).thenReturn(persister);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
     }
 
@@ -63,7 +79,7 @@ class EchartDisplaySettings2ActionUnitTest {
         request.setMethod(method);
         var action = new EchartDisplaySettings2Action();
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
-        verifyNoInteractions(ocean, preferences);
+        verifyNoInteractions(ocean, preferences, layouts, persister);
         when(security.hasPrivilege(loggedInInfo, "_admin", privilege, null)).thenReturn(true);
         assertThat(action.execute()).isEqualTo("success");
         verify(security, times(2)).hasPrivilege(loggedInInfo, "_admin", privilege, null);
@@ -76,7 +92,7 @@ class EchartDisplaySettings2ActionUnitTest {
         assertThat(new EchartDisplaySettings2Action().execute()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
-        verifyNoInteractions(security, ocean, preferences);
+        verifyNoInteractions(security, ocean, preferences, persister);
     }
 
     @ParameterizedTest
@@ -85,10 +101,13 @@ class EchartDisplaySettings2ActionUnitTest {
         request.setMethod("POST");
         request.setParameter("dboperation", "Save");
         if (enabled) request.setParameter("echart_show_ocean", "true");
+        request.setParameter("chartspace_default_layout", "eyeCare");
         when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("1001");
         assertThat(new EchartDisplaySettings2Action().execute()).isEqualTo("success");
-        verify(ocean).saveDisplayPreference(enabled, "1001");
+        // Ocean and the ChartSpace default layout are saved together, in one transaction.
+        verify(persister).save(enabled, ChartSpacePreset.EYE_CARE, "1001");
+        assertThat(request.getAttribute("csDefaultLayout")).isEqualTo("eyeCare");
         assertThat(request.getAttribute("displayOceanUI")).isEqualTo(enabled);
         assertThat(request.getAttribute("saved")).isEqualTo(true);
     }
@@ -110,7 +129,39 @@ class EchartDisplaySettings2ActionUnitTest {
         assertThat(new EchartDisplaySettings2Action().execute()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        verifyNoInteractions(ocean, preferences, security);
+        verifyNoInteractions(ocean, preferences, security, persister);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "notALayout", "<b>x</b>"})
+    void shouldSaveNothing_whenTheSubmittedLayoutIsUnknown(String submitted) {
+        request.setMethod("POST");
+        request.setParameter("dboperation", "Save");
+        request.setParameter("echart_show_ocean", "true");
+        request.setParameter("chartspace_default_layout", submitted);
+        when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
+
+        assertThat(new EchartDisplaySettings2Action().execute()).isEqualTo("success");
+
+        verifyNoInteractions(persister, ocean);
+        assertThat(request.getAttribute("csLayoutInvalid")).isEqualTo(true);
+        assertThat(request.getAttribute("saved")).isEqualTo(false);
+        assertThat(request.getAttribute("csDefaultLayout")).as("the submitted value is not echoed")
+                .isEqualTo(ChartSpacePreset.DEFAULT.id());
+    }
+
+    @Test
+    void shouldShowTheClinicDefault_andFlagAnUnrecognizedStoredOne() {
+        when(security.hasPrivilege(loggedInInfo, "_admin", "r", null)).thenReturn(true);
+        when(layouts.clinicDefault()).thenReturn(
+                new ChartSpaceLayoutService.ClinicDefault(ChartSpacePreset.DEFAULT, false, true));
+
+        new EchartDisplaySettings2Action().execute();
+
+        assertThat(request.getAttribute("csDefaultLayout")).isEqualTo("familyPractice");
+        assertThat(request.getAttribute("csDefaultLayoutStoredInvalid")).isEqualTo(true);
+        assertThat((ChartSpacePreset[]) request.getAttribute("csLayoutPresets")).containsExactly(ChartSpacePreset.values());
+        verifyNoInteractions(persister);
     }
 
     @Test
@@ -120,5 +171,91 @@ class EchartDisplaySettings2ActionUnitTest {
                 .thenReturn(new SystemPreferences("echart_show_ocean", "false"));
         new EchartDisplaySettings2Action().execute();
         assertThat(request.getAttribute("displayOceanUI")).isEqualTo(false);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldSaveEveryCalculatorSwitch_whenAuthorizedPostSaves() {
+        request.setMethod("POST");
+        request.setParameter("dboperation", "Save");
+        request.setParameter("calculatorSwitches", "shown");
+        // A tampered value names no calculator and must neither be stored nor switch one on.
+        request.setParameter("calculator", "BODY_MASS_INDEX", "SIMPLE", "echart_show_ocean");
+        when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("1001");
+
+        assertThat(new EchartDisplaySettings2Action().execute()).isEqualTo("success");
+
+        ArgumentCaptor<Map<ECHART_CALCULATOR_KEYS, String>> saved = ArgumentCaptor.forClass(Map.class);
+        verify(preferences).upsertPreferences(saved.capture());
+        assertThat(saved.getValue()).hasSize(ECHART_CALCULATOR_KEYS.values().length)
+                .containsEntry(ECHART_CALCULATOR_KEYS.echart_calculator_bmi, "true")
+                .containsEntry(ECHART_CALCULATOR_KEYS.echart_calculator_simple, "true")
+                .containsEntry(ECHART_CALCULATOR_KEYS.echart_calculator_cv_risk, "false");
+        Map<EchartCalculator, Boolean> shown = (Map<EchartCalculator, Boolean>) request.getAttribute("calculatorAvailability");
+        assertThat(shown).containsEntry(EchartCalculator.BODY_MASS_INDEX, true)
+                .containsEntry(EchartCalculator.PREGNANCY, false);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldSwitchEveryCalculatorOff_whenSavedFormHadNoBoxTicked() {
+        request.setMethod("POST");
+        request.setParameter("dboperation", "Save");
+        request.setParameter("calculatorSwitches", "shown");
+        when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("1001");
+
+        assertThat(new EchartDisplaySettings2Action().execute()).isEqualTo("success");
+
+        ArgumentCaptor<Map<ECHART_CALCULATOR_KEYS, String>> saved = ArgumentCaptor.forClass(Map.class);
+        verify(preferences).upsertPreferences(saved.capture());
+        assertThat(saved.getValue()).containsOnlyKeys(ECHART_CALCULATOR_KEYS.values());
+        assertThat(saved.getValue().values()).containsOnly("false");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldLeaveCalculatorSwitchesAsStored_whenSavedFormShowedNone() {
+        // The form as it was before the switches existed: no marker and no calculator boxes.
+        request.setMethod("POST");
+        request.setParameter("dboperation", "Save");
+        request.setParameter("echart_show_ocean", "true");
+        when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("1001");
+        when(preferences.findByKeysAsMap(ECHART_CALCULATOR_KEYS.class))
+                .thenReturn(Map.of("echart_calculator_simple", false));
+
+        assertThat(new EchartDisplaySettings2Action().execute()).isEqualTo("success");
+
+        // Ocean goes through the clinic settings persister; no layout field leaves the layout as stored.
+        verify(persister).save(true, null, "1001");
+        verify(preferences, never()).upsertPreferences(any());
+        Map<EchartCalculator, Boolean> shown = (Map<EchartCalculator, Boolean>) request.getAttribute("calculatorAvailability");
+        assertThat(shown).containsEntry(EchartCalculator.SIMPLE, false)
+                .containsEntry(EchartCalculator.BODY_MASS_INDEX, true);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldShowEveryCalculatorOn_whenViewingUnsavedSettings() {
+        when(security.hasPrivilege(loggedInInfo, "_admin", "r", null)).thenReturn(true);
+        when(preferences.findByKeysAsMap(ECHART_CALCULATOR_KEYS.class)).thenReturn(Map.of());
+
+        new EchartDisplaySettings2Action().execute();
+
+        Map<EchartCalculator, Boolean> shown = (Map<EchartCalculator, Boolean>) request.getAttribute("calculatorAvailability");
+        assertThat(shown).containsOnlyKeys(EchartCalculator.values()).doesNotContainValue(false);
+        verify(preferences, never()).upsertPreferences(any());
+    }
+
+    @Test
+    void shouldSaveNothingForCalculators_whenViewingWithGet() {
+        request.setParameter("calculator", "BODY_MASS_INDEX");
+        when(security.hasPrivilege(loggedInInfo, "_admin", "r", null)).thenReturn(true);
+
+        new EchartDisplaySettings2Action().execute();
+
+        verify(preferences, never()).upsertPreferences(any());
     }
 }

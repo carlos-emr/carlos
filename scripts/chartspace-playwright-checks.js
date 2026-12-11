@@ -55,7 +55,9 @@ const WIDTHS = [
   { width: 390, height: 844 },
 ];
 const CARD = '[data-block="allergies"]';
-const ALLERGIES_ROUTE = '**/encounter/chartspace/allergies**';
+// The Allergies block's request on the shared block endpoint; a predicate, as the id is a query value.
+const ALLERGIES_ROUTE = (url) => url.pathname.endsWith('/encounter/chartspace/block')
+  && url.searchParams.get('id') === 'allergies';
 
 function pagePath(demographicNo) {
   return `/encounter/chartspace?demographicNo=${encodeURIComponent(demographicNo)}`;
@@ -150,7 +152,10 @@ async function checkWidth(page, baseUrl, demographicNo, viewport) {
   if (state === 'EMPTY') {
     const inPanel = await page.locator(`#cs-hidden-panel ${CARD}`).count();
     assert(inPanel === 1, `${label}: EMPTY allergies card is not inside #cs-hidden-panel`);
-    assert(hiddenLabel.includes('(1)'), `${label}: hidden button does not show (1): ${JSON.stringify(hiddenLabel)}`);
+    // Other blocks (Medications) may be empty for the same patient, so the count is every hidden card.
+    const hiddenCount = await page.locator('#cs-hidden-panel .cs-block').count();
+    assert(hiddenLabel.includes(`(${hiddenCount})`),
+      `${label}: hidden button does not show (${hiddenCount}): ${JSON.stringify(hiddenLabel)}`);
   } else {
     assert(await page.locator(`#cs-hidden-panel ${CARD}`).count() === 0,
       `${label}: ${state} allergies card unexpectedly sits in the hidden panel`);

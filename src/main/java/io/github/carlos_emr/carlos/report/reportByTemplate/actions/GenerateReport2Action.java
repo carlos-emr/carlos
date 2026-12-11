@@ -20,7 +20,6 @@
  * McMaster University
  * Hamilton
  * Ontario, Canada
- 
  * <p>
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
@@ -33,39 +32,63 @@ package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
-
+import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
+import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloads;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportFactory;
 import io.github.carlos_emr.carlos.report.reportByTemplate.Reporter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-/**
- * Created on December 21, 2006, 10:47 AM
- *
- * @author apavel (Paul)
- */
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
+/**
+ * Runs a Report by Template report and keeps its CSV on the server for export downloads.
+ *
+ * <p>The reporter implementation is derived strictly from the stored active
+ * {@link ReportTemplates} record for {@code templateId}, never from the request's
+ * {@code type} parameter (source #6628).</p>
+ *
+ * @since 2006-12-21
+ */
 public class GenerateReport2Action extends ActionSupport {
     private final SecurityInfoManager securityInfoManager;
+    private final ReportTemplatesDao reportTemplatesDao;
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
     public GenerateReport2Action() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
+        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(ReportTemplatesDao.class));
     }
 
-    GenerateReport2Action(SecurityInfoManager securityInfoManager) {
+    GenerateReport2Action(SecurityInfoManager securityInfoManager, ReportTemplatesDao reportTemplatesDao) {
         this.securityInfoManager = securityInfoManager;
+        this.reportTemplatesDao = reportTemplatesDao;
     }
 
+    /**
+     * Resolves the stored active report template named by {@code templateId}, dispatches its
+     * server-configured reporter, and when it succeeds keeps its CSV on the server for the
+     * export buttons ({@link ReportCsvDownloads#offer}).
+     *
+     * @return {@link #SUCCESS} for the result page, or {@code "fail"} when the template or reporter refused/failed
+     * @throws SecurityException when the signed-in provider has neither {@code _admin} nor {@code _report} read
+     */
+    @Override
     public String execute() {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        HttpSession session = request.getSession(false);
+        LoggedInInfo loggedInInfo;
+        try {
+            loggedInInfo = session == null ? null : LoggedInInfo.getLoggedInInfoFromSession(session);
+        } catch (IllegalStateException ended) {
+            throw new SecurityException("The report session has ended", ended);
+        }
         if (loggedInInfo == null) {
             throw new SecurityException("missing required sec object (_admin or _report)");
         }
@@ -74,15 +97,42 @@ public class GenerateReport2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_admin or _report)");
         }
 
-        Reporter reporter = ReportFactory.getReporter(request.getParameter("type"));
+        ReportTemplates storedTemplate = resolveActiveTemplate(request.getParameter("templateId"));
+        if (storedTemplate == null) {
+            request.setAttribute("errormsg", "Report template not found or inactive.");
+            return "unavailable";
+        }
+
+        request.setAttribute("templateid", String.valueOf(storedTemplate.getId()));
+        Reporter reporter = ReportFactory.getReporter(storedTemplate.getType());
+        if (reporter == null) {
+            request.setAttribute("errormsg", "Unsupported report template type.");
+            return "fail";
+        }
 
         if (reporter.generateReport(request)) {
+            // Keep the CSV on the server for the export buttons; the result page carries only a token.
+            ReportCsvDownloads.offer(request, loggedInInfo.getLoggedInProviderNo(), session);
             return SUCCESS;
         }
 
         return "fail";
-
-
     }
 
+    private ReportTemplates resolveActiveTemplate(String rawTemplateId) {
+        if (rawTemplateId == null || rawTemplateId.isBlank()) {
+            return null;
+        }
+        int templateId;
+        try {
+            templateId = Integer.parseInt(rawTemplateId.trim());
+        } catch (NumberFormatException _) {
+            return null;
+        }
+        if (templateId <= 0) {
+            return null;
+        }
+        ReportTemplates template = reportTemplatesDao.find(templateId);
+        return template != null && template.getActive() == 1 ? template : null;
+    }
 }

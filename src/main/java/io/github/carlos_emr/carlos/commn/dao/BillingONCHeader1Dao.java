@@ -78,6 +78,20 @@ public interface BillingONCHeader1Dao extends AbstractDao<BillingONCHeader1> {
     public BillingONCHeader1 findForUpdate(Integer id);
 
     /**
+     * Loads every claim header recorded against one appointment, deleted ones included, with a
+     * pessimistic write lock on each row ({@code SELECT ... FOR UPDATE}), in ascending id order.
+     *
+     * <p>Callers decide from the locked rows whether the appointment's claims may still change,
+     * so a claim submitted or settled concurrently is either seen here or makes the caller wait
+     * until that change commits. Call it before anything else in the transaction loads these
+     * headers: a header the persistence context already holds is returned as held.</p>
+     *
+     * @param appointmentNo {@code appointment.appointment_no}; {@code null} returns no rows
+     * @return the locked headers, or an empty list
+     */
+    public List<BillingONCHeader1> findForUpdateByAppointmentNo(Integer appointmentNo);
+
+    /**
      * Variant of {@link #findByDemoNo} that also fetches each row's
      * {@code billingItems} collection in one query — for callers that
      * post-process the items (e.g., REST {@code BillingDetailConverter})
@@ -153,10 +167,6 @@ public interface BillingONCHeader1Dao extends AbstractDao<BillingONCHeader1> {
 
     public List<BillingONCHeader1> findByDemoNoAndDates(Integer demoNo, DateRange dateRange, int iOffSet, int pageSize);
 
-    /** Statement invoices in the inclusive date range; excludes deleted headers and retains settled/legacy-null statuses. */
-    public List<Object[]> findBillingsAndDemographicsByDemoIdAndDates(Integer demoNo, String payProgram, Date fromDate,
-                                                                      Date toDate);
-
     public List<Object[]> findDemographicsAndBillingsByDxAndServiceDates(List<String> dxCodes, Date from, Date to);
 
     public List<BillingONCHeader1> findBillingsByDemoNoCh1HeaderServiceCodeAndDate(Integer demoNo,
@@ -167,6 +177,41 @@ public interface BillingONCHeader1Dao extends AbstractDao<BillingONCHeader1> {
 
     public List<io.github.carlos_emr.carlos.billings.ca.on.dto.BillingOnNewReportBilledRow>
     findBillingOnNewReportBilledRows(String providerNo, String startDate, String endDate);
+
+    /**
+     * The Billing Report Center's "Billed" list: the provider's open claims (not deleted, settled or
+     * submitted) billed in the date range, with a patient, newest first (#5061).
+     *
+     * @param providerNo the billing provider's number
+     * @param from first billing date, inclusive
+     * @param to last billing date, inclusive
+     * @return the claim headers; their items are not loaded
+     */
+    List<BillingONCHeader1> findReportCenterOpenClaims(String providerNo, Date from, Date to);
+
+    /**
+     * The Billing Report Center's "Unsettled" list: the provider's claims submitted to OHIP and not yet
+     * settled (status {@code B}) billed in the date range, with a patient, newest first (#5061).
+     *
+     * @param providerNo the billing provider's number
+     * @param from first billing date, inclusive
+     * @param to last billing date, inclusive
+     * @return the claim headers; their items are not loaded
+     */
+    List<BillingONCHeader1> findReportCenterSubmittedClaims(String providerNo, Date from, Date to);
+
+    /**
+     * The provider's claims (not deleted) billed in the date range that hold a live item with one of the
+     * service codes, newest first: the Billing Report Center's "OB" list (#5061).
+     *
+     * @param providerNo the billing provider's number
+     * @param from first billing date, inclusive
+     * @param to last billing date, inclusive
+     * @param serviceCodes the service codes; empty finds nothing
+     * @return the claim headers, each once; their items are not loaded
+     */
+    List<BillingONCHeader1> findReportCenterClaimsWithServiceCodes(String providerNo, Date from, Date to,
+                                                                   List<String> serviceCodes);
 
     public List<BillingONCHeader1> findAllByPayProgram(String payProgram, int startIndex, int limit);
 

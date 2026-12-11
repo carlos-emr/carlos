@@ -22,9 +22,10 @@
  * One defect, one row. A route that is reached through two different arguments or answers gets a row for each, because
  * playwright-suite.json pins a known failure by step label and an entry can pin only one defect: the tickler list is the
  * search term going out (tickler-list) and the saved message coming back (tickler-list-response), and a custom Rx drug
- * name is the rename key-up (rx-custom-drug-name) and the Save Only box (rx-custom-drug-save).
+ * name is the rename on leaving the field (rx-custom-drug-name) and the Save Only box (rx-custom-drug-save).
  *
  * Exclusions this check does not drive, and why:
+ *   1098                pregnancy notes: pregnancy-lifecycle verifies literal markup through native create/complete
  *   1100 and 1131       the consultation request and the master record's Alert/Notes: clinical-freetext
  *   1400, 1401, 1402    report authoring: report-query-by-example-front-door and report-by-template-editor-front-door
  *   1137                BC billing reprocess notes: no British Columbia work is in scope (issue #4439)
@@ -63,13 +64,19 @@ const FACTS = {
     outcome: 'echoed', response: true, responseRules: ['1073'],
     rules: [], route: 'tickler/ListTicklers', method: 'GET', args: ['message'],
   },
+  'bpmh-medication-history': {
+    title: 'Best Possible Medication History',
+    corpusStep: 'Best Possible Medication History: the clinical corpus saves through /formBPMH and lands exactly',
+    rules: ['1146'], route: 'formBPMH', method: 'POST',
+    args: ['form.note', 'bpmhReportedMedication', 'bpmhReportedUse', 'bpmhInstruction'],
+  },
   'rx-special-instruction': {
     title: 'Rx special instruction (staged, then Save Only)',
     corpusStep: 'Rx special instruction (staged, then Save Only): the clinical corpus saves through /rx/WriteScript and lands exactly',
     rules: ['1108'], route: 'rx/WriteScript', method: 'POST', args: ['specialInstruction'],
   },
-  // The rename key-up posts customName to rx/WriteScript?parameterValue=saveCustomName (the staged copy only, nothing is
-  // stored yet). Rule 1108 covers both the staging `name` and the uppercase route's `customName` key-up.
+  // Leaving the name field posts customName to rx/WriteScript?parameterValue=saveCustomName (the staged copy only, nothing is
+  // stored yet). Rule 1108 covers both the staging `name` and the uppercase route's `customName` post on leaving the field.
   'rx-custom-drug-name': {
     title: 'Rx custom drug name (renamed in its own box)',
     corpusStep: 'Rx custom drug name (renamed in its own box): the clinical corpus is accepted by /rx/WriteScript',
@@ -179,7 +186,7 @@ const FACTS = {
 
 /** The order the rows run in and report in: the plan's route list. */
 const ROW_ORDER = [
-  'tickler-add', 'tickler-edit', 'tickler-list', 'tickler-list-response', 'rx-special-instruction', 'rx-custom-drug-name',
+  'tickler-add', 'tickler-edit', 'tickler-list', 'tickler-list-response', 'bpmh-medication-history', 'rx-special-instruction', 'rx-custom-drug-name',
   'rx-custom-drug-save', 'rx-update-script', 'rx-comment-save', 'incoming-encounter-reason', 'allergy-add',
   'measurement-data', 'measurement-comment', 'prevention-add', 'manage-document', 'lab-status', 'messenger-send',
   'appointment-add', 'appointment-update', 'chart-note', 'eform-letter', 'billing-on-save', 'billing-on-correction',

@@ -10,15 +10,25 @@ package io.github.carlos_emr.carlos.provider.web;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.WriteListener;
 import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
 import jakarta.servlet.http.HttpServletResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.List;
 
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.catalina.connector.ClientAbortException;
+import org.apache.logging.log4j.Level;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -359,5 +369,76 @@ class ProviderSignatureImage2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should quietly preserve the response when the browser aborts the stamp stream")
+    void shouldIgnoreClientAbortDuringStampStreaming() throws Exception {
+        ClientAbortException abort = new ClientAbortException("client disconnected");
+        abort.initCause(new IOException("Broken pipe"));
+        assertStampStreamFailure(abort, true, false);
+    }
+
+    @Test
+    @DisplayName("should quietly handle a wrapped client abort after a partial stamp response")
+    void shouldIgnoreWrappedClientAbortAfterPartialStamp() throws Exception {
+        assertStampStreamFailure(new IOException("stream write failed", new ClientAbortException()), true, true);
+    }
+
+    @Test
+    @DisplayName("should retain HTTP500 and ERROR for a non-client IOException even with a broken-pipe message")
+    void shouldReportOrdinaryIoFailureDuringStampStreaming() throws Exception {
+        assertStampStreamFailure(new IOException("Broken pipe"), false, false);
+    }
+
+    private void assertStampStreamFailure(IOException failure, boolean clientAbort, boolean partial) throws Exception {
+        Files.write(tempDir.resolve("consult_sig_999998.png"), new byte[] {1, 2, 3});
+        mockResponse = new MockHttpServletResponse() {
+            @Override
+            public ServletOutputStream getOutputStream() {
+                return new ServletOutputStream() {
+                    private int accepted;
+
+                    @Override
+                    public void write(int value) throws IOException {
+                        if (partial && accepted++ == 0) {
+                            setCommitted(true);
+                            return;
+                        }
+                        throw failure;
+                    }
+
+                    @Override
+                    public boolean isReady() {
+                        return true;
+                    }
+
+                    @Override
+                    public void setWriteListener(WriteListener listener) {
+                        // The action streams synchronously.
+                    }
+                };
+            }
+        };
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        // LogCapture, never a static mock of MiscUtils: a class first loaded inside such a mock (PathValidationUtils,
+        // through execute()) keeps the mock as its static logger for the rest of the Surefire fork, and every later
+        // test that captures that class's log then sees nothing.
+        try (LogCapture log = LogCapture.forLogger(ProviderSignatureImage2Action.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+            var errors = log.events().stream().filter(event -> event.getLevel() == Level.ERROR).toList();
+            if (clientAbort) {
+                assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+                assertThat(errors).isEmpty();
+            } else {
+                assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                assertThat(errors).singleElement().satisfies(event -> {
+                    assertThat(event.getMessage().getFormattedMessage()).isEqualTo("Error serving provider signature image");
+                    assertThat(event.getThrown()).isSameAs(failure);
+                });
+            }
+            assertThat(mockResponse.isCommitted()).isEqualTo(partial);
+        }
     }
 }

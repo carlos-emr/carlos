@@ -44,7 +44,7 @@
 %>
 
 <%@ page
-        import="io.github.carlos_emr.carlos.form.*, io.github.carlos_emr.carlos.form.data.*, io.github.carlos_emr.carlos.util.*, java.util.Date" %>
+        import="io.github.carlos_emr.carlos.form.*, io.github.carlos_emr.carlos.util.*, java.util.Date" %>
 <%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRourkeRecord" %>
@@ -56,8 +56,7 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
         <title>Head Circumference Graph</title>
-        <%-- S5131: getServerName() returns the Host header — safe when deployed behind a reverse proxy that validates the Host header (required for production) --%>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>"> <%-- NOSONAR --%>
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <link rel="stylesheet" type="text/css" media="screen"
               href="form/rourkeStyle.css">
         <link rel="stylesheet" type="text/css" media="print" href="${pageContext.request.contextPath}/form/print.css">

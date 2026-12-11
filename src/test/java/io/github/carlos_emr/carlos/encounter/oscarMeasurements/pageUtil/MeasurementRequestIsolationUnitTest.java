@@ -2,8 +2,10 @@
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
@@ -38,6 +40,7 @@ class MeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
     enum Read { HISTORY, INDEX, SETUP }
     private SecurityInfoManager security;
     private MeasurementDao measurements;
+    private MeasurementTypeDao measurementTypes;
     private MeasurementsDeletedDao deleted;
     private LoggedInInfo login;
     private MockHttpSession session;
@@ -47,11 +50,16 @@ class MeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
     void setUp() {
         security = createAndRegisterMock(SecurityInfoManager.class);
         measurements = createAndRegisterMock(MeasurementDao.class);
+        measurementTypes = createAndRegisterMock(MeasurementTypeDao.class);
         deleted = createAndRegisterMock(MeasurementsDeletedDao.class);
+        MeasurementType wt = new MeasurementType();
+        wt.setType("WT");
+        when(measurementTypes.findByType("WT")).thenReturn(List.of(wt));
         login = mock(LoggedInInfo.class);
         session = new MockHttpSession();
         session.setAttribute("user", "999998");
         LoggedInInfo.setLoggedInInfoIntoSession(session, login);
+        when(security.isAllowedAccessToPatientRecord(eq(login), anyInt())).thenReturn(true);
         global = new EctSessionBean();
         global.demographicNo = "202";
         session.setAttribute("EctSessionBean", global);
@@ -146,6 +154,26 @@ class MeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(delete(invalidRequest(kind), response, "WT", "11")).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(measurements, deleted);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Read.class)
+    void shouldRefuseLockedRecord_beforeConstructingClinicalHandlers(Read endpoint) {
+        when(security.hasPrivilege(login, "_measurement", "r", "101")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(false);
+        try (var history = mockConstruction(EctMeasurementsDataBeanHandler.class);
+             var types = mockConstruction(EctMeasurementTypesBeanHandler.class);
+             var validation = mockConstruction(EctValidation.class)) {
+            assertThatThrownBy(() -> read(endpoint, request("000101"), new MockHttpServletResponse()))
+                    .isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
+            verify(security).hasPrivilege(login, "_measurement", "r", "101");
+            verify(security).isAllowedAccessToPatientRecord(login, 101);
+            assertThat(history.constructed()).isEmpty();
+            assertThat(types.constructed()).isEmpty();
+            assertThat(validation.constructed()).isEmpty();
+            verifyNoInteractions(measurements, deleted);
+            assertGlobalUnchanged();
+        }
     }
 
     @ParameterizedTest

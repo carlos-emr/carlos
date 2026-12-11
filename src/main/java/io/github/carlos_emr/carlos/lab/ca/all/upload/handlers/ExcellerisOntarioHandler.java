@@ -29,6 +29,8 @@
 
 package io.github.carlos_emr.carlos.lab.ca.all.upload.handlers;
 
+import io.github.carlos_emr.carlos.utility.LogSafe;
+
 import java.io.File;
 
 import javax.xml.parsers.DocumentBuilder;
@@ -37,13 +39,12 @@ import javax.xml.parsers.ParserConfigurationException;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
-import org.w3c.dom.NodeList;
+import org.w3c.dom.Element;
 
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.RouteReportResults;
@@ -53,9 +54,15 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class ExcellerisOntarioHandler implements MessageHandler {
 
-    Logger logger = MiscUtils.getLogger();
+    private static final Logger logger = MiscUtils.getLogger();
 
-	private Integer labNo = null;
+    private Integer labNo;
+    private String rejectionReason;
+
+    @Override
+    public String getRejectionReason() {
+        return rejectionReason;
+    }
 
 	@Override
 	public Integer getLastLabNo() {
@@ -65,7 +72,9 @@ public class ExcellerisOntarioHandler implements MessageHandler {
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
-        Document doc = null;
+        labNo = null;
+        rejectionReason = "Invalid ExcellerisON message envelope.";
+        Document doc;
         try {
             // Validate the file path to prevent path traversal attacks
             // First check if fileName is null or empty
@@ -85,7 +94,7 @@ public class ExcellerisOntarioHandler implements MessageHandler {
             // Use PathValidationUtils for validation
             File docDir = new File(documentDir).getCanonicalFile();
             if (!docDir.exists() || !docDir.isDirectory()) {
-                logger.error("Document directory does not exist or is not a directory: {}", LogSafe.sanitize(documentDir)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+                logger.error("Document directory does not exist or is not a directory");
                 return null;
             }
 
@@ -93,24 +102,24 @@ public class ExcellerisOntarioHandler implements MessageHandler {
             try {
                 file = PathValidationUtils.validateExistingPath(fileName, docDir);
             } catch (SecurityException e) {
-                logger.error("Attempted path traversal detected - file outside document directory: {}", LogSafe.sanitize(fileName)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+                logger.error("Attempted path traversal detected - file outside document directory");
                 return null;
             }
 
             // Now safe to check if file exists and is a regular file
             if (!file.exists()) {
-                logger.error("File does not exist: {}", LogSafe.sanitize(fileName)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+                logger.error("File does not exist");
                 return null;
             }
 
             if (!file.isFile()) {
-                logger.error("Path is not a regular file: {}", LogSafe.sanitize(fileName)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+                logger.error("Path is not a regular file");
                 return null;
             }
 
             // Ensure file is readable
             if (!file.canRead()) {
-                logger.error("File is not readable: {}", LogSafe.sanitize(fileName)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+                logger.error("File is not readable");
                 return null;
             }
             
@@ -119,36 +128,41 @@ public class ExcellerisOntarioHandler implements MessageHandler {
             // Use the validated file object - safe after all validation checks
             doc = docBuilder.parse(file);
         } catch (ParserConfigurationException e) {
-            logger.error("XML parser configuration error", e);
+            logger.error("XML parser configuration error: {}", LogSafe.exceptionTrace(e));
+            return null;
         } catch (Exception e) {
-            logger.error("Could not parse Excelleris ON message", e);
-        }
-
-        RouteReportResults routeResults;
-        StringBuilder audit = new StringBuilder();
-
-        if (doc != null) {
-            int i = 0;
-            try {
-                Node messageSpec = doc.getFirstChild();
-                NodeList messages = messageSpec.getChildNodes();
-                for (i = 0; i < messages.getLength(); i++) {
-					routeResults = new RouteReportResults();
-                    String hl7Body = messages.item(i).getFirstChild().getTextContent();
-					MessageUploader.routeReport(loggedInInfo, serviceName, "ExcellerisON", hl7Body, fileId, routeResults);
-					labNo = routeResults.segmentId;
-                }
-            } catch (Exception e) {
-                logger.error("Could not upload Excelleris Ontario message", e);
-                MiscUtils.getLogger().error("Error", e);
-                MessageUploader.clean(fileId);
-                return null;
-            }
-            return ("success");
-        } else {
+            logger.error("Could not parse Excelleris ON message: {}", LogSafe.exceptionTrace(e));
             return null;
         }
 
-    }
+        Element envelope = doc.getDocumentElement();
+        if (envelope == null || !"HL7Messages".equals(envelope.getTagName())) return null;
 
+        int count = 0;
+        Integer last = null;
+        try {
+            for (Node node = envelope.getFirstChild(); node != null; node = node.getNextSibling()) {
+                if (node.getNodeType() == Node.COMMENT_NODE || node.getNodeType() == Node.PROCESSING_INSTRUCTION_NODE
+                        || (node.getNodeType() == Node.TEXT_NODE && node.getNodeValue().isBlank())) continue;
+                count++;
+                rejectionReason = "ExcellerisON message " + count + " could not be imported.";
+                if (!(node instanceof Element message) || !"Message".equals(message.getTagName())
+                        || message.getElementsByTagName("*").getLength() != 0) return null;
+                String body = message.getTextContent();
+                if (body.isBlank()) return null;
+                RouteReportResults result = new RouteReportResults();
+                MessageUploader.routeReport(loggedInInfo, serviceName, "ExcellerisON", body, fileId, result);
+                if (result.segmentId <= 0) return null;
+                last = result.segmentId;
+            }
+        } catch (Exception e) {
+            logger.error("Could not import ExcellerisON message {}: {}", count, LogSafe.exceptionTrace(e));
+            return null;
+        }
+        // The enclosing upload transaction rolls back all reports and its checksum on rejection.
+        if (last == null) return null;
+        labNo = last;
+        rejectionReason = null;
+        return "success";
+    }
 }

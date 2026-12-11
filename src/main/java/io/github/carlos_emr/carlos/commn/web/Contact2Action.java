@@ -25,6 +25,7 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications made by CARLOS Contributors in 2026: retain unknown contact consent through edits.
  */
 
 
@@ -35,7 +36,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -61,16 +61,15 @@ import io.github.carlos_emr.carlos.commn.model.ContactSpecialty;
 import io.github.carlos_emr.carlos.commn.model.CtlRelationships;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
-import io.github.carlos_emr.carlos.commn.model.DemographicPharmacy;
-import io.github.carlos_emr.carlos.commn.model.PharmacyInfo;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
-import io.github.carlos_emr.carlos.managers.PharmacyManager;
 import io.github.carlos_emr.carlos.utility.DemographicContactCreator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.BeanUtils;
@@ -91,6 +90,7 @@ public class Contact2Action extends ActionSupport {
     private static final String CONTACT_ROLE_SUFFIX = ".role";
     private static final String CONTACT_TYPE_SUFFIX = ".type";
     private static final String CONTACT_NOTE_SUFFIX = ".note";
+    private static final String CONTACT_WRITE_ACCESS_REQUIRED = "missing required sec object (_demographic)";
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
@@ -105,8 +105,26 @@ public class Contact2Action extends ActionSupport {
     static ContactSpecialtyDao contactSpecialtyDao = SpringUtils.getBean(ContactSpecialtyDao.class);
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
     private static CtlRelationshipsDao ctlRelationshipsDao = SpringUtils.getBean(CtlRelationshipsDao.class);
-    private static PharmacyManager pharmacyManager = SpringUtils.getBean(PharmacyManager.class);
 
+    /**
+     * Dispatches on the {@code method} request parameter. Any other value, or
+     * none, renders the read-only {@link #manage()} view; the consultation
+     * form's {@code method=manageContactList} link relies on that fallback.
+     * <p>
+     * Only targets with a caller in the web UI are routed. The flag and
+     * pharmacy targets ({@code setEmergencyContact}, {@code setDNC},
+     * {@code setMRP}, {@code addPharmacy}, {@code removePharmacy},
+     * {@code addPharmacyInfo}, {@code editPharmacyInfo} and
+     * {@code savePharmacyInfo}) were removed: nothing called them, the pharmacy
+     * form views they returned were never mapped, and the writers changed
+     * patient rows with no privilege check (issues #3509 and #4402). A request
+     * naming one now falls through to {@link #manage()} and writes nothing.
+     * Reintroduce such a capability deliberately, with a UI caller, a
+     * patient-scoped privilege check and unambiguous consent semantics, rather
+     * than restoring the old methods.
+     *
+     * @return the Struts result of the selected target
+     */
     @Override
     public String execute() {
         String method = request.getParameter("method");
@@ -130,38 +148,26 @@ public class Contact2Action extends ActionSupport {
             return saveContact();
         } else if ("saveProContact".equals(method)) {
             return saveProContact();
-        } else if ("setEmergencyContact".equals(method)) {
-            return setEmergencyContact();
-        } else if ("setDNC".equals(method)) {
-            return setDNC();
-        } else if ("setMRP".equals(method)) {
-            return setMRP();
         } else if ("searchAllContacts".equals(method)) {
             return searchAllContacts();
-        } else if ("addPharmacy".equals(method)) {
-            return addPharmacy();
-        } else if ("removePharmacy".equals(method)) {
-            return removePharmacy();
-        } else if ("addPharmacyInfo".equals(method)) {
-            return addPharmacyInfo();
-        } else if ("editPharmacyInfo".equals(method)) {
-            return editPharmacyInfo();
-        } else if ("savePharmacyInfo".equals(method)) {
-            return savePharmacyInfo();
-        } 
+        }
 
         // Return the manage method by default
         return manage();
     }
 
     public String manage() {
-        String demographicNo = request.getParameter("demographic_no");
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "r", demographicNo)) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        String rawDemographicNo = request.getParameter("demographic_no");
+        String demographicNo = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(rawDemographicNo);
+        if (demographicNo == null) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
-        List<DemographicContact> dcs = demographicContactDao.findByDemographicNoAndCategory(Integer.parseInt(demographicNo), DemographicContact.CATEGORY_PERSONAL);
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_demographic", "r");
+
+        int demographicId = Integer.parseInt(demographicNo);
+        List<DemographicContact> dcs = demographicContactDao.findByDemographicNoAndCategory(demographicId, DemographicContact.CATEGORY_PERSONAL);
         for (DemographicContact dc : dcs) {
             if (dc.getType() == (DemographicContact.TYPE_DEMOGRAPHIC)) {
                 dc.setContactName(demographicDao.getClientByDemographicNo(Integer.parseInt(dc.getContactId())).getFormattedName());
@@ -233,6 +239,9 @@ public class Contact2Action extends ActionSupport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private String saveManagedContacts() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null) {
+            throw new SecurityException(CONTACT_WRITE_ACCESS_REQUIRED);
+        }
 
         int demographicNo = authorizedContactPatientId(loggedInInfo, request.getParameter("demographic_no"));
         String forward = "windowClose";
@@ -272,8 +281,13 @@ public class Contact2Action extends ActionSupport {
 
     private void requireContactWriteAccess(LoggedInInfo loggedInInfo, String demographicNo) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", demographicNo)) {
-            throw new SecurityException("missing required sec object (_demographic)");
+            throw new SecurityException(CONTACT_WRITE_ACCESS_REQUIRED);
         }
+    }
+
+    /** Missing or explicitly unknown consent never becomes a new permission on form submission. */
+    static Boolean parseConsentToContact(String value) {
+        return ContactConsentParser.parse(value);
     }
 
     private void saveContactRows(String prefix, int count, int demographicNo, LoggedInInfo loggedInInfo,
@@ -285,7 +299,7 @@ public class Contact2Action extends ActionSupport {
             String associationId = request.getParameter(field + ".id");
             String contactId = request.getParameter(field + CONTACT_ID_SUFFIX);
             if (associationId == null || StringUtils.isBlank(contactId) || "0".equals(contactId)) continue;
-            boolean consent = !"0".equals(request.getParameter(field + ".consentToContact"));
+            Boolean consent = parseConsentToContact(request.getParameter(field + ".consentToContact"));
             boolean active = !"0".equals(request.getParameter(field + ".active"));
             linkContactToDemographic(contactId, Integer.parseInt(associationId), demographicNo,
                     request.getParameter(field + CONTACT_ROLE_SUFFIX),
@@ -361,7 +375,6 @@ public class Contact2Action extends ActionSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    @SuppressWarnings("unused")
     public String removeContact() {
         if (!requireContactPost()) {
             return NONE;
@@ -434,6 +447,7 @@ public class Contact2Action extends ActionSupport {
         if (existing != null) requireContactCategory(existing, category);
         String contactId = request.getParameter(field + CONTACT_ID_SUFFIX);
         if (StringUtils.isNotBlank(contactId) && !"0".equals(contactId)) {
+            parseConsentToContact(request.getParameter(field + ".consentToContact"));
             // provider_no is a string namespace (for example T099); the other
             // association namespaces use positive numeric identifiers.
             int type = effectiveContactType(field, existing);
@@ -491,8 +505,25 @@ public class Contact2Action extends ActionSupport {
         return false;
     }
 
-    @SuppressWarnings("unused")
+    /**
+     * Refuses a directory view, search or form before it reads a contact row. The views and search
+     * need patient-directory read; the add and edit forms lead only to {@link #saveContact()} or
+     * {@link #saveProContact()}, so they need the write those saves check, as
+     * {@link #editHealthCareTeam()} does. A request without a session is refused with the same
+     * exception before the rights lookup, which would otherwise log the missing identity as an error.
+     *
+     * @param right {@code r} or {@code w}
+     * @throws SecurityException when there is no session or the caller lacks the right on {@code _demographic}
+     */
+    private void requireDirectoryRight(String right) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", right, null)) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
+    }
+
     public String addContact() {
+        requireDirectoryRight(SecurityInfoManager.WRITE);
         CtlRelationshipsDao relationshipDao = SpringUtils.getBean(CtlRelationshipsDao.class);
         CarlosProperties prop = CarlosProperties.getInstance();
         List<CtlRelationships> relationships = relationshipDao.findAllActive();
@@ -502,8 +533,8 @@ public class Contact2Action extends ActionSupport {
         return "cForm";
     }
 
-    @SuppressWarnings("unused")
     public String addProContact() {
+        requireDirectoryRight(SecurityInfoManager.WRITE);
         ContactSpecialtyDao specialtyDao = SpringUtils.getBean(ContactSpecialtyDao.class);
         List<ContactSpecialty> specialties = specialtyDao.findAll();
         CarlosProperties prop = CarlosProperties.getInstance();
@@ -517,7 +548,6 @@ public class Contact2Action extends ActionSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    @SuppressWarnings("unused")
     public String editHealthCareTeam() {
 
         String demographicContactId = request.getParameter(CONTACT_ID_PARAMETER);
@@ -555,6 +585,7 @@ public class Contact2Action extends ActionSupport {
 
                     if (professionalSpecialist != null) {
                         request.setAttribute("pcontact", DemographicContactCreator.buildContact(professionalSpecialist));
+                        request.setAttribute("specialistEditVersion", io.github.carlos_emr.carlos.utility.SpecialistContactEditVersion.of(professionalSpecialist));
                     }
                 }
             }
@@ -579,8 +610,8 @@ public class Contact2Action extends ActionSupport {
         return "pForm";
     }
 
-    @SuppressWarnings("unused")
     public String editContact() {
+        requireDirectoryRight(SecurityInfoManager.WRITE);
         String id = request.getParameter("contact.id");
         String demographicContactId = request.getParameter("demographicContactId");
         Contact contact = null;
@@ -589,9 +620,24 @@ public class Contact2Action extends ActionSupport {
 
         if (StringUtils.isNotBlank(demographicContactId)) {
 
-            DemographicContact demographicContact = demographicManager.getPersonalEmergencyContactById(
-                    LoggedInInfo.getLoggedInInfoFromSession(request),
-                    Integer.parseInt(demographicContactId));
+            // The row belongs to one patient, and this form leads only to saveContact, which needs write on that
+            // patient: check it here, against the stored row, before its details are read. A row that does not
+            // exist is refused the same way, so the answer does not tell an existing row from a forbidden one.
+            // An id that is not a number names no row and is refused like a missing one.
+            LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+            int associationId;
+            try {
+                associationId = Integer.parseInt(demographicContactId.trim());
+            } catch (NumberFormatException e) {
+                throw new SecurityException("missing required sec object (_demographic)");
+            }
+            DemographicContact owned = demographicContactDao.find(associationId);
+            if (owned == null) {
+                throw new SecurityException("missing required sec object (_demographic)");
+            }
+            requireContactWriteAccess(loggedInInfo, Integer.toString(owned.getDemographicNo()));
+            DemographicContact demographicContact =
+                    demographicManager.getPersonalEmergencyContactById(loggedInInfo, associationId);
             contact = demographicContact.getDetails();
             request.setAttribute("ecRelationship", demographicContact.getRole());
             request.setAttribute("demographicContactId", demographicContact.getId());
@@ -609,6 +655,7 @@ public class Contact2Action extends ActionSupport {
     }
 
     public String viewContact() {
+        requireDirectoryRight(SecurityInfoManager.READ);
         String id = request.getParameter("contact.id");
         Contact contact = null;
         if (StringUtils.isNotBlank(id)) {
@@ -619,8 +666,8 @@ public class Contact2Action extends ActionSupport {
         return "view";
     }
 
-    @SuppressWarnings("unused")
     public String editProContact() {
+        requireDirectoryRight(SecurityInfoManager.WRITE);
         String id = request.getParameter("pcontact.id");
         ProfessionalContact contact = null;
 
@@ -643,9 +690,12 @@ public class Contact2Action extends ActionSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    @SuppressWarnings("unused")
     public String saveContact() {
-
+        // Directory writes are POST-only like saveManage and
+        // removeContact: a GET or HEAD replay must not write (issue #3682).
+        if (!requireContactPost()) {
+            return NONE;
+        }
         String postMethod = request.getParameter("postMethod");
         String forward = "cForm";
 
@@ -705,10 +755,19 @@ public class Contact2Action extends ActionSupport {
      * This method should be normalized into a Manager class in the future. It's like this because this method has/had
      * pre-existing dependents.
      */
-    @SuppressWarnings("unused")
     public String saveProContact() {
-
+        // Directory writes are POST-only like saveManage and
+        // removeContact: a GET or HEAD replay must not write (issue #3682).
+        if (!requireContactPost()) {
+            return NONE;
+        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        // The same directory write right saveContact requires; this route writes
+        // ProfessionalContact, ProfessionalSpecialist and DemographicContact rows
+        // and previously checked nothing (issue #3682).
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null)) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
         //DynaValidatorForm dform = (DynaValidatorForm) form;
         ProfessionalContact contact = pcontact;
         String demographic_no = request.getParameter("demographic_no");
@@ -753,9 +812,12 @@ public class Contact2Action extends ActionSupport {
             if (!demographicContactId.isEmpty()) {
                 demographicContact = demographicContactDao.find(Integer.parseInt(demographicContactId));
                 contactType = demographicContact.getType();
-                ec = demographicContact.getEc();
-                sdm = demographicContact.getSdm();
-                consentToContact = demographicContact.isConsentToContact();
+                // Stored flags are "true" or "" (unset). linkContactToDemographic treats any
+                // non-null value as ticked, so pass the stored flag on only when it is "true":
+                // editing a contact's details made every one of them an SDM and EC (#6919).
+                ec = "true".equals(demographicContact.getEc()) ? "true" : null;
+                sdm = "true".equals(demographicContact.getSdm()) ? "true" : null;
+                consentToContact = demographicContact.getConsentToContact();
                 active = demographicContact.isActive();
             } else {
                 // this is an indicator that this contact is being edited before
@@ -766,9 +828,21 @@ public class Contact2Action extends ActionSupport {
             // changes for the ProfessionalSpecialist table
             if (DemographicContact.TYPE_PROFESSIONALSPECIALIST == contactType) {
                 // convert from a ProfessionalContact to ProfessionalSpecialist
-                ProfessionalSpecialist professionalSpecialist = DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(loggedInInfo, contact);
-                professionalSpecialist.setLastUpdated(new Date(System.currentTimeMillis()));
-                professionalSpecialistDao.merge(professionalSpecialist);
+                try {
+                    ProfessionalSpecialist updated = SpringUtils.getBean(io.github.carlos_emr.carlos.utility.SpecialistContactEditPersister.class)
+                            .update(loggedInInfo, contact, request.getParameter("specialistEditVersion"));
+                    request.setAttribute("specialistEditVersion", io.github.carlos_emr.carlos.utility.SpecialistContactEditVersion.of(updated));
+                } catch (java.util.ConcurrentModificationException | IllegalArgumentException rejectedEdit) {
+                    response.setStatus(rejectedEdit instanceof java.util.ConcurrentModificationException ? 409 : 400);
+                    request.setAttribute("pcontact", contact);
+                    request.setAttribute("specialistEditVersion", request.getParameter("specialistEditVersion"));
+                    request.setAttribute("specialistContactConflict", Boolean.TRUE);
+                    request.setAttribute("specialties", contactSpecialtyDao.findAll());
+                    request.setAttribute("contactRole", contact.getSpecialty());
+                    request.setAttribute("demographicContactId", demographicContactId);
+                    request.setAttribute("contactType", contactType);
+                    return "pForm";
+                }
 
                 contactRole = contact.getSpecialty();
 
@@ -851,95 +925,11 @@ public class Contact2Action extends ActionSupport {
 
 
     /**
-     * Assigns the given contact with emergency contact status.
-     */
-    @SuppressWarnings("unused")
-    public String setEmergencyContact() {
-
-        String contactId = request.getParameter(CONTACT_ID_PARAMETER);
-        boolean toggle = Boolean.parseBoolean(request.getParameter("setting"));
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        DemographicContact demographicContact = demographicManager.getPersonalEmergencyContactById(
-                loggedInInfo, Integer.parseInt(contactId));
-
-        if (toggle) {
-            demographicContact.setEc("true");
-        } else {
-            demographicContact.setEc("");
-        }
-
-        demographicContactDao.merge(demographicContact);
-        request.setAttribute("demographic_no", demographicContact.getDemographicNo());
-        return null;
-    }
-
-    /**
-     * Set whether or not this external providers is allowed to be contacted
-     * by the clinic.
-     */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    @SuppressWarnings("unused")
-    public String setDNC() {
-
-        String contactId = request.getParameter(CONTACT_ID_PARAMETER);
-        String contactGroup = request.getParameter("contactGroup");
-
-        int contactIdInt = Integer.parseInt(contactId);
-
-        boolean dnc = Boolean.parseBoolean(request.getParameter("dnc"));
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if ("pharmacy".equalsIgnoreCase(contactGroup)) {
-            pharmacyManager.setDoNotContact(loggedInInfo, contactIdInt, dnc);
-        } else {
-            DemographicContact demographicContact = demographicManager.getHealthCareMemberbyId(loggedInInfo, contactIdInt);
-            demographicContact.setConsentToContact(dnc);
-            demographicContactDao.merge(demographicContact);
-        }
-
-        return null;
-    }
-
-    /**
-     * Assigns the given providers with a Most Responsible Provider status.
-     */
-    @SuppressWarnings("unused")
-    public String setMRP() {
-
-        String contactId = request.getParameter(CONTACT_ID_PARAMETER);
-        int contactIdInt = Integer.parseInt(contactId);
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        DemographicContact demographicContactMRP = demographicManager.getHealthCareMemberbyId(loggedInInfo, contactIdInt);
-        List<DemographicContact> demographicContacts = null;
-        if (demographicContactMRP != null) {
-            demographicContacts = demographicManager.getHealthCareTeam(loggedInInfo, demographicContactMRP.getDemographicNo());
-        }
-
-        // set all contacts in this demographic group to false to ensure no duplicates are made.
-        if (demographicContacts != null) {
-            for (DemographicContact demographicContact : demographicContacts) {
-                if (demographicContact.isMrp()) {
-                    demographicContact.setMrp(Boolean.FALSE);
-                    demographicContactDao.merge(demographicContact);
-                }
-            }
-        }
-
-        demographicContactMRP.setMrp(Boolean.TRUE);
-        demographicContactDao.merge(demographicContactMRP);
-        request.setAttribute("demographic_no", demographicContactMRP.getDemographicNo());
-        return null; //mapping.findForward("ajax");
-    }
-
-    /**
      * Searches all contacts in all contact tables (ProfessionalSpecialist, ProfessionalContact)
      * based on the "searchMode" request parameter.
      */
-    @SuppressWarnings("unused")
     public String searchAllContacts() {
+        requireDirectoryRight(SecurityInfoManager.READ);
 
         String searchMode = request.getParameter("searchMode");
         String orderBy = request.getParameter("orderBy");
@@ -956,110 +946,6 @@ public class Contact2Action extends ActionSupport {
         }
 
         return null;
-    }
-
-    /**
-     * Adds a Pharmacy contact to a demographic's list of preferred Pharmacy contacts.
-     */
-    @SuppressWarnings("unused")
-    public String addPharmacy() {
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        String pharmacyId = request.getParameter(CONTACT_ID_PARAMETER);
-        String demographic_no = request.getParameter("demographic_no");
-        String preferredOrder = request.getParameter("preferredOrder");
-
-        pharmacyManager.addPharmacy(loggedInInfo, Integer.parseInt(demographic_no), Integer.parseInt(pharmacyId),
-                Integer.parseInt(preferredOrder));
-
-        return "ajax";
-    }
-
-    /**
-     * Removes a Pharmacy from a Demographic's preferred Pharmacy contact list.
-     */
-    @SuppressWarnings("unused")
-    public String removePharmacy() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String demographicPharmacyId = request.getParameter(CONTACT_ID_PARAMETER);
-        String demographic_no = request.getParameter("demographic_no");
-
-        pharmacyManager.removePharmacy(loggedInInfo, Integer.parseInt(demographic_no), Integer.parseInt(demographicPharmacyId));
-
-        return "ajax";
-    }
-
-    /**
-     * Calls a blank addEditPharmacy.jsp page for adding a new Pharmacy to the
-     * Pharmacy contact list.
-     */
-    @SuppressWarnings("unused")
-    public String addPharmacyInfo() {
-        String demographic_no = request.getParameter("demographic_no");
-        request.setAttribute("demographic_no", demographic_no);
-        request.setAttribute("method", "savePharmacyInfo");
-        return "addEditPharmacy";
-    }
-
-    /**
-     * Calls the addEditPharmacy.jsp page and populates it with the selected Pharmacy.
-     */
-    @SuppressWarnings("unused")
-    public String editPharmacyInfo() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String pharmacyId = request.getParameter(CONTACT_ID_PARAMETER);
-        String demographic_no = request.getParameter("demographic_no");
-        PharmacyInfo pharmacyInfo = null;
-
-        DemographicPharmacy demographicPharmacy = pharmacyManager.getDemographicPharmacy(loggedInInfo, Integer.parseInt(pharmacyId));
-        if (demographicPharmacy != null) {
-            pharmacyInfo = demographicPharmacy.getDetails();
-        }
-        request.setAttribute("method", "savePharmacyInfo");
-        request.setAttribute("pharmacyInfo", pharmacyInfo);
-        request.setAttribute("demographic_no", demographic_no);
-
-        return "addEditPharmacy";
-    }
-
-    /**
-     * Saves a new Pharmacy entry from an incoming PharmacyInfo DynaForm
-     */
-    @SuppressWarnings("unused")
-    public String savePharmacyInfo() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-//        DynaValidatorForm dform = (DynaValidatorForm) form;
-//        PharmacyInfo pharmacyInfo = (PharmacyInfo) dform.get("pharmacyInfo");
-
-        logger.debug("PharmacyInfo bean: " + pharmacyInfo.toString());
-
-        String demographic_no = request.getParameter("demographic_no");
-        Integer currentPharmacyId = pharmacyInfo.getId();
-        pharmacyInfo.setStatus(PharmacyInfo.ACTIVE);
-
-        logger.debug("Incoming Pharmacy ID " + currentPharmacyId);
-
-        if (demographic_no == null) {
-            demographic_no = "";
-        }
-
-        if (currentPharmacyId == null) {
-            currentPharmacyId = 0;
-        }
-
-        Integer newPharmacyId = pharmacyManager.savePharmacyInfo(loggedInInfo, pharmacyInfo);
-
-        // Link to demographic if this is a new contact generated from a demographic.
-        logger.info("Linking new Pharmacy {} to demographic {}", newPharmacyId, LogSafe.sanitize(demographic_no)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-        if (newPharmacyId > 0 && !demographic_no.isEmpty() && currentPharmacyId == 0) {
-            pharmacyManager.addPharmacy(loggedInInfo, Integer.parseInt(demographic_no), newPharmacyId, 0);
-        }
-
-        request.setAttribute("demographic_no", demographic_no);
-        request.setAttribute("id", newPharmacyId);
-
-        return "addEditPharmacy";
     }
 
     /**
@@ -1298,84 +1184,7 @@ public class Contact2Action extends ActionSupport {
      * @param contact
      */
     private static final Contact buildContact(final Object contactobject) {
-        ProfessionalContact contact = new ProfessionalContact();
-
-        Integer id = null;
-        String systemId = "";
-        String firstName = "";
-        String lastName = "";
-        String address = "";
-        String address2 = "";
-        String city = "";
-        String country = "";
-        String postal = "";
-        String province = "";
-        boolean deleted = false;
-        String cellPhone = "-";
-        String workPhone = "";
-        String email = "";
-        String residencePhone = "";
-        String fax = "";
-        String specialty = "";
-        String cpso = "";
-
-        if (contactobject instanceof ProfessionalSpecialist) {
-
-            ProfessionalSpecialist professionalSpecialist = (ProfessionalSpecialist) contactobject;
-
-            // assuming that the address String is always csv.
-            address = professionalSpecialist.getStreetAddress();
-
-            if (address.contains(",")) {
-                String[] addressArray = address.split(",");
-                address = addressArray[0].trim();
-                if (addressArray.length > 3) {
-                    city = addressArray[1].trim();
-                    province = addressArray[2].trim();
-                    country = addressArray[3].trim();
-                } else if (addressArray.length > 2) {
-                    province = addressArray[1].trim();
-                    country = addressArray[2].trim();
-                } else {
-                    province = addressArray[1].trim();
-                    country = "";
-                }
-            }
-
-            // mark the contact with Specialist Type - Later parsed in client Javascript.
-            // using SystemId as a transient parameter only.
-            systemId = DemographicContact.TYPE_PROFESSIONALSPECIALIST + "";
-            id = professionalSpecialist.getId();
-            firstName = professionalSpecialist.getFirstName();
-            lastName = professionalSpecialist.getLastName();
-            email = professionalSpecialist.getEmailAddress();
-            residencePhone = professionalSpecialist.getPhoneNumber();
-            workPhone = professionalSpecialist.getPhoneNumber();
-            fax = professionalSpecialist.getFaxNumber();
-            cpso = professionalSpecialist.getReferralNo();
-
-        }
-
-        contact.setId(id);
-        contact.setSystemId(systemId);
-        contact.setFirstName(firstName);
-        contact.setLastName(lastName);
-        contact.setAddress(address);
-        contact.setAddress2(address2);
-        contact.setCity(city);
-        contact.setCountry(country);
-        contact.setPostal(postal);
-        contact.setProvince(province);
-        contact.setDeleted(deleted);
-        contact.setCellPhone(cellPhone);
-        contact.setWorkPhone(workPhone);
-        contact.setResidencePhone(residencePhone);
-        contact.setFax(fax);
-        contact.setEmail(email);
-        contact.setSpecialty(specialty);
-        contact.setCpso(cpso);
-
-        return contact;
+        return DemographicContactCreator.buildContact(contactobject);
     }
 
     @Deprecated
@@ -1412,17 +1221,5 @@ public class Contact2Action extends ActionSupport {
     @StrutsParameter
     public void setPcontact(ProfessionalContact pcontact) {
         this.pcontact = pcontact;
-    }
-
-    private PharmacyInfo pharmacyInfo;
-
-    @StrutsParameter(depth = 1)
-    public PharmacyInfo getPharmacyInfo() {
-        return pharmacyInfo;
-    }
-
-    @StrutsParameter
-    public void setPharmacyInfo(PharmacyInfo pharmacyInfo) {
-        this.pharmacyInfo = pharmacyInfo;
     }
 }

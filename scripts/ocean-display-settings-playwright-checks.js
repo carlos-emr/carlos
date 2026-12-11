@@ -12,16 +12,28 @@
  * refuses a GET carrying the save intent, so a bookmarked or prefetched URL cannot flip the
  * setting (the GET/HEAD rejection contract for mutator 2Actions).
  *
- * Owned state: the check records the pre-existing preference row (or its absence) and the
- * OceanSetting singleton and restores both in its cleanup, so a run leaves the install as it
- * found it. It opens one FAKE- patient of its own (runWorkflow) to render the encounter.
+ * The placeholder also needs the provider's own "Display OCEAN UI" eChart preference (Preferences >
+ * eChart, off by default; scripts/echart-display-preferences-playwright-checks.js). This check turns
+ * it on for the test login so the clinic switch is exercised on its own, and proves that a provider
+ * who has not opted in sees no placeholder even with the clinic switch on.
+ *
+ * Owned state: the check records the pre-existing preference row (or its absence), the
+ * OceanSetting singleton and the test login's own echart_show_ocean row, and restores all three in
+ * its cleanup, so a run leaves the install as it found it. It opens one FAKE- patient of its own
+ * (runWorkflow) to render the encounter.
+ *
+ * The same form carries the clinic's calculator switches (echart_calculator_*), and every Save
+ * writes one row per calculator. The check never changes a switch, but its saves create those
+ * rows on an install that had none, so they are recorded and restored with the Ocean row.
  *
  * Environment (see docs/ui-tests/deb-install-validation.md section 6):
  *   BASE_URL, CHROME_PATH, TEST_USER, TEST_PASSWORD, TEST_PIN, MYSQL_*
  */
+const { authenticatedProbe } = require('./lib/authenticated-probe');
 const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
+const { providerEchartDisplayRows } = require('./lib/echart-display-preferences');
 
 const PREF = 'echart_show_ocean';
 const PREF_QUERY = `SELECT \`value\` FROM SystemPreferences WHERE name='${PREF}' ORDER BY id LIMIT 1`;
@@ -32,6 +44,25 @@ const PREF_COUNT = `SELECT COUNT(*) FROM SystemPreferences WHERE name='${PREF}'`
 // carry an IS NULL flag: the mysql client prints SQL NULL and the string 'NULL' identically.
 const PREF_ROWS = `SELECT id, \`value\`, IF(\`value\` IS NULL,1,0), updateDate, IF(updateDate IS NULL,1,0)`
   + ` FROM SystemPreferences WHERE name='${PREF}' ORDER BY id`;
+// The same page also saves the ChartSpace default layout (#4349) with every Save, so its rows are
+// snapshotted and restored the same way.
+const LAYOUT_PREF = 'chartspace_default_layout';
+const LAYOUT_ROWS = PREF_ROWS.replace(`'${PREF}'`, `'${LAYOUT_PREF}'`);
+
+// The calculator switches the same Save writes. LEFT(), not LIKE: "_" is a LIKE wildcard.
+const CALCULATOR_ROWS = `SELECT id, \`value\`, IF(\`value\` IS NULL,1,0), updateDate, IF(updateDate IS NULL,1,0)`
+  + ` FROM SystemPreferences WHERE LEFT(name, 18)='echart_calculator_' ORDER BY id`;
+
+/** Put back the rows a snapshot recorded, and remove the ones a save added since. */
+function restoreRows(s, original, where) {
+  const ids = original.map((row) => row[0]);
+  h.assert(ids.every((id) => /^[1-9]\d*$/.test(id)), 'Invalid SystemPreferences fixture identity');
+  s.sql.execute(`DELETE FROM SystemPreferences WHERE ${where}${ids.length ? ` AND id NOT IN(${ids.join(',')})` : ''}`);
+  for (const [id, value, valueIsNull, updateDate, updateDateIsNull] of original) {
+    s.sql.execute(`UPDATE SystemPreferences SET \`value\`=${valueIsNull === '1' ? 'NULL' : h.sqlString(value)},`
+      + ` updateDate=${updateDateIsNull === '1' ? 'NULL' : h.sqlString(updateDate)} WHERE id=${id}`);
+  }
+}
 
 async function openSettings(s) {
   const { page: admin } = await ui.clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#admin-panel, #admin2').first(),
@@ -82,20 +113,35 @@ async function placeholderCount(s) {
 
 async function workflow(s) {
   const originalRows = s.sql.rows(PREF_ROWS);
+  const originalCalculatorRows = s.sql.rows(CALCULATOR_ROWS);
   // A save updates the existing rows, or inserts one when there are none.
   const expectedRows = String(Math.max(originalRows.length, 1));
   const hadSingleton = s.sql.value('SELECT COUNT(*) FROM OceanSetting WHERE id=1') === '1';
   s.cleanup(() => {
-    const ids = originalRows.map((row) => row[0]);
+    restoreRows(s, originalRows, `name='${PREF}'`);
+    restoreRows(s, originalCalculatorRows, "LEFT(name, 18)='echart_calculator_'");
+    if (!hadSingleton) s.sql.execute('DELETE FROM OceanSetting WHERE id=1 AND settings IS NULL');
+    h.assert(JSON.stringify(s.sql.rows(PREF_ROWS)) === JSON.stringify(originalRows), 'Ocean preference restore failed');
+    h.assert(JSON.stringify(s.sql.rows(CALCULATOR_ROWS)) === JSON.stringify(originalCalculatorRows),
+      'Calculator switch restore failed');
+  });
+  const originalLayoutRows = s.sql.rows(LAYOUT_ROWS);
+  s.cleanup(() => {
+    const ids = originalLayoutRows.map((row) => row[0]);
     h.assert(ids.every((id) => /^[1-9]\d*$/.test(id)), 'Invalid SystemPreferences fixture identity');
-    s.sql.execute(`DELETE FROM SystemPreferences WHERE name='${PREF}'${ids.length ? ` AND id NOT IN(${ids.join(',')})` : ''}`);
-    for (const [id, value, valueIsNull, updateDate, updateDateIsNull] of originalRows) {
+    s.sql.execute(`DELETE FROM SystemPreferences WHERE name='${LAYOUT_PREF}'${ids.length ? ` AND id NOT IN(${ids.join(',')})` : ''}`);
+    for (const [id, value, valueIsNull, updateDate, updateDateIsNull] of originalLayoutRows) {
       s.sql.execute(`UPDATE SystemPreferences SET \`value\`=${valueIsNull === '1' ? 'NULL' : h.sqlString(value)},`
         + ` updateDate=${updateDateIsNull === '1' ? 'NULL' : h.sqlString(updateDate)} WHERE id=${id}`);
     }
-    if (!hadSingleton) s.sql.execute('DELETE FROM OceanSetting WHERE id=1 AND settings IS NULL');
-    h.assert(JSON.stringify(s.sql.rows(PREF_ROWS)) === JSON.stringify(originalRows), 'Ocean preference restore failed');
+    h.assert(JSON.stringify(s.sql.rows(LAYOUT_ROWS)) === JSON.stringify(originalLayoutRows),
+      'ChartSpace default layout restore failed');
   });
+
+  // The provider's own opt-in, so the clinic switch below is what decides.
+  const providerOcean = providerEchartDisplayRows(s.sql, s.provider, ['echart_show_ocean']);
+  s.cleanup(() => providerOcean.restore());
+  providerOcean.set('echart_show_ocean', true);
 
   const { admin, frame } = await openSettings(s);
   await s.step('the settings page reflects the stored preference (absent row means ON)', async () => {
@@ -128,8 +174,15 @@ async function workflow(s) {
     h.assert(rendered.count === 1, 'The encounter does not render #ocean_placeholder with Ocean turned on');
     h.assert(rendered.hidden, 'The Ocean placeholder must stay hidden until the toolbar script shows it');
   });
+  await s.step('a provider who has not opted in sees no placeholder even with the clinic switch on', async () => {
+    providerOcean.set('echart_show_ocean', false);
+    h.assert((await placeholderCount(s)).count === 0,
+      'The encounter renders #ocean_placeholder for a provider whose own Ocean preference is off');
+    providerOcean.set('echart_show_ocean', true);
+    h.assert((await placeholderCount(s)).count === 1, 'Turning the provider preference back on did not restore the placeholder');
+  });
   await s.step('a GET carrying the save intent is refused and changes nothing', async () => {
-    const response = await s.context.request.get(`${s.config.baseUrl}/admin/EchartDisplaySettings?dboperation=Save&${PREF}=false`,
+    const response = await authenticatedProbe(s, `${s.config.baseUrl}/admin/EchartDisplaySettings?dboperation=Save&${PREF}=false`,
       { maxRedirects: 0, failOnStatusCode: false });
     h.assert(response.status() === 405, `Save-intent GET answered ${response.status()}, expected 405`);
     h.assert(s.sql.value(PREF_QUERY) === 'true', 'A save-intent GET changed the stored preference');

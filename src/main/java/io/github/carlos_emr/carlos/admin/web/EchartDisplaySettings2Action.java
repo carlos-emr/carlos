@@ -23,30 +23,83 @@ package io.github.carlos_emr.carlos.admin.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import io.github.carlos_emr.carlos.commn.dao.OceanSettingDao;
+import java.util.Optional;
+import io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService;
+import io.github.carlos_emr.carlos.chartspace.ChartSpacePreset;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
-
+import io.github.carlos_emr.carlos.encounter.display.EchartCalculator;
+import io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartClinicSettingsPersister;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
+import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.Map;
+import java.util.Set;
+
 /**
- * Security gate for the eChart Display Settings admin page.
+ * Security gate and save of the eChart Display Settings admin page.
  *
  * <p>Requires {@code _admin} read privilege before forwarding to the JSP, matching
  * {@link BillingSettings2Action}. The finer-grained {@code _admin.encounter} object
  * referenced by the eChart nav section in {@code leftNav.jspf} has no grants in seed
  * security data (it gates nav visibility only, in an OR list with {@code _admin}), so
  * gating this action on it would lock out every role, admins included.
- * POST requires write access before changing the preference.</p>
+ * POST requires write access before changing the preferences.</p>
+ *
+ * <p>The page holds two clinic settings: the Ocean switch and the ChartSpace default layout
+ * (#4349, the layout of providers who have not chosen their own in Preferences &gt; eChart). The
+ * submitted layout is checked against {@link ChartSpacePreset} before anything is written; an
+ * unknown one saves nothing, Ocean included, and is never echoed back. A form without the field
+ * (one rendered before it existed) saves the rest and leaves the default layout as stored. Both are then saved in one
+ * transaction ({@link EchartClinicSettingsPersister}).</p>
+ *
+ * <p>The page also carries the clinic-wide on/off switch for each {@link EchartCalculator} in the
+ * chart's Calculators menu. A save stores a value for every calculator (ticked ones {@code true},
+ * the rest {@code false}), so the stored state always matches what the administrator saw. A save
+ * from a form that showed no switches leaves them as stored, and a save refused for its layout
+ * stores no switches either.</p>
  *
  * @since 2026-09-18
  */
 public class EchartDisplaySettings2Action extends ActionSupport {
+
+    /** Form field carrying the {@link EchartCalculator} name of each ticked calculator box. */
+    static final String CALCULATOR_PARAMETER = "calculator";
+
+    /**
+     * Hidden field on every form that shows the calculator switches. An unticked box posts nothing,
+     * so without it a form that never showed the switches would read as "every calculator off".
+     */
+    static final String CALCULATOR_SWITCHES_PARAMETER = "calculatorSwitches";
+
+    /** The form field of the ChartSpace default layout. */
+    static final String LAYOUT_FIELD = SystemPreferences.CHARTSPACE_PREFERENCE_KEYS.chartspace_default_layout.name();
+
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient SystemPreferencesDao systemPreferencesDao;
+    private final transient ChartSpaceLayoutService layoutService;
+    private final transient EchartClinicSettingsPersister persister;
+
+    /** Struts object-factory constructor. */
+    public EchartDisplaySettings2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(SystemPreferencesDao.class),
+                SpringUtils.getBean(ChartSpaceLayoutService.class), SpringUtils.getBean(EchartClinicSettingsPersister.class));
+    }
+
+    EchartDisplaySettings2Action(SecurityInfoManager securityInfoManager, SystemPreferencesDao systemPreferencesDao,
+                                 ChartSpaceLayoutService layoutService, EchartClinicSettingsPersister persister) {
+        this.securityInfoManager = securityInfoManager;
+        this.systemPreferencesDao = systemPreferencesDao;
+        this.layoutService = layoutService;
+        this.persister = persister;
+    }
 
     @Override
     public String execute() {
@@ -60,26 +113,73 @@ public class EchartDisplaySettings2Action extends ActionSupport {
             return NONE;
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
         String requiredPrivilege = "POST".equals(request.getMethod()) ? "w" : "r";
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", requiredPrivilege, null)) {
             throw new SecurityException("missing required sec object (_admin)");
         }
-
         var key = SystemPreferences.ECHART_PREFERENCE_KEYS.echart_show_ocean;
-        boolean saved = "POST".equals(method) && saveIntent;
+        boolean saveRequested = "POST".equals(method) && saveIntent;
+        boolean saved = false;
+        boolean layoutInvalid = false;
         boolean displayOcean;
-        if (saved) {
+        ChartSpaceLayoutService.ClinicDefault clinicDefault = layoutService.clinicDefault();
+        String selectedLayout = clinicDefault.chosen() ? clinicDefault.preset().id() : "";
+        if (saveRequested) {
             displayOcean = "true".equals(request.getParameter(key.name()));
-            SpringUtils.getBean(OceanSettingDao.class).saveDisplayPreference(displayOcean,
-                    loggedInInfo.getLoggedInProviderNo());
+            String submittedLayout = request.getParameter(LAYOUT_FIELD);
+            Optional<ChartSpacePreset> layout = ChartSpacePreset.fromId(submittedLayout);
+            if (submittedLayout != null && layout.isEmpty()) {
+                // Nothing is written, and the submitted value is not echoed back.
+                layoutInvalid = true;
+            } else {
+                // A form without the field (rendered before ChartSpace, a tab left open across an
+                // upgrade) saves the rest and leaves the default layout as stored.
+                persister.save(displayOcean, layout.orElse(null), loggedInInfo.getLoggedInProviderNo());
+                saved = true;
+                selectedLayout = layout.map(ChartSpacePreset::id).orElse(selectedLayout);
+            }
         } else {
-            var preference = SpringUtils.getBean(SystemPreferencesDao.class).findPreferenceByName(key);
+            var preference = systemPreferencesDao.findPreferenceByName(key);
             displayOcean = preference == null || preference.getValueAsBoolean();
         }
+        Map<EchartCalculator, Boolean> calculators;
+        // A form rendered before the switches existed (a tab left open across an upgrade) carries
+        // no marker; its save still stores the other settings and leaves the switches alone.
+        if (saved && request.getParameter(CALCULATOR_SWITCHES_PARAMETER) != null) {
+            calculators = submittedCalculators(request.getParameterValues(CALCULATOR_PARAMETER));
+            Map<SystemPreferences.ECHART_CALCULATOR_KEYS, String> values =
+                    new EnumMap<>(SystemPreferences.ECHART_CALCULATOR_KEYS.class);
+            calculators.forEach((calculator, on) -> values.put(calculator.getPreferenceKey(), Boolean.toString(on)));
+            systemPreferencesDao.upsertPreferences(values);
+        } else {
+            calculators = new EchartCalculatorResolver(systemPreferencesDao).availability();
+        }
         request.setAttribute("displayOceanUI", displayOcean);
+        request.setAttribute("calculatorAvailability", calculators);
         request.setAttribute("saved", saved);
+        request.setAttribute("csLayoutPresets", ChartSpacePreset.values());
+        // Blank when the clinic has not chosen one: the page then preselects the built-in default.
+        request.setAttribute("csDefaultLayout", selectedLayout.isEmpty() ? ChartSpacePreset.DEFAULT.id() : selectedLayout);
+        request.setAttribute("csDefaultLayoutStoredInvalid", !saved && clinicDefault.storedInvalid());
+        request.setAttribute("csLayoutInvalid", layoutInvalid);
         return SUCCESS;
+    }
+
+    /**
+     * Maps every calculator to whether its box was ticked. Values that name no calculator are
+     * ignored, so a tampered form can switch off calculators but never invent one.
+     */
+    static Map<EchartCalculator, Boolean> submittedCalculators(String[] ticked) {
+        Set<EchartCalculator> on = EnumSet.noneOf(EchartCalculator.class);
+        if (ticked != null) {
+            Arrays.stream(ticked)
+                    .flatMap(value -> Arrays.stream(EchartCalculator.values()).filter(c -> c.name().equals(value)))
+                    .forEach(on::add);
+        }
+        Map<EchartCalculator, Boolean> calculators = new EnumMap<>(EchartCalculator.class);
+        for (EchartCalculator calculator : EchartCalculator.values()) {
+            calculators.put(calculator, on.contains(calculator));
+        }
+        return calculators;
     }
 }

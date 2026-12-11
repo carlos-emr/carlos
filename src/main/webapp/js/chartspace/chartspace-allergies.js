@@ -21,7 +21,7 @@
  */
 
 /*
- * ChartSpace Allergies block: turns the JSON of encounter/chartspace/allergies
+ * ChartSpace Allergies block: turns the JSON of encounter/chartspace/block?id=allergies
  * into a view model and renders it. Never throws and never rejects: anything
  * that is not the expected JSON (HTML error page, expired session redirect, 500,
  * network failure) becomes the ERROR state, which the page shows as text.
@@ -33,6 +33,11 @@
  */
 (function (root) {
   'use strict';
+
+  // Row detail text (chartspace-tip.js): plain text, one fact per line.
+  var tipText = typeof module === 'object' && module.exports
+    ? require('./chartspace-tip.js').tipText
+    : function () { return root.ChartSpace.tip.tipText.apply(null, arguments); };
 
   var STATES = ['OK', 'EMPTY', 'NO_ACCESS'];
   // Mirrors Allergy.getSeverityOfReactionDesc: anything else is unknown.
@@ -77,77 +82,18 @@
     };
   }
 
-  // Upper bound for the allergies request; a hung request ends as the ERROR state.
-  var LOAD_TIMEOUT_MS = 15000;
+  // The shared request: in the browser chartspace-block-fetch.js has set it on
+  // window.ChartSpace; under Node it is required directly.
+  var fetchBlock = typeof module === 'object' && module.exports
+    ? require('./chartspace-block-fetch.js').fetchBlock
+    : function () { return root.ChartSpace.fetchBlock.apply(null, arguments); };
 
   /**
-   * GET the block data. Always resolves: the parsed JSON on success, or
-   * {status: 'ERROR'} for a non-ok status, a non-JSON content type, a body that
-   * does not parse, a network failure, or no answer within LOAD_TIMEOUT_MS.
-   *
-   * The optional fourth parameter exists for tests only:
-   * options = {timeoutMs, setTimeoutImpl, clearTimeoutImpl}. Production callers
-   * pass three arguments.
-   *
-   * At the deadline the request is aborted through AbortController when the
-   * browser has one, and the result is forced to ERROR regardless, so a fetch
-   * implementation that ignores the signal cannot leave the block loading.
-   * The timer is always cleared.
+   * GET this block's data through the shared block request. Always resolves:
+   * the parsed JSON, or {status: 'ERROR'} (see chartspace-block-fetch.js).
    */
   function load(contextPath, demographicNo, fetchImpl, options) {
-    var doFetch = fetchImpl || (typeof root.fetch === 'function' ? root.fetch.bind(root) : null);
-    var failure = { status: 'ERROR' };
-    if (!doFetch) {
-      return Promise.resolve(failure);
-    }
-    var opts = options || {};
-    var timeoutMs = typeof opts.timeoutMs === 'number' ? opts.timeoutMs : LOAD_TIMEOUT_MS;
-    var setTimer = opts.setTimeoutImpl || function (fn, ms) { return setTimeout(fn, ms); };
-    var clearTimer = opts.clearTimeoutImpl || function (id) { clearTimeout(id); };
-    var controller = typeof AbortController === 'function' ? new AbortController() : null;
-    var url = contextPath + '/encounter/chartspace/allergies?demographicNo=' +
-      encodeURIComponent(demographicNo);
-    var timerId = null;
-
-    var deadline = new Promise(function (resolve) {
-      timerId = setTimer(function () {
-        if (controller) {
-          try {
-            controller.abort();
-          } catch (e) {
-            // Aborting is best effort; the race below still ends the wait.
-          }
-        }
-        resolve(failure);
-      }, timeoutMs);
-    });
-
-    var request = Promise.resolve()
-      .then(function () {
-        var init = { credentials: 'same-origin', headers: { Accept: 'application/json' } };
-        if (controller) {
-          init.signal = controller.signal;
-        }
-        return doFetch(url, init);
-      })
-      .then(function (response) {
-        var type = response && response.headers && response.headers.get('content-type');
-        if (!response || !response.ok || !type || type.toLowerCase().indexOf('application/json') !== 0) {
-          return failure;
-        }
-        return response.json();
-      })
-      .catch(function () {
-        return failure;
-      });
-
-    return Promise.race([request, deadline]).then(function (result) {
-      clearTimer(timerId);
-      return result;
-    }, function () {
-      clearTimer(timerId);
-      return failure;
-    });
+    return fetchBlock(contextPath, 'allergies', demographicNo, fetchImpl, options);
   }
 
   function element(tag, className, content) {
@@ -185,6 +131,7 @@
     viewModel.items.forEach(function (item) {
       var row = element('li', 'cs-allergy');
       var severity = labels.severity || {};
+      row.setAttribute('data-tip', tipText([item.description, text(severity[item.severityLevel]), item.reaction, item.startDate]));
       row.appendChild(element('span', 'cs-allergy-name', item.description));
       row.appendChild(element('span', 'cs-sev cs-sev-' + item.severityLevel, text(severity[item.severityLevel])));
       if (item.reaction) {
@@ -199,6 +146,8 @@
   }
 
   var api = {
+    // Loads through the shared block request, so the page may ask for it together with others.
+    batchable: true,
     id: 'allergies',
     toViewModel: toViewModel,
     load: load,
@@ -209,6 +158,7 @@
     module.exports = api;
   } else {
     root.ChartSpace = root.ChartSpace || {};
-    root.ChartSpace.allergies = api;
+    root.ChartSpace.blocks = root.ChartSpace.blocks || {};
+    root.ChartSpace.blocks.allergies = api;
   }
 })(typeof window !== 'undefined' ? window : this);

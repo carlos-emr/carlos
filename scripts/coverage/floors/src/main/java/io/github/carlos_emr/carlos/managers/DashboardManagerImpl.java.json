@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/DashboardManagerImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "81958429b642aba103a350734e2eff7784cb22e8"
+  },
+  "evidenceSha256": "2a33ceec5a72d0ecac6bceef8eaf5fd9609ff897b1ffa7822b8a1ff4edf6ba20"
+}

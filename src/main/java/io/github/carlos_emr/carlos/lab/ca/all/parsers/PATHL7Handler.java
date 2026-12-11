@@ -41,6 +41,7 @@ package io.github.carlos_emr.carlos.lab.ca.all.parsers;
 
 
 import ca.uhn.hl7v2.HL7Exception;
+import io.github.carlos_emr.carlos.lab.ca.all.util.Hl7Utils;
 import ca.uhn.hl7v2.model.Type;
 import ca.uhn.hl7v2.model.Varies;
 import ca.uhn.hl7v2.model.v23.datatype.ED;
@@ -116,15 +117,15 @@ public class PATHL7Handler implements MessageHandler {
     }
 
     public String getFirstName() {
-        return (getString(msg.getRESPONSE().getPATIENT().getPID().getPatientName().getGivenName().getValue()));
+        return (getString(msg.getRESPONSE().getPATIENT().getPID().getPatientName(0).getGivenName().getValue()));
     }
 
     public String getMiddleName() {
-        return (getString(msg.getRESPONSE().getPATIENT().getPID().getPatientName().getXpn3_MiddleInitialOrName().getValue()));
+        return (getString(msg.getRESPONSE().getPATIENT().getPID().getPatientName(0).getXpn3_MiddleInitialOrName().getValue()));
     }
 
     public String getLastName() {
-        return (getString(msg.getRESPONSE().getPATIENT().getPID().getPatientName().getFamilyName().getValue()));
+        return (getString(msg.getRESPONSE().getPATIENT().getPID().getPatientName(0).getFamilyName().getValue()));
     }
 
     public String getDOB() {
@@ -146,7 +147,7 @@ public class PATHL7Handler implements MessageHandler {
             java.util.Date serviceDate = formatter.parse(service);
             age = UtilDateUtilities.calcAgeAtDate(birthDate, serviceDate);
         } catch (ParseException e) {
-            logger.error("Could not get age from DOB: " + dob, e);
+            logger.warn("Unable to derive lab age from the supplied dates");
         }
         return age;
     }
@@ -275,11 +276,8 @@ public class PATHL7Handler implements MessageHandler {
 
     public int getOBRCommentCount(int i) {
         try {
-            if (!getOBRComment(i, 0).equals("")) {
-                return (1);
-            } else {
-                return (0);
-            }
+            int segments = msg.getRESPONSE().getORDER_OBSERVATION(i).getNTEReps();
+            return segments == 1 && getOBRComment(i, 0).isEmpty() ? 0 : segments;
         } catch (Exception e) {
             return (0);
         }
@@ -287,7 +285,7 @@ public class PATHL7Handler implements MessageHandler {
 
     public String getOBRComment(int i, int j) {
         try {
-            return (getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getNTE(j).getComment(0).getValue()));
+            return (MessageHandler.commentText(msg.getRESPONSE().getORDER_OBSERVATION(i).getNTE(j).getComment()));
         } catch (Exception e) {
             return ("");
         }
@@ -524,7 +522,8 @@ public class PATHL7Handler implements MessageHandler {
                 return "A";
             }
             return ed.getEncoding().getValue();
-        } catch (HL7Exception e) {
+        } catch (RuntimeException e) {
+            Hl7Utils.rethrowUnlessHl7AccessFailure(e);
             logger.warn("Cannot read embedded lab document encoding; using document fallback");
             return null;
         }
@@ -570,7 +569,8 @@ public class PATHL7Handler implements MessageHandler {
                         }
                     }
                 }
-            } catch (HL7Exception e) {
+            } catch (RuntimeException e) {
+                Hl7Utils.rethrowUnlessHl7AccessFailure(e);
                 logger.error("Error", e);
                 return false;
             }
@@ -626,7 +626,8 @@ public class PATHL7Handler implements MessageHandler {
             return values != null && values.length > 0 && values[0] != null
                     && values[0].getData() instanceof ED ed
                     && !StringUtils.isEmpty(ed.getEd1_SourceApplication().getHd1_NamespaceID().getValue());
-        } catch (HL7Exception e) {
+        } catch (RuntimeException e) {
+            Hl7Utils.rethrowUnlessHl7AccessFailure(e);
             return false;
         }
     }
@@ -743,11 +744,8 @@ public class PATHL7Handler implements MessageHandler {
 
     public int getOBXCommentCount(int i, int j) {
         try {
-            if (!getOBXComment(i, j, 0).equals("")) {
-                return (1);
-            } else {
-                return (0);
-            }
+            int segments = msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTEReps();
+            return segments == 1 && getOBXComment(i, j, 0).isEmpty() ? 0 : segments;
         } catch (Exception e) {
             return (0);
         }
@@ -755,7 +753,7 @@ public class PATHL7Handler implements MessageHandler {
 
     public String getOBXComment(int i, int j, int k) {
         try {
-            return (getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k).getComment(0).getValue()));
+            return (MessageHandler.commentText(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k).getComment()));
         } catch (Exception e) {
             return ("");
         }

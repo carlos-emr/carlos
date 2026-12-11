@@ -92,29 +92,32 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 
 <%@ page import="org.w3c.dom.*" %>
-<%@ page import="io.github.carlos_emr.carlos.messenger.util.Msgxml" %>
+
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.*" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.MessagingManager" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Groups" %>
 <%@ page import="io.github.carlos_emr.carlos.messenger.data.MsgProviderData" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
+
 
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
 <%@ page import="io.github.carlos_emr.carlos.messenger.pageUtil.MsgSessionBean" %>
+<%@ page import="io.github.carlos_emr.carlos.messenger.pageUtil.MessengerSubmissionGuard" %>
 <%@ page import="io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachmentStaging" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.MessengerGroupManager" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.model.MessageTbl" %>
 <%@ page import="java.util.Map" %>
 <%@ page import="java.util.List" %>
-<%@ page import="java.util.ResourceBundle" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
+
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
+
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -171,6 +174,12 @@
 
     // Retrieve the message session bean for maintaining state
     MsgSessionBean bean = (MsgSessionBean) pageContext.findAttribute("bean");
+    String submission = (String) request.getAttribute(MessengerSubmissionGuard.PARAMETER);
+    if (submission == null) {
+        submission = MessengerSubmissionGuard.issue(session,
+                LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
+    }
+    request.setAttribute(MessengerSubmissionGuard.PARAMETER, submission);
 
     // This compose window's own key: its form, its attachment chooser and its Clear link carry it,
     // and the send takes exactly the attachments staged under it (issue #4673). A send that failed
@@ -179,9 +188,25 @@
     // message; every other render starts a new message with a new key.
     String attachmentKey = (String) request.getAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE);
     if (!MsgAttachmentStaging.isKey(attachmentKey)) {
-        attachmentKey = MsgAttachmentStaging.newKey();
+        attachmentKey = request.getParameter(MsgAttachmentStaging.KEY_PARAMETER);
     }
+    if (!MsgAttachmentStaging.isKey(attachmentKey)) attachmentKey = MsgAttachmentStaging.newKey();
     MsgAttachmentStaging.Staged stagedAttachments = MsgAttachmentStaging.peek(session, attachmentKey);
+
+    // Reply/forward first arrive by POST. Reload must name the source and read-only
+    // operation as well as the compose key, so the action can reconstruct the quote.
+    String reloadMessageNo = request.getParameter("messageNo");
+    String reloadOperation = null;
+    int reloadMessageId = io.github.carlos_emr.carlos.util.ConversionUtils.fromIntString(reloadMessageNo);
+    if (reloadMessageId > 0) {
+        reloadMessageNo = Integer.toString(reloadMessageId);
+        for (String operation : new String[]{"reply", "replyAll", "forward"}) {
+            if (request.getParameter(operation) != null) {
+                reloadOperation = operation;
+                break;
+            }
+        }
+    }
 
     // Handle patient demographic association if message is patient-related
     String demographic_no = (String) request.getAttribute("demographic_no");
@@ -211,6 +236,19 @@
 <!DOCTYPE html>
 <html>
     <head>
+    <script>
+        // A reload belongs to this compose window and must keep its staged attachments.
+        var composeUrl = new URL(window.location.href);
+        composeUrl.searchParams.set('attachmentKey', '<%= SafeEncode.forJavaScript(attachmentKey) %>');
+        <% if (reloadOperation != null) { %>
+        composeUrl.searchParams.set('messageNo', '<%= SafeEncode.forJavaScript(reloadMessageNo) %>');
+        <% if (request.getAttribute("chartPatientNo") != null) { %>
+        composeUrl.searchParams.set('chartPatientNo', '<%= SafeEncode.forJavaScript((String) request.getAttribute("chartPatientNo")) %>');
+        <% } %>
+        composeUrl.searchParams.set('<%= SafeEncode.forJavaScript(reloadOperation) %>', '1');
+        <% } %>
+        window.history.replaceState(window.history.state, '', composeUrl);
+    </script>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="messenger.CreateMessage.title"/></title>
     <style>
@@ -234,6 +272,8 @@
     <!-- js -->
     <script src="<%=request.getContextPath() %>/library/dompurify/purify.min.js"></script>
     <script src="<%=request.getContextPath() %>/library/toastui/toastui-editor-all.min.js"></script>
+    <script src="<%=request.getContextPath() %>/messenger/messenger-markdown.js"></script>
+    <script src="<%=request.getContextPath() %>/messenger/messenger-submission.js"></script>
     <script src="<%= request.getContextPath() %>/messenger/messenger-common.js"></script>
     <c:set var="langCode"><fmt:message key="global.i18nLanguagecode"/></c:set>
     <c:if test="${langCode != 'en-GB'}">
@@ -260,20 +300,19 @@
 <%-- Extract i18n alert messages into page-scope variables so they can be safely encoded for JavaScript --%>
 <fmt:message key="messenger.CreateMessage.msgEmptyMessage" var="msg_EmptyMessage"/>
 <fmt:message key="messenger.CreateMessage.msgNoProvider" var="msg_NoProvider"/>
-<fmt:message key="messenger.CreateMessage.archiveFailed" var="msg_ArchiveFailed"/>
-<fmt:message key="messenger.CreateMessage.archiveError" var="msg_ArchiveError"/>
-<fmt:message key="messenger.CreateMessage.archiveTimeout" var="msg_ArchiveTimeout"/>
+<fmt:message key="messenger.CreateMessage.msgSubjectTooLong" var="msg_SubjectTooLong"/>
 <fmt:message key="messenger.CreateMessage.msgSelectDemographic" var="msg_SelectDemographic"/>
 
 <script>
 
 // Encoded i18n strings for use in JavaScript — single quotes in French translations
-// (e.g. "n'a", "L'archivage") are safely escaped by forJavaScript()
+// (e.g. "n'a") are safely escaped by forJavaScript()
 var msgEmptyMessage     = '${carlos:forJavaScript(msg_EmptyMessage)}';
 var msgNoProvider       = '${carlos:forJavaScript(msg_NoProvider)}';
-var msgArchiveFailed    = '${carlos:forJavaScript(msg_ArchiveFailed)}';
-var msgArchiveError     = '${carlos:forJavaScript(msg_ArchiveError)}';
-var msgArchiveTimeout   = '${carlos:forJavaScript(msg_ArchiveTimeout)}';
+var msgSubjectTooLong   = '${carlos:forJavaScript(msg_SubjectTooLong)}';
+// messagetbl.thesubject counts Unicode code points (utf8mb4), as Array.from does; MsgCreateMessage2Action
+// refuses a longer subject too, and that is the check that holds.
+var subjectMaxLength    = <%= MessageTbl.SUBJECT_MAX_LENGTH %>;
 var msgSelectDemographic = '${carlos:forJavaScript(msg_SelectDemographic)}';
 
 // Displays a dismissable Bootstrap alert in the fixed alert container at the top of the page.
@@ -327,6 +366,13 @@ function validateFields() {
         showAlert(msgNoProvider, 'warning');
         return false;
     }
+    // Refused here, before Send and Archive archives the original, rather than cut by the database.
+    var subjectBox = document.getElementById('subject');
+    if (subjectBox && Array.from(subjectBox.value.replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '')).length > subjectMaxLength) {
+        showAlert(msgSubjectTooLong, 'warning');
+        subjectBox.focus();
+        return false;
+    }
     return true;
 }
 	// Checks if at least one provider recipient is selected.
@@ -343,58 +389,21 @@ function validateFields() {
 	  return "0";
 	}
 
-	// Archives the current message via XHR before submitting the compose form.
-	// Includes CSRF token and 10-second timeout. On failure or timeout, still submits
-	// the message without archiving.
-	function XMLHttpRequestSendnArch() {
+	// Send and Archive (#6042): submits the reply once, asking the server to archive the message
+	// replied to only after the reply is sent. It used to archive first with a background POST, so a
+	// refused reply left the message archived with no reply. The original ID comes from the server
+	// (the packaged front door sends Referrer-Policy: no-referrer); without a valid one the reply is
+	// sent as an ordinary Send.
+	function sendAndArchive() {
 		if (!validateFields()) {
 			return;
 		}
-		var theLink = document.referrer;
-		if (!theLink || theLink.indexOf('?') === -1) {
-			document.forms[0].submit();
-			return;
-		}
-
-		var oRequest = new XMLHttpRequest();
-		var theLinkComponents = theLink.split('?');
-		var theQueryComponents = theLinkComponents[1].split('&');
-
-		var messageNo = '';
-		for (var index = 0; index < theQueryComponents.length; ++index) {
-			var theKeyValue = theQueryComponents[index].split('=');
-			if (theKeyValue[0] == 'messageID') {
-				messageNo = theKeyValue[1];
-			}
-		}
-
-		if (!messageNo) {
-			document.forms[0].submit();
-			return;
-		}
-
-		var theArchiveLink = theLinkComponents[0].substring(0, theLinkComponents[0].lastIndexOf('/')) + '/DisplayMessages';
-
-		oRequest.open('POST', theArchiveLink, true);
-		oRequest.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-		oRequest.timeout = 10000;
-		oRequest.onload = function() {
-			if (oRequest.status >= 200 && oRequest.status < 300) {
-				document.forms[0].submit();
-			} else {
-				showAlert(msgArchiveFailed, 'warning');
-				setTimeout(function() { document.forms[0].submit(); }, 2500);
-			}
-		};
-		oRequest.onerror = function() {
-			showAlert(msgArchiveError, 'danger');
-			setTimeout(function() { document.forms[0].submit(); }, 2500);
-		};
-		oRequest.ontimeout = function() {
-			showAlert(msgArchiveTimeout, 'warning');
-			setTimeout(function() { document.forms[0].submit(); }, 2500);
-		};
-		oRequest.send('btnDelete=archive&messageNo=' + encodeURIComponent(messageNo));
+		if (!window.carlosMessengerSubmission.begin()) return;
+		// The packaged front door deliberately sends Referrer-Policy: no-referrer.
+		// HandleMessages supplies the original ID independently of browser headers.
+		var messageNo = document.getElementById('sendArchive').dataset.messageId;
+		document.forms[0].archiveAfterSend.value = /^[1-9]\d*$/.test(messageNo || '') ? '1' : '';
+		document.forms[0].submit();
 	}
 
 	// Opens demographic attachment popup for attaching documents from a patient record
@@ -439,7 +448,9 @@ function validateFields() {
 
         document.getElementsByName("message")[0].setAttribute("style", "display:none;");
         if (typeof editor !== 'undefined') {
-            editor.setMarkdown("<br>" + document.getElementsByName("message")[0].value);
+            // A refused send restores a draft, so do not add the blank line used
+            // before a fresh reply's quote: it would become part of the retry.
+            editor.setMarkdown((submissionerror ? "" : "<br>") + document.getElementsByName("message")[0].value);
             editor.moveCursorToStart();
         }
 
@@ -510,11 +521,20 @@ function validateFields() {
 
 			<tr>
 				<td><!-- colspan -->
-				<form action="${pageContext.request.contextPath}/messenger/CreateMessage" method="post" onsubmit="return validateFields()">
+				<form id="composeMessage" action="${pageContext.request.contextPath}/messenger/CreateMessage" method="post" onsubmit="return validateFields()">
+                    <input type="hidden" name="carlosMessageSubmission" value="${carlos:forHtmlAttribute(requestScope.carlosMessageSubmission)}">
                     <% if (showScheduleNav) { %>
                     <input type="hidden" name="scheduleNav" value="1">
                     <% } %>
                     <input type="hidden" name="attachmentKey" value="<%= SafeEncode.forHtmlAttribute(attachmentKey) %>">
+                    <%-- One send per rendering of this form (new message, reply, reply all, forward, or a refused
+                         send shown again): a double click, a re-click during a slow send or a reload of the
+                         confirmation page repeats this token and MsgCreateMessage2Action sends nothing more. --%>
+                    <input type="hidden" name="<%= FormSubmissionGuard.PARAMETER %>"
+                           value="<%= SafeEncode.forHtmlAttribute(FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.MESSENGER_SEND, null)) %>">
+                    <input type="hidden" name="archiveMessageId" value="${carlos:forHtmlAttribute(archiveMessageId)}">
+                    <%-- Set by Send and Archive only; the plain Send clears it (#6042). --%>
+                    <input type="hidden" name="archiveAfterSend" value="">
 				<table class="card card-body bg-body-tertiary" style="width:100%">
 						<tr class="subheader">
 							<th><fmt:message key="messenger.CreateMessage.msgRecipients" /></th>
@@ -553,7 +573,7 @@ function validateFields() {
 												<c:forEach items="${ group.value }" var="member">
 													<div class="group_member_contact" style="white-space: nowrap;">
 														<input type="checkbox" name="provider" class="member_group_${ fn:replace(fn:escapeXml(group.key.id), ' ', '_') }"
-															id="${ fn:replace(fn:escapeXml(group.key.id), ' ', '_') }-${ fn:replace(fn:escapeXml(member.id.compositeId), ' ', '_') }" value="${ fn:escapeXml(member.id.compositeId) }" >
+															id="${ fn:replace(fn:escapeXml(group.key.id), ' ', '_') }-${ fn:replace(fn:escapeXml(member.id.compositeId), ' ', '_') }" value="${ fn:escapeXml(member.id.compositeId) }" ${not empty rejectedRecipientIds and rejectedRecipientIds.contains(member.id.compositeId) ? 'checked' : ''} >
 
 														<label for="${ fn:replace(fn:escapeXml(group.key.id), ' ', '_') }-${ fn:replace(fn:escapeXml(member.id.compositeId), ' ', '_') }" >
 															${carlos:forHtml(member.lastName)}, ${carlos:forHtml(member.firstName)}
@@ -577,7 +597,7 @@ function validateFields() {
 											<c:forEach items="${ localMembers }" var="member">
 
 												<%-- Nested forEach checks replyList to pre-select recipients for replies --%>
-												<c:set var="providerChecked" value="false" />
+												<c:set var="providerChecked" value="${not empty rejectedRecipientIds and rejectedRecipientIds.contains(member.id.compositeId)}" />
 												<c:forEach var="replyId" items="${ replyList }">
 													<c:if test="${ replyId.compositeId eq member.id.compositeId }">
 														<c:set var="providerChecked" value="true" />
@@ -605,15 +625,19 @@ function validateFields() {
                     <div class="row"><div class="col-auto">
 					<label for="subject" class="form-label"><fmt:message key="messenger.CreateMessage.formSubject" /> :</label>
                     </div><div class="col">
+					<%-- No maxlength: a browser clips a paste to maxlength in UTF-16 units (an emoji is two
+					     units, one character) before any check runs, which could drop the end of a subject
+					     without a word. validateFields and MsgCreateMessage2Action refuse one longer than
+					     MessageTbl.SUBJECT_MAX_LENGTH characters. --%>
 					<input type="text" name="subject" id="subject" class="form-control w-75" value="${carlos:forHtmlAttribute(messageSubject)}"> </div>
                     <div id="messagediv"></div></div>
 					<textarea name="message" rows="15" style="min-width: 100%">${carlos:forHtml(messageBody)}</textarea>
 							<table>
 								<tr>
-									<td><button type="submit" class="btn btn-primary" onclick="writeToMessage();"
+									<td><button type="submit" class="btn btn-primary" onclick="writeToMessage(); this.form.archiveAfterSend.value = '';"
 										title="<fmt:message key="messenger.CreateMessage.btnSendMessage"/>"><i class="fa-solid fa-share-from-square"></i>&nbsp;<fmt:message key="messenger.CreateMessage.btnSendMessage"/></button>
 									</td>
-									<td><button type="button" class="btn btn-secondary" id="sendArchive" onclick="writeToMessage(); XMLHttpRequestSendnArch();"
+									<td><button type="button" class="btn btn-secondary" id="sendArchive" data-message-id="${carlos:forHtmlAttribute(archiveMessageId)}" onclick="writeToMessage(); sendAndArchive();"
 										title="<fmt:message key="messenger.CreateMessage.btnSendnArchiveMessage"/>"><i class="fa-solid fa-envelope-circle-check"></i>&nbsp;<fmt:message key="messenger.CreateMessage.btnSendnArchiveMessage"/></button>
 									</td>
 								</tr>
@@ -622,7 +646,12 @@ function validateFields() {
 					<% if (stagedAttachments != null && !stagedAttachments.isEmpty()) { %>
 							<br>
 							<fmt:message key="messenger.CreateMessage.msgAttachments" />
-					<% } %>
+							<%
+							if (request.getAttribute("createMessageError") == null) {
+								bean.setSubject(null);
+								bean.setMessage(null);
+							}
+						}%>
 					<%-- Client-side indicator shown when attachment popup closes (onAttachmentAdded callback).
 					     Separate from the server-side block above so it can appear even when
 					     the page is not reloaded (avoids losing demographic_no). --%>
@@ -701,6 +730,7 @@ function validateFields() {
             el: document.getElementById('messagediv'),
             initialEditType: 'wysiwyg',
             usageStatistics: false,
+            plugins: [carlosMessengerMarkdown],
             height: '500px',
             language: '<fmt:message key="global.language.code" />',
             customHTMLSanitizer: function(html) {

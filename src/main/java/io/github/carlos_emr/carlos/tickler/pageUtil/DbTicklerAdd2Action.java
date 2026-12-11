@@ -96,9 +96,33 @@ public final class DbTicklerAdd2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-    private TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
-    private TicklerAttachmentService ticklerAttachmentService = SpringUtils.getBean(TicklerAttachmentService.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient TicklerManager ticklerManager;
+    private final transient TicklerAttachmentService ticklerAttachmentService;
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public DbTicklerAdd2Action() {
+        this(SpringUtils.getBean(TicklerManager.class),
+                SpringUtils.getBean(TicklerAttachmentService.class),
+                SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param ticklerManager TicklerManager the injected collaborator
+     * @param ticklerAttachmentService TicklerAttachmentService the injected collaborator
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public DbTicklerAdd2Action(TicklerManager ticklerManager,
+            TicklerAttachmentService ticklerAttachmentService,
+            SecurityInfoManager securityInfoManager) {
+        this.ticklerManager = ticklerManager;
+        this.ticklerAttachmentService = ticklerAttachmentService;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /**
      * Creates a new tickler, stores its picker attachments, and optionally writes
@@ -134,6 +158,11 @@ public final class DbTicklerAdd2Action extends ActionSupport {
         String docCreator = Objects.toString(loggedInInfo.getLoggedInProviderNo(), "");
         String docDate = request.getParameter("xml_appointment_date");
         String ticklerMessage = Objects.toString(request.getParameter("ticklerMessage"), "");
+        if (!Tickler.isMessageWithinStorageLimit(ticklerMessage)) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            request.setAttribute("ticklerMessageTooLong", Boolean.TRUE);
+            return SUCCESS;
+        }
         String priority = request.getParameter("priority");
         String taskAssignedTo = Objects.toString(request.getParameter("task_assigned_to"), "");
         String docType = request.getParameter("docType");
@@ -166,6 +195,12 @@ public final class DbTicklerAdd2Action extends ActionSupport {
             return NONE;
         }
 
+        io.github.carlos_emr.carlos.commn.model.Provider recipient = SpringUtils.getBean(
+                io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class).getProvider(taskAssignedTo);
+        if (recipient == null || !"1".equals(recipient.getStatus())) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return "recipientRefused";
+        }
         tickler.setUpdateDate(new Date());
         if (priority != null && priority.equalsIgnoreCase("High")) {
             tickler.setPriority(Tickler.PRIORITY.High);

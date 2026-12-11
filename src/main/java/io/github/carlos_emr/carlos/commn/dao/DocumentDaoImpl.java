@@ -55,8 +55,90 @@ import io.github.carlos_emr.carlos.documentManager.EDocUtil.EDocSort;
 @Repository
 public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements DocumentDao {
 
+    // Sync feeds must exclude archive-backed records and aliases before applying their page limit.
+    private static final String EXCLUDE_OUTBOUND_EMAIL_ARCHIVE_DOCUMENTS = """
+            and not exists (select archive.id from OutboundEmailArchive archive
+                            where archive.document = d
+                               or archive.fileName = d.docfilename
+                               or archive.document.docfilename = d.docfilename)
+            and not exists (select attachment.id from OutboundEmailArchiveAttachment attachment
+                            where attachment.document = d
+                               or attachment.document.docfilename = d.docfilename)
+            """;
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public java.util.List<io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column> readCdsExportReceiptColumns() {
+        return CdsExportNativeMetadataReadSupport.read(entityManager, CdsExportNativeMetadataReadSupport.Table.DOCUMENTS);
+    }
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto readCdsExportSourceSchema() {
+        return CdsExportPatientTableReadSupport.schema(entityManager, CdsExportPatientTableReadSupport.Plan.DOCUMENTS);
+    }
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public long countCdsExportRows(int patient) {
+        CdsExportPatientTableReadSupport.requireLocalDocumentAssociations(entityManager, patient);
+        return CdsExportPatientTableReadSupport.count(entityManager, CdsExportPatientTableReadSupport.Plan.DOCUMENTS, patient);
+    }
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public java.util.List<io.github.carlos_emr.carlos.commn.dto.CdsExportRawRowDto> findCdsExportRowsAfter(int patient, Long afterId, int limit) {
+        CdsExportPatientTableReadSupport.requireLocalDocumentAssociations(entityManager, patient);
+        return CdsExportPatientTableReadSupport.page(entityManager, CdsExportPatientTableReadSupport.Plan.DOCUMENTS, patient, afterId, limit);
+    }
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public java.util.SortedMap<Integer, Integer> readCdsExportProgramRestrictions(int patient) {
+        return CdsExportPatientTableReadSupport.documentProgramRestrictions(entityManager, patient);
+    }
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public long countCdsExportFileRows(int patient) {
+        CdsExportPatientTableReadSupport.requireLocalDocumentAssociations(entityManager, patient);
+        return CdsExportPatientTableReadSupport.count(entityManager, CdsExportPatientTableReadSupport.Plan.DOCUMENT_FILES, patient);
+    }
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public java.util.List<io.github.carlos_emr.carlos.commn.dto.CdsExportRawRowDto> findCdsExportFileRowsAfter(int patient, Long afterId, int limit) {
+        CdsExportPatientTableReadSupport.requireLocalDocumentAssociations(entityManager, patient);
+        return CdsExportPatientTableReadSupport.page(entityManager, CdsExportPatientTableReadSupport.Plan.DOCUMENT_FILES, patient, afterId, limit);
+    }
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public byte[] readCdsExportValueChunk(int patient, long rowId, String column, long offset, int length) {
+        CdsExportPatientTableReadSupport.requireLocalDocumentAssociations(entityManager, patient);
+        return CdsExportPatientTableReadSupport.chunk(entityManager, CdsExportPatientTableReadSupport.Plan.DOCUMENTS, patient, rowId, column, offset, length);
+    }
+
+    /** Description candidates, newest first: the first page. Both pages bind every value. */
+    private static final String DESCRIPTION_CANDIDATES_FIRST_PAGE =
+            "SELECT d FROM Document d WHERE d.status != 'D' AND d.docdesc LIKE ?1"
+            + " AND d.docdesc IS NOT NULL AND d.docdesc <> ''"
+            + " ORDER BY d.documentNo DESC";
+
+    /** Later description pages continue below the last document number scanned (?2). */
+    private static final String DESCRIPTION_CANDIDATES_NEXT_PAGE =
+            "SELECT d FROM Document d WHERE d.status != 'D' AND d.docdesc LIKE ?1"
+            + " AND d.docdesc IS NOT NULL AND d.docdesc <> '' AND d.documentNo < ?2"
+            + " ORDER BY d.documentNo DESC";
+
     public DocumentDaoImpl() {
         super(Document.class);
+    }
+
+    @Override
+    public java.util.List<io.github.carlos_emr.carlos.commn.model.DocumentReview> findCurrentReviewRows(Integer documentNo) {
+        return entityManager.createQuery("SELECT r FROM DocumentReview r WHERE r.documentNo = :id",
+                io.github.carlos_emr.carlos.commn.model.DocumentReview.class).setParameter("id", documentNo).getResultList();
+    }
+
+    @Override
+    public void retireCurrentReviewRows(Integer documentNo) {
+        for (var review : findCurrentReviewRows(documentNo)) entityManager.remove(review);
+        var document = entityManager.find(Document.class, documentNo);
+        if (document != null) document.getReviews().clear();
     }
 
     @Override
@@ -117,9 +199,20 @@ public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements Docume
 
     @Override
     public List<Object[]> findDocsAndConsultDocsByConsultId(Integer consultationId) {
-        Query query = entityManager.createQuery("SELECT d, cd FROM Document d, ConsultDocs cd WHERE d.documentNo = cd.documentNo AND cd.requestId = ?1 AND cd.docType = ?2 AND cd.deleted IS NULL");
+        Query query = entityManager.createQuery("SELECT d, cd FROM Document d, ConsultDocs cd, ConsultationRequest cr, CtlDocument c "
+                + "WHERE d.documentNo = cd.documentNo "
+                + "AND cr.id = cd.requestId "
+                + "AND c.id.documentNo = d.documentNo "
+                + "AND c.id.module = ?3 "
+                + "AND c.id.moduleId = cr.demographicId "
+                + "AND d.status = c.status "
+                + "AND d.status != 'D' "
+                + "AND cd.requestId = ?1 "
+                + "AND cd.docType = ?2 "
+                + "AND cd.deleted IS NULL");
         query.setParameter(1, consultationId);
         query.setParameter(2, ConsultDocs.DOCTYPE_DOC);
+        query.setParameter(3, Module.DEMOGRAPHIC.getName());
         return query.getResultList();
     }
 
@@ -163,7 +256,7 @@ public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements Docume
 
     @Override
     public List<Object[]> findConstultDocsDocsAndProvidersByModule(Module module, Integer moduleId) {
-        Query query = entityManager.createQuery("SELECT d, p, c FROM Document d, Provider p, CtlDocument c WHERE d.doccreator = p.providerNo AND d.id = c.id.documentNo AND c.id.module = ?1 AND c.id.moduleId = ?2");
+        Query query = entityManager.createQuery("SELECT d, p, c FROM Document d, Provider p, CtlDocument c WHERE d.doccreator = p.providerNo AND d.id = c.id.documentNo AND (d.status IS NULL OR d.status <> 'D') AND (c.status IS NULL OR c.status <> 'D') AND c.id.module = ?1 AND c.id.moduleId = ?2");
         query.setParameter(1, module.getName());
         query.setParameter(2, moduleId);
         return query.getResultList();
@@ -356,10 +449,27 @@ public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements Docume
      * @return results ordered by updatedatetime
      */
     @Override
-    public List<Document> findByUpdateDate(Date updatedAfterThisDateExclusive, int itemsToReturn) {
-        String sql = "select x from Document x where x.updatedatetime>?1 order by x.updatedatetime";
+    public List<Document> findByUpdateDateAndId(Date after, int afterId, int limit) {
+        var query = entityManager.createQuery("""
+                select d from Document d
+                where (d.updatedatetime > :after or (d.updatedatetime = :after and d.documentNo > :afterId))
+                """ + EXCLUDE_OUTBOUND_EMAIL_ARCHIVE_DOCUMENTS + """
+                order by d.updatedatetime, d.documentNo
+                """, Document.class);
+        query.setParameter("after", after);
+        query.setParameter("afterId", afterId);
+        setLimit(query, limit);
+        return query.getResultList();
+    }
 
-        Query query = entityManager.createQuery(sql);
+    @Override
+    public List<Document> findByUpdateDate(Date updatedAfterThisDateExclusive, int itemsToReturn) {
+        Query query = entityManager.createQuery("""
+                select d from Document d
+                where d.updatedatetime > ?1
+                """ + EXCLUDE_OUTBOUND_EMAIL_ARCHIVE_DOCUMENTS + """
+                order by d.updatedatetime
+                """);
         query.setParameter(1, updatedAfterThisDateExclusive);
         setLimit(query, itemsToReturn);
 
@@ -416,21 +526,30 @@ public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements Docume
     @Override
     public List<Document> findByProgramProviderDemographicUpdateDate(Integer programId, String providerNo,
                                                                      Integer demographicId, Date updatedAfterThisDateExclusive, int itemsToReturn) {
-        String sql = "select d from Document d, CtlDocument c "
-                + "where c.id.documentNo=d.documentNo and c.id.module='demographic' AND c.id.moduleId = ?1 "
-                + "and (d.programId=?2 or d.programId is null or d.programId=-1) "
-                + "and d.doccreator=?3 and d.updatedatetime>?4 order by d.updatedatetime";
+        return findByProgramProviderDemographicUpdateDateAndId(programId, providerNo, demographicId,
+                updatedAfterThisDateExclusive, Integer.MAX_VALUE, itemsToReturn);
+    }
 
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, demographicId);
-        query.setParameter(2, programId);
-        query.setParameter(3, providerNo);
-        query.setParameter(4, updatedAfterThisDateExclusive);
-        setLimit(query, itemsToReturn);
-
-        @SuppressWarnings("unchecked")
-        List<Document> documents = query.getResultList();
-        return documents;
+    @Override
+    public List<Document> findByProgramProviderDemographicUpdateDateAndId(Integer programId, String providerNo,
+            Integer demographicId, Date after, int afterId, int limit) {
+        var query = entityManager.createQuery("""
+                select d from Document d, CtlDocument c
+                where c.id.documentNo = d.documentNo and c.id.module = 'demographic'
+                  and c.id.moduleId = :demographicId
+                  and (d.programId = :programId or d.programId is null or d.programId = -1)
+                  and d.doccreator = :providerNo
+                  and (d.updatedatetime > :after or (d.updatedatetime = :after and d.documentNo > :afterId))
+                """ + EXCLUDE_OUTBOUND_EMAIL_ARCHIVE_DOCUMENTS + """
+                order by d.updatedatetime, d.documentNo
+                """, Document.class);
+        query.setParameter("demographicId", demographicId);
+        query.setParameter("programId", programId);
+        query.setParameter("providerNo", providerNo);
+        query.setParameter("after", after);
+        query.setParameter("afterId", afterId);
+        setLimit(query, limit);
+        return query.getResultList();
     }
 
     // for integrator
@@ -494,11 +613,7 @@ public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements Docume
         return results;
     }
 
-    /**
-     * Returns distinct document descriptions matching the keyword, in descending document number order.
-    /**
-     * Retrieves distinct document descriptions matching the keyword.
-     */
+    /** Raw legacy DAO lookup; callers remain responsible for clinical authorization. */
     public List<String> findDocumentDescriptions(String keyword) {
         if (keyword == null) {
             keyword = "%";
@@ -507,6 +622,21 @@ public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements Docume
         Query query = entityManager.createQuery(jpql);
         query.setParameter(1, keyword);
         query.setMaxResults(20);
+        return query.getResultList();
+    }
+
+    /** Newest-first candidate pages; authorization and distinct-result limits belong to the caller. */
+    @Override
+    public List<Document> findDocumentDescriptionCandidates(String keyword, Integer beforeDocumentNo, int limit) {
+        if (limit <= 0 || limit > 100 || (beforeDocumentNo != null && beforeDocumentNo <= 0)) {
+            throw new IllegalArgumentException("Invalid document description page");
+        }
+        Query query = beforeDocumentNo == null
+                ? entityManager.createQuery(DESCRIPTION_CANDIDATES_FIRST_PAGE)
+                : entityManager.createQuery(DESCRIPTION_CANDIDATES_NEXT_PAGE);
+        query.setParameter(1, keyword == null ? "%" : keyword);
+        if (beforeDocumentNo != null) query.setParameter(2, beforeDocumentNo);
+        query.setMaxResults(limit);
         return query.getResultList();
     }
 
@@ -539,7 +669,7 @@ public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements Docume
                     d.documentNo, d.doctype, d.docClass, d.docSubClass, d.docdesc,
                     d.docfilename, d.doccreator, d.responsible, d.source, d.status,
                     d.contenttype, d.contentdatetime, d.observationdate, d.reviewer,
-                    d.reviewdatetime, d.numberofpages, d.appointmentNo, d.abnormal)
+                    d.reviewdatetime, d.numberofpages, d.appointmentNo, d.abnormal, d.cdsContentPrecision)
                 FROM Document d
                 WHERE d.documentNo IN (
                     SELECT c.id.documentNo FROM CtlDocument c

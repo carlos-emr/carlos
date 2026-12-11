@@ -48,9 +48,12 @@ import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.commn.model.Validations;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
@@ -111,9 +114,8 @@ public class EctMeasurements2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, invalidPatient.getMessage());
             return NONE;
         }
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_measurement", "w", demographicNo)) {
-            throw new SecurityException("missing required sec object (_measurement)");
-        }
+        PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
+                demographicNo, "_measurement", "w");
 
         boolean ajax = (request.getParameter("ajax") != null) ? Boolean.valueOf(request.getParameter("ajax")) : false;
         boolean skipCreateNote = (request.getParameter("skipCreateNote") != null)
@@ -216,8 +218,8 @@ public class EctMeasurements2Action extends ActionSupport {
                 iMin = 0;
             }
             if (!ectValidation.isInRange(dMax, dMin, inputValue)) {
-                addActionError(getText("errors.range", new String[]{inputTypeDisplay, Double.toString(dMin),
-                        Double.toString(dMax)}));
+                addActionError(getText("errors.range", new String[]{inputTypeDisplay, io.github.carlos_emr.carlos.utility.DoseText.of(dMin.doubleValue()),
+                        io.github.carlos_emr.carlos.utility.DoseText.of(dMax.doubleValue())}));
                 valid = false;
             }
             if (!ectValidation.maxLength(iMax, inputValue)) {
@@ -291,6 +293,11 @@ public class EctMeasurements2Action extends ActionSupport {
                         m.setDateObserved(ConversionUtils.fromDateString(dateObserved));
                         m.setAppointmentNo(0);
                         dao.persist(m);
+                        // One audit row per reading stored, filed under the patient and named by the
+                        // reading's id. The value, its type and the comment are clinical content and
+                        // stay in the measurements table (this overload has no data column for them).
+                        LogAction.addLog(providerNo, LogConst.ADD, LogConst.CON_MEASUREMENT, String.valueOf(m.getId()),
+                                request.getRemoteAddr(), demographicNo);
 
                         // prepare input values for writing to the encounter form
                         if (mFlowsheet == null) {

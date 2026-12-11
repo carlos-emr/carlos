@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "b49d6a2b0040d1535da6610ba050939bb579b0d2"
+  },
+  "evidenceSha256": "85a2ebedf072a8f8fb3a8571ce56622656339ad23b02267d1686367e9bc33ed2"
+}

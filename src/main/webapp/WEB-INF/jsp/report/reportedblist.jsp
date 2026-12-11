@@ -31,7 +31,7 @@
 
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -49,36 +49,52 @@
 <%
     String curUser_no = (String) session.getAttribute("user");
 
-    String strLimit1 = "0";
-    String strLimit2 = "1500";
-    if (request.getParameter("limit1") != null) strLimit1 = request.getParameter("limit1");
-    if (request.getParameter("limit2") != null) strLimit2 = request.getParameter("limit2");
+    int parsedLimit1 = 0;
+    int parsedLimit2 = 1500;
+    try {
+        if (request.getParameter("limit1") != null) {
+            parsedLimit1 = Integer.parseInt(request.getParameter("limit1").trim());
+        }
+        if (request.getParameter("limit2") != null) {
+            parsedLimit2 = Integer.parseInt(request.getParameter("limit2").trim());
+        }
+    } catch (NumberFormatException e) {
+        response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid pagination parameters");
+        return;
+    }
+    if (parsedLimit1 < 0 || parsedLimit1 > 1_000_000 || parsedLimit2 < 1 || parsedLimit2 > 1500) {
+        response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Pagination parameters out of range");
+        return;
+    }
+    String strLimit1 = String.valueOf(parsedLimit1);
+    String strLimit2 = String.valueOf(parsedLimit2);
 
     String startDate = null, endDate = null;
     if (request.getParameter("startDate") != null) startDate = request.getParameter("startDate");
     if (request.getParameter("endDate") != null) endDate = request.getParameter("endDate");
 %>
-<%@ page import="java.util.*, java.sql.*, io.github.carlos_emr.*"
+<%@ page import="java.util.*, io.github.carlos_emr.*"
          errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 
 <jsp:useBean id="providerNameBean" class="io.github.carlos_emr.Dict" scope="page"/>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ReportTemp" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ReportTempDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Form" %>
-<%@ page import="org.owasp.encoder.Encode" %>
+
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.FormDao" %>
+<%@ page import="io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
     ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
 %>
 <%
-    ReportTempDao reportTempDao = SpringUtils.getBean(ReportTempDao.class);
     ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
     FormDao formDao = SpringUtils.getBean(FormDao.class);
+    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 %>
 
 <html>
@@ -135,42 +151,60 @@
                 providerNameBean.setDef(p.getProviderNo(), new String(p.getFormattedName()));
             }
 
-            List<ReportTemp> temps = reportTempDao.findAll();
-            for (ReportTemp temp : temps) {
-                reportTempDao.remove(temp.getId());
-            }
-
+            // Read-only in-memory computation: never wipes or writes the shared reporttemp table on GET (#6628).
+            Date filterStartDate = ConversionUtils.fromDateString(startDate);
+            List<ReportTemp> inMemoryRows = new ArrayList<>();
+            List<Integer> candidateDemographics = new ArrayList<>();
             for (Form f : formDao.findAllGroupByDemographicNo()) {
-
-
                 Form f1 = formDao.search_form_no(f.getDemographicNo(), "ar%");
-
                 if (f1 != null) {
-                    int[] itemp = new int[]{f1.getDemographicNo()};
-                    String[] param2 = new String[5];
-                    param2[0] = f1.getContent() != null ? (SxmlMisc.getXmlContent(f1.getContent(), "xml_fedb") != null ? SxmlMisc.getXmlContent(f1.getContent(), "xml_fedb") : "0001-01-01") : "0001-01-01";
-                    param2[1] = f1.getContent() != null ? (SxmlMisc.getXmlContent(f1.getContent(), "xml_name") != null ? SxmlMisc.getXmlContent(f1.getContent(), "xml_name") : "") : "";
-                    param2[2] = f1.getProviderNo();
-                    param2[3] = "<age>" + (SxmlMisc.getXmlContent(f1.getContent(), "xml_age") != null ? SxmlMisc.getXmlContent(f1.getContent(), "xml_age") : "") + "</age>" + "<gravida>" + (SxmlMisc.getXmlContent(f1.getContent(), "xml_gra") != null ? SxmlMisc.getXmlContent(f1.getContent(), "xml_gra") : "") + "</gravida>" + "<term>" + (SxmlMisc.getXmlContent(f1.getContent(), "xml_term") != null ? SxmlMisc.getXmlContent(f1.getContent(), "xml_term") : "") + "</term>" + "<phone>" + (SxmlMisc.getXmlContent(f1.getContent(), "xml_hp") != null ? SxmlMisc.getXmlContent(f1.getContent(), "xml_hp") : "") + "</phone>";
-                    param2[4] = curUser_no;
+                    String edbStr = f1.getContent() != null
+                            ? (SxmlMisc.getXmlContent(f1.getContent(), "xml_fedb") != null ? SxmlMisc.getXmlContent(f1.getContent(), "xml_fedb") : "0001-01-01")
+                            : "0001-01-01";
+                    Date edbDate = MyDateFormat.getSysDate(edbStr);
+                    if (filterStartDate != null && (edbDate == null || edbDate.before(filterStartDate))) {
+                        continue;
+                    }
+                    String demoName = f1.getContent() != null
+                            ? (SxmlMisc.getXmlContent(f1.getContent(), "xml_name") != null ? SxmlMisc.getXmlContent(f1.getContent(), "xml_name") : "")
+                            : "";
+                    String address = "<age>" + (SxmlMisc.getXmlContent(f1.getContent(), "xml_age") != null ? SxmlMisc.getXmlContent(f1.getContent(), "xml_age") : "") + "</age>"
+                            + "<gravida>" + (SxmlMisc.getXmlContent(f1.getContent(), "xml_gra") != null ? SxmlMisc.getXmlContent(f1.getContent(), "xml_gra") : "") + "</gravida>"
+                            + "<term>" + (SxmlMisc.getXmlContent(f1.getContent(), "xml_term") != null ? SxmlMisc.getXmlContent(f1.getContent(), "xml_term") : "") + "</term>"
+                            + "<phone>" + (SxmlMisc.getXmlContent(f1.getContent(), "xml_hp") != null ? SxmlMisc.getXmlContent(f1.getContent(), "xml_hp") : "") + "</phone>";
 
                     ReportTemp temp = new ReportTemp();
                     temp.setId(new io.github.carlos_emr.carlos.commn.model.ReportTempPK());
                     temp.getId().setDemographicNo(f1.getDemographicNo());
-                    temp.getId().setEdb(MyDateFormat.getSysDate(param2[0]));
-                    temp.setDemoName(param2[1]);
-                    temp.setProviderNo(param2[2]);
-                    temp.setAddress(param2[3]);
-                    reportTempDao.persist(temp);
-
+                    temp.getId().setEdb(edbDate);
+                    temp.setDemoName(demoName);
+                    temp.setProviderNo(f1.getProviderNo());
+                    temp.setAddress(address);
+                    inMemoryRows.add(temp);
+                    candidateDemographics.add(f1.getDemographicNo());
                 }
             }
 
+            Set<Integer> allowedDemographics = ReportCohortAccessResolver.fromSpring()
+                    .filterAllowedDemographics(loggedInInfo, candidateDemographics);
+            List<ReportTemp> filteredRows = new ArrayList<>();
+            for (ReportTemp row : inMemoryRows) {
+                if (allowedDemographics.contains(row.getId().getDemographicNo())) {
+                    filteredRows.add(row);
+                }
+            }
+            filteredRows.sort(Comparator.comparing(
+                    (ReportTemp r) -> r.getId().getEdb(),
+                    Comparator.nullsLast(Comparator.naturalOrder()))
+                    .thenComparingInt(r -> r.getId().getDemographicNo()));
+            int fromIndex = Math.min(parsedLimit1, filteredRows.size());
+            int toIndex = Math.min(fromIndex + parsedLimit2, filteredRows.size());
+            List<ReportTemp> pageRows = filteredRows.subList(fromIndex, toIndex);
 
             boolean bodd = false;
             int nItems = 0;
 
-            for (ReportTemp rt : reportTempDao.findGreateThanEdb(ConversionUtils.fromDateString(startDate), Integer.parseInt(strLimit1), Integer.parseInt(strLimit2))) {
+            for (ReportTemp rt : pageRows) {
 
                 bodd = bodd ? false : true; //for the color of rows
                 nItems++;

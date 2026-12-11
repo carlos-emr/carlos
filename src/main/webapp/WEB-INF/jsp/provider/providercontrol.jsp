@@ -40,11 +40,12 @@
 <%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
-<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.web.utils.UserRoleUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.providers.gate.ProviderAppointmentReadGate" %>
+<%@ page import="io.github.carlos_emr.carlos.providers.gate.ProviderWriteGuard" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SessionConstants" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="java.util.*, io.github.carlos_emr.carlos.util.*"
@@ -62,25 +63,28 @@
 </caisi:isModuleLoad>
 
 <%
-    if (session.getAttribute("userrole") == null) {
+    SecurityInfoManager providerControlSecurityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    LoggedInInfo providerControlLoggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    if (session.getAttribute("userrole") == null || providerControlLoggedInInfo == null
+            || providerControlLoggedInInfo.getLoggedInProviderNo() == null) {
         MiscUtils.getLogger().error("userrole is null? logging user out");
         response.sendRedirect(request.getContextPath() + "/logoutPage");
         return;
     }
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
 
-    if (roleName$.indexOf(UserRoleUtils.Roles.er_clerk.name()) != -1) {
+    if (OscarRoleObjectPrivilege.hasExactActiveRole(
+            providerControlSecurityInfoManager, providerControlLoggedInInfo, UserRoleUtils.Roles.er_clerk.name())) {
         response.sendRedirect(request.getContextPath() + "/provider/ViewErClerk");
         return;
     }
 
-    if (roleName$.indexOf("Vaccine Provider") != -1) {
+    if (OscarRoleObjectPrivilege.hasExactActiveRole(
+            providerControlSecurityInfoManager, providerControlLoggedInInfo, "Vaccine Provider")) {
         response.sendRedirect(request.getContextPath() + "/provider/ViewVaccineProvider");
         return;
     }
 
-    SecurityInfoManager providerControlSecurityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    LoggedInInfo providerControlLoggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     if (!ProviderAppointmentReadGate.hasAccess(providerControlSecurityInfoManager, providerControlLoggedInInfo)) {
         MiscUtils.getLogger().error("missing appointment read privilege? logging user out");
         response.sendRedirect(request.getContextPath() + "/logoutPage");
@@ -215,6 +219,14 @@
         response.setContentType("text/plain;charset=UTF-8");
     }
     request.getRequestDispatcher(includeTarget).include(request, response);
+    Object mutationStatus = request.getAttribute(ProviderWriteGuard.STATUS_ATTRIBUTE);
+    if (mutationStatus instanceof Integer) {
+        if (((Integer) mutationStatus) == 405) {
+            response.setHeader("Allow", "POST");
+        }
+        response.sendError((Integer) mutationStatus);
+        return;
+    }
     if (statusRequest) {
         Object status = request.getAttribute("providerAddStatusHttpStatus");
         if (status instanceof Integer) {

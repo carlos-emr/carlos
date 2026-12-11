@@ -30,7 +30,7 @@
 --%>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%
@@ -71,17 +71,34 @@
 <%
     String user_no = (String) session.getAttribute("user");
     int nItems = 0;
-    String strLimit1 = "0";
-    String strLimit2 = "30";
-    if (request.getParameter("limit1") != null)
-        strLimit1 = request.getParameter("limit1");
-    if (request.getParameter("limit2") != null)
-        strLimit2 = request.getParameter("limit2");
+    final int MAX_CATCHMENT_LIMIT1 = 1_000_000;
+    final int MAX_CATCHMENT_LIMIT2 = 500;
+    int parsedLimit1 = 0;
+    int parsedLimit2 = 30;
+    try {
+        if (request.getParameter("limit1") != null) {
+            parsedLimit1 = Integer.parseInt(request.getParameter("limit1").trim());
+        }
+        if (request.getParameter("limit2") != null) {
+            parsedLimit2 = Integer.parseInt(request.getParameter("limit2").trim());
+        }
+    } catch (NumberFormatException e) {
+        response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid pagination parameters");
+        return;
+    }
+    if (parsedLimit1 < 0 || parsedLimit1 > MAX_CATCHMENT_LIMIT1
+            || parsedLimit2 < 1 || parsedLimit2 > MAX_CATCHMENT_LIMIT2) {
+        response.sendError(HttpServletResponse.SC_BAD_REQUEST,
+                "Pagination limit2 must be between 1 and " + MAX_CATCHMENT_LIMIT2);
+        return;
+    }
+    String strLimit1 = String.valueOf(parsedLimit1);
+    String strLimit2 = String.valueOf(parsedLimit2);
     String providerview = request.getParameter("providerview") == null ? "all"
             : request.getParameter("providerview");
 %>
 <%@ page
-        import="java.math.*, java.util.*, java.sql.*, io.github.carlos_emr.*, java.net.*" %>
+        import="java.util.*, io.github.carlos_emr.*" %>
 <%@ include file="/WEB-INF/jsp/admin/dbconnection.jsp" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>

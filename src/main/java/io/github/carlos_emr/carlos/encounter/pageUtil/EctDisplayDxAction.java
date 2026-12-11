@@ -40,7 +40,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -56,13 +56,33 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class EctDisplayDxAction extends EctDisplayAction {
     private String cmd = "Dx";
 
-    PartialDateDao partialDateDao = SpringUtils.getBean(PartialDateDao.class);
+    final transient PartialDateDao partialDateDao;
+
+    /**
+     * Constructs an {@code EctDisplayDxAction} resolving collaborators via {@link SpringUtils}.
+     */
+    public EctDisplayDxAction() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(PartialDateDao.class));
+    }
+
+    /**
+     * Constructs an {@code EctDisplayDxAction} with explicit collaborator dependencies.
+     *
+     * @param securityInfoManager SecurityInfoManager for patient and privilege checks
+     * @param partialDateDao PartialDateDao for partial date formatting lookups
+     */
+    public EctDisplayDxAction(SecurityInfoManager securityInfoManager,
+            PartialDateDao partialDateDao) {
+        super(securityInfoManager);
+        this.partialDateDao = partialDateDao;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_dxresearch", "r", null)) {
+        if (!securityInfoManager.hasPrivilege(getLoggedInInfo(request), "_dxresearch", "r", null)) {
             return true; //Dx link won't show up on new CME screen.
         } else {
 

@@ -32,15 +32,24 @@
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 
 <!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
-<%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
-<%@ taglib uri="http://www.oscar-emr.com/tags/integration" prefix="i" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+
+
+
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages the script shows in alert() boxes. Each is captured here (var= writes nothing)
+     and encoded for the JavaScript string it is used in, never written raw into one: a
+     translation may contain a quote (French "Vous n'avez pas confirmé votre mot de passe"),
+     which ended the string and stopped the whole script from parsing, so every check on the
+     page was silently skipped in that language. --%>
+<fmt:message key="admin.securityrecord.formPassword" var="passwordLabel"/>
+<fmt:message key="admin.securityrecord.msgIsRequired" var="isRequiredMessage"/>
+<fmt:message key="admin.securityrecord.msgPasswordNotConfirmed" var="passwordNotConfirmedMessage"/>
 
-<%@ page import="java.lang.*, java.util.*, java.text.*,java.sql.*, io.github.carlos_emr.*" %>
+<%@ page import="java.lang.*" %>
 <%
     String mcedtUsername = (String) session.getAttribute("mcedtUsername");
 %>
@@ -75,7 +84,7 @@
 
 
             if (document.getElementById("password").value == "") {
-                alert('<fmt:message key="admin.securityrecord.formPassword"/> <fmt:message key="admin.securityrecord.msgIsRequired"/>');
+                alert('${carlos:forJavaScript(passwordLabel)} ${carlos:forJavaScript(isRequiredMessage)}');
                 setfocus('password');
                 return false;
             }
@@ -84,7 +93,7 @@
             //	return false;
             //}
             if (document.getElementById("password").value != document.getElementById("conPassword").value) {
-                alert('<fmt:message key="admin.securityrecord.msgPasswordNotConfirmed"/>');
+                alert('${carlos:forJavaScript(passwordNotConfirmedMessage)}');
                 setfocus('conPassword');
                 return false;
             }

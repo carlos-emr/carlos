@@ -36,8 +36,6 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import java.util.List;
-import java.util.Properties;
-import java.util.Vector;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -51,7 +49,6 @@ import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.util.StringUtils;
 
 /**
@@ -65,12 +62,9 @@ public class EctDisplayDecisionSupportAlerts2Action extends EctDisplayAction {
 
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        boolean a = true;
-        Vector v = OscarRoleObjectPrivilege.getPrivilegeProp("_newCasemgmt.decisionSupportAlerts");
-        String roleName = (String) request.getSession().getAttribute("userrole") + "," + (String) request.getSession().getAttribute("user");
-        a = OscarRoleObjectPrivilege.checkPrivilege(roleName, (Properties) v.get(0), (Vector) v.get(1));
-        if (!a) {
+        LoggedInInfo loggedInInfo = getLoggedInInfo(request);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_newCasemgmt.decisionSupportAlerts",
+                io.github.carlos_emr.carlos.managers.SecurityInfoManager.READ, bean.demographicNo)) {
             return true; //decisionSupportAlerts link won't show up on new CME screen.
         } else {
 

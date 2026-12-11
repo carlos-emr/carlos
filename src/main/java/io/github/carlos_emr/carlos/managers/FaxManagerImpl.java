@@ -58,9 +58,11 @@ import io.github.carlos_emr.carlos.form.util.FormTransportContainer;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.util.ConcatPDF;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -110,6 +112,7 @@ public class FaxManagerImpl implements FaxManager {
     private Logger logger = MiscUtils.getLogger();
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
+    private static final int FAX_SOURCE_BUFFER_BYTES = 64 * 1024;
 
     @Override
     public Path renderFaxDocument(LoggedInInfo loggedInInfo, TransactionType transactionType, FormTransportContainer formTransportContainer) throws PDFGenerationException {
@@ -219,13 +222,11 @@ public class FaxManagerImpl implements FaxManager {
         try {
             path = Paths.get(filePath);
         } catch (java.nio.file.InvalidPathException e) {
-            logger.error("renderDocument: malformed file path for documentNo={}: {}", documentNo,
-                    LogSafe.sanitize(filePath, 1024));
+            logger.error("renderDocument: malformed file path for documentNo={}", documentNo);
             return null;
         }
         if (!Files.exists(path) || !Files.isRegularFile(path)) {
-            logger.error("renderDocument: file not found on disk for documentNo={}: {}", documentNo,
-                    LogSafe.sanitize(filePath, 1024));
+            logger.error("renderDocument: file not found on disk for documentNo={}", documentNo);
             return null;
         }
 
@@ -237,8 +238,7 @@ public class FaxManagerImpl implements FaxManager {
         } catch (SecurityException e) {
             // File not in document dir, check if it's in allowed temp directories
             if (!PathValidationUtils.isInAllowedTempDirectory(path.toFile())) {
-                logger.error("renderDocument: path validation failed for documentNo={}: {}", documentNo,
-                        LogSafe.sanitize(filePath, 1024));
+                logger.error("renderDocument: path validation failed for documentNo={}", documentNo);
                 return null;
             }
         }
@@ -768,18 +768,11 @@ public class FaxManagerImpl implements FaxManager {
         String coverFileName = "Cover_" + UUID.randomUUID() + "_" + currentFileName;
         Path newCurrentDocument = parent.resolve(coverFileName);
         Files.createFile(newCurrentDocument);
-        try (ByteArrayInputStream currentDocumentStream = new ByteArrayInputStream(Files.readAllBytes(currentDocument));
+        try (InputStream currentDocumentStream =
+                     new BufferedInputStream(Files.newInputStream(currentDocument), FAX_SOURCE_BUFFER_BYTES);
              OutputStream newDocumentStream = Files.newOutputStream(newCurrentDocument);
              ByteArrayInputStream coverPageStream = new ByteArrayInputStream(coverPage)) {
-            List<Object> documentList = new ArrayList<>();
-            documentList.add(coverPageStream);
-            documentList.add(currentDocumentStream);
-            int skipped = ConcatPDF.concat(documentList, newDocumentStream);
-            if (skipped > 0) {
-                // The document (or the cover page) could not be parsed and was dropped — a cover
-                // sheet with no clinical content behind it must never be queued as a sendable fax.
-                throw new IOException(skipped + " document(s) could not be included when prepending the fax cover page.");
-            }
+            ConcatPDF.concatRequired(List.of(coverPageStream, currentDocumentStream), newDocumentStream);
         } catch (IOException | RuntimeException e) {
             // The cover target lives in the permanent document store; a failed concat must not
             // leave a partial PHI-bearing Cover_* file behind.
@@ -788,6 +781,9 @@ public class FaxManagerImpl implements FaxManager {
             } catch (IOException cleanupFailure) {
                 logger.warn("Unable to remove partial cover page after failed concat ({})",
                         cleanupFailure.getClass().getSimpleName());
+            }
+            if (e instanceof IllegalStateException) {
+                throw new IOException("The fax cover and all clinical pages are required.", e);
             }
             throw e;
         }
@@ -845,8 +841,7 @@ public class FaxManagerImpl implements FaxManager {
             // No source PDF on disk means no preview can be generated; surface it rather than returning
             // a silent null the caller may render as a broken image. The basename (a server-generated
             // temp/document name, not PHI) is what lets a busy system correlate this with its request.
-            logger.warn("Fax preview source is missing; no preview image generated (file {}, page {})", // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-                    LogSafe.sanitize(filePath == null ? null : filePath.getFileName().toString()), pageNumber);
+            logger.warn("Fax preview source is missing; no preview image generated (page {})", pageNumber);
         }
         return outfile;
     }
@@ -1289,7 +1284,7 @@ public class FaxManagerImpl implements FaxManager {
 
         // Check for path traversal patterns
         if (filePath.contains("..") || filePath.contains("~")) {
-            logger.error("Path traversal attempt detected: {}", LogSafe.sanitize(filePath)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+            logger.error("Path traversal attempt detected"); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
             throw new SecurityException("Invalid file path detected: path traversal patterns not allowed");
         }
 
@@ -1339,7 +1334,7 @@ public class FaxManagerImpl implements FaxManager {
 
         // Ensure the file exists and is a regular file
         if (!Files.exists(resolvedPath) || !Files.isRegularFile(resolvedPath)) {
-            logger.error("File not found or is not a regular file: {}", LogSafe.sanitize(filePath)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+            logger.error("File not found or is not a regular file"); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
             throw new IOException("File not found or is not a regular file");
         }
 

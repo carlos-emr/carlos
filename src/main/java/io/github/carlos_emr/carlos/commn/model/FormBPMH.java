@@ -39,7 +39,6 @@ import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 import jakarta.persistence.Transient;
 
-import org.apache.commons.lang3.builder.ToStringBuilder;
 
 /*
  * Author: Dennis Warren
@@ -64,12 +63,22 @@ public class FormBPMH extends AbstractModel<Integer> {
     @Temporal(TemporalType.DATE)
     @Column(name = "formEdited")
     private Date formEdited;
-    @Column(name = "note")
+    @Column(name = "note", columnDefinition = "MEDIUMTEXT")
     private String note;
-    @Column(name = "allergies")
+    @Column(name = "allergies", columnDefinition = "BLOB")
     private String allergies;
-    @Column(name = "drugs")
+    @Column(name = "drugs", columnDefinition = "MEDIUMBLOB")
     private String drugs;
+    @Column(name = "otc_reviewed")
+    private Boolean otcReviewed;
+
+    public Boolean getOtcReviewed() {
+        return otcReviewed;
+    }
+
+    public void setOtcReviewed(Boolean otcReviewed) {
+        this.otcReviewed = otcReviewed;
+    }
     @Column(name = "familyDrName")
     private String familyDrName;
     @Column(name = "familyDrPhone")
@@ -218,6 +227,6 @@ public class FormBPMH extends AbstractModel<Integer> {
 
     @Override
     public String toString() {
-        return ToStringBuilder.reflectionToString(this);
+        return super.toString();
     }
 }

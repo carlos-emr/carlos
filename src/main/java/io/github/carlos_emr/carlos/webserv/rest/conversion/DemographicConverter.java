@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicExtTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
 
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.List;
 
 public class DemographicConverter extends AbstractConverter<Demographic, DemographicTo1> {
@@ -115,6 +116,11 @@ public class DemographicConverter extends AbstractConverter<Demographic, Demogra
         d.setPronounId(t.getPronounId());
         d.setCellPhone(t.getCellPhone());
         d.setPhoneComment(t.getPhoneComment());
+        // pref_name is NOT NULL and mapped by field, so a patient built here must carry it: the
+        // transfer object has no such field, and without this a REST create (and an update, which
+        // merges this object) writes NULL and fails with HTTP 500. The value follows the Name Used
+        // rule of the Add Demographic form: a copy of the alias, cut to the column, never null.
+        d.setPrefName(Demographic.prefNameForNameUsed(t.getAlias()));
 
         DemographicExt[] exts = new DemographicExt[t.getExtras().size()];
         for (int i = 0; i < t.getExtras().size(); i++) {
@@ -148,9 +154,13 @@ public class DemographicConverter extends AbstractConverter<Demographic, Demogra
         t.setVer(d.getVer());
         t.setSex(d.getSex());
         try {
-            t.setDateOfBirth(d.getBirthDay().getTime());
-        } catch (Exception e) {
-            logger.warn("Unable to parse date: " + d.getBirthDayAsString());
+            Calendar birthday = d.getBirthDay();
+            if (birthday != null) {
+                t.setAge(new AgeTo1(AgeCalculator.calculateAge(birthday)));
+                t.setDateOfBirth(birthday.getTime());
+            }
+        } catch (IllegalArgumentException | java.time.DateTimeException e) {
+            logger.warn("Unable to parse demographic birth date");
         }
         t.setDobYear(d.getYearOfBirth());
         t.setDobMonth(d.getMonthOfBirth());
@@ -180,7 +190,8 @@ public class DemographicConverter extends AbstractConverter<Demographic, Demogra
         t.setChildren(d.getChildren());
         t.setSourceOfIncome(d.getSourceOfIncome());
         t.setCitizenship(d.getCitizenship());
-        t.setSin(d.getSin());
+        // The SIN is not sent in any demographic response; the health card number (above) is, in
+        // detail and list responses alike, as existing clients expect.
         t.setAnonymous(d.getAnonymous());
         t.setSpokenLanguage(d.getSpokenLanguage());
         t.setActiveCount(d.getActiveCount());
@@ -211,8 +222,6 @@ public class DemographicConverter extends AbstractConverter<Demographic, Demogra
         if (d.getProvider() != null) {
             t.setProvider(providerConverter.getAsTransferObject(loggedInInfo, d.getProvider()));
         }
-
-        t.setAge(new AgeTo1(AgeCalculator.calculateAge(d.getBirthDay())));
 
         return t;
     }

@@ -28,6 +28,7 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications by CARLOS Contributors, 2026.
  */
 
 package io.github.carlos_emr.carlos.commn.dao;
@@ -40,7 +41,28 @@ import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessageInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessageInfo2;
 
-public interface Hl7TextInfoDao extends AbstractDao<Hl7TextInfo> {
+public interface Hl7TextInfoDao extends AbstractDao<Hl7TextInfo>, CdsExportPatientTableReadDao {
+
+    /**
+     * Most recent lab IDs and statuses, bounded and ordered by lab number descending.
+     * @param limit int maximum number of rows
+     * @return List&lt;LabStatus&gt; recent lab IDs and trimmed statuses, SQL NULL as empty text
+     */
+    List<LabStatus> findRecentLabStatuses(int limit);
+
+    /**
+     * Preserves MariaDB LOW_PRIORITY update semantics without exposing JDBC to handlers.
+     * @param labNumber int lab identifier to update
+     * @param status String replacement result status
+     */
+    void updateResultStatusLowPriority(int labNumber, String status);
+
+    /**
+     * Recent lab status projection.
+     * @param labNumber int lab identifier
+     * @param resultStatus String trimmed status, empty for SQL NULL
+     */
+    record LabStatus(int labNumber, String resultStatus) { }
 
     public List<Hl7TextInfo> findAll();
 
@@ -53,6 +75,24 @@ public interface Hl7TextInfoDao extends AbstractDao<Hl7TextInfo> {
     public List<Hl7TextInfo> searchByAccessionNumber(String acc1, String acc2);
 
     public List<Hl7TextInfo> searchByAccessionNumberOrderByObrDate(String accessionNumber);
+
+    /**
+     * The earlier reports whose labels a new report of the same accession inherits.
+     *
+     * <p>For any feed but ExcellerisON this is every non-Ontario report of the accession, as before.
+     * For ExcellerisON only reports of the same feed, sending facility and patient health number
+     * qualify (the number compared as {@link LabRoutingLookupDao#hl7HealthNumber} normalizes it, so
+     * a version code is ignored): an Ontario accession is unique only within its facility, and a
+     * label is never carried to another patient's report.</p>
+     *
+     * @param accession the accession number; blank or null yields an empty list
+     * @param feed the new report's message type, e.g. {@code ExcellerisON}
+     * @param facility the sending facility; required for ExcellerisON
+     * @param healthNumber the patient's health number as the message sent it; required for ExcellerisON
+     * @return the matching reports, newest OBR date first; empty when there is no history or a
+     *         required ExcellerisON identity value is missing
+     */
+    List<Hl7TextInfo> findLabelHistory(String accession, String feed, String facility, String healthNumber);
 
     public Hl7TextInfo findLatestVersionByAccessionNumberOrFillerNumber(
             String acc, String fillerNumber);

@@ -63,7 +63,7 @@ public class ClinicalReportManager {
     Hashtable<String, Object> numeratorHash = null; // new Hashtable();
     Hashtable<String, Object> denominatorHash = null; //new Hashtable();
 
-    boolean loaded = false;
+    volatile boolean loaded = false;
 
     /**
      * Creates a new instance of ClinicalReportManager
@@ -73,9 +73,13 @@ public class ClinicalReportManager {
     }
 
     static public ClinicalReportManager getInstance() {
-
-        clinicalReportManager.loadReportsFromFile();
-
+        if (!clinicalReportManager.loaded) {
+            synchronized (clinicalReportManager) {
+                if (!clinicalReportManager.loaded) {
+                    clinicalReportManager.loadReportsFromFile();
+                }
+            }
+        }
         return clinicalReportManager;
     }
 
@@ -123,6 +127,10 @@ public class ClinicalReportManager {
         }
         //return (Numerator) numeratorHash.get(id);
         Hashtable numerHash = (Hashtable) numeratorHash.get(id);
+        if (numerHash == null) {
+            // Not in ClinicalReports.xml: a stale page, or a report removed from the file.
+            return null;
+        }
         String type = (String) numerHash.get("type");
         if (type != null && type.equals("SQL")) {
             SQLNumerator sqlN = new SQLNumerator();
@@ -184,7 +192,18 @@ public class ClinicalReportManager {
     }
 
     public Denominator getDenominatorById(String id) {
-        return (Denominator) denominatorHash.get(id);
+        if (StringUtils.isEmpty(id)) {
+            // A request without a denominator: Hashtable.get(null) would throw.
+            return null;
+        }
+        Denominator prototype = (Denominator) denominatorHash.get(id);
+        if (prototype instanceof SQLDenominator sqlDenominator) {
+            return sqlDenominator.copy();
+        }
+        if (prototype instanceof PatientSetDenominator patientSetDenominator) {
+            return patientSetDenominator.copy();
+        }
+        return prototype;
     }
 
     @SuppressWarnings("unchecked")

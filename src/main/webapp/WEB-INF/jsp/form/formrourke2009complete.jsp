@@ -45,8 +45,13 @@
 %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ page import="io.github.carlos_emr.carlos.util.*, io.github.carlos_emr.carlos.form.*, io.github.carlos_emr.carlos.form.data.*" %>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "dates d'observation"),
+     which ended the string, so the form script failed to parse in that language. --%>
+<fmt:message key="encounter.formRourke2006.frmError" var="rourkeMeasurementError"/>
+<%@ page import="io.github.carlos_emr.carlos.form.*" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
@@ -286,7 +291,7 @@
                     var elem = document.forms["frmP1"].elements[measurements[dateIdx][elemIdx]];
 
                     if (elem.value.length > 0 && (isNaN(elem.value) || document.getElementById(date).value.length == 0)) {
-                        alert('<fmt:message key='encounter.formRourke2006.frmError'/>');
+                        alert('${carlos:forJavaScript(rourkeMeasurementError)}');
                         return false;
                     }
                 }

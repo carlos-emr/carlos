@@ -49,17 +49,14 @@
 <%@ page import="io.github.carlos_emr.carlos.encounter.data.EctProgram" %>
 <%@ page import="java.net.URLEncoder" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="java.util.ArrayList" %>
+
 
 <%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
-<%@ taglib uri="carlos" prefix="carlos" %>
+
 
 <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
 
@@ -144,14 +141,22 @@
     session.setAttribute("newCaseManagement", "true");
     String userNo = (String) request.getSession().getAttribute("user");
     if (userNo != null) {
+        // Both chart variants choose their own program before redirecting. An ordinary
+        // day-sheet entry must not capture a program selected in an unrelated PMM window.
+        try {
+            io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.initialize(
+                    request, new EctProgram(session), userNo, bean.providerNo);
+        } catch (SecurityException invalidProgram) {
+            response.sendError(403, "Unavailable chart program selection");
+            return;
+        }
 %>
 <caisi:isModuleLoad moduleName="caisi" reverse="true">
     <%
-        EctProgram prgrmMgr = new EctProgram(session);
-        session.setAttribute("case_program_id", prgrmMgr.getProgram(bean.providerNo));
         session.setAttribute("casemgmt_oscar_baseurl", request.getContextPath());
         String hrefurl = request.getContextPath() + "/casemgmt/ViewForward?action=view" +
         "&demographicNo=" + bean.demographicNo +
+        "&chartContext=" + io.github.carlos_emr.carlos.utility.SafeEncode.forUriComponent(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) +
         "&providerNo=" + bean.providerNo +
         "&providerName=" + URLEncoder.encode(bean.userName, StandardCharsets.UTF_8) +
         "&appointmentNo=" + (bean.appointmentNo != null ? bean.appointmentNo : "") +
@@ -163,7 +168,9 @@
         "&apptProvider=" + (bean.curProviderNo != null ? bean.curProviderNo : "") +
         "&providerview=" + (bean.curProviderNo != null ? bean.curProviderNo : "") +
         "&noteId=" + request.getParameter("noteId") +
-        (request.getParameter("noteId") != null ? "&forceNote=true" : "");
+        (request.getParameter("noteId") != null ? "&forceNote=true" : "") +
+        // ChartSpace's notes frame (#4349): keep asking for the notes-only page.
+        (io.github.carlos_emr.carlos.chartspace.ChartViewRoute.notesOnlyRequested(request) ? "&chartspaceNotes=true" : "");
 
         if (request.getParameter("noteBody") != null)
             hrefurl += "&noteBody=" + request.getParameter("noteBody");
@@ -183,77 +190,16 @@
         session.setAttribute("casemgmt_oscar_baseurl", request.getContextPath());
         // The request-owned bean is not copied into the session: under this unkeyed name it was
         // the last-entered chart's, and every reader asks for "casemgmt_oscar_bean" + patient.
-        String hrefurl = request.getContextPath() + "/casemgmt/ViewForward?action=view&demographicNo=" + bean.demographicNo + "&providerNo=" + bean.providerNo + "&providerName=" + URLEncoder.encode(bean.userName, StandardCharsets.UTF_8) +
-                (bean.oscarMsgID != null && !bean.oscarMsgID.isEmpty() ? "&msgId=" + SafeEncode.forUriComponent(bean.oscarMsgID) : "");
-        if (request.getParameter("casetoEncounter") == null) {
-            if (!response.isCommitted())
-                response.sendRedirect(hrefurl);
+        String hrefurl = request.getContextPath() + "/casemgmt/ViewForward?action=view&demographicNo=" + bean.demographicNo + "&chartContext=" + io.github.carlos_emr.carlos.utility.SafeEncode.forUriComponent(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) + "&providerNo=" + bean.providerNo + "&providerName=" + URLEncoder.encode(bean.userName, StandardCharsets.UTF_8) +
+                (bean.oscarMsgID != null && !bean.oscarMsgID.isEmpty() ? "&msgId=" + SafeEncode.forUriComponent(bean.oscarMsgID) : "") +
+                (io.github.carlos_emr.carlos.chartspace.ChartViewRoute.notesOnlyRequested(request) ? "&chartspaceNotes=true" : "");
+        // Retired bookmarks must enter the modern chart before accepting typing.
+        if (!response.isCommitted()) {
+            response.sendRedirect(hrefurl);
             return;
         }
+        response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
     %>
 </caisi:isModuleLoad>
 
-<html>
-<%@ include file="includes/encounter-head.jspf" %>
-
-    <body topmargin="0" leftmargin="0" bottommargin="0" rightmargin="0" vlink="#0000FF">
-
-    <%-- Action errors display --%>
-    <c:if test="${not empty actionErrors}">
-        <div class="action-errors">
-            <ul>
-                <c:forEach var="error" items="${actionErrors}">
-                    <li>${carlos:forHtml(error)}</li>
-                </c:forEach>
-            </ul>
-        </div>
-    </c:if>
-
-    <div id="templatejs" style="display: none"></div>
-
-    <%-- Header bar with patient info and search --%>
-    <%@ include file="includes/encounter-header-bar.jspf" %>
-
-    <%-- Main content: left nav + encounter form --%>
-    <div class="container-fluid p-0">
-        <div class="row g-0" style="min-height: calc(100vh - 42px);">
-            <%-- Left navigation --%>
-            <div class="col-auto" id="encounter-left-nav" style="width: 22%;">
-                <div id="leftNavbar" style="height: 100%; width: 100%;">
-                    <caisi:isModuleLoad moduleName="caisi">
-                        <%
-                            String hrefurl2 = request.getContextPath() + "/casemgmt/ViewForward?action=view&demographicNo=" + bean.demographicNo + "&providerNo=" + bean.providerNo + "&providerName=" + URLEncoder.encode(bean.userName, StandardCharsets.UTF_8);
-                        %>
-                        <a href="<%=hrefurl2%>">Case Management Encounter</a>
-                    </caisi:isModuleLoad>
-                </div>
-            </div>
-
-            <%-- Right content: encounter form --%>
-            <div class="col" style="background-color: #CCCCFF;">
-                <%-- An absolute route: encounter-head.jspf sets <base href> to the context root, so the
-                     relative "SaveEncounter2" posted to /carlos/SaveEncounter2 (404) (issue #4673). --%>
-                <form name="encForm" action="${pageContext.request.contextPath}/encounter/SaveEncounter2" method="POST">
-                    <input type="hidden" name="demographicNo" value="${carlos:forHtmlAttribute(bean.demographicNo)}">
-                    <%-- The revision this editor shows; the save refuses it once another save has landed. --%>
-                    <input type="hidden" name="eChartId" value="${carlos:forHtmlAttribute(bean.EChartId)}">
-                    <input type="hidden" id="reloadDiv" name="reloadDiv" value="none"
-                           onchange="updateDiv();">
-                    <caisi:isModuleLoad moduleName="caisi">
-                        <input type="hidden" name="casetoEncounter" value="true">
-                    </caisi:isModuleLoad>
-
-                    <%@ include file="includes/encounter-row-one.jspf" %>
-                    <%@ include file="includes/encounter-row-two.jspf" %>
-                    <%@ include file="includes/encounter-rx-allergies.jspf" %>
-                    <%@ include file="includes/encounter-row-three.jspf" %>
-                </form>
-            </div>
-        </div>
-    </div>
-
-    <%-- Split chart overlay --%>
-    <%@ include file="includes/encounter-split-chart.jspf" %>
-
-    </body>
-</html>
+<%-- The legacy editor is retired; this view only forwards to the modern chart. --%>

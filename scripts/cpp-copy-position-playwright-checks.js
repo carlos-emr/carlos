@@ -91,13 +91,19 @@ async function workflow(s) {
     await dialog.waitFor({ state: 'visible', timeout: TIMEOUT });
     h.assert((await chart.locator('#noteEditTxt').inputValue()).trim() === text(name), `The editor did not open item ${name}`);
   }
-  async function press(title, label) {
+  async function press(title, label, name) {
     const [response] = await Promise.all([
       chart.waitForResponse(isEntry('issueNoteSave'), { timeout: TIMEOUT }),
       button(title).click(),
     ]);
     h.assert(response.status() < 400, `${label} answered HTTP ${response.status()}`);
     await dialog.waitFor({ state: 'hidden', timeout: TIMEOUT });
+    // A saved CPP edit creates a revision; subsequent clicks and row checks must use its ID.
+    if (name) {
+      const savedId = sql.value(`SELECT MAX(note_id) FROM casemgmt_note WHERE demographic_no=${patient} AND note=${q(text(name))}`);
+      h.assert(/^[1-9]\d*$/.test(savedId), `${label} did not store item ${name}`);
+      return savedId;
+    }
   }
 
   await s.step('Medical History "+" offers one place per item plus one, starting on 1, and each new item goes first', async () => {
@@ -118,13 +124,52 @@ async function workflow(s) {
     }
   });
 
+  await s.step('legacy NULL note fields load with defaults and remain unchanged until saved', async () => {
+    const parameters = [ids.C, patient];
+    let ticklerId;
+    s.cleanup(() => {
+      if (ticklerId) sql.execute('DELETE FROM casemgmt_note_link WHERE table_name=10 AND table_id=? AND note_id=?', [ticklerId, parameters[0]]);
+      sql.execute('DELETE FROM tickler WHERE demographic_no=? AND creator=? AND message=?', [patient, provider, marker]);
+      h.assert(sql.value('SELECT COUNT(*) FROM tickler WHERE demographic_no=? AND message=?', [patient, marker]) === '0',
+        'The owned note-read tickler remains');
+    });
+    ticklerId = sql.insertId('INSERT INTO tickler(demographic_no,message,status,update_date,service_date,creator,priority,task_assigned_to) VALUES (?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,?,?,?)',
+      [patient, marker, 'A', provider, 'Normal', provider]);
+    h.assert(/^[1-9]\d*$/.test(ticklerId), 'The owned note-read tickler has no identifier');
+    // CaseManagementNoteLink.TICKLER=10; the real reader calls CaseManagementNoteDAO.getNote.
+    sql.insertId('INSERT INTO casemgmt_note_link(table_name,table_id,note_id) VALUES (?,?,?)', [10, ticklerId, parameters[0]]);
+    const snapshot = () => sql.rows('SELECT note,provider_no,demographic_no,uuid,archived,position FROM casemgmt_note WHERE note_id=? AND demographic_no=?', parameters);
+    try {
+      for (const archived of [0, null]) {
+        sql.execute('UPDATE casemgmt_note SET position=NULL, archived=? WHERE note_id=? AND demographic_no=?', [archived, ...parameters]);
+        h.assert(sql.value('SELECT position IS NULL AND archived <=> ? FROM casemgmt_note WHERE note_id=? AND demographic_no=?', [archived, ...parameters]) === '1',
+          'The owned note does not contain the intended legacy NULL values');
+        const before = snapshot();
+        const query = new URLSearchParams({method:'ticklerGetNote', ticklerNo:ticklerId});
+        const response = await chart.request.get(`${s.config.baseUrl}/CaseManagementEntry?${query}`);
+        h.assert(response.status() === 200, `The server note reader answered HTTP ${response.status()}`);
+        const data = await response.json();
+        h.assert(data.noteId === parameters[0] && data.note === text('C'), 'The server did not return the owned note');
+        await response.dispose();
+        await openItem('C');
+        h.assert((await positionOptions()).find(option => option.selected)?.value === '0',
+          'The legacy NULL note did not open at the existing first-position default');
+        await button('Exit').click();
+        await dialog.waitFor({state:'hidden', timeout:TIMEOUT});
+        h.assert(JSON.stringify(snapshot()) === JSON.stringify(before), 'Opening the legacy note rewrote stored fields');
+      }
+    } finally {
+      sql.execute('UPDATE casemgmt_note SET archived=0, position=0 WHERE note_id=? AND demographic_no=?', parameters);
+    }
+  });
+
   await s.step('moving the last item to Position 1 puts it first and moves the others down', async () => {
     await openItem('A');
     const options = await positionOptions();
     h.assert(options.find(o => o.selected)?.value === '2', `Item A (third) opened on position ${JSON.stringify(options.find(o => o.selected))}`);
     // By value: the list shows 1..n+1 for values 0..n, so a bare '2' would also match the label "2" (value 1).
     await chart.locator('#position').selectOption({ value: '0' });
-    await press('Sign & Save', 'Moving item A up');
+    ids.A = await press('Sign & Save', 'Moving item A up', 'A');
     await expectOrder(['A', 'C', 'B'], 'After moving A to Position 1');
   });
 
@@ -132,13 +177,24 @@ async function workflow(s) {
     await openItem('A');
     h.assert((await positionOptions()).find(o => o.selected)?.value === '0', 'Item A (now first) did not open on Position 1');
     await chart.locator('#position').selectOption({ value: '2' });
-    await press('Sign & Save', 'Moving item A down');
+    ids.A = await press('Sign & Save', 'Moving item A down', 'A');
     await expectOrder(['C', 'B', 'A'], 'After moving A to Position 3');
+  });
+
+  await s.step('moving the last item to the middle shifts only the following item', async () => {
+    await openItem('A');
+    await chart.locator('#position').selectOption({ value: '1' });
+    ids.A = await press('Sign & Save', 'Moving item A to the middle', 'A');
+    await expectOrder(['C', 'A', 'B'], 'After moving A to Position 2');
+    await openItem('A');
+    await chart.locator('#position').selectOption({ value: '2' });
+    ids.A = await press('Sign & Save', 'Returning item A to the last place', 'A');
+    await expectOrder(['C', 'B', 'A'], 'After returning A to Position 3');
   });
 
   await s.step('Archive takes an item out of the box and closes the gap in the positions', async () => {
     await openItem('C');
-    await press('Archive', 'Archiving item C');
+    ids.C = await press('Archive', 'Archiving item C', 'C');
     h.assert(sql.value(`SELECT archived FROM casemgmt_note WHERE note_id=${ids.C}`) === '1', 'Item C was not archived');
     await expectOrder(['B', 'A'], 'After archiving C');
   });

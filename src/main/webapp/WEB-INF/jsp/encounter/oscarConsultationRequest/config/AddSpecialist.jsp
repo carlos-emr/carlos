@@ -31,7 +31,7 @@
 
 <%@page import="io.github.carlos_emr.carlos.commn.dao.EFormDao" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
@@ -62,6 +62,7 @@
 <%@page import="io.github.carlos_emr.carlos.commn.model.Department" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.EForm" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConTitlebar" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 
 <%
@@ -360,7 +361,8 @@
                 %>
                 <div class="alert alert-success">
                     <fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.msgSpecialistAdded">
-                        <fmt:param value="<%=added%>" />
+                        <%-- fmt:message does not escape its parameters; the name is user-entered. --%>
+                        <fmt:param value="<%= SafeEncode.forHtmlContent(added) %>" />
                     </fmt:message>
                 </div>
                 <% } %>
@@ -524,7 +526,7 @@
                             <select id="specType" name="specType" class="form-select">
                                 <option value="0" selected>&nbsp;</option>
                                 <c:forEach items="${ specialties }" var="specialtyType">
-                                    <option value="${ specialtyType.serviceId }" ${ specialtyType.serviceId eq specType ? 'selected' : '' }>
+                                    <option value="${ specialtyType.serviceId }" ${ specialtyType.serviceId.toString() eq specType ? 'selected' : '' }>
                                         ${carlos:forHtml(specialtyType.serviceDesc)}
                                     </option>
                                 </c:forEach>

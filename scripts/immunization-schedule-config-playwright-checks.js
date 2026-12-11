@@ -14,6 +14,7 @@
 // those templates and the owned patient's immunizations rows, then asserts they are gone.
 // The application defects (del link dead, template name lost, missing stylesheets) are asserted
 // in the LAST step so every other step is proven first.
+const { authenticatedProbe } = require('./lib/authenticated-probe');
 const { assert, sqlString, withExpectedDialogs } = require('./lib/playwright-harness');
 const { clickAndAwaitReload } = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
@@ -150,7 +151,7 @@ async function workflow(s) {
   await step('a cell edited in the Record Immunization popup is saved with its lot and comments', async () => {
     await imm.locator('#chkSet0').check();
     await imm.locator('#tblSet0').waitFor({ state: 'visible' });
-    const edit = await s.popup(imm, imm.locator('#tdSet0_Row0_Col1 a'), 'immunization-cell-edit');
+    const edit = await s.popup(imm, imm.locator('#tdSet0_Row0_Col1 button.imm-edit-trigger'), 'immunization-cell-edit');
     await edit.locator('input[name="chkStatus"][value="1"]').check();
     await edit.locator('#lot').fill(lot);
     await edit.locator('#comments').fill(`${marker} cell`);
@@ -186,7 +187,7 @@ async function workflow(s) {
     assert((await s.context.request.post(saveUrl, { form: unversioned, maxRedirects: 0 })).status() === 400,
       'A schedule save without a version was accepted');
     for (const [url, params] of [[saveUrl, { hdnAction: 'Save' }], [mutateUrl, { method: 'delete', tblSet: '0' }]]) {
-      assert((await s.context.request.get(url, { params, maxRedirects: 0 })).status() === 405,
+      assert((await authenticatedProbe(s, url, { params, maxRedirects: 0 })).status() === 405,
         'A schedule mutation was accepted through GET');
     }
     assert(JSON.stringify(sql.rows(`SELECT ID,archived,immunizations FROM immunizations WHERE demographic_no=${patient} ORDER BY ID`))

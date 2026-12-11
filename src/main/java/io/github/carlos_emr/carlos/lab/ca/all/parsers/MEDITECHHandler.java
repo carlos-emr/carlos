@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 import ca.uhn.hl7v2.model.Segment;
 import ca.uhn.hl7v2.HL7Exception;
+import io.github.carlos_emr.carlos.lab.ca.all.util.Hl7Utils;
 import ca.uhn.hl7v2.model.v23.datatype.XCN;
 import ca.uhn.hl7v2.model.v23.message.ORU_R01;
 import ca.uhn.hl7v2.parser.DefaultXMLParser;
@@ -353,7 +354,8 @@ public class MEDITECHHandler implements MessageHandler {
         String specimen = "";
         try {
             specimen = getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBR().getObr15_SpecimenSource().getCm_sps2_Additives().getValue());
-        } catch (HL7Exception e) {
+        } catch (RuntimeException e) {
+            Hl7Utils.rethrowUnlessHl7AccessFailure(e);
             return ("");
         }
 
@@ -368,7 +370,8 @@ public class MEDITECHHandler implements MessageHandler {
         String specimenDescription = "";
         try {
             specimenDescription = getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBR().getObr15_SpecimenSource().getCm_sps3_Freetext().getValue());
-        } catch (HL7Exception e) {
+        } catch (RuntimeException e) {
+            Hl7Utils.rethrowUnlessHl7AccessFailure(e);
             return ("");
         }
 
@@ -461,48 +464,38 @@ public class MEDITECHHandler implements MessageHandler {
     }
 
     /**
-     * When there are multiple redundant Observation Headers, this will only return an individual Observation Header
-     * If the Observation Result is empty, the Observation Header will be concatenated to the next.
-     * Assumption is that any last OBR will never have empty OBX.
+     * Returns one heading per OBR, in message order, each OBR's own heading: the value of
+     * {@link #getObservationHeader(int, int)}, or the OBR name when that is empty. A heading two
+     * OBRs share is listed once.
+     *
+     * <p>The lab viewer and the lab PDF list a result line under the heading equal to its OBR's
+     * {@link #getObservationHeader(int, int)}, and show an OBR's comments under that same heading,
+     * so a heading must never combine two OBRs. An OBR without result lines (for example the first
+     * exam of a two-exam radiology report) keeps its own heading, as in OSCAR 19; joining it to the
+     * next OBR's heading ("A/B") left every result line of the report without a matching heading,
+     * and the viewer showed none of them.
      */
     @Override
     public ArrayList<String> getHeaders() {
-
+        Set<String> headers = new LinkedHashSet<>();
         int obrCount = this.getOBRCount();
-        int responseCount = 0;
-        HashSet<String> headerSet = null;
-        String currentHeader = "";
-
-        logger.debug("Total OBR count: " + obrCount);
-
         for (int i = 0; i < obrCount; i++) {
-
-            responseCount = getOBXCount(i);
-
-            currentHeader += ((!currentHeader.isEmpty()) ? "/" : "") + getObservationHeader(i, 0);
-
-            if (responseCount > 0) {
-
-                if (headerSet == null) {
-                    headerSet = new HashSet<String>();
-                }
-
-                // try the OBR Identity
-                if (currentHeader.isEmpty()) {
-                    currentHeader = getOBRName(i);
-                }
-
-                logger.info("Adding header: '" + currentHeader + "' to list");
-
-                headerSet.add(currentHeader);
-
-                currentHeader = "";
-            }
-
+            headers.add(getHeading(i));
         }
+        return new ArrayList<>(headers);
+    }
 
-        return new ArrayList<String>(headerSet);
-
+    /**
+     * The heading OBR {@code obr} is listed under in {@link #getHeaders()}: its
+     * {@link #getObservationHeader(int, int)}, or its OBR name when that is empty. The lab PDF prints an OBR's
+     * unnamed report text only under this heading, so a report with two headings does not print it twice.
+     *
+     * @param obr the OBR's index
+     * @return the OBR's heading
+     */
+    public String getHeading(int obr) {
+        String header = getObservationHeader(obr, 0);
+        return header.isEmpty() ? getOBRName(obr) : header;
     }
 
     @Override
@@ -511,7 +504,8 @@ public class MEDITECHHandler implements MessageHandler {
         int count = 0;
         try {
             count = msg.getRESPONSE().getORDER_OBSERVATION(i).getNTEReps();
-        } catch (HL7Exception e) {
+        } catch (RuntimeException e) {
+            Hl7Utils.rethrowUnlessHl7AccessFailure(e);
             //do nothing
         }
         return count;
@@ -531,7 +525,8 @@ public class MEDITECHHandler implements MessageHandler {
         int count = 0;
         try {
             count = msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTEReps();
-        } catch (HL7Exception e1) {
+        } catch (RuntimeException e1) {
+            Hl7Utils.rethrowUnlessHl7AccessFailure(e1);
             // do nothing
         }
         return count;
@@ -556,16 +551,16 @@ public class MEDITECHHandler implements MessageHandler {
 
     @Override
     public String getFirstName() {
-        return (getString(msg.getRESPONSE().getPATIENT().getPID().getPatientName().getGivenName().getValue()));
+        return (getString(msg.getRESPONSE().getPATIENT().getPID().getPatientName(0).getGivenName().getValue()));
     }
 
     public String getMiddleName() {
-        return (getString(msg.getRESPONSE().getPATIENT().getPID().getPatientName().getXpn3_MiddleInitialOrName().getValue()));
+        return (getString(msg.getRESPONSE().getPATIENT().getPID().getPatientName(0).getXpn3_MiddleInitialOrName().getValue()));
     }
 
     @Override
     public String getLastName() {
-        return (getString(msg.getRESPONSE().getPATIENT().getPID().getPatientName().getFamilyName().getValue()));
+        return (getString(msg.getRESPONSE().getPATIENT().getPID().getPatientName(0).getFamilyName().getValue()));
     }
 
     @Override
@@ -951,13 +946,15 @@ public class MEDITECHHandler implements MessageHandler {
 
         try {
             createProviderMap(msg.getRESPONSE().getORDER_OBSERVATION(0).getOBR().getOrderingProvider(), providerMap);
-        } catch (HL7Exception e) {
+        } catch (RuntimeException e) {
+            Hl7Utils.rethrowUnlessHl7AccessFailure(e);
             logger.error("Exception while adding ordering providers to map ", e);
         }
 
         try {
             createProviderMap(msg.getRESPONSE().getORDER_OBSERVATION(0).getOBR().getResultCopiesTo(), providerMap);
-        } catch (HL7Exception e) {
+        } catch (RuntimeException e) {
+            Hl7Utils.rethrowUnlessHl7AccessFailure(e);
             logger.error("Exception while adding copied to providers to map ", e);
         }
 

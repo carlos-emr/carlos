@@ -36,7 +36,7 @@
 ## Core Context
 
 **Domain**: Canadian healthcare EMR system with multi-jurisdictional compliance (BC, ON, generic)
-**Stack**: Java 25, Spring 7.0.6, Struts 7.1.1, Hibernate 7.2.7, Maven 3, Tomcat 11.0, MariaDB/MySQL
+**Stack**: Java 25, Spring 7.0.11, Struts 7.5.1, Hibernate 7.2.7, Maven 3, Tomcat 11.0, MariaDB/MySQL
 **Regulatory**: HIPAA/PIPEDA compliance REQUIRED - PHI protection is CRITICAL
 
 
@@ -79,42 +79,41 @@ gh pr create                 # GitHub pull request creation
 
 ### OWASP Encoding — XSS Prevention
 
-The project includes two OWASP Encoder libraries (`pom.xml`):
-- **`encoder`** (1.4.0) — Java static methods: `Encode.forHtml()`, etc.
-- **`encoder-jakarta-jsp`** (1.4.0) — JSP EL functions: `${e:forHtml()}`, etc. (Jakarta EE edition)
+CARLOS provides null-safe wrappers around the OWASP Encoder (`org.owasp.encoder:encoder`, `pom.xml`).
+**Use the CARLOS wrappers for all new code.** `Encode.forHtmlContent(null)` returns the literal
+4-character string `"null"`; the wrappers coalesce null to empty before delegating to OWASP.
 
-**Taglib declaration** (required once per JSP that uses EL functions):
+**Taglib declaration** (once per JSP that uses the tag or EL functions):
 ```jsp
-<%@ taglib uri="owasp.encoder.jakarta" prefix="e" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 ```
 
-> **Note**: The project uses `encoder-jakarta-jsp` (Jakarta EE), **not** the legacy `encoder-jsp`.
-> The Jakarta edition registers its TLD under `owasp.encoder.jakarta`, not the legacy URI
-> `https://www.owasp.org/index.php/OWASP_Java_Encoder_Project`. Using the wrong URI will
-> cause JSPC compilation failures in CI.
+> **Note**: The OWASP encoder JSP taglib (`encoder-jakarta-jsp`, URIs `owasp.encoder.jakarta` /
+> `owasp.encoder.jakarta.advanced`) is **not shipped** (#5477). A JSP that declares it fails to
+> translate, and `scripts/lint/check-encoder-null-safety.sh` fails CI on the declaration and on any
+> `e:forXxx(...)` call, including one nested inside another EL function.
 
 **Quick-Reference — All Encoding Contexts:**
 
-| Context | EL Function (preferred in JSP) | Java / Scriptlet |
-|---------|-------------------------------|------------------|
-| HTML body | `${e:forHtml(value)}` | `Encode.forHtml(value)` |
-| HTML attribute | `${e:forHtmlAttribute(value)}` | `Encode.forHtmlAttribute(value)` |
-| JavaScript string | `${e:forJavaScript(value)}` | `Encode.forJavaScript(value)` |
-| JS in HTML attr | `${e:forJavaScriptAttribute(value)}` | `Encode.forJavaScriptAttribute(value)` |
-| CSS string | `${e:forCssString(value)}` | `Encode.forCssString(value)` |
-| URL path | `${e:forUri(value)}` | `Encode.forUri(value)` |
-| URL parameter | `${e:forUriComponent(value)}` | `Encode.forUriComponent(value)` |
+| Context | JSP Tag (preferred) | EL Function | Java / Scriptlet |
+|---------|--------------------|-------------|------------------|
+| HTML body | `<carlos:encode value="${v}"/>` | `${carlos:forHtmlContent(v)}` | `SafeEncode.forHtmlContent(v)` |
+| HTML attribute | `<carlos:encode value="${v}" context="htmlAttribute"/>` | `${carlos:forHtmlAttribute(v)}` | `SafeEncode.forHtmlAttribute(v)` |
+| JavaScript string | `<carlos:encode value="${v}" context="javaScript"/>` | `${carlos:forJavaScript(v)}` | `SafeEncode.forJavaScript(v)` |
+| JS in HTML attr | `<carlos:encode value="${v}" context="javaScriptAttribute"/>` | `${carlos:forJavaScriptAttribute(v)}` | `SafeEncode.forJavaScriptAttribute(v)` |
+| CSS string | `<carlos:encode value="${v}" context="cssString"/>` | `${carlos:forCssString(v)}` | `SafeEncode.forCssString(v)` |
+| URL path | `<carlos:encode value="${v}" context="uri"/>` | `${carlos:forUri(v)}` | `SafeEncode.forUri(v)` |
+| URL parameter | `<carlos:encode value="${v}" context="uriComponent"/>` | `${carlos:forUriComponent(v)}` | `SafeEncode.forUriComponent(v)` |
 
 **When to use which:**
-- **JSP with JSTL/EL** (preferred): `${e:forHtml(value)}` — clean, no scriptlet needed, context-aware
-- **JSP with heavy scriptlets**: `<%= Encode.forHtml(value) %>` — when already in scriptlet context
-- **Java code** (Actions, Managers): `Encode.forHtml(value)` — direct static method call
+- **JSP tag** (preferred): `<carlos:encode value="${v}"/>` — declarative, null-safe, context-selectable
+- **Inline EL** Use `${carlos:forHtmlAttribute(v)}` for HTML attributes and `${carlos:forUriComponent(v)}` for URL components.
+- **JSON values** Serialize with Jackson. When placing serialized JSON in an HTML data attribute, HTML-attribute encode the complete JSON string and read it back through the DOM.
+- **Java code / scriptlets**: `SafeEncode.forHtmlContent(v)` — null-safe drop-in for `Encode.forHtmlContent(v)`
 
-**`${e:forHtml()}` replaces `<c:out>` and `fn:escapeXml()`:**
-- `<c:out>` and `fn:escapeXml()` only do basic XML entity escaping (`<>&"'`)
-- `${e:forHtml()}` uses OWASP Encoder which handles additional edge cases and provides context-specific variants for attributes, JS, CSS, URLs
-- `${e:forHtml()}` is a **drop-in replacement**: `<c:out value="${name}"/>` → `${e:forHtml(name)}`
-- **`<c:out>` is legacy** — still acceptable in existing code, but use `${e:forHtml()}` for all new code
+**Legacy forms — do not use in new code:** `<e:forXxx>` tags and `${e:forXxx(...)}` EL functions
+(the taglib is not shipped), `<%= Encode.forXxx(...) %>` scriptlets (renders null as `"null"`), and
+`<c:out>` / `fn:escapeXml()` (basic XML entity escaping only, not context-aware).
 
 ### PathValidationUtils - File Path Security
 
@@ -190,7 +189,7 @@ public class Example2Action extends ActionSupport {
 2. **Method-Based**: Route via `method` parameter (e.g., `SystemMessage2Action`)
 3. **Inheritance-Based**: Extend `EctDisplayAction` for encounter components
 
-### Struts 7.1.1 Notes
+### Struts 7.5.1 Notes
 
 All 458 *2Action files use `org.apache.struts2.ActionSupport` (the Struts 7 package location).
 The deprecated `com.opensymphony.xwork2.*` packages from Struts 6.x were migrated to
@@ -199,7 +198,17 @@ The deprecated `com.opensymphony.xwork2.*` packages from Struts 6.x were migrate
 **Migration History**:
 - Struts 2.5.33 → 6.8.0 (January 2026, PR #88) — security fix for CVE-2025-64775
 - Struts 6.8.0 → 7.1.1 (March 2026) — Jakarta EE namespace migration, `com.opensymphony.xwork2.*` → `org.apache.struts2.*`
-- Caffeine 3.2.4 cache dependency required by Struts for internal caching
+- Struts 7.4.0 → 7.5.1 (December 2026) — CVE-2026-133642 (S2-086) and CVE-2026-133637.
+  Struts picks the action from the container-decoded `servletPath + pathInfo`, not the raw request URI. That was
+  already true of 7.4, so `/tickler/%61ddTickler` runs `addTickler` on both. Struts 7.5 routes on that decoded path
+  alone, so `/tickler/addTickler;.ico` now runs `addTickler` too; 7.4 answered it with 404.
+  A filter that decides by path must therefore use `ContainerRequestPath.of(request)`. `HttpMethodGuardFilter`,
+  `LoginFilter`, `RateLimitFilter`, `UserActivityFilter`, `ResponseDefaultsFilter` and the CSRF validation in
+  `CarlosCsrfGuardFilter` do.
+  The CARLOS stacks carry the new `actionExtension` interceptor after `httpMethod`. Fetch Metadata refuses cross-site
+  POST navigations by returning the result `"403"`, which `carlos-default` maps to an HTTP 403. A blank field binds
+  `null` to a boxed type. 7.5.0 is skipped (String-trim regression WW-5871).
+- Caffeine 3.3.1 cache dependency required by Struts for internal caching
 
 ## Healthcare Domain Context
 
@@ -376,7 +385,7 @@ DAO method names can be misleading. For example, `getProviders(boolean active)` 
 ## Code Quality Standards
 
 **Security (CodeQL Integration)**:
-- OWASP Encoder for all JSP outputs — prefer `${e:forHtml()}` EL functions (see [OWASP Encoding](#owasp-encoding--xss-prevention))
+- Null-safe CARLOS encoder for all JSP outputs — prefer `<carlos:encode>` or `${carlos:forXxx()}` EL functions (see [OWASP Encoding](#owasp-encoding--xss-prevention))
 - Parameterized SQL queries (never concatenation)
 - File upload filename validation
 - CodeQL security scanning must pass
@@ -408,7 +417,7 @@ private SomeManager someManager = SpringUtils.getBean(SomeManager.class);
 
 **Standards & Protocols**:
 - **HL7 v2/v3**: Full message processing with MSH, PID, OBX, ORC, OBR segment handlers
-- **FHIR R4**: HAPI FHIR 6.10.5 with resource filters and healthcare provider context
+- **FHIR DSTU3**: HAPI FHIR 8.12.1; core follows HAPI (6.9.12 minimum enforced), Saxon-HE remains 11.6, and outbound JSON retains the legacy blank-primitive contract
 - **SNOMED CT**: Clinical terminology with core dataset loading
 - **ICD-9/ICD-10**: Diagnosis coding systems fully integrated
 - **ATC Codes**: Anatomical Therapeutic Chemical classification for medications
@@ -444,18 +453,19 @@ private SomeManager someManager = SpringUtils.getBean(SomeManager.class);
 
 ### Core Technologies
 - **Java 25** with modern language features and Jakarta XML Binding
-- **Spring Framework 7.0.6**: IoC container, MVC, AOP, Security, transaction management (Jakarta EE 11)
-- **Spring Security 7.0.4**: Crypto module for password hashing
+- **Spring Framework 7.0.11**: IoC container, MVC, AOP, Security, transaction management (Jakarta EE 11)
+- **Spring Security 7.1.3**: Crypto module for password hashing
 - **Hibernate 7.2.7**: ORM framework with custom MySQL dialect (`OscarMySQL5Dialect`)
 - **Maven 3**: Build management with 200+ healthcare-specific dependencies
 - **Apache Tomcat 11.0**: Web application server with debugging enabled (Jakarta EE 11)
 - **MariaDB/MySQL**: Database with custom connection tracking (`OscarTrackingBasicDataSource`)
 
 ### Web Technologies
-- **Struts 7.1.1**: Modern actions (2Action pattern) using `org.apache.struts2.ActionSupport`
-  - Upgraded from 6.8.0 (March 2026) - Jakarta EE namespace migration
+- **Struts 7.5.1**: Modern actions (2Action pattern) using `org.apache.struts2.ActionSupport`
+  - Upgraded from 7.4.0 (December 2026) for CVE-2026-133642 (S2-086) and CVE-2026-133637; see the Struts 7.5.1 notes
+  - Jakarta EE namespace migration came with the 6.8.0 → 7.1.1 upgrade (March 2026)
   - All 458 *2Action files migrated from `com.opensymphony.xwork2.*` to `org.apache.struts2.*`
-  - Requires Caffeine 3.2.4 cache dependency for internal caching
+  - Requires Caffeine 3.3.1 cache dependency for internal caching
 - **Apache CXF 4.1.8**: Web services framework for healthcare integrations (Jakarta EE 10, upgrade to 4.2.x pending Jackson 3 migration)
 - **JSP/JSTL**: View layer with extensive medical form templates
 - **Bootstrap 5.3.0**: Modern UI framework loaded from CDN for responsive design
@@ -464,8 +474,7 @@ private SomeManager someManager = SpringUtils.getBean(SomeManager.class);
 
 ### Security Libraries
 - **OWASP CSRFGuard 4.5 (Jakarta edition)**: CSRF protection with auto-injected tokens (see `docs/csrf-protection-architecture.md`)
-- **OWASP Encoder** (`encoder` 1.4.0): `Encode.*` static methods for Java code and JSP scriptlets
-- **OWASP Encoder JSP** (`encoder-jakarta-jsp` 1.4.0): `${e:forHtml()}` EL functions — preferred for JSP output encoding (taglib URI: `owasp.encoder.jakarta`)
+- **OWASP Encoder** (`encoder`): `Encode.*` static methods behind the null-safe `SafeEncode`, `<carlos:encode>` and `${carlos:forXxx()}` wrappers. The OWASP JSP taglib (`encoder-jakarta-jsp`) is not shipped (#5477).
 - **BCrypt**: Password hashing for provider authentication
 - **Bouncy Castle**: Cryptographic functions for PHI protection
 
@@ -637,13 +646,13 @@ if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(re
 
 **2. Error Handling**
 - Use context-appropriate OWASP encoding when outputting user data:
-  - `Encode.forHtml()` / `${e:forHtml()}` - HTML body content
-  - `Encode.forHtmlAttribute()` / `${e:forHtmlAttribute()}` - HTML attribute values
-  - `Encode.forJavaScript()` / `${e:forJavaScript()}` - JavaScript string contexts
-  - `Encode.forJavaScriptAttribute()` / `${e:forJavaScriptAttribute()}` - JS in HTML attributes
-  - `Encode.forCssString()` / `${e:forCssString()}` - CSS string values
-  - `Encode.forUri()` / `${e:forUri()}` and `Encode.forUriComponent()` / `${e:forUriComponent()}` - URL paths/parameters
-- In JSP views, prefer the `${e:...}` EL functions over scriptlet calls (see [OWASP Encoding](#owasp-encoding--xss-prevention))
+  - `SafeEncode.forHtmlContent()` / `${carlos:forHtmlContent()}` - HTML body content
+  - `SafeEncode.forHtmlAttribute()` / `${carlos:forHtmlAttribute()}` - HTML attribute values
+  - `SafeEncode.forJavaScript()` / `${carlos:forJavaScript()}` - JavaScript string contexts
+  - `SafeEncode.forJavaScriptAttribute()` / `${carlos:forJavaScriptAttribute()}` - JS in HTML attributes
+  - `SafeEncode.forCssString()` / `${carlos:forCssString()}` - CSS string values
+  - `SafeEncode.forUri()` / `${carlos:forUri()}` and `SafeEncode.forUriComponent()` / `${carlos:forUriComponent()}` - URL paths/parameters
+- In JSP views, prefer `<carlos:encode>` or the `${carlos:...}` EL functions over scriptlet calls (see [OWASP Encoding](#owasp-encoding--xss-prevention))
 - Implement proper exception handling
 - Return appropriate result strings
 

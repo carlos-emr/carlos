@@ -37,6 +37,8 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
@@ -45,10 +47,14 @@ import java.util.Locale;
 
 public class EctDisplayRx2Action extends EctDisplayAction {
     private String cmd = "Rx";
+    private final transient CdsTemporalReadService medicationDates;
+
+    public EctDisplayRx2Action() { this(SpringUtils.getBean(CdsTemporalReadService.class)); }
+    EctDisplayRx2Action(CdsTemporalReadService medicationDates) { this.medicationDates = medicationDates; }
 
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = getLoggedInInfo(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {
             return true; //Prescription link won't show up on new CME screen.
@@ -57,6 +63,8 @@ public class EctDisplayRx2Action extends EctDisplayAction {
             //set lefthand module heading and link
             String winName = "Rx" + bean.demographicNo;
             String rxPath = request.getContextPath() + "/rx/choosePatient?providerNo=" + bean.providerNo + "&demographicNo=" + bean.demographicNo;
+            String chartContext = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request);
+            if (chartContext != null) rxPath += "&chartContext=" + SafeEncode.forUriComponent(chartContext);
             Dao.setLeftHeading(getText("encounter.NavBar.Medications"));
             Dao.setLeftPopup(580, 1027, winName, rxPath);
 
@@ -98,16 +106,11 @@ public class EctDisplayRx2Action extends EctDisplayAction {
                         descr = drug.getBrandName();
                     }
 
-                    if (prefsBean != null && "on".equals(prefsBean.getMedicationStartDate())) {
-                        descr += " Start Date:" + DateUtils.formatDate(drug.getRxDate(), locale);
-                    }
-                    if (prefsBean != null && "on".equals(prefsBean.getMedicationEndDate()) && !drug.isLongTerm()) {
-                        descr += " End Date:" + DateUtils.formatDate(drug.getEndDate(), locale);
-                    }
+                    descr += preferenceDates(medicationDates, drug, locale, prefsBean);
                     String tmp = "";
                     if (drug.getFullOutLine() != null)
                         tmp = drug.getFullOutLine().replaceAll(";", " ");
-                    tmp = stripQtyRepeats(tmp);
+                    if (drug.getCdsCurrentness() == null) tmp = stripQtyRepeats(tmp);
 
                     item.setTitle(titleSpan(getClassColour(drug, now, month), descr));
                     item.setLinkTitle(tmp);
@@ -116,7 +119,7 @@ public class EctDisplayRx2Action extends EctDisplayAction {
                     String tmp = "";
                     if (drug.getFullOutLine() != null)
                         tmp = drug.getFullOutLine().replaceAll(";", " ");
-                    tmp = stripQtyRepeats(tmp);
+                    if (drug.getCdsCurrentness() == null) tmp = stripQtyRepeats(tmp);
 
                     String strTitle = StringUtils.maxLenString(tmp, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
                     item.setTitle(titleSpan(getClassColour(drug, now, month), strTitle));
@@ -129,6 +132,40 @@ public class EctDisplayRx2Action extends EctDisplayAction {
 
             return true;
         }
+    }
+
+    String startDateDisplay(Prescription medication, Locale locale) {
+        return startDateDisplay(medicationDates, medication, locale);
+    }
+
+    private static String startDateDisplay(CdsTemporalReadService medicationDates, Prescription medication, Locale locale) {
+        if (medication.getCdsCurrentness() == null) return DateUtils.formatDate(medication.getRxDate(), locale);
+        return medicationDates.medicationStart(medication.getDrugId(), medication.getRxDate(),
+                medication.getStartDateUnknown()).display();
+    }
+
+    /**
+     * The dates a provider's CPP preferences add after a medication's name: {@code " Start Date:..."}
+     * and, for a medication that is not long-term, {@code " End Date:..."}. Empty when the
+     * preferences add neither. Shared with ChartSpace's Medications box (#4349).
+     *
+     * @param medicationDates the CDS-aware start date reader
+     * @param medication      the medication
+     * @param locale          the date format's locale
+     * @param prefsBean       the provider's CPP preferences; {@code null} adds nothing
+     * @return the text to append, starting with a space, or empty
+     */
+    public static String preferenceDates(CdsTemporalReadService medicationDates, Prescription medication, Locale locale,
+                                         CppPreferencesUIBean prefsBean) {
+        String dates = "";
+        if (prefsBean != null && "on".equals(prefsBean.getMedicationStartDate())) {
+            dates += " Start Date:" + startDateDisplay(medicationDates, medication, locale);
+        }
+        if (prefsBean != null && "on".equals(prefsBean.getMedicationEndDate()) && !medication.isLongTerm()) {
+            dates += " End Date:" + (medication.getCdsCurrentness() != null && medication.getEndDate() == null
+                    ? "Unknown" : DateUtils.formatDate(medication.getEndDate(), locale));
+        }
+        return dates;
     }
 
     /**

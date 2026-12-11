@@ -29,8 +29,6 @@
 
 --%>
 
-<%@page import="java.net.URLEncoder" %>
-<%@page import="java.nio.charset.StandardCharsets" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -53,9 +51,9 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@page import="java.util.*, io.github.carlos_emr.carlos.billing.ca.bc.data.*,io.github.carlos_emr.carlos.billing.ca.bc.pageUtil.*,io.github.carlos_emr.*,io.github.carlos_emr.carlos.entities.*" %>
+<%@page import="java.util.*, io.github.carlos_emr.*, io.github.carlos_emr.carlos.entities.*" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.BillingreferralDao" %>
@@ -71,6 +69,8 @@
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ServiceCodeAssociation" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingAssociationPersistence" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCreateBillingForm" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCreateBilling2Form" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBCSetup2Action" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.SupServiceCodeAssocDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreference" %>
@@ -101,8 +101,9 @@
             String value = (String) assocCodeMap.get(key);
             String rowName = assocArrayName + "row";
             out.append("var " + rowName + index + " = new Array(2);\n");
-            out.append(rowName + index + "[0]='" + key + "'; ");
-            out.append(rowName + index + "[1]='" + value + "';\n");
+            // Codes come from the association tables, which an administrator edits: write them as JS strings.
+            out.append(rowName + index + "[0]='" + SafeEncode.forJavaScript(key) + "'; ");
+            out.append(rowName + index + "[1]='" + SafeEncode.forJavaScript(value) + "';\n");
             out.append(assocArrayName + "[" + index + "]=" + rowName + index + ";\n");
             index++;
         }
@@ -211,12 +212,8 @@
         }
     }
 
-    // 3.a. in some situations if the default billing form is set as Private it may be possible
-    // to set the Billing Type to private as well
-    // The commons code for a private billing form is PRI
-    if ("PRI".equals(defaultBillingForm)) {
-        bean.setBillType("Pri");
-    }
+    // The configured default, before step 4 can replace it with the bill's own form (read by 3.a below).
+    String configuredBillingForm = defaultBillingForm;
 
     // 4. logged in user is overriding billing form preference during billing process.
     /* horrible hack. Do not repeat.
@@ -232,6 +229,23 @@
     }
 
     bean.setBillForm(billform.resolveBillingForm(defaultBillingForm));
+
+    // 3.a. in some situations if the default billing form is set as Private it may be possible
+    // to set the Billing Type to private as well
+    // The commons code for a private billing form is PRI
+    // Only once the form is chosen, and only when the chosen form is that PRI form: a PRI default this install does
+    // not have is replaced by the fallback above, and must not leave a private billing type on the form that replaced it.
+    // A bill type the page carries wins: a WCB bill handed over by a WCB form's "Save and Bill" stays WCB when a
+    // physician who bills privately is chosen (#6938). MSP is the bill type list's resting value and does not count as
+    // a choice, so choosing such a physician for an MSP bill still makes it Private, as in OSCAR 19.
+    boolean billTypeChosen = frmType != null && !frmType.isBlank() && !"MSP".equals(frmType);
+    // Private set here comes from the physician, not the user: the page does not carry it to the next physician's
+    // reload, so choosing a physician who bills MSP after one who bills privately makes the bill MSP again.
+    boolean billTypeFromPhysicianDefault = false;
+    if (!billTypeChosen && "PRI".equals(configuredBillingForm) && "PRI".equals(bean.getBillForm())) {
+        bean.setBillType("Pri");
+        billTypeFromPhysicianDefault = true;
+    }
 
     // 1. global default billing visit location: carlos properties
     String defaultServiceLocation = CarlosProperties.getInstance().getProperty("visittype");
@@ -348,7 +362,7 @@
     <title>
         <fmt:message key="billing.bc.title"/>
     </title>
-    <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+    <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
     <link rel="stylesheet" type="text/css" media="all"
           href="${pageContext.servletContext.contextPath}/library/jquery/jquery-ui.theme-1.14.2.min.css"/>
     <link rel="stylesheet" type="text/css" media="all"
@@ -362,6 +376,10 @@
           href="${pageContext.servletContext.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
     <link rel="stylesheet" type="text/css" media="all"
           href="${pageContext.servletContext.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <%-- The search buttons (referral, fee and diagnostic codes) and the time fields show only a Font
+         Awesome icon; without this stylesheet the buttons were blank (#6945). --%>
+    <link rel="stylesheet" type="text/css" media="all"
+          href="${pageContext.servletContext.contextPath}/css/fontawesome-all.min.css"/>
 
     <script type="text/javascript" src="${pageContext.servletContext.contextPath}/library/flatpickr/flatpickr.min.js"></script>
     <script type="text/javascript"
@@ -390,6 +408,12 @@
             font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
 
             line-height: 1 !important;
+        }
+
+        /* The rule above outranks Font Awesome's own (it is as specific and comes later), so without this
+           every icon is drawn in Helvetica, where it has no glyph: the search buttons were empty boxes (#6945). */
+        :root .fa-solid, :root .fas, :root .fa-regular, :root .far {
+            font-family: "Font Awesome 6 Free";
         }
 
         :root *:not(h1,h2,h3) {
@@ -599,51 +623,80 @@
             return ((myform.xml_other1.value == svcCode) || (myform.xml_other2.value == svcCode) || (myform.xml_other3.value == svcCode))
         }
 
-        function addSvcCode(svcCode) {
+        // clicked is the favourite checkbox the user changed. A code can be a favourite in more than
+        // one group, so the first box with that value is not necessarily the one that was clicked;
+        // without it, that first box stands in, as it always did.
+        function addSvcCode(svcCode, clicked) {
             myform = document.forms[0];
-            if (myform.service) {
-                for (var i = 0; i < myform.service.length; i++) {
-                    if (myform.service[i].value == svcCode) {
-                        if (myform.service[i].checked) {
-                            if (myform.xml_other1.value == "") {
-                                myform.xml_other1.value = svcCode;
-                                var trayCode = getAssocCode(svcCode, trayAssocCodes);
-                                if (trayCode != '') {
-                                    myform.xml_other2.value = trayCode;
-                                }
-                                myform.xml_diagnostic_detail1.value = getAssocCode(svcCode, jsAssocCodes);
-                            } else if (myform.xml_other2.value == "") {
-                                myform.xml_other2.value = svcCode;
-                                var trayCode = getAssocCode(svcCode, trayAssocCodes);
-                                if (trayCode != '') {
-                                    myform.xml_other3.value = trayCode;
-                                }
-                                myform.xml_diagnostic_detail2.value = getAssocCode(svcCode, jsAssocCodes);
-                            } else if (myform.xml_other3.value == "") {
-                                myform.xml_other3.value = svcCode;
-                                myform.xml_diagnostic_detail3.value = getAssocCode(svcCode, jsAssocCodes);
-                            } else {
-                                alert("There are already three service codes entered");
-                                myform.service[i].checked = false;
-                                return;
-                            }
-                        } else {
-                            if (myform.xml_other1.value == svcCode) {
-                                myform.xml_other1.value = "";
-                                myform.xml_other2.value = "";
-                                myform.xml_diagnostic_detail1.value = "";
-                            } else if (myform.xml_other2.value == svcCode) {
-                                myform.xml_other2.value = "";
-                                myform.xml_diagnostic_detail2.value = "";
-                            } else if (myform.xml_other3.value == svcCode) {
-                                myform.xml_other3.value = "";
-                                myform.xml_diagnostic_detail3.value = "";
-                            }
-                        }
+            var boxes = favouriteBoxes(myform, svcCode);
+            var box = clicked || boxes[0];
+            if (box) {
+                if (box.checked) {
+                    // Already on the bill, typed in or ticked in another group: leave
+                    // every field as it is.
+                    if (codeEntered(svcCode)) {
                         return;
+                    }
+                    if (myform.xml_other1.value == "") {
+                        myform.xml_other1.value = svcCode;
+                        var trayCode = getAssocCode(svcCode, trayAssocCodes);
+                        if (trayCode != '') {
+                            myform.xml_other2.value = trayCode;
+                        }
+                        myform.xml_diagnostic_detail1.value = getAssocCode(svcCode, jsAssocCodes);
+                    } else if (myform.xml_other2.value == "") {
+                        myform.xml_other2.value = svcCode;
+                        var trayCode = getAssocCode(svcCode, trayAssocCodes);
+                        if (trayCode != '') {
+                            myform.xml_other3.value = trayCode;
+                        }
+                        myform.xml_diagnostic_detail2.value = getAssocCode(svcCode, jsAssocCodes);
+                    } else if (myform.xml_other3.value == "") {
+                        myform.xml_other3.value = svcCode;
+                        myform.xml_diagnostic_detail3.value = getAssocCode(svcCode, jsAssocCodes);
+                    } else {
+                        alert("There are already three service codes entered");
+                        box.checked = false;
+                        return;
+                    }
+                } else {
+                    // Still ticked in another group: the code stays on the bill.
+                    for (var i = 0; i < boxes.length; i++) {
+                        if (boxes[i] !== box && boxes[i].checked) {
+                            return;
+                        }
+                    }
+                    if (myform.xml_other1.value == svcCode) {
+                        myform.xml_other1.value = "";
+                        myform.xml_other2.value = "";
+                        myform.xml_diagnostic_detail1.value = "";
+                    } else if (myform.xml_other2.value == svcCode) {
+                        myform.xml_other2.value = "";
+                        myform.xml_diagnostic_detail2.value = "";
+                    } else if (myform.xml_other3.value == svcCode) {
+                        myform.xml_other3.value = "";
+                        myform.xml_diagnostic_detail3.value = "";
                     }
                 }
             }
+        }
+
+        // Every favourite checkbox of the form that carries this code, in page order.
+        function favouriteBoxes(myform, svcCode) {
+            var found = [];
+            var all = myform.service;
+            if (!all) {
+                return found;
+            }
+            if (all.length === undefined) {
+                all = [all];
+            }
+            for (var i = 0; i < all.length; i++) {
+                if (all[i].value == svcCode) {
+                    found.push(all[i]);
+                }
+            }
+            return found;
         }
 
         function getAssocCode(svcCode, assocCodes) {
@@ -855,14 +908,6 @@
             window.open(n, 'OSCAR', 'toolbar=no,location=no,directories=no,status=yes,menubar=no,resizable=yes,copyhistory=no,scrollbars=yes,width=' + h + ',height=' + v + ',top=100,left=200');
         }
 
-
-        function grabEnter(event, callb) {
-            if ((window.event && window.event.keyCode == 13) || (event && event.which == 13)) {
-                eval(callb);
-                return false;
-            }
-        }
-
         function reloadPage(init) {  //reloads the window if Nav4 resized
             if (init === true) with (navigator) {
                 if ((appName == "Netscape") && (parseInt(appVersion) == 4)) {
@@ -1014,11 +1059,19 @@
             });
 
             jQuery(document).on('change', '#xml_provider', function () {
-                let url = '${pageContext.servletContext.contextPath}/billing?demographic_no=' + '<carlos:encode value='<%= bean.getPatientNo() %>' context="uriComponent"/>' + '&appointment_no=' + '<carlos:encode value='<%= bean.getApptNo() %>' context="uriComponent"/>' + '&apptProvider_no=' + '<carlos:encode value='<%= bean.getApptProviderNo() %>' context="uriComponent"/>' + '&demographic_name=' + '<%=URLEncoder.encode(bean.getPatientName(), StandardCharsets.UTF_8)%>' + '&billRegion=BC&xml_provider=' + this.value;
+                // The reload redraws the bill type too: carry the one chosen (or handed over by a WCB
+                // form's "Save and Bill", #6938), or choosing the physician turned a WCB bill into MSP.
+                // A type the page set itself (Private from a physician's or the form's default) is not
+                // carried: the next physician's own default decides it, as before.
+                let billTypeSelect = document.getElementById('xml_billtype');
+                let carriedBillType = billTypeSelect && billTypeSelect.dataset.carry === 'true'
+                    ? '&billType=' + encodeURIComponent(billTypeSelect.value) : '';
+                let url = '${pageContext.servletContext.contextPath}/billing?demographic_no=' + '<carlos:encode value='<%= bean.getPatientNo() %>' context="uriComponent"/>' + '&appointment_no=' + '<carlos:encode value='<%= bean.getApptNo() %>' context="uriComponent"/>' + '&apptProvider_no=' + '<carlos:encode value='<%= bean.getApptProviderNo() %>' context="uriComponent"/>' + '&billRegion=BC&xml_provider=' + encodeURIComponent(this.value) + carriedBillType;
 
                 jQuery("#billingPatientInfoWrapper").load(url + " #billingPatientInfo", function () {
-                    // re-bind all the javascript
-                    jQuery("#selectBillingForm").trigger('change');
+                    // re-bind all the javascript. The reloaded bill type is already the server's answer for this
+                    // physician; the form change must not turn it Private again.
+                    jQuery("#selectBillingForm").trigger('change', ['physicianReload']);
                     getDxInformation();
                     bindDxJSONEvents();
                 })
@@ -1032,51 +1085,88 @@
                     dateFormat: 'H:i',
                     time_24hr: true,
                     allowInput: true,
-                    wrap: true
+                    wrap: true,
+                    // The picker fires change only 300 ms after the last click, and not when it closes, so a
+                    // Continue clicked sooner posted no time or the one before. Copy each time it sets (#6937).
+                    onValueUpdate: function (selectedDates, dateStr, instance) {
+                        copyShownServiceTime(instance.input);
+                    }
                 });
             });
 
             /* New billing form selection method*/
-            jQuery(document).on('change', "#selectBillingForm", function () {
+            jQuery(document).on('change', "#selectBillingForm", function (event, origin) {
                 let selectedValue = this.value;
-                let url = ctx + '/billing?demographic_no=' + '<carlos:encode value='<%= bean.getPatientNo() %>' context="uriComponent"/>' + '&appointment_no=' + '<carlos:encode value='<%= bean.getApptNo() %>' context="uriComponent"/>' + '&apptProvider_no=' + '<carlos:encode value='<%= bean.getApptProviderNo() %>' context="uriComponent"/>' + '&demographic_name=' + '<%=URLEncoder.encode(bean.getPatientName(), StandardCharsets.UTF_8)%>' + '&xml_provider=none&billRegion=BC&billForm=' + selectedValue;
+                let url = ctx + '/billing?demographic_no=' + '<carlos:encode value='<%= bean.getPatientNo() %>' context="uriComponent"/>' + '&appointment_no=' + '<carlos:encode value='<%= bean.getApptNo() %>' context="uriComponent"/>' + '&apptProvider_no=' + '<carlos:encode value='<%= bean.getApptProviderNo() %>' context="uriComponent"/>' + '&xml_provider=none&billRegion=BC&billForm=' + encodeURIComponent(selectedValue);
                 jQuery("#billingFormTableWrapper").load(url + " #billingFormTable", function () {
-                    // if the selected billing type is private, then change the billing type to private
-                    if (selectedValue === 'PRI') {
-                        jQuery("#xml_billtype").val('Pri');
+                    // if the selected billing type is private, then change the billing type to private. Not after a
+                    // physician reload: the server chose the bill type then, and kept one the page carried.
+                    if (selectedValue === 'PRI' && origin !== 'physicianReload') {
+                        let billTypeSelect = document.getElementById('xml_billtype');
+                        if (billTypeSelect && billTypeSelect.value !== 'Pri') {
+                            // Private because of the form, not chosen: the next physician's reload drops it.
+                            billTypeSelect.value = 'Pri';
+                            billTypeSelect.dataset.carry = 'false';
+                        }
                     }
                     getDxInformation();
                     bindDxJSONEvents();
                 });
             });
 
-            jQuery(document).on('blur', "#serviceStartTime", function () {
-                var time = this.value;
-                if (time) {
-                    var hour = time.split(":")[0];
-                    var minute = time.split(":")[1];
-                    var endtime = jQuery("#serviceEndTime").val();
-                    if (endtime) {
-                        timeCompare(hour + minute, endtime.replace(":", ""));
-                    }
-                    jQuery("#xml_starttime_hr").val(hour);
-                    jQuery("#xml_starttime_min").val(minute);
-                }
-            })
+            /*
+             * Copies a service time into the hidden hour and minute fields the bill posts. Runs on change as well as
+             * blur: a time picked with the mouse is set after the field has lost focus, so on blur alone the bill
+             * carried no time, or the one picked before (#6937). A cleared or unreadable time clears both fields,
+             * so the bill never carries a time the form no longer shows. Returns "HHMM", or "" when there is none.
+             */
+            function copyServiceTime(time, hourId, minuteId) {
+                var match = /^(\d{1,2}):(\d{2})$/.exec((time || "").trim());
+                var hour = match ? (match[1].length === 1 ? "0" + match[1] : match[1]) : "";
+                var minute = match ? match[2] : "";
+                document.getElementById(hourId).value = hour;
+                document.getElementById(minuteId).value = minute;
+                return hour + minute;
+            }
 
+            /*
+             * Copies the time a service time field shows into its own hidden fields, without the start/end warning.
+             * The picker calls this each time it sets a value and the form calls it for both fields as it is sent,
+             * so the bill carries the times the form shows whichever events fired. Returns "HHMM", or "".
+             */
+            function copyShownServiceTime(input) {
+                if (input && input.id === "serviceStartTime") {
+                    return copyServiceTime(input.value, "xml_starttime_hr", "xml_starttime_min");
+                }
+                if (input && input.id === "serviceEndTime") {
+                    return copyServiceTime(input.value, "xml_endtime_hr", "xml_endtime_min");
+                }
+                return "";
+            }
+
+            jQuery(document).on('change', "#serviceStartTime", function () {
+                var start = copyServiceTime(this.value, "xml_starttime_hr", "xml_starttime_min");
+                var end = jQuery("#xml_endtime_hr").val() + jQuery("#xml_endtime_min").val();
+                if (start && end) {
+                    timeCompare(start, end);
+                }
+            });
+
+            jQuery(document).on('change', "#serviceEndTime", function () {
+                var end = copyServiceTime(this.value, "xml_endtime_hr", "xml_endtime_min");
+                if (end) {
+                    timeCompare(jQuery("#xml_starttime_hr").val() + jQuery("#xml_starttime_min").val(), end);
+                }
+            });
+
+            // A typed time that fires no change event (the same text typed again) is still copied on blur.
+            jQuery(document).on('blur', "#serviceStartTime", function () {
+                copyServiceTime(this.value, "xml_starttime_hr", "xml_starttime_min");
+            });
 
             jQuery(document).on('blur', "#serviceEndTime", function () {
-                var time = this.value;
-
-                if (time) {
-                    var hour = time.split(":")[0];
-                    var minute = time.split(":")[1];
-                    var starttime = jQuery("#serviceStartTime").val();
-                    timeCompare(starttime.replace(":", ""), hour + minute);
-                    jQuery("#xml_endtime_hr").val(hour);
-                    jQuery("#xml_endtime_min").val(minute);
-                }
-            })
+                copyServiceTime(this.value, "xml_endtime_hr", "xml_endtime_min");
+            });
 
             function timeCompare(start, end) {
                 if (!start || start > end) {
@@ -1234,6 +1324,9 @@
                     jQuery(element).removeClass('is-invalid');
                 },
                 submitHandler: function (form) {
+                    // The times as shown, even if the picker's change event has not fired yet (#6937).
+                    copyShownServiceTime(document.getElementById("serviceStartTime"));
+                    copyShownServiceTime(document.getElementById("serviceEndTime"));
                     toggleWCB();
                     form.submit();
                 },
@@ -1307,11 +1400,9 @@
         </button>
     </security:oscarSec>
 
-    <c:set var="__enc_1"><carlos:encode value='<%= StringUtils.defaultString(demo.getLastName()) %>' context="uriComponent"/></c:set>
-    <c:set var="__enc_2"><carlos:encode value='<%= StringUtils.defaultString(demo.getFirstName()) %>' context="uriComponent"/></c:set>
     <button type="button" class            
 ="btn btn-link" title="View previous invoices for this patient"
-            onclick="popup(800, 1000, '<%= request.getContextPath() %>/billing/CA/BC/reprocessBill?lastName=<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>&firstName=<carlos:encode value='${__enc_2}' context="javaScriptAttribute"/>&filterPatient=true&demographicNo=<carlos:encode value='<%= String.valueOf(demo.getDemographicNo()) %>' context="javaScriptAttribute"/>','InvoiceList');return false;">
+            onclick="popup(800, 1000, '<%= request.getContextPath() %>/billing/CA/BC/reprocessBill?filterPatient=true&demographicNo=<carlos:encode value='<%= String.valueOf(demo.getDemographicNo()) %>' context="javaScriptAttribute"/>','InvoiceList');return false;">
         <fmt:message key="demographic.demographiceditdemographic.msgInvoiceList"/>
     </button>
 
@@ -1432,6 +1523,15 @@
                         }
                     }
                 }
+                // "Save and Bill" on a WCB form: bill WCB, with the form's fee codes and diagnosis, as
+                // OSCAR 19's bound form showed them (#6938).
+                BillingCreateBilling2Form wcbBillSeed = (BillingCreateBilling2Form) request.getAttribute(BillingBCSetup2Action.WCB_BILL_SEED);
+                if (wcbBillSeed != null) {
+                    thisForm.setXml_billtype(wcbBillSeed.getXml_billtype());
+                    thisForm.setXml_other1(wcbBillSeed.getXml_other1());
+                    thisForm.setXml_other2(wcbBillSeed.getXml_other2());
+                    thisForm.setXml_diagnostic_detail1(wcbBillSeed.getXml_diagnostic_detail1());
+                }
             %>
             <table>
                 <tr>
@@ -1487,9 +1587,20 @@
                                         <div class="mb-3">
 
                                             <label for="xml_billtype"><fmt:message key="billing.billingtype"/></label>
+                                            <%
+                                                String formBillType = thisForm.getXml_billtype();
+                                                // data-carry: the physician reload sends this type back (see the
+                                                // #xml_provider handler). A type handed over, resumed or carried is
+                                                // kept; Private from the physician's default is not (a WCB hand-off
+                                                // shown over that default is), and MSP, the resting value, needs no
+                                                // carrying. Choosing a type sets it.
+                                                boolean carryBillType = formBillType != null && !formBillType.isBlank()
+                                                        && !"MSP".equals(formBillType)
+                                                        && !(billTypeFromPhysicianDefault && "Pri".equals(formBillType));
+                                            %>
                                             <select class="form-select" id="xml_billtype"
-                                                         name="xml_billtype" onchange="CheckType();gotoPrivate();">
-                                                <% String formBillType = thisForm.getXml_billtype(); %>
+                                                         name="xml_billtype" data-carry="<%= SafeEncode.forHtmlAttribute(String.valueOf(carryBillType)) %>"
+                                                         onchange="this.dataset.carry = 'true';CheckType();gotoPrivate();">
                                                 <option value="MSP" <%= "MSP".equals(formBillType) ? "selected" : "" %>>Bill MSP</option>
                                                 <option value="WCB" <%= "WCB".equals(formBillType) ? "selected" : "" %>>Bill WCB</option>
                                                 <option value="ICBC" <%= "ICBC".equals(formBillType) ? "selected" : "" %>>Bill ICBC</option>
@@ -1960,6 +2071,7 @@
 								1
 							</span>
                                             <input type="text" class="form-control" name="xml_other1"
+                                                       value="<%= SafeEncode.forHtmlAttribute(thisForm.getXml_other1()) %>"
                                                        onblur="checkSelectedCodes()"
                                                        onkeypress="return grabEnter(event,'OtherScriptAttach()')"/>
                                             <button type="button" class="btn btn-primary" title="Search code"
@@ -1986,6 +2098,7 @@
 								2
 							</span>
                                             <input type="text" class="form-control" name="xml_other2"
+                                                       value="<%= SafeEncode.forHtmlAttribute(thisForm.getXml_other2()) %>"
                                                        onblur="checkSelectedCodes()"
                                                        onkeypress="return grabEnter(event,'OtherScriptAttach()')"/>
                                             <button type="button" class="btn btn-primary" title="Search code"
@@ -2097,7 +2210,8 @@
 									1
 								</span>
                                             <input type="text" class="form-control jsonDxSearchInput"
-                                                       id="jsonDxSearchInput-1" name="xml_diagnostic_detail1"/>
+                                                       id="jsonDxSearchInput-1" name="xml_diagnostic_detail1"
+                                                       value="<%= SafeEncode.forHtmlAttribute(thisForm.getXml_diagnostic_detail1()) %>"/>
                                             <button type="button" title="Search diagnostic code"
                                                     class="btn btn-primary jsonDxSearchButton" value="jsonDxSearchInput-1">
                                                 <span class="fa-solid fa-magnifying-glass"></span>
@@ -2247,15 +2361,15 @@
                                             </tr>
                                             <%for (int i = 0; i < billlist1.length; i++) { %>
                                             <tr>
-                                                <%String svcCall = "addSvcCode('" + SafeEncode.forJavaScriptAttribute(billlist1[i].getServiceCode()) + "')"; %>
+                                                <%String svcCall = "addSvcCode('" + SafeEncode.forJavaScriptAttribute(billlist1[i].getServiceCode()) + "', this)"; %>
                                                 <td width="25%" valign="middle">
                                                     <div class="form-check"><label class="form-check-label">
-                                                        <input type="checkbox" class="form-check-input" name="service" value="<%=billlist1[i].getServiceCode()%>" onclick="<%=svcCall%>" />
-                                                        <%=billlist1[i].getServiceCode()%>
+                                                        <input type="checkbox" class="form-check-input" name="service" value="<carlos:encode value='<%= billlist1[i].getServiceCode() %>' context="htmlAttribute"/>" onclick="<%=svcCall%>" />
+                                                        <carlos:encode value='<%= billlist1[i].getServiceCode() %>'/>
                                                     </label></div>
                                                 </td>
                                                 <td width="61%">
-                                                    <%=billlist1[i].getDescription()%>
+                                                    <carlos:encode value='<%= billlist1[i].getDescription() %>'/>
                                                 </td>
                                                 <td width="14%">
                                                     <div align="right">
@@ -2286,15 +2400,15 @@
                                             </tr>
                                             <%for (int i = 0; i < billlist2.length; i++) { %>
                                             <tr>
-                                                <%String svcCall = "addSvcCode('" + SafeEncode.forJavaScriptAttribute(billlist2[i].getServiceCode()) + "')"; %>
+                                                <%String svcCall = "addSvcCode('" + SafeEncode.forJavaScriptAttribute(billlist2[i].getServiceCode()) + "', this)"; %>
                                                 <td width="25%">
                                                     <div class="form-check"><label class="form-check-label">
-                                                        <input type="checkbox" class="form-check-input" name="service" value="<%=billlist2[i].getServiceCode()%>" onclick="<%=svcCall%>"/>
-                                                        <%=billlist2[i].getServiceCode()%>
+                                                        <input type="checkbox" class="form-check-input" name="service" value="<carlos:encode value='<%= billlist2[i].getServiceCode() %>' context="htmlAttribute"/>" onclick="<%=svcCall%>"/>
+                                                        <carlos:encode value='<%= billlist2[i].getServiceCode() %>'/>
                                                     </label></div>
                                                 </td>
                                                 <td width="61%">
-                                                    <%=billlist2[i].getDescription()%>
+                                                    <carlos:encode value='<%= billlist2[i].getDescription() %>'/>
                                                 </td>
                                                 <td width="14%">
                                                     <div align="right">
@@ -2322,15 +2436,14 @@
                                             </tr>
                                             <%for (int i = 0; i < billlist3.length; i++) { %>
                                             <tr>
-                                                <%String svcCall = "addSvcCode('" + SafeEncode.forJavaScriptAttribute(billlist3[i].getServiceCode()) + "')"; %>
                                                 <td width="25%">
                                                     <div class="form-check"><label class="form-check-label">
-                                                        <input type="checkbox" class="form-check-input" name="service" value="<%=billlist3[i].getServiceCode()%>"/>
-                                                        <%=billlist3[i].getServiceCode()%>
+                                                        <input type="checkbox" class="form-check-input" name="service" value="<carlos:encode value='<%= billlist3[i].getServiceCode() %>' context="htmlAttribute"/>" onclick="addSvcCode('<carlos:encode value='<%= billlist3[i].getServiceCode() %>' context="javaScriptAttribute"/>', this)"/>
+                                                        <carlos:encode value='<%= billlist3[i].getServiceCode() %>'/>
                                                     </label></div>
                                                 </td>
                                                 <td width="61%">
-                                                    <%=billlist3[i].getDescription()%>
+                                                    <carlos:encode value='<%= billlist3[i].getDescription() %>'/>
                                                 </td>
                                                 <td width="14%" align="right">
                                                     <%=billlist3[i].getPrice()%>

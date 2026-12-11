@@ -4,6 +4,7 @@
  * and redisplay, using an owned synthetic patient. GET/HEAD rejection remains independently
  * covered by get-reject-rourke-form. All owned measurements and form versions are cleaned up. */
 const h = require('./lib/playwright-harness');
+const ui = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { captureRequest } = require('./lib/get-reject-probe');
 
@@ -13,17 +14,27 @@ async function workflow(s) {
   const value = '3.75';
   const observed = '2026-01-08';
   const measurementRows = `SELECT COUNT(*) FROM measurements WHERE demographicNo=${patient}`;
+  // Each saved form version keeps its checkbox values in form_boolean_value, keyed by form name and
+  // form id, so they are found by the ids of the patient's form rows before those rows are deleted.
   s.cleanup(() => {
+    const formIds = sql.rows(`SELECT ID FROM formRourke2017 WHERE demographic_no=${patient}`).map(row => Number(row[0]));
+    const ownedCheckboxRows = formIds.length
+      ? `SELECT COUNT(*) FROM form_boolean_value WHERE form_name='formRourke2017' AND form_id IN (${formIds.join(',')})`
+      : 'SELECT 0';
+    if (formIds.length) {
+      sql.execute(`DELETE FROM form_boolean_value WHERE form_name='formRourke2017' AND form_id IN (${formIds.join(',')})`);
+    }
     sql.execute(`DELETE FROM measurements WHERE demographicNo=${patient}; DELETE FROM formRourke2017 WHERE demographic_no=${patient}`);
-    h.assert(sql.value(`SELECT (${measurementRows}) + (SELECT COUNT(*) FROM formRourke2017 WHERE demographic_no=${patient})`) === '0',
-      'Owned measurements and form versions were not removed');
+    h.assert(sql.value(`SELECT (${measurementRows}) + (${ownedCheckboxRows})
+      + (SELECT COUNT(*) FROM formRourke2017 WHERE demographic_no=${patient})`) === '0',
+    'Owned measurements, form versions and their checkbox values were not removed');
   });
   let form;
   let date;
   const weightLink = () => form.locator(`a[onclick*="displayDemographicMeasurements('p1_wt1w'"]`).first();
   await s.step('E-Chart Forms opens Rourke 2017 for the owned patient', async () => {
     const chart = await s.chart();
-    await chart.locator('#menuTitle1 a').hover();
+    await ui.openFormsMenu(chart);
     form = await s.popup(chart, chart.getByRole('link', {name:'Rourke2017', exact:true}), 'rourke');
     await form.locator('#frmP1').waitFor();
     h.assert(new URL(form.url()).searchParams.get('demographic_no') === patient, 'Rourke opened another patient');

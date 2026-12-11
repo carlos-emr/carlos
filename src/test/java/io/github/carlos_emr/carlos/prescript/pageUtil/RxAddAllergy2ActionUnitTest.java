@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -58,10 +59,20 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link RxAddAllergy2Action}, focused on the "archive old allergy"
- * branch that regressed to an IDOR (issue #2467): the audit log must only record
- * an archive when {@link RxPatientData.Patient#deleteAllergy(int)} actually
- * archived a record owned by the session patient.
+ * Unit tests for {@link RxAddAllergy2Action}, focused on the request guards that
+ * must run before any allergy add/archive side effect fires.
+ *
+ * <p>Invariants pinned here:
+ * <ul>
+ *   <li>the "archive old allergy" branch that regressed to an IDOR (issue #2467):
+ *       an amendment must name an allergy owned by the requested patient, and the
+ *       audit log records an archive only when the conditional amendment actually
+ *       archived it (stale amendments are refused with 409, issue #4410);</li>
+ *   <li>malformed {@code type} values are rejected with HTTP 400 instead of
+ *       escaping as an unhandled {@code NumberFormatException} / 500; and</li>
+ *   <li>a retried save carrying the same {@code saveToken} writes at most once
+ *       (issue #3488).</li>
+ * </ul>
  *
  * @since 2026-07-06
  */
@@ -261,6 +272,83 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should reject a missing type before adding an allergy")
+    void shouldRejectAdd_whenTypeParameterMissing() throws Exception {
+        mockRequest.removeParameter("type");
+
+        String result = action.execute();
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        assertThat(mockResponse.getErrorMessage()).isEqualTo("Missing or empty type parameter");
+        verify(mockRxPatient, never()).addAllergy(any(), any());
+        verify(mockRxPatient, never()).deleteAllergy(anyInt());
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    @DisplayName("should reject a blank type before adding an allergy")
+    void shouldRejectAdd_whenTypeParameterIsBlank() throws Exception {
+        mockRequest.setParameter("type", "   ");
+
+        String result = action.execute();
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        assertThat(mockResponse.getErrorMessage()).isEqualTo("Missing or empty type parameter");
+        verify(mockRxPatient, never()).addAllergy(any(), any());
+        verify(mockRxPatient, never()).deleteAllergy(anyInt());
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    @DisplayName("should reject a non-numeric type before adding an allergy")
+    void shouldRejectAdd_whenTypeParameterIsNonNumeric() throws Exception {
+        mockRequest.setParameter("type", "abc");
+
+        String result = action.execute();
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        assertThat(mockResponse.getErrorMessage()).isEqualTo("Invalid type parameter");
+        verify(mockRxPatient, never()).addAllergy(any(), any());
+        verify(mockRxPatient, never()).deleteAllergy(anyInt());
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    @DisplayName("should not burn the saveToken when the type is malformed")
+    void shouldKeepSaveTokenUsable_whenTypeIsMalformed() throws Exception {
+        mockRequest.setParameter("saveToken", "11111111-2222-3333-4444-555555555555");
+        mockRequest.setParameter("type", "abc");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+
+        mockRequest.setParameter("type", "1");
+        assertThat(new RxAddAllergy2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(mockRxPatient, times(1)).addAllergy(any(), any());
+    }
+
+    @Test
+    @DisplayName("should add allergy when start date is absent")
+    void shouldAddAllergy_whenStartDateIsAbsent() throws Exception {
+        ArgumentCaptor<Allergy> allergyCaptor = ArgumentCaptor.forClass(Allergy.class);
+        mockRequest.setParameter("type", "0");
+        mockRequest.removeParameter("startDate");
+
+        String result = action.execute();
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        verify(mockRxPatient).addAllergy(any(), allergyCaptor.capture());
+        assertThat(allergyCaptor.getValue().getTypeCode()).isZero();
+        assertThat(allergyCaptor.getValue().getStartDate()).isNull();
+        logActionMock.verify(() -> LogAction.addLog(
+                eq("provider1"), eq(LogConst.ADD), eq(LogConst.CON_ALLERGY),
+                any(String.class), any(String.class), eq("123"), isNull()));
+        verify(mockRxPatient, never()).deleteAllergy(anyInt());
+    }
+
+    @Test
     @DisplayName("should add allergy and log ADD when no prior allergy is archived")
     void shouldAddAllergyAndLogAdd_whenNoAllergyToArchive() throws Exception {
         String result = action.execute();
@@ -269,9 +357,11 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         // The success redirect returns to this patient's allergy page.
         assertThat(action.getDemographicNo()).isEqualTo(123);
         verify(mockRxPatient).addAllergy(any(), any());
+        // The row names the allergy, the patient and the client address; the allergen and the
+        // reaction typed in are clinical text and stay out of the audit log.
         logActionMock.verify(() -> LogAction.addLog(
                 eq("provider1"), eq(LogConst.ADD), eq(LogConst.CON_ALLERGY),
-                any(String.class), any(String.class), eq("123"), any(String.class)));
+                any(String.class), any(String.class), eq("123"), isNull()));
         verify(mockRxPatient, never()).deleteAllergy(anyInt());
     }
 
@@ -290,7 +380,7 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(drugData.constructed()).isEmpty();
         }
         assertThat(action.isIdentifiersUnresolved()).isFalse();
-        org.mockito.ArgumentCaptor<Allergy> saved = org.mockito.ArgumentCaptor.forClass(Allergy.class);
+        ArgumentCaptor<Allergy> saved = ArgumentCaptor.forClass(Allergy.class);
         verify(mockRxPatient).addAllergy(any(), saved.capture());
         assertThat(saved.getValue().getDrugrefId()).isEqualTo("39007");
         assertThat(saved.getValue().getRegionalIdentifier()).isNullOrEmpty();
@@ -425,16 +515,14 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("type", "13");
         mockRequest.setParameter("ID", "100");
         mockRequest.setParameter("name", "AMOXIL");
-        RxDrugData.DrugMonograph monograph = mock(RxDrugData.DrugMonograph.class);
-        monograph.regionalIdentifier = "00012345";
-        when(monograph.getAtc()).thenReturn("J01CA04");
+        RxDrugData.DrugMonograph monograph = monograph("AMOXIL", "00012345", "J01CA04");
 
         try (MockedConstruction<RxDrugData> ignored = mockConstruction(RxDrugData.class,
                 (m, c) -> when(m.getDrug("100")).thenReturn(monograph))) {
             action.execute();
         }
 
-        org.mockito.ArgumentCaptor<Allergy> saved = org.mockito.ArgumentCaptor.forClass(Allergy.class);
+        ArgumentCaptor<Allergy> saved = ArgumentCaptor.forClass(Allergy.class);
         verify(mockRxPatient).addAllergy(any(), saved.capture());
         assertThat(saved.getValue().getAtc()).isEqualTo("J01CA04");
         assertThat(saved.getValue().getRegionalIdentifier()).isEqualTo("00012345");
@@ -454,11 +542,31 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
         }
 
-        org.mockito.ArgumentCaptor<Allergy> saved = org.mockito.ArgumentCaptor.forClass(Allergy.class);
+        ArgumentCaptor<Allergy> saved = ArgumentCaptor.forClass(Allergy.class);
         verify(mockRxPatient).addAllergy(any(), saved.capture());
         assertThat(saved.getValue().getAtc()).isNullOrEmpty();
         // The search id is kept as the DrugRef id but is not presented as a DIN.
         assertThat(saved.getValue().getDrugrefId()).isEqualTo("39007");
+        assertThat(saved.getValue().getRegionalIdentifier()).isNullOrEmpty();
+        assertThat(action.isIdentifiersUnresolved()).isTrue();
+    }
+
+    @Test
+    @DisplayName("should still save the allergy but flag it when DrugRef answers with no product")
+    void shouldSaveAndFlagAllergy_whenDrugRefKnowsNoSuchProduct() throws Exception {
+        mockRequest.setParameter("type", "13");
+        mockRequest.setParameter("ID", "39007");
+        mockRequest.setParameter("name", "AMOXIL");
+
+        // An unstubbed client answers null: the search id is not a product DrugRef holds.
+        try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(drugData.constructed()).isNotEmpty();
+        }
+
+        org.mockito.ArgumentCaptor<Allergy> saved = org.mockito.ArgumentCaptor.forClass(Allergy.class);
+        verify(mockRxPatient).addAllergy(any(), saved.capture());
+        assertThat(saved.getValue().getAtc()).isNullOrEmpty();
         assertThat(saved.getValue().getRegionalIdentifier()).isNullOrEmpty();
         assertThat(action.isIdentifiersUnresolved()).isTrue();
     }
@@ -482,6 +590,157 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should save a brand allergen without codes and flag it when its DrugRef id names another product (#6989)")
+    void shouldSaveWithoutIdentifiers_whenSearchIdNamesAnotherProduct() throws Exception {
+        mockRequest.setParameter("type", "13");
+        mockRequest.setParameter("ID", "100");
+        mockRequest.setParameter("name", "AMOXIL");
+        // The id is a row number of one DrugRef build; in this one it is another drug.
+        RxDrugData.DrugMonograph other = monograph("SYNTHETIC OTHER PRODUCT", "00099999", "B01AA03");
+
+        try (MockedConstruction<RxDrugData> ignored = mockConstruction(RxDrugData.class,
+                (m, c) -> when(m.getDrug("100")).thenReturn(other))) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        org.mockito.ArgumentCaptor<Allergy> saved = org.mockito.ArgumentCaptor.forClass(Allergy.class);
+        verify(mockRxPatient).addAllergy(any(), saved.capture());
+        assertThat(saved.getValue().getDescription()).isEqualTo("AMOXIL");
+        assertThat(saved.getValue().getAtc()).isNullOrEmpty();
+        assertThat(saved.getValue().getRegionalIdentifier()).isNullOrEmpty();
+        assertThat(action.isIdentifiersUnresolved()).isTrue();
+    }
+
+    @Test
+    @DisplayName("should keep a brand allergy's stored codes when it is amended, without asking DrugRef (#6989)")
+    void shouldKeepStoredIdentifiers_whenBrandAllergyIsAmended() throws Exception {
+        when(mockRxPatient.getAllergy(42)).thenReturn(brandAllergy("AMOXIL", "100", "00012345", "J01CA04"));
+        when(mockRxPatient.amendActiveAllergy(any(), any(), eq(42))).thenReturn(true);
+        postAmendmentOfBrandAllergy();
+        // What a lookup would answer since the drug data was refreshed: another product.
+        RxDrugData.DrugMonograph other = monograph("SYNTHETIC OTHER PRODUCT", "00099999", "B01AA03");
+
+        try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
+                (m, c) -> when(m.getDrug("100")).thenReturn(other))) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+            assertThat(drugData.constructed()).isEmpty();
+        }
+
+        org.mockito.ArgumentCaptor<Allergy> replacement = org.mockito.ArgumentCaptor.forClass(Allergy.class);
+        verify(mockRxPatient).amendActiveAllergy(any(), replacement.capture(), eq(42));
+        assertThat(replacement.getValue().getDescription()).isEqualTo("AMOXIL");
+        assertThat(replacement.getValue().getRegionalIdentifier()).isEqualTo("00012345");
+        assertThat(replacement.getValue().getAtc()).isEqualTo("J01CA04");
+        assertThat(replacement.getValue().getReaction()).isEqualTo("corrected reaction");
+        assertThat(action.isIdentifiersUnresolved()).isFalse();
+    }
+
+    @Test
+    @DisplayName("should read a missing ATC code by the stored DIN, never by the DrugRef id, when a brand allergy is amended (#6989)")
+    void shouldReadAtcByDin_whenAmendedBrandAllergyHoldsOnlyADin() throws Exception {
+        when(mockRxPatient.getAllergy(42)).thenReturn(brandAllergy("AMOXIL", "100", "00012345", null));
+        when(mockRxPatient.amendActiveAllergy(any(), any(), eq(42))).thenReturn(true);
+        postAmendmentOfBrandAllergy();
+        RxDrugData.DrugMonograph sameDrug = monograph("AMOXIL", "00012345", "J01CA04");
+        RxDrugData.DrugMonograph other = monograph("SYNTHETIC OTHER PRODUCT", "00099999", "B01AA03");
+
+        try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class, (m, c) -> {
+            when(m.getDrugByDIN("00012345")).thenReturn(sameDrug);
+            when(m.getDrug("100")).thenReturn(other);
+        })) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+            for (RxDrugData client : drugData.constructed()) {
+                verify(client, never()).getDrug(anyString());
+            }
+        }
+
+        org.mockito.ArgumentCaptor<Allergy> replacement = org.mockito.ArgumentCaptor.forClass(Allergy.class);
+        verify(mockRxPatient).amendActiveAllergy(any(), replacement.capture(), eq(42));
+        assertThat(replacement.getValue().getRegionalIdentifier()).isEqualTo("00012345");
+        assertThat(replacement.getValue().getAtc()).isEqualTo("J01CA04");
+        assertThat(action.isIdentifiersUnresolved()).isFalse();
+    }
+
+    @Test
+    @DisplayName("should not give an amended brand allergy the codes of the product its DrugRef id now names (#6989)")
+    void shouldNotTakeAnotherProductsCodes_whenAmendedBrandAllergyHoldsNone() throws Exception {
+        when(mockRxPatient.getAllergy(42)).thenReturn(brandAllergy("AMOXIL", "100", null, null));
+        when(mockRxPatient.amendActiveAllergy(any(), any(), eq(42))).thenReturn(true);
+        postAmendmentOfBrandAllergy();
+        RxDrugData.DrugMonograph other = monograph("SYNTHETIC OTHER PRODUCT", "00099999", "B01AA03");
+
+        try (MockedConstruction<RxDrugData> ignored = mockConstruction(RxDrugData.class,
+                (m, c) -> when(m.getDrug("100")).thenReturn(other))) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        org.mockito.ArgumentCaptor<Allergy> replacement = org.mockito.ArgumentCaptor.forClass(Allergy.class);
+        verify(mockRxPatient).amendActiveAllergy(any(), replacement.capture(), eq(42));
+        assertThat(replacement.getValue().getDescription()).isEqualTo("AMOXIL");
+        assertThat(replacement.getValue().getAtc()).isNullOrEmpty();
+        assertThat(replacement.getValue().getRegionalIdentifier()).isNullOrEmpty();
+        // The clinician is told the allergy may not be checked against prescriptions.
+        assertThat(action.isIdentifiersUnresolved()).isTrue();
+    }
+
+    @Test
+    @DisplayName("should look the new drug up when a first allergy replaces the No Known Drug Allergies entry (#6989)")
+    void shouldResolveNewAllergen_whenItReplacesNoKnownDrugAllergies() throws Exception {
+        Allergy noKnownDrugAllergies = new Allergy();
+        noKnownDrugAllergies.setTypeCode(0);
+        noKnownDrugAllergies.setDrugrefId("0");
+        noKnownDrugAllergies.setDescription("No Known Drug Allergies");
+        when(mockRxPatient.getAllergy(42)).thenReturn(noKnownDrugAllergies);
+        when(mockRxPatient.amendActiveAllergy(any(), any(), eq(42))).thenReturn(true);
+        mockRequest.setParameter("allergyToArchive", "42");
+        mockRequest.setParameter("type", "13");
+        mockRequest.setParameter("ID", "100");
+        mockRequest.setParameter("name", "AMOXIL");
+        RxDrugData.DrugMonograph newDrug = monograph("AMOXIL", "00012345", "J01CA04");
+
+        try (MockedConstruction<RxDrugData> ignored = mockConstruction(RxDrugData.class,
+                (m, c) -> when(m.getDrug("100")).thenReturn(newDrug))) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        org.mockito.ArgumentCaptor<Allergy> replacement = org.mockito.ArgumentCaptor.forClass(Allergy.class);
+        verify(mockRxPatient).amendActiveAllergy(any(), replacement.capture(), eq(42));
+        assertThat(replacement.getValue().getRegionalIdentifier()).isEqualTo("00012345");
+        assertThat(replacement.getValue().getAtc()).isEqualTo("J01CA04");
+        assertThat(action.isIdentifiersUnresolved()).isFalse();
+    }
+
+    /** A DrugRef answer: the label the drug search lists, the DIN and the ATC code. */
+    private static RxDrugData.DrugMonograph monograph(String product, String din, String atc) {
+        RxDrugData.DrugMonograph monograph = mock(RxDrugData.DrugMonograph.class);
+        monograph.product = product;
+        monograph.regionalIdentifier = din;
+        when(monograph.getAtc()).thenReturn(atc);
+        return monograph;
+    }
+
+    private static Allergy brandAllergy(String name, String drugrefId, String din, String atc) {
+        Allergy allergy = new Allergy();
+        allergy.setTypeCode(13);
+        allergy.setDescription(name);
+        allergy.setDrugrefId(drugrefId);
+        allergy.setRegionalIdentifier(din);
+        allergy.setAtc(atc);
+        return allergy;
+    }
+
+    /** What the Modify link and AddReaction2.jsp post for a stored brand allergy: its own identity. */
+    private void postAmendmentOfBrandAllergy() {
+        mockRequest.setParameter("allergyToArchive", "42");
+        mockRequest.setParameter("type", "13");
+        mockRequest.setParameter("ID", "100");
+        mockRequest.setParameter("name", "AMOXIL");
+        mockRequest.setParameter("reactionDescription", "corrected reaction");
+    }
+
+    @Test
     @DisplayName("should amend the active allergy and log ADD and ARCHIVE when it belongs to the session patient")
     void shouldLogArchive_whenAllergyBelongsToSessionPatient() throws Exception {
         mockRequest.setParameter("allergyToArchive", "42");
@@ -496,7 +755,7 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         verify(mockRxPatient, never()).addAllergy(any(), any());
         logActionMock.verify(() -> LogAction.addLog(
                 eq("provider1"), eq(LogConst.ADD), eq(LogConst.CON_ALLERGY),
-                any(String.class), any(String.class), eq("123"), any(String.class)));
+                any(String.class), any(String.class), eq("123"), isNull()));
         logActionMock.verify(() -> LogAction.addLog(
                 eq("provider1"), eq(LogConst.ARCHIVE), eq(LogConst.CON_ALLERGY),
                 eq("42"), any(String.class), eq("123"), isNull()));

@@ -72,6 +72,37 @@ public class SecurityDaoIntegrationTest extends CarlosTestBase {
         return sec;
     }
 
+    @Test
+    void shouldPreserveNewerAdminPassword_whenForcedResetUsesAnOlderCredentialVersion() {
+        Security login = createSecurity("100001", "forced-reset-version", "staged-hash");
+        login.setForcePasswordReset(true);
+        var passwordDate = new Date(1_700_000_000_000L);
+        login.setPasswordUpdateDate(passwordDate);
+        String stagedVersion = io.github.carlos_emr.carlos.www.admin.SecurityEditVersion.forPasswordReset(login);
+        login.setPassword("new-admin-hash");
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(securityDao.resetPasswordIfCurrent(login.getId(), stagedVersion, "stale-challenge-hash")).isNull();
+        Security latest = securityDao.find(login.getId());
+        assertThat(latest.getPassword()).isEqualTo("new-admin-hash");
+        assertThat(latest.isForcePasswordReset()).isTrue();
+        assertThat(latest.getPasswordUpdateDate().getTime()).isEqualTo(passwordDate.getTime());
+
+        String latestVersion = io.github.carlos_emr.carlos.www.admin.SecurityEditVersion.forPasswordReset(latest);
+        assertThat(securityDao.resetPasswordIfCurrent(login.getId(), latestVersion, "legitimate-reset-hash")).isNotNull();
+        entityManager.flush();
+        entityManager.clear();
+        Security reset = securityDao.find(login.getId());
+        assertThat(reset.getPassword()).isEqualTo("legitimate-reset-hash");
+        assertThat(reset.isForcePasswordReset()).isFalse();
+        assertThat(reset.getPasswordUpdateDate()).isAfter(passwordDate);
+        assertThat(securityDao.resetPasswordIfCurrent(reset.getId(),
+                io.github.carlos_emr.carlos.www.admin.SecurityEditVersion.forPasswordReset(reset), "duplicate-reset-hash")).isNull();
+        assertThat(securityDao.resetPasswordIfCurrent(reset.getId(), latestVersion, null)).isNull();
+        assertThat(securityDao.resetPasswordIfCurrent(Integer.MAX_VALUE, latestVersion, "missing-login-hash")).isNull();
+    }
+
     @Nested
     @DisplayName("findByProviderSite")
     class FindByProviderSite {
@@ -157,6 +188,37 @@ public class SecurityDaoIntegrationTest extends CarlosTestBase {
             Security found = securityDao.find(saved.getSecurityNo());
             assertThat(found).isNotNull();
             assertThat(found.getUserName()).isEqualTo("testuser2");
+        }
+    }
+
+    @Nested
+    @DisplayName("findForUpdate")
+    class FindForUpdate {
+
+        @Test
+        @Tag("read")
+        @DisplayName("should return the committed row when another writer changed it after this context loaded it")
+        void shouldReturnTheCurrentRow_whenAnotherWriterChangedItAfterItWasLoaded() {
+            Security saved = createSecurity("300001", "lockeduser", "hashed_pw");
+            saved.setForcePasswordReset(Boolean.FALSE);
+            entityManager.flush();
+            // Another administrator's save lands after this persistence context loaded the row.
+            entityManager.createNativeQuery("UPDATE security SET forcePasswordReset = ?1 WHERE security_no = ?2")
+                    .setParameter(1, Boolean.TRUE).setParameter(2, saved.getSecurityNo()).executeUpdate();
+            assertThat(saved.isForcePasswordReset()).isFalse();
+
+            Security locked = securityDao.findForUpdate(saved.getSecurityNo());
+
+            assertThat(locked).isSameAs(saved);
+            assertThat(locked.isForcePasswordReset()).isTrue();
+        }
+
+        @Test
+        @Tag("read")
+        @DisplayName("should return null for a missing or null security number")
+        void shouldReturnNull_whenNoLoginHasTheNumber() {
+            assertThat(securityDao.findForUpdate(Integer.MAX_VALUE)).isNull();
+            assertThat(securityDao.findForUpdate(null)).isNull();
         }
     }
 

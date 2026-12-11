@@ -73,8 +73,10 @@ public class ProviderSiteDaoIntegrationTest extends CarlosTestBase {
      * Creates a provider record in the database to satisfy FK constraints on providersite.
      */
     private void ensureProviderExists(String providerNo, String firstName, String lastName, String status) {
-        String sql = "MERGE INTO provider (provider_no, first_name, last_name, provider_type, sex, specialty, status) "
-                + "KEY(provider_no) VALUES (?, ?, ?, 'doctor', 'M', 'GP', ?)";
+        String sql = "INSERT INTO provider (provider_no, first_name, last_name, provider_type, sex, specialty, status) "
+                + "VALUES (?, ?, ?, 'doctor', 'M', 'GP', ?) ON DUPLICATE KEY UPDATE "
+                + "first_name=VALUES(first_name), last_name=VALUES(last_name), provider_type=VALUES(provider_type), "
+                + "sex=VALUES(sex), specialty=VALUES(specialty), status=VALUES(status)";
         entityManager.createNativeQuery(sql)
                 .setParameter(1, providerNo)
                 .setParameter(2, firstName)
@@ -88,7 +90,9 @@ public class ProviderSiteDaoIntegrationTest extends CarlosTestBase {
      * Creates a site record in the database to satisfy FK constraints on providersite.
      */
     private void ensureSiteExists(int siteId) {
-        String sql = "MERGE INTO site (site_id, name, short_name, bg_color, status) KEY(site_id) VALUES (?, 'Test Site', 'TS', '#FFFFFF', 1)";
+        String sql = "INSERT INTO site (site_id, name, short_name, bg_color, status) VALUES (?, 'Test Site', 'TS', '#FFFFFF', 1) "
+                + "ON DUPLICATE KEY UPDATE name=VALUES(name), short_name=VALUES(short_name), "
+                + "bg_color=VALUES(bg_color), status=VALUES(status)";
         entityManager.createNativeQuery(sql)
                 .setParameter(1, siteId)
                 .executeUpdate();
@@ -232,12 +236,14 @@ public class ProviderSiteDaoIntegrationTest extends CarlosTestBase {
             String inactiveSameSiteProvider = "710003";
             String otherSiteProvider = "710004";
             String systemSameSiteProvider = "-71005";
+            String inactiveSiteOnlyProvider = "710006";
 
             ensureProviderExists(currentProvider, "Current", "Provider", "1");
             ensureProviderExists(sameSiteProvider, "Blank", "Billing", "1");
             ensureProviderExists(inactiveSameSiteProvider, "Inactive", "Provider", "0");
             ensureProviderExists(otherSiteProvider, "Other", "Site", "1");
             ensureProviderExists(systemSameSiteProvider, "System", "Provider", "1");
+            ensureProviderExists(inactiveSiteOnlyProvider, "InactiveSite", "Provider", "1");
 
             ensureSiteExists(7101);
             ensureSiteExists(7102);
@@ -247,12 +253,27 @@ public class ProviderSiteDaoIntegrationTest extends CarlosTestBase {
             ensureProviderSiteExists(otherSiteProvider, 7102);
             ensureProviderSiteExists(systemSameSiteProvider, 7101);
 
+            // Inactive site (status = 0) shared between currentProvider and inactiveSiteOnlyProvider
+            entityManager.createNativeQuery(
+                    "INSERT INTO site (site_id, name, short_name, bg_color, status) VALUES (?, 'Inactive Site', 'IS', '#CCCCCC', 0) "
+                            + "ON DUPLICATE KEY UPDATE status=VALUES(status)")
+                    .setParameter(1, 7103)
+                    .executeUpdate();
+            entityManager.flush();
+            ProviderSite currentInactivePs = new ProviderSite();
+            currentInactivePs.setId(new ProviderSitePK(currentProvider, 7103));
+            dao.persist(currentInactivePs);
+            ProviderSite otherInactivePs = new ProviderSite();
+            otherInactivePs.setId(new ProviderSitePK(inactiveSiteOnlyProvider, 7103));
+            dao.persist(otherInactivePs);
+            entityManager.flush();
+
             List<Provider> result = dao.findActiveProvidersBySharedSites(currentProvider);
 
             assertThat(result)
                     .extracting(Provider::getProviderNo)
                     .contains(currentProvider, sameSiteProvider)
-                    .doesNotContain(inactiveSameSiteProvider, otherSiteProvider, systemSameSiteProvider);
+                    .doesNotContain(inactiveSameSiteProvider, otherSiteProvider, systemSameSiteProvider, inactiveSiteOnlyProvider);
             assertThat(result)
                     .filteredOn(provider -> sameSiteProvider.equals(provider.getProviderNo()))
                     .singleElement()

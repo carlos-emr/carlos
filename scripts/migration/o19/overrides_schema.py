@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2026 CARLOS Contributors
+# Modified by the CARLOS EMR Project in 2026 to preserve the missing Date
+# Received on documents imported from OSCAR 19.
 """Hand-curated schema-manifest overlay for the OSCAR 19 importer.
 
 generate_manifests.py deep-merges this over its mechanical O19/CARLOS schema
@@ -21,7 +23,10 @@ Classification principles (see docs/oscar19-to-carlos-migration-plan.md §4):
     win, clinic-added rows are appended. For tables where both systems seed
     near-identical standard rows and clinics add custom ones (encounter form
     registry, billing service codes, lookup lists). Tables whose natural key
-    is not the PK carry surrogate-id handling in the ETL (M4).
+    is not the PK carry surrogate-id handling in the ETL (M4). Two
+    refinements: EXACT_MERGE_KEYS compares a key byte for byte, and
+    CLINIC_WINS lets the clinic's values win on a key both sides hold
+    wherever the clinic's row is not a stock OSCAR row (issue #6479).
 * O19-only tables (absent from CARLOS) are ARCHIVE_PATIENT (clinical /
   patient-authored -> o19_archive + CSV, preflight B1 blocker),
   ARCHIVE_OTHER (clinic config, templates, logs -> o19_archive, advisory),
@@ -40,9 +45,19 @@ ran those updates they surface through preflight's unknown-table flow (B2,
 archive-by-default).
 """
 
-# The nullable consultation booking field no longer needs primitive coercion.
-# Refuse resuming a partially applied import under the previous conversion rules.
-SCHEMA_MAP_VERSION = "o19map-3"
+# Clinic-customised appointment statuses now win over the CARLOS seed, and
+# lab test mappings and diagnosis codes the clinic added are carried
+# (issue #6479). Refuse resuming a partially applied import under the
+# previous rules.
+SCHEMA_MAP_VERSION = "o19map-9"
+
+# Every colliding member receives a new name: an old shared file cannot be
+# assigned to a particular submission from its basename alone. CLI 1.3.2
+# builds and independently verifies these helpers and the live audit.
+BILLING_FILENAME_RULES = {
+    "billing_on_diskname": "o19-billing-v1",
+    "billing_on_filename": "o19-billing-v1",
+}
 
 #: Provinces the import verb will actually RUN, as opposed to provinces
 #: the package carries a profile for (generate_manifests.PROVINCES).
@@ -74,8 +89,17 @@ UNKNOWN_DATE_SENTINEL = "1970-01-02 00:00:00"
 # --- shared-table class overrides -----------------------------------------
 
 # CARLOS-owned data: the dump's rows are ignored entirely.
+#
+# Not here any longer (issue #6479): `measurementMap` and the diagnosis
+# code tables `icd9`, `icd10`, `ichppccode` and `OscarCode`. Every stock
+# OSCAR 19 row of those is in CARLOS's seed with the same key, so the only
+# rows the reference class removed were the ones a clinic entered itself:
+# lab test mappings whose loss sends new results outside the flowsheets
+# with no warning, and diagnosis codes whose loss hides Disease Registry
+# entries. They are merged below instead. `diagnosticcode` (billing
+# diagnosis codes) stays here: a billing question, not assessed there.
 CLASS_REFERENCE = {
-    "icd9", "icd10", "measurementMap", "diagnosticcode", "ichppccode",
+    "diagnosticcode",
     "billing_on_errorCode", "country_codes",
     # secPrivilege is the privilege-token vocabulary (x/r/w/u/d/o); the
     # role matrix itself (secObjPrivilege) and the object catalogue
@@ -83,7 +107,7 @@ CLASS_REFERENCE = {
     # overrides and patient-scoped lockouts live there
     "secPrivilege",
     "gstControl", "specialistsJavascript", "oscarcommlocations",
-    "OscarJob", "OscarJobType", "OscarCode", "oscar_msg_type",
+    "OscarJob", "OscarJobType", "oscar_msg_type",
     "fax_config",                    # CARLOS fax is SRFax/DB-configured
     "documentDescriptionTemplate",   # CARLOS-era feature seed
     "CdsFormOption", "batchEligibility", "CtlRelationships",
@@ -184,6 +208,71 @@ CLASS_MERGE = {
     "property": ["name", "provider_no"],
     # CARLOS adds gender codes (U, X) O19 lacks; clinic rows append
     "lst_gender": ["code"],
+    # Lab test mappings (issue #6479 B). Hl7textResultsData files a result
+    # as a measurement of the mapped type only when its identifier has a
+    # row here; without one the value is stored with a blank type, which
+    # flowsheets and decision support never find, and nothing tells the
+    # clinic. All 810 distinct stock OSCAR 19 mappings are in CARLOS's
+    # seed with the same LOINC code, so the merge changes nothing for
+    # stock rows: CARLOS's row stays where lab type, identifier and LOINC
+    # code agree, and the mappings the clinic added by hand are carried.
+    "measurementMap": ["lab_type", "ident_code", "loinc_code"],
+    # Diagnosis code tables (issue #6479 C). A Disease Registry entry
+    # (dxresearch) stores its code as text and is listed only when the
+    # code has a row in its coding system's table (the registry query
+    # joins the two), so a code the clinic added and CARLOS lacks hid the
+    # entry from the chart, from decision support and from flowsheet
+    # selection. CARLOS's row wins on a code both sides have; the clinic's
+    # other codes are added. P7 also lists any entry whose code is still
+    # missing (DX_CODE_TABLES below).
+    "icd9": ["icd9"],
+    "icd10": ["icd10"],
+    "ichppccode": ["ichppccode"],
+    "OscarCode": ["OscarCode"],
+}
+
+# Merge keys compared byte for byte -- letter case included -- whatever
+# the target column's collation says. Appointment status codes are case
+# sensitive: `t` (To Do) and `T` (Daysheet Printed) are two stock
+# statuses, and OSCAR 19 declares the column BINARY. A comparison that
+# folds case treats a clinic's `A` as CARLOS's `a` (issue #6479 A). Every
+# listed column must be one of the table's merge keys.
+EXACT_MERGE_KEYS = {
+    "appointment_status": ["status"],
+}
+
+# Merge tables on which the CLINIC's row wins over CARLOS's for the listed
+# columns, wherever the clinic's row is not a stock OSCAR row (issue #6479
+# A). The rows of `appointment_status` are the clinic's own vocabulary --
+# stock `a` to `e` are literally named "Customized 1" to "Customized 5" --
+# and every appointment already booked carries the code. Letting CARLOS's
+# placeholder win renamed every one of those appointments back to
+# "Customized 1" and could switch a status the clinic uses off.
+#
+# "Stock" is generated, not curated: every row an OSCAR 19 seed or update
+# script inserts into the table, a column the script did not set taken at
+# the column's default (generate_manifests.stock_rows). A row identical
+# to one of those on every listed column keeps CARLOS's values, as
+# before: an untouched clinic changed nothing worth keeping, and CARLOS's
+# own defaults (`f` active, the short letters) are deliberate. Columns
+# not listed -- `editable`, the id -- stay CARLOS's.
+CLINIC_WINS = {
+    "appointment_status": ["description", "color", "icon", "active",
+                           "short_letter_colour", "short_letters"],
+}
+
+# dxresearch.coding_system -> the code table the Disease Registry joins an
+# entry to; the table's code column has the table's own name
+# (DxresearchDAOImpl.findResearchAndCodingSystemByDemographicAndCondingSystem:
+# `dxresearch_code = c.<coding system>`). P7 lists every live registry
+# entry whose code has no row there and fails verification until it is
+# resolved (issue #6479 C). `msp` and `SnomedCore` have no such table in
+# a stock CARLOS (the SNOMED CT tables are licensed and loaded separately)
+# and are not checked.
+DX_CODE_TABLES = {
+    "icd9": "icd9",
+    "icd10": "icd10",
+    "ichppccode": "ichppccode",
 }
 
 # Rows a merge-class table must NOT accept from the dump: privilege objects
@@ -213,9 +302,20 @@ MERGE_EXCLUDE = {
 # Seed rows a later Flyway migration DELETEs again (the static tuple count
 # over-counts them): table -> rows to subtract from the P0 floor.
 SEED_COUNT_DELETIONS = {
+    # V1.0.59.2 retires the worksheet menu entry in both provinces.
+    "encounterForm": 1,
     # common/V1.0.9 removes the carlosdoc-scoped _admin.schedule.groupCreate
     # denial the on_data baseline seeded
     "secObjPrivilege": 1,
+}
+
+# These literal SELECT seeds both add one row on a fresh Flyway installation,
+# whose admin role already has _admin=x. They are not VALUES tuples. The native
+# CDS permission contract verifies the real row count and evaluator behavior.
+# Existing installations retain every explicit grant or denial.
+SEED_COUNT_ADDITIONS = {
+    # Release V1.0.59.41 independent export, V1.0.59.43 independent import.
+    "secObjPrivilege": 2,
 }
 
 # Rows the CARLOS webapp creates on its FIRST START (ContextStartupListener:
@@ -273,15 +373,79 @@ FK_REMAP = {
 
 # --- shared tables that must NOT copy ---------------------------------------
 
-# Bearer/OAuth tokens issued by the OSCAR 19 install. Copying them would let
-# every token that was live on the old server authenticate against CARLOS;
-# they are archived for the record and never restored into the live schema
-# (integrations re-authorize after the migration).
-ARCHIVE_SHARED = {"SecurityToken", "ServiceAccessToken", "ServiceRequestToken"}
+# Preserve established OAuth 1.0a grants across a clinic migration. Browser/security
+# sessions and unfinished authorization handshakes still stay in the archive.
+ARCHIVE_SHARED = {"SecurityToken", "ServiceRequestToken"}
 
-# Copied verbatim, but they ARE credentials: the ETL report names them under
-# a rotate/verify advisory (OAuth consumer secrets, signing key pairs).
-CREDENTIAL_TABLES = ["ServiceClient", "oscarKeys", "publicKeys"]
+# Copied verbatim, including access-token secrets. The existing carry-credentials
+# acknowledgement covers these; migration does not rotate or renew credentials.
+CREDENTIAL_TABLES = ["ServiceClient", "ServiceAccessToken", "oscarKeys", "publicKeys"]
+
+# The pinned early O19 tree predates the configurable client lifetime column.
+# Later O19 clinics have it: include it in the manifest so effective_entry copies
+# their setting, rather than treating it as a vendor column to archive. The CLI
+# supplies -1 ONLY when this column is absent (the early O19 issuance behavior).
+SOURCE_OPTIONAL_COLUMNS = {
+    "ServiceClient": {"lifetime"},
+    # The pinned early O19 baseline predates this column. Later clinics
+    # carry it; NULL and each known enum value must arrive unchanged.
+    "DigitalSignature": {"ModuleType"},
+}
+
+# --- adaptive column mapping --------------------------------------------------
+#
+# The map above is built from ONE OSCAR 19 commit. A clinic on another line
+# (OSCAR 15, upstream's `stable` branch, a briefly Open-O-supported site) can
+# carry a column the commit lacks but CARLOS has under the same name:
+# preventions.snomedId, provider.practitionerNoType, view.providerNo. The
+# generator lists, per table, every CARLOS column the map does not fill, and
+# rules each one `adaptive` (the CLI copies a same-named source column into it
+# when the dump has one whose type fills CARLOS's unchanged) or `held` (a
+# same-named source column keeps today's treatment -- kept as
+# import_archived_<column> -- until a ruling is written for it). The rule is
+# generic; the three names below are its only curated inputs.
+
+# Tables that decide who can sign in, how, and with which rights. A CARLOS
+# column on one of them is never filled by the adaptive rule, however plain
+# it looks: carrying sign-in material across needs the same explicit ruling
+# as the credentials themselves (CREDENTIAL_TABLES are held too, by the
+# generator). The ONE ID columns on `security` are the live case.
+ADAPTIVE_LOGIN_TABLES = {
+    "security": "sign-in credentials and second factors",
+    "SecurityArchive": "earlier sign-in credentials",
+    "secUserRole": "who holds which role",
+    "secRole": "the roles that grant rights",
+}
+
+# Columns that hold ids of the source installation's own list entries under
+# names the FK convention cannot see: no `gender` or `pronoun` table exists
+# for `genderId` / `pronounId` to name. Open-O added both beside the free-text
+# `gender` / `pronoun` (update-2024-01-09.sql). CARLOS has no table for either
+# list and resolves neither id (CdsDemographicCarriedValuesResolver keeps them
+# source only on a CDS import), so a copied id would name nothing CARLOS
+# knows, while REST and the CDS export hand it out as the patient's. The text
+# columns carry their own meaning and stay adaptive. {table: {column:
+# reason}}; the generator refuses an entry that is not an unfilled CARLOS
+# column of a copy-class table, so a stale one cannot linger.
+_SOURCE_LIST_ID = ("an id in the source installation's own {0} list, which "
+                   "CARLOS has no table for")
+ADAPTIVE_HELD_COLUMNS = {
+    table: {"genderId": _SOURCE_LIST_ID.format("gender"),
+            "pronounId": _SOURCE_LIST_ID.format("pronoun")}
+    for table in ("demographic", "demographicArchive")
+}
+
+# The first dated patch CARLOS wrote itself. The frozen legacy set
+# (database/mysql/updates) holds OSCAR's dated patches, then Open-O's, then --
+# from this date -- CARLOS's own module removals and cleanups from before
+# Flyway. Those describe CARLOS, not any database a clinic runs: their DROPs
+# would make the OSCAR tables they remove look unreliable to the source
+# fingerprint, and a column they add has no OSCAR origin to cite. Dated
+# patches from this day on are left out of both. Every file in the set entered
+# this repository in one commit, so git cannot draw the line; the names can:
+# up to 2025-05-27 they are Open-O's bare dates, from 2025-08-13 CARLOS's
+# descriptive `update-2025-08-13-survey-deprecation.sql` style.
+CARLOS_LEGACY_PATCHES_FROM = "2025-08-13"
 
 # The claim header P7 aggregates by fiscal year, per province. It is the
 # money check -- the one verification an operator's accountant will ask
@@ -328,6 +492,8 @@ CLAIM_HEADER_TABLE = {
 #   where the CARLOS schema has no such table and the clinic's rows must
 #   be preserved.
 PROVINCE_SCOPED = {
+    "billing_on_diskname": "on",
+    "billing_on_filename": "on",
     # live in the CARLOS BC schema; removed from the Ontario one
     "formBCAR2007": "on",
     # Ontario billing and lab stacks: no BC install carries them
@@ -374,7 +540,16 @@ BY_PROVINCE = {
         # plus the nine MSP has added since (B, J, K, L, N, Q, U, V, W).
         # So it is the textbook union: CARLOS's codes win, anything the
         # clinic added appends.
-        "CLASS_MERGE": {"billingvisit": ["visittype", "region"]},
+        "CLASS_MERGE": {
+            "billingvisit": ["visittype", "region"],
+            # V1.0.59.3 seeds WorkSafeBC catalogs by these natural codes.
+            # Forms store codes, not the lookup surrogate IDs. Keep the
+            # CARLOS reference wording and append clinic-only codes;
+            # original clinic rows remain in the merge archive.
+            "wcb_bp_code": ["code"],
+            "wcb_noi_code": ["code"],
+            "wcb_side": ["sidetype"],
+        },
         # Three directories CARLOS seeds ONLY in the BC migration set
         # (V1.0.6, INSERT IGNORE without the surrogate column, so the
         # seeded rows take auto_increment ids 1..N):
@@ -402,6 +577,27 @@ BY_PROVINCE = {
             # that table's seed is deleted would leave 14209 rows
             # pointing at specIds that no longer exist.
             "serviceSpecialists",
+            # The BC billing reference lists V1.0.59.70 seeds for a fresh
+            # install (#6997): bill statuses and types, the fee-item time,
+            # age and chronic-disease rules, and the Teleplan adjustment
+            # and explanatory codes. Until that migration these tables
+            # were empty on a Flyway-built target and the clinic's rows
+            # were simply copied in. The clinic's rows still win, whole:
+            # the lists are what its billing has been validated against,
+            # and OSCAR 19's own seed differs from CARLOS's (10 time rules
+            # against 47, 126 age rules against 149, and 281 explanatory
+            # codes worded differently), so a merge would change how an
+            # imported clinic's claims validate. An id-intact copy on top
+            # of the seed would collide on every primary key; deleting the
+            # seed first keeps the import's result what it was.
+            #
+            # A dump without one of these tables leaves the CARLOS seed
+            # in place (absent_table_disposition: "CARLOS defaults stand").
+            "billingstatus_types", "billingtypes",
+            "billing_msp_servicecode_times",
+            "billing_service_code_conditions", "billing_cdm_service_codes",
+            "ctl_billingservice_age_rules",
+            "teleplan_adj_codes", "teleplan_refusal_code",
         },
         # P0 requires a copy-class table to hold EXACTLY the manifest's
         # seed count, and serviceSpecialists' seed is produced by an
@@ -587,6 +783,7 @@ DROP = {
 # still get shadow-table capture, just without blocking.
 B3_COLUMNS = {
     ("drugs", "dispensingUnits"),
+    ("favorites", "dispensingUnits"),
     ("document", "fileSignature"),
 }
 # (drugs.outside_provider survives in CARLOS and copies; the generator
@@ -675,14 +872,22 @@ NOT_RENAMES = {
     # CARLOS additions -- the co-occurrence is coincidence, and the drop
     # itself was ruled on when it was added to B3_COLUMNS.
     ("document", "fileSignature"): (
-        "curated B3 drop; CARLOS's abnormal/report_media/sent_date_time "
-        "are additions",
-        ("abnormal", "report_media", "sent_date_time")),
+        "curated B3 drop; CARLOS's abnormal/receivedDate/report_media/sent_date_time "
+        "and CDS source content-precision metadata are additions, not file signatures "
+        "(receivedDate is left empty on import, #6477)",
+        ("abnormal", "receivedDate", "report_media", "sent_date_time", "cds_content_precision")),
     ("drugs", "dispensingUnits"): (
         "curated B3 drop; CARLOS's demographic_contact_id/protocol/"
-        "priorRxProtocol/pharmacyId are additions",
+        "priorRxProtocol/pharmacyId and CDS currentness, exact dose text and "
+        "projection-completeness metadata, the native optimistic-lock counter, prior archive state and ingredients "
+        "are additions, not dispensing units",
         ("demographic_contact_id", "protocol", "priorRxProtocol",
-         "pharmacyId")),
+         "pharmacyId", "cds_currentness", "cds_dose_text", "cds_projection_incomplete", "row_version",
+         "archived_before_lifecycle", "archived_date_before_lifecycle", "archived_reason_before_lifecycle",
+         "medication_components")),
+    ("favorites", "dispensingUnits"): (
+        "O19 stores dispensingUnits separately from unitName. A populated value is shadowed and requires preflight review before transfer",
+        ("medication_components",)),
 
     # The eRx module CARLOS removed. CARLOS's defaultBillingLocation and
     # defaultSliCode are unrelated additions.
@@ -708,6 +913,14 @@ NOT_RENAMES = {
         "are additions",
         ("oneIdKey", "oneIdEmail", "delegateOneIdEmail", "usingMfa",
          "mfaSecret")),
+    # The archive mirrors `security`, so the same pair recurs one table
+    # over. CARLOS's archived usingMfa (V1.0.59, #5120) is the MFA on/off
+    # setting O19 never had; an imported O19 archive row keeps NULL there
+    # ("not recorded"), which is the truth about it.
+    ("SecurityArchive", "storageVersion"): (
+        "O19 storage-scheme marker; CARLOS's archived usingMfa is an "
+        "addition",
+        ("usingMfa",)),
 }
 
 # The same question one level up: (o19_table, carlos_table) -> why the pair
@@ -808,13 +1021,24 @@ CARLOSDOC_SEED_DELETES = [
 # synthesizes for them (SQL over the staging row alias `s`). The ETL
 # pre-check aborts naming any such column that lacks an entry here.
 VALUE_EXPRS = {
+    "billing_on_diskname": {
+        "ohipfilename": "(SELECT f.`imported_filename` FROM {archive}.`billing_on_diskname__filenames` f WHERE f.`row_id` = s.`id`)",
+    },
+    "billing_on_filename": {
+        "htmlfilename": "(SELECT f.`imported_filename` FROM {archive}.`billing_on_filename__filenames` f WHERE f.`row_id` = s.`id`)",
+    },
     # uid groups pharmacy record revisions in CARLOS; each imported O19
     # pharmacy heads its own group.
     "pharmacyInfo": {"uid": "s.`recordID`"},
-    # document.receivedDate is nullable with no default: it would simply
-    # be NULL for every imported row; the O19 observation date is the
-    # honest value
-    "document": {"receivedDate": "s.`observationdate`"},
+    # document.receivedDate (Date Received) is deliberately NOT synthesized
+    # (#6477, clinically reviewed): OSCAR 19 never recorded when a document
+    # reached the clinic, and the observation date is the date of the
+    # clinical event, not of receipt. Copying it made every imported
+    # document look received the day it was written, indistinguishable
+    # from a date staff entered, and displaced the CDS export's fallback to
+    # contentdatetime (the real filing time). The column is nullable with
+    # no default, so imported rows arrive with it empty ("not recorded"),
+    # the same as a CARLOS document nobody has dated.
     # O19's update_date default (0001-01-01) and MySQL zero dates count
     # as absent; the target is a NOT NULL TIMESTAMP, so no NULLIF is
     # added by the sanitizer and the zero dates must be caught here
@@ -828,6 +1052,21 @@ VALUE_EXPRS = {
     # property merges on (name, provider_no); O19 writes '' where CARLOS
     # writes NULL for a global key, so both spell the key the same way
     "property": {"provider_no": "NULLIF(s.`provider_no`, '')"},
+    # CARLOS keeps one LIVE Consent row per patient and consent type
+    # (uq_consent_live_type, #3845); an OSCAR 19 clinic can hold several,
+    # and NULL flags. `deleted` is read from the o19_archive helper the
+    # ETL builds before this copy (o19etl.consent_live_statements), which
+    # ranks the live rows by the application's own rule and retires the
+    # rest; `{archive}` is filled by o19etl.source_expr. A NULL optout is
+    # no recorded decision: the helper retires the row and it is stored
+    # as an opt-out, so a row restored by hand later fails safe. So does
+    # the lookup: a row the helper does not know arrives retired (the
+    # ETL refuses to copy at all when there is one).
+    "Consent": {
+        "optout": "COALESCE(s.`optout`, 1)",
+        "deleted": "COALESCE((SELECT r.`deleted` FROM "
+                   "{archive}.`Consent__live` r WHERE r.`id` = s.`id`), 1)",
+    },
 }
 
 SEED_PROVIDER_NO = "999998"

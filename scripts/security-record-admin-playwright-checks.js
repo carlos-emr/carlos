@@ -10,19 +10,28 @@
  *
  * Asserted: the search lists exactly the owned login; the edit page reflects the
  * row; saving a rename plus two flag changes writes exactly those columns (the
- * password/PIN sentinels leave the credentials untouched); the renamed login can
- * still sign in; both mutators refuse GET without writing; the delete removes the
- * row, the search no longer lists it, and the deleted login is refused at the
- * front door (lands on /loginfailed, never on the schedule).
+ * password/PIN sentinels leave the credentials untouched) and archives the pre-edit
+ * row once in SecurityArchive; the renamed login can still sign in; where the legacy
+ * PIN controls are offered, a new PIN is stored only as a salted hash, archived the
+ * same way, and signs in; both mutators refuse GET without writing; the delete
+ * removes the row, the search no longer lists it, and the deleted login is refused
+ * at the front door (lands on /loginfailed, never on the schedule).
  *
+ * The delegated staff login edits an ordinary account. A second, protected clinic
+ * administrator is visible to the full administrator only.
  * Fixtures: one marker-named provider row, its security row (password hash and PIN
  * copied from the configured test login so config.testPassword/testPin sign it in)
- * and one doctor role, all seeded by SQL and removed by cleanup, which asserts they
- * are gone. No demo row is touched.
+ * and one doctor role, all seeded by SQL and removed by cleanup together with the
+ * SecurityArchive rows the edits write, which asserts they are gone. No demo row is
+ * touched.
  */
+const { authenticatedProbe } = require('./lib/authenticated-probe');
+const { authzReadFixture } = require('./lib/authz-read-fixture');
+const { signIn } = require('./lib/authz-read-probe');
 const h = require('./lib/playwright-harness');
 const { clickOpensPopupOrNavigates, dataTableRows } = require('./lib/playwright-ui');
 const { revealAuditLink } = require('./lib/playwright-link-audit');
+const { failedLoginText } = require('./lib/throwaway-login-fixture');
 const { runWorkflow } = require('./lib/workflow-session');
 const { randomInt } = require('node:crypto');
 
@@ -44,6 +53,8 @@ function pickUnusedProviderNo(sql) {
     const used = sql.value(`SELECT ${[
       `(SELECT COUNT(*) FROM provider WHERE provider_no=${c})`,
       `(SELECT COUNT(*) FROM security WHERE provider_no=${c})`,
+      // Edits archive rows under the provider number; cleanup counts them by it too.
+      `(SELECT COUNT(*) FROM SecurityArchive WHERE provider_no=${c})`,
       `(SELECT COUNT(*) FROM log WHERE provider_no=${c})`,
       ...PROVIDER_LINKED_TABLES.map(table => `(SELECT COUNT(*) FROM ${table} WHERE provider_no=${c})`),
       ...PROVIDER_PREFERENCE_TABLES.map(table => `(SELECT COUNT(*) FROM ${table} WHERE providerNo=${c})`),
@@ -101,6 +112,8 @@ async function workflow(s) {
     const ownedLog = `(provider_no=${no} OR (contentId IN (${h.sqlString(userName)},${h.sqlString(renamed)})
       AND action IN ('failed','unlock')))`;
     sql.execute(`DELETE FROM log WHERE ${ownedLog}`);
+    // The edits archive the pre-edit row (SecurityManager.updateSecurityRecord).
+    if (securityNo) sql.execute(`DELETE FROM SecurityArchive WHERE security_no=${securityNo} AND provider_no=${no}`);
     sql.execute(`DELETE FROM security WHERE provider_no=${no} AND user_name IN (${h.sqlString(userName)},${h.sqlString(renamed)})`);
     for (const table of PROVIDER_LINKED_TABLES) sql.execute(`DELETE FROM ${table} WHERE provider_no=${no}`);
     // Logging in creates ProviderPreference (keyed providerNo) and may add its children.
@@ -109,6 +122,7 @@ async function workflow(s) {
     h.assert(sql.value(`SELECT (SELECT COUNT(*) FROM security WHERE provider_no=${no})
       + (SELECT COUNT(*) FROM secUserRole WHERE provider_no=${no}) + (SELECT COUNT(*) FROM provider WHERE provider_no=${no})
       + (SELECT COUNT(*) FROM log WHERE ${ownedLog})
+      + (SELECT COUNT(*) FROM SecurityArchive WHERE provider_no=${no})
       + ${PROVIDER_PREFERENCE_TABLES.map(table => `(SELECT COUNT(*) FROM ${table} WHERE providerNo=${no})`).join(' + ')}`) === '0',
     'Owned security/provider fixtures were not removed');
   });
@@ -132,8 +146,26 @@ async function workflow(s) {
   const before = snapshot();
   h.assert(before && before[0] === userName, 'The security fixture snapshot is incomplete');
 
-  const { page: admin } = await clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#admin-panel,#admin2').first(),
-    { context, recorder, label: 'security-admin', timeout: TIMEOUT });
+  const accounts = authzReadFixture({ sql, marker: s.marker, provider: s.provider, testUser: config.testUser });
+  s.cleanup(() => accounts.cleanup());
+  const delegated = accounts.addLogin(accounts.addRole({ _appointment: 'r', '_admin.userAdmin': 'w' }));
+  const clinicAdmin = accounts.addLogin('admin');
+  const { page: fullAdmin } = await clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#admin-panel,#admin2').first(),
+    { context, recorder, label: 'security-full-admin', timeout: TIMEOUT });
+  const delegate = await signIn(s, delegated);
+  s.cleanup(() => delegate.context.close());
+  const { page: admin } = await clickOpensPopupOrNavigates(delegate.page, delegate.page.locator('#admin-panel,#admin2').first(),
+    { context: delegate.context, recorder, label: 'security-delegated-admin', timeout: TIMEOUT });
+  await s.step('the full administrator can find the protected login and delegated staff see no matching account', async () => {
+    const fullSearch = await openSection(fullAdmin, 'input[name="keyword"]');
+    const fullResults = await searchByUserName(fullAdmin, fullSearch, clinicAdmin.username);
+    h.assert(await fullResults.rows.getByRole('link', { name: clinicAdmin.username, exact: true }).count() === 1,
+      'The protected login did not appear for the full clinic administrator');
+    const staffSearch = await openSection(admin, 'input[name="keyword"]');
+    const staffResults = await searchByUserName(admin, staffSearch, clinicAdmin.username);
+    h.assert(await staffResults.rows.getByRole('link', { name: clinicAdmin.username, exact: true }).count() === 0,
+      'The protected login appeared in the delegated staff list');
+  });
   let frame;
   await s.step('search by user name lists exactly the owned login with its provider number', async () => {
     frame = await openSection(admin, 'input[name="keyword"]');
@@ -148,6 +180,12 @@ async function workflow(s) {
     h.assert(new URL(frame.url()).searchParams.get('keyword') === securityNo, 'The edit page opened a record other than the owned login');
     // The update form is also table-nested, so its inputs are located from the frame.
     const form = frame;
+    for (const name of ['user_name', 'password', 'conPassword', 'b_ExpireSet', 'date_ExpireDate',
+      'pin', 'conPin', 'forcePasswordReset', 'b_LocalLockSet', 'b_RemoteLockSet']) {
+      const control = frame.locator(`[name="${name}"]`);
+      if (await control.count()) h.assert(await control.evaluate(element => element.labels.length > 0),
+        `Security control ${name} has no associated label`);
+    }
     h.assert(await form.locator('input[name="user_name"]').inputValue() === userName, 'The edit page shows the wrong user name');
     h.assert(await form.locator('input[name="provider_no"]').inputValue() === providerNo, 'The edit page shows the wrong provider number');
     h.assert(await form.locator('input[name="security_no"]').inputValue() === securityNo, 'The edit page carries the wrong security_no');
@@ -170,6 +208,12 @@ async function workflow(s) {
       'The security row did not change exactly as submitted (credentials, expiry date or other flags moved)');
     h.assert(sql.value(`SELECT lastUpdateDate >= NOW() - INTERVAL 5 MINUTE FROM security WHERE security_no=${securityNo}`) === '1',
       'The update did not stamp lastUpdateDate');
+    // The pre-edit row is archived once: the original name, flags and credentials, not the edit.
+    const archived = sql.rows(`SELECT user_name,password,provider_no,pin,b_ExpireSet,b_LocalLockSet,b_RemoteLockSet
+      FROM SecurityArchive WHERE security_no=${securityNo}`);
+    h.assert(archived.length === 1, `The update wrote ${archived.length} SecurityArchive rows instead of one`);
+    h.assert(JSON.stringify(archived[0]) === JSON.stringify([userName, before[1], providerNo, before[3], '0', '1', '1']),
+      'SecurityArchive did not keep the pre-edit state of the record');
   });
   await s.step('the renamed login still signs in with the unchanged password and PIN', async () => {
     const ctx2 = await h.newContext(context.browser(), config);
@@ -179,13 +223,42 @@ async function workflow(s) {
       h.assert(/providercontrol|appointment/i.test(schedule.url()), 'The renamed login did not reach the schedule');
     } finally { await ctx2.close(); }
   });
+  await s.step('a new PIN is stored only as a salted hash, archived, and signs in', async () => {
+    frame = await openSection(admin, 'input[name="keyword"]');
+    await searchByUserName(admin, frame, renamed);
+    await navigateFrame(admin, frame, frame.getByRole('link', { name: renamed, exact: true }));
+    const pinBox = frame.locator('input[name="pin"]');
+    if (await pinBox.count() === 0 || await pinBox.isDisabled()) {
+      // The installation hides legacy PINs (MFA only): there is no PIN to change.
+      console.log('security-record-admin: legacy PIN controls are not offered; PIN storage step not applicable');
+      return;
+    }
+    const pinBefore = sql.value(`SELECT pin FROM security WHERE security_no=${securityNo}`);
+    const newPin = String(randomInt(1000, 10000));
+    await pinBox.fill(newPin);
+    await frame.locator('input[name="conPin"]').fill(newPin);
+    await navigateFrame(admin, frame, frame.locator('input[name="subbutton"]'));
+    h.assert(/Security Record Updated Successfully/.test(await frame.locator('h2').first().innerText()), 'The PIN change did not report success');
+    const [storedPin, pinDated] = sql.rows(`SELECT pin, pinUpdateDate >= NOW() - INTERVAL 5 MINUTE FROM security WHERE security_no=${securityNo}`)[0];
+    h.assert(storedPin && storedPin !== newPin && storedPin !== pinBefore && !storedPin.includes(newPin) && storedPin.length >= 40,
+      'The new PIN was not stored as a salted hash');
+    h.assert(pinDated === '1', 'The PIN change did not stamp pinUpdateDate');
+    const archivedPins = sql.rows(`SELECT pin FROM SecurityArchive WHERE security_no=${securityNo} ORDER BY id`).map(row => row[0]);
+    h.assert(archivedPins.length === 2 && archivedPins[1] === pinBefore, 'The PIN change did not archive the previous PIN once');
+    const ctx2 = await h.newContext(context.browser(), config);
+    ctx2.on('page', p => h.wireStrictPage(p, 'security-new-pin-login', recorder));
+    try {
+      const schedule = await h.login(ctx2, { ...config, testUser: renamed, testPin: newPin }, recorder, { label: 'security-new-pin-login' });
+      h.assert(/providercontrol|appointment/i.test(schedule.url()), 'The login with the new PIN did not reach the schedule');
+    } finally { await ctx2.close(); }
+  });
   await s.step('SecurityUpdate and SecurityDelete refuse GET without writing', async () => {
     const after = snapshot();
-    const update = await context.request.get(h.appUrl(config.baseUrl, '/admin/SecurityUpdate'), {
+    const update = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, '/admin/SecurityUpdate'), {
       params: { security_no: securityNo, user_name: userName + 'g', provider_no: providerNo, password: 'Rejected1!', conPassword: 'Rejected1!',
         pin: '0000', conPin: '0000', b_ExpireSet: '1', date_ExpireDate: '2000-01-01' }, maxRedirects: 0 });
     h.assert(update.status() === 405, `SecurityUpdate answered GET with HTTP ${update.status()}, expected 405`);
-    const remove = await context.request.get(h.appUrl(config.baseUrl, '/admin/SecurityDelete'), { params: { keyword: securityNo }, maxRedirects: 0 });
+    const remove = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, '/admin/SecurityDelete'), { params: { keyword: securityNo }, maxRedirects: 0 });
     h.assert(remove.status() === 405 && remove.headers().allow === 'POST', 'SecurityDelete must reject GET with Allow: POST');
     h.assert(JSON.stringify(snapshot()) === JSON.stringify(after), 'A rejected GET changed the security record');
   });
@@ -231,7 +304,9 @@ async function workflow(s) {
       const refused = url.searchParams.get('login') === 'failed' || url.pathname.endsWith('/loginfailed');
       h.assert(refused, `The deleted login reached ${h.pathOnly(page.url())} instead of the failed-login page`);
       const body = await page.locator('body').innerText();
-      h.assert(/Login failed\. Username or Password is incorrect\.|Please correct and try again/.test(body)
+      // The form above offered the PIN box (the fill would have thrown otherwise), so a
+      // /index?login=failed refusal names the PIN; /loginfailed shows its own hint instead.
+      h.assert((body.includes(failedLoginText(true)) || /Please correct and try again/.test(body))
         && await page.locator('a.adhour').count() === 0, 'The deleted login was not refused');
       if (url.searchParams.get('login') === 'failed') h.assert(await page.locator('#username').isVisible(), 'The login form was not offered again');
     } finally { await ctx3.close(); }

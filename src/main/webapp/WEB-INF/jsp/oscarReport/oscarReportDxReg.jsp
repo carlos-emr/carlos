@@ -53,9 +53,9 @@
     }
 %>
 
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.DxresearchDAO" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Dxresearch" %>
-<%@ page import="io.github.carlos_emr.carlos.dxresearch.util.*" %>
+
+
+
 <%@ page import="java.util.*, java.sql.*" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -132,7 +132,8 @@
             }
         </style>
 
-    </head>
+    <%@ include file="/WEB-INF/jsp/common/carlosTableAssets.jspf" %>
+</head>
     <%
         ProviderPreference providerPreference = (ProviderPreference) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
         String curUser_no = (String) session.getAttribute("user");
@@ -141,14 +142,16 @@
         if (useProviderPreference && providerPreference != null) mygroupno = providerPreference.getMyGroupNo();
         if (mygroupno == null || mygroupno.isBlank()) mygroupno = "*";
         pageContext.setAttribute("mygroupno", mygroupno);
-        String radiostatus = (String) session.getAttribute("radiovaluestatus");
+        String radiostatus = (String) request.getAttribute("radiovaluestatus");
+        if (radiostatus == null || radiostatus.isEmpty()) {
+            radiostatus = (String) session.getAttribute("radiovaluestatus");
+        }
         if (radiostatus == null || radiostatus.isEmpty()) {
             radiostatus = "patientRegistedAll";
             session.setAttribute("radiovaluestatus", radiostatus);
         }
-        String formAction = request.getContextPath() + "/report/DxresearchReport?method=" + radiostatus;
+        String formAction = request.getContextPath() + "/report/DxresearchReport?method=" + io.github.carlos_emr.carlos.utility.SafeEncode.forUriComponent(radiostatus);
         request.setAttribute("radiostatus", radiostatus);
-        request.setAttribute("listview", request.getSession().getAttribute("listview"));
         request.setAttribute("codeSearch", request.getSession().getAttribute("codeSearch"));
         //request.setAttribute("editingCode", request.getSession().getAttribute("editingCode"));
         String editingCodeType = (String) session.getAttribute("editingCodeType");
@@ -187,7 +190,7 @@
                     <select name="codesystem" class="sel" id="codingSystem">
                         <option value="">Select Coding System</option>
                         <c:forEach var="codingSys" items="${codingSystem.codingSystems}">
-                            <option value="${codingSys}">${codingSys}</option>
+                            <option value="${carlos:forHtmlAttribute(codingSys)}">${carlos:forHtml(codingSys)}</option>
                         </c:forEach>
                     </select>
                     <input type="text" id="codesearch" placeholder="search description" name="codesearch"
@@ -205,14 +208,24 @@
             <strong>Search all patients with disease codes:</strong>
         </div>
 
-        <form action="<%=formAction%>" method="post" class="d-flex flex-wrap align-items-center gap-2" accept-charset="UTF-8">
+        <form action="<carlos:encode value='<%= formAction %>' context="htmlAttribute"/>" method="post" class="d-flex flex-wrap align-items-center gap-2" accept-charset="UTF-8">
 
             <div class="row">
-                <display:table name="codeSearch" id="codeSearch" class="table table-sm table-striped">
-                    <display:column property="type" title="Code System"/>
-                    <display:column property="dxSearchCode" title="Code"/>
-                    <display:column property="description" title="Description"/>
-                </display:table>
+                <c:if test="${not empty codeSearch}">
+                <table class="table table-sm table-striped" id="codeSearch" data-carlos-table data-page-size="0" data-default-sort="0" data-default-order="ascending">
+<thead><tr>
+                    <th scope="col">Code System</th>
+                    <th scope="col">Code</th>
+                    <th scope="col">Description</th>
+                </tr></thead>
+<tbody><c:forEach var="codeSearch" items="${codeSearch}" varStatus="tableRowStatus"><tr class="${tableRowStatus.count % 2 == 0 ? 'even' : 'odd'}">
+                    <td>${carlos:forHtml(codeSearch.type)}</td>
+                    <td>${carlos:forHtml(codeSearch.dxSearchCode)}</td>
+                    <td>${carlos:forHtml(codeSearch.description)}</td>
+                </tr></c:forEach></tbody>
+</table>
+                </c:if>
+<c:if test="${empty codeSearch}">Nothing found to display.</c:if>
             </div>
             <div class="row">
                 <div class="form-check form-check-inline">
@@ -257,8 +270,8 @@
                         <%
                             for (Provider p : providerDao.getActiveProviders()) {
                         %>
-                        <option value="<%=p.getProviderNo()%>" <%=mygroupno.equals(p.getProviderNo()) ? "selected" : ""%>>
-                            <%=p.getFormattedName()%>
+                        <option value="<carlos:encode value='<%= p.getProviderNo() %>' context="htmlAttribute"/>" <%=mygroupno.equals(p.getProviderNo()) ? "selected" : ""%>>
+                            <carlos:encode value='<%= p.getFormattedName() %>' context="html"/>
                         </option>
                         <%
                             }
@@ -271,15 +284,15 @@
                             for (MyGroup g : myGroupDao.searchmygroupno()) {
 
                         %>
-                        <option value="<%="_grp_"+g.getId().getMyGroupNo()%>" <%=(mygroupno.equals("_grp_" + g.getId().getMyGroupNo())
-                                || (useProviderPreference && mygroupno.equals(g.getId().getMyGroupNo()))) ? "selected" : ""%>><%=g.getId().getMyGroupNo()%>
+                        <option value="<carlos:encode value='<%= "_grp_" + g.getId().getMyGroupNo() %>' context="htmlAttribute"/>" <%=(mygroupno.equals("_grp_" + g.getId().getMyGroupNo())
+                                || (useProviderPreference && mygroupno.equals(g.getId().getMyGroupNo()))) ? "selected" : ""%>><carlos:encode value='<%= g.getId().getMyGroupNo() %>' context="html"/>
                         </option>
                         <%
                             }
 
                             for (Provider p : providerDao.getActiveProviders()) {
                         %>
-                        <option value="<%=p.getProviderNo()%>" <%=mygroupno.equals(p.getProviderNo()) ? "selected" : ""%>><%=p.getFormattedName()%>
+                        <option value="<carlos:encode value='<%= p.getProviderNo() %>' context="htmlAttribute"/>" <%=mygroupno.equals(p.getProviderNo()) ? "selected" : ""%>><carlos:encode value='<%= p.getFormattedName() %>' context="html"/>
                         </option>
                         <%
                             }
@@ -294,25 +307,50 @@
 
             <h3>Results</h3>
             <div class="row">
-                <display:table name="listview" id="listview" class="table table-striped table-hover table-sm">
-                    <display:column property="strFirstName" title="First Name"/>
-                    <display:column property="strLastName" title="Last Name"/>
-                    <display:column property="strSex" title="Sex"/>
-                    <display:column property="strDOB" title="DOB"/>
-                    <display:column property="strPhone" title="Phone"/>
-                    <display:column property="strHIN" title="HIN"/>
-                    <display:column property="strCodeSys" title="Code System"/>
-                    <display:column property="strCode" title="Code"/>
-                    <display:column property="strStartDate" title="Start Date"/>
-                    <display:column property="strUpdateDate" title="Update Date"/>
-                    <display:column property="strStatus" title="Status"/>
-                </display:table>
+                <table class="table table-striped table-hover table-sm" id="listview">
+<thead><tr>
+                    <th scope="col">First Name</th>
+                    <th scope="col">Last Name</th>
+                    <th scope="col">Sex</th>
+                    <th scope="col">DOB</th>
+                    <th scope="col">Phone</th>
+                    <th scope="col">HIN</th>
+                    <th scope="col">Code System</th>
+                    <th scope="col">Code</th>
+                    <th scope="col">Start Date</th>
+                    <th scope="col">Update Date</th>
+                    <th scope="col">Status</th>
+                </tr></thead>
+<tbody><c:forEach var="listview" items="${listview}" varStatus="tableRowStatus"><tr class="${tableRowStatus.count % 2 == 0 ? 'even' : 'odd'}">
+                    <td>${carlos:forHtml(listview.strFirstName)}</td>
+                    <td>${carlos:forHtml(listview.strLastName)}</td>
+                    <td>${carlos:forHtml(listview.strSex)}</td>
+                    <td>${carlos:forHtml(listview.strDOB)}</td>
+                    <td>${carlos:forHtml(listview.strPhone)}</td>
+                    <td>${carlos:forHtml(listview.strHIN)}</td>
+                    <td>${carlos:forHtml(listview.strCodeSys)}</td>
+                    <td>${carlos:forHtml(listview.strCode)}</td>
+                    <td>${carlos:forHtml(listview.strStartDate)}</td>
+                    <td>${carlos:forHtml(listview.strUpdateDate)}</td>
+                    <td>${carlos:forHtml(listview.strStatus)}</td>
+                </tr></c:forEach></tbody>
+</table>
             </div>
 
 
-            <c:if test="${ not empty listview and not empty listview.strCode }">
-                <input type="button" class="btn btn-secondary" value="Download Excel"
-                       onclick="javascript:this.form.action='${pageContext.servletContext.contextPath}/report/DxresearchReport?method=patientExcelReport';this.form.submit()">
+            <c:if test="${not empty listview}">
+                <c:choose>
+                    <c:when test="${not empty dxExportToken}">
+                        <input type="hidden" name="exportToken" value="${carlos:forHtmlAttribute(dxExportToken)}"/>
+                        <input type="button" class="btn btn-secondary" value="Download Excel"
+                               onclick="javascript:this.form.action='${pageContext.servletContext.contextPath}/report/DxresearchReport?method=patientExcelReport';this.form.submit()">
+                    </c:when>
+                    <c:otherwise>
+                        <div class="alert alert-warning" role="alert">
+                            Report export exceeds the configured download size limit. Narrow the report criteria to export.
+                        </div>
+                    </c:otherwise>
+                </c:choose>
             </c:if>
 
         </form>

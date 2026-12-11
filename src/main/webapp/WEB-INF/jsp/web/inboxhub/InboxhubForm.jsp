@@ -19,21 +19,21 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
 
 <%@ page import="java.util.*" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@ page import="io.github.carlos_emr.carlos.lab.ca.on.*" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 
-<%@ page import="org.apache.logging.log4j.Logger" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.OscarLogDao" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.inboxhub.query.InboxhubQuery" %>
+
+
+
+
+
+
 <%@ page import="io.github.carlos_emr.carlos.mds.data.CategoryData" %>
-<%@ page import="org.owasp.encoder.Encode" %>
+
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 
@@ -633,6 +633,10 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
     try {
         const inboxhubRefreshChannel = new BroadcastChannel('inboxhub-refresh');
         inboxhubRefreshChannel.onmessage = function(event) {
+            if (event && event.data && event.data.labType === 'HL7' && isInboxhubItemToken(event.data.compatibilityFor)) {
+                refreshInboxhubAfterHrmRevoke();
+                return;
+            }
             if (event && event.data && event.data.action === 'hrm-revoked') {
                 if (event.data.labType === 'HRM' && isInboxhubItemToken(event.data.segmentID)) {
                     refreshInboxhubAfterHrmRevoke();
@@ -651,7 +655,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
             // screen that is the whole job: the badges are re-read from hidden inputs on
             // every draw, so the totals have to move whether or not anything is re-fetched.
             const handledInPlace = acknowledgedId
-                ? dropAcknowledgedInboxhubItem(acknowledgedId, acknowledgedType, acknowledgedRows)
+                ? dropAcknowledgedInboxhubItem(acknowledgedId, acknowledgedType, acknowledgedRows, event.data.retainedVersionIds)
                 : false;
             if (handledInPlace) {
                 // Deliberately NO full re-fetch. fetchInboxhubData re-runs the whole search from
@@ -911,6 +915,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
      */
     var nextInboxhubItem = null;
     var previousInboxhubItem = null;
+    var legacyInboxhubRefreshPending = false;
 
     /**
      * Records the items on either side of the one about to be removed.
@@ -1061,14 +1066,24 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
      * @param {string} segmentId segment id of the acknowledged lab, document or HRM report
      * @param {string} labType its report type; older senders may not supply one
      * @param {number} clearedCount routing rows the acknowledgement cleared; see above
-     * @return {boolean} true when the item was on screen AND the inbox holds the whole result
-     *                   set, so nothing needs re-fetching; false when the server must be asked
+     * @param {Array} versionMetadata empty compatibility marker from a current sender
+     * @return {boolean} true when no additional caller refresh is needed (including an already
+     *                   scheduled resync); false when the caller must re-fetch the result set
      */
-    function dropAcknowledgedInboxhubItem(segmentId, labType, clearedCount) {
+    function dropAcknowledgedInboxhubItem(segmentId, labType, clearedCount, versionMetadata) {
         const itemEl = inboxhubItemElement(segmentId, labType);
         // A sender that predates the typed message — a popup running a cached script — gives
         // only an id, and then the rendered row is the one place the type can come from.
         const resolvedType = labType || (itemEl.length > 0 ? itemEl.data('labType') : null);
+        if (resolvedType === 'HL7' && !Array.isArray(versionMetadata)) {
+            // A cached sender may infer both rows and badge counts from an obsolete
+            // chain. Re-submit once to replace the list AND server-owned totals.
+            if (!legacyInboxhubRefreshPending) {
+                legacyInboxhubRefreshPending = true;
+                refreshInboxhubAfterHrmRevoke();
+            }
+            return true;
+        }
         removeInboxhubRow(segmentId, resolvedType);
         // The total moves whether or not a row was on screen — the clinician may have changed
         // a filter while the popup was open. Row removal and counting are separate for that
@@ -1207,7 +1222,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
             success: function(data) {
                 settle();
                 if (generation !== inboxhubResultSetGeneration) { return; }
-                mergeInboxhubPreviewCards(data);
+                mergeInboxhubPreviewCards(consumeInboxCompletenessNotice(data));
                 if (resumePaging || isInboxhubPreviewScrolledToEnd()) { fetchInboxhubViewData(); }
             },
             error: function(xhr, status) {
@@ -1558,9 +1573,11 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
 			data: inboxSearchFormData + filter + "&page=" + page + "&pageSize=" + pageSize,			
 			success: function(data, status, xhr) {
                 if (!ownsInboxhubPageFetch(xhr, generation)) { return; }
-                addDataInInboxhubViewTable(data);
+                const fillPreview = addDataInInboxhubViewTable(data);
                 page++;
                 settleInboxhubPageFetch(xhr, generation);
+                // An omitted page can leave the viewport too short for another scroll event.
+                if (fillPreview && hasMoreData) { fetchInboxhubViewData(); }
 			},
             error: function(xhr, status, error) {
                 if (!settleInboxhubPageFetch(xhr, generation)) { return; }
@@ -1594,7 +1611,16 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         }
     }
 
+    function consumeInboxCompletenessNotice(data) {
+        return data.replace(/<div data-inbox-incomplete="true"[^>]*>[\s\S]*?<\/div>/g, function(notice) {
+            jQuery('#inboxhubIncompleteNotice').remove();
+            jQuery('#inboxhubMode').before(jQuery(notice).attr('id', 'inboxhubIncompleteNotice'));
+            return '';
+        });
+    }
+
     function addDataInInboxhubListTable(data) {
+        data = consumeInboxCompletenessNotice(data);
         if (page == 1) {
             jQuery("#inboxhubMode").html(data);
             jQuery('#inbox_table').DataTable().draw(false); // `draw(false)` prevents resetting the scroll position
@@ -1646,12 +1672,14 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
     }
 
     function addDataInInboxhubViewTable(data) {
+        data = consumeInboxCompletenessNotice(data);
         if (page == 1) {
             jQuery("#inboxhubMode").html(data);
         } else {
             jQuery("#inboxViewItems").append(data);
         }
         settlePendingPreviewAdvance();
+        return document.getElementById('inboxhubIncompleteNotice') && isInboxhubPreviewScrolledToEnd();
     }
 
     function autoCompleteProvider() {
@@ -1694,6 +1722,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
             superseded.request.abort();
         }
         jQuery("#inboxhubMode").empty();
+        jQuery('#inboxhubIncompleteNotice').remove();
         // The rendered result set is going away, so what this window took off screen is no
         // longer a statement about anything. See handledInboxhubItems for why the counted
         // record, whose totals survive the fetch, deliberately does NOT follow it here.
@@ -1759,6 +1788,12 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
     }
 
     function updateInboxhubListProgress() {
+        // Keep the warning visible and load the remaining valid pages. At the end,
+        // omit the 100% completion signal because the visible results have gaps.
+        if (!hasMoreData && document.getElementById('inboxhubIncompleteNotice')) {
+            stopInboxhubListProgress(0);
+            return;
+        }
         const totalResultsCount = jQuery("#totalResultsCount").val();
         const currentlyLoadedResultsCount = jQuery('#inboxhubListModeTableBody tr').length;
 
@@ -1766,7 +1801,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
             return;
         }
 
-        if (totalResultsCount >= currentlyLoadedResultsCount && hasMoreData) {
+        if (totalResultsCount > 0 && totalResultsCount >= currentlyLoadedResultsCount && hasMoreData) {
             const percentage = (currentlyLoadedResultsCount / totalResultsCount) * 100;
             const formattedPercentage = percentage === 100 ? '100' : percentage.toFixed(2); // Keep 2 digits after decimal
             jQuery('#loadInboxListProgressBar').css('width', formattedPercentage + '%').attr('aria-valuenow', currentlyLoadedResultsCount);

@@ -30,13 +30,13 @@
 --%>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
 
 <%@ page
-        import="java.util.*, io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig, io.github.carlos_emr.CarlosProperties, io.github.carlos_emr.carlos.util.StringUtils,io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.*" %>
+        import="java.util.*, io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig, io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.*" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBeanHandler" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean" %>
 <%
@@ -132,9 +132,11 @@
                                 <select name="identifier">
                                     <option value="0">None Selected</option>
 
-                                    <% for (EctMeasurementTypesBean measurementTypes : vec) { %>
-                                    <option value="<%=measurementTypes.getType()%>,FLOWSHEET,<%=measurementTypes.getTypeDisplayName()%>"><%=measurementTypes.getTypeDisplayName()%>
-                                        (<%=measurementTypes.getType()%>)
+                                    <% for (EctMeasurementTypesBean measurementTypes : vec) {
+                                        String optionVal = measurementTypes.getType() + ",FLOWSHEET," + measurementTypes.getTypeDisplayName();
+                                    %>
+                                    <option value="<carlos:encode value='<%= optionVal %>' context="htmlAttribute"/>"><carlos:encode value='<%= measurementTypes.getTypeDisplayName() %>' context="html"/>
+                                        (<carlos:encode value='<%= measurementTypes.getType() %>' context="html"/>)
                                     </option>
                                     <% } %>
                                 </select>
@@ -163,7 +165,7 @@
                             <td colspan="2">
                                 <ul>
                                     <% for (EctMeasurementTypesBean measurementTypes : vec) { %>
-                                    <li><%=measurementTypes.getTypeDisplayName()%> (<%=measurementTypes.getType()%>)
+                                    <li><carlos:encode value='<%= measurementTypes.getTypeDisplayName() %>' context="html"/> (<carlos:encode value='<%= measurementTypes.getType() %>' context="html"/>)
                                     </li>
                                     <% } %>
                                 </ul>

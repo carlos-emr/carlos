@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c6955d6d54d3cfb26784d730c8a13b21e96277bd",
+  "comparisonSha256": "1b056c0170d2be87551d68d382fe765df7f850c1a45f6aea3eb92c6732adcabe",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrug.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "121b92f34e143c3aa218ea0c3bfdcf057e30f73d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 99.2063492063492,
+      "sourceBlob": "af920215d13ad307019316ed4c6e80c286ad508f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DrugConverterImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e8f5c6f9dba3a570a1290c4eff494972861835fc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "08612dd6cdfa86bd8461db59a40db3681ab8525b"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "96c0468e34f292a899f23eb73b2641a2661a2159",
+  "baselineSourceTree": "c6955d6d54d3cfb26784d730c8a13b21e96277bd",
+  "baselineReportSha256": "f538a18056be3887a4b40462a71c00ab5af945109348382a79b5a93d47ed033f",
+  "baselineLane": "PR #6367 focused JDK 25 Maven unit tests covering the 3-pass review fixes across DoseText, Drug, DrugStrength, BPMH, REST converters, CDS lookup, RxUtil, RxWriteScript2Action, RxRePrescribe2Action, and RxUpdateFavorite2Action.",
+  "baselineTestCounts": {
+    "tests": 717,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "531e0aa83cd958c38aa536645c46525cb187223263d669588bb52da7c08e7e04",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the final Surefire TEST-*.xml reports, with one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "96c0468e34f292a899f23eb73b2641a2661a2159",
+  "baselineAdditionalTestRuns": []
+}

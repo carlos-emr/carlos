@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.webserv.rest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -30,6 +31,8 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import java.io.IOException;
 import java.util.Collections;
@@ -37,6 +40,7 @@ import java.util.List;
 
 import jakarta.ws.rs.core.Response;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -48,6 +52,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrint;
 import io.github.carlos_emr.carlos.commn.dao.EncounterTemplateDao;
+import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.commn.model.EncounterTemplate;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.PreferenceManager;
@@ -83,6 +89,9 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
     @Mock
     private PreferenceManager mockPreferenceManager;
 
+    @Mock
+    private CdsLegacyProjectionService mockCdsProjection;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
@@ -92,12 +101,45 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
         injectDependency(service, "consultationManager", mockConsultationManager);
         injectDependency(service, "encounterTemplateDao", mockEncounterTemplateDao);
         injectDependency(service, "preferenceManager", mockPreferenceManager);
+        service.setCdsLegacyProjectionService(mockCdsProjection);
         return service;
+    }
+
+    /** Grants the independent patient-scoped module and record boundaries required to print. */
+    private void grantPrintRead() {
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), anyInt())).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_demographic"), eq("r"), anyInt())).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_casemgmt.notes"), eq("r"), anyInt())).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
+    }
+
+    @Test
+    @DisplayName("print returns 403 and never builds the PDF without chart read")
+    void shouldReturn403_whenChartReadDeniedForPrint() {
+        try (var printers = mockConstruction(CaseManagementPrint.class)) {
+            Response response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
+                    .query("printOps", "{\"printType\":\"all\",\"cpp\":true,\"selectedList\":[]}").get();
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(printers.constructed()).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("print checks chart read for the requested patient, not any patient")
+    void shouldReturn403_whenChartReadGrantedOnlyForAnotherPatient() {
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq(456))).thenReturn(true);
+        try (var printers = mockConstruction(CaseManagementPrint.class)) {
+            Response response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
+                    .query("printOps", "{\"printType\":\"selected\",\"selectedList\":[\"42\"]}").get();
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(printers.constructed()).isEmpty();
+        }
     }
 
     @Test
     @DisplayName("selected notes ignore an incomplete optional dates object")
     void shouldPrintSelectedNotes_withIncompleteOptionalDates() throws Exception {
+        grantPrintRead();
         try (var printers = mockConstruction(
                 CaseManagementPrint.class)) {
             Response response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
@@ -115,6 +157,7 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
     @Test
     @DisplayName("date mode passes both bounds and all-note selection to the PDF service")
     void shouldPrintDateRange_withCompleteBounds() throws Exception {
+        grantPrintRead();
         try (var printers = mockConstruction(CaseManagementPrint.class)) {
             Response response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
                     .query("printOps", "{\"printType\":\"dates\",\"selectedList\":[],\"dates\":{"
@@ -122,6 +165,8 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
                     .get();
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(printers.constructed()).hasSize(1);
+            // A date-range print leaves unreadable notes out, so only the chart context is checked first.
+            verify(printers.constructed().getFirst()).requirePrintable(any(), eq(123), eq(true), eq(new String[0]), any());
             verify(printers.constructed().getFirst()).doPrint(any(), eq(123), eq(true), eq(new String[0]),
                     eq(false), eq(false), eq(false), eq(false), eq(false), eq(true),
                     any(java.util.Calendar.class), any(java.util.Calendar.class), any(), any());
@@ -129,8 +174,65 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
     }
 
     @Test
+    @DisplayName("an imported CDS record the print cannot show answers 409 in plain text before the PDF stream starts")
+    void shouldReturn409BeforeStreaming_whenAPrintedCategoryHoldsUnprintableCdsData() {
+        grantPrintRead();
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), anyInt())).thenReturn(true);
+        doThrow(new CdsLegacyProjectionException()).when(mockCdsProjection)
+                .requireSupported(123, java.util.Set.of("ClinicalNotes", "PersonalHistory", "FamilyHistory",
+                        "PastHealth", "ProblemList", "RiskFactors", "AlertsAndSpecialNeeds",
+                        "MedicationsAndTreatments"));
+        try (var printers = mockConstruction(CaseManagementPrint.class)) {
+            Response response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
+                    .query("printOps", "{\"printType\":\"selected\",\"selectedList\":[\"42\"],\"rx\":true}").get();
+
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(response.getMediaType().toString()).startsWith("text/plain");
+            assertThat(response.readEntity(String.class)).isEqualTo(new CdsLegacyProjectionException().getMessage());
+            assertThat(response.getHeaderString("Cache-Control")).isEqualTo("no-store");
+            assertThat(printers.constructed()).hasSize(1);
+            verify(printers.constructed().getFirst()).requirePrintable(any(), eq(123), eq(false), eq(new String[]{"42"}), any());
+            verifyNoMoreInteractions(printers.constructed().getFirst());
+        }
+    }
+
+    @Test
+    @DisplayName("a printed section the reader may not read answers 403 before the CDS check or the PDF stream")
+    void shouldReturn403BeforeTheCdsCheckOrStreaming_whenAPrintedSectionIsRefused() {
+        grantPrintRead();
+        try (var printers = mockConstruction(CaseManagementPrint.class)) {
+            Response response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
+                    .query("printOps", "{\"printType\":\"selected\",\"selectedList\":[\"42\"],\"allergies\":true}")
+                    .get();
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(printers.constructed()).isEmpty();
+        }
+        verify(mockSecurityInfoManager).hasPrivilege(any(), eq("_allergy"), eq("r"), eq(123));
+        verifyNoInteractions(mockCdsProjection);
+    }
+
+    @Test
+    @DisplayName("a refused note selection answers 403 before the PDF stream starts")
+    void shouldReturn403BeforeStreaming_whenASelectedNoteIsRefused() {
+        grantPrintRead();
+        try (var printers = mockConstruction(CaseManagementPrint.class, (printer, context) ->
+                doThrow(new CaseManagementPrint.NoteAccessDeniedException())
+                        .when(printer).requirePrintable(any(), any(), anyBoolean(), any(), any()))) {
+            Response response = request().path("/recordUX/123/print").replaceHeader("Accept", "application/pdf")
+                    .query("printOps", "{\"printType\":\"selected\",\"selectedList\":[\"42\"]}").get();
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(printers.constructed()).hasSize(1);
+            verify(printers.constructed().getFirst()).requirePrintable(any(), eq(123), eq(false), eq(new String[]{"42"}), any());
+            verifyNoMoreInteractions(printers.constructed().getFirst());
+        }
+    }
+
+    @Test
     @DisplayName("date printing rejects incomplete, invalid and reversed bounds before streaming")
     void shouldRejectDateRange_withInvalidBounds() {
+        grantPrintRead();
         String[] dates = {"{}", "{\"start\":\"2026-10-03T00:00:00Z\"}",
                 "{\"start\":null,\"end\":\"2026-10-03T00:00:00Z\"}",
                 "{\"start\":\"invalid\",\"end\":\"2026-10-03T00:00:00Z\"}",
@@ -150,6 +252,7 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
     @Test
     @DisplayName("PDF generation errors produce HTTP failure instead of empty successful downloads")
     void shouldReturnServerError_whenChartPrintingFails() {
+        grantPrintRead();
         try (var _ = mockConstruction(
                 CaseManagementPrint.class,
                 (printer, context) -> doThrow(new IOException("synthetic failure"))
@@ -168,43 +271,46 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
     @Nested
     @DisplayName("GET /recordUX/{demographicNo}/recordMenu")
     class GetRecordMenu {
+        @org.junit.jupiter.api.BeforeEach void authorizeMenuChart() {
+            when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo,123)).thenReturn(true);
+        }
 
         @Test
         @DisplayName("should return 200 with menu items when user has privileges")
         void shouldReturn200WithMenuItems_whenUserHasPrivileges() {
-            when(mockSecurityInfoManager.hasPrivilege(
-                any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull()))
+            when(mockSecurityInfoManager.hasPrivilegeReadOnly(
+                any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("123")))
                 .thenReturn(true);
-            when(mockSecurityInfoManager.hasPrivilege(
-                any(LoggedInInfo.class), eq("_eChart"), eq("r"), isNull()))
+            when(mockSecurityInfoManager.hasPrivilegeReadOnly(
+                any(LoggedInInfo.class), eq("_eChart"), eq("r"), eq("123")))
                 .thenReturn(true);
-            when(mockSecurityInfoManager.hasPrivilege(
-                any(LoggedInInfo.class), eq("_newCasemgmt.prescriptions"), eq("r"), isNull()))
+            when(mockSecurityInfoManager.hasPrivilegeReadOnly(
+                any(LoggedInInfo.class), eq("_newCasemgmt.prescriptions"), eq("r"), eq("123")))
                 .thenReturn(true);
-            when(mockSecurityInfoManager.hasPrivilege(
-                any(LoggedInInfo.class), eq("_newCasemgmt.consultations"), eq("r"), isNull()))
+            when(mockSecurityInfoManager.hasPrivilegeReadOnly(
+                any(LoggedInInfo.class), eq("_newCasemgmt.consultations"), eq("r"), eq("123")))
                 .thenReturn(false);
             // Return false for the rest to keep menu simple
-            when(mockSecurityInfoManager.hasPrivilege(
-                any(LoggedInInfo.class), eq("_newCasemgmt.forms"), eq("r"), isNull()))
+            when(mockSecurityInfoManager.hasPrivilegeReadOnly(
+                any(LoggedInInfo.class), eq("_newCasemgmt.forms"), eq("r"), eq("123")))
                 .thenReturn(false);
-            when(mockSecurityInfoManager.hasPrivilege(
-                any(LoggedInInfo.class), eq("_newCasemgmt.eforms"), eq("r"), isNull()))
+            when(mockSecurityInfoManager.hasPrivilegeReadOnly(
+                any(LoggedInInfo.class), eq("_newCasemgmt.eforms"), eq("r"), eq("123")))
                 .thenReturn(false);
-            when(mockSecurityInfoManager.hasPrivilege(
-                any(LoggedInInfo.class), eq("_newCasemgmt.viewTickler"), eq("r"), isNull()))
+            when(mockSecurityInfoManager.hasPrivilegeReadOnly(
+                any(LoggedInInfo.class), eq("_newCasemgmt.viewTickler"), eq("r"), eq("123")))
                 .thenReturn(false);
-            when(mockSecurityInfoManager.hasPrivilege(
-                any(LoggedInInfo.class), eq("_newCasemgmt.DxRegistry"), eq("r"), isNull()))
+            when(mockSecurityInfoManager.hasPrivilegeReadOnly(
+                any(LoggedInInfo.class), eq("_newCasemgmt.DxRegistry"), eq("r"), eq("123")))
                 .thenReturn(false);
-            when(mockSecurityInfoManager.hasPrivilege(
-                any(LoggedInInfo.class), eq("_newCasemgmt.oscarMsg"), eq("r"), isNull()))
+            when(mockSecurityInfoManager.hasPrivilegeReadOnly(
+                any(LoggedInInfo.class), eq("_newCasemgmt.oscarMsg"), eq("r"), eq("123")))
                 .thenReturn(false);
-            when(mockSecurityInfoManager.hasPrivilege(
-                any(LoggedInInfo.class), eq("_newCasemgmt.documents"), eq("r"), isNull()))
+            when(mockSecurityInfoManager.hasPrivilegeReadOnly(
+                any(LoggedInInfo.class), eq("_newCasemgmt.documents"), eq("r"), eq("123")))
                 .thenReturn(false);
-            when(mockSecurityInfoManager.hasPrivilege(
-                any(LoggedInInfo.class), eq("_newCasemgmt.decisionSupportAlerts"), eq("r"), isNull()))
+            when(mockSecurityInfoManager.hasPrivilegeReadOnly(
+                any(LoggedInInfo.class), eq("_newCasemgmt.decisionSupportAlerts"), eq("r"), eq("123")))
                 .thenReturn(false);
 
             Response response = request().path("/recordUX/123/recordMenu").get();
@@ -222,8 +328,9 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should return 200 with empty menu when user has no privileges")
         void shouldReturn200WithEmptyMenu_whenUserHasNoPrivileges() {
-            when(mockSecurityInfoManager.hasPrivilege(
-                any(LoggedInInfo.class), anyString(), anyString(), isNull()))
+            when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo,456)).thenReturn(true);
+            when(mockSecurityInfoManager.hasPrivilegeReadOnly(
+                any(LoggedInInfo.class), anyString(), anyString(), eq("456")))
                 .thenReturn(false);
 
             Response response = request().path("/recordUX/456/recordMenu").get();
@@ -239,6 +346,12 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
     @Nested
     @DisplayName("POST /recordUX/searchTemplates")
     class SearchTemplates {
+
+        @BeforeEach
+        void grantTemplateRead() {
+            when(mockSecurityInfoManager.hasPrivilege(any(), eq("_newCasemgmt.templates"), eq("r"), isNull(String.class)))
+                .thenReturn(true);
+        }
 
         @Test
         @DisplayName("should return 200 with templates when matching templates found")
@@ -274,6 +387,22 @@ class RecordUxServiceEndpointTest extends CarlosRestTestBase {
             assertThat(response.getStatus()).isEqualTo(200);
             EncounterTemplateResponse result = response.readEntity(EncounterTemplateResponse.class);
             assertThat(result.getTemplates()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("should return 403 without searching when template read is denied")
+        void shouldReturn403_whenTemplateReadDenied() {
+            when(mockSecurityInfoManager.hasPrivilege(any(), eq("_newCasemgmt.templates"), eq("r"), isNull(String.class)))
+                .thenReturn(false);
+            ObjectNode body = objectMapper.createObjectNode();
+            body.put("name", "SOAP");
+
+            Response search = request().path("/recordUX/searchTemplates").post(body);
+            Response single = request().path("/recordUX/template").post(body);
+
+            assertThat(search.getStatus()).isEqualTo(403);
+            assertThat(single.getStatus()).isEqualTo(403);
+            verifyNoInteractions(mockEncounterTemplateDao);
         }
     }
 }

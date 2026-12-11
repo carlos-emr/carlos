@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -95,6 +96,9 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
     @Mock
     private DrugDao mockDrugDao;
 
+    @Mock
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private RxSessionBean bean;
@@ -105,6 +109,9 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         mocks = MockitoAnnotations.openMocks(this);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(DrugDao.class, mockDrugDao);
+        registerMock(org.springframework.transaction.PlatformTransactionManager.class, transactionManager);
+        org.mockito.Mockito.lenient().when(transactionManager.getTransaction(any()))
+                .thenAnswer(invocation -> new org.springframework.transaction.support.SimpleTransactionStatus());
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), anyString(), isNull())).thenReturn(true);
         // Patient-level Rx access (the shared Rx write check, #3908) is granted unless a test denies it.
         when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
@@ -432,6 +439,26 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             logActionMock.verifyNoInteractions();
         }
 
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldPreserveEarlierArchiveAndSkipDeleteAudit_whenAnotherWriterWins(boolean bulk) throws Exception {
+            namePatient();
+            Drug drug = new Drug();
+            drug.setId(77);
+            drug.setDemographicId(DEMOGRAPHIC_NO);
+            drug.archive("previous clinical reason", new java.util.Date(1234));
+            when(mockDrugDao.find(77)).thenReturn(drug);
+            request.setParameter("deleteRxId", "del_77");
+            var action = new RxDeleteRx2Action();
+            action.setDrugList("77");
+            if (bulk) action.execute();
+            else action.Delete2();
+            verify(mockDrugDao).archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any());
+            verify(mockDrugDao, never()).merge(any());
+            logActionMock.verifyNoInteractions();
+            assertThat(drug.getArchivedReason()).isEqualTo("previous clinical reason");
+        }
+
         @Test
         @DisplayName("should archive a valid single-delete target belonging to the requested patient")
         void shouldArchiveSingleDrug_whenPatientOwnsDrug() throws Exception {
@@ -441,12 +468,12 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             drug.setId(77);
             drug.setDemographicId(DEMOGRAPHIC_NO);
             when(mockDrugDao.find(77)).thenReturn(drug);
+            when(mockDrugDao.archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any())).thenReturn(1);
 
             new RxDeleteRx2Action().Delete2();
 
             assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(drug.isArchived()).isTrue();
-            verify(mockDrugDao).merge(drug);
+            verify(mockDrugDao).archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any());
         }
 
         @ParameterizedTest
@@ -460,7 +487,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             drug.setDemographicId(DEMOGRAPHIC_NO);
             when(mockDrugDao.find(77)).thenReturn(drug);
             doThrow(new IllegalStateException("Persistence unavailable"))
-                    .when(mockDrugDao).merge(drug);
+                    .when(mockDrugDao).archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any());
 
             RxDeleteRx2Action action = new RxDeleteRx2Action();
             action.setDrugList("77");
@@ -489,28 +516,31 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        void shouldRefuseStaleDiscontinue_withoutWritingANoteOrReplacingTheReason() throws Exception {
+        @DisplayName("should refuse a lost discontinuation race before filing another note")
+        void shouldRefuseDiscontinue_whenAnotherWriterAlreadyArchivedTheDrug() throws Exception {
             namePatient();
             request.setParameter("drugId", "77");
             request.setParameter("reason", "allergy");
-            var drug = new io.github.carlos_emr.carlos.commn.model.Drug();
-            drug.setId(77);
-            drug.setDemographicId(DEMOGRAPHIC_NO);
-            drug.setArchivedReason("doseChange");
-            when(mockDrugDao.find(77)).thenReturn(drug);
-            when(mockDrugDao.archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), anyString(), any())).thenReturn(0);
-            assertThat(new RxDeleteRx2Action().Discontinue()).isEqualTo(ActionSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(409);
-            assertThat(drug.getArchivedReason()).isEqualTo("doseChange");
-            assertThat(response.getContentAsString()).contains("STALE_RX_DISCONTINUE");
+            var stale = new io.github.carlos_emr.carlos.commn.model.Drug();
+            stale.setId(77);
+            stale.setDemographicId(DEMOGRAPHIC_NO);
+            when(mockDrugDao.find(77)).thenReturn(stale);
+            when(mockDrugDao.discontinueIfActive(eq(77), eq(DEMOGRAPHIC_NO), any(java.util.Date.class), eq("allergy"))).thenReturn(false);
+            try (var contexts = mockStatic(org.springframework.web.context.support.WebApplicationContextUtils.class);
+                 var documents = mockStatic(io.github.carlos_emr.carlos.documentManager.EDocUtil.class)) {
+                assertThat(new RxDeleteRx2Action().Discontinue()).isEqualTo(ActionSupport.NONE);
+                assertThat(response.getStatus()).isEqualTo(409);
+                contexts.verifyNoInteractions();
+                documents.verifyNoInteractions();
+            }
             verify(mockDrugDao, never()).merge(any());
             logActionMock.verifyNoInteractions();
         }
 
         @ParameterizedTest
         @ValueSource(strings = {"note", "link", "missing-id"})
-        @DisplayName("should disclose an incomplete discontinuation after the drug was archived")
-        void shouldReportIncompleteDiscontinuation_whenNotePersistenceFails(String failure) throws Exception {
+        @DisplayName("should roll back discontinuation when its note or link fails")
+        void shouldRollBackDiscontinuation_whenNotePersistenceFails(String failure) throws Exception {
             namePatient();
             request.setParameter("drugId", "77");
             request.setParameter("reason", "adverse reaction");
@@ -519,7 +549,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             drug.setId(77);
             drug.setDemographicId(DEMOGRAPHIC_NO);
             when(mockDrugDao.find(77)).thenReturn(drug);
-            when(mockDrugDao.archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), anyString(), any())).thenReturn(1);
+            when(mockDrugDao.discontinueIfActive(eq(77), eq(DEMOGRAPHIC_NO), any(java.util.Date.class), eq("adverse reaction"))).thenReturn(true);
             var roleDao = mock(io.github.carlos_emr.carlos.commn.dao.SecRoleDao.class);
             var role = mock(io.github.carlos_emr.carlos.commn.model.SecRole.class);
             when(role.getId()).thenReturn(1);
@@ -550,9 +580,13 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
 
                 verify(manager).saveNoteSimpleReturnID(any());
             }
-            verify(mockDrugDao).archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), anyString(), any());
+            verify(mockDrugDao).discontinueIfActive(eq(77), eq(DEMOGRAPHIC_NO), any(java.util.Date.class), eq("adverse reaction"));
+            verify(mockDrugDao, never()).merge(any());
+            verify(transactionManager).rollback(any());
+            verify(transactionManager, never()).commit(any());
+            logActionMock.verifyNoInteractions();
             assertThat(response.getStatus()).isEqualTo(500);
-            assertThat(response.getContentAsString()).contains("INCOMPLETE_RX_DISCONTINUE").doesNotContain("\"id\"");
+            assertThat(response.getContentAsString()).contains("RX_DISCONTINUE_FAILED").doesNotContain("\"id\"");
         }
 
         @Test
@@ -561,6 +595,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             namePatient();
             request.setParameter("drugId", "77");
             request.setParameter("demoNo", "2002");
+            request.setParameter("drugSpecial", "Unverified browser directions");
             request.setParameter("reason", "adverse reaction");
             request.getSession().setAttribute("user", PROVIDER_NO);
             RxSessionBean otherPatient = new RxSessionBean();
@@ -569,9 +604,10 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             RxSessionBeanResolver.register(request.getSession(), otherPatient);
             var drug = new io.github.carlos_emr.carlos.commn.model.Drug();
             drug.setId(77);
+            drug.setSpecial("Recorded directions");
             drug.setDemographicId(DEMOGRAPHIC_NO);
             when(mockDrugDao.find(77)).thenReturn(drug);
-            when(mockDrugDao.archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), anyString(), any())).thenReturn(1);
+            when(mockDrugDao.discontinueIfActive(eq(77), eq(DEMOGRAPHIC_NO), any(java.util.Date.class), eq("adverse reaction"))).thenReturn(true);
             var roleDao = mock(io.github.carlos_emr.carlos.commn.dao.SecRoleDao.class);
             var role = mock(io.github.carlos_emr.carlos.commn.model.SecRole.class);
             when(role.getId()).thenReturn(1);
@@ -598,7 +634,8 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
                 documents.verify(() -> io.github.carlos_emr.carlos.documentManager.EDocUtil.addCaseMgmtNoteLink(link.capture()));
             }
             assertThat(response.getStatus()).isEqualTo(200);
-            verify(mockDrugDao).archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), anyString(), any());
+            verify(mockDrugDao).discontinueIfActive(eq(77), eq(DEMOGRAPHIC_NO), any(java.util.Date.class), eq("adverse reaction"));
+            verify(mockDrugDao, never()).merge(any());
             assertThat(note.getValue().getDemographic_no()).isEqualTo(String.valueOf(DEMOGRAPHIC_NO));
             assertThat(link.getValue().getTableId()).isEqualTo(77L);
             assertThat(link.getValue().getNoteId()).isEqualTo(123L);
@@ -618,6 +655,8 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             second.setDemographicId(DEMOGRAPHIC_NO);
             when(mockDrugDao.find(77)).thenReturn(first);
             when(mockDrugDao.find(78)).thenReturn(second);
+            when(mockDrugDao.archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any())).thenReturn(1);
+            when(mockDrugDao.archiveIfActive(eq(78), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any())).thenReturn(1);
             RxDeleteRx2Action action = new RxDeleteRx2Action();
             action.setDrugList("77, 78");
 
@@ -625,10 +664,8 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-            assertThat(first.isArchived()).isTrue();
-            assertThat(second.isArchived()).isTrue();
-            verify(mockDrugDao).merge(first);
-            verify(mockDrugDao).merge(second);
+            verify(mockDrugDao).archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any());
+            verify(mockDrugDao).archiveIfActive(eq(78), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any());
         }
 
         @Test
@@ -647,6 +684,117 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
     @Nested
     @DisplayName("RxAddFavorite2Action")
     class AddFavorite {
+
+        @BeforeEach
+        void submitReviewedFavoriteCard() {
+            when(stagedCard.getDraftRevision()).thenReturn("reviewed-card");
+            when(stagedCard.AddToFavorites(anyString(), anyString())).thenReturn(true);
+            request.setParameter("draftRevision", "reviewed-card");
+            request.setParameter("calculationAck", "0");
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource({"true,50", "false,50", "true,51", "false,51"})
+        void shouldEnforceTheFavouriteNameCapacity_whenEitherCardEndpointSavesUnicode(boolean ajax, int length) throws Exception {
+            namePatient();
+            String name = "💊".repeat(length);
+            var action = new RxAddFavorite2Action();
+            request.setParameter("randomId", "111111");
+            if (ajax) {
+                request.setParameter("parameterValue", "addFav2");
+                request.setParameter("favoriteName", name);
+            } else {
+                action.setFavoriteName(name);
+            }
+
+            action.execute();
+
+            if (length == 50) {
+                assertThat(response.getStatus()).isEqualTo(200);
+                verify(stagedCard).AddToFavorites(PROVIDER_NO, name);
+            } else {
+                assertThat(response.getStatus()).isEqualTo(400);
+                verify(stagedCard, never()).AddToFavorites(anyString(), anyString());
+            }
+        }
+
+        @ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource({
+                "pending,stale", "missingDraft,stale", "duplicateRevision,stale", "missingAck,stale",
+                "unconfirmedUnit,dispensing"
+        })
+        void shouldKeepTheCardOutOfFavourites_whenItStillNeedsReview(String reason, String expectedReview)
+                throws Exception {
+            namePatient();
+            request.setParameter("parameterValue", "addFav2");
+            request.setParameter("randomId", "111111");
+            request.setParameter("favoriteName", "My inhaler");
+            switch (reason) {
+                case "pending" -> when(stagedCard.getPendingSubmission()).thenReturn("in-progress");
+                case "missingDraft" -> when(stagedCard.getDraftRevision()).thenReturn(null);
+                case "duplicateRevision" -> request.addParameter("draftRevision", "another revision");
+                case "missingAck" -> request.removeParameter("calculationAck");
+                case "unconfirmedUnit" -> when(stagedCard.getUnconfirmedDispenseUnit()).thenReturn("puff");
+                default -> throw new AssertionError(reason);
+            }
+
+            new RxAddFavorite2Action().execute();
+
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo(expectedReview);
+            verify(stagedCard, never()).AddToFavorites(anyString(), anyString());
+        }
+
+        @ParameterizedTest
+        @org.junit.jupiter.params.provider.NullAndEmptySource
+        @ValueSource(strings = {"  "})
+        void shouldRefuseAnEmptyFavouriteName_beforeTheLegacyCardPersistsIt(String name) throws Exception {
+            namePatient();
+            request.setParameter("randomId", "111111");
+            var action = new RxAddFavorite2Action();
+            action.setFavoriteName(name);
+
+            action.execute();
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            verify(stagedCard, never()).AddToFavorites(PROVIDER_NO, name);
+        }
+
+        @Test
+        void shouldReportAFailedStagedFavouriteWrite_withoutRedirectingToSuccess() throws Exception {
+            namePatient();
+            request.setParameter("randomId", "111111");
+            var action = new RxAddFavorite2Action();
+            action.setFavoriteName("My inhaler");
+            when(stagedCard.AddToFavorites(PROVIDER_NO, "My inhaler")).thenReturn(false);
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(response.getRedirectedUrl()).isNull();
+        }
+
+        @Test
+        void shouldReportAFailedSavedFavouriteWrite_withoutRedirectingToSuccess() throws Exception {
+            var drug = new Drug();
+            drug.setId(77);
+            drug.setDemographicId(DEMOGRAPHIC_NO);
+            when(mockDrugDao.find(77)).thenReturn(drug);
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
+            var action = new RxAddFavorite2Action();
+            action.setDrugId("77");
+            action.setFavoriteName("My inhaler");
+            try (var prescriptions = mockStatic(RxPrescriptionData.class)) {
+                prescriptions.when(() -> RxPrescriptionData.addToFavorites(PROVIDER_NO, "My inhaler", drug))
+                        .thenReturn(false);
+
+                assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+                prescriptions.verify(() -> RxPrescriptionData.addToFavorites(PROVIDER_NO, "My inhaler", drug));
+                assertThat(response.getStatus()).isEqualTo(500);
+                assertThat(response.getRedirectedUrl()).isNull();
+            }
+        }
 
         @Test
         @DisplayName("should not favourite a staged card when the request names no patient")
@@ -828,8 +976,8 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should still move the cursor through the fallback patient for action=edit")
-        void shouldMoveCursor_whenLegacyEditNamesNoPatient() throws Exception {
+        @DisplayName("should refuse action=edit when its request names no patient")
+        void shouldRefuseCursorMove_whenLegacyEditNamesNoPatient() throws Exception {
             when(stagedCard.getDraftRevision()).thenReturn("rendered-revision");
             request.setParameter("randomId", "111111");
             request.setParameter("draftRevision", "rendered-revision");
@@ -837,10 +985,12 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             action.setAction("edit");
             action.setStashId(0);
 
+            int originalIndex = bean.getStashIndex();
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-            assertThat(bean.getStashIndex()).isZero();
+            assertThat(result).isNull();
+            assertThat(response.getRedirectedUrl()).isEqualTo("error.html");
+            assertThat(bean.getStashIndex()).isEqualTo(originalIndex);
         }
     }
 }

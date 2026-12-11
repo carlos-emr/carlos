@@ -42,6 +42,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Predicate;
 
+import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -84,9 +85,33 @@ public class TicklerList2Action extends ActionSupport {
     private static final String DATE_FORMAT_PATTERN = "yyyy-MM-dd";
     private static final String TIME_FORMAT_PATTERN = "HH:mm";
 
-    private TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private TicklerAttachmentService ticklerAttachmentService = SpringUtils.getBean(TicklerAttachmentService.class);
+    private final transient TicklerManager ticklerManager;
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient TicklerAttachmentService ticklerAttachmentService;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public TicklerList2Action() {
+        this(SpringUtils.getBean(TicklerManager.class),
+                SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(TicklerAttachmentService.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param ticklerManager TicklerManager the injected collaborator
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param ticklerAttachmentService TicklerAttachmentService the injected collaborator
+     */
+    public TicklerList2Action(TicklerManager ticklerManager,
+            SecurityInfoManager securityInfoManager,
+            TicklerAttachmentService ticklerAttachmentService) {
+        this.ticklerManager = ticklerManager;
+        this.securityInfoManager = securityInfoManager;
+        this.ticklerAttachmentService = ticklerAttachmentService;
+    }
 
     @Override
     public String execute() throws IOException {
@@ -104,6 +129,21 @@ public class TicklerList2Action extends ActionSupport {
             return null;
         }
 
+        final int requestedPatient;
+        final java.util.Set<Integer> deniedPatients;
+        try {
+            requestedPatient = PatientReadAccess.requestedListPatient(request);
+            if (requestedPatient > 0) PatientReadAccess.requirePatient(securityInfoManager, loggedInInfo,
+                    requestedPatient, "_tickler", SecurityInfoManager.READ);
+            deniedPatients = PatientReadAccess.deniedPatients(securityInfoManager, loggedInInfo, "_tickler", SecurityInfoManager.READ);
+        } catch (IllegalArgumentException invalid) {
+            writeJsonError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid patient identity");
+            return null;
+        } catch (SecurityException denied) {
+            writeJsonError(response, HttpServletResponse.SC_FORBIDDEN, "Access denied");
+            return null;
+        }
+
         try {
             int draw = parseIntParam(request, "draw", 1);
             int start = parseIntParam(request, "start", 0);
@@ -117,6 +157,8 @@ public class TicklerList2Action extends ActionSupport {
             }
 
             CustomFilter filter = buildFilterFromRequest(request);
+            if (requestedPatient > 0) filter.setDemographicNo(Integer.toString(requestedPatient));
+            filter.setExcludedDemographicNos(deniedPatients);
 
             // recordsTotal uses a filter without search so the total count reflects form filters only
             String originalSearchTerm = filter.getSearchTerm();
@@ -153,6 +195,7 @@ public class TicklerList2Action extends ActionSupport {
             Map<String, Boolean> ownedByItemAndPatient = new HashMap<>();
 
             for (TicklerListDTO dto : ticklerDTOs) {
+                if (dto.getDemographicNo() != null && deniedPatients.contains(dto.getDemographicNo())) continue;
                 dto.setLinks(ownedLinks(ticklerAttachmentService, loggedInInfo, dto, ownedByItemAndPatient));
                 rows.add(buildTicklerRow(dto, ticklerWarnDays, dateFormat, locale,
                         formNamesFor(loggedInInfo, dto, formNamesByDemographic),

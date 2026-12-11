@@ -27,6 +27,8 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 
+import io.github.carlos_emr.carlos.utility.LogSafe;
+
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
@@ -43,13 +45,12 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import org.apache.commons.codec.digest.DigestUtils;
-import org.apache.commons.collections4.OrderedMapIterator;
 import org.apache.commons.collections4.map.ListOrderedMap;
 import org.apache.commons.io.IOUtils;
 import org.apache.logging.log4j.Logger;
 import org.kie.api.KieBase;
 import org.kie.api.runtime.KieSession;
+import io.github.carlos_emr.carlos.utility.ContentDigests;
 import io.github.carlos_emr.carlos.drools.DroolsCompilationException;
 import io.github.carlos_emr.carlos.drools.DroolsHelper;
 import io.github.carlos_emr.carlos.drools.RuleBaseFactory;
@@ -63,6 +64,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendation;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.InvalidRuleDefinitionException;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RuleBaseCreator;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour;
 
@@ -212,10 +214,11 @@ public class MeasurementFlowSheet {
      * {@link #loadCustomizedRuleBase(boolean)}.
      */
     private KieBase customizationRuleBase = null;
+    private boolean itemRecommendationsFailed;
 
     /**
      * Flag indicating whether the flowsheet-level rule base has been successfully compiled.
-     * Must be {@code true} before {@link #getMessages(MeasurementInfo)} can be called.
+     * A flowsheet that declares no rules can be evaluated without a compiled rule base.
      */
     boolean rulesLoaded = false;
 
@@ -629,7 +632,7 @@ public class MeasurementFlowSheet {
                 if (measurementDirPath != null) {
                     File file = PathValidationUtils.validatePath(topHTMLFileName, new File(measurementDirPath));
                     if (file.isFile() && file.canRead()) {
-                        log.debug("Loading from file " + file.getName());
+                        log.debug("Loading configured measurement resource");
                         is = new FileInputStream(file);
                     }
                 }
@@ -649,7 +652,7 @@ public class MeasurementFlowSheet {
                     bReader.close();
                 }
             } catch (Exception e) {
-                log.error("Failed to load top HTML file for flowsheet: {}", topHTMLFileName, e);
+                log.error("Failed to load top HTML file for flowsheet: {}", LogSafe.exceptionTrace(e));
             }
         }
         return sb.toString();
@@ -679,7 +682,7 @@ public class MeasurementFlowSheet {
             if (measurementDirPath != null) {
                 File file = PathValidationUtils.validatePath(dsHTML, new File(measurementDirPath));
                 if (file.isFile() && file.canRead()) {
-                    log.debug("Loading from file " + file.getName());
+                    log.debug("Loading configured measurement resource");
                     is = new FileInputStream(file);
                 }
             }
@@ -700,7 +703,7 @@ public class MeasurementFlowSheet {
             }
 
         } catch (Exception e) {
-            log.error("Failed to load decision support HTML file: {}", dsHTML, e);
+            log.error("Failed to load decision support HTML file: {} {}", dsHTML, LogSafe.exceptionTrace(e));
         } finally {
             IOUtils.closeQuietly(is);
             IOUtils.closeQuietly(bReader);
@@ -739,48 +742,52 @@ public class MeasurementFlowSheet {
      * @see #getMessages(MeasurementInfo)
      */
     public void loadRuleBase() {
-        log.debug("LOADRULEBASE == " + name);
-        ArrayList<String> dsElements = new ArrayList<String>();
-
-        // Iterate all items and collect DRL rule strings from their Recommendation objects
-        if (itemList != null) {
-            OrderedMapIterator iter = itemList.mapIterator();
-            while (iter.hasNext()) {
-                // iter.next() returns the key and advances the iterator
-                String key = (String) iter.next();
-                FlowSheetItem fsi = (FlowSheetItem) iter.getValue();
-                List<Recommendation> rules = fsi.getRecommendations();
-                if (rules != null) {
-                    log.debug("# OF RULES FOR " + fsi.getItemName() + " " + rules.size() + " key " + key);
-                    for (Object obj : rules) {
-                        Recommendation rec = (Recommendation) obj;
-                        // Each Recommendation generates a DRL rule string with MeasurementInfo as the fact type
-                        dsElements.add(rec.getRuleBaseElement());
-                    }
-                } else {
-                    log.debug("NO RULES FOR " + fsi.getItemName());
+        itemRecommendationsFailed = false;
+        if (!hasItemRecommendations()) {
+            return;
+        }
+        ruleBase = null;
+        rulesLoaded = false;
+        List<String> rules = new ArrayList<>();
+        for (Object item : itemList.values()) {
+            List<Recommendation> recommendations = ((FlowSheetItem) item).getRecommendations();
+            if (recommendations == null) {
+                continue;
+            }
+            for (Recommendation recommendation : recommendations) {
+                try {
+                    rules.add(recommendation.getRuleBaseElement());
+                } catch (InvalidRuleDefinitionException e) {
+                    itemRecommendationsFailed = true;
                 }
-
             }
         }
-        log.debug("LOADING RULES2" + name + " size + " + dsElements.size() + " rulebase " + ruleBase);
-        if (dsElements != null && dsElements.size() > 0) {
+        if (rules.isEmpty()) {
+            return;
+        }
+        try {
+            ruleBase = new RuleBaseCreator().getRuleBase("rulesetName", rules);
+            rulesLoaded = true;
+        } catch (Exception e) {
+            itemRecommendationsFailed = true;
+            log.error("Failed to compile item recommendations for flowsheet {}", LogSafe.sanitize(name));
+        }
+    }
 
-            log.debug("LOADING RULES21" + dsElements.size());
-            // Compile all collected DRL rule strings into a single KieBase
-            RuleBaseCreator rcb = new RuleBaseCreator();
-            try {
-
-                log.debug("LOADING RULES22");
-                ruleBase = rcb.getRuleBase("rulesetName", dsElements);
-                log.debug("LOADING RULES23");
-                rulesLoaded = true;
-            } catch (Exception e) {
-                log.debug("LOADING EXEPTION");
-
-                log.error("Failed to compile programmatic rule base for flowsheet: {}", name, e);
+    boolean itemRulesLoaded() {
+        if (itemRecommendationsFailed || (dsRulesFileName != null && flowsheetRuleBase == null)) {
+            return false;
+        }
+        for (Object value : itemList.values()) {
+            FlowSheetItem item = (FlowSheetItem) value;
+            String rulesFile = item.getAllFields().get("ds_rules");
+            boolean declaresRules = (rulesFile != null && !rulesFile.isBlank())
+                    || (item.getTargetColour() != null && !item.getTargetColour().isEmpty());
+            if (declaresRules && item.getRuleBase() == null) {
+                return false;
             }
         }
+        return true;
     }
 
     /**
@@ -839,7 +846,7 @@ public class MeasurementFlowSheet {
             if (measurementDirPath != null) {
                 File file = PathValidationUtils.validatePath(string, new File(measurementDirPath));
                 if (file.isFile() && file.canRead()) {
-                    log.debug("Loading DRL from file: {}", file.getName());
+                    log.debug("Loading configured measurement rules");
                     try (FileInputStream fis = new FileInputStream(file)) {
                         drl = IOUtils.toString(fis, StandardCharsets.UTF_8);
                     }
@@ -853,13 +860,13 @@ public class MeasurementFlowSheet {
                     log.warn("DRL resource not found on classpath for flowsheet rule: {}", string);
                     return;
                 }
-                log.debug("loading from URL {}", url.getFile());
+                log.debug("Loading configured report resource");
                 drl = DroolsHelper.readDrl(url);
             }
             flowsheetRuleBase = compileFlowsheetRules(drl);
             ruleBase = flowsheetRuleBase;
         } catch (Exception e) {
-            log.error("Failed to load flowsheet rule base from DRL file: {}", string, e);
+            log.error("Failed to load flowsheet rule base from DRL file: {} {}", string, LogSafe.exceptionTrace(e));
         }
         rulesLoaded = (ruleBase != null);
     }
@@ -872,7 +879,7 @@ public class MeasurementFlowSheet {
      * @throws DroolsCompilationException if the DRL does not compile
      */
     private static KieBase compileFlowsheetRules(String drl) throws DroolsCompilationException {
-        String cacheKey = "MeasurementFlowSheet:" + DigestUtils.sha256Hex(drl);
+        String cacheKey = "MeasurementFlowSheet:" + ContentDigests.sha256Hex(drl);
         KieBase cached = RuleBaseFactory.getRuleBase(cacheKey);
         if (cached != null) {
             return cached;
@@ -995,9 +1002,7 @@ public class MeasurementFlowSheet {
             measurementRuleBase = rcb.getRuleBase("rulesetName", dsElements);
             log.debug("loadMeasurementRuleBase 2");
         } catch (Exception e) {
-            log.debug("loadMeasurementRuleBase EXCEPTION");
-
-            log.error("Failed to compile TargetColour rule base for measurement", e);
+            log.error("Failed to compile flowsheet target colour rules");
         }
         return measurementRuleBase;
 
@@ -1058,7 +1063,7 @@ public class MeasurementFlowSheet {
                 kieSession.insert(new MeasurementDSHelper(loggedInInfo, mdb));
                 kieSession.fireAllRules();
             } catch (Exception e) {
-                log.error("Failed to execute decision support rules for measurement type: {}", type, e);
+                log.error("Failed to execute decision support rules for measurement type: {} {}", type, LogSafe.exceptionTrace(e));
             } finally {
                 // Always dispose the session to release resources
                 kieSession.dispose();
@@ -1082,6 +1087,9 @@ public class MeasurementFlowSheet {
      * object. The modified {@link MeasurementInfo} is returned with its warning and
      * recommendation lists populated by the fired rules.</p>
      *
+     * <p>A flowsheet that declares neither a {@code ds_rules} file nor item recommendations
+     * needs no decision support. In that case this method returns the input unchanged.</p>
+     *
      * <p><strong>KieSession lifecycle:</strong> A new stateful {@link KieSession} is created,
      * the {@link MeasurementInfo} fact is inserted, all rules are fired, and the session
      * is disposed in the {@code finally} block.</p>
@@ -1090,9 +1098,9 @@ public class MeasurementFlowSheet {
      *        by the rules to add warnings and recommendations
      * @return MeasurementInfo the same object, now populated with any clinical messages
      *         generated by the rules
-     * @throws IllegalStateException if this flowsheet has no rule base; the message says
-     *         whether its rules file did not load, its item recommendations did not compile,
-     *         or it declares no rules at all
+     * @throws IllegalStateException if this flowsheet declares rules but has no rule base;
+     *         the message says whether its rules file did not load or its item recommendations
+     *         did not compile
      * @throws Exception if executing the rules fails
      * @see MeasurementInfo
      * @see #loadRuleBase()
@@ -1100,6 +1108,9 @@ public class MeasurementFlowSheet {
      */
     public MeasurementInfo getMessages(MeasurementInfo mi) throws Exception {
         if (!rulesLoaded) {
+            if (dsRulesFileName == null && !hasItemRecommendations()) {
+                return mi;
+            }
             throw new IllegalStateException(describeMissingRules());
         }
 
@@ -1120,7 +1131,7 @@ public class MeasurementFlowSheet {
             kieSession.insert(mi);
             kieSession.fireAllRules();
         } catch (RuntimeException e) {
-            log.error("Failed to execute flowsheet decision support rules for flowsheet: {}", name, e);
+            log.error("Failed to execute flowsheet decision support rules for flowsheet: {} {}", name, LogSafe.exceptionTrace(e));
             throw e;
         }
     }

@@ -54,9 +54,27 @@
  * tickler, and the rows each save writes (found by the patient and by an id watermark taken before the
  * corpus is sent). Cleanup deletes them by key and asserts they are gone. No clinic-wide state is changed.
  */
+// Native AJAX Save replaces the editor: wait for that exact DOM transition.
+async function awaitNativeChartSave(chart,operation) {
+  const previous=await chart.locator('#caseManagementEntryForm').elementHandle();
+  h.assert(previous,'The native chart editor is absent before Save');
+  try {
+    const captured=await operation();
+    h.assert(captured.response,'The native Save has no response');
+    const finished=await captured.response.finished();
+    if(captured.response.status()>=400)return captured;
+    h.assert(finished===null,'The native Save response did not finish');
+    await chart.waitForFunction(element=>!element.isConnected,previous,{timeout:30000});
+    await chart.locator('#caseManagementEntryForm textarea[name="caseNote_note"]').first().waitFor({state:'visible',timeout:30000});
+    await chart.waitForLoadState('networkidle');
+    return captured;
+  } finally {await previous.dispose();}
+}
+
 const { randomUUID } = require('node:crypto');
 const h = require('./lib/playwright-harness');
-const { clickAndAwaitReload } = require('./lib/playwright-ui');
+const { clickAndAwaitReload, openFormsMenu } = require('./lib/playwright-ui');
+const { revealAuditLink } = require('./lib/playwright-link-audit');
 const { runWorkflow } = require('./lib/workflow-session');
 const { openChart, waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
 const { watchFrontDoor } = require('./lib/front-door-checks');
@@ -64,7 +82,8 @@ const boundary = require('./lib/boundary-values');
 const fam = require('./lib/mutation-families');
 const tickler = require('./lib/concurrency-tickler');
 const { captureRequest, multipartFields, replayParams, takeKnownNoise } = require('./lib/get-reject-probe');
-const { createLabRoutingFixture } = require('./lib/lab-routing-fixture');
+const { createOwnedLab } = require('./lib/owned-lab');
+const { LOCK_NOT_SHARED } = require('./lab-forwarding-rules-playwright-checks');
 const pdfs = require('./lib/stored-pdf-documents');
 const billing = require('./billing-on-invoice-third-party-playwright-checks');
 const rep = require('./lib/mutation-replay');
@@ -302,8 +321,8 @@ function replayRow(s, ctx, spec) {
     watermark() { if (spec.watermark) spec.watermark(); },
     async send(values) {
       const aim = spec.aim ? await spec.aim(captured) : {};
-      const place = spec.where === 'query' ? { query: { ...(aim.query || {}), ...values }, overrides: aim.overrides || {} }
-        : { overrides: { ...(aim.overrides || {}), ...values }, query: aim.query || {} };
+      const place = spec.where === 'query' ? { query: { ...aim.query, ...values }, overrides: aim.overrides || {} }
+        : { overrides: { ...aim.overrides, ...values }, query: aim.query || {} };
       const replay = rep.buildReplay(captured, { origin: s.config.baseUrl.origin, token: await ctx.token(), ...place });
       return rep.sendReplay(s.context, replay);
     },
@@ -413,6 +432,9 @@ function rows(s, ctx) {
           return captured;
         } finally { await closeAll([edit, list]); }
       },
+      // The edit form names the version of the task it was rendered from; the UI's own save changed that version, so a
+      // replay carrying it would be refused as stale (HTTP 409). Replays drop it and take the unversioned path.
+      aim: () => ({ overrides: { ticklerVersion: null } }),
       watermark: () => { mark = highWater(s, 'tickler_comments', 'id')(); },
       landing: tableLanding(s, { table: 'tickler_comments', idColumn: 'id', scope: () => `tickler_no=${fixture.id}`, fields, mark: () => mark }),
     });
@@ -558,14 +580,15 @@ function rows(s, ctx) {
       await box.waitFor({ state: 'visible', timeout: 15000 });
       await box.click();
       await box.fill(text);
-      return this.ajax('rx/WriteScript', (r) => new URL(r.url()).searchParams.get('parameterValue') === 'updateSpecialInstruction',
+      return this.ajax('rx/WriteScript', (r) =>
+        new URLSearchParams(r.request().postData() || '').get('parameterValue') === 'updateSpecialInstruction',
         () => page.locator(`#quantity_${this.card}`).click());
     },
-    /** Retype the staged custom drug's name in its own box: the key-up posts it to rx/WriteScript saveCustomName. */
+    /** Retype the staged custom drug's name in its own box: leaving the field posts it to rx/WriteScript saveCustomName. */
     async rename(text) {
       const box = this.page.locator(`#drugName_${this.card}`);
       await box.fill(text);
-      return this.ajax('rx/WriteScript', (r) => /parameterValue=saveCustomName/.test(r.request().postData() || ''), () => box.press('End'));
+      return this.ajax('rx/WriteScript', (r) => /parameterValue=saveCustomName/.test(r.request().postData() || ''), () => box.blur());
     },
     /** Reveal the card's More panel and type its comment, which Save Only posts as rxComment_<n>. */
     async comment(text) {
@@ -672,7 +695,7 @@ function rows(s, ctx) {
     key: 'rx-custom-drug-name', ...FACTS['rx-custom-drug-name'],
     drive: 'typed: real UI (Rx ▸ custom drug staged from the search box, then renamed in its own box; the key-up post is the row)',
     // A single-line box over drugs.customName, which is 60 characters wide. The rename is posted to the session stash
-    // only (saveCustomName); what Save Only then stores is the next row's business, so this one stops at the key-up.
+    // only (saveCustomName); what Save Only then stores is the next row's business, so this one stops after the name is saved.
     fields: [{ name: 'name', limit: 60, joiner: ' ' }],
     async drive_(values, ui) {
       await ui.stage(values.name, '1 tab PO BID x 14 days');
@@ -721,6 +744,72 @@ function rows(s, ctx) {
       return ui.save();
     },
   });
+
+  all['bpmh-medication-history'] = () => {
+    const fact = FACTS['bpmh-medication-history'];
+    const allergyDescription = marker + ' BPMH allergy fixture';
+    const saved = new Set();
+    let lastId;
+    async function submit(values) {
+      lastId = null;
+      const page = await s.context.newPage();
+      try {
+        await h.gotoApp(page, baseUrl, '/formBPMH?demographic_no=' + patient + '&formId=0');
+        await page.locator('#bpmhAddReportedMedication').click();
+        const row = page.locator('#bpmhMedicationRows tr').last();
+        await row.locator('[name="bpmhReportedMedication"]').fill(values.bpmhReportedMedication);
+        await row.locator('[name="bpmhReportedUse"]').fill(values.bpmhReportedUse);
+        await row.locator('[name="bpmhInstruction"]').fill(values.bpmhInstruction);
+        await page.locator('#bpmhNote').fill(values['form.note']);
+        const [answer] = await Promise.all([
+          page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === pathOf('formBPMH')),
+          page.locator('button[name="method"][value="save"]').click(),
+        ]);
+        const location = answer.headers().location;
+        if (answer.status() === 302 && location) {
+          const id = new URL(location, answer.url()).searchParams.get('formId');
+          if (id && /^[1-9][0-9]*$/.test(id)) { lastId = id; saved.add(id); }
+        }
+        const body = await answer.text().catch(() => '');
+        return {status: () => answer.status(), headers: () => answer.headers(), text: async () => body};
+      } finally {
+        await page.close();
+      }
+    }
+    function stored(values) {
+      if (!lastId) return 'the form did not return a saved history identifier';
+      const record = s.sql.rows('SELECT HEX(note), HEX(drugs) FROM formBPMH WHERE demographic_no='
+        + patient + ' AND id=' + lastId);
+      if (record.length !== 1) return 'the saved history could not be read back';
+      if (Buffer.from(record[0][0], 'hex').toString('utf8') !== values['form.note']) return 'the saved note changed';
+      const history = JSON.parse(Buffer.from(record[0][1], 'hex').toString('utf8'));
+      const rows = Array.isArray(history) ? history : history.drugs;
+      return rows.some(row => row.reportedMedication === values.bpmhReportedMedication
+        && row.patientReportedUse === values.bpmhReportedUse && row.instruction === values.bpmhInstruction)
+        ? null : 'the stored medication, patient wording or instructions changed';
+    }
+    return {
+      key: 'bpmh-medication-history', ...fact, drive: 'typed into a new patient-reported medication and saved',
+      fields: fact.args.map(name => name === 'bpmhReportedMedication' ? {name, joiner: ' '} : {name}),
+      prepare() {
+        const ownedAllergy = 'demographic_no=' + patient + ' AND DESCRIPTION=' + q(allergyDescription);
+        s.cleanup(() => {
+          for (const id of saved) s.sql.execute('DELETE FROM formBPMH WHERE demographic_no=' + patient + ' AND id=' + id);
+          s.sql.execute('DELETE FROM allergies WHERE ' + ownedAllergy);
+          expectGone(s, 'BPMH control allergy', 'SELECT COUNT(*) FROM allergies WHERE ' + ownedAllergy);
+        });
+        s.sql.execute('INSERT INTO allergies (demographic_no,entry_date,DESCRIPTION,TYPECODE,reaction,archived,start_date,'
+          + 'age_of_onset,severity_of_reaction,onset_of_reaction,life_stage,position,lastUpdateDate,providerNo,nonDrug) VALUES ('
+          + patient + ',CURDATE(),' + q(allergyDescription) + ",0,'rash',0,NULL,0,'2','1','A',0,NOW()," + q(s.provider) + ',0)');
+      },
+      async control() {
+        const values = Object.fromEntries(fact.args.map(name => [name, 'Synthetic history control']));
+        const answer = await submit(values);
+        h.assert(answer.status() === 302 && stored(values) === null, 'The medication history control did not save correctly');
+      },
+      watermark() {}, send: submit, landed: async values => stored(values),
+    };
+  };
 
   all['incoming-encounter-reason'] = () => {
     const { route } = FACTS['incoming-encounter-reason'];
@@ -808,7 +897,7 @@ function rows(s, ctx) {
         let form;
         try {
           const chart = await s.chart();
-          await chart.locator('#menuTitle1 a').hover();
+          await openFormsMenu(chart);
           form = await s.popup(chart, chart.getByRole('link', { name: 'Rourke2017', exact: true }), 'rourke');
           await form.locator('#frmP1').waitFor();
           await form.locator(`a[onclick*="displayDemographicMeasurements('p1_wt1w'"]`).first().click();
@@ -843,8 +932,10 @@ function rows(s, ctx) {
     family.aim = async (captured) => {
       // Prevention's token is issued by the server and bound to this form.
       // Reload the captured form to obtain a new intent; reusing the control's
-      // completed token correctly returns its old result without another write.
-      const formUrl = new URL(captured.headers.referer);
+      // completed token correctly returns its old result without another write. The form's address is
+      // the page that sent the save: the front door's Referrer-Policy: no-referrer leaves no Referer.
+      h.assert(captured.frameUrl, 'the capture did not record the prevention form that sent the save');
+      const formUrl = new URL(captured.frameUrl);
       h.assert(formUrl.origin === baseUrl.origin && formUrl.pathname === pathOf('prevention/ViewAddPreventionData')
         && formUrl.searchParams.get('demographic_no') === String(patient), 'the prevention form does not target the owned patient');
       const response = await s.context.request.get(formUrl.toString(), { maxRedirects: 0, failOnStatusCode: false });
@@ -873,7 +964,7 @@ function rows(s, ctx) {
           const stored = s.sql.rows(`SELECT x.prevention_id, x.keyval, HEX(x.val) FROM preventionsExt x JOIN preventions p ON p.id=x.prevention_id
             WHERE p.demographic_no=${patient} AND p.id > ${mark} AND x.keyval IN ('comments','reason')`);
           const byPrevention = new Map();
-          for (const [id, key, value] of stored) byPrevention.set(id, { ...(byPrevention.get(id) || {}), [key]: value });
+          for (const [id, key, value] of stored) byPrevention.set(id, { ...byPrevention.get(id), [key]: value });
           seen = [...byPrevention.values()];
           if (seen.some((entry) => entry.comments === hex(values.comments) && entry.reason === hex(values.reason))) return null;
           await wait(200);
@@ -910,7 +1001,10 @@ function rows(s, ctx) {
         let viewer;
         try {
           const chart = await s.chart();
-          viewer = await s.popup(chart, chart.locator('#leftNavBar a, #rightNavBar a').filter({ hasText: docs[0].label }).first(), 'document-viewer');
+          const documentLink = chart.locator('#leftNavBar a, #rightNavBar a').filter({ hasText: docs[0].label }).first();
+          // Filed by type (the provider's eChart preference): open the document's folder first.
+          await revealAuditLink(chart, documentLink, 30000);
+          viewer = await s.popup(chart, documentLink, 'document-viewer');
           const input = viewer.locator(`#docDesc_${docs[0].id}`);
           await input.waitFor({ state: 'visible', timeout: 30000 });
           await input.fill(`${marker}-MD-UI`);
@@ -936,11 +1030,14 @@ function rows(s, ctx) {
       drive: 'replay: real UI (Inbox ▸ lab ▸ Acknowledge ▸ comment prompt), then the captured POST',
       fields,
       prepare() {
-        lab = s.sql.rows(labCandidates())[0][0];
-        h.assert(/^[1-9]\d*$/.test(lab), 'the lab fixture id is invalid');
-        const routing = createLabRoutingFixture((query) => s.sql.execute(query), (query) => s.sql.rows(query), s.provider, [lab]);
-        s.cleanup(() => routing.cleanup());
-        routing.prepare();
+        const template = s.sql.rows(labCandidates())[0]?.[0];
+        if(!template)throw new h.SkipCheck('The install has no routed HL7 lab template to clone');
+        h.assert(/^[1-9]\d*$/.test(template), 'the lab template id is invalid');
+        const owned = createOwnedLab({sql:query=>s.sql.value(query),sqlRows:query=>s.sql.rows(query),lockNotShared:LOCK_NOT_SHARED});
+        s.cleanup(()=>owned.removeOwnedLab());
+        lab=owned.cloneLab(template);
+        s.sql.execute(`UPDATE patientLabRouting SET demographic_no=${patient} WHERE lab_no=${lab} AND lab_type='HL7';
+          INSERT INTO providerLabRouting(provider_no,lab_no,status,comment,lab_type) VALUES(${q(s.provider)},${lab},'N',${q(marker+'-LS-OWNED')},'HL7')`);
       },
       async control() {
         let nav;
@@ -1001,14 +1098,25 @@ function rows(s, ctx) {
     return row;
   };
 
-  all['chart-note'] = () => familyRow(s, ctx, {
-    key: 'chart-note', ...FACTS['chart-note'],
-    drive: 'replay: real UI (E-Chart ▸ note box ▸ Save), then the captured POST',
-    // A second save from the same chart window edits the note the first one made, in place.
-    family: fam.chartNoteSave(s), table: 'casemgmt_note', idColumn: 'note_id', scope: owned, inPlace: true,
-    fields: [{ name: 'caseNote_note', column: 'note' }],
-    cleanup: () => removeNotes(s),
-  });
+  all['chart-note'] = () => {
+    const family=fam.chartNoteSave(s);
+    const row=familyRow(s,ctx,{
+      key:'chart-note',...FACTS['chart-note'],
+      drive:'typed: native chart Save for the control, then a fresh native editor and Save for the corpus',
+      family,table:'casemgmt_note',idColumn:'note_id',scope:owned,inPlace:true,
+      fields:[{name:'caseNote_note',column:'note'}],cleanup:()=>removeNotes(s),
+    });
+    const control=row.control.bind(row);
+    row.control=async()=>awaitNativeChartSave(await s.chart(),control);
+    row.send=async values=>{
+      // The control's native AJAX Save already rendered a fresh editor.
+      // Type the corpus there instead of replaying a stale body or reloading it.
+      const chart=await s.chart();
+      const captured=await awaitNativeChartSave(chart,()=>family.perform('CORPUS',{text:values.caseNote_note}));
+      h.assert(captured.response,'The native corpus Save has no response');return captured.response;
+    };
+    return row;
+  };
 
   all['eform-letter'] = () => {
     // The Rich Text Letter is the one eForm field the packaged WAF knows is prose (Letter, rule 1045): the
@@ -1203,7 +1311,7 @@ async function workflow(s) {
   };
   const available = rows(s, ctx);
   const built = selectedKeys().map((key) => available[key]());
-  const failures = [];
+  const failures = [],skips=[];
   const clipped = [];
   let ticklerRow = null;
   for (const row of built) if (row.early) row.early();
@@ -1223,6 +1331,7 @@ async function workflow(s) {
     const keep = Object.fromEntries(['pageErrors', 'consoleIssues', 'requestFailures', 'badResponses', 'unexpectedDialogs']
       .map((key) => [key, s.recorder[key].length]));
     try { await s.step(label, body); return true; } catch (error) {
+      if(error instanceof h.SkipCheck){skips.push(error);console.log(`  SKIP ${label}: ${error.message}`);return false;}
       const own = !judged || error instanceof RowFailure;
       failures.push({ label: own ? label : `${label} -- the drive failed before the corpus could be judged`, error });
       console.error(`  FAIL ${label}: ${error.message}`);
@@ -1335,12 +1444,17 @@ async function workflow(s) {
 
   for (const note of clipped) console.log(`  NOTE ${note}`);
   assertFrontDoor();
+  finishRows(failures,skips);
+}
+
+function finishRows(failures,skips=[]) {
   if (failures.length) {
     // One failed row keeps its own step label, so a manifest expectedFailure can pin it; several failed
     // rows are a different problem and must not hide behind one pin.
     const message = `${failures.length} route row(s) failed: ${failures.map((failure) => `[${failure.label}] ${failure.error.message}`).join(' || ')}`;
     throw h.markFailedStep(new Error(message), failures.length === 1 ? failures[0].label : `${failures.length} route rows failed`);
   }
+  if(skips.length)throw skips[0];
 }
 
 /** Before any fixture exists: a piece of the install a selected row needs that is missing SKIPs the whole check. */
@@ -1349,4 +1463,4 @@ async function preflight({ sql }) {
 }
 
 if (require.main === module) runWorkflow('waf-clinical-text-corpus', workflow, { openPatient: true, preflight });
-module.exports = { PREREQUISITES, workflow, rtlPlainText };
+module.exports = { PREREQUISITES, workflow, rtlPlainText,finishRows,awaitNativeChartSave };

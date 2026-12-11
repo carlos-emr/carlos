@@ -115,8 +115,15 @@ test('editing an imported value enables a new measurement save', () => {
   closed(f);
 });
 
-for (const date of [Date.UTC(2026,0,8), {time:Date.UTC(2026,0,8)}, '2026-01-08T00:00:00Z', null]) {
-  test(`measurement history accepts its observation-date representation: ${JSON.stringify(date)}`, () => {
+// Legacy history has only a timestamp, which the modal displays in the browser's local zone.
+const localObservation = new Date(2026, 0, 8);
+for (const [representation, date] of [
+  ['epoch milliseconds', localObservation.getTime()],
+  ['nested epoch milliseconds', {time: localObservation.getTime()}],
+  ['ISO timestamp', localObservation.toISOString()],
+  ['null', null],
+]) {
+  test(`measurement history accepts its observation-date representation: ${representation}`, () => {
     const f = setup({12:{dateObserved:date, dataField:'3.6', measuringInstruction:'in kg'}});
     const link = f.body.find(element => element.tag === 'a');
     assert.ok(link, 'Existing measurement is not displayed');
@@ -171,8 +178,8 @@ test('observation date defaults to the local date in the evening west of UTC (is
   process.env.TZ = 'America/Vancouver';
   try {
     const RealDate = Date;
-    // 2026-03-10 19:30 PDT is already 2026-03-11 in UTC.
-    const evening = new RealDate('2026-03-11T02:30:00Z').getTime();
+    // Task 39 / finding 152: 2026-03-10 23:00 PDT is already the next day in UTC.
+    const evening = new RealDate('2026-03-11T06:00:00Z').getTime();
     class EveningDate extends RealDate {
       constructor(...args) { super(...(args.length ? args : [evening])); }
     }

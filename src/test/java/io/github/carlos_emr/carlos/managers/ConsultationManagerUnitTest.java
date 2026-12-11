@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
-import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
 import io.github.carlos_emr.carlos.commn.model.EReferAttachment;
 import io.github.carlos_emr.carlos.commn.model.EReferAttachmentData;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
@@ -40,12 +39,15 @@ import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
+import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
 import io.github.carlos_emr.carlos.commn.model.ConsultResponseDoc;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
+import io.github.carlos_emr.carlos.commn.model.ConsultationRequestArchive;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequestExt;
+import io.github.carlos_emr.carlos.commn.model.ConsultationRequestExtArchive;
 import io.github.carlos_emr.carlos.commn.model.ConsultationResponse;
 import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -60,11 +62,14 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentSubClassDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMSubClassDao;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ConsultationRequestSearchResult;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ConsultationResponseSearchResult;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationAttachmentsNotIncluded;
+import java.util.Locale;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -73,12 +78,15 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.MockedStatic;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
@@ -406,20 +414,20 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
     @DisplayName("Get Request")
     @Tag("read")
     class GetRequest {
+
         @Test
         void shouldReturnNull_whenRequestDoesNotExist() {
-            when(mockConsultRequestDao.find(TEST_REQUEST_ID)).thenReturn(null);
+            when(mockConsultRequestDao.findWithAssociations(TEST_REQUEST_ID)).thenReturn(null);
             assertThat(consultationManager.getRequest(mockLoggedInInfo, TEST_REQUEST_ID)).isNull();
-            verify(mockConsultRequestDao).find(TEST_REQUEST_ID);
+            verify(mockConsultRequestDao).findWithAssociations(TEST_REQUEST_ID);
         }
-
 
         @Test
         @DisplayName("should return consultation request when valid ID provided")
         void shouldReturnConsultationRequest_whenValidIdProvided() {
             // Given
             ConsultationRequest expected = createRequestWithId(TEST_REQUEST_ID);
-            when(mockConsultRequestDao.find(TEST_REQUEST_ID)).thenReturn(expected);
+            when(mockConsultRequestDao.findWithAssociations(TEST_REQUEST_ID)).thenReturn(expected);
 
             // When
             ConsultationRequest result = consultationManager.getRequest(mockLoggedInInfo, TEST_REQUEST_ID);
@@ -427,15 +435,17 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
             // Then
             assertThat(result).isNotNull();
             assertThat(result.getId()).isEqualTo(TEST_REQUEST_ID);
-            verify(mockConsultRequestDao).find(TEST_REQUEST_ID);
+            verify(mockConsultRequestDao).findWithAssociations(TEST_REQUEST_ID);
         }
 
         @Test
-        @DisplayName("should return null for an unknown request id instead of failing while logging")
+        @DisplayName("should return null for an unknown request id without failing or auditing a read")
         void shouldReturnNull_whenRequestIdUnknown() {
-            when(mockConsultRequestDao.find(TEST_REQUEST_ID)).thenReturn(null);
+            when(mockConsultRequestDao.findWithAssociations(TEST_REQUEST_ID)).thenReturn(null);
 
             assertThat(consultationManager.getRequest(mockLoggedInInfo, TEST_REQUEST_ID)).isNull();
+            logActionMock.verify(() -> LogAction.addLogSynchronous(
+                    any(LoggedInInfo.class), eq("ConsultationManager.getRequest"), anyString()), never());
         }
 
         @Test
@@ -443,7 +453,7 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         void shouldCheckReadPrivilege_whenGettingRequest() {
             // Given
             ConsultationRequest request = createRequestWithId(TEST_REQUEST_ID);
-            when(mockConsultRequestDao.find(TEST_REQUEST_ID)).thenReturn(request);
+            when(mockConsultRequestDao.findWithAssociations(TEST_REQUEST_ID)).thenReturn(request);
 
             // When
             consultationManager.getRequest(mockLoggedInInfo, TEST_REQUEST_ID);
@@ -475,6 +485,7 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
     class GetResponse {
 
         @Test
+        @DisplayName("should return null when response does not exist")
         void shouldReturnNull_whenResponseDoesNotExist() {
             when(mockConsultResponseDao.find(TEST_RESPONSE_ID)).thenReturn(null);
 
@@ -500,11 +511,13 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should return null for an unknown response id instead of failing while logging")
+        @DisplayName("should return null for an unknown response id without failing or auditing a read")
         void shouldReturnNull_whenResponseIdUnknown() {
             when(mockConsultResponseDao.find(TEST_RESPONSE_ID)).thenReturn(null);
 
             assertThat(consultationManager.getResponse(mockLoggedInInfo, TEST_RESPONSE_ID)).isNull();
+            logActionMock.verify(() -> LogAction.addLogSynchronous(
+                    any(LoggedInInfo.class), eq("ConsultationManager.getResponse"), anyString()), never());
         }
 
         @Test
@@ -518,6 +531,37 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
             assertThatThrownBy(() -> consultationManager.getResponse(mockLoggedInInfo, TEST_RESPONSE_ID))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("Access Denied");
+        }
+    }
+
+    /**
+     * Tests for getEReferAttachments() audit behavior.
+     */
+    @Nested
+    @DisplayName("Get eReferral Attachments")
+    @Tag("read")
+    class GetEReferAttachments {
+
+        @Test
+        @DisplayName("should audit an authorized attachment read when no prepared attachments exist")
+        void shouldAuditAttachmentRead_whenNoPreparedAttachmentsExist() throws Exception {
+            EReferAttachmentDao eReferAttachmentDao = Mockito.mock(EReferAttachmentDao.class);
+            ConsultationManagerImpl manager = new ConsultationManagerImpl();
+            injectDependency(manager, "eReferAttachmentDao", eReferAttachmentDao);
+            injectDependency(manager, "securityInfoManager", mockSecurityInfoManager);
+            // The patient-scoped guard (#3867) binds the Integer patient number to the int overload,
+            // which the class-wide String-overload stub does not cover.
+            when(mockSecurityInfoManager.hasPrivilege(any(), eq("_con"), eq("r"), anyInt())).thenReturn(true);
+            when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(TEST_DEMOGRAPHIC_NO))).thenReturn(true);
+            when(eReferAttachmentDao.getRecentByDemographic(eq(TEST_DEMOGRAPHIC_NO), any(Date.class)))
+                    .thenReturn(null);
+
+            assertThat(manager.getEReferAttachments(
+                    mockLoggedInInfo, null, null, TEST_DEMOGRAPHIC_NO)).isEmpty();
+
+            logActionMock.verify(() -> LogAction.addLogSynchronous(
+                    mockLoggedInInfo, "ConsultationManager.getEReferAttachments",
+                    "demographicNo=" + TEST_DEMOGRAPHIC_NO));
         }
     }
 
@@ -635,12 +679,35 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
             // Then - extras should be batch persisted since they are new
             verify(mockConsultationRequestExtDao).batchPersistAtomically(any());
         }
+
+        @Test
+        @DisplayName("should be transactional to keep lazy relationships managed while saving")
+        void shouldBeTransactional_whenSavingConsultationRequest() throws Exception {
+            Method method = ConsultationManagerImpl.class.getMethod("saveConsultationRequest",
+                    LoggedInInfo.class, ConsultationRequest.class);
+
+            assertThat(method.getAnnotation(Transactional.class)).isNotNull();
+        }
     }
 
     @Nested
     @DisplayName("Attached Documents")
     @Tag("read")
     class AttachedDocuments {
+
+        @Test
+        @DisplayName("should omit attached forms without loading them when patient-scoped read is denied")
+        void shouldOmitAttachedForms_whenFormReadIsDenied() {
+            when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_form", SecurityInfoManager.READ,
+                    TEST_DEMOGRAPHIC_NO.toString())).thenReturn(false);
+
+            assertThat(consultationManager.getAttachedForms(mockLoggedInInfo, TEST_REQUEST_ID,
+                    TEST_DEMOGRAPHIC_NO)).isEmpty();
+
+            verify(mockFormsManager, never()).getEncounterFormsbyDemographicNumber(
+                    mockLoggedInInfo, TEST_DEMOGRAPHIC_NO, true, true);
+            verify(mockConsultDocsDao, never()).findByRequestIdDocType(TEST_REQUEST_ID, ConsultDocs.DOCTYPE_FORM);
+        }
 
         @Test
         @DisplayName("should return only attached forms in attachment order")
@@ -662,6 +729,27 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
 
             // Then
             assertThat(result).extracting(EctFormData.PatientForm::getFormId).containsExactly("120", "130");
+        }
+
+        @Test
+        void shouldSkipHrmLoader_whenNoReportsAreAttached() {
+            try (MockedStatic<HRMUtil> loader = Mockito.mockStatic(HRMUtil.class)) {
+                assertThat(consultationManager.getAttachedHRMDocuments(mockLoggedInInfo,
+                        TEST_DEMOGRAPHIC_NO.toString(), TEST_REQUEST_ID.toString(), List.of())).isEmpty();
+                loader.verifyNoInteractions();
+            }
+        }
+
+        @Test
+        void shouldAvoidFalseDenialAudit_whenOptionalHrmReadIsUnavailable() {
+            when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_hrm", "r", (String) null)).thenReturn(false);
+            try (MockedStatic<HRMUtil> loader = Mockito.mockStatic(HRMUtil.class)) {
+                assertThat(consultationManager.getAttachedHRMDocuments(mockLoggedInInfo,
+                        TEST_DEMOGRAPHIC_NO.toString(), TEST_REQUEST_ID.toString(),
+                        List.of(new ConsultDocs(TEST_REQUEST_ID, 128, ConsultDocs.DOCTYPE_HRM, TEST_PROVIDER_NO))))
+                        .isEmpty();
+                loader.verifyNoInteractions();
+            }
         }
 
         @Test
@@ -689,6 +777,74 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
                 // Then
                 assertThat(result).extracting(map -> (Integer) map.get("id")).containsExactly(128, 5);
             }
+        }
+
+        @Test
+        void shouldReuseStoredRelationships_withPreloadedPanelData() {
+            when(mockConsultDocsDao.findByRequestIdDocType(TEST_REQUEST_ID, ConsultDocs.DOCTYPE_FORM))
+                    .thenReturn(List.of(
+                            new ConsultDocs(TEST_REQUEST_ID, 120, ConsultDocs.DOCTYPE_FORM, TEST_PROVIDER_NO),
+                            new ConsultDocs(TEST_REQUEST_ID, 130, ConsultDocs.DOCTYPE_FORM, TEST_PROVIDER_NO),
+                            new ConsultDocs(TEST_REQUEST_ID, 140, ConsultDocs.DOCTYPE_FORM, TEST_PROVIDER_NO)));
+            when(mockConsultDocsDao.findByRequestIdDocType(TEST_REQUEST_ID, ConsultDocs.DOCTYPE_HRM))
+                    .thenReturn(List.of(
+                            new ConsultDocs(TEST_REQUEST_ID, 128, ConsultDocs.DOCTYPE_HRM, TEST_PROVIDER_NO),
+                            new ConsultDocs(TEST_REQUEST_ID, 5, ConsultDocs.DOCTYPE_HRM, TEST_PROVIDER_NO),
+                            new ConsultDocs(TEST_REQUEST_ID, 6, ConsultDocs.DOCTYPE_HRM, TEST_PROVIDER_NO)));
+            when(mockFormsManager.getEncounterFormsbyDemographicNumber(mockLoggedInInfo, TEST_DEMOGRAPHIC_NO, true, true))
+                    .thenReturn(List.of(
+                            new EctFormData.PatientForm("Form 130", 130, TEST_DEMOGRAPHIC_NO, new Date(), new Date()),
+                            new EctFormData.PatientForm("Form 999", 999, TEST_DEMOGRAPHIC_NO, new Date(), new Date()),
+                            new EctFormData.PatientForm("Form 120", 120, TEST_DEMOGRAPHIC_NO, new Date(), new Date())));
+            try (MockedStatic<HRMUtil> hrmUtilMock = Mockito.mockStatic(HRMUtil.class)) {
+                hrmUtilMock.when(() -> HRMUtil.listHRMDocuments(mockLoggedInInfo, "report_date", false,
+                        TEST_DEMOGRAPHIC_NO.toString(), false))
+                        .thenReturn(new ArrayList<>(List.of(createHrmDocument(5), createHrmDocument(999), createHrmDocument(128))));
+
+                List<ConsultDocs> storedForms = consultationManager.getAttachedDocumentsByType(
+                        mockLoggedInInfo, TEST_REQUEST_ID, ConsultDocs.DOCTYPE_FORM);
+                List<ConsultDocs> storedHrms = consultationManager.getAttachedDocumentsByType(
+                        mockLoggedInInfo, TEST_REQUEST_ID, ConsultDocs.DOCTYPE_HRM);
+                List<EctFormData.PatientForm> forms = consultationManager.getAttachedForms(
+                        mockLoggedInInfo, TEST_REQUEST_ID, TEST_DEMOGRAPHIC_NO, storedForms);
+                var hrms = consultationManager.getAttachedHRMDocuments(
+                        mockLoggedInInfo, TEST_DEMOGRAPHIC_NO.toString(), TEST_REQUEST_ID.toString(), storedHrms);
+
+                assertThat(forms).extracting(EctFormData.PatientForm::getFormId).containsExactly("120", "130");
+                assertThat(hrms).extracting(row -> (Integer) row.get("id")).containsExactly(128, 5);
+                assertThat(ConsultationAttachmentsNotIncluded.describe(storedForms, storedHrms, forms, hrms, Locale.ENGLISH))
+                        .containsExactly("An attached clinical form is unavailable and has not been included.",
+                                "An attachment is unavailable and has not been included.");
+                verify(mockConsultDocsDao).findByRequestIdDocType(TEST_REQUEST_ID, ConsultDocs.DOCTYPE_FORM);
+                verify(mockConsultDocsDao).findByRequestIdDocType(TEST_REQUEST_ID, ConsultDocs.DOCTYPE_HRM);
+                Mockito.verifyNoMoreInteractions(mockConsultDocsDao);
+            }
+        }
+
+        @Test
+        void shouldOmitPreloadedForms_whenFormReadIsDenied() {
+            when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_form", SecurityInfoManager.READ,
+                    TEST_DEMOGRAPHIC_NO.toString())).thenReturn(false);
+            List<ConsultDocs> stored = List.of(new ConsultDocs(TEST_REQUEST_ID, 120, ConsultDocs.DOCTYPE_FORM, TEST_PROVIDER_NO));
+
+            assertThat(consultationManager.getAttachedForms(mockLoggedInInfo, TEST_REQUEST_ID, TEST_DEMOGRAPHIC_NO, stored)).isEmpty();
+            Mockito.verifyNoInteractions(mockFormsManager, mockConsultDocsDao);
+        }
+
+        @Test
+        void shouldUseExistingLoaders_whenAlternateManagersDoNotOverrideNewMethods() {
+            ConsultationManager alternateManager = Mockito.mock(ConsultationManager.class, Mockito.CALLS_REAL_METHODS);
+            List<EctFormData.PatientForm> forms = List.of(new EctFormData.PatientForm(
+                    "Form 120", 120, TEST_DEMOGRAPHIC_NO, new Date(), new Date()));
+            ArrayList<HashMap<String, ? extends Object>> hrms = new ArrayList<>(List.of(createHrmDocument(128)));
+            Mockito.doReturn(forms).when(alternateManager).getAttachedForms(mockLoggedInInfo, TEST_REQUEST_ID, TEST_DEMOGRAPHIC_NO);
+            Mockito.doReturn(hrms).when(alternateManager).getAttachedHRMDocuments(
+                    mockLoggedInInfo, TEST_DEMOGRAPHIC_NO.toString(), TEST_REQUEST_ID.toString());
+
+            assertThat(alternateManager.getAttachedForms(mockLoggedInInfo, TEST_REQUEST_ID, TEST_DEMOGRAPHIC_NO, List.of()))
+                    .isEqualTo(forms);
+            assertThat(alternateManager.getAttachedHRMDocuments(mockLoggedInInfo, TEST_DEMOGRAPHIC_NO.toString(),
+                    TEST_REQUEST_ID.toString(), List.of())).isEqualTo(hrms);
         }
 
         /**
@@ -929,6 +1085,26 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
     class OutstandingConsultations {
 
         @Test
+        @DisplayName("a December referral becomes outstanding only after its January anniversary")
+        void shouldAdvanceIntoNextYear_whenCheckingDecemberReferral() {
+            Date referral = java.sql.Date.valueOf("2025-12-31");
+            Date due = java.sql.Date.valueOf("2026-01-31");
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referral, referral)).isFalse();
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referral, due)).isFalse();
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referral, java.sql.Date.valueOf("2026-02-01"))).isTrue();
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(null, due)).isFalse();
+        }
+
+        @Test
+        @DisplayName("a month-end referral uses the last day of a shorter month")
+        void shouldUseLastDayOfFebruary_whenCheckingJanuaryMonthEnd() {
+            Date referral = java.sql.Date.valueOf("2024-01-31");
+            Date due = java.sql.Date.valueOf("2024-02-29");
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referral, due)).isFalse();
+            assertThat(ConsultationManagerImpl.isReferralOlderThanOneMonth(referral, java.sql.Date.valueOf("2024-03-01"))).isTrue();
+        }
+
+        @Test
         @DisplayName("should return true when consultation referral date is more than one month old")
         void shouldReturnTrue_whenReferralDateMoreThanOneMonthOld() {
             // Given - a referral from 2 months ago
@@ -976,6 +1152,73 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
 
             // Then
             assertThat(outstanding).isFalse();
+        }
+
+        @Test
+        @DisplayName("should return false when December referral is checked later in the same December")
+        void shouldReturnFalse_whenDecemberReferralCheckedWithinSameMonth() {
+            // Given - December 15 DATE referral checked 5 days later in December (regression for Calendar.roll wrapping to January of same year)
+            Date referralDate = java.sql.Date.valueOf("2026-12-15");
+            List<Object[]> daoResults = new ArrayList<>();
+            daoResults.add(buildRequestSearchRow(TEST_REQUEST_ID, referralDate));
+            when(mockConsultRequestDao.search(any(ConsultationRequestSearchFilter.class)))
+                .thenReturn(daoResults);
+
+            Calendar referenceCal = Calendar.getInstance();
+            referenceCal.set(2026, Calendar.DECEMBER, 20, 14, 30, 0);
+            referenceCal.set(Calendar.MILLISECOND, 0);
+
+            // When
+            boolean outstanding = consultationManager.hasOutstandingConsultations(
+                mockLoggedInInfo, TEST_DEMOGRAPHIC_NO, referenceCal.getTime());
+
+            // Then
+            assertThat(outstanding).isFalse();
+        }
+
+        @Test
+        @DisplayName("should return false when December referral is checked on exact one-month threshold date in January")
+        void shouldReturnFalse_whenDecemberReferralCheckedOnExactOneMonthThresholdInJanuary() {
+            // Given - December 15 DATE referral checked on the afternoon of January 15 of the following year:
+            // guards both year rollover (wrapped 2026-01-15 would falsely be overdue) and same-day midnight DATE skew
+            Date referralDate = java.sql.Date.valueOf("2026-12-15");
+            List<Object[]> daoResults = new ArrayList<>();
+            daoResults.add(buildRequestSearchRow(TEST_REQUEST_ID, referralDate));
+            when(mockConsultRequestDao.search(any(ConsultationRequestSearchFilter.class)))
+                .thenReturn(daoResults);
+
+            Calendar referenceCal = Calendar.getInstance();
+            referenceCal.set(2027, Calendar.JANUARY, 15, 14, 30, 0);
+            referenceCal.set(Calendar.MILLISECOND, 0);
+
+            // When
+            boolean outstanding = consultationManager.hasOutstandingConsultations(
+                mockLoggedInInfo, TEST_DEMOGRAPHIC_NO, referenceCal.getTime());
+
+            // Then
+            assertThat(outstanding).isFalse();
+        }
+
+        @Test
+        @DisplayName("should return true when December referral exceeds one month in the following January")
+        void shouldReturnTrue_whenDecemberReferralExceedsOneMonthInFollowingJanuary() {
+            // Given - December 15 DATE referral checked on January 16 of the following year
+            Date referralDate = java.sql.Date.valueOf("2026-12-15");
+            List<Object[]> daoResults = new ArrayList<>();
+            daoResults.add(buildRequestSearchRow(TEST_REQUEST_ID, referralDate));
+            when(mockConsultRequestDao.search(any(ConsultationRequestSearchFilter.class)))
+                .thenReturn(daoResults);
+
+            Calendar referenceCal = Calendar.getInstance();
+            referenceCal.set(2027, Calendar.JANUARY, 16, 9, 0, 0);
+            referenceCal.set(Calendar.MILLISECOND, 0);
+
+            // When
+            boolean outstanding = consultationManager.hasOutstandingConsultations(
+                mockLoggedInInfo, TEST_DEMOGRAPHIC_NO, referenceCal.getTime());
+
+            // Then
+            assertThat(outstanding).isTrue();
         }
     }
 
@@ -1376,13 +1619,44 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
     class ArchiveConsultationRequest {
 
         @Test
+        @DisplayName("should preserve long imported text when archiving consultation and extensions")
+        void shouldPreserveLongImportedText_whenArchivingConsultationAndExtensions() {
+            String text = "é".repeat(40_000);
+            ConsultationRequest request = createRequestWithId(TEST_REQUEST_ID);
+            request.setAllergies(text);
+            request.setClinicalInfo(text);
+            request.setConcurrentProblems(text);
+            request.setCurrentMeds(text);
+            request.setLetterheadAddress(text);
+            request.setReasonForReferral(text);
+            request.setStatusText(text);
+            when(mockConsultRequestDao.findWithAssociations(TEST_REQUEST_ID)).thenReturn(request);
+            when(mockConsultationRequestExtDao.getConsultationRequestExts(TEST_REQUEST_ID))
+                .thenReturn(Collections.singletonList(createExt(1, TEST_REQUEST_ID, "legacyText", text)));
+
+            consultationManager.archiveConsultationRequest(TEST_REQUEST_ID);
+
+            ArgumentCaptor<ConsultationRequestArchive> archived = ArgumentCaptor.forClass(ConsultationRequestArchive.class);
+            verify(mockConsultationRequestArchiveDao).persist(archived.capture());
+            assertThat(archived.getValue())
+                .extracting(ConsultationRequestArchive::getAllergies, ConsultationRequestArchive::getClinicalInfo,
+                    ConsultationRequestArchive::getConcurrentProblems, ConsultationRequestArchive::getCurrentMeds,
+                    ConsultationRequestArchive::getLetterheadAddress, ConsultationRequestArchive::getReasonForReferral,
+                    ConsultationRequestArchive::getStatusText)
+                .containsExactly(text, text, text, text, text, text, text);
+            ArgumentCaptor<ConsultationRequestExtArchive> extension = ArgumentCaptor.forClass(ConsultationRequestExtArchive.class);
+            verify(mockConsultationRequestExtArchiveDao).persist(extension.capture());
+            assertThat(extension.getValue().getValue()).isEqualTo(text);
+        }
+
+        @Test
         @DisplayName("should persist archive copy when request exists")
         void shouldPersistArchiveCopy_whenRequestExists() {
             // Given
             ConsultationRequest request = createRequestWithId(TEST_REQUEST_ID);
             request.setReasonForReferral("Heart palpitations");
             request.setClinicalInfo("Patient reports irregular heartbeat");
-            when(mockConsultRequestDao.find(TEST_REQUEST_ID)).thenReturn(request);
+            when(mockConsultRequestDao.findWithAssociations(TEST_REQUEST_ID)).thenReturn(request);
             when(mockConsultationRequestExtDao.getConsultationRequestExts(TEST_REQUEST_ID))
                 .thenReturn(Collections.emptyList());
 
@@ -1398,7 +1672,7 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         void shouldArchiveExtensionRecords_alongWithRequest() {
             // Given
             ConsultationRequest request = createRequestWithId(TEST_REQUEST_ID);
-            when(mockConsultRequestDao.find(TEST_REQUEST_ID)).thenReturn(request);
+            when(mockConsultRequestDao.findWithAssociations(TEST_REQUEST_ID)).thenReturn(request);
 
             List<ConsultationRequestExt> exts = new ArrayList<>();
             exts.add(createExt(1, TEST_REQUEST_ID, "appointmentYear", "2026"));
@@ -1418,7 +1692,7 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         @DisplayName("should do nothing when request does not exist")
         void shouldDoNothing_whenRequestDoesNotExist() {
             // Given
-            when(mockConsultRequestDao.find(TEST_REQUEST_ID)).thenReturn(null);
+            when(mockConsultRequestDao.findWithAssociations(TEST_REQUEST_ID)).thenReturn(null);
 
             // When
             consultationManager.archiveConsultationRequest(TEST_REQUEST_ID);
@@ -1441,7 +1715,7 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
                 throw new RuntimeException("Failed to set specialist ID", e);
             }
             request.setProfessionalSpecialist(specialist);
-            when(mockConsultRequestDao.find(TEST_REQUEST_ID)).thenReturn(request);
+            when(mockConsultRequestDao.findWithAssociations(TEST_REQUEST_ID)).thenReturn(request);
             when(mockProfessionalSpecialistDao.find(TEST_SPECIALIST_ID)).thenReturn(specialist);
             when(mockConsultationRequestExtDao.getConsultationRequestExts(TEST_REQUEST_ID))
                 .thenReturn(Collections.emptyList());
@@ -1452,6 +1726,14 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
             // Then - persist the archive, then merge with specialist
             verify(mockConsultationRequestArchiveDao).persist(any());
             verify(mockConsultationRequestArchiveDao).merge(any());
+        }
+
+        @Test
+        @DisplayName("should be transactional to keep lazy relationships managed while archiving")
+        void shouldBeTransactional_whenArchivingConsultationRequest() throws Exception {
+            Method method = ConsultationManagerImpl.class.getMethod("archiveConsultationRequest", Integer.class);
+
+            assertThat(method.getAnnotation(Transactional.class)).isNotNull();
         }
     }
 
@@ -1522,7 +1804,7 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
 
         @Test
         @DisplayName("should handle mix of new and existing extras")
-        void shouldHandleMixedExtras_whenSavingNewAndExistingEntries() {
+        void shouldHandleMixedExtras_whenNewAndExistingKeysProvided() {
             // Given
             ConsultationRequestExt existing = createExt(1, TEST_REQUEST_ID, "appointmentYear", "2025");
             when(mockConsultationRequestExtDao.getConsultationRequestExts(TEST_REQUEST_ID))

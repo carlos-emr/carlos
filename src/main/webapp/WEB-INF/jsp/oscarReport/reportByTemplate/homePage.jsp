@@ -26,28 +26,35 @@
   for dynamic output rendered by the page.
 --%>
 <%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
+    if (session.getAttribute("user") == null) {
+        response.sendRedirect(request.getContextPath() + "/logoutPage");
+        return;
+    }
 %>
 
 <%@ page import="java.util.*,io.github.carlos_emr.carlos.report.reportByTemplate.*,io.github.carlos_emr.carlos.managers.RBTGroupManager" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.RBTGroup" %>
 <%@ page import="io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager" %>
 <%@ page import="io.github.carlos_emr.carlos.report.reportByTemplate.ReportObject" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 
 
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
-<security:oscarSec roleName="<%=roleName$%>"
-                   objectName="_admin,_report" rights="r" reverse="<%=true%>">
-    <%
+<%@ include file="rbtAuthoring.jspf" %>
+<%
+    boolean rbtCanRun = rbtUser != null && SpringUtils.getBean(SecurityInfoManager.class)
+            .hasPrivilegeReadOnly(rbtUser, "_report", SecurityInfoManager.READ, null);
+    if (!(rbtCanAuthor || rbtCanViewGroups || rbtCanRun)) {
         response.sendRedirect(request.getContextPath() + "/logoutPage");
-    %>
-</security:oscarSec>
+        return;
+    }
+    boolean rbtEditorOnly = rbtCanAuthor && !rbtCanRun;
+%>
 <!DOCTYPE html>
 
 <html>
@@ -62,18 +69,30 @@
         <script src="${pageContext.servletContext.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
         <script src="${pageContext.servletContext.contextPath}/js/global.js"></script>
 
+        <link href="${pageContext.request.contextPath}/oscarReport/reportByTemplate/reportByTemplateLayout.css" rel="stylesheet">
     </head>
 
-    <body>
+    <body class="rbt-page">
 
     <%@ include file="rbtTopNav.jspf" %>
 
     <h3>Template Library</h3>  <!-- add to oscarResources_en.properties? -->
+    <c:if test="${not empty refusedReportTemplates}">
+        <div class="alert alert-warning" id="refusedReportTemplates">
+            These report templates will not run until an administrator corrects them:
+            <ul>
+                <c:forEach var="template" items="${refusedReportTemplates}">
+                    <li><a href="ViewAddEditTemplate?templateid=<carlos:encode value="${template.templateId()}" context="uriComponent"/>&amp;opentext=1"><carlos:encode value="${template.title()}"/></a>
+                        <carlos:encode value="${template.refusal()}"/></li>
+                </c:forEach>
+            </ul>
+        </div>
+    </c:if>
     <%
         RBTGroupManager rbtGroupManager = SpringUtils.getBean(RBTGroupManager.class);
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        List<String> templateGroups = rbtGroupManager.getTemplateGroups(loggedInInfo);
+        List<String> templateGroups = rbtCanViewGroups ? rbtGroupManager.getTemplateGroups(loggedInInfo) : List.of();
         String value = "";
     %>
     <div class="row">
@@ -93,7 +112,7 @@
                             }
                     %>
 
-                    <option value="<%=value%>"><%=templateGroups.get(i)%>
+                    <option value="<%=SafeEncode.forHtmlAttribute(value)%>"><%=SafeEncode.forHtmlContent(templateGroups.get(i))%>
                     </option>
                     <% }%>
                 </select>
@@ -127,7 +146,7 @@
                 <td align="center"><%=String.valueOf(i + 1)%>
                 </td>
                 <td><a style="display:block;outline:none;"
-                       href="<carlos:encode value='<%= request.getContextPath() %>' context="htmlAttribute"/>/oscarReport/reportByTemplate/ViewReportConfiguration?templateid=<carlos:encode value='<%= curReport.getTemplateId() %>' context="uriComponent"/>"><carlos:encode value='<%= curReport.getTitle() %>'/>
+                       href="<carlos:encode value='<%= request.getContextPath() %>' context="htmlAttribute"/>/oscarReport/reportByTemplate/<%=rbtEditorOnly ? "ViewAddEditTemplate" : "ViewReportConfiguration"%>?templateid=<carlos:encode value='<%= curReport.getTemplateId() %>' context="uriComponent"/>"><carlos:encode value='<%= curReport.getTitle() %>'/>
                 </a></td>
                 <td><carlos:encode value='<%= curReport.getDescription() %>'/>
                 </td>
@@ -139,7 +158,7 @@
             <tr>
                 <td align="center">0</td>
                 <td>No Templates</td>
-                <td>No templates in the database, please create a template file by clicking on "Add Template"</td>
+                <td>No report templates are available.</td>
             </tr>
             <%}%>
             </tbody>

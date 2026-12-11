@@ -114,6 +114,34 @@ public class ChartSpaceRequestValidator {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return Optional.empty();
         }
+        return validatePatient(request, response);
+    }
+
+    /**
+     * The same checks for a read that is sent as a POST because its parameters must stay out of the
+     * URL (the note search's words can be clinical text, and URLs reach access logs). CSRFGuard checks
+     * the POST's token before the action runs.
+     *
+     * @param request current request
+     * @param response current response; receives the 405 or 400 when a check fails
+     * @return as {@link #validate}
+     * @throws SecurityException as {@link #validate}
+     * @throws IOException if writing the error status fails
+     */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (HTTP method); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (HTTP method); not a security or authorization decision")
+    public Optional<Validated> validatePostedRead(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        if (!"POST".equalsIgnoreCase(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return Optional.empty();
+        }
+        return validatePatient(request, response);
+    }
+
+    private Optional<Validated> validatePatient(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {

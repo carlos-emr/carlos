@@ -29,21 +29,29 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ page import="java.util.*, java.sql.*, io.github.carlos_emr.*, java.text.*, java.lang.*,java.net.*"
+<%@ page import="java.util.*, io.github.carlos_emr.*, java.lang.*"
          errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@ page import="org.owasp.encoder.Encode" %>
+
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.HelpHtmlSanitizer" %>
+<%@ page import="jakarta.servlet.http.HttpServletResponse" %>
+<%@ page import="org.springframework.transaction.PlatformTransactionManager" %>
+<%@ page import="org.springframework.transaction.TransactionDefinition" %>
+<%@ page import="org.springframework.transaction.support.TransactionTemplate" %>
+
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%!
+    private static final Object HELP_SETTING_WRITE_LOCK = new Object();
+%>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
@@ -61,8 +69,10 @@
 
 <%
     UserPropertyDAO propertyDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
-    UserProperty upUrl = propertyDao.getProp("resource_baseurl");
-    UserProperty upHtml = propertyDao.getProp("resource_helphtml");
+    String websiteProperty = "resource_baseurl";
+    String detailsProperty = "resource_helpHtml";
+    UserProperty upUrl = propertyDao.getProp(websiteProperty);
+    UserProperty upHtml = propertyDao.getProp(detailsProperty);
 
     Properties oscarVariables = CarlosProperties.getInstance();
 
@@ -79,37 +89,50 @@
         checkedWebsite = "checked";
     } else if (upHtml != null) {
         //update with value from property table
-        resource_helpHtml_value = upHtml.getValue();
+        resource_helpHtml_value = HelpHtmlSanitizer.sanitizeForStorage(upHtml.getValue());
         checkedDetails = "checked";
     } else {
         checkedWebsite = "checked";
         checkedDetails = "";
     }
 
-    //delete if exists before saving
-    if (request.getParameter("websiteSave") != null || request.getParameter("detailsSave") != null) {
-        if (upUrl != null) {
-            propertyDao.delete(upUrl);
-        }
-
-        if (upHtml != null) {
-            propertyDao.delete(upHtml);
+    boolean saveWebsite = request.getParameter("websiteSave") != null;
+    boolean saveDetails = !saveWebsite && request.getParameter("detailsSave") != null;
+    String websiteValue = request.getParameter(websiteProperty);
+    String sanitizedHelpHtml = saveDetails
+            ? HelpHtmlSanitizer.sanitizeForStorage(request.getParameter(detailsProperty)) : "";
+    boolean helpHtmlTooLong = saveDetails && !HelpHtmlSanitizer.fitsInStorage(sanitizedHelpHtml);
+    if (helpHtmlTooLong) {
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+    } else if (saveWebsite || saveDetails) {
+        String selectedProperty = saveWebsite ? websiteProperty : detailsProperty;
+        String otherProperty = saveWebsite ? detailsProperty : websiteProperty;
+        String selectedValue = saveWebsite ? websiteValue : sanitizedHelpHtml;
+        TransactionTemplate updateHelp = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+        updateHelp.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
+        // H2 permits disjoint inserts when neither setting row exists, even at SERIALIZABLE.
+        synchronized (HELP_SETTING_WRITE_LOCK) {
+            updateHelp.executeWithoutResult(status -> {
+                if (selectedValue == null) {
+                    propertyDao.delete(propertyDao.getProp(selectedProperty));
+                } else {
+                    propertyDao.saveProp(selectedProperty, selectedValue);
+                }
+                propertyDao.delete(propertyDao.getProp(otherProperty));
+            });
         }
     }
 
-    //save
-    if (request.getParameter("websiteSave") != null) {
-        propertyDao.saveProp("resource_baseurl", request.getParameter("resource_baseurl"));
+    if (saveWebsite) {
         checkedWebsite = "checked";
         checkedDetails = "";
         resource_helpHtml_value = "";
-        resource_baseurl_value = request.getParameter("resource_baseurl");
-    } else if (request.getParameter("detailsSave") != null) {
-        propertyDao.saveProp("resource_helpHtml", request.getParameter("resource_helpHtml"));
+        resource_baseurl_value = websiteValue;
+    } else if (saveDetails) {
         checkedWebsite = "";
         checkedDetails = "checked";
 
-        resource_helpHtml_value = request.getParameter("resource_helpHtml");
+        resource_helpHtml_value = sanitizedHelpHtml;
     }
 
 %>
@@ -142,13 +165,17 @@
 
     <h3><fmt:message key="admin.admin.btnBaseURLSetting"/></h3>
 
-    <%if (request.getParameter("websiteSave") != null) {%>
+    <%if (saveWebsite) {%>
     <div class="alert alert-success">
         <strong><fmt:message key="admin.resourcebaseurl.msgSuccess"/></strong> <fmt:message key="admin.resourcebaseurl.msgHelpSaved"/>
     </div>
     <%}%>
 
-    <%if (request.getParameter("detailsSave") != null) {%>
+    <%if (helpHtmlTooLong) {%>
+    <div class="alert alert-danger" role="alert">
+        <strong><fmt:message key="admin.resourcebaseurl.msgWarning"/></strong> <fmt:message key="admin.resourcebaseurl.msgCharacterLimit"/>
+    </div>
+    <%} else if (saveDetails) {%>
     <div class="alert alert-success">
         <strong><fmt:message key="admin.resourcebaseurl.msgSuccess"/></strong> <fmt:message key="admin.resourcebaseurl.msgHelpDetailsSaved"/>
     </div>

@@ -30,8 +30,8 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalContactDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
+import io.github.carlos_emr.carlos.commn.model.Contact;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
-import io.github.carlos_emr.carlos.managers.PharmacyManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -42,22 +42,32 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.apache.struts2.ActionSupport;
+import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.mockito.Mock;
 import org.mockito.ArgumentCaptor;
 import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.springframework.test.util.ReflectionTestUtils;
+
+import java.lang.reflect.Method;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.same;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doAnswer;
 
 /**
  * Security regression coverage for {@link Contact2Action}.
@@ -70,7 +80,146 @@ import static org.mockito.Mockito.never;
 @Tag("demographic")
 class Contact2ActionUnitTest extends CarlosWebTestBase {
 
-    private static final String DEMOGRAPHIC_NO = "12345";
+    private static final int DEMOGRAPHIC_NUMBER = 12345;
+    private static final String DEMOGRAPHIC_NO = Integer.toString(DEMOGRAPHIC_NUMBER);
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPreserveSpecialistAssociation_whenAnEditIsRejected(boolean stale) {
+        registerContactActionBeans();
+        addRequestParameter("demographicContactId", "71");
+        addRequestParameter("contactType", "");
+        addRequestParameter("specialistEditVersion", "rendered-version");
+        var association = new DemographicContact();
+        association.setType(DemographicContact.TYPE_PROFESSIONALSPECIALIST);
+        when(mockDemographicContactDao.find(71)).thenReturn(association);
+        var posted = new io.github.carlos_emr.carlos.commn.model.ProfessionalContact();
+        posted.setId(37);
+        posted.setFirstName("FAKE-Edited");
+        posted.setSpecialty("Cardiology");
+        var persister = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.utility.SpecialistContactEditPersister.class);
+        replaceSpringUtilsBean(io.github.carlos_emr.carlos.utility.SpecialistContactEditPersister.class, persister);
+        RuntimeException rejected = stale ? new java.util.ConcurrentModificationException("changed")
+                : new IllegalArgumentException("invalid address");
+        when(persister.update(any(), same(posted), eq("rendered-version"))).thenThrow(rejected);
+        ContactSpecialtyDao previous = Contact2Action.contactSpecialtyDao;
+        Contact2Action.contactSpecialtyDao = mockContactSpecialtyDao;
+        try {
+            withContactDao(() -> {
+                Contact2Action action = new Contact2Action();
+                action.setPcontact(posted);
+                assertThat(action.saveProContact()).isEqualTo("pForm");
+                assertThat(mockResponse.getStatus()).isEqualTo(stale ? 409 : 400);
+                assertThat(mockRequest.getAttribute("demographicContactId")).isEqualTo("71");
+                assertThat(mockRequest.getAttribute("contactType"))
+                        .isEqualTo(DemographicContact.TYPE_PROFESSIONALSPECIALIST);
+                assertThat(mockRequest.getAttribute("pcontact")).isSameAs(posted);
+                assertThat(mockRequest.getAttribute("specialistEditVersion")).isEqualTo("rendered-version");
+                verify(mockDemographicContactDao, never()).merge(any());
+                verify(mockDemographicContactDao, never()).persist(any());
+            });
+        } finally {
+            Contact2Action.contactSpecialtyDao = previous;
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"'', ''", "true, ''", "'', true", "true, true"})
+    @DisplayName("should keep a linked professional contact's SDM and EC flags when its details are edited")
+    void shouldKeepStoredSdmAndEcFlags_whenEditingALinkedProfessionalContact(String storedSdm, String storedEc) {
+        registerContactActionBeans();
+        prepareFacility();
+        addRequestParameter("demographic_no", DEMOGRAPHIC_NO);
+        addRequestParameter("demographicContactId", "71");
+        var association = new DemographicContact();
+        ReflectionTestUtils.setField(association, "id", 71);
+        association.setDemographicNo(DEMOGRAPHIC_NUMBER);
+        association.setType(DemographicContact.TYPE_CONTACT);
+        association.setCategory(DemographicContact.CATEGORY_PROFESSIONAL);
+        // Stored flags are "true" when ticked and "" when not.
+        association.setSdm(storedSdm);
+        association.setEc(storedEc);
+        when(mockDemographicContactDao.find(71)).thenReturn(association);
+        var stored = new io.github.carlos_emr.carlos.commn.model.ProfessionalContact();
+        stored.setId(37);
+        // saveProContact looks the contact up by its boxed id, the find(Object) overload.
+        when(mockProfessionalContactDao.find((Object) 37)).thenReturn(stored);
+        var posted = new io.github.carlos_emr.carlos.commn.model.ProfessionalContact();
+        posted.setId(37);
+        posted.setFirstName("FAKE-Edited");
+        posted.setSpecialty("Physiotherapy");
+        ContactSpecialtyDao previous = Contact2Action.contactSpecialtyDao;
+        Contact2Action.contactSpecialtyDao = mockContactSpecialtyDao;
+        try {
+            withStaticWriteDependencies(() -> {
+                Contact2Action action = new Contact2Action();
+                action.setPcontact(posted);
+                assertThat(action.saveProContact()).isEqualTo("pForm");
+                verify(mockProfessionalContactDao).merge(stored);
+                verify(mockDemographicContactDao).merge(association);
+                assertThat(association.getSdm()).isEqualTo(storedSdm);
+                assertThat(association.getEc()).isEqualTo(storedEc);
+            });
+        } finally {
+            Contact2Action.contactSpecialtyDao = previous;
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE"})
+    void shouldRefuseDirectorySave_beforeAuthorizationIdentifiersOrDao(String method) {
+        registerContactActionBeans(); mockRequest.setMethod(method);
+        addRequestParameter("method", "saveContact"); addRequestParameter("contact.id", "invalid");
+        ContactDao previous = Contact2Action.contactDao; Contact2Action.contactDao = mockContactDao;
+        try {
+            assertThat(new Contact2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(405);
+            assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
+            // The method guard runs first (release/2026.08, #4406): no authorization lookup on a refused verb.
+            verifyNoInteractions(mockSecurityInfoManager, mockContactDao, mockDemographicContactDao, mockProfessionalContactDao);
+        } finally { Contact2Action.contactDao = previous; }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "HEAD"})
+    void shouldRefuseWellFormedDirectorySaveWithoutTouchingContactRows(String method) {
+        registerContactActionBeans(); mockRequest.setMethod(method);
+        addRequestParameter("method", "saveContact"); addRequestParameter("contact.id", "37");
+        ContactDao previous = Contact2Action.contactDao; Contact2Action.contactDao = mockContactDao;
+        try {
+            Contact2Action action = new Contact2Action();
+            action.setContact(new io.github.carlos_emr.carlos.commn.model.Contact());
+            assertThat(action.execute()).isEqualTo("none"); assertThat(mockResponse.getStatus()).isEqualTo(405);
+            verifyNoInteractions(mockContactDao);
+        } finally { Contact2Action.contactDao = previous; }
+    }
+
+    @Test
+    void shouldThrowSecurityException_whenDirectoryWriteIsDeniedOnPost() {
+        registerContactActionBeans(); mockRequest.setMethod("POST");
+        addRequestParameter("method", "saveContact"); addRequestParameter("contact.id", "invalid");
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq(null))).thenReturn(false);
+        assertThatThrownBy(() -> new Contact2Action().execute()).isInstanceOf(SecurityException.class);
+        assertThat(mockResponse.getHeader("Allow")).isNull();
+        verifyNoInteractions(mockContactDao, mockDemographicContactDao);
+    }
+
+    @Test
+    void shouldPreserveAuthorizedNativeDirectoryPostAndCopiedContactFields() {
+        registerContactActionBeans(); addRequestParameter("method", "saveContact"); addRequestParameter("contact.id", "37");
+        io.github.carlos_emr.carlos.commn.model.Contact saved = new io.github.carlos_emr.carlos.commn.model.Contact(); saved.setId(37);
+        when(mockContactDao.find(37)).thenReturn(saved);
+        ContactDao previous = Contact2Action.contactDao; Contact2Action.contactDao = mockContactDao;
+        try {
+            Contact2Action action = new Contact2Action();
+            io.github.carlos_emr.carlos.commn.model.Contact posted = new io.github.carlos_emr.carlos.commn.model.Contact();
+            posted.setFirstName("FAKE"); posted.setLastName("Updated"); action.setContact(posted);
+            assertThat(action.execute()).isEqualTo("cForm");
+            assertThat(mockResponse.getStatus()).isEqualTo(200);
+            assertThat(saved.getLastName()).isEqualTo("Updated");
+            verify(mockContactDao).find(37); verify(mockContactDao).merge(saved); verifyNoMoreInteractions(mockContactDao);
+        } finally { Contact2Action.contactDao = previous; }
+    }
 
     @Mock private ContactDao mockContactDao;
     @Mock private ProfessionalContactDao mockProfessionalContactDao;
@@ -81,7 +230,6 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
     @Mock private ProfessionalSpecialistDao mockProfessionalSpecialistDao;
     @Mock private ContactSpecialtyDao mockContactSpecialtyDao;
     @Mock private CtlRelationshipsDao mockCtlRelationshipsDao;
-    @Mock private PharmacyManager mockPharmacyManager;
 
     @Test
     @DisplayName("should reject ajax remove when patient record ACL denies write")
@@ -105,6 +253,8 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
 
     private void registerContactActionBeans() {
         mockRequest.setMethod("POST");
+        org.mockito.Mockito.lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(
+                any(LoggedInInfo.class), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         replaceSpringUtilsBean(ContactDao.class, mockContactDao);
         replaceSpringUtilsBean(ProfessionalContactDao.class, mockProfessionalContactDao);
@@ -115,7 +265,6 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(ProfessionalSpecialistDao.class, mockProfessionalSpecialistDao);
         replaceSpringUtilsBean(ContactSpecialtyDao.class, mockContactSpecialtyDao);
         replaceSpringUtilsBean(CtlRelationshipsDao.class, mockCtlRelationshipsDao);
-        replaceSpringUtilsBean(PharmacyManager.class, mockPharmacyManager);
     }
 
     @Test
@@ -138,8 +287,8 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter("procontact.delete", "42");
         DemographicContact personal = new DemographicContact();
         DemographicContact professional = new DemographicContact();
-        personal.setDemographicNo(Integer.parseInt(DEMOGRAPHIC_NO));
-        professional.setDemographicNo(Integer.parseInt(DEMOGRAPHIC_NO));
+        personal.setDemographicNo(DEMOGRAPHIC_NUMBER);
+        professional.setDemographicNo(DEMOGRAPHIC_NUMBER);
         when(mockDemographicContactDao.find(41)).thenReturn(personal);
         when(mockDemographicContactDao.find(42)).thenReturn(professional);
         withContactDao(() -> {
@@ -179,8 +328,366 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
             mockResponse.setStatus(200);
             assertThat(action.saveManage()).isEqualTo(ActionSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(405);
-            verifyNoInteractions(mockDemographicContactDao, mockSecurityInfoManager);
+            mockResponse.setStatus(200);
+            assertThat(action.saveContact()).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(405);
+            verifyNoInteractions(mockContactDao, mockDemographicContactDao, mockSecurityInfoManager);
         });
+    }
+
+    @Test
+    void shouldCreateDirectoryContact_whenAuthorizedPostIsSubmitted() {
+        registerContactActionBeans();
+        doAnswer(call -> {
+            ((Contact) call.getArgument(0)).setId(42);
+            return null;
+        }).when(mockContactDao).persist(any(Contact.class));
+        withContactDao(() -> {
+            Contact2Action action = new Contact2Action();
+            Contact contact = new Contact();
+            contact.setFirstName("Owned");
+            action.setContact(contact);
+            assertThat(action.saveContact()).isEqualTo("cForm");
+            verify(mockContactDao).persist(contact);
+            assertThat(contact.getId()).isEqualTo(42);
+        });
+    }
+
+    @Test
+    void shouldUpdateDirectoryContact_whenAuthorizedPostIsSubmitted() {
+        registerContactActionBeans();
+        addRequestParameter("contact.id", "42");
+        Contact stored = new Contact();
+        stored.setId(42);
+        when(mockContactDao.find(42)).thenReturn(stored);
+        withContactDao(() -> {
+            Contact2Action action = new Contact2Action();
+            Contact submitted = new Contact();
+            submitted.setFirstName("Updated");
+            action.setContact(submitted);
+            assertThat(action.saveContact()).isEqualTo("cForm");
+            assertThat(stored.getFirstName()).isEqualTo("Updated");
+            assertThat(stored.getId()).isEqualTo(42);
+            verify(mockContactDao).merge(stored);
+            verify(mockContactDao, never()).persist(any(Contact.class));
+        });
+    }
+
+    /**
+     * The directory writes the action dispatches are POST-only too. The
+     * installed get-reject-contact-directory check showed a GET replay of
+     * {@code method=saveContact} renaming a directory contact (issue #3682).
+     * Dispatch goes through {@code execute()}, the route a replayed URL
+     * actually takes.
+     */
+    @ParameterizedTest(name = "{1} {0}")
+    @CsvSource({
+            "saveContact, GET", "saveContact, HEAD",
+            "saveProContact, GET", "saveProContact, HEAD"
+    })
+    void shouldRejectGetAndHead_beforeAnyDirectoryWrite(String method, String httpMethod) {
+        registerContactActionBeans();
+        mockRequest.setMethod(httpMethod);
+        addRequestParameter("method", method);
+        addRequestParameter("demographic_no", DEMOGRAPHIC_NO);
+        addRequestParameter("contactId", "7");
+        addRequestParameter("contact.id", "7");
+        addRequestParameter("contact.lastName", "Renamed");
+        withStaticWriteDependencies(() -> {
+            assertThat(new Contact2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(405);
+            assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
+            verifyNoInteractions(mockContactDao, mockProfessionalContactDao, mockProfessionalSpecialistDao,
+                    mockDemographicContactDao, mockDemographicManager, mockSecurityInfoManager);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"saveContact", "saveProContact"})
+    void shouldReachPrivilegeCheck_whenDirectoryContactSaveIsPosted(String method) {
+        registerContactActionBeans();
+        addRequestParameter("method", method);
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), any()))
+                .thenReturn(false);
+        withStaticWriteDependencies(() -> {
+            Contact2Action action = new Contact2Action();
+            assertThatThrownBy(action::execute)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_demographic)");
+            assertThat(mockResponse.getStatus()).isEqualTo(200);
+            verifyNoInteractions(mockContactDao, mockProfessionalContactDao, mockProfessionalSpecialistDao,
+                    mockDemographicContactDao);
+        });
+    }
+
+    /**
+     * The flag and pharmacy targets had no UI caller and were removed (issues
+     * #3509 and #4402). A request that still names one, posted by a script or
+     * replayed as a link, must reach only the read-only manage view: one
+     * patient read check, no write check, and no DAO or manager write.
+     */
+    @ParameterizedTest(name = "{1} {0}")
+    @CsvSource({
+            "setEmergencyContact, POST", "setEmergencyContact, GET",
+            "setDNC, POST", "setDNC, GET",
+            "setMRP, POST", "setMRP, GET",
+            "addPharmacy, POST", "addPharmacy, GET",
+            "removePharmacy, POST", "removePharmacy, GET",
+            "addPharmacyInfo, POST", "addPharmacyInfo, GET",
+            "editPharmacyInfo, POST", "editPharmacyInfo, GET",
+            "savePharmacyInfo, POST", "savePharmacyInfo, GET"
+    })
+    void shouldRenderReadOnlyManageView_whenRemovedTargetIsRequested(String method, String httpMethod) {
+        registerContactActionBeans();
+        mockRequest.setMethod(httpMethod);
+        addRequestParameter("method", method);
+        addRequestParameter("demographic_no", DEMOGRAPHIC_NO);
+        // The parameters the removed targets read, so a restored branch would act on them.
+        addRequestParameter("contactId", "7");
+        addRequestParameter("contactGroup", "pharmacy");
+        addRequestParameter("dnc", "true");
+        addRequestParameter("setting", "true");
+        addRequestParameter("preferredOrder", "1");
+        addRequestParameter("pharmacyInfo.name", "Replayed Pharmacy");
+        withStaticWriteDependencies(() -> {
+            assertThat(new Contact2Action().execute()).isEqualTo("manage");
+            assertThat(mockResponse.getStatus()).isEqualTo(200);
+            verify(mockSecurityInfoManager).hasPrivilege(
+                    any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq(DEMOGRAPHIC_NO));
+            verify(mockSecurityInfoManager, never()).hasPrivilege(
+                    any(LoggedInInfo.class), anyString(), eq("w"), any());
+            verify(mockDemographicContactDao, never()).merge(any());
+            verify(mockDemographicContactDao, never()).persist(any());
+            verifyNoInteractions(mockContactDao, mockProfessionalContactDao, mockProfessionalSpecialistDao,
+                    mockDemographicManager);
+        });
+    }
+
+    /**
+     * Struts binds request parameters only through {@link StrutsParameter}
+     * accessors. The removed {@code savePharmacyInfo} was the only reader of
+     * the {@code pharmacyInfo.*} binding, so that entity binding stays gone.
+     */
+    @Test
+    void shouldBindOnlyContactForms_forStrutsParameters() {
+        Set<String> bound = Arrays.stream(Contact2Action.class.getDeclaredMethods())
+                .filter(m -> m.isAnnotationPresent(StrutsParameter.class))
+                .map(Method::getName)
+                .collect(Collectors.toSet());
+
+        assertThat(bound).containsExactlyInAnyOrder("getContact", "setContact", "getPcontact", "setPcontact");
+    }
+
+    /**
+     * Sets the parameters each directory view, form and search target reads, so a target that
+     * reached its lookup would act on them.
+     */
+    private void directoryTarget(String method) {
+        registerContactActionBeans();
+        mockRequest.setMethod("GET");
+        addRequestParameter("method", method);
+        addRequestParameter("contact.id", "37");
+        addRequestParameter("pcontact.id", "38");
+        addRequestParameter("searchMode", "search_name");
+        addRequestParameter("orderBy", "c.lastName");
+        addRequestParameter("term", "FAKE");
+    }
+
+    /** Runs a directory scenario with every static directory DAO pointed at this test's mocks. */
+    private void withDirectoryDependencies(Runnable scenario) {
+        ContactSpecialtyDao previous = Contact2Action.contactSpecialtyDao;
+        Contact2Action.contactSpecialtyDao = mockContactSpecialtyDao;
+        try {
+            withStaticWriteDependencies(scenario);
+        } finally {
+            Contact2Action.contactSpecialtyDao = previous;
+        }
+    }
+
+    private void verifyNoDirectoryRead() {
+        verifyNoInteractions(mockContactDao, mockProfessionalContactDao, mockProfessionalSpecialistDao,
+                mockContactSpecialtyDao, mockCtlRelationshipsDao, mockDemographicContactDao, mockDemographicManager);
+        assertThat(mockResponse.getContentAsByteArray()).isEmpty();
+    }
+
+    /**
+     * The directory views, forms and search answer only a signed-in caller: the views and search
+     * need patient-directory read, the add/edit forms the write their save requires. An anonymous
+     * request is refused before any directory row is read, even though a signed-in caller would be
+     * granted (the default fixture grants every right to a non-null session).
+     */
+    @ParameterizedTest(name = "{0} without a session")
+    @ValueSource(strings = {"viewContact", "searchAllContacts", "addContact", "addProContact", "editContact",
+            "editProContact"})
+    void shouldRefuseDirectoryTarget_whenThereIsNoSession(String method) {
+        directoryTarget(method);
+        mockSession.removeAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY");
+        withDirectoryDependencies(() -> {
+            assertThatThrownBy(() -> new Contact2Action().execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_demographic)");
+            // A null identity never reaches the rights manager, which would log it as an unexpected error.
+            verifyNoInteractions(mockSecurityInfoManager);
+            verifyNoDirectoryRead();
+        });
+    }
+
+    @ParameterizedTest(name = "{0} without _demographic {1}")
+    @CsvSource({"viewContact, r", "searchAllContacts, r", "addContact, w", "addProContact, w",
+            "editContact, w", "editProContact, w"})
+    void shouldRefuseDirectoryTarget_whenTheRightIsDenied(String method, String right) {
+        directoryTarget(method);
+        denyPrivilege("_demographic", right);
+        withDirectoryDependencies(() -> {
+            assertThatThrownBy(() -> new Contact2Action().execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_demographic)");
+            verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq(right), isNull());
+            verifyNoDirectoryRead();
+        });
+    }
+
+    @ParameterizedTest(name = "{0} with _demographic {1}")
+    @CsvSource({"viewContact, r, view", "addContact, w, cForm", "addProContact, w, pForm",
+            "editContact, w, cForm", "editProContact, w, pForm"})
+    void shouldRenderDirectoryTarget_whenTheRightIsGranted(String method, String right, String result) {
+        directoryTarget(method);
+        io.github.carlos_emr.carlos.commn.model.Contact contact = new io.github.carlos_emr.carlos.commn.model.Contact();
+        contact.setLastName("FAKE-Directory");
+        when(mockContactDao.find(37)).thenReturn(contact);
+        io.github.carlos_emr.carlos.commn.model.ProfessionalContact professional =
+                new io.github.carlos_emr.carlos.commn.model.ProfessionalContact();
+        when(mockProfessionalContactDao.find(38)).thenReturn(professional);
+        withDirectoryDependencies(() -> {
+            assertThat(new Contact2Action().execute()).isEqualTo(result);
+            verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq(right), isNull());
+            if (method.equals("viewContact") || method.equals("editContact")) {
+                assertThat(mockRequest.getAttribute("contact")).isSameAs(contact);
+            } else if (method.equals("editProContact")) {
+                assertThat(mockRequest.getAttribute("pcontact")).isSameAs(professional);
+            }
+        });
+    }
+
+    /** A personal contact row of patient {@value #DEMOGRAPHIC_NO}, as the contact table holds it. */
+    private DemographicContact personalContactRow() {
+        DemographicContact association = new DemographicContact();
+        ReflectionTestUtils.setField(association, "id", 71); // the entity has no id setter
+        association.setDemographicNo(DEMOGRAPHIC_NUMBER);
+        association.setCategory(DemographicContact.CATEGORY_PERSONAL);
+        return association;
+    }
+
+    /**
+     * The edit form of a patient's personal contact shows that patient's contact row and leads only to
+     * {@code saveContact}, which needs write on the patient. The general directory write is not enough: a
+     * patient-specific refusal must stop the form before the row's details are read.
+     */
+    @Test
+    void shouldRefuseContactEdit_whenPatientWriteIsDenied() {
+        directoryTarget("editContact");
+        addRequestParameter("demographicContactId", "71");
+        when(mockDemographicContactDao.find(71)).thenReturn(personalContactRow());
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"),
+                eq(DEMOGRAPHIC_NO))).thenReturn(false);
+        withDirectoryDependencies(() -> {
+            assertThatThrownBy(() -> new Contact2Action().execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_demographic)");
+            verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"),
+                    eq(DEMOGRAPHIC_NO));
+            verifyNoInteractions(mockDemographicManager);
+            assertThat(mockRequest.getAttribute("contact")).isNull();
+        });
+    }
+
+    /** A row that does not exist is refused exactly like a row on a patient the caller may not change. */
+    @Test
+    void shouldRefuseContactEdit_whenContactRowDoesNotExist() {
+        directoryTarget("editContact");
+        addRequestParameter("demographicContactId", "71");
+        withDirectoryDependencies(() -> {
+            assertThatThrownBy(() -> new Contact2Action().execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_demographic)");
+            verifyNoInteractions(mockDemographicManager);
+            assertThat(mockRequest.getAttribute("contact")).isNull();
+        });
+    }
+
+    /** A contact id that is not a number is refused like a missing row, not answered with a server error. */
+    @ParameterizedTest
+    @ValueSource(strings = {"abc", "71x", "2147483648"})
+    void shouldRefuseContactEdit_whenContactIdIsNotANumber(String contactId) {
+        directoryTarget("editContact");
+        addRequestParameter("demographicContactId", contactId);
+        withDirectoryDependencies(() -> {
+            assertThatThrownBy(() -> new Contact2Action().execute())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_demographic)");
+            verifyNoInteractions(mockDemographicContactDao, mockDemographicManager);
+            assertThat(mockRequest.getAttribute("contact")).isNull();
+        });
+    }
+
+    @Test
+    void shouldRenderContactEdit_whenPatientWriteIsGranted() {
+        directoryTarget("editContact");
+        addRequestParameter("demographicContactId", "71");
+        when(mockDemographicContactDao.find(71)).thenReturn(personalContactRow());
+        io.github.carlos_emr.carlos.commn.model.Contact details = new io.github.carlos_emr.carlos.commn.model.Contact();
+        details.setLastName("FAKE-Contact");
+        DemographicContact detailed = personalContactRow();
+        detailed.setRole("Mother");
+        detailed.setDetails(details);
+        when(mockDemographicManager.getPersonalEmergencyContactById(any(LoggedInInfo.class), eq(71))).thenReturn(detailed);
+        withDirectoryDependencies(() -> {
+            assertThat(new Contact2Action().execute()).isEqualTo("cForm");
+            verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"),
+                    eq(DEMOGRAPHIC_NO));
+            assertThat(mockRequest.getAttribute("contact")).isSameAs(details);
+            assertThat(mockRequest.getAttribute("ecRelationship")).isEqualTo("Mother");
+            assertThat(mockRequest.getAttribute("demographicContactId")).isEqualTo(71);
+        });
+    }
+
+    @Test
+    void shouldReturnDirectorySearchJson_whenDirectoryReadIsGranted() throws Exception {
+        directoryTarget("searchAllContacts");
+        io.github.carlos_emr.carlos.commn.model.ProfessionalContact professional =
+                new io.github.carlos_emr.carlos.commn.model.ProfessionalContact();
+        professional.setLastName("FAKE-Specialist");
+        when(mockProfessionalContactDao.search("search_name", "c.lastName", "FAKE")).thenReturn(java.util.List.of(professional));
+        withDirectoryDependencies(() -> {
+            assertThat(new Contact2Action().execute()).isNull();
+            verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull());
+            assertThat(mockResponse.getContentType()).startsWith("application/json");
+            try {
+                assertThat(mockResponse.getContentAsString()).contains("FAKE-Specialist");
+            } catch (java.io.UnsupportedEncodingException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+    }
+
+    private void withStaticWriteDependencies(Runnable scenario) {
+        // The legacy action caches these beans in static fields on first load, so
+        // point them at this test's mocks for the scenario and put them back after.
+        String[] fields = {"contactDao", "proContactDao", "professionalSpecialistDao", "demographicManager"};
+        Object[] mocks = {mockContactDao, mockProfessionalContactDao, mockProfessionalSpecialistDao,
+                mockDemographicManager};
+        Object[] previous = new Object[fields.length];
+        for (int i = 0; i < fields.length; i++) {
+            previous[i] = ReflectionTestUtils.getField(Contact2Action.class, fields[i]);
+            ReflectionTestUtils.setField(Contact2Action.class, fields[i], mocks[i]);
+        }
+        try {
+            withContactDao(scenario);
+        } finally {
+            for (int i = 0; i < fields.length; i++) {
+                ReflectionTestUtils.setField(Contact2Action.class, fields[i], previous[i]);
+            }
+        }
     }
 
     @Test
@@ -232,7 +739,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter("procontact.delete", "41");
         addRequestParameter("contact.delete", "42");
         DemographicContact ownPatient = new DemographicContact();
-        ownPatient.setDemographicNo(Integer.parseInt(DEMOGRAPHIC_NO));
+        ownPatient.setDemographicNo(DEMOGRAPHIC_NUMBER);
         DemographicContact otherPatient = new DemographicContact();
         otherPatient.setDemographicNo(67890);
         when(mockDemographicContactDao.find(41)).thenReturn(ownPatient);
@@ -266,6 +773,20 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter(prefix + ".contactId", contactId);
         addRequestParameter(prefix + ".type", type);
         addRequestParameter(prefix + ".role", "Parent");
+    }
+
+    @Test
+    void shouldRefuseManagedContactSaveBeforeWriting_whenThereIsNoSession() {
+        prepareSave("1", "0");
+        addSaveRow("contact_1", "0", "45", "2");
+        mockSession.removeAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY");
+
+        withContactDao(() -> {
+            assertThatThrownBy(() -> new Contact2Action().saveManage())
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_demographic)");
+            verifyNoInteractions(mockSecurityInfoManager, mockContactDao, mockDemographicContactDao);
+        });
     }
 
     @Test
@@ -358,7 +879,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         addSaveRow("contact_1", "41", "67890", "1");
         DemographicContact own = new DemographicContact();
         ReflectionTestUtils.setField(own, "id", 41);
-        own.setDemographicNo(Integer.parseInt(DEMOGRAPHIC_NO));
+        own.setDemographicNo(DEMOGRAPHIC_NUMBER);
         own.setType(DemographicContact.TYPE_DEMOGRAPHIC);
         own.setCategory(DemographicContact.CATEGORY_PERSONAL);
         if (omitType) mockRequest.removeParameter("contact_1.type");
@@ -366,7 +887,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         prepareReverseRole();
         withContactDao(() -> {
             new Contact2Action().saveManage();
-            assertThat(own.getDemographicNo()).isEqualTo(Integer.parseInt(DEMOGRAPHIC_NO));
+            assertThat(own.getDemographicNo()).isEqualTo(DEMOGRAPHIC_NUMBER);
             verify(mockDemographicContactDao).merge(same(own));
             ArgumentCaptor<DemographicContact> reverse = ArgumentCaptor.forClass(DemographicContact.class);
             verify(mockDemographicContactDao).persist(reverse.capture());
@@ -382,13 +903,13 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
     private void prepareReverseRole() {
         Demographic patient = new Demographic();
         patient.setSex("M");
-        when(mockDemographicDao.getDemographicById(Integer.parseInt(DEMOGRAPHIC_NO))).thenReturn(patient);
+        when(mockDemographicDao.getDemographicById(DEMOGRAPHIC_NUMBER)).thenReturn(patient);
     }
 
     private DemographicContact existingAssociation(int type) {
         DemographicContact association = new DemographicContact();
         ReflectionTestUtils.setField(association, "id", 41);
-        association.setDemographicNo(Integer.parseInt(DEMOGRAPHIC_NO));
+        association.setDemographicNo(DEMOGRAPHIC_NUMBER);
         association.setType(type);
         association.setCategory(DemographicContact.CATEGORY_PERSONAL);
         association.setContactId("67890");
@@ -479,7 +1000,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         if (omitType) mockRequest.removeParameter("contact_2.type");
         DemographicContact own = new DemographicContact();
         ReflectionTestUtils.setField(own, "id", 41);
-        own.setDemographicNo(Integer.parseInt(DEMOGRAPHIC_NO));
+        own.setDemographicNo(DEMOGRAPHIC_NUMBER);
         own.setType(DemographicContact.TYPE_DEMOGRAPHIC);
         own.setCategory(DemographicContact.CATEGORY_PERSONAL);
         own.setContactId("45678");
@@ -506,13 +1027,13 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         addSaveRow("procontact_1", "0", "999998", "3");
         DemographicContact own = new DemographicContact();
         ReflectionTestUtils.setField(own, "id", 41);
-        own.setDemographicNo(Integer.parseInt(DEMOGRAPHIC_NO));
+        own.setDemographicNo(DEMOGRAPHIC_NUMBER);
         own.setType(DemographicContact.TYPE_DEMOGRAPHIC);
         own.setCategory(DemographicContact.CATEGORY_PERSONAL);
         when(mockDemographicContactDao.find(41)).thenReturn(own);
         DemographicContact inactiveReverse = new DemographicContact();
         inactiveReverse.setActive(false);
-        when(mockDemographicContactDao.findPersonalPatientLinks(67890, Integer.parseInt(DEMOGRAPHIC_NO)))
+        when(mockDemographicContactDao.findPersonalPatientLinks(67890, DEMOGRAPHIC_NUMBER))
                 .thenReturn(java.util.List.of(inactiveReverse));
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("67890")))
                 .thenReturn(false);
@@ -540,7 +1061,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
             assertThat(new Contact2Action().saveManage()).isEqualTo("windowClose");
             ArgumentCaptor<DemographicContact> saved = ArgumentCaptor.forClass(DemographicContact.class);
             verify(mockDemographicContactDao).persist(saved.capture());
-            assertThat(saved.getValue().getDemographicNo()).isEqualTo(Integer.parseInt(DEMOGRAPHIC_NO));
+            assertThat(saved.getValue().getDemographicNo()).isEqualTo(DEMOGRAPHIC_NUMBER);
             verify(mockSecurityInfoManager, never()).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("67890"));
         });
     }
@@ -549,13 +1070,16 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         // The legacy action caches this bean statically. Isolate each scenario
         // without leaving a different DAO behind for other tests.
         DemographicContactDao previous = Contact2Action.demographicContactDao;
+        ContactDao previousDirectoryDao = Contact2Action.contactDao;
         DemographicDao previousDemographicDao = Contact2Action.demographicDao;
         Contact2Action.demographicDao = mockDemographicDao;
         Contact2Action.demographicContactDao = mockDemographicContactDao;
+        Contact2Action.contactDao = mockContactDao;
         try {
             scenario.run();
         } finally {
             Contact2Action.demographicContactDao = previous;
+            Contact2Action.contactDao = previousDirectoryDao;
             Contact2Action.demographicDao = previousDemographicDao;
         }
     }
@@ -731,13 +1255,42 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter("demographic_no", DEMOGRAPHIC_NO);
         mockRequest.setParameter("contact.delete", "41", "invalid");
         DemographicContact own = new DemographicContact();
-        own.setDemographicNo(Integer.parseInt(DEMOGRAPHIC_NO));
+        own.setDemographicNo(DEMOGRAPHIC_NUMBER);
         when(mockDemographicContactDao.find(41)).thenReturn(own);
         withContactDao(() -> {
             assertThat(new Contact2Action().removeContact()).isEqualTo(ActionSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             assertThat(own.isDeleted()).isFalse();
             verify(mockDemographicContactDao, never()).merge(any());
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"012345", "+12345", " 12345", "12345,_demographic", "0", "-1"})
+    void shouldDenyManage_whenDemographicNoIsNonCanonicalAlias(String patient) {
+        registerContactActionBeans();
+        addRequestParameter("demographic_no", patient);
+        withContactDao(() -> {
+            Contact2Action action = new Contact2Action();
+            assertThatThrownBy(action::manage).isInstanceOf(SecurityException.class);
+            verifyNoInteractions(mockDemographicContactDao);
+        });
+    }
+
+    @Test
+    void shouldDenyManage_whenPatientRecordAccessIsLockedOut() {
+        registerContactActionBeans();
+        addRequestParameter("demographic_no", DEMOGRAPHIC_NO);
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq(DEMOGRAPHIC_NO)))
+                .thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(DEMOGRAPHIC_NUMBER)))
+                .thenReturn(false);
+        withContactDao(() -> {
+            Contact2Action action = new Contact2Action();
+            assertThatThrownBy(action::manage)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("Patient record access denied");
+            verifyNoInteractions(mockDemographicContactDao);
         });
     }
 

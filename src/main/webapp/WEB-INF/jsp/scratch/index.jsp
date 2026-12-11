@@ -31,6 +31,7 @@
 <!DOCTYPE HTML>
 <%@ page import="io.github.carlos_emr.carlos.scratch.ScratchData" %>
 <%@ page import="java.util.Map" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.dao.ScratchPadDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ScratchPad" %>
 <%@ page import="java.util.List" %>
 <%@ page import="java.util.Date" %>
@@ -38,9 +39,9 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar"%>
-<%@ taglib uri="/WEB-INF/rewrite-tag.tld" prefix="rewrite"%>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
+
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <c:url var="scratchUrl" value="/Scratch"/>
 
@@ -59,9 +60,11 @@
       text = hashtable.get("text");
       id   = hashtable.get("id");
   }
-  
 
-  List<ScratchPad> dateIdList= scratchData.getAllDates(user_no);
+  int pageSize = ScratchPadDao.DEFAULT_HISTORY_PAGE_SIZE;
+  ScratchPadDao.ScratchPadHistoryPage initialVersionsPage = scratchData.getDateSummaryPage(user_no, 0, pageSize);
+  boolean hasMoreVersions = initialVersionsPage.hasMore();
+  List<ScratchPadDao.ScratchPadVersionSummary> dateIdList = initialVersionsPage.versions();
 %>
 
 <html lang="${pageContext.request.locale.language}">
@@ -75,15 +78,49 @@
     <script type="text/javascript">
         let dirty = false;
         let isSaving = false;
+        let isLoadingVersions = false;
         let conflictBlocked = false;
         let saveUnconfirmed = false;
+        let oversizedText = null;
         let lastSavedText = "";
+        let nextVersionsOffset = null;
         const scratchSaveUrl = "${carlos:forJavaScript(scratchUrl)}";
+        const utf8Encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+
+        function scratchDatasetValue(key, fallback) {
+            const form = document.getElementById('scratch');
+            const raw = form && form.dataset ? Number(form.dataset[key]) : NaN;
+            return Number.isFinite(raw) && raw >= 0 ? raw : fallback;
+        }
+
+        function currentVersionsOffset() {
+            if (nextVersionsOffset === null) {
+                nextVersionsOffset = scratchDatasetValue('versionsOffset', 0);
+            }
+            return nextVersionsOffset;
+        }
+
+        function measureUtf8Bytes(value) {
+            if (!value) return 0;
+            const wireValue = value.replace(/\r?\n/g, '\r\n');
+            return utf8Encoder ? utf8Encoder.encode(wireValue).length : wireValue.length;
+        }
 
         function setDirty() {
-            dirty = saveUnconfirmed || document.getElementById('thetext').value !== lastSavedText;
+            const currentValue = document.getElementById('thetext').value;
+            const byteLen = measureUtf8Bytes(currentValue);
+            const byteCounter = typeof document.querySelector === 'function'
+                ? document.querySelector('#byteCounter') : null;
+            if (byteCounter) {
+                const maxScratchUtf8Bytes = scratchDatasetValue('maxBytes', 16777215);
+                byteCounter.textContent = byteLen.toLocaleString() + ' / ' + maxScratchUtf8Bytes.toLocaleString() + ' bytes';
+                byteCounter.style.color = byteLen > maxScratchUtf8Bytes ? '#b02a37' : '#666';
+            }
+            dirty = saveUnconfirmed || currentValue !== lastSavedText;
             document.getElementById('dirty').value = String(dirty);
-            document.getElementById('savebutton').disabled = !dirty || isSaving || conflictBlocked;
+            document.getElementById('savebutton').disabled = !dirty || isSaving || isLoadingVersions || conflictBlocked;
+            const historyButton = document.getElementById('loadMoreVersions');
+            if (historyButton) historyButton.disabled = isSaving || isLoadingVersions;
             if (dirty) document.getElementById('lastSavedTimestamp').textContent = 'Unsaved changes';
         }
 
@@ -101,21 +138,46 @@
         window.setInterval(autoSave, 30000);
 
         function autoSave() {
-            if (dirty && !isSaving && !conflictBlocked) checkScratch();
+            // Text that was too large to send is not tried again every 30 seconds;
+            // an edit, Save or Retry tries again.
+            if (dirty && !isSaving && !conflictBlocked
+                    && document.getElementById('thetext').value !== oversizedText) checkScratch();
+        }
+
+        // The packaged web application firewall refuses a form post whose encoded
+        // body is larger than its SecRequestBodyNoFilesLimit (data-max-request-bytes),
+        // with an HTML 400 this page could only report as a failed save, and
+        // autosave would then resend it every 30 seconds. Percent-encoding makes the
+        // body up to several times the size of the text (line breaks, punctuation,
+        // non-Latin letters), so the request limit is met long before the column's
+        // (data-max-bytes). The body measured is the one sent, so only text the
+        // firewall would refuse is refused here.
+        function refuseOversizedSave(text) {
+            oversizedText = text;
+            showErrorMessage('This scratchpad is too large to save. Your unsaved text has been kept; shorten it, or move part of it into a document, then save again.');
         }
 
         function checkScratch() {
-            if (isSaving || conflictBlocked) return;
+            if (isSaving || isLoadingVersions || conflictBlocked) return;
             const form = document.getElementById('scratch');
             const submittedText = document.getElementById('thetext').value;
             const submittedId = Number(document.getElementById('curr_id').value);
+            // The body as it goes on the wire: jQuery.ajax sends each %20 of a form
+            // post as "+", so that is done here and its own rewrite finds none left.
+            // Every character is then ASCII: the length is the size in bytes.
+            const body = $(form).serialize().replace(/%20/g, '+');
+            if (body.length > scratchDatasetValue('maxRequestBytes', 16777216)) {
+                refuseOversizedSave(submittedText);
+                return;
+            }
+            oversizedText = null;
             isSaving = true;
-            document.getElementById('savebutton').disabled = true;
+            setDirty();
             document.getElementById('saveError').hidden = true;
             $.ajax({
                 url: scratchSaveUrl,
                 type: 'POST',
-                data: $(form).serialize(),
+                data: body,
                 timeout: 30000,
                 dataType: 'json',
                 success: function(result) {
@@ -140,6 +202,7 @@
                     const versions = document.getElementById('scratchVersions');
                     if (!Array.from(versions.options).some(option => option.value === String(result.id))) {
                         versions.add(new Option(new Date().toLocaleString(), result.id), 1);
+                        nextVersionsOffset = currentVersionsOffset() + 1;
                     }
                     try {
                         if (window.opener && !window.opener.closed
@@ -156,6 +219,11 @@
                     conflictBlocked = xhr.status === 409;
                     if (conflictBlocked) {
                         showErrorMessage('Another window changed this scratchpad. Your unsaved text is still below. Open the current scratchpad, compare both notes, and copy over the changes you want to keep. This window will not overwrite the newer version.');
+                    } else if (xhr.status === 413) {
+                        // nginx's client_max_body_size, if an operator lowered it.
+                        refuseOversizedSave(submittedText);
+                    } else if (xhr.status === 400 && xhr.responseJSON && xhr.responseJSON.message) {
+                        showErrorMessage(xhr.responseJSON.message + ' Your unsaved text has been kept.');
                     } else {
                         showErrorMessage(status === 'timeout'
                             ? 'Save timed out. Your unsaved text has been kept; please retry.'
@@ -193,16 +261,61 @@
                 'scratchPadVersion', 'width=' + window.innerWidth + ',height=' + window.innerHeight + ',toolbar=no,scrollbars=yes');
             if (win) win.focus();
         }
+
+        function loadOlderVersions() {
+            const btn = typeof document.querySelector === 'function'
+                ? document.querySelector('#loadMoreVersions') : null;
+            if (!btn || btn.disabled || isSaving || isLoadingVersions) return;
+            isLoadingVersions = true;
+            setDirty();
+            const form = document.getElementById('scratch');
+            const offset = currentVersionsOffset();
+            const versionsPageSize = scratchDatasetValue('versionsPageSize', 50);
+            $.ajax({
+                url: scratchSaveUrl,
+                type: 'GET',
+                data: { method: 'listVersions', offset: offset, limit: versionsPageSize, historyDay: form.dataset.historyDay },
+                dataType: 'json',
+                timeout: 30000,
+                success: function(result) {
+                    if (result && result.success === true && Array.isArray(result.versions)) {
+                        const versions = document.getElementById('scratchVersions');
+                        if (result.historyReset) versions.options.length = 1;
+                        if (typeof result.historyDay === 'string') form.dataset.historyDay = result.historyDay;
+                        const existing = new Set(Array.from(versions.options).map(o => o.value));
+                        result.versions.forEach(function(item) {
+                            if (item && item.id && !existing.has(String(item.id))) {
+                                versions.add(new Option(item.label || item.id, String(item.id)));
+                                existing.add(String(item.id));
+                            }
+                        });
+                        nextVersionsOffset = typeof result.nextOffset === 'number'
+                            ? result.nextOffset
+                            : offset + result.versions.length;
+                        btn.hidden = !result.hasMore;
+                    }
+                    isLoadingVersions = false;
+                    setDirty();
+                },
+                error: function() {
+                    isLoadingVersions = false;
+                    setDirty();
+                }
+            });
+        }
     </script>
     <style>
         :root * {
             font-family: Arial, "Helvetica Neue", Helvetica, sans-serif !important;
         }
 
+        html {
+            overscroll-behavior: none;
+        }
+
         :root * :not(h2):not(h4) {
             font-size: 12px;
             line-height: 1 !important;
-            overscroll-behavior: none;
             -webkit-font-smoothing: antialiased;
             -moz-osx-font-smoothing: grayscale;
         }
@@ -293,9 +406,9 @@
 			<select id="scratchVersions" class="form-select" onChange="showVersion(this.options[this.selectedIndex].value)">
 				<option value="showVersion">Select Version to Display</option>
 				<% 
-				for( ScratchPad scratchPad : dateIdList ) {
-				    String strId = scratchPad.getId() + "";
-				    Date date = scratchPad.getDateTime();
+				for( ScratchPadDao.ScratchPadVersionSummary summary : dateIdList ) {
+				    String strId = summary.id() + "";
+				    Date date = summary.dateTime();
 				    
 				%>
 					<option value="<carlos:encode value='<%= strId %>' context="htmlAttribute"/>"><%=DateUtils.formatDateTime(date, request.getLocale())%></option>
@@ -303,8 +416,10 @@
 				}
 				%>
 			</select>
+            <button type="button" id="loadMoreVersions" class="btn btn-outline-secondary btn-sm" style="margin-top: 6px;" onclick="loadOlderVersions()"<% if (!hasMoreVersions) { %> hidden<% } %>>Load older versions</button>
 
             <div id="lastSavedTimestamp" style="color: #666; margin-top: 8px; min-height: 20px;"></div>
+            <div id="byteCounter" style="color: #666; margin-top: 4px;"></div>
 	    </td>
 
 		<td class="MainTableRightColumn" id="mainRight">
@@ -313,7 +428,15 @@
             <button type="button" id="retryScratch" onclick="checkScratch()">Retry save</button>
             <button type="button" id="openCurrentScratch" onclick="openCurrentScratch()" hidden>Open current scratchpad</button>
         </div>
-        <form id="scratch" action="${carlos:forHtmlAttribute(scratchUrl)}" method="post">
+        <%-- data-max-request-bytes is SecRequestBodyNoFilesLimit in
+             debian/assets/modsecurity/main.conf: the largest encoded form post the
+             packaged firewall accepts. scripts/scratchpad-save.test.js keeps the two equal. --%>
+        <form id="scratch" action="${carlos:forHtmlAttribute(scratchUrl)}" method="post"
+              data-max-request-bytes="16777216"
+              data-max-bytes="<carlos:encode value='<%= Integer.toString(ScratchPad.MAX_TEXT_UTF8_BYTES) %>' context="htmlAttribute"/>"
+              data-versions-offset="<carlos:encode value='<%= Integer.toString(dateIdList.size()) %>' context="htmlAttribute"/>"
+              data-history-day="<carlos:encode value='<%= initialVersionsPage.historyDay() %>' context="htmlAttribute"/>"
+              data-versions-page-size="<carlos:encode value='<%= Integer.toString(pageSize) %>' context="htmlAttribute"/>">
             <input type="hidden" name="id" id="curr_id" value="<carlos:encode value='<%= id %>' context="htmlAttribute"/>" />
             <input type="hidden" name="windowId" id="windowId" value="<%=String.valueOf(System.nanoTime())%>" />
             <input type="hidden" name="dirty" value=false id="dirty" />

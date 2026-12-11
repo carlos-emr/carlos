@@ -1,4 +1,5 @@
 /**
+ * Modifications by CARLOS Contributors, 2026.
  * Copyright (c) 2024. Magenta Health. All Rights Reserved.
  * <p>
  * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
@@ -31,6 +32,8 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.consultation.dto.ConsultationListRow;
+
 import java.util.Date;
 import java.util.List;
 
@@ -41,6 +44,31 @@ import io.github.carlos_emr.carlos.consultation.dto.ConsultationMrpOptionDto;
 import io.github.carlos_emr.carlos.consultation.dto.ConsultationRequestListItemDTO;
 
 public interface ConsultationRequestDao extends AbstractDao<ConsultationRequest> {
+    /** Complete patient-scoped history, including completed records and records without a linked provider. */
+    List<ConsultationRequest> findByDemographicNo(Integer demographicNo);
+
+
+    /**
+     * Returns scalar rows with the same filters, visibility, order and paging as
+     * {@link #getConsults(ConsultationListFilterDto)}.
+     *
+     * @param filter ConsultationListFilterDto the list filters; must not be null
+     * @return {@code List<ConsultationListRow>} of matching requests; empty if either
+     *         explicitly supplied visibility set is empty
+     * @throws NullPointerException if {@code filter} is null
+     */
+    List<ConsultationListRow> getConsultationListRows(ConsultationListFilterDto filter);
+
+    /**
+     * Returns scalar rows for the patient chart, retaining requests whose related
+     * specialist, service, patient or provider is missing, with null related fields.
+     * The bound {@link ConsultationRequestMergedDemographicDaoImpl} bean also includes
+     * requests filed under active merged patient records.
+     *
+     * @param demographicNo Integer the patient demographic number
+     * @return {@code List<ConsultationListRow>} of matching requests, with no ordering guarantee
+     */
+    List<ConsultationListRow> getConsultationListRows(Integer demographicNo);
 
     public static final int DEFAULT_CONSULT_REQUEST_RESULTS_LIMIT = 100;
 
@@ -48,8 +76,19 @@ public interface ConsultationRequestDao extends AbstractDao<ConsultationRequest>
 
     int getCountReferralsAfterCutOffDateAndNotCompleted(Date referralDateCutoff, String sendto);
 
+    /**
+     * @deprecated since 2026.08; use {@link #getConsultationListRows(Integer)}, which returns
+     *     {@code List<ConsultationListRow>} instead of {@code List<ConsultationRequest>}
+     */
+    @Deprecated(since = "2026.08", forRemoval = false)
     List<ConsultationRequest> getConsults(Integer demoNo);
 
+    /**
+     * @deprecated since 2026.08; construct a {@link ConsultationListFilterDto} and use
+     *     {@link #getConsultationListRows(ConsultationListFilterDto)}, which returns
+     *     {@code List<ConsultationListRow>} instead of {@code List<ConsultationRequest>}
+     */
+    @Deprecated(since = "2026.08", forRemoval = false)
     List<ConsultationRequest> getConsults(String team, boolean showCompleted, Date startDate, Date endDate, String orderby, String desc, String searchDate, Integer offset, Integer limit);
 
     /**
@@ -61,7 +100,10 @@ public interface ConsultationRequestDao extends AbstractDao<ConsultationRequest>
      * @param filter ConsultationListFilterDto the list filters; must not be null
      * @return List of matching requests, at most {@code MAX_LIST_RETURN_SIZE} rows
      * @since 2026-09-30
+     * @deprecated since 2026.08; use {@link #getConsultationListRows(ConsultationListFilterDto)}, which
+     *     returns {@code List<ConsultationListRow>} instead of {@code List<ConsultationRequest>}
      */
+    @Deprecated(since = "2026.08", forRemoval = false)
     List<ConsultationRequest> getConsults(ConsultationListFilterDto filter);
 
     /**
@@ -113,6 +155,9 @@ public interface ConsultationRequestDao extends AbstractDao<ConsultationRequest>
      * @since 2026-04-11
      */
     List<ConsultationRequestListItemDTO> findConsultationDTOsByDemographicId(Integer demographicId);
+    /** Gets the current consultation patient for attachment authorization without locking the row. */
+    Integer findAttachmentPatient(Integer id);
+
     ConsultationRequest lockForAttachmentSync(Integer id);
 
 }

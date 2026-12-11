@@ -31,6 +31,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.SQLTimeoutException;
 import java.sql.Statement;
 import java.sql.Types;
 import java.util.ArrayDeque;
@@ -38,9 +39,13 @@ import java.util.Deque;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
 
 import javax.sql.DataSource;
+
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.jdbc.datasource.DataSourceUtils;
@@ -126,6 +131,152 @@ public final class LegacyJdbcQuery {
         return getPreparedResultSet(trustedReportSelectSql(sql.getSql()), false, sql.getParamsArray());
     }
 
+    /**
+     * Streams a validated legacy report using an exact JDBC row ceiling and absolute deadline.
+     * Unlike {@link ParameterizedSql}, this path preserves quoted question marks in legacy SQL.
+     * Callers requesting a complete result include one overflow sentinel in {@code maxRows};
+     * first-row and metadata reads need no sentinel.
+     *
+     * <p>Connection acquisition consumes the deadline, although its blocking wait is governed
+     * by the datasource's pool timeout. Once acquired, the connection is interrupted at the
+     * deadline, including during statement setup and result consumption.</p>
+     *
+     * @param sql validated report SELECT
+     * @param maxRows positive JDBC row ceiling, including any caller-required overflow sentinel
+     * @param deadlineNanos absolute deadline from {@link System#nanoTime()}
+     * @param params JDBC-bound query values
+     * @return owned cursor that releases its statement and managed connection when closed
+     * @throws SQLException if acquisition, setup, execution or the deadline fails
+     */
+    public static ResultSet getBoundedReportResultSet(TrustedSql sql, int maxRows, long deadlineNanos,
+            Object... params) throws SQLException {
+        return getBoundedReportResultSet(sql, maxRows, deadlineNanos, System::nanoTime, params);
+    }
+
+    static ResultSet getBoundedReportResultSet(TrustedSql sql, int maxRows, long deadlineNanos,
+            LongSupplier nanoTime, Object... params) throws SQLException {
+        checkReportBounds(maxRows, deadlineNanos, nanoTime);
+        DataSource dataSource = dataSource();
+        Connection connection = getRequiredConnection(dataSource);
+        return openBoundedReportCursor(connection, dataSource, sql, maxRows, deadlineNanos, nanoTime, params);
+    }
+
+    /**
+     * Streams a bounded report on a caller-owned connection. Closing the result closes its statement.
+     * The caller closes the connection, which may be aborted if the absolute deadline expires.
+     */
+    public static ResultSet getBoundedReportResultSet(Connection connection, TrustedSql sql, int maxRows,
+            long deadlineNanos, Object... params) throws SQLException {
+        checkReportBounds(maxRows, deadlineNanos, System::nanoTime);
+        return openBoundedReportCursor(connection, null, sql, maxRows, deadlineNanos, System::nanoTime, params);
+    }
+
+    private static void checkReportBounds(int maxRows, long deadlineNanos, LongSupplier nanoTime)
+            throws SQLTimeoutException {
+        if (maxRows < 1) {
+            throw new IllegalArgumentException("Report row limit must be positive");
+        }
+        if (deadlineNanos - nanoTime.getAsLong() <= 0) {
+            throw new SQLTimeoutException("Report query deadline exceeded");
+        }
+    }
+
+    private static ResultSet openBoundedReportCursor(Connection connection, DataSource managedDataSource,
+            TrustedSql sql, int maxRows, long deadlineNanos, LongSupplier nanoTime, Object... params)
+            throws SQLException {
+        PreparedStatement ps = null;
+        ReportQueryDeadline deadline = null;
+        try {
+            if (deadlineNanos - nanoTime.getAsLong() <= 0) {
+                throw new SQLTimeoutException("Report query deadline exceeded");
+            }
+            deadline = new ReportQueryDeadline(connection, deadlineNanos);
+            ps = prepareStreamingReportStatement(connection, sql);
+            ps.setMaxRows(maxRows);
+            // MySQL Connector/J uses a negative streaming sentinel. MariaDB Connector/J
+            // streams with a positive fetch size, including on native connections.
+            ps.setFetchSize(switch (connection.getMetaData().getDatabaseProductName()) {
+                case "MySQL" -> Integer.MIN_VALUE;
+                case "MariaDB" -> 1;
+                case null, default -> Math.min(100, maxRows);
+            });
+            bindParams(ps, params);
+            long remainingNanos = deadlineNanos - nanoTime.getAsLong();
+            if (remainingNanos <= 0) {
+                throw new SQLTimeoutException("Report query deadline exceeded");
+            }
+            // JDBC uses integer seconds; only this fallback rounds up. The timer
+            // retains the original absolute deadline, including acquisition/setup.
+            ps.setQueryTimeout(Math.clamp(
+                    (remainingNanos + TimeUnit.SECONDS.toNanos(1) - 1) / TimeUnit.SECONDS.toNanos(1),
+                    1, Integer.MAX_VALUE));
+            ResultSet rs = ps.executeQuery(); // NOSONAR javasecurity:S3649 -- validated, parameterized report boundary
+            ResultSet ownedResult = managedDataSource == null ? StatementClosingResultSet.wrap(rs, ps)
+                    : StatementClosingResultSet.wrap(rs, ps, connection, managedDataSource);
+            return registerThreadResource(ReportQueryDeadline.wrap(ownedResult, deadline));
+        } catch (SQLException | RuntimeException e) {
+            PreparedStatement failedStatement = ps;
+            Runnable cleanup = () -> {
+                try {
+                    closeStatement(failedStatement);
+                } finally {
+                    if (managedDataSource != null) {
+                        DataSourceUtils.releaseConnection(connection, managedDataSource);
+                    }
+                }
+            };
+            if (deadline == null) {
+                cleanup.run();
+            } else {
+                deadline.discard(cleanup);
+            }
+            if (deadline != null && deadline.isExpired() && e instanceof SQLException) {
+                throw new SQLTimeoutException("Report query deadline exceeded", e);
+            }
+            throw e;
+        }
+    }
+
+    /** Configures an open reporting connection under its request deadline. */
+    @FunctionalInterface
+    public interface ReportConnectionSetup {
+        /**
+         * Applies settings to the caller-owned reporting connection.
+         *
+         * @param connection the open reporting connection
+         * @throws SQLException if the settings cannot be applied
+         */
+        void configure(Connection connection) throws SQLException;
+    }
+
+    /** Interrupts reporting connection setup at the same absolute deadline as its statements. */
+    public static void configureBoundedReportConnection(Connection connection, long deadlineNanos,
+            ReportConnectionSetup setup) throws SQLException {
+        try (var deadline = new ReportQueryDeadline(connection, deadlineNanos)) {
+            try {
+                setup.configure(connection);
+            } catch (SQLException e) {
+                if (deadline.isExpired() || deadlineNanos - System.nanoTime() <= 0) {
+                    throw new SQLTimeoutException("Report query deadline exceeded", e);
+                }
+                throw e;
+            }
+            if (deadline.isExpired() || deadlineNanos - System.nanoTime() <= 0) {
+                throw new SQLTimeoutException("Report query deadline exceeded");
+            }
+        }
+    }
+
+    @SuppressFBWarnings(
+            value = {"SQL_INJECTION_JDBC", "SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING"},
+            justification = "Only TrustedSql created by structural SELECT validation reaches this preparation sink")
+    private static PreparedStatement prepareStreamingReportStatement(Connection connection, TrustedSql sql)
+            throws SQLException {
+        // codeql[java/sql-injection] -- TrustedSql is constructed only after SELECT validation; values are bound by the caller.
+        return connection.prepareStatement(sql.sql(), ResultSet.TYPE_FORWARD_ONLY,
+                ResultSet.CONCUR_READ_ONLY); // nosemgrep: java.lang.security.audit.formatted-sql-string-deepsemgrep.formatted-sql-string-deepsemgrep -- validated TrustedSql boundary
+    }
+
     public static ResultSet getPreparedResultSet(TrustedSql sql, Object... params) throws SQLException {
         return getPreparedResultSet(sql, false, params);
     }
@@ -170,6 +321,20 @@ public final class LegacyJdbcQuery {
 
     public static ResultSet getPreparedResultSet(TrustedSql sql, boolean updatable, Object... params) throws SQLException {
         return getPreparedResultSetValidated(sql, updatable, params);
+    }
+
+    /**
+     * Bounded streaming compatibility path for server-configured reports.
+     * Callers must close the result, detect the extra sentinel row, and enforce their output budget.
+     * This retains the managed legacy datasource; Query by Example uses its separate reporting account.
+     */
+    public static ResultSet getBoundedReportResultSet(TrustedSql sql, int maximumRows, int timeoutSeconds,
+            Object... params) throws SQLException {
+        if (maximumRows < 1 || maximumRows == Integer.MAX_VALUE || timeoutSeconds < 1) {
+            throw new IllegalArgumentException("Invalid report query budget");
+        }
+        long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
+        return getBoundedReportResultSet(sql, maximumRows + 1, deadlineNanos, params);
     }
 
     private static ResultSet getPreparedResultSetValidated(TrustedSql sql, boolean updatable, Object... params) throws SQLException {
@@ -408,6 +573,10 @@ public final class LegacyJdbcQuery {
      * because the bundled AP SQL historically included it. Semicolons inside
      * quoted literals, such as {@code GROUP_CONCAT(... SEPARATOR ';')}, are data
      * and are not treated as stacked statements.</p>
+     *
+     * <p>A backslash escape is unsafe only where it could escape the literal's
+     * closing quote, because only then does the literal end in a different place
+     * under {@code NO_BACKSLASH_ESCAPES}. Escapes such as {@code '\n'} are data.</p>
      */
     public static boolean containsUnsafeSqlControlToken(String sql) {
         if (sql == null) {
@@ -430,8 +599,11 @@ public final class LegacyJdbcQuery {
                 char current = sql.charAt(position);
                 char next = nextChar();
                 if (insideQuotedLiteral()) {
-                    if (isSqlModeDependentEscape(current)) {
-                        return true;
+                    if (isStringLiteralBackslash(current)) {
+                        if (backslashRunEscapesClosingQuote()) {
+                            return true;
+                        }
+                        continue;
                     }
                     skipQuotedLiteralToken(current, next);
                 } else if (opensQuotedLiteral(current)) {
@@ -459,8 +631,37 @@ public final class LegacyJdbcQuery {
             }
         }
 
-        private boolean isSqlModeDependentEscape(char current) {
+        /** A backslash inside a string literal; backtick identifiers have no escapes in any mode. */
+        private boolean isStringLiteralBackslash(char current) {
             return quote != '`' && current == '\\';
+        }
+
+        /**
+         * Consumes the run of backslashes starting at {@code position} and reports whether it makes
+         * the end of the literal depend on the server's sql_mode.
+         *
+         * <p>Under the default sql_mode each backslash escapes the character after it; under
+         * {@code NO_BACKSLASH_ESCAPES} it is plain text. The two readings end the literal in
+         * different places only when an ODD run sits directly before the literal's own quote: the
+         * default mode reads an escaped quote and keeps going, while {@code NO_BACKSLASH_ESCAPES}
+         * ends the literal there and parses the rest as SQL ({@code 'safe\' union select ...}).
+         * Any other run, such as the {@code '\n'} separators the bundled eForm AP queries join rows
+         * with, or an escaped backslash before the closing quote, ends the literal at the same quote
+         * in both modes and changes only its content, so it is not a control token. Refusing those
+         * as well blanked every AP field built on them.</p>
+         *
+         * @return true when the literal's end depends on the sql_mode
+         */
+        private boolean backslashRunEscapesClosingQuote() {
+            int runEnd = position;
+            while (runEnd < sql.length() && sql.charAt(runEnd) == '\\') {
+                runEnd++;
+            }
+            boolean oddRun = (runEnd - position) % 2 == 1;
+            boolean beforeClosingQuote = runEnd < sql.length() && sql.charAt(runEnd) == quote;
+            // Resume on the character after the run: the loop increment moves past runEnd - 1.
+            position = runEnd - 1;
+            return oddRun && beforeClosingQuote;
         }
 
         private static boolean opensQuotedLiteral(char current) {
@@ -635,8 +836,11 @@ public final class LegacyJdbcQuery {
 
     /**
      * Masks quoted sections while preserving input length for keyword checks.
-     * Backslash-containing string literals are rejected by the control-token scanner before this
-     * method is called because their boundaries depend on MySQL's {@code NO_BACKSLASH_ESCAPES} mode.
+     * The control-token scanner rejects, before this method is called, every string literal whose
+     * end depends on MySQL's {@code NO_BACKSLASH_ESCAPES} mode: an odd run of backslashes directly
+     * before the closing quote. Any other backslash (one inside the literal, such as {@code '\n'},
+     * or an even run before the quote) leaves the closing quote where both modes put it, so this
+     * method treats backslashes as ordinary characters and masks the same span either way.
      * This intentionally differs from the Query-by-Example validator's scanner, which must match
      * JSqlParser's configured parsing. The two scanners must not be merged.
      */

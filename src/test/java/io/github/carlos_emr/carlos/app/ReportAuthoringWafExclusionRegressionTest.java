@@ -104,13 +104,19 @@ class ReportAuthoringWafExclusionRegressionTest {
     }
 
     @Test
-    @DisplayName("the template-editor rule should apply only to the add and edit operations")
+    @DisplayName("the template-editor rule should apply only to a unique add or edit operation")
     void shouldChainOnAddOrEdit_forTemplateEditorRule() throws IOException {
         // ManageTemplates2Action reads xmltext only for action=add|edit; delete and the bare
-        // page ignore it, so the exemption must not reach them. A body-argument key needs phase 2.
+        // page ignore it, so the exemption must not reach them. Require exact cardinality and
+        // whole-value \A...\z anchors so duplicate or multiline action values cannot widen 1402.
         String rule = readRule("1402");
-        assertThat(rule).contains("SecRule ARGS:action \"@rx ^(?:add|edit)$\"");
-        assertThat(rule.indexOf("SecRule ARGS:action"))
+        assertThat(rule)
+                .contains("SecRule &ARGS:action \"@eq 1\" \"t:none,chain\"")
+                .contains("SecRule ARGS:/\\A(?-i:action)\\z/ \"@rx \\A(?:add|edit)\\z\"");
+        assertThat(rule.indexOf("SecRule &ARGS:action"))
+                .as("the cardinality check precedes the operation match")
+                .isLessThan(rule.indexOf("SecRule ARGS:/\\A(?-i:action)\\z/"));
+        assertThat(rule.indexOf("SecRule ARGS:/\\A(?-i:action)\\z/"))
                 .as("the operation match precedes every target removal")
                 .isLessThan(rule.indexOf("ctl:ruleRemoveTargetByTag"));
     }

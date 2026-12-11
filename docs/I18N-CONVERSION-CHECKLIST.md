@@ -17,16 +17,16 @@ For JSPs with zero existing `fmt:message` usage.
 ### Step 1: Add the `fmt` Taglib Declaration
 
 Add `<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>` to the taglib block at the
-top of the file. Place it alongside existing `c:`, `fn:`, and OWASP encoder declarations.
+top of the file. Place it alongside existing `c:`, `fn:`, and CARLOS encoder (`carlos:`) declarations.
 
 ```jsp
 <%@ taglib uri="jakarta.tags.fmt"      prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.core"     prefix="c"   %>
-<%@ taglib uri="owasp.encoder.jakarta" prefix="e"   %>
+<%@ taglib uri="carlos"                prefix="carlos" %>
 ```
 
 - [ ] `fmt` taglib declaration added after other taglib declarations
-- [ ] OWASP encoder taglib present: `<%@ taglib uri="owasp.encoder.jakarta" prefix="e" %>` (required for `${e:forHtmlAttribute(...)}` and related EL functions used in Steps 6–7)
+- [ ] CARLOS encoder taglib present: `<%@ taglib uri="carlos" prefix="carlos" %>` (required for `${carlos:forHtmlAttribute(...)}` and related EL functions used in Steps 6–7). Do not add the OWASP `owasp.encoder.jakarta` taglib: it is not shipped (#5477).
 
 ### Step 2: Add the Bundle Declaration
 
@@ -82,7 +82,9 @@ For each hardcoded string:
    - `oscarResources_fr.properties` — English value as placeholder, preceded by `# TODO: translate`
    - `oscarResources_pl.properties` — English value as placeholder, preceded by `# TODO: translate`
    - `oscarResources_pt_BR.properties` — English value as placeholder, preceded by `# TODO: translate`
-3. Non-ASCII characters may appear directly in UTF-8 files; `\uXXXX` escapes are also valid.
+3. Keep the files ASCII only: write accented letters as lowercase `\uXXXX` escapes (`\u00e9`, not `é`).
+   the bundle-parse test (`shouldKeepPropertiesSourceFiles_asciiOnly`) fails on any raw non-ASCII character; see
+   [I18N-STANDARDS.md — Encoding](I18N-STANDARDS.md#utf-8-encoding-requirements-java-25).
 
 ```properties
 # oscarResources_en.properties
@@ -124,7 +126,7 @@ Working top-to-bottom through the file, replace hardcoded text with `fmt:message
 For attribute values (`title=`, `placeholder=`), use `fmt:message var`:
 ```jsp
 <fmt:message key="admin.configureFax.tooltipHelp" var="tooltipHelp"/>
-<button title="${e:forHtmlAttribute(tooltipHelp)}">?</button>
+<button title="${carlos:forHtmlAttribute(tooltipHelp)}">?</button>
 ```
 
 - [ ] All `<title>` and heading text replaced
@@ -141,7 +143,7 @@ For strings used in `alert()`, `confirm()`, or dynamic DOM manipulation:
 
 1. Add the ResourceBundle scriptlet to the top scriptlet block:
    ```jsp
-   <%@ page import="org.owasp.encoder.Encode" %>
+   <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
    <%
        java.util.ResourceBundle oscarResources =
            java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
@@ -152,8 +154,8 @@ For strings used in `alert()`, `confirm()`, or dynamic DOM manipulation:
    ```jsp
    <script>
        var i18n = {
-           msgConfirmDelete: '<%= Encode.forJavaScript(oscarResources.getString("admin.configureFax.msgConfirmDelete")) %>',
-           msgSaveSuccess:   '<%= Encode.forJavaScript(oscarResources.getString("admin.configureFax.msgSaveSuccess")) %>'
+           msgConfirmDelete: '<%= SafeEncode.forJavaScript(oscarResources.getString("admin.configureFax.msgConfirmDelete")) %>',
+           msgSaveSuccess:   '<%= SafeEncode.forJavaScript(oscarResources.getString("admin.configureFax.msgSaveSuccess")) %>'
        };
    </script>
    ```
@@ -163,9 +165,9 @@ For strings used in `alert()`, `confirm()`, or dynamic DOM manipulation:
 4. In JavaScript, replace `alert("Hardcoded text")` with `alert(i18n.msgKey)`.
 
 - [ ] ResourceBundle scriptlet added if JS strings are needed
-- [ ] `org.owasp.encoder.Encode` import added for `Encode.forJavaScript()` calls
+- [ ] `io.github.carlos_emr.carlos.utility.SafeEncode` import added for `SafeEncode.forJavaScript()` calls
 - [ ] All `alert("...")` and `confirm("...")` calls use i18n variables
-- [ ] All JS strings encoded with `Encode.forJavaScript()`
+- [ ] All JS strings encoded with `SafeEncode.forJavaScript()`
 - [ ] i18n keys for JS strings added to all five locale files
 
 ### Step 8: Remove Any Legacy Inline Bundle Calls

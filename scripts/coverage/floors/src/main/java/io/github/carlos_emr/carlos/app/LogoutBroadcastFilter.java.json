@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/app/LogoutBroadcastFilter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.16,
+    "sourceBlob": "e2e51ffb92fca75a2d164d2e4863ffdaeadce8c0",
+    "instructions": 96.81,
+    "branches": 80.64
+  },
+  "evidenceSha256": "f5ba8c77d90c36d186fa1de6181e9594c7519548dec1f5b95b0f306aa3c2422c"
+}

@@ -44,26 +44,38 @@
     }
 %>
 
-<%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
-<%@page import="org.apache.poi.hssf.usermodel.HSSFRow,org.apache.poi.hssf.usermodel.HSSFSheet,org.apache.poi.hssf.usermodel.HSSFWorkbook,org.apache.commons.csv.CSVFormat,org.apache.commons.csv.CSVParser,org.apache.commons.csv.CSVRecord,java.io.StringReader,java.util.List" %>
+<%@page import="io.github.carlos_emr.carlos.utility.ContentDispositionHeader,io.github.carlos_emr.carlos.utility.LoggedInInfo,io.github.carlos_emr.carlos.utility.MiscUtils" %>
+<%@page import="io.github.carlos_emr.carlos.report.SpreadsheetExport,io.github.carlos_emr.carlos.report.export.ScopedExportDrafts,org.apache.commons.csv.CSVFormat,org.apache.commons.csv.CSVParser,org.apache.commons.csv.CSVRecord,java.io.StringReader,java.util.List" %>
 <%
+    String exportToken = request.getParameter(ScopedExportDrafts.TOKEN_PARAMETER);
+    if (!ScopedExportDrafts.isValidTokenFormat(exportToken)) {
+        response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing or invalid export token");
+        return;
+    }
+    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : (String) session.getAttribute("user");
+    String csv = ScopedExportDrafts.getClinicalCsv(session, providerNo, exportToken).orElse(null);
+    if (csv == null) {
+        response.sendError(HttpServletResponse.SC_GONE, "Report export has expired; please run the report again");
+        return;
+    }
 
-    String csv = (String) session.getAttribute("clinicalReportCSV");
     String action = request.getParameter("getCSV");
     if (action != null) {
-        response.setContentType("application/octet-stream");
-        response.setHeader("Content-Disposition", "attachment; filename=\"oscarReport.csv\"");
+        response.setContentType("text/csv; charset=UTF-8");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("Content-Disposition", ContentDispositionHeader.attachment("oscarReport.csv", "oscarReport.csv"));
         try {
             response.getWriter().write(csv);
+            return;
         } catch (Exception ioe) {
             MiscUtils.getLogger().error("Error", ioe);
+            return;
         }
     }
     action = request.getParameter("getXLS");
     if (action != null) {
-        response.setContentType("application/octet-stream");
-        response.setHeader("Content-Disposition", "attachment; filename=\"oscarReport.xls\"");
-
         // Parse CSV using Apache Commons CSV
         String[][] data;
         try (CSVParser parser = CSVParser.parse(new StringReader(csv), CSVFormat.DEFAULT)) {
@@ -73,29 +85,47 @@
                 CSVRecord record = records.get(i);
                 data[i] = new String[record.size()];
                 for (int j = 0; j < record.size(); j++) {
-                    data[i][j] = record.get(j);
+                    String cell = record.get(j);
+                    // ClinicalReports.jsp guards every CSV cell with SpreadsheetCsv.sanitizeCell, which
+                    // prefixes formula-like text with one tab (issue #5846). An unguarded cell never
+                    // starts with a tab, so dropping that one tab restores the original text. The XLSX
+                    // writer stores strings as strings, so no guard is needed here.
+                    data[i][j] = cell.startsWith("\t") ? cell.substring(1) : cell;
                 }
             }
         }
 
-        HSSFWorkbook wb = new HSSFWorkbook();
-        HSSFSheet sheet = wb.createSheet("OSCAR_Report");
+        Object[][] cells = new Object[data.length][];
         for (int x = 0; x < data.length; x++) {
-            HSSFRow row = sheet.createRow((short) x);
+            cells[x] = new Object[data[x].length];
             for (int y = 0; y < data[x].length; y++) {
                 try {
-                    double d = Double.parseDouble(data[x][y]);
-                    row.createCell((short) y).setCellValue(d);
-                } catch (Exception e) {
-                    row.createCell((short) y).setCellValue(data[x][y]);
+                    double number = Double.parseDouble(data[x][y]);
+                    cells[x][y] = Double.isFinite(number) ? number : data[x][y];
+                } catch (NumberFormatException invalid) {
+                    cells[x][y] = data[x][y];
                 }
             }
         }
         try {
-            wb.write(response.getOutputStream());
+            // The attachment headers are set together, only once the workbook is about to be
+            // written: a CSV parse failure above must not leave a download disposition on the
+            // error page. SpreadsheetExport flushes only a complete workbook, so the failure
+            // branch below can still replace an uncommitted response with a 500.
+            response.setContentType(SpreadsheetExport.CONTENT_TYPE);
+            response.setHeader("X-Content-Type-Options", "nosniff");
+            response.setHeader("Cache-Control", "no-store");
+            response.setHeader("Content-Disposition", ContentDispositionHeader.attachment("oscarReport.xlsx", "oscarReport.xlsx"));
+            SpreadsheetExport.write(response.getOutputStream(), cells);
             return;
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
+            if (!response.isCommitted()) {
+                response.resetBuffer();
+                response.setHeader("Content-Disposition", null);
+                response.setContentType("text/plain;charset=UTF-8");
+                response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            }
         }
 
     }

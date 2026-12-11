@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/flowsheet/Flowsheet2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 85.98130841121495,
+    "instructions": 84.1845140032949,
+    "branches": 100.0,
+    "sourceBlob": "c50ffc25ee785f2e2ab5faa4bb6769e3119ebb9e"
+  },
+  "evidenceSha256": "53ae64c2136e42b51a0fef3e89653236d56946d3d272050df1de167198418b44"
+}

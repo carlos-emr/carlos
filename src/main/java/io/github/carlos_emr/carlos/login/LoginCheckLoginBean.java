@@ -35,8 +35,6 @@ import java.security.MessageDigest;
 import java.util.Date;
 import java.util.List;
 
-import io.github.carlos_emr.Misc;
-import io.github.carlos_emr.CarlosProperties;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
@@ -46,9 +44,10 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.utility.EncryptionUtils;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.owasp.encoder.Encode;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -73,7 +72,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * <ul>
  *   <li>PIN required for WAN (remote) access when bRemotelockset == 1</li>
  *   <li>PIN required for LAN (local) access when bLocallockset == 1</li>
- *   <li>PIN can be encrypted based on CarlosProperties.isPINEncripted()</li>
+ *   <li>PIN supports legacy encrypted values and modern hashes</li>
  *   <li>PIN check disabled for users with MFA enabled</li>
  *   <li>PIN check disabled if global legacy PIN setting is off</li>
  * </ul>
@@ -117,6 +116,8 @@ public final class LoginCheckLoginBean {
      * decisions emitted by the older login bean. Keep the token stable unless log dashboards and
      * runbooks are migrated at the same time.</p>
      */
+    private static final String BCRYPT_PREFIX = "{bcrypt}";
+
     private static final String LOG_PRE = "Login!@#$: ";
 
     /**
@@ -166,6 +167,18 @@ public final class LoginCheckLoginBean {
     /** Security object for authenticated user (contains password hash, PIN, expiration, etc.) */
     private Security security = null;
 
+    /** True only after this bean has completed a successful credential check for the current request. */
+    private boolean authenticationSuccessful = false;
+
+    /** True only when the current successful authentication still needs a deferred PIN hash upgrade. */
+    private boolean pinHashUpgradeRequired = false;
+
+    /** Whether a verified password needs hash migration once caller eligibility checks succeed. */
+    private boolean passwordHashUpgradeNeeded = false;
+
+    /** Exact stored password value verified by the most recent successful {@link #passwordMatches}. */
+    private String verifiedStoredPassword = null;
+
     /**
      * Initializes the bean with authentication credentials.
      *
@@ -197,10 +210,10 @@ public final class LoginCheckLoginBean {
      * <ol>
      *   <li>Retrieve Security record from database via {@link #getUserID()}</li>
      *   <li>Validate PIN requirements (local vs. remote access policies)</li>
-     *   <li>Check account expiration date</li>
+     *   <li>Verify the password before reporting an expired account</li>
      *   <li>Calculate password expiration warning (10 days before expiry)</li>
      *   <li>Validate password (BCrypt for modern hashes, plain-text for legacy)</li>
-     *   <li>Migrate legacy plain-text passwords to BCrypt on successful auth</li>
+     *   <li>Flag legacy or lower-cost password hashes for the caller's deferred migration</li>
      *   <li>Return provider information array on success</li>
      * </ol>
      *
@@ -210,7 +223,7 @@ public final class LoginCheckLoginBean {
      *   <li>Remote (WAN) access: PIN required if bRemotelockset == 1</li>
      *   <li>Local (LAN) access: PIN required if bLocallockset == 1</li>
      *   <li>PIN must be at least 3 characters</li>
-     *   <li>PIN encrypted if CarlosProperties.isPINEncripted() returns true</li>
+     *   <li>PIN supports legacy encrypted values and modern hashes</li>
      * </ul>
      *
      * <p>Password validation:
@@ -237,6 +250,10 @@ public final class LoginCheckLoginBean {
      * @see SecurityManager#upgradeSavePasswordHash for legacy password migration
      */
     public String[] authenticate() {
+        authenticationSuccessful = false;
+        pinHashUpgradeRequired = false;
+        passwordHashUpgradeNeeded = false;
+        verifiedStoredPassword = null;
         // Retrieve Security record and populate provider info (firstname, lastname, etc.)
         security = getUserID();
 
@@ -247,21 +264,32 @@ public final class LoginCheckLoginBean {
             return cleanNullObj(LOG_PRE + "No Such User: " + username);
         }
 
-        // Encrypt PIN if encryption is enabled in configuration
-        String sPin = pin;
-        if (sPin != null && CarlosProperties.getInstance().isPINEncripted()) sPin = Misc.encryptPIN(sPin);
-
-        // Validate PIN for remote (WAN) access
-        if (this.isPinCheckEnabled() && isWAN() && security.getBRemotelockset() != null && security.getBRemotelockset().intValue() == 1 && (!sPin.equals(security.getPin()) || pin.length() < 3)) {
-            return cleanNullObj(LOG_PRE + "Pin-remote needed: " + username);
+        boolean isWan = isWAN();
+        boolean isPinCheckEnabled = this.isPinCheckEnabled();
+        boolean isRemotePinRequired = isPinCheckEnabled && isWan && isEnabled(security.getBRemotelockset());
+        boolean isLocalPinRequired = isPinCheckEnabled && !isWan && isEnabled(security.getBLocallockset());
+        boolean isPinRequired = isRemotePinRequired || isLocalPinRequired;
+        boolean isPinValid = true;
+        if (isPinRequired) {
+            isPinValid = this.securityManager.validatePin(pin, security);
+            if (isPinValid) {
+                pinHashUpgradeRequired = requiresDeferredPinHashUpgrade(security);
+            }
         }
-        // Validate PIN for local (LAN) access
-        else if (this.isPinCheckEnabled() && !isWAN() && security.getBLocallockset() != null && security.getBLocallockset().intValue() == 1 && (!sPin.equals(security.getPin()) || pin.length() < 3)) {
+
+        if (isRemotePinRequired && !isPinValid) {
+            validateDummyPassword();
+            return cleanNullObj(LOG_PRE + "Pin-remote needed: " + username);
+        } else if (isLocalPinRequired && !isPinValid) {
+            validateDummyPassword();
             return cleanNullObj(LOG_PRE + "Pin-local needed: " + username);
         }
 
         // Check if account has expired (expiration date in the past)
         if (security.getBExpireset() != null && security.getBExpireset().intValue() == 1 && (security.getDateExpiredate() == null || security.getDateExpiredate().before(new Date()))) {
+            if (!passwordMatches(false)) {
+                return cleanNullObj(LOG_PRE + "password failed (expired account): " + username);
+            }
             return cleanNullObjExpire(LOG_PRE + "Expired: " + username);
         }
 
@@ -278,43 +306,14 @@ public final class LoginCheckLoginBean {
             }
         }
 
-        boolean auth = false;
-
-        userpassword = security.getPassword();
-        // Legacy password (< 20 chars): compare without prefix-length timing leakage.
-        if (userpassword.length() < 20) {
-            auth = MessageDigest.isEqual(
-                    password.getBytes(StandardCharsets.UTF_8),
-                    userpassword.getBytes(StandardCharsets.UTF_8));
-            if (!auth && password.indexOf(' ') >= 0) {
-                auth = MessageDigest.isEqual(
-                        password.replace(' ', '\b').getBytes(StandardCharsets.UTF_8),
-                        userpassword.getBytes(StandardCharsets.UTF_8));
-            }
-            // Migrate legacy password to BCrypt on successful authentication
-            if (auth) {
-                boolean isPasswordUpgraded = this.securityManager.upgradeSavePasswordHash(this.password, this.security);
-                if (!isPasswordUpgraded)
-                    logger.error("Error while upgrading password hash");
-            } else {
-                validateDummyPassword();
-            }
-        }
-        // Modern password (>= 20 chars): BCrypt validation
-        else {
-            auth = this.securityManager.validatePassword(this.password, this.security);
-            if (!auth && password.indexOf(' ') >= 0) {
-                // Older login code replaced ASCII spaces before checking or upgrading passwords.
-                // Verify that historical candidate without upgrading it to another backspace hash.
-                auth = this.securityManager.matchesPassword(password.replace(' ', '\b'), userpassword);
-                if (auth && !this.securityManager.upgradeSavePasswordHash(password, security)) {
-                    logger.error("Error while upgrading legacy space password hash");
-                }
-            }
-        }
+        // Verify password without mutating the database here: callers (Login2Action) must first
+        // verify provider active status, forced password reset, and MFA completion before
+        // persisting any hash migration (#6779).
+        boolean auth = passwordMatches(true);
 
         // Return provider information array on successful authentication
         if (auth) {
+            authenticationSuccessful = true;
             String[] strAuth = new String[7];
             strAuth[0] = security.getProviderNo();
             strAuth[1] = firstname;
@@ -332,6 +331,32 @@ public final class LoginCheckLoginBean {
     }
 
     /**
+     * Best-effort PIN hash upgrade for the current authenticated login.
+     *
+     * <p>Call this only after the caller has completed all remaining post-authentication gates and
+     * is about to establish the final logged-in session. The upgrade is skipped unless this bean has
+     * already completed a successful credential check for the current request.</p>
+     */
+    void upgradeValidatedPinIfNeeded() {
+        if (!authenticationSuccessful || security == null || !pinHashUpgradeRequired) {
+            return;
+        }
+
+        try {
+            boolean isPinHashUpgraded = this.securityManager.upgradeSavePinHash(pin, security);
+            if (!isPinHashUpgraded) {
+                logger.error("Error while upgrading PIN hash");
+            }
+        } catch (RuntimeException e) {
+            logger.error("Error while upgrading PIN hash", e);
+        }
+    }
+
+    private boolean requiresDeferredPinHashUpgrade(Security security) {
+        return this.securityManager.isPinHashUpgradeNeeded(security);
+    }
+
+    /**
      * Cleans sensitive data and logs failed authentication attempt.
      *
      * <p>This method is called when authentication fails for reasons other than
@@ -340,7 +365,7 @@ public final class LoginCheckLoginBean {
      * <p>Security measures:
      * <ul>
      *   <li>Drops object references to userpassword and password fields after the failed attempt</li>
-     *   <li>Logs failed attempt with OWASP-encoded username for PHI protection</li>
+     *   <li>Logs failed attempt with log-safe username sanitization</li>
      *   <li>Returns null to indicate authentication failure</li>
      * </ul>
      *
@@ -349,9 +374,8 @@ public final class LoginCheckLoginBean {
      * @see #cleanNullObjExpire for expired password cleanup
      */
     private String[] cleanNullObj(String errorMsg) {
-        logger.warn(errorMsg);
-        // SECURITY: OWASP encode username for HTML context to prevent injection in logs
-        LogAction.addLogSynchronous("", "failed", LogConst.CON_LOGIN, Encode.forHtmlContent(username), ip);
+        logger.warn(LogSafe.sanitize(errorMsg));
+        LogAction.addLogSynchronous("", "failed", LogConst.CON_LOGIN, LogSafe.sanitize(username), ip);
         // Drop references after the failed attempt. These are immutable Strings, so this does not
         // wipe already-allocated heap contents.
         userpassword = null;
@@ -373,6 +397,73 @@ public final class LoginCheckLoginBean {
         return dummySecurity;
     }
 
+    /**
+     * Checks the submitted password against the account's stored one without writing to the
+     * database. When {@code trackUpgrade} is {@code true} and the password matches a legacy or
+     * lower-cost form, sets {@link #isPasswordHashUpgradeNeeded()} so the caller can perform the
+     * conditional hash upgrade after all eligibility checks succeed.
+     *
+     * @param trackUpgrade whether to flag a matching legacy or lower-cost hash for deferred
+     *                     migration by the caller; {@code false} for expired accounts
+     * @return {@code true} when the password matches
+     */
+    private boolean passwordMatches(boolean trackUpgrade) {
+        passwordHashUpgradeNeeded = false;
+        verifiedStoredPassword = null;
+        userpassword = security.getPassword();
+        if (userpassword == null) {
+            validateDummyPassword();
+            return false;
+        }
+        boolean auth = userpassword.length() < 20
+                ? matchPlaintextPassword(trackUpgrade)
+                : matchHashedPassword(trackUpgrade);
+        if (auth) {
+            verifiedStoredPassword = userpassword;
+        }
+        return auth;
+    }
+
+    private boolean matchPlaintextPassword(boolean trackUpgrade) {
+        // Legacy password (< 20 chars): compare without prefix-length timing leakage.
+        boolean auth = MessageDigest.isEqual(
+                password.getBytes(StandardCharsets.UTF_8),
+                userpassword.getBytes(StandardCharsets.UTF_8));
+        if (!auth && password.indexOf(' ') >= 0) {
+            auth = MessageDigest.isEqual(
+                    password.replace(' ', '\b').getBytes(StandardCharsets.UTF_8),
+                    userpassword.getBytes(StandardCharsets.UTF_8));
+        }
+        if (auth && trackUpgrade) {
+            passwordHashUpgradeNeeded = true;
+        }
+        // Plaintext comparison is fast; always spend one decoy BCrypt check so timing matches
+        // hashed accounts regardless of whether the caller later migrates the hash.
+        validateDummyPassword();
+        return auth;
+    }
+
+    private boolean matchHashedPassword(boolean trackUpgrade) {
+        // Hashed password (>= 20 chars): BCrypt, or legacy SHA-1 until the first eligible sign-in
+        boolean auth = this.securityManager.matchesPassword(this.password, userpassword);
+        boolean matchedLegacySpace = false;
+        if (!auth && password.indexOf(' ') >= 0) {
+            // Older login code replaced ASCII spaces before checking or upgrading passwords.
+            // Verify that historical candidate without mutating the row here.
+            matchedLegacySpace = this.securityManager.matchesPassword(password.replace(' ', '\b'), userpassword);
+            auth = matchedLegacySpace;
+        }
+        if (auth && trackUpgrade && (matchedLegacySpace || EncryptionUtils.isPasswordHashUpgradeNeeded(userpassword))) {
+            passwordHashUpgradeNeeded = true;
+        }
+        if (!auth && isCheckedWithoutBcrypt(userpassword)) {
+            // A legacy SHA-1 hash was checked without BCrypt: spend the decoy, so the refusal
+            // takes as long as for a BCrypt account or a missing one.
+            validateDummyPassword();
+        }
+        return auth;
+    }
+
     @SuppressFBWarnings(value = "HARD_CODE_PASSWORD",
             justification = "Timing-only verification against the precomputed dummy BCrypt hash; "
                     + "neither result can authorize a login")
@@ -386,6 +477,63 @@ public final class LoginCheckLoginBean {
     }
 
     /**
+     * Spends one BCrypt verification against the decoy hash, for a caller about to refuse an
+     * attempt without checking the account's own password.
+     *
+     * <p>Shared with the SOAP authentication path ({@code WsUtils}) so a refusal there costs what
+     * a real password check costs. The result is always {@code false} and is discarded.</p>
+     *
+     * @param securityManager the manager that verifies passwords
+     * @param password        the credential the caller sent; {@code null} is checked as empty
+     */
+    @SuppressFBWarnings(value = "HARD_CODE_PASSWORD",
+            justification = "Timing-only verification against the precomputed dummy BCrypt hash; "
+                    + "the result can never authorize a login")
+    // BCrypt timing-equalization decoy: the result is discarded and cannot authorize anything.
+    public static void validateDummyPassword(SecurityManager securityManager, String password) {
+        securityManager.validatePassword(password == null ? "" : password, missingUserDummySecurity());
+    }
+
+    /**
+     * Reports whether checking a password against {@code storedHash} spends no BCrypt work, so a
+     * caller refusing that password must spend the decoy ({@link #validateDummyPassword(
+     * SecurityManager, String)}) for the refusal to take as long as any other. A hash without the
+     * {@value #BCRYPT_PREFIX} prefix is a legacy SHA-1 one (an OSCAR 19 import keeps it until the
+     * account's first successful sign-in), checked with a single SHA-1 digest.
+     *
+     * @param storedHash the account's stored password hash
+     * @return {@code true} unless {@code storedHash} is a BCrypt hash
+     */
+    public static boolean isCheckedWithoutBcrypt(String storedHash) {
+        return storedHash == null || !storedHash.startsWith(BCRYPT_PREFIX);
+    }
+
+    /**
+     * Reports whether the web login would demand the legacy PIN from this account at this
+     * address.
+     *
+     * <p>The rule: the legacy PIN is enabled ({@code mfa.legacy.pin.enable}), the account does not
+     * use MFA, and the account's lock flag for the caller's network is set
+     * ({@code b_RemoteLockSet} from a WAN address, {@code b_LocalLockSet} from an address in
+     * {@code login_local_ip}).</p>
+     *
+     * @param security the account; must not be {@code null}
+     * @param ip       the caller's address, as {@code request.getRemoteAddr()} reports it
+     * @return {@code true} when a web login from {@code ip} must supply the PIN
+     */
+    public static boolean isPinRequired(Security security, String ip) {
+        return isPinRequired(security, !LoginCheckLogin.ipFound(ip));
+    }
+
+    private static boolean isPinRequired(Security security, boolean wan) {
+        if (!MfaManager.isOscarLegacyPinEnabled() || security.isUsingMfa()) {
+            return false;
+        }
+        Integer lockFlag = wan ? security.getBRemotelockset() : security.getBLocallockset();
+        return lockFlag != null && lockFlag.intValue() == 1;
+    }
+
+    /**
      * Cleans sensitive data and logs expired password authentication attempt.
      *
      * <p>This method is called when authentication fails due to account expiration.
@@ -395,7 +543,7 @@ public final class LoginCheckLoginBean {
      * <p>Security measures:
      * <ul>
      *   <li>Drops object references to userpassword and password fields after the expired attempt</li>
-     *   <li>Logs expiration event with OWASP-encoded username for PHI protection</li>
+     *   <li>Logs expiration event with log-safe username sanitization</li>
      *   <li>Returns ["expired"] array to indicate account expiration</li>
      * </ul>
      *
@@ -404,9 +552,8 @@ public final class LoginCheckLoginBean {
      * @see #cleanNullObj for general authentication failure cleanup
      */
     private String[] cleanNullObjExpire(String errorMsg) {
-        logger.warn(errorMsg);
-        // SECURITY: OWASP encode username for HTML context to prevent injection in logs
-        LogAction.addLogSynchronous("", "expired", LogConst.CON_LOGIN, Encode.forHtmlContent(username), ip);
+        logger.warn(LogSafe.sanitize(errorMsg));
+        LogAction.addLogSynchronous("", "expired", LogConst.CON_LOGIN, LogSafe.sanitize(username), ip);
         // Drop references after the expired attempt. These are immutable Strings, so this does not
         // wipe already-allocated heap contents.
         userpassword = null;
@@ -560,5 +707,31 @@ public final class LoginCheckLoginBean {
 	private boolean isPinCheckEnabled() {
 		return MfaManager.isOscarLegacyPinEnabled() && !security.isUsingMfa();
 	}
+
+    private boolean isEnabled(Integer value) {
+        return Integer.valueOf(1).equals(value);
+    }
+
+    /**
+     * Reports whether the password verified by {@link #authenticate()} came from a legacy or
+     * lower-cost format that should be migrated via
+     * {@link SecurityManager#upgradeSavePasswordHash(CharSequence, Security)} once caller
+     * eligibility checks succeed.
+     *
+     * @return boolean {@code true} if a deferred hash upgrade is needed
+     */
+    public boolean isPasswordHashUpgradeNeeded() {
+        return passwordHashUpgradeNeeded;
+    }
+
+    /**
+     * Returns the exact stored password value verified during the most recent successful
+     * authentication, or {@code null} when authentication did not verify a stored password.
+     *
+     * @return String the verified stored password value
+     */
+    public String getVerifiedStoredPassword() {
+        return verifiedStoredPassword;
+    }
 
 }

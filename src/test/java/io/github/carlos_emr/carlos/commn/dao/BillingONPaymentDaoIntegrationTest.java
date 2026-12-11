@@ -254,6 +254,54 @@ public class BillingONPaymentDaoIntegrationTest extends CarlosTestBase {
 
     @Test
     @Tag("read")
+    @DisplayName("find3rdPartyPaymentsByBillingNosWithExtItems should read several invoices in one query")
+    void shouldReturnPaymentsOfEachInvoiceWithExtItems_whenFind3rdPartyPaymentsByBillingNosWithExtItems() throws Exception {
+        int first = persistInvoice();
+        int second = persistInvoice();
+        int other = persistInvoice();
+
+        BillingONPayment linked = new BillingONPayment();
+        linked.setBillingNo(first);
+        linked.setPaymentDate(new Date(dfm.parse("20260101").getTime()));
+        BillingONExt ext = new BillingONExt();
+        ext.setBillingNo(first);
+        ext.setKeyVal("payment");
+        ext.setValue("25.00");
+        linked.getBillingONExtItems().add(ext);
+        BillingONPayment plain = new BillingONPayment();
+        plain.setBillingNo(second);
+        plain.setPaymentDate(new Date(dfm.parse("20260201").getTime()));
+        BillingONPayment notAsked = new BillingONPayment();
+        notAsked.setBillingNo(other);
+        notAsked.setPaymentDate(new Date(dfm.parse("20260301").getTime()));
+        dao.persist(linked);
+        dao.persist(plain);
+        dao.persist(notAsked);
+        hibernateTemplate.flush();
+        entityManager.clear();
+
+        List<BillingONPayment> result = dao.find3rdPartyPaymentsByBillingNosWithExtItems(List.of(second, first));
+
+        assertThat(result).extracting(BillingONPayment::getBillingNo).containsExactly(first, second);
+        assertThat(result.get(0).getBillingONExtItems())
+                .extracting(BillingONExt::getValue).containsExactly("25.00");
+        assertThat(result.get(1).getBillingONExtItems()).isEmpty();
+        assertThat(dao.find3rdPartyPaymentsByBillingNosWithExtItems(List.of())).isEmpty();
+    }
+
+    private int persistInvoice() {
+        BillingONCHeader1 header = new BillingONCHeader1();
+        header.setHeaderId(0);
+        header.setDemographicNo(1);
+        header.setProviderNo("111111");
+        header.setStatus(BillingONCHeader1.OPEN);
+        daoBONCH.persist(header);
+        hibernateTemplate.flush();
+        return header.getId();
+    }
+
+    @Test
+    @Tag("read")
     @DisplayName("getTotalSumByBillingNoWeb should return zero when billingNo is non-numeric")
     void shouldReturnZeroAsCurrency_whenBillingNoNonNumericInTotalSum() {
         // The narrowed catch must observe and convert NFE to a zero render

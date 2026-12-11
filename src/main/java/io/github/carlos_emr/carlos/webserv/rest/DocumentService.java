@@ -73,17 +73,54 @@ public class DocumentService extends AbstractServiceImpl {
     @Autowired
     private SecurityInfoManager securityInfoManager;
 
+    /** Explicit content retrieval, streamed with bounded memory after role and patient checks. */
+    @jakarta.ws.rs.GET
+    @Path("/{id}/content")
+    @Produces(MediaType.APPLICATION_OCTET_STREAM)
+    public Response getContent(@jakarta.ws.rs.PathParam("id") Integer id) throws IOException {
+        LoggedInInfo actor = getLoggedInInfo();
+        if (!securityInfoManager.hasPrivilege(actor, "_edoc", SecurityInfoManager.READ, "")) {
+            throw new jakarta.ws.rs.ForbiddenException();
+        }
+        if (id == null || id <= 0) throw new jakarta.ws.rs.BadRequestException("Invalid document identifier");
+        Document document = documentManager.getDocument(actor, id);
+        if (document == null) throw new jakarta.ws.rs.NotFoundException();
+        // A first ctl_document row cannot authorize bytes shared by other charts.
+        // Reuse the stored-owner policy, including DOC routes, programs, queues
+        // and supported unassigned sentinels, before resolving any file path.
+        io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
+                .requireStoredDocumentReadAccess(securityInfoManager, actor, id);
+        java.nio.file.Path path = io.github.carlos_emr.carlos.utility.PathValidationUtils
+                .validateExistingDocumentPath(document.getDocumentFileFullPath()).toPath();
+        if (!java.nio.file.Files.isRegularFile(path) || !java.nio.file.Files.isReadable(path)) {
+            throw new IOException("Document content is unavailable");
+        }
+        jakarta.ws.rs.core.StreamingOutput content = output -> {
+            try (var input = java.nio.file.Files.newInputStream(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                input.transferTo(output);
+            }
+        };
+        return Response.ok(content, MediaType.APPLICATION_OCTET_STREAM)
+                .header("Content-Disposition", "attachment")
+                .header("Cache-Control", "no-store")
+                .header("X-Content-Type-Options", "nosniff").build();
+    }
+
+    /** Requires {@code _edoc} write and permission to file documents in the patient's chart. */
     @POST
     @Path("/saveDocumentToDemographic")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     public Response saveDocumentToDemographic(DocumentTo1 documentT) {
+        LoggedInInfo loggedInInfo = getLoggedInInfo();
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, "")) {
+            throw new jakarta.ws.rs.ForbiddenException();
+        }
         Response response;
 
-        if (StringUtils.isNotEmpty(documentT.getFileName()) && documentT.getFileContents() != null && documentT.getFileContents().length > 0 && documentT.getDemographicNo() != null) {
+        if (documentT != null && StringUtils.isNotEmpty(documentT.getFileName()) && documentT.getFileContents() != null && documentT.getFileContents().length > 0 && documentT.getDemographicNo() != null) {
             try {
                 DocumentConverter documentConverter = new DocumentConverter();
-                LoggedInInfo loggedInInfo = getLoggedInInfo();
                 if (StringUtils.isEmpty(documentT.getSource())) {
                     documentT.setSource("REST API");
                 }
@@ -146,7 +183,7 @@ public class DocumentService extends AbstractServiceImpl {
             if (isFileValidationFailure(e)) {
                 return responseForFileValidation();
             }
-            logger.error("Document could not be saved: {}", LogSafe.sanitize(documentTo1.getFileName()), e);
+            logger.error("Document could not be saved: {}", LogSafe.exceptionTrace(e));
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR).entity(createResponseMap(null, "Failed", "The document could not be saved.")).build();
         }
 

@@ -28,8 +28,8 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ page session="true" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+<%@ page session="false" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <html>
 

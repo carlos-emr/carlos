@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
+import io.github.carlos_emr.carlos.commn.dto.FacilityFormDto;
 import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EForm;
@@ -69,13 +70,13 @@ public class FacilityManager2Action extends ActionSupport {
     HttpServletResponse response = ServletActionContext.getResponse();
 
 
-    private AdmissionDao admissionDao;
-    private DemographicDao demographicDao;
-    private ProgramManager programManager;
-    private LookupManager lookupManager;
+    private AdmissionDao admissionDao = SpringUtils.getBean(AdmissionDao.class);
+    private DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
+    private ProgramManager programManager = SpringUtils.getBean(ProgramManager.class);
+    private LookupManager lookupManager = SpringUtils.getBean(LookupManager.class);
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    private FacilityDao facilityDao;
+    private FacilityDao facilityDao = SpringUtils.getBean(FacilityDao.class);
     private EFormDao eFormDao = (EFormDao) SpringUtils.getBean(EFormDao.class);
 
     public void setFacilityDao(FacilityDao facilityDao) {
@@ -89,17 +90,27 @@ public class FacilityManager2Action extends ActionSupport {
     private static final String BEAN_FACILITIES = "facilities";
     private static final String BEAN_ASSOCIATED_PROGRAMS = "associatedPrograms";
     private static final String BEAN_ASSOCIATED_CLIENTS = "associatedClients";
+    private static final String ADMIN_ACCESS_REQUIRED = "missing required sec object (_admin)";
     private static final String registrationIntakeName = "Registration Intake";
 
     @Override
     public String execute() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null) {
+            throw new SecurityException(ADMIN_ACCESS_REQUIRED);
+        }
         String method = request.getParameter("method");
         boolean mutatingMethod = "delete".equals(method) || "save".equals(method);
         String privilege = mutatingMethod ? "w" : "r";
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", privilege, null)) {
-            throw new SecurityException("missing required sec object (_admin)");
+            throw new SecurityException(ADMIN_ACCESS_REQUIRED);
+        }
+
+        if (mutatingMethod && !"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
         }
 
         if ("view".equals(method)) {
@@ -138,9 +149,11 @@ public class FacilityManager2Action extends ActionSupport {
         String idStr = request.getParameter("id");
         Integer id = Integer.valueOf(idStr);
         Facility facility = facilityDao.find(id);
+        if (facility == null) {
+            return list();
+        }
 
-
-        this.setFacility(facility);
+        this.setFacility(FacilityFormDto.from(facility));
         request.setAttribute("facility", facility);
         this.setRegistrationIntakeForms(eFormDao.getEfromInGroupByGroupName(registrationIntakeName));
         request.setAttribute("registrationIntakeForms", this.getRegistrationIntakeForms());
@@ -205,8 +218,11 @@ public class FacilityManager2Action extends ActionSupport {
     public String edit() {
         String id = request.getParameter("id");
         Facility facility = facilityDao.find(Integer.valueOf(id));
+        if (facility == null) {
+            return list();
+        }
 
-        this.setFacility(facility);
+        this.setFacility(FacilityFormDto.from(facility));
         request.setAttribute("facility", facility);
         this.setRegistrationIntakeForms(eFormDao.getEfromInGroupByGroupName(registrationIntakeName));
         request.setAttribute("registrationIntakeForms", this.getRegistrationIntakeForms());
@@ -228,15 +244,17 @@ public class FacilityManager2Action extends ActionSupport {
     public String delete() {
         String id = request.getParameter("id");
         Facility facility = facilityDao.find(Integer.valueOf(id));
-        facility.setDisabled(true);
-        facilityDao.merge(facility);
+        if (facility != null) {
+            facility.setDisabled(true);
+            facilityDao.merge(facility);
+        }
 
         return list();
     }
 
     public String add() {
         Facility facility = new Facility("", "");
-        this.setFacility(facility);
+        this.setFacility(FacilityFormDto.from(facility));
         request.setAttribute("facility", facility);
         this.setRegistrationIntakeForms(eFormDao.getEfromInGroupByGroupName(registrationIntakeName));
         request.setAttribute("registrationIntakeForms", this.getRegistrationIntakeForms());
@@ -252,29 +270,49 @@ public class FacilityManager2Action extends ActionSupport {
 
     public String save() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        Facility facility = this.getFacility();
+        if (loggedInInfo == null) {
+            throw new SecurityException(ADMIN_ACCESS_REQUIRED);
+        }
+        FacilityFormDto dto = this.getFacility();
+        if (dto == null) {
+            dto = new FacilityFormDto();
+        }
 
-        if (request.getParameter("facility.hic") == null) facility.setHic(false);
+        Integer targetId = dto.getId();
+        if (targetId == null) {
+            String rawId = request.getParameter("id");
+            if (rawId != null && !rawId.isBlank()) {
+                try {
+                    targetId = Integer.valueOf(rawId.trim());
+                } catch (NumberFormatException e) {
+                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
+            }
+        }
+        boolean isUpdate = targetId != null && targetId > 0;
+        Facility facility;
+        if (isUpdate) {
+            facility = facilityDao.find(targetId);
+            if (facility == null) {
+                return list();
+            }
+        } else {
+            facility = new Facility();
+        }
+
+        applyAllowlistedFields(dto, facility);
 
         try {
-            facility.setEnableHealthNumberRegistry(WebUtils.isChecked(request, "facility.enableHealthNumberRegistry"));
-            facility.setEnableDigitalSignatures(WebUtils.isChecked(request, "facility.enableDigitalSignatures"));
-
-            facility.setEnableAnonymous(WebUtils.isChecked(request, "facility.enableAnonymous"));
-            facility.setEnablePhoneEncounter(WebUtils.isChecked(request, "facility.enablePhoneEncounter"));
-            facility.setEnableGroupNotes(WebUtils.isChecked(request, "facility.enableGroupNotes"));
-            facility.setEnableEncounterTime(WebUtils.isChecked(request, "facility.enableEncounterTime"));
-            facility.setEnableEncounterTransportationTime(WebUtils.isChecked(request, "facility.enableEncounterTransportationTime"));
-            if (facility.getRegistrationIntake() != null && facility.getRegistrationIntake() < 0)
-                facility.setRegistrationIntake(null);
-
-            if (facility.getId() == null || facility.getId() == 0) facilityDao.persist(facility);
+            if (!isUpdate) facilityDao.persist(facility);
             else facilityDao.merge(facility);
 
             // if we just updated our current facility, refresh local cached data in the session / thread local variable
-            if (loggedInInfo.getCurrentFacility().getId().intValue() == facility.getId().intValue()) {
+            if (loggedInInfo.getCurrentFacility() != null
+                    && loggedInInfo.getCurrentFacility().getId() != null
+                    && loggedInInfo.getCurrentFacility().getId().intValue() == facility.getId().intValue()) {
                 // nosemgrep: tainted-session-from-http-request -- facility fields from admin form, persisted/merged to DB above; admin-restricted via Struts URL mapping
-                request.getSession().setAttribute(SessionConstants.CURRENT_FACILITY, facility); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): admin-persisted facility entity (DAO-sourced); _admin.facility hasPrivilege checked
+                request.getSession().setAttribute(SessionConstants.CURRENT_FACILITY, facility); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): admin-persisted facility entity (DAO-sourced); _admin write hasPrivilege checked in execute()
                 loggedInInfo.setCurrentFacility(facility);
             }
 
@@ -289,6 +327,33 @@ public class FacilityManager2Action extends ActionSupport {
             addActionMessage(getText("duplicateKey", "The name " + facility.getName()));
             return FORWARD_EDIT;
         }
+    }
+
+    private void applyAllowlistedFields(FacilityFormDto dto, Facility facility) {
+        facility.setName(dto.getName());
+        facility.setDescription(dto.getDescription());
+        facility.setContactName(dto.getContactName());
+        facility.setContactEmail(dto.getContactEmail());
+        facility.setContactPhone(dto.getContactPhone());
+        facility.setOrgId(dto.getOrgId());
+        facility.setSectorId(dto.getSectorId());
+        facility.setHic(WebUtils.isChecked(request, "facility.hic"));
+        facility.setEnableHealthNumberRegistry(WebUtils.isChecked(request, "facility.enableHealthNumberRegistry"));
+        facility.setEnableDigitalSignatures(WebUtils.isChecked(request, "facility.enableDigitalSignatures"));
+        facility.setEnableAnonymous(WebUtils.isChecked(request, "facility.enableAnonymous"));
+        facility.setEnablePhoneEncounter(WebUtils.isChecked(request, "facility.enablePhoneEncounter"));
+        facility.setEnableGroupNotes(WebUtils.isChecked(request, "facility.enableGroupNotes"));
+        facility.setEnableEncounterTime(WebUtils.isChecked(request, "facility.enableEncounterTime"));
+        facility.setEnableEncounterTransportationTime(WebUtils.isChecked(request, "facility.enableEncounterTransportationTime"));
+        facility.setRxInteractionWarningLevel(dto.getRxInteractionWarningLevel());
+        facility.setVacancyWithdrawnTicklerProvider(dto.getVacancyWithdrawnTicklerProvider());
+        facility.setVacancyWithdrawnTicklerDemographic(dto.getVacancyWithdrawnTicklerDemographic());
+        Integer registrationIntake = dto.getRegistrationIntake();
+        facility.setRegistrationIntake(registrationIntake != null && registrationIntake < 0 ? null : registrationIntake);
+        facility.setDisplayAllVacancies(dto.getDisplayAllVacancies());
+        facility.setAssignNewVacancyTicklerProvider(dto.getAssignNewVacancyTicklerProvider());
+        facility.setAssignNewVacancyTicklerDemographic(dto.getAssignNewVacancyTicklerDemographic());
+        facility.setAssignRejectedVacancyApplicant(dto.getAssignRejectedVacancyApplicant());
     }
 
     public void setAdmissionDao(AdmissionDao admissionDao) {
@@ -307,16 +372,16 @@ public class FacilityManager2Action extends ActionSupport {
         this.programManager = mgr;
     }
 
-    private Facility facility;
+    private FacilityFormDto facility = new FacilityFormDto();
     private List<EForm> registrationIntakeForms;
 
     @StrutsParameter(depth = 1)
-    public Facility getFacility() {
+    public FacilityFormDto getFacility() {
         return facility;
     }
 
     @StrutsParameter
-    public void setFacility(Facility facility) {
+    public void setFacility(FacilityFormDto facility) {
         this.facility = facility;
     }
 

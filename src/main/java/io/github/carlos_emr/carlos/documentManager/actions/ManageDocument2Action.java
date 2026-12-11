@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
+import io.github.carlos_emr.carlos.email.archive.OutboundEmailArchiveDocumentGuard;
 import org.openpdf.text.pdf.PdfReader;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -46,6 +47,7 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.documentManager.DocumentLink;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
@@ -56,10 +58,14 @@ import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.HtmlResponse;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
+import io.github.carlos_emr.carlos.documentManager.IncomingDocumentStorageName;
+import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.RequestNegotiation;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -120,6 +126,15 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @since 2008-09-10
  */
 public class ManageDocument2Action extends ActionSupport {
+    private static final String ALLOW_METHOD_HEADER = "Allow";
+    private static final String POST_REQUIRED_MESSAGE = "POST required";
+
+    /** Suggestions the description typeahead returns. */
+    private static final int DESCRIPTION_SUGGESTIONS = 20;
+    /** Candidate documents read per description page (the DAO's maximum). */
+    private static final int DESCRIPTION_PAGE_SIZE = 100;
+    /** Pages a single typeahead request may authorize before answering with what it found. */
+    static final int DESCRIPTION_SCAN_PAGES = 10;
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -127,11 +142,37 @@ public class ManageDocument2Action extends ActionSupport {
 
     private final Logger log = MiscUtils.getLogger();
 
-    private final DocumentDao documentDao = SpringUtils.getBean(DocumentDao.class);
-    private final QueueDao queueDao = SpringUtils.getBean(QueueDao.class);
-    private final CtlDocumentDao ctlDocumentDao = SpringUtils.getBean(CtlDocumentDao.class);
-    private final ProviderInboxRoutingDao providerInboxRoutingDAO = SpringUtils.getBean(ProviderInboxRoutingDao.class);
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient DocumentDao documentDao;
+    private final transient QueueDao queueDao;
+    private final transient CtlDocumentDao ctlDocumentDao;
+    private final transient OutboundEmailArchiveDao outboundEmailArchiveDao;
+    private final transient ProviderInboxRoutingDao providerInboxRoutingDAO;
+    private final transient SecurityInfoManager securityInfoManager;
+
+    public ManageDocument2Action() {
+        this(
+                SpringUtils.getBean(DocumentDao.class),
+                SpringUtils.getBean(QueueDao.class),
+                SpringUtils.getBean(CtlDocumentDao.class),
+                SpringUtils.getBean(OutboundEmailArchiveDao.class),
+                SpringUtils.getBean(ProviderInboxRoutingDao.class),
+                SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    public ManageDocument2Action(
+            DocumentDao documentDao,
+            QueueDao queueDao,
+            CtlDocumentDao ctlDocumentDao,
+            OutboundEmailArchiveDao outboundEmailArchiveDao,
+            ProviderInboxRoutingDao providerInboxRoutingDAO,
+            SecurityInfoManager securityInfoManager) {
+        this.documentDao = documentDao;
+        this.queueDao = queueDao;
+        this.ctlDocumentDao = ctlDocumentDao;
+        this.outboundEmailArchiveDao = outboundEmailArchiveDao;
+        this.providerInboxRoutingDAO = providerInboxRoutingDAO;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     private static final String DOCUMENT_DIR = CarlosProperties.getInstance().getDocumentDirectory();
 
@@ -153,9 +194,6 @@ public class ManageDocument2Action extends ActionSupport {
     private static final long MAX_RENDER_MEGAPIXELS = 30L;
     private static final String DOCUMENT_CACHE_DIR = CarlosProperties.getInstance().getDocumentCacheDirectory();
 
-    // Canonical incoming-document queue subdirectories. Kept in sync with the allowlist
-    // enforced by IncomingDocUtil.getIncomingDocumentFilePath.
-    private static final Set<String> ALLOWED_INCOMING_QUEUE_DIRS = Set.of("Fax", "Mail", "File", "Refile");
     private static final int MAX_INCOMING_DOCUMENT_MOVE_ATTEMPTS = 1000;
 
     private static final Map<String, ActionHandler> ACTIONS = new HashMap<>();
@@ -203,19 +241,18 @@ public class ManageDocument2Action extends ActionSupport {
             try {
                 return handler.handle(this);
             } catch (SecurityException e) {
-                log.warn("Authorization denied in {}(): {}",
-                        LogSafe.sanitize(method), LogSafe.sanitize(e.getMessage()));
+                log.warn("Authorization denied in {}(): method={}: {}", LogSafe.sanitize(method), LogSafe.exceptionTrace(e));
                 if (response.isCommitted()) {
                     return NONE;
                 }
                 try {
                     response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 } catch (IOException ioe) {
-                    log.error("Unable to send authorization failure for {}():", LogSafe.sanitize(method), ioe);
+                    log.error("Unable to send authorization failure for {}(): {}", LogSafe.sanitize(method), LogSafe.exceptionTrace(ioe));
                 }
                 return NONE;
             } catch (Exception e) {
-                log.error("Error in {}():", LogSafe.sanitize(method), e); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
+                log.error("Error in {}(): {}", LogSafe.sanitize(method), LogSafe.exceptionTrace(e)); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
                 if (response.isCommitted()) {
                     return NONE;
                 }
@@ -255,13 +292,12 @@ public class ManageDocument2Action extends ActionSupport {
         try {
             handler.handle();
         } catch (SecurityException e) {
-            log.warn("Authorization denied in direct response handler {}(): {}",
-                    LogSafe.sanitize(method), LogSafe.sanitize(e.getMessage()));
+            log.warn("Authorization denied in direct response handler {}(): method={}: {}", LogSafe.sanitize(method), LogSafe.exceptionTrace(e));
             if (!response.isCommitted()) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
             }
         } catch (Exception e) {
-            log.error("Error in direct response handler {}():", LogSafe.sanitize(method), e); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
+            log.error("Error in direct response handler {}(): {}", LogSafe.sanitize(method), LogSafe.exceptionTrace(e)); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
             if (!response.isCommitted()) {
                 response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             }
@@ -308,6 +344,15 @@ public class ManageDocument2Action extends ActionSupport {
                 && !IncomingDocumentCapacityResponse.positiveId(destination)) throw new SecurityException("Invalid patient selection");
         LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
         IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(securityInfoManager, info, documentId);
+        // Archive eDocs are legal records of outbound email; refuse before any audit or write.
+        assertNotOutboundEmailArchiveDocument(documentId);
+        // Stored trimmed, as every other description writer (EDoc) stores it. document.docdesc
+        // holds Document.DESCRIPTION_MAX_LENGTH characters and the packaged database cuts a longer
+        // description off without an error, so the whole save is refused before the transaction:
+        // no routing, audit row, metadata or patient link is written.
+        String typedDescription = request.getParameter("documentDescription");
+        String description = typedDescription == null ? null : typedDescription.trim();
+        if (!Document.descriptionFits(description)) throw new DescriptionTooLongException();
         String sourceId = documentId;
         String requestedPatient = destination;
         return metadataTransaction(() -> {
@@ -328,7 +373,7 @@ public class ManageDocument2Action extends ActionSupport {
                     throw new IllegalStateException("Unassigned provider cleanup was not confirmed");
                 }
             }
-            document.setDocdesc(request.getParameter("documentDescription"));
+            document.setDocdesc(description);
             document.setDoctype(request.getParameter("docType"));
             Date observation = UtilDateUtilities.StringToDate(request.getParameter("observationDate"));
             if (observation != null) document.setObservationdate(observation);
@@ -396,6 +441,16 @@ public class ManageDocument2Action extends ActionSupport {
 
     private record MetadataUpdate(String documentId, String patient) { }
 
+    /**
+     * A typed description longer than {@code document.docdesc}. Thrown before the metadata
+     * transaction starts, so the refusal is never an accepted write; answered with 400 and the
+     * localized {@code dms.error.descriptionTooLong} text the viewer and inbox pages show.
+     */
+    private static final class DescriptionTooLongException extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+        DescriptionTooLongException() { super("Document description is longer than its column"); }
+    }
+
     private static final class MetadataWriteFailure extends RuntimeException {
         private static final long serialVersionUID = 1L;
         private final boolean accepted;
@@ -429,18 +484,23 @@ public class ManageDocument2Action extends ActionSupport {
         int status = accepted ? 500 : cause instanceof SecurityException ? 403 : cause instanceof IllegalArgumentException ? 400 : 500;
         ObjectNode data = objectMapper.createObjectNode().put("success", false).put("accepted", accepted).put("retryable", false)
                 .put("error", accepted ? "Document outcome is unconfirmed; do not submit again" : "Document update was refused");
+        if (cause instanceof DescriptionTooLongException) {
+            // The one refusal the user can correct in the form: say so in their language.
+            data.put("descriptionTooLong", true).put("error", ResourceBundle.getBundle("oscarResources", request.getLocale())
+                    .getString("dms.error.descriptionTooLong"));
+        }
         if (IncomingDocumentCapacityResponse.positiveId(documentId)) data.put("document", Integer.parseInt(documentId));
         try {
             response.setStatus(status); response.setContentType("application/json;charset=UTF-8");
             response.getOutputStream().write(data.toString().getBytes(StandardCharsets.UTF_8));
         } catch (IOException writeFailure) {
-            log.error("Could not report document update outcome", writeFailure);
+            log.error("Could not report document update outcome: {}", LogSafe.exceptionTrace(writeFailure));
         }
     }
 
     private boolean requireMetadataPost() {
         if ("POST".equals(request.getMethod())) return true;
-        response.setHeader("Allow", "POST");
+        response.setHeader(ALLOW_METHOD_HEADER, "POST");
         response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         return false;
     }
@@ -497,6 +557,7 @@ public class ManageDocument2Action extends ActionSupport {
             }
             LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
             IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(securityInfoManager, info, selectedId);
+            assertNotOutboundEmailArchiveDocument(selectedId);
             jsonObject = metadataTransaction(() -> {
                 int number = Integer.parseInt(selectedId);
                 if (documentDao.findForPageMutation(number) == null) throw new SecurityException("Document is not available");
@@ -541,10 +602,10 @@ public class ManageDocument2Action extends ActionSupport {
 
         if (!"POST".equals(request.getMethod())) {
             try {
-                response.setHeader("Allow", "POST");
-                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
+                response.setHeader(ALLOW_METHOD_HEADER, "POST");
+                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, POST_REQUIRED_MESSAGE);
             } catch (IOException e) {
-                log.error("Unable to send invalid refile method response", e);
+                log.error("Unable to send invalid refile method response: {}", LogSafe.exceptionTrace(e));
             }
             return NONE;
         }
@@ -555,7 +616,7 @@ public class ManageDocument2Action extends ActionSupport {
             try {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid documentId or queueId");
             } catch (IOException e) {
-                log.error("Unable to send invalid refile request response", e);
+                log.error("Unable to send invalid refile request response: {}", LogSafe.exceptionTrace(e));
             }
             return NONE;
         }
@@ -573,10 +634,12 @@ public class ManageDocument2Action extends ActionSupport {
             try {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND, "document or queue not found");
             } catch (IOException e) {
-                log.error("Unable to send missing refile target response", e);
+                log.error("Unable to send missing refile target response: {}", LogSafe.exceptionTrace(e));
             }
             return NONE;
         }
+
+        assertNotOutboundEmailArchiveDocument(documentId);
 
         try {
             EDocUtil.refileDocument(documentId, queueId);
@@ -593,7 +656,7 @@ public class ManageDocument2Action extends ActionSupport {
                     response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                             "Unable to refile document");
                 } catch (IOException ioe) {
-                    log.error("Unable to send refile failure response", ioe);
+                    log.error("Unable to send refile failure response: {}", LogSafe.exceptionTrace(ioe));
                 }
             }
         }
@@ -666,7 +729,7 @@ public class ManageDocument2Action extends ActionSupport {
         cmn.setUpdate_date(now);
         cmn.setObservation_date(now);
         cmn.setDemographic_no(demog);
-        HttpSession se = request.getSession();
+        HttpSession se = LoggedInInfo.requireHttpSession(request);
         String user_no = (String) se.getAttribute("user");
         String prog_no = new EctProgram(se).getProgram(user_no);
         WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(se.getServletContext());
@@ -861,7 +924,7 @@ public class ManageDocument2Action extends ActionSupport {
         try {
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         } catch (IOException e) {
-            log.error("Could not send the page-render failure status", e);
+            log.error("Could not send the page-render failure status: {}", LogSafe.exceptionTrace(e));
         }
     }
 
@@ -871,7 +934,7 @@ public class ManageDocument2Action extends ActionSupport {
         try {
             response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, busy.getMessage());
         } catch (IOException e) {
-            log.error("Could not send the page-render busy status", e);
+            log.error("Could not send the page-render busy status: {}", LogSafe.exceptionTrace(e));
         }
     }
 
@@ -941,22 +1004,21 @@ public class ManageDocument2Action extends ActionSupport {
             try (PDDocument pdf = Loader.loadPDF(pdfPath.toFile(), IOUtils.createTempFileOnlyStreamCache())) {
                 // Validate page number is within bounds
                 if (pageNum == null) {
-                    log.error("Page number is null for document {}", LogSafe.sanitize(d.getDocfilename())); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
+                    log.error("Page number is null for document"); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
                     return EMPTY_IMAGE;
                 }
 
                 int pageIndex = pageNum - 1;
                 int totalPages = pdf.getNumberOfPages();
                 if (pageIndex < 0 || pageIndex >= totalPages) {
-                    log.error("Invalid page number {} for document {} with {} pages", pageNum, LogSafe.sanitize(d.getDocfilename()), totalPages); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
+                    log.error("Invalid page number {} for document with {} pages", pageNum, totalPages); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
                     return EMPTY_IMAGE;
                 }
 
                 org.apache.pdfbox.pdmodel.common.PDRectangle mediaBox =
                         pdf.getPage(pageIndex).getCropBox();
                 if (!isRenderWithinPixelLimit(mediaBox, dpi)) {
-                    log.error("Refusing to render page {} of document {}: pixel dimensions exceed the limit",
-                            LogSafe.sanitizeObject(pageNum), LogSafe.sanitize(d.getDocfilename()));
+                    log.error("Refusing to render page {} of document: pixel dimensions exceed the limit", pageNum);
                     return EMPTY_IMAGE;
                 }
 
@@ -982,7 +1044,7 @@ public class ManageDocument2Action extends ActionSupport {
         } catch (BoundedPdfTask.BusyException busy) {
             throw busy;
         } catch (Exception e) {
-            log.error("Error decoding pdf file {}", LogSafe.sanitize(d.getDocfilename()), e); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
+            log.error("Error decoding pdf file: {}", LogSafe.exceptionTrace(e)); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
             return EMPTY_IMAGE;
         }
     }
@@ -1025,7 +1087,7 @@ public class ManageDocument2Action extends ActionSupport {
             return;
         }
 
-        log.debug("Document Name :{}", LogSafe.sanitize(d.getDocfilename())); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
+        log.debug("Rendering selected document"); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
 
         int dpi = resolveRequestedDpi();
         File outfile = hasCacheVersion2(d, pageNum, dpi);
@@ -1062,7 +1124,8 @@ public class ManageDocument2Action extends ActionSupport {
         // Deliberately left after the write, where it has no effect. These bytes are consumed
         // by <img> tags in showDocument and the annotation viewer; newly activating an
         // "attachment" disposition would turn an inline page image into a download prompt.
-        response.setHeader("Content-Disposition", "attachment;filename=\"" + sanitizeHeaderValue(d.getDocfilename()) + "\"");
+        response.setHeader("Content-Disposition", ContentDispositionHeader.attachment(
+                IncomingDocumentStorageName.displayName(d.getDocfilename()), "document"));
     }
 
     /**
@@ -1094,18 +1157,18 @@ public class ManageDocument2Action extends ActionSupport {
             try {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND, "Document not found");
             } catch (IOException e) {
-                log.error("Error sending error response", e);
+                log.error("Error sending error response: {}", LogSafe.exceptionTrace(e));
             }
             return;
         }
 
-        log.debug("Document Name :{}", LogSafe.sanitize(d.getDocfilename())); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
+        log.debug("Rendering selected document"); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
         //if the file is not a pdf, use display function
         if (!(d.getContenttype().equals("application/pdf") || d.getDocfilename().endsWith(".pdf"))) {
             try {
                 display();
             } catch (Exception e) {
-                log.error("Error while displaying document ", e);
+                log.error("Error while displaying document: {}", LogSafe.exceptionTrace(e));
             }
             return;
         }
@@ -1115,7 +1178,7 @@ public class ManageDocument2Action extends ActionSupport {
 
         File outfile = hasCacheVersion2(d, pn);
         response.setContentType("image/png");
-        response.setHeader("Content-Disposition", "attachment;filename=\"" + sanitizeHeaderValue(name) + "\"");
+        response.setHeader("Content-Disposition", ContentDispositionHeader.attachment(name, "document.png"));
 
         if (outfile != null) {
             setResponse(response, outfile);
@@ -1183,8 +1246,6 @@ public class ManageDocument2Action extends ActionSupport {
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     public void display() throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "r", null)) {
             throw new SecurityException("missing required sec object (_edoc)");
         }
@@ -1192,7 +1253,6 @@ public class ManageDocument2Action extends ActionSupport {
         String doc_no = request.getParameter("doc_no");
         requireDocumentPatientAccess(request, doc_no);
         log.debug("Document No :{}", LogSafe.sanitize(doc_no)); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
-        String demoNo = request.getParameter("demoNo");
 
         String docxml = null;
         String contentType = null;
@@ -1212,57 +1272,78 @@ public class ManageDocument2Action extends ActionSupport {
             return;
         }
 
-        log.debug("Document Name :{}", LogSafe.sanitize(d.getDocfilename())); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
+        log.debug("Rendering selected document"); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
 
         docxml = d.getDocxml();
         contentType = d.getContenttype();
         filename = d.getDocfilename();
 
-        Path file = PathValidationUtils.validateExistingPath(new File(DOCUMENT_DIR, filename), PathValidationUtils.resolveConfiguredDirectory(DOCUMENT_DIR, "DOCUMENT_DIR")).toPath();
+        File documentDirectory = PathValidationUtils.resolveConfiguredDirectory(
+                CarlosProperties.getInstance().getProperty("DOCUMENT_DIR", DOCUMENT_DIR), "DOCUMENT_DIR");
+        Path file = PathValidationUtils.validateExistingPath(new File(documentDirectory, filename), documentDirectory).toPath();
 
         if (Files.exists(file)) {
             contentBytes = Files.readAllBytes(file);
         } else {
             if (docxml == null || docxml.trim().equals("")) {
                 // No stored HTML fallback is available, so fail before any response bytes are written.
-                log.warn("Local document file is missing for eDoc. documentId={}, fileName={}",
-                        LogSafe.sanitizeObject(d.getId()), LogSafe.sanitizeObject(file.getFileName()));
+                log.warn("Local document file is missing for eDoc: documentId={}", LogSafe.sanitizeObject(d.getId()));
                 throw new IllegalStateException("Local document file is missing");
             }
         }
 
+        response.setHeader("X-Content-Type-Options", "nosniff");
+
         if (docxml != null && !docxml.trim().equals("")) {
-            // Legacy OSCAR 12 stored HTML document body. Rendering it as HTML is the documented
-            // behaviour for this _edoc-gated display route; encoding would defeat the feature.
-            // Writer (not OutputStream) is required so LogoutBroadcastFilter can append the
-            // cross-window logout listener.
-            String renderContentType = RequestNegotiation.isHtmlContentType(contentType)
-                    ? contentType
-                    : HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET;
-            HtmlResponse.writeStoredHtml(response, renderContentType, docxml);
+            // Generated Add Link pages contain only a validated top-level redirect. The stored name
+            // carries EDoc's save timestamp in front of "link"; matching the bare name sent every
+            // saved link to the sandboxed viewer, where the meta refresh is refused.
+            if (DocumentLink.isStoredLinkFileName(filename)) {
+                Optional<String> upgraded = DocumentLink.upgradeLegacyRedirectHtml(docxml);
+                // A former link page's script cannot run in the sandboxed viewer, so one whose
+                // address cannot be made a redirect would open blank: show its address instead.
+                docxml = upgraded.isPresent() ? upgraded.get()
+                        : DocumentLink.legacyLinkNoticeHtml(docxml, legacyLinkNotice()).orElse(docxml);
+                if (DocumentLink.isGeneratedRedirectHtml(docxml)) {
+                    response.setHeader("Content-Security-Policy", DocumentLink.LINK_REDIRECT_CSP);
+                    request.setAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
+                    HtmlResponse.writeStoredHtml(response, HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET, docxml);
+                    return;
+                }
+            }
+            writeStoredDocumentViewer(response, docxml);
             return;
         }
 
         // TODO: Right now this assumes it's a pdf which it shouldn't
-        if (contentType == null) {
+        if (contentType == null || contentType.isBlank()) {
             contentType = "application/octet-stream";
+        } else {
+            contentType = contentType.trim();
         }
 
-        String data = "doc_no=" + doc_no;
-        LogAction.addLog(loggedInInfo, LogConst.READ, "Document", null, demoNo, data);
+        // The view is already audited above as read/document, keyed by the document id and filed
+        // under the patient its stored link names. A second row was written here as read/"Document"
+        // with no contentId and the request's demoNo (usually absent): one view counted twice, under
+        // two spellings of the content type, the second not findable from the patient.
 
-        // Preserve the inline filename for both uploaded HTML and binary document display paths.
-        response.setHeader("Content-Disposition", "inline; filename=\"" + sanitizeHeaderValue(filename) + "\"");
+        String mediaType = extractMediaType(contentType);
+        boolean isHtml = "text/html".equals(mediaType);
+        boolean isActiveMarkup = isActiveMarkupMediaType(mediaType);
+        if (isActiveMarkup) {
+            response.setHeader("Content-Security-Policy", "sandbox");
+        }
+        // Active markup is offered as a download; everything else keeps its inline display.
+        // A filed incoming PDF is stored under a unique name; offer the name it arrived with.
+        response.setHeader("Content-Disposition", ContentDispositionHeader.build(
+                isActiveMarkup ? "attachment" : "inline",
+                IncomingDocumentStorageName.displayName(filename), "document"));
         if (contentBytes == null) {
             response.setContentLength(0);
             return;
         }
-        if (RequestNegotiation.isHtmlContentType(contentType)) {
-            // Stored HTML document file (text/html content-type). Rendering the file contents as
-            // HTML is the documented behaviour for this _edoc-gated display route; encoding would
-            // defeat the feature. LogoutBroadcastFilter can only append the cross-window logout
-            // listener to writer-backed HTML, which is why this path uses the writer.
-            HtmlResponse.writeStoredHtml(response, contentType, contentBytes);
+        if (isHtml) {
+            writeStoredDocumentViewer(response, HtmlResponse.decodeStoredHtml(contentType, contentBytes));
             return;
         }
         response.setContentType(contentType);
@@ -1273,6 +1354,96 @@ public class ManageDocument2Action extends ActionSupport {
             outs.flush();
         }
     }
+
+    /**
+     * The explanation shown with a former link's address that cannot be opened, in the language the
+     * browser asked for: {@link LocaleUtils#getMessage(jakarta.servlet.ServletRequest, String)} tries
+     * each preference that has a bundle, then English, never the server's own locale.
+     */
+    private String legacyLinkNotice() {
+        return LocaleUtils.getMessage(request, "dms.link.legacyUnopenable");
+    }
+
+    /**
+     * Keeps the popup in the application origin so the logout listener can close it.
+     *
+     * <p>The stored body runs in an iframe whose sandbox grants only {@code allow-same-origin}:
+     * no scripts, forms, popups, plugins or top-level navigation, so stored markup stays inert.
+     * Same-origin access exists only so this viewer's own script can size the frame to the
+     * document. A fixed viewport-sized frame prints as a single clipped page; a frame as tall
+     * as its document prints every page. Sandbox flags persist across navigations inside the
+     * frame, so a link followed from the document is just as inert.</p>
+     */
+    private static void writeStoredDocumentViewer(HttpServletResponse response, String storedHtml) throws IOException {
+        response.setHeader("Cache-Control", "no-store");
+        String viewer = """
+                <!doctype html><html><head><meta charset="utf-8"><title>Document</title>
+                <link rel="icon" href="../images/favicon.ico">
+                <style>html,body{margin:0;height:100%}#storedDocument{display:block;width:100%;height:100%;border:0}                @media print{html,body{height:auto}}</style></head><body>
+                <iframe id="storedDocument" sandbox="allow-same-origin" title="Document" srcdoc="                """ + SafeEncode.forHtmlAttribute(storedHtml) + """
+                "></iframe>
+                <script>(function () {
+                  var frame = document.getElementById('storedDocument');
+                  function fit() {
+                    try {
+                      var doc = frame.contentDocument;
+                      if (!doc || !doc.documentElement) { return; }
+                      var height = Math.max(doc.documentElement.scrollHeight, doc.body ? doc.body.scrollHeight : 0);
+                      frame.style.height = Math.max(height, window.innerHeight) + 'px';
+                    } catch (e) { /* the frame stays viewport-sized */ }
+                  }
+                  frame.addEventListener('load', fit);
+                  window.addEventListener('beforeprint', fit);
+                  window.addEventListener('resize', fit);
+                }());</script></body></html>""";
+        HtmlResponse.writeStoredHtml(response, HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET, viewer);
+    }
+
+    /**
+     * Extracts and lowercases the bare MIME media type without parameters or surrounding whitespace.
+     *
+     * @param contentType String non-null stored MIME type, optionally with parameters
+     * @return String normalized lowercase media type (e.g. {@code "text/html"})
+     */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private static String extractMediaType(String contentType) {
+        int semicolon = contentType.indexOf(';');
+        return (semicolon >= 0 ? contentType.substring(0, semicolon) : contentType)
+                .trim().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Identifies non-{@code text/html} active markup and scriptable MIME types (including all
+     * {@code *+xml} structured types such as SVG, XHTML, MathML, RDF, Atom, RSS, and XSLT, as well
+     * as raw XML/XSL, MHTML/RFC822 archives, and JavaScript) that can execute active content when
+     * rendered inline in an authenticated origin.
+     *
+     * @param mediaType String normalized lowercase MIME media type (without parameters)
+     * @return boolean {@code true} if the MIME type requires sandbox CSP and attachment disposition
+     */
+    private static boolean isActiveMarkupMediaType(String mediaType) {
+        return mediaType.endsWith("+xml")
+                || "text/xml".equals(mediaType)
+                || "application/xml".equals(mediaType)
+                || "text/xsl".equals(mediaType)
+                || "multipart/related".equals(mediaType)
+                || "message/rfc822".equals(mediaType)
+                || "application/html".equals(mediaType)
+                || JAVASCRIPT_MEDIA_TYPES.contains(mediaType);
+    }
+
+    /**
+     * Every "JavaScript MIME type essence" of the WHATWG MIME Sniffing standard. A browser runs a
+     * same-origin {@code <script src>} served with any of them, {@code nosniff} included, so a stored
+     * document carrying an alias such as {@code application/x-javascript} must be isolated as well.
+     */
+    private static final Set<String> JAVASCRIPT_MEDIA_TYPES = Set.of(
+            "application/ecmascript", "application/javascript", "application/x-ecmascript",
+            "application/x-javascript", "text/ecmascript", "text/javascript", "text/javascript1.0",
+            "text/javascript1.1", "text/javascript1.2", "text/javascript1.3", "text/javascript1.4",
+            "text/javascript1.5", "text/jscript", "text/livescript", "text/x-ecmascript",
+            "text/x-javascript");
 
     /**
      * Renders both document annotations/acknowledgements/ticklers and document description
@@ -1359,7 +1530,7 @@ public class ManageDocument2Action extends ActionSupport {
             EDoc curDoc = EDocUtil.getDoc(doc_no);
             ResourceBundle props = ResourceBundle.getBundle("oscarResources", locale);
             out.println("<br>" + props.getString("dms.documentBrowser.DocumentUpdated") + ": " + Encode.forHtml(Objects.toString(curDoc.getDateTimeStamp(), "")));
-            out.println("<br>" + props.getString("dms.documentBrowser.ContentUpdated") + ": " + Encode.forHtml(Objects.toString(curDoc.getContentDateTime(), "")));
+            out.println("<br>" + props.getString("dms.documentBrowser.ContentUpdated") + ": " + Encode.forHtml(curDoc.getContentDateTimeDisplay()));
             out.println("<br>" + props.getString("dms.documentBrowser.ObservationDate") + ": " + Encode.forHtml(Objects.toString(curDoc.getObservationDate(), "")));
             out.println("<br>" + props.getString("dms.documentBrowser.Type") + ": " + Encode.forHtml(Objects.toString(curDoc.getType(), "")));
             out.println("<br>" + props.getString("dms.documentBrowser.Class") + ": " + Encode.forHtml(Objects.toString(curDoc.getDocClass(), "")));
@@ -1389,8 +1560,8 @@ public class ManageDocument2Action extends ActionSupport {
     public String addIncomingDocument() throws Exception {
 
         if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
+            response.setHeader(ALLOW_METHOD_HEADER, "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, POST_REQUIRED_MESSAGE);
             return NONE;
         }
 
@@ -1398,7 +1569,7 @@ public class ManageDocument2Action extends ActionSupport {
         String pdfName = request.getParameter("pdfName");
         String demographic_no = request.getParameter("demog");
         String observationDate = request.getParameter("observationDate");
-        String documentDescription = request.getParameter("documentDescription");
+        String documentDescription = java.util.Objects.toString(request.getParameter("documentDescription"), "");
         String docType = request.getParameter("docType");
         String docClass = request.getParameter("docClass");
         String docSubClass = request.getParameter("docSubClass");
@@ -1433,11 +1604,19 @@ public class ManageDocument2Action extends ActionSupport {
         // Restrict pdfDir to the canonical incoming queue subdirectories. Canonical-path
         // containment alone only bounds the move to the incoming root; without this
         // allowlist an _edoc writer could file documents out of any other single-segment
-        // subdirectory under the queue (e.g. *_deleted/archive dirs). This mirrors the
-        // restriction enforced by IncomingDocUtil.getIncomingDocumentFilePath.
-        if (!ALLOWED_INCOMING_QUEUE_DIRS.contains(pdfDir)) {
+        // subdirectory under the queue (e.g. *_deleted/archive dirs). IncomingDocUtil owns the
+        // allowlist so this guard cannot drift from the one the write paths enforce.
+        if (!IncomingDocUtil.isAllowedIncomingDocFolder(pdfDir)) {
             log.warn("Invalid incoming document directory parameters rejected");
             throw new SecurityException("Invalid directory parameters");
+        }
+
+        // document.docdesc holds Document.DESCRIPTION_MAX_LENGTH characters and the packaged
+        // database cuts a longer description off without an error. Measured as EDoc stores it
+        // (trimmed) and refused before the queued file is read, moved or filed.
+        if (!Document.descriptionFits(documentDescription.trim())) {
+            IncomingDocumentCapacityResponse.filingDescriptionTooLong(request, response);
+            return NONE;
         }
 
         String incomingDocDir = CarlosProperties.getInstance().getProperty("INCOMINGDOCUMENT_DIR");
@@ -1485,9 +1664,9 @@ public class ManageDocument2Action extends ActionSupport {
                 IncomingDocumentCapacityResponse.filingRejected(request, response);
                 return NONE;
             }
-            String fileName = sourcePdfName;
+            String originalSanitized = sanitizeIncomingDocumentDestinationFileName(sourcePdfName);
             String user = (String) request.getSession().getAttribute("user");
-            EDoc newDoc = new EDoc(documentDescription, docType, fileName, "", user, user, source, 'A', formattedDate, "", "", "demographic", demographic_no, 0);
+            EDoc newDoc = new EDoc(documentDescription, docType, originalSanitized, "", user, user, source, 'A', formattedDate, "", "", "demographic", demographic_no, false);
 
             // if the document was added in the context of a program
             ProgramManager2 programManager = SpringUtils.getBean(ProgramManager2.class);
@@ -1499,9 +1678,6 @@ public class ManageDocument2Action extends ActionSupport {
             newDoc.setDocClass(docClass);
             newDoc.setDocSubClass(docSubClass);
             newDoc.setDocPublic("0");
-            fileName = newDoc.getFileName();
-            String originalSanitized = sanitizeIncomingDocumentDestinationFileName(fileName);
-
             String doc_no = "";
             String storedFileName = null;
             File destFile = null;
@@ -1512,8 +1688,11 @@ public class ManageDocument2Action extends ActionSupport {
             IncomingDocumentCapacityResponse.requireQueueAccess(securityInfoManager, loggedInInfo, queueId1);
 
             io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision.requireMatch(sourceFile.toPath(), observedRevision);
+            // The display name is shared by many filings (scan.pdf); the stored name is unique by
+            // construction and keeps the display name recoverable for chart downloads.
+            String filingStamp = IncomingDocumentStorageName.stamp(java.time.LocalDateTime.now());
             for (int counter = 0; counter < MAX_INCOMING_DOCUMENT_MOVE_ATTEMPTS; counter++) {
-                String candidateFileName = incomingDestinationCandidate(originalSanitized, counter);
+                String candidateFileName = IncomingDocumentStorageName.candidate(originalSanitized, filingStamp, counter);
                 destFile = PathValidationUtils.validatePath(candidateFileName, saveDir);
                 try {
                     success = moveIncomingDocument(sourceFile, destFile);
@@ -1613,8 +1792,7 @@ public class ManageDocument2Action extends ActionSupport {
     }
 
     /**
-     * Sanitizes the generated destination filename. Missing generated metadata keeps
-     * the legacy timestamp fallback, but unsafe provided names are rejected.
+     * Keeps the validated incoming basename for chart display and rejects unsafe destinations.
      */
     private String sanitizeIncomingDocumentDestinationFileName(String fileName) {
         if (fileName == null || fileName.trim().isEmpty()) {
@@ -1622,7 +1800,7 @@ public class ManageDocument2Action extends ActionSupport {
         }
         rejectIncomingDocumentPathComponents(fileName);
 
-        String sanitizedFileName = fileName.replaceAll("[^a-zA-Z0-9._-]", "");
+        String sanitizedFileName = fileName.replaceAll("[^\\p{L}\\p{M}\\p{N} ._-]", "").strip();
         if (sanitizedFileName.trim().isEmpty()) {
             log.warn("Incoming document destination filename became empty after sanitization");
             throw new SecurityException("Invalid filename");
@@ -1639,7 +1817,7 @@ public class ManageDocument2Action extends ActionSupport {
         try {
             PathValidationUtils.validatePathComponent(fileName, "incoming document filename");
         } catch (SecurityException e) {
-            log.warn("Incoming document filename contains path components: {}", LogSafe.sanitize(fileName, 1024)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+            log.warn("Incoming document filename contains path components"); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
             throw new SecurityException("Invalid filename", e);
         }
     }
@@ -1663,27 +1841,11 @@ public class ManageDocument2Action extends ActionSupport {
 
         File directory = new File(directoryPath).getCanonicalFile();
         if (!directory.isDirectory()) {
-            log.error("{} is not an approved document directory", LogSafe.sanitize(propertyName)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+            log.error("Rejected unapproved document directory"); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
             throw new IllegalStateException(propertyName + " is not a directory");
         }
 
         return directory;
-    }
-
-    /** Produces a deterministic unused-name candidate; publication itself refuses clobbering. */
-    private String incomingDestinationCandidate(String originalFileName, int counter) {
-        if (counter == 0) {
-            return originalFileName;
-        }
-
-        String nameWithoutExt = originalFileName;
-        String extension = "";
-        int lastDot = originalFileName.lastIndexOf(".");
-        if (lastDot > 0) {
-            nameWithoutExt = originalFileName.substring(0, lastDot);
-            extension = originalFileName.substring(lastDot);
-        }
-        return nameWithoutExt + "_" + counter + extension;
     }
 
     /**
@@ -1698,7 +1860,7 @@ public class ManageDocument2Action extends ActionSupport {
         } catch (FileAlreadyExistsException e) {
             throw e;
         } catch (IOException e) {
-            log.error("Failed to move incoming document into document store", e);
+            log.error("Failed to move incoming document into document store: {}", LogSafe.exceptionTrace(e));
             return false;
         }
     }
@@ -1716,7 +1878,7 @@ public class ManageDocument2Action extends ActionSupport {
             }
         }
         for (String proNo : flagproviders) {
-            providerInboxRoutingDAO.addToProviderInbox(proNo, Integer.parseInt(docNo), LabResultData.DOCUMENT);
+            providerInboxRoutingDAO.addToProviderInboxStrict(proNo, Integer.parseInt(docNo), LabResultData.DOCUMENT);
         }
     }
 
@@ -1815,9 +1977,10 @@ public class ManageDocument2Action extends ActionSupport {
                 return;
             }
             response.setContentType("application/pdf");
-            response.setHeader("Content-Disposition", "inline; filename=\"" + sanitizeHeaderValue(sanitizedPdfName + UtilDateUtilities.getToday("yyyy-MM-dd.hh.mm.ss") + ".pdf") + "\"");
+            response.setHeader("Content-Disposition", ContentDispositionHeader.inline(
+                    sanitizedPdfName + UtilDateUtilities.getToday("yyyy-MM-dd.hh.mm.ss") + ".pdf", "document.pdf"));
             try (InputStream input = Files.newInputStream(extracted.path())) {
-                org.apache.commons.io.IOUtils.copy(input, response.getOutputStream());
+                input.transferTo(response.getOutputStream());
             }
         } catch (BoundedPdfTask.BusyException busy) {
             sendIncomingPreviewBusy(busy);
@@ -1967,7 +2130,7 @@ public class ManageDocument2Action extends ActionSupport {
         String contentType = "application/pdf";
         response.setContentType(contentType);
         response.setContentLength((int) file.length());
-        response.setHeader("Content-Disposition", "inline; filename=\"" + sanitizeHeaderValue(sanitizedPdfName) + "\"");
+        response.setHeader("Content-Disposition", ContentDispositionHeader.inline(sanitizedPdfName, "document.pdf"));
 
         BufferedInputStream bfis = null;
         ServletOutputStream outs = response.getOutputStream();
@@ -1977,7 +2140,7 @@ public class ManageDocument2Action extends ActionSupport {
             File validatedFile = PathValidationUtils.validateExistingPath(file, baseDir);
             bfis = new BufferedInputStream(new FileInputStream(validatedFile));
 
-            org.apache.commons.io.IOUtils.copy(bfis, outs);
+            bfis.transferTo(outs);
             outs.flush();
 
         } catch (Exception e) {
@@ -2082,10 +2245,10 @@ public class ManageDocument2Action extends ActionSupport {
                     return;
                 }
                 response.setContentType(imageContentType(lowerName));
-                response.setHeader("Content-Disposition", "inline;filename=\"" + sanitizeHeaderValue(sanitizedPdfName) + "\"");
+                response.setHeader("Content-Disposition", ContentDispositionHeader.inline(sanitizedPdfName, "document"));
                 outs = response.getOutputStream();
                 bfis = new BufferedInputStream(new FileInputStream(imageFile));
-                org.apache.commons.io.IOUtils.copy(bfis, outs);
+                bfis.transferTo(outs);
                 outs.flush();
                 return;
             }
@@ -2100,14 +2263,14 @@ public class ManageDocument2Action extends ActionSupport {
                         CarlosProperties.getInstance().getProperty("INCOMINGDOCUMENT_DIR"), "INCOMINGDOCUMENT_DIR");
                 outfile = PathValidationUtils.validateExistingPath(outfile, incomingRoot);
                 response.setContentType("image/png");
-                response.setHeader("Content-Disposition", "inline;filename=\"" + sanitizeHeaderValue(sanitizedPdfName) + "\"");
+                response.setHeader("Content-Disposition", ContentDispositionHeader.inline(sanitizedPdfName, "document.png"));
                 outs = response.getOutputStream();
                 bfis = new BufferedInputStream(new FileInputStream(outfile));
-                org.apache.commons.io.IOUtils.copy(bfis, outs);
+                bfis.transferTo(outs);
                 outs.flush();
 
             } else {
-                log.info("Unable to retrieve content for {}/{}/{}", LogSafe.sanitize(queueId), LogSafe.sanitize(pdfDir), LogSafe.sanitize(pdfName)); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
+                log.info("Unable to retrieve queued document content"); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
                 if (!response.isCommitted()) {
                     response.sendError(HttpServletResponse.SC_NOT_FOUND,
                         "This document page is not available.");
@@ -2294,9 +2457,9 @@ public class ManageDocument2Action extends ActionSupport {
     private HttpServletResponse setResponse(HttpServletResponse response, byte[] pdfBytes) {
         try (ServletOutputStream outs = response.getOutputStream();
              ByteArrayInputStream fileInputStream = new ByteArrayInputStream(pdfBytes)) {
-            org.apache.commons.io.IOUtils.copy(fileInputStream, outs);
+            fileInputStream.transferTo(outs);
         } catch (Exception e) {
-            log.error("Error retrieving PDF document", e);
+            log.error("Error retrieving PDF document: {}", LogSafe.exceptionTrace(e));
         }
         return response;
     }
@@ -2312,39 +2475,13 @@ public class ManageDocument2Action extends ActionSupport {
         try (ServletOutputStream outs = response.getOutputStream();
              FileInputStream fileInputStream = new FileInputStream(output)
         ) {
-            org.apache.commons.io.IOUtils.copy(fileInputStream, outs);
+            fileInputStream.transferTo(outs);
         } catch (Exception e) {
-            log.error("Error retrieving document: {}", LogSafe.sanitize(output.getPath()), e); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
+            log.error("Error retrieving document: {}", LogSafe.exceptionTrace(e)); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
         }
         return response;
     }
     
-    /**
-     * Sanitizes a header value to prevent HTTP response splitting attacks.
-     * Removes all control characters including CR (\r) and LF (\n) that could
-     * be used to inject additional headers or split the HTTP response.
-     * 
-     * @param value The header value to sanitize
-     * @return The sanitized header value safe for use in HTTP headers
-     */
-    private String sanitizeHeaderValue(String value) {
-        if (value == null) {
-            return "";
-        }
-
-        // Remove all control characters including CR (\r) and LF (\n)
-        // This prevents HTTP response splitting attacks
-        // Also remove other control characters that could cause issues
-        String sanitized = value.replaceAll("[\r\n\u0000-\u001F\u007F-\u009F]", "");
-
-        // Ensure the filename is not empty after sanitization
-        if (sanitized.trim().isEmpty()) {
-            return "document";
-        }
-
-        return sanitized;
-    }
-
     /**
      * AJAX endpoint that returns a JSON array of distinct document descriptions matching
      * the {@code term} request parameter. Used by the document description typeahead in
@@ -2363,8 +2500,9 @@ public class ManageDocument2Action extends ActionSupport {
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public void searchDocumentDescriptions() throws IOException {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "w", null)) {
-            throw new SecurityException("missing required security object (_edoc)");
+        LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (info == null || !securityInfoManager.hasPrivilege(info, "_edoc", "w", null)) {
+            throw new SecurityException("missing required sec object (_edoc)");
         }
 
         String keyword = request.getParameter("term");
@@ -2375,7 +2513,38 @@ public class ManageDocument2Action extends ActionSupport {
             keyword = "%" + keyword.trim() + "%";
         }
 
-        List<String> descriptions = documentDao.findDocumentDescriptions(keyword);
+        if (!securityInfoManager.hasPrivilege(info, "_edoc", "r", (String) null)) {
+            throw new SecurityException("missing required sec object (_edoc)");
+        }
+        // Every suggestion must come from a document this user may read, so candidates are
+        // authorized one by one, newest first. A typeahead answers each keystroke, so the scan
+        // is bounded: a description already offered is not authorized again, and after
+        // DESCRIPTION_SCAN_PAGES pages the suggestions found so far are returned.
+        LinkedHashSet<String> visibleDescriptions = new LinkedHashSet<>();
+        Integer beforeDocumentNo = null;
+        for (int page = 0; page < DESCRIPTION_SCAN_PAGES && visibleDescriptions.size() < DESCRIPTION_SUGGESTIONS; page++) {
+            List<Document> candidates = documentDao.findDocumentDescriptionCandidates(keyword, beforeDocumentNo,
+                    DESCRIPTION_PAGE_SIZE);
+            if (candidates == null || candidates.isEmpty()) break;
+            for (Document candidate : candidates) {
+                if (candidate == null || candidate.getDocumentNo() == null || candidate.getDocumentNo() <= 0
+                        || (beforeDocumentNo != null && candidate.getDocumentNo() >= beforeDocumentNo)) {
+                    throw new IllegalStateException("Invalid document description page order");
+                }
+                beforeDocumentNo = candidate.getDocumentNo();
+                String description = candidate.getDocdesc();
+                if (description == null || description.isEmpty() || visibleDescriptions.contains(description)) {
+                    continue;
+                }
+                if (io.github.carlos_emr.carlos.documentManager.DocumentListAccess.mayReadDocument(
+                        info, securityInfoManager, candidate.getDocumentNo())) {
+                    visibleDescriptions.add(description);
+                    if (visibleDescriptions.size() == DESCRIPTION_SUGGESTIONS) break;
+                }
+            }
+            if (candidates.size() < DESCRIPTION_PAGE_SIZE) break;
+        }
+        List<String> descriptions = new ArrayList<>(visibleDescriptions);
 
         LogAction.addLogSynchronous(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.READ, LogConst.CON_DOCUMENT, "document_description_lookup", request.getRemoteAddr());
 
@@ -2391,5 +2560,18 @@ public class ManageDocument2Action extends ActionSupport {
         response.setContentType("application/json;charset=UTF-8");
         response.getWriter().print(jsonArray.toString());
         response.getWriter().flush();
+    }
+    /**
+     * Refuses document operations on an outbound email archive eDoc.
+     *
+     * <p>These routes edit, re-file and unlink ordinary clinical documents. An archive artifact
+     * is a legal record of what was sent to a patient, and the only sanctioned way to retire one
+     * is {@code OutboundEmailArchiveService.recordControlledDeletion}, which requires
+     * {@code _admin.edocdelete}, a released legal hold, a reason and a tombstone.</p>
+     */
+    private void assertNotOutboundEmailArchiveDocument(String documentId) {
+        if (OutboundEmailArchiveDocumentGuard.isArchiveDocument(outboundEmailArchiveDao, documentId)) {
+            throw new SecurityException(OutboundEmailArchiveDocumentGuard.REFUSAL_MESSAGE);
+        }
     }
 }

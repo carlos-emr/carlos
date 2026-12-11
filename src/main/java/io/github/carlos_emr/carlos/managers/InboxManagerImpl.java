@@ -40,7 +40,6 @@ import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Properties;
 import java.util.Vector;
 
 import org.apache.logging.log4j.Logger;
@@ -54,6 +53,7 @@ import io.github.carlos_emr.carlos.commn.model.Queue;
 import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
 import io.github.carlos_emr.carlos.inbox.InboxManagerQuery;
 import io.github.carlos_emr.carlos.inbox.InboxManagerResponse;
+import io.github.carlos_emr.carlos.commn.dao.InboxDocumentResults;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -126,17 +126,13 @@ public class InboxManagerImpl implements InboxManager {
         if (searchProviderNo == null) {
             searchProviderNo = providerNo;
         }
-        String roleName = "";
+        List<String> activeRoleNames = new ArrayList<>();
         List<SecUserRole> roles = secUserRoleDao.getUserRoles(searchProviderNo);
         for (SecUserRole r : roles) {
-            if (roleName.length() == 0) {
-                roleName = r.getRoleName();
-
-            } else {
-                roleName += "," + r.getRoleName();
+            if (r.getRoleName() != null) {
+                activeRoleNames.add(r.getRoleName());
             }
         }
-        roleName += "," + searchProviderNo;
 
         List<QueueDocumentLink> qd = queueDocumentLinkDAO.getQueueDocLinks();
         HashMap<String, String> docQueue = new HashMap<String, String>();
@@ -152,10 +148,14 @@ public class InboxManagerImpl implements InboxManager {
         String patientHealthNumber = query.getPatientHIN();
 
         ArrayList<LabResultData> labdocs = new ArrayList<LabResultData>();
+        int omittedDocumentRows = 0;
 
         if (!LABS.equals(view) && !ABNORMAL.equals(view)) {
-            labdocs = inboxResultsDao.populateDocumentResultsData(searchProviderNo, demographicNo, patientFirstName,
-                    patientLastName, patientHealthNumber, ackStatus, true, page, pageSize, mixLabsAndDocs, isAbnormal);
+            InboxDocumentResults documents = inboxResultsDao.readDocumentResults(searchProviderNo, demographicNo,
+                    patientFirstName, patientLastName, patientHealthNumber, ackStatus, true, page, pageSize,
+                    mixLabsAndDocs, isAbnormal, null, null, null);
+            labdocs.addAll(documents.items());
+            omittedDocumentRows = documents.omittedRows();
         }
         if (!DOCUMENTS.equals(view)) {
             labdocs.addAll(comLab.populateLabResultsData(loggedInInfo, searchProviderNo, demographicNo, patientFirstName,
@@ -166,53 +166,31 @@ public class InboxManagerImpl implements InboxManager {
         ArrayList<LabResultData> validlabdocs = new ArrayList<LabResultData>();
 
         DocumentResultsDao documentResultsDao = (DocumentResultsDao) SpringUtils.getBean(DocumentResultsDao.class);
+        final String effectiveProviderNo = searchProviderNo;
+        HashMap<String, Boolean> queueReadCache = new HashMap<>();
         // check privilege for documents only
         for (LabResultData data : labdocs) {
             if (data.isDocument()) {
-                String docid = data.getSegmentID();
-
-                String queueid = docQueue.get(docid);
-                if (queueid != null) {
-                    queueid = queueid.trim();
-
-                    int queueIdInt = Integer.parseInt(queueid);
-
-                    // if doc sent to default queue and no valid providers, do NOT include it
-                    if (queueIdInt == Queue.DEFAULT_QUEUE_ID && !documentResultsDao.isSentToValidProvider(docid) && isSegmentIDUnique(validlabdocs, data)) {
-                        // validlabdocs.add(data);
-                    }
-                    // if doc sent to default queue && valid providers, check if it's sent to this providers, if yes include it
-                    else if (queueIdInt == Queue.DEFAULT_QUEUE_ID && documentResultsDao.isSentToValidProvider(docid) && documentResultsDao.isSentToProvider(docid, searchProviderNo) && isSegmentIDUnique(validlabdocs, data)) {
-                        validlabdocs.add(data);
-                    }
-                    // if doc setn to non-default queue and valid providers, check if provider is in the queue or equal to the providers
-                    else if (queueIdInt != Queue.DEFAULT_QUEUE_ID && documentResultsDao.isSentToValidProvider(docid)) {
-                        Vector<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp("_queue." + queueid);
-                        if (OscarRoleObjectPrivilege.checkPrivilege(roleName, (Properties) vec.get(0), (Vector) vec.get(1)) || documentResultsDao.isSentToProvider(docid, searchProviderNo)) {
-                            // labs is in providers's queue, do nothing
-                            if (isSegmentIDUnique(validlabdocs, data)) {
-                                validlabdocs.add(data);
-                            }
-                        }
-                    }
-                    // if doc sent to non default queue and no valid providers, check if provider is in the non default queue
-                    else if (!queueid.equals(Queue.DEFAULT_QUEUE_ID) && !documentResultsDao.isSentToValidProvider(docid)) {
-                        Vector<Object> vec = OscarRoleObjectPrivilege.getPrivilegeProp("_queue." + queueid);
-                        if (OscarRoleObjectPrivilege.checkPrivilege(roleName, (Properties) vec.get(0), (Vector) vec.get(1))) {
-                            // labs is in providers's queue, do nothing
-                            if (isSegmentIDUnique(validlabdocs, data)) {
-                                validlabdocs.add(data);
-                            }
-
-                        }
-                    }
+                String docId = data.getSegmentID();
+                String queueId = docQueue.get(docId);
+                boolean allowed = documentResultsDao.isSentToProvider(docId, effectiveProviderNo);
+                if (!allowed && queueId != null && Integer.parseInt(queueId.trim()) != Queue.DEFAULT_QUEUE_ID) {
+                    allowed = queueReadCache.computeIfAbsent("_queue." + queueId.trim(), key -> {
+                        Vector<Object> rows = OscarRoleObjectPrivilege.getPrivilegeProp(key);
+                        return OscarRoleObjectPrivilege.evaluateRows(
+                                OscarRoleObjectPrivilege.extractRows(rows, key), key,
+                                effectiveProviderNo, activeRoleNames, false, SecurityInfoManager.READ);
+                    });
                 }
-            } else {// add lab
-                if (isSegmentIDUnique(validlabdocs, data)) {
-                    validlabdocs.add(data);
+                if (!allowed) {
+                    continue;
                 }
             }
+            if (isSegmentIDUnique(validlabdocs, data)) {
+                validlabdocs.add(data);
+            }
         }
+        labdocs = validlabdocs;
 
         // Find the oldest lab returned in labdocs, use that as the limit date for the HRM query
         Date oldestLab = null;
@@ -364,10 +342,12 @@ public class InboxManagerImpl implements InboxManager {
         Integer totalDocs = 0;
         Integer totalHL7 = 0;
         Hashtable<String, List<String>> typeDocLab = new Hashtable();
-        Enumeration keys = docType.keys();
-        while (keys.hasMoreElements()) {
-            String keyDocLabId = ((String) keys.nextElement());
-            String valType = (String) docType.get(keyDocLabId);
+        // Count the retained rows, not the docType map: a document and a lab result may share a
+        // segment ID (isSegmentIDUnique keeps both), and the ID-keyed map holds one of them.
+        for (LabResultData data : labdocs) {
+            String keyDocLabId = data.getSegmentID();
+            // Never null here: the docType.put above (a Hashtable) already refused a row without a type.
+            String valType = data.labType;
 
             if (valType.equalsIgnoreCase("DOC")) {
                 if (typeDocLab.containsKey("DOC")) {
@@ -414,6 +394,7 @@ public class InboxManagerImpl implements InboxManager {
         logger.debug("labdocs.size()=" + labdocs.size());
 
         InboxManagerResponse response = new InboxManagerResponse();
+        response.setOmittedDocumentRows(omittedDocumentRows);
         response.setPageNum(page);
         response.setDocType(docType);
         response.setPatientDocs(patientDocs);
@@ -443,7 +424,7 @@ public class InboxManagerImpl implements InboxManager {
         String sID = (data.segmentID).trim();
         for (int i = 0; i < doclabs.size(); i++) {
             LabResultData lrd = doclabs.get(i);
-            if (sID.equals((lrd.segmentID).trim())) {
+            if (sID.equals((lrd.segmentID).trim()) && data.isDocument() == lrd.isDocument()) {
                 unique = false;
                 break;
             }

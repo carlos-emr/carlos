@@ -90,6 +90,12 @@ import static org.mockito.ArgumentMatchers.*;
 @Tag("unit")
 @Tag("documentManager")
 class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
+    private void registerDateSearchService() {
+        registerMock(io.github.carlos_emr.carlos.inboxhub.InboxDateSearchService.class,
+                new io.github.carlos_emr.carlos.inboxhub.InboxDateSearchService(
+                    mock(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class)));
+    }
+
 
     private MockedStatic<ServletActionContext> servletActionContextMock;
 
@@ -121,6 +127,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
+        registerDateSearchService();
         request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
         response = new MockHttpServletResponse();
@@ -220,8 +227,12 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("newQueueName", "  Lab Queue  ");
         when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_edoc"), eq("w"), isNull()))
                 .thenReturn(true);
-        when(queueDao.addNewQueue("Lab Queue")).thenReturn(true);
-        when(queueDao.getLastId()).thenReturn("42");
+        when(queueDao.addNewQueueAndGetId("Lab Queue")).thenAnswer(call -> {
+            // A second request inserts a later row before the first associates its security object.
+            assertThat(queueDao.addNewQueueAndGetId("Other Queue")).isEqualTo(99);
+            return 42;
+        });
+        when(queueDao.addNewQueueAndGetId("Other Queue")).thenReturn(99);
 
         String result = new DmsInboxManage2Action().execute();
 
@@ -230,6 +241,8 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsString()).isEqualTo("{\"addNewQueue\":true}");
         org.mockito.Mockito.verify(secObjectNameDao).saveOrUpdate(org.mockito.ArgumentMatchers.argThat(
                 sbn -> "_queue.42".equals(sbn.getObjectname()) && "Lab Queue".equals(sbn.getDescription())));
+        verify(queueDao, never()).getLastId();
+        assertThat(transactions.commits).isEqualTo(1);
     }
 
     @Test
@@ -240,12 +253,62 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("newQueueName", "Dup");
         when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_edoc"), eq("w"), isNull()))
                 .thenReturn(true);
-        when(queueDao.addNewQueue("Dup")).thenReturn(false);
+        when(queueDao.addNewQueueAndGetId("Dup")).thenThrow(new jakarta.persistence.PersistenceException("insert failed"));
 
         new DmsInboxManage2Action().execute();
 
         assertThat(response.getContentAsString()).isEqualTo("{\"addNewQueue\":false}");
         verifyNoInteractions(secObjectNameDao);
+        verify(queueDao, never()).getLastId();
+        assertThat(transactions.rollbacks).isEqualTo(1);
+    }
+
+    @Test
+    void shouldReportFailure_whenSecurityObjectCannotBeSaved() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("method", "addNewQueue");
+        request.setParameter("newQueueName", "Lab Queue");
+        when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_edoc"), eq("w"), isNull()))
+                .thenReturn(true);
+        when(queueDao.addNewQueueAndGetId("Lab Queue")).thenReturn(42);
+        doThrow(new IllegalStateException("security insert failed")).when(secObjectNameDao).saveOrUpdate(any());
+
+        new DmsInboxManage2Action().execute();
+
+        assertThat(response.getContentAsString()).isEqualTo("{\"addNewQueue\":false}");
+        assertThat(transactions.commits).isZero();
+        assertThat(transactions.rollbacks).isEqualTo(1);
+    }
+
+    @Test
+    void shouldNotCreateSecObject_whenQueueHasNoAssignedId() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("method", "addNewQueue");
+        request.setParameter("newQueueName", "Lab Queue");
+        when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_edoc"), eq("w"), isNull()))
+                .thenReturn(true);
+        when(queueDao.addNewQueueAndGetId("Lab Queue")).thenReturn(null);
+
+        new DmsInboxManage2Action().execute();
+
+        assertThat(response.getContentAsString()).isEqualTo("{\"addNewQueue\":false}");
+        verifyNoInteractions(secObjectNameDao);
+        assertThat(transactions.rollbacks).isEqualTo(1);
+    }
+
+    @Test
+    void shouldReportFailure_whenQueueTransactionCannotCommit() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("method", "addNewQueue");
+        request.setParameter("newQueueName", "Lab Queue");
+        when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_edoc"), eq("w"), isNull()))
+                .thenReturn(true);
+        when(queueDao.addNewQueueAndGetId("Lab Queue")).thenReturn(42);
+        transactions.failCommit = true;
+
+        new DmsInboxManage2Action().execute();
+
+        assertThat(response.getContentAsString()).isEqualTo("{\"addNewQueue\":false}");
     }
 
     @Test
@@ -258,6 +321,54 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
         verifyNoInteractions(secUserRoleDao, queueDocumentLinkDao, queueDao);
+    }
+
+    @Test
+    @DisplayName("should give the sidebar counts the locked-patient filter before they are counted")
+    void shouldFilterSidebarHrmCounts_whenIndexPageIsPrepared() throws Exception {
+        request.getSession().setAttribute("userrole", "doctor");
+        request.getSession().setAttribute("user", "999998");
+        LoggedInInfo user = mock(LoggedInInfo.class);
+        try (MockedStatic<LoggedInInfo> login = mockStatic(LoggedInInfo.class);
+             org.mockito.MockedConstruction<io.github.carlos_emr.carlos.mds.data.CategoryData> built =
+                     mockConstruction(io.github.carlos_emr.carlos.mds.data.CategoryData.class)) {
+            login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
+
+            String result = new DmsInboxManage2Action().prepareForIndexPage();
+
+            assertThat(result).isEqualTo("dms_index");
+            assertThat(built.constructed()).hasSize(1);
+            io.github.carlos_emr.carlos.mds.data.CategoryData counts = built.constructed().get(0);
+            // The hospital-report rows of the list leave out a patient the user may not open. The
+            // sidebar's counts must be given the same rule, and before they are counted.
+            org.mockito.InOrder order = inOrder(counts);
+            order.verify(counts).setHrmPatientReadable(notNull());
+            order.verify(counts).populateCountsAndPatients();
+        }
+    }
+
+    @Test
+    @DisplayName("should keep no patient's hospital reports in the sidebar when the session has no signed-in user")
+    void shouldKeepNoPatientReports_whenSessionHasNoLoggedInInfo() throws Exception {
+        request.getSession().setAttribute("userrole", "doctor");
+        request.getSession().setAttribute("user", "999998");
+        try (MockedStatic<LoggedInInfo> login = mockStatic(LoggedInInfo.class);
+             org.mockito.MockedConstruction<io.github.carlos_emr.carlos.mds.data.CategoryData> built =
+                     mockConstruction(io.github.carlos_emr.carlos.mds.data.CategoryData.class)) {
+            login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
+
+            String result = new DmsInboxManage2Action().prepareForIndexPage();
+
+            assertThat(result).isEqualTo("dms_index");
+            io.github.carlos_emr.carlos.mds.data.CategoryData counts = built.constructed().get(0);
+            org.mockito.ArgumentCaptor<java.util.function.IntPredicate> rule =
+                    org.mockito.ArgumentCaptor.forClass(java.util.function.IntPredicate.class);
+            verify(counts).setHrmPatientReadable(rule.capture());
+            verify(counts).populateCountsAndPatients();
+            // The rule is set even then, and it denies: the default would have counted every patient.
+            assertThat(rule.getValue().test(7)).isFalse();
+            verifyNoInteractions(securityInfoManager);
+        }
     }
 
     @Test
@@ -314,7 +425,29 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"2026-03-08,2026-03-09T03:59:59.999Z", "2026-11-01,2026-11-02T04:59:59.999Z",
+    @CsvSource({"startDate,garbage", "endDate,garbage", "startDate,2026-02-30", "endDate,2026-02-30",
+            "startDate,2026-01-05abc", "endDate,2026-01-05abc"})
+    void shouldReturnErrorForBothFrames_whenDateBoundIsInvalid(String bound, String value) {
+        request.getSession().setAttribute("userrole", "doctor");
+        request.getSession().setAttribute("user", "991820");
+        request.setParameter(bound, value);
+        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
+        // An invalid bound is refused before the inbox date preference is read or any count runs.
+        var dateSearchTypes = mock(io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver.class);
+        registerMock(io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver.class, dateSearchTypes);
+        var counts = mock(io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.class, counts);
+        var inbox = mock(InboxResultsDao.class);
+        registerMock(InboxResultsDao.class, inbox);
+        var action = new DmsInboxManage2Action();
+        assertThat(action.prepareForIndexPage()).isEqualTo("error");
+        assertThat(action.prepareForContentPage()).isEqualTo("error");
+        verifyNoInteractions(dateSearchTypes, counts, inbox);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2026-03-08,2026-03-09T03:59:59.999Z", "2026-3-8,2026-03-09T03:59:59.999Z",
+            "2026-11-01,2026-11-02T04:59:59.999Z",
             "2026-03-10,2026-03-11T03:59:59.999Z"})
     void shouldPassCompleteLocalEndDate_whenDaylightSavingChanges(String selectedDate, String expectedInstant) {
         TimeZone original = TimeZone.getDefault();
@@ -333,14 +466,57 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
             doAnswer(invocation -> {
                 capturedEnd.set(invocation.getArgument(12));
                 throw queryReached;
-            }).when(inbox).populateDocumentResultsData(anyString(), nullable(String.class),
+            }).when(inbox).readDocumentResults(anyString(), nullable(String.class),
                     nullable(String.class), nullable(String.class), nullable(String.class), anyString(),
-                    eq(true), eq(0), eq(20), eq(false), isNull(), isNull(), any(Date.class));
+                    eq(true), eq(0), eq(20), eq(false), isNull(), isNull(), any(Date.class), isNull());
             org.assertj.core.api.Assertions.assertThatThrownBy(
                     () -> new DmsInboxManage2Action().prepareForContentPage()).isSameAs(queryReached);
             assertThat(capturedEnd.get().toInstant()).isEqualTo(Instant.parse(expectedInstant));
         } finally {
             TimeZone.setDefault(original);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"checked", "data-access", "incomplete"})
+    void shouldReturn500WithoutPublishingTotals_whenCountPopulationFails(String kind) throws Exception {
+        request.getSession().setAttribute("userrole", "doctor");
+        request.getSession().setAttribute("user", "991820");
+        var counts = mock(io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.class, counts);
+        var dateSearchTypes = mock(io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver.class);
+        registerMock(io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver.class, dateSearchTypes);
+        when(dateSearchTypes.resolve()).thenReturn(io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.DateSearchType.SERVICE_OBSERVATION);
+        Exception failure = switch (kind) {
+            case "checked" -> new java.sql.SQLException("synthetic count failure");
+            case "data-access" -> new org.springframework.dao.DataAccessResourceFailureException("synthetic count failure");
+            default -> new IllegalStateException("synthetic incomplete counts");
+        };
+        when(counts.count(any(), any(), isNull())).thenThrow(failure);
+
+        assertThat(new DmsInboxManage2Action().prepareForIndexPage()).isEqualTo("error");
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(request.getAttribute("categoryData")).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void shouldRenderSeparateCompletenessNotice_whenDocumentRowsAreOmitted(int omitted) throws Exception {
+        request.getSession().setAttribute("userrole", "doctor");
+        request.getSession().setAttribute("user", "991820");
+        request.setParameter("view", "documents");
+        if (omitted != 0) request.setParameter("startDate", "2026-01-01");
+        var inbox = mock(InboxResultsDao.class);
+        registerMock(InboxResultsDao.class, inbox);
+        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
+        when(inbox.readDocumentResults(anyString(), nullable(String.class), nullable(String.class),
+                nullable(String.class), nullable(String.class), anyString(), eq(true), eq(0), eq(20),
+                eq(false), isNull(), nullable(Date.class), isNull(), isNull()))
+                .thenReturn(new io.github.carlos_emr.carlos.commn.dao.InboxDocumentResults(List.of(), omitted));
+        try (var hrm = mockConstruction(io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData.class)) {
+            assertThat(new DmsInboxManage2Action().prepareForContentPage()).isEqualTo("dms_page");
+            assertThat(request.getAttribute("inboxDocumentsIncomplete")).isEqualTo(omitted != 0);
+            assertThat((List<?>) request.getAttribute("labdocs")).isEmpty();
         }
     }
 
@@ -484,6 +660,71 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         prepareQueueFiling(); transactions.failBegin = true; fileQueue(false);
         assertThat(response.getStatus()).isEqualTo(500); assertThat(json().path("accepted").asBoolean()).isFalse(); noQueueMutation();
         verify(documents, never()).findForPageMutation(anyInt());
+    }
+
+    @Test
+    void shouldFilterRestrictedQueuesByActiveRolesAndPriority_whenGettingDocumentsInQueues() throws Exception {
+        var privilegeDao = mock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class, privilegeDao);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class, mock(DocumentDao.class));
+        registerMock(io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class, mock(CtlDocumentDao.class));
+        registerMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class,
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
+
+        var doctorRole = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
+        doctorRole.setRoleName("doctor");
+        var nullRole = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
+        when(secUserRoleDao.getUserRoles("999998")).thenReturn(List.of(doctorRole, nullRole));
+
+        var defaultQueueLink = new QueueDocumentLink();
+        defaultQueueLink.setDocId(10);
+        defaultQueueLink.setQueueId(io.github.carlos_emr.carlos.commn.model.Queue.DEFAULT_QUEUE_ID);
+        var deniedQueueLink = new QueueDocumentLink();
+        deniedQueueLink.setDocId(11);
+        deniedQueueLink.setQueueId(7);
+        var allowedQueueLink = new QueueDocumentLink();
+        allowedQueueLink.setDocId(12);
+        allowedQueueLink.setQueueId(8);
+        when(queueDocumentLinkDao.getActiveQueueDocLink())
+                .thenReturn(List.of(defaultQueueLink, deniedQueueLink, allowedQueueLink));
+        when(queueDao.getHashMapOfQueues()).thenReturn(new java.util.HashMap<>());
+
+        var roleGrant = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        roleGrant.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", "_queue.7"));
+        roleGrant.setPrivilege("x");
+        roleGrant.setPriority(0);
+        var providerDeny = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        providerDeny.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("999998", "_queue.7"));
+        providerDeny.setPrivilege("o");
+        providerDeny.setPriority(0);
+        var allowedGrant = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        allowedGrant.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", "_queue.8"));
+        allowedGrant.setPrivilege("r");
+        allowedGrant.setPriority(0);
+        when(privilegeDao.findByObjectNames(List.of("_queue.1"))).thenReturn(List.of());
+        when(privilegeDao.findByObjectNames(List.of("_queue.7"))).thenReturn(List.of(roleGrant, providerDeny));
+        when(privilegeDao.findByObjectNames(List.of("_queue.8"))).thenReturn(List.of(allowedGrant));
+
+        request.setParameter("searchProviderNo", "999998");
+        request.getSession().setAttribute("userrole", "doctor");
+        request.getSession().setAttribute("user", "999998");
+        var provider = new Provider();
+        provider.setProviderNo("999998");
+        var login = new LoggedInInfo();
+        login.setLoggedInProvider(provider);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+
+        DmsInboxManage2Action action = new DmsInboxManage2Action();
+        assertThat(action.getDocumentsInQueues()).isEqualTo("document_in_queues");
+
+        @SuppressWarnings("unchecked")
+        var typeDocLab = (java.util.Map<String, List<Integer>>) request.getAttribute("typeDocLab");
+        @SuppressWarnings("unchecked")
+        var queueDocNos = (java.util.Map<Integer, List<Integer>>) request.getAttribute("queueDocNos");
+        assertThat(typeDocLab.get("DOC")).containsExactly(10, 12);
+        assertThat(queueDocNos).containsKey(io.github.carlos_emr.carlos.commn.model.Queue.DEFAULT_QUEUE_ID)
+                .containsKey(8)
+                .doesNotContainKey(7);
     }
 
     private static final class QueueTransactions extends org.springframework.transaction.support.AbstractPlatformTransactionManager {

@@ -31,9 +31,9 @@
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
 "http://www.w3.org/TR/html4/loose.dtd">
 <%-- This JSP is the first page you see when you enter 'report by template' --%>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
-<%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao" %>
+
+
+
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -50,12 +50,12 @@
 %>
 
 
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
@@ -108,15 +108,21 @@
             function loadValidations() {
                 jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=getValidations", {},
                     function (xml) {
-                        var arr = new Array();
-                        if (xml.results instanceof Array) {
+                        var arr = [];
+                        if (Array.isArray(xml.results)) {
                             arr = xml.results;
-                        } else {
-                            arr[0] = xml.results;
+                        } else if (xml.results) {
+                            arr = [xml.results];
                         }
 
+                        var $select = jQuery('#validations');
                         for (var i = 0; i < arr.length; i++) {
-                            jQuery('#validations').append("<option value=" + arr[i].id + ">" + arr[i].name + "</option>");
+                            if (!arr[i]) {
+                                continue;
+                            }
+                            $select.append(jQuery('<option>')
+                                .val(arr[i].id != null ? arr[i].id : '')
+                                .text(arr[i].name != null ? arr[i].name : ''));
                         }
 
                         loadItem();
@@ -128,18 +134,30 @@
                 <c:set var="__enc_4"><carlos:encode value='<%= measurementType %>' context="uriComponent"/></c:set>
                 jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=getWarnings&flowsheetId=<carlos:encode value='${__enc_3}' context="javaScript"/>&measurementType=<carlos:encode value='${__enc_4}' context="javaScript"/>", {},
                     function (xml) {
-                        var arr = new Array();
-                        if (xml.results instanceof Array) {
-                            arr = xml.results;
-                        } else {
-                            arr[0] = xml.results;
-                        }
+                        var tbody = jQuery("#warningTable tbody");
+                        tbody.empty();
 
-                        $("#warningTable tbody tr").remove();
-
-                        for (var x = 0; x < xml.rules.length; x++) {
-                            var i = xml.rules[x];
-                            $("#warningTable tbody").append("<tr><td><a href=\"javascript:void(0)\" onClick=\"removeWarning('" + i.hash + "')\"><img src=\"<%=request.getContextPath()%>/images/icons/101.png\" border=\"0\"/></a></td><td>" + i.strength + "</td><td>" + i.type + "</td><td>" + i.param + "</td><td>" + i.value + "</td></tr>");
+                        var rules = Array.isArray(xml.rules) ? xml.rules : [];
+                        for (var x = 0; x < rules.length; x++) {
+                            (function (rule) {
+                                if (!rule) {
+                                    return;
+                                }
+                                var $tr = jQuery('<tr>');
+                                var $removeLink = jQuery('<a>')
+                                    .attr('href', 'javascript:void(0)')
+                                    .on('click', function () { removeWarning(rule.hash); })
+                                    .append(jQuery('<img>').attr({
+                                        src: '<%=request.getContextPath()%>/images/icons/101.png',
+                                        border: '0'
+                                    }));
+                                $tr.append(jQuery('<td>').append($removeLink));
+                                $tr.append(jQuery('<td>').text(rule.strength != null ? rule.strength : ''));
+                                $tr.append(jQuery('<td>').text(rule.type != null ? rule.type : ''));
+                                $tr.append(jQuery('<td>').text(rule.param != null ? rule.param : ''));
+                                $tr.append(jQuery('<td>').text(rule.value != null ? rule.value : ''));
+                                tbody.append($tr);
+                            })(rules[x]);
                         }
                     });
             }
@@ -149,18 +167,30 @@
                 <c:set var="__enc_6"><carlos:encode value='<%= measurementType %>' context="uriComponent"/></c:set>
                 jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=getTargets&flowsheetId=<carlos:encode value='${__enc_5}' context="javaScript"/>&measurementType=<carlos:encode value='${__enc_6}' context="javaScript"/>", {},
                     function (xml) {
-                        var arr = new Array();
-                        if (xml.results instanceof Array) {
-                            arr = xml.results;
-                        } else {
-                            arr[0] = xml.results;
-                        }
+                        var tbody = jQuery("#targetTable tbody");
+                        tbody.empty();
 
-                        $("#targetTable tbody tr").remove();
-
-                        for (var x = 0; x < xml.rules.length; x++) {
-                            var i = xml.rules[x];
-                            $("#targetTable tbody").append("<tr><td><a href=\"javascript:void(0)\" onClick=\"removeTarget('" + i.hash + "')\"><img src=\"<%=request.getContextPath()%>/images/icons/101.png\" border=\"0\"/></a></td><td>" + i.indicator + "</td><td>" + i.type + "</td><td>" + i.param + "</td><td>" + i.value + "</td></tr>");
+                        var rules = Array.isArray(xml.rules) ? xml.rules : [];
+                        for (var x = 0; x < rules.length; x++) {
+                            (function (rule) {
+                                if (!rule) {
+                                    return;
+                                }
+                                var $tr = jQuery('<tr>');
+                                var $removeLink = jQuery('<a>')
+                                    .attr('href', 'javascript:void(0)')
+                                    .on('click', function () { removeTarget(rule.hash); })
+                                    .append(jQuery('<img>').attr({
+                                        src: '<%=request.getContextPath()%>/images/icons/101.png',
+                                        border: '0'
+                                    }));
+                                $tr.append(jQuery('<td>').append($removeLink));
+                                $tr.append(jQuery('<td>').text(rule.indicator != null ? rule.indicator : ''));
+                                $tr.append(jQuery('<td>').text(rule.type != null ? rule.type : ''));
+                                $tr.append(jQuery('<td>').text(rule.param != null ? rule.param : ''));
+                                $tr.append(jQuery('<td>').text(rule.value != null ? rule.value : ''));
+                                tbody.append($tr);
+                            })(rules[x]);
                         }
                     });
             }

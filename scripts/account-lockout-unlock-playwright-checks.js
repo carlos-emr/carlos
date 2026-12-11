@@ -14,7 +14,9 @@
  * 'unlock'/'adminUnlock' audit row; the throwaway then logs in to the schedule (audited 'log in').
  * The shared test account is never submitted on the login form: all probes use a second browser
  * context and owned throwaway usernames only. This check requires username-based locking
- * (login_lock=true) and the test administrator's site-access privacy permission. Any failure
+ * (login_lock=true), multisites=on and the test administrator's site-access privacy permission:
+ * UnLock2Action scopes the list only with all three, so the manifest runs it in the multisite
+ * profile. Any failure
  * after probing releases only these owned usernames before the browser closes. Cleanup never
  * unlocks a client address or clears the global login registry.
  * Site coverage: two out-of-site tracked accounts remain hidden, tampered POSTs return the
@@ -88,9 +90,10 @@ async function workflow(s) {
   const { username } = fixture;
   const user = h.sqlString(username);
   const failedLogins = `SELECT COUNT(*) FROM log WHERE action='failed' AND content='login' AND contentId=${user}`;
-  // OscarLog normalizes the authentication's empty contentId to NULL; facility selection is separate.
+  // One sign-in writes exactly one `log in` row. Its contentId names the facility bound at sign-in (facilityId=N) and is
+  // empty only when none is bound yet, so the count is taken over every `log in` row of the login, whatever its contentId.
   const successfulLogins = `SELECT COUNT(*) FROM log WHERE provider_no=${h.sqlString(fixture.providerNo)}
-    AND action='log in' AND content='login' AND contentId IS NULL`;
+    AND action='log in' AND content='login'`;
 
   // Administration ▸ User Management ▸ Unlock Account, opened before any probe so the lock list
   // can be compared with what this run adds to it.
@@ -241,7 +244,8 @@ async function workflow(s) {
       frame = await openUnlock();
       const listed = await lockList(frame);
       h.assert(listed.includes(username), 'The shared-site locked account is missing');
-      h.assert(deniedFixtures.every(item => !listed.includes(item.username)), 'The scoped list exposed an out-of-site account');
+      h.assert(deniedFixtures.every(item => !listed.includes(item.username)), 'The scoped list exposed an out-of-site account'
+        + ' (the list is site-scoped only with multisites=on, login_lock=true and _site_access_privacy: the multisite profile)');
     });
 
     await s.step('Administration ▸ Unlock Account lists the locked login, unlocks it by name and audits the unlock', async () => {

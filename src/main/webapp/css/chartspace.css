@@ -20,28 +20,434 @@
  * https://github.com/carlos-emr/carlos
  */
 
-/* ChartSpace page shell (#4349). Grid tracks use minmax(0,1fr) and children
+/* ChartSpace page shell (#4349). It reads like the legacy encounter page (coloured box headers,
+   dense alternating rows, three columns) on Bootstrap 5.
+
+   Every size is a variable on .cs-page, so a clinic setting can change box sizes without touching
+   this file: --cs-visible-rows (rows a box shows closed where columns are not fitted to the screen), --cs-expand-rows (rows an open box
+   shows before it scrolls), --cs-row-h, --cs-head-h, the column widths and the open-box width.
+   chartspace.js reads the two row counts from here. Grid tracks use minmax(0,1fr) and children
    min-width:0 so long text can never force horizontal scroll. */
-.cs-page { padding: 1rem; background: var(--carlos-bg-light); }
-.cs-header { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-bottom: 1rem; }
-.cs-title { font-size: 1.25rem; margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.cs-patient-age { font-weight: 400; color: inherit; margin-left: .25rem; }
+.cs-page {
+  --cs-font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  --cs-font-size: .75rem;
+  --cs-row-h: 1.125rem;
+  /* A title bar is one 12px line with 1px above and below it, and slightly rounded corners. */
+  --cs-head-h: calc(1rem - 2px);
+  --cs-head-pad-x: calc(.5rem - 1px);
+  --cs-head-radius: 2px;
+  --cs-visible-rows: 6;
+  --cs-expand-rows: 20;
+  --cs-left-w: 20%;
+  --cs-right-w: 20%;
+  --cs-expanded-w: 30rem;
+  --cs-gap: .375rem;
+  /* The space at the screen's left and right edges, for the patient bar and the columns. */
+  --cs-page-pad-x: .25rem;
+  --cs-box-gap: .25rem;
+  --cs-hover-delay: 250ms;
+  --cs-anim: 140ms;
+  /* The legacy encounter page's own colours. It has one light look, so this page does too. */
+  --cs-bg: #ffffff;
+  --cs-fg: #000000;
+  --cs-link: #0000ff;
+  --cs-alert: #ff0000;
+  --cs-muted: #808080;
+  --cs-due: #999999;
+  --cs-border: #cccccc;
+  --cs-patient-bar: #9999ff;
+  --cs-patient-fg: #003e5d;
+  --cs-row-alt: #f5f5f5;
+  --cs-shadow: rgba(0, 0, 0, .25);
+  --cs-warn: #f2b600;
+  --cs-warn-fg: #3d2e00;
+  color-scheme: light;
+  color: var(--cs-fg);
+  padding: 0;
+  font-family: var(--cs-font-family);
+  font-size: var(--cs-font-size);
+  background: var(--cs-bg);
+}
 
-.cs-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 1rem; }
+/* The legacy box header colours, per block. */
+.cs-block { --cs-box-color: #5a5a5a; }
+.cs-block[data-block="preventions"] { --cs-box-color: #009999; }
+.cs-block[data-block="ticklers"] { --cs-box-color: #ff6600; }
+.cs-block[data-block="documents"] { --cs-box-color: #476bb3; }
+.cs-block[data-block="labs"] { --cs-box-color: #a0509c; }
+.cs-block[data-block="measurements"] { --cs-box-color: #344887; }
+.cs-block[data-block="consultations"] { --cs-box-color: #6c2dc7; }
+.cs-block[data-block="forms"] { --cs-box-color: #917611; }
+.cs-block[data-block="eforms"] { --cs-box-color: #008000; }
+.cs-block[data-widget-type="ocean"] { --cs-box-color: #1d6fa5; }
+.cs-block[data-block="allergies"] { --cs-box-color: #c85a17; }
+.cs-block[data-block="medications"] { --cs-box-color: #7d2252; }
+/* The history boxes: the legacy CPP brown above the notes, and the legacy right-column colours. */
+.cs-block:is([data-block="socialHistory"], [data-block="medicalHistory"], [data-block="concerns"], [data-block="reminders"]) { --cs-box-color: #996633; }
+.cs-block[data-block="familyHistory"] { --cs-box-color: #006600; }
+.cs-block[data-block="otherMeds"] { --cs-box-color: #306754; }
+.cs-block[data-block="riskFactors"] { --cs-box-color: #993333; }
+.cs-block:is([data-block="familyDoctor"], [data-block="dsAlerts"], [data-block="careTeam"]) { --cs-box-color: #045228; }
+.cs-block[data-block="messenger"] { --cs-box-color: #7f462c; }
+.cs-block[data-block="hrm"] { --cs-box-color: #6699cc; }
+.cs-block[data-block="diseaseRegistry"] { --cs-box-color: #5a5a5a; }
+.cs-block[data-block="unresolvedIssues"] { --cs-box-color: #cc9900; }
+.cs-block[data-block="resolvedIssues"] { --cs-box-color: #151b8d; }
+/* A provider's own widgets, coloured by type until they choose a heading colour. */
+.cs-block[data-widget-type="latestResult"] { --cs-box-color: #5c3d7a; }
+.cs-block[data-widget-type="findings"] { --cs-box-color: #4b2e83; }
+.cs-block[data-widget-type="links"] { --cs-box-color: #2f4f4f; }
+
+/* Patient bar: the legacy eChart's lavender band, in up to three rows of header items
+   (chartspace-header.js). A spacer pushes the items after it to the end of its row. */
+.cs-header {
+  display: flex; flex-direction: column; gap: .125rem;
+  background: var(--cs-patient-bar); color: var(--cs-patient-fg);
+  padding: .125rem var(--cs-page-pad-x); margin-bottom: var(--cs-gap);
+  position: sticky; top: 0; z-index: 40;
+}
+.cs-header-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; min-width: 0; }
+.cs-header-row > * { min-width: 0; }
+.cs-header-row + .cs-header-row { border-top: 1px solid rgba(255, 255, 255, .45); padding-top: .125rem; }
+.cs-header-spacer { margin-left: auto; }
+.cs-edit-cluster { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
+/* A patient detail: a small label, then the value, which copies itself when clicked (or is a tel:/mailto: link). */
+.cs-hd { display: inline-flex; align-items: baseline; gap: .25rem; font-size: .92em; overflow-wrap: anywhere; }
+.cs-hd-label { opacity: .75; }
+.cs-hd-value { font: inherit; font-weight: 700; color: inherit; background: none; border: 0; padding: 0; text-align: left; }
+button.cs-hd-value { cursor: copy; }
+a.cs-hd-value { text-decoration: underline; }
+.cs-hd-value.is-copied::after { content: " \2713 " attr(data-copied); font-weight: 400; }
+/* Header items in the layout editor (chartspace-header.js wraps each one): outside it the wrapper
+   takes no room and its grip and x do not show. While editing, each item is outlined with a grip
+   (drag it, or use the arrow keys) and an x ("Edit layout" has none); a space is named; empty rows
+   show as places to drop, to start another row. */
+.cs-hi { display: contents; }
+.cs-hi-grip, .cs-hi-remove { display: none; }
+.cs-header-spacer > span { display: none; }
+.cs-editing .cs-hi { display: inline-flex; align-items: center; gap: .125rem; padding: 0 .125rem; outline: 1px dashed rgba(0, 0, 0, .35); border-radius: 2px; }
+.cs-editing .cs-hi[data-header-item="spacer"] { margin-left: auto; }
+.cs-editing .cs-header-spacer > span { display: inline; font-size: .85em; opacity: .7; }
+.cs-editing :is(.cs-hi-grip, .cs-hi-remove) { display: inline-block; border: 0; background: none; padding: 0 .125rem; color: inherit; font: inherit; line-height: 1; }
+.cs-editing .cs-hi-grip { cursor: grab; }
+.cs-editing .cs-hi-remove { font-weight: 700; }
+.cs-editing :is(.cs-hi-grip, .cs-hi-remove):hover { background: rgba(255, 255, 255, .5); }
+.cs-editing .cs-header-row[hidden] { display: flex !important; min-height: 1.25rem; border: 1px dashed rgba(0, 0, 0, .3); border-radius: 2px; }
+.cs-editing .cs-header-row[hidden]::before { content: attr(data-empty); font-size: .85em; opacity: .7; padding: 0 .25rem; }
+.cs-hi.cs-hi-drop-before { box-shadow: -3px 0 0 var(--cs-link); }
+.cs-header-row.cs-row-drop { box-shadow: inset -3px 0 0 var(--cs-link); }
+.cs-header-choices { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: .5rem; }
+.cs-header-choices .btn[aria-pressed="true"] { background: var(--cs-link); border-color: var(--cs-link); color: #fff; }
+/* The layout editor's controls: a fixed bar at the top of the patient bar, only while editing. */
+.cs-edit-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; padding-bottom: .125rem; border-bottom: 1px solid rgba(255, 255, 255, .45); }
+/* The template editor (ViewChartSpaceTemplate2Action): which made-up patient is shown, and a line
+   saying no chart is open; the notes area and the photo are placeholders, the patient's links inert. */
+.cs-template-label { margin-right: .25rem; font-size: .85em; }
+.cs-template-banner { flex-basis: 100%; margin: 0; font-size: .85em; font-weight: 700; }
+.cs-notes-frame.cs-notes-template { display: flex; align-items: center; justify-content: center; min-height: 300px; border: 1px dashed var(--cs-border); color: var(--cs-muted); }
+.cs-template-link { pointer-events: none; }
+/* A chart showing a layout the template editor changed for it alone (chartspace.js applyLayout). */
+.cs-layout-temporary { font-style: italic; }
+.cs-layout-reload { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0 0 var(--cs-gap); padding: .25rem .5rem; border: 1px solid var(--cs-border); background: var(--cs-row-alt); }
+.cs-layout-reload[hidden] { display: none; }
+.cs-dialog-sub { font-size: .9rem; font-weight: 700; margin: .5rem 0 .25rem; }
+.cs-title { font-size: 1em; font-weight: 700; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.cs-patient-age { font-weight: 400; color: inherit; }
+.cs-layout-name { font-size: .92em; background: rgba(255, 255, 255, .35); border-radius: 999px; padding: 0 .5rem; }
+.cs-layout-preset { display: inline-block; width: auto; font-size: .75rem; padding-block: 0; min-height: 0; }
+.cs-header .btn { --bs-btn-padding-y: 0; --bs-btn-font-size: .75rem; }
+#cs-legacy-link, .cs-header .btn-outline-secondary { background: var(--cs-bg); }
+.cs-layout-status { font-size: .92em; }
+/* Chart search: the field, its result, the marked matches, and a box where nothing matched. */
+.cs-search { display: flex; align-items: center; gap: .375rem; }
+.cs-search .form-control { width: 11rem; max-width: 40vw; font-size: .75rem; padding-block: 0; line-height: 1.4; min-height: 0; }
+.cs-search-sum { font-size: .92em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
+/* A row that matched only in its detail card: a yellow edge says "hover me". */
+.cs-block-body > ul > li.cs-hit-tip { box-shadow: inset 3px 0 0 #e0c000; }
+.cs-nomatch { display: none; flex: none; font-size: .92em; }
+.cs-block.is-nomatch .cs-nomatch { display: inline; }
+.cs-block.is-nomatch .cs-block-head { opacity: .55; }
+.cs-block.is-nomatch .cs-block-body { display: none; }
+/* Refresh: a box another window changed shows a turning arrow while it reloads, then a yellow ring (not an outline, which is the focus ring). */
+.cs-block[data-refresh="loading"] .cs-block-title::after { content: "\00A0\21BB"; display: inline-block; animation: cs-spin .8s linear infinite; }
+.cs-block[data-refresh="done"] > .cs-box { box-shadow: 0 0 0 2px #ffcc00; }
+@keyframes cs-spin { to { transform: rotate(360deg); } }
+@media (max-width: 767.98px) { .cs-header { position: static; } }
+
+.cs-layout {
+  display: grid;
+  grid-template-columns: minmax(0, var(--cs-left-track)) minmax(0, 1fr) minmax(0, var(--cs-right-track));
+  grid-template-areas: "left main right"; gap: var(--cs-gap); align-items: start;
+  padding: 0 var(--cs-page-pad-x) var(--cs-gap);
+}
 .cs-layout > * { min-width: 0; }
-@media (min-width: 1460px) { .cs-layout { grid-template-columns: minmax(0, 1fr) 360px; } }
-@media (max-width: 767.98px) { .cs-layout { grid-template-columns: minmax(0, 1fr); } }
+/* A side column is never narrower than 8rem, whatever percentage the layout sets: at 10% of a small
+   window it would be about 70px, too narrow for its boxes' rows, and their contents pushed the page
+   wider than the screen. Below 640px the columns stack (below). */
+.cs-layout { --cs-left-track: max(8rem, var(--cs-left-w)); --cs-right-track: max(8rem, var(--cs-right-w)); }
+/* Cardiology's right column holds the cardiac test results, whose lines are long: wider side
+   columns, so a narrower centre (the page's data-preset, chartSpace.jsp). */
+.cs-page[data-preset="cardiology"] { --cs-left-w: 22%; --cs-right-w: 26%; }
+.cs-side-left { grid-area: left; }
+.cs-main { grid-area: main; }
+.cs-side-right { grid-area: right; }
+/* A layout with nothing shown in a side column (Eye care has one sidebar) gives its width to main. */
+.cs-layout[data-empty-left="true"] { grid-template-columns: minmax(0, 1fr) minmax(0, var(--cs-right-track)); grid-template-areas: "main right"; }
+.cs-layout[data-empty-left="true"] .cs-side-left { display: none; }
+.cs-layout[data-empty-right="true"] { grid-template-columns: minmax(0, var(--cs-left-track)) minmax(0, 1fr); grid-template-areas: "left main"; }
+.cs-layout[data-empty-right="true"] .cs-side-right { display: none; }
+.cs-layout[data-empty-left="true"][data-empty-right="true"] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main"; }
+/* Three columns at every width, as on the legacy encounter page. Only a phone stacks them, with the
+   right column (Allergies, Medications) before the left so allergies are never pushed below the
+   fold; an open box is then as wide as its column. */
+@media (max-width: 639.98px) {
+  .cs-layout, .cs-layout[data-empty-left="true"], .cs-layout[data-empty-right="true"] {
+    grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "right" "left";
+  }
+  .cs-page { --cs-expanded-w: 100%; }
+}
 
-.cs-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
-.cs-top > *, .cs-right > *, .cs-hidden-body > * { min-width: 0; }
-.cs-right, .cs-hidden-body { display: flex; flex-direction: column; gap: 1rem; }
+.cs-main { background: var(--cs-bg); border: 1px solid var(--cs-border); padding: var(--cs-gap); min-height: 12rem; }
+/* The boxes above the notes: two side by side as on the legacy page, or what the layout's sizes say
+   (--cs-top-cols, chartspace.js applySizes). With a height set (--cs-top-rows, in rows of text) the
+   area keeps at least that height and its lines of boxes share it (chartspace.js fitTop). */
+.cs-top { display: grid; grid-template-columns: repeat(var(--cs-top-cols, 2), minmax(0, 1fr)); column-gap: var(--cs-gap); align-content: start; }
+.cs-top[data-height="set"] { min-height: calc(var(--cs-top-rows) * var(--cs-row-h)); }
+@media (max-width: 639.98px) { .cs-top { grid-template-columns: minmax(0, 1fr); } .cs-top[data-height="set"] { min-height: 0; } }
+.cs-top > *, .cs-left > *, .cs-right > *, .cs-hidden-body > * { min-width: 0; }
+.cs-left, .cs-right, .cs-hidden-body { display: flex; flex-direction: column; }
+/* The encounter notes: the legacy notes and editor in a frame, sized by chartspace-notes.js. */
+.cs-notes { margin: var(--cs-gap) 0 0; }
+.cs-notes-frame { display: block; width: 100%; height: 30rem; border: 0; background: var(--cs-bg); }
+/* Encounter notes that match the chart search, above the notes frame; capped so the notes stay in view. */
+.cs-note-hits { margin: 0 0 var(--cs-gap); border: 1px solid var(--cs-row-alt); max-height: 12rem; overflow-y: auto; background: var(--cs-bg); }
+.cs-note-hits-head, .cs-note-hits-msg { margin: 0; padding: .125rem .5rem; font-size: .92em; }
+.cs-note-hits-head { position: sticky; top: 0; background: var(--cs-row-alt); font-weight: 700; }
+.cs-note-hits-msg { color: var(--cs-muted); }
+.cs-note-hits-list { list-style: none; margin: 0; padding: 0; }
+.cs-note-hit { display: flex; gap: .5rem; width: 100%; padding: .125rem .5rem; border: 0; background: none; font: inherit; color: inherit; text-align: left; }
+.cs-note-hit:hover:not(:disabled) { background: var(--cs-row-alt); }
+.cs-note-hit-date { flex: none; font-variant-numeric: tabular-nums; }
+.cs-note-hit-by { flex: none; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cs-muted); }
+.cs-note-hit-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-notes-lost { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0 0 var(--cs-gap); color: var(--cs-muted); }
 
-.cs-block { background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: .5rem; padding: .75rem 1rem; overflow-wrap: anywhere; }
-.cs-block-title { font-size: 1rem; margin: 0 0 .5rem; }
+/* A box. The card (.cs-block) reserves the closed height; the box inside is placed over it, so an
+   open box overlays the boxes below instead of pushing the column. --rows is set per
+   card by chartspace.js. A card that is loading, empty or in error is not sized. A box with more
+   rows than it shows says "6 of 18 ▾" in its header (the button that opens it) and fades its last
+   row, so it never looks like a box that is showing everything. */
+.cs-block { position: relative; margin-bottom: var(--cs-box-gap); overflow-wrap: anywhere; }
+.cs-block.is-sized { height: calc(var(--cs-head-h) + var(--rows) * var(--cs-row-h)); }
+.cs-box { background: var(--cs-bg); }
+.cs-block.is-sized > .cs-box {
+  position: absolute; top: 0; left: 0; width: 100%; z-index: 1;
+  transition: top var(--cs-anim) ease 0s, width var(--cs-anim) ease 0s, box-shadow var(--cs-anim) ease 0s, z-index 0s linear var(--cs-anim);
+}
+.cs-side-right .cs-block.is-sized > .cs-box { left: auto; right: 0; }
+.cs-block-head {
+  display: flex; align-items: center; gap: .375rem; height: var(--cs-head-h);
+  padding: 0 var(--cs-head-pad-x); background: var(--cs-box-color); color: var(--cs-box-fg, #fff); line-height: 1;
+  border-radius: var(--cs-head-radius);
+}
+.cs-block-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 1em; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-block-count { flex: none; font-variant-numeric: tabular-nums; font-size: .92em; white-space: nowrap; }
+.cs-block-count[hidden], .cs-more[hidden] { display: none; }
+.cs-when-open { display: none; }
+.cs-block-body > .cs-state { padding: .25rem .5rem; }
+/* position: relative makes the list the containing block of the visually-hidden status words, so
+   the ones in rows the box is not showing are clipped with them instead of stretching the page. */
+.cs-block-body > ul { position: relative; }
+.cs-block.is-sized .cs-block-body > ul { max-height: calc(var(--rows) * var(--cs-row-h)); overflow: hidden; transition: max-height var(--cs-anim) ease 0s; }
 
-.cs-hidden-panel { margin-top: 1rem; background: var(--bs-body-bg); border: 1px solid var(--bs-secondary-color); border-radius: .5rem; padding: .75rem 1rem; }
+/* Every list row is one line of the same height, like the legacy boxes; long names end in "...". */
+.cs-block-body > ul > li {
+  display: flex; align-items: center; gap: .35rem; height: var(--cs-row-h);
+  padding: 0 .5rem; margin: 0; border: 0; white-space: nowrap; overflow: hidden;
+}
+.cs-block-body > ul > li:nth-child(even) { background: var(--cs-row-alt); }
+/* A search hides rows; the stripes then follow the rows still shown, where the browser can. */
+@supports selector(:nth-child(2 of a)) {
+  .cs-block-body > ul > li:nth-child(even) { background: transparent; }
+  .cs-block-body > ul > li:nth-child(even of :not([hidden])) { background: var(--cs-row-alt); }
+}
+/* As on the legacy page, a whole row (date included) is link blue, or red when abnormal or overdue. */
+.cs-row, .cs-allergy, .cs-med { color: var(--cs-link); }
+/* History notes, issues and registry entries are read-only text, black as in the legacy boxes, not links. */
+.cs-block:is([data-block="socialHistory"], [data-block="medicalHistory"], [data-block="concerns"], [data-block="reminders"],
+  [data-block="familyHistory"], [data-block="otherMeds"], [data-block="riskFactors"],
+  [data-block="unresolvedIssues"], [data-block="resolvedIssues"], [data-block="diseaseRegistry"]) .cs-row { color: var(--cs-fg); }
+.cs-block-body > ul > li > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cs-row-name, .cs-allergy-name, .cs-med-text, .cs-prev-name { flex: 1 1 auto; }
+.cs-allergy-reaction { flex: 0 1 auto; color: var(--cs-muted); }
+.cs-row-date, .cs-allergy-date, .cs-med-dates, .cs-prev-date, .cs-row-value, .cs-prev-symbol { flex: none; }
+
+/* A closed box keeps each row to name, value and date, as the legacy boxes do. The status words
+   (Abnormal, Overdue, Long-term, severity...) stay in the page for screen readers and show as
+   badges when the box opens. While closed, a state is shown by more than colour: "!" before an
+   abnormal or overdue name, bold italic for a long-term medication, struck through when
+   discontinued. */
+.cs-block-body .cs-tag, .cs-block-body .cs-sev {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+.cs-hover-expand .cs-block.has-more.is-hover :is(.cs-tag, .cs-sev),
+.cs-block:focus-within :is(.cs-tag, .cs-sev),
+.cs-block.is-open :is(.cs-tag, .cs-sev) {
+  position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto;
+  padding: 0 .3rem; border: 1px solid currentColor;
+}
+.cs-row-abnormal .cs-row-name::before, .cs-row-overdue .cs-row-name::before,
+.cs-row-urgent .cs-row-name::before { content: "!\00A0"; font-weight: 700; }
+.cs-block-body a { color: inherit; text-decoration: none; }
+.cs-block-body a:hover { text-decoration: underline; }
+
+.cs-more {
+  flex: none; padding: 0 .25rem; border: 0; border-radius: 3px; line-height: 1;
+  background: rgba(255, 255, 255, .22); color: inherit; font: inherit; font-size: .92em;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.cs-more:hover { background: rgba(255, 255, 255, .35); }
+.cs-more .cs-when-closed::after { content: "\00A0\25BE"; }
+.cs-block.has-more .cs-block-body > ul {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--cs-row-h)), rgba(0, 0, 0, .25));
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--cs-row-h)), rgba(0, 0, 0, .25));
+}
+
+/* Open: from its title bar on hover (the provider's preference; chartspace.js sets is-hover), on
+   keyboard focus, or pinned by the "6 of 18" button. */
+.cs-hover-expand .cs-block.has-more.is-hover > .cs-box,
+.cs-block.has-more:focus-within > .cs-box,
+.cs-block.is-open > .cs-box {
+  z-index: 30; width: max(100%, var(--cs-expanded-w));
+  /* --cs-shift (chartspace.js placeOpen) moves a box near the bottom of the window up so it fits. */
+  top: calc(-1 * var(--cs-shift, 0px));
+  box-shadow: 0 .5rem 1.5rem var(--cs-shadow), 0 0 0 1px var(--cs-border);
+  transition: top var(--cs-anim) ease var(--cs-hover-delay), width var(--cs-anim) ease var(--cs-hover-delay), box-shadow var(--cs-anim) ease var(--cs-hover-delay), z-index 0s linear var(--cs-hover-delay);
+}
+.cs-hover-expand .cs-block.has-more.is-hover .cs-block-body > ul,
+.cs-block.has-more:focus-within .cs-block-body > ul,
+.cs-block.is-open .cs-block-body > ul {
+  /* --cs-open-rows (chartspace.js placeOpen) is never more than the window can hold. */
+  max-height: calc(var(--cs-open-rows, var(--cs-expand-rows)) * var(--cs-row-h)); overflow-y: auto;
+  -webkit-mask-image: none; mask-image: none;
+  transition: max-height var(--cs-anim) ease var(--cs-hover-delay);
+}
+.cs-hover-expand .cs-block.has-more.is-hover .cs-when-closed,
+.cs-block.has-more:focus-within .cs-when-closed,
+.cs-block.is-open .cs-when-closed { display: none; }
+.cs-hover-expand .cs-block.has-more.is-hover .cs-when-open,
+.cs-block.has-more:focus-within .cs-when-open,
+.cs-block.is-open .cs-when-open { display: inline; }
+/* Boxes in the main area and the hidden panel open downwards only. */
+.cs-main .cs-block > .cs-box, .cs-hidden-body .cs-block > .cs-box { width: 100% !important; }
+
+/* Per-box settings from the provider's layout (chartspace.js styleBox): text size and a bold heading.
+   The heading colour is --cs-box-color / --cs-box-fg set on the box itself. */
+.cs-box.cs-text-sm { font-size: .6875rem; }
+.cs-box.cs-text-lg { font-size: .8125rem; }
+.cs-box.cs-text-xl { font-size: .875rem; }
+.cs-box.cs-bold-head .cs-block-title { font-weight: 700; }
+
+/* "More boxes" (#4349): one drawer at the end of the right column. Its title bar is the toggle; chips
+   name the boxes inside; the panel opens over the page, below the bar or above it near the bottom of
+   the window (chartspace.js placeDrawer), on hover when the provider's preference allows it. Grey with
+   a yellow mark for boxes with data, never red: red in the chart means an abnormal result. */
+.cs-drawer { position: relative; margin-bottom: var(--cs-box-gap); background: var(--cs-bg); border: 1px solid var(--cs-border); }
+.cs-drawer[hidden] { display: none; }
+.cs-drawer-head {
+  display: flex; align-items: center; gap: .375rem; width: 100%; height: var(--cs-head-h); padding: 0 var(--cs-head-pad-x);
+  border: 0; border-radius: var(--cs-head-radius); background: #5a5a5a; color: #fff; font: inherit; line-height: 1; text-align: left;
+}
+.cs-drawer-head:disabled { opacity: .7; }
+.cs-hidden-flag { margin-left: auto; white-space: nowrap; }
+.cs-warn-mark { color: var(--cs-warn); }
+.cs-chips { display: flex; flex-wrap: wrap; gap: .1875rem; padding: .125rem; }
+.cs-chip {
+  border: 1px solid var(--cs-border); border-left: .25rem solid var(--cs-chip-side, var(--cs-border)); border-radius: 3px;
+  padding: 0 .375rem; line-height: 1.35; color: var(--cs-muted); background: var(--cs-bg); white-space: nowrap;
+  /* A long name ("Decision Support Alerts") in a narrow column is cut short, not wider than the column. */
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+}
+.cs-chip:not(.has-data) { border-style: dashed; border-left-style: solid; font-style: italic; opacity: .7; }
+.cs-chip.has-data { --cs-chip-side: var(--cs-warn); color: var(--cs-fg); }
+/* A box in More boxes whose data could not be loaded: never styled as an empty one, and marked as a
+   box's own error state is (a warning sign, bold), not red, which in the chart means abnormal. */
+.cs-chip.has-error { border-style: solid; font-style: normal; font-weight: 600; opacity: 1; --cs-chip-side: var(--cs-fg); color: var(--cs-fg); }
+.cs-chip-error { margin-left: .25rem; }
+.cs-chip-n { margin-left: .25rem; padding: 0 .25rem; border-radius: 999px; background: var(--cs-warn); color: var(--cs-warn-fg); font-size: .9em; font-weight: 700; }
+.cs-hidden-panel {
+  position: absolute; z-index: 35; top: 100%; right: 0; width: max(100%, var(--cs-expanded-w));
+  max-height: var(--cs-drawer-max, 70vh); overflow-y: auto;
+  background: var(--cs-bg); border: 1px solid var(--cs-border); padding: .375rem .5rem;
+  box-shadow: 0 .5rem 1.5rem var(--cs-shadow);
+}
+.cs-drawer.opens-up .cs-hidden-panel { top: auto; bottom: 100%; }
 .cs-hidden-panel[hidden] { display: none; }
-.cs-hidden-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .5rem; }
+/* display cannot transition, so the hover delay is an animation that keeps the panel hidden first.
+   !important because Bootstrap's reboot hides [hidden] with !important; these rules are more specific. */
+@keyframes cs-reveal { from { visibility: hidden; } to { visibility: visible; } }
+.cs-hover-expand .cs-drawer:hover > .cs-hidden-panel[hidden] { display: block !important; animation: cs-reveal 0s linear var(--cs-hover-delay) both; }
+/* Held open while a box is pressed in it, so a quick drag out of it is not cancelled. */
+.cs-drawer.is-held > .cs-hidden-panel[hidden] { display: block !important; animation: none; }
+.cs-hidden-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .375rem; }
+@media (max-width: 639.98px) {
+  .cs-hidden-panel { position: static; width: auto; box-shadow: none; }
+}
+
+/* Editing the layout (chartspace-editor.js): drag a box by its title bar; the gear opens its settings. */
+.cs-block-head[draggable="true"], .cs-chip[draggable="true"] { cursor: grab; }
+/* The layout editor is a mode (chartspace-editor.js): outside it the gears and the layout buttons are
+   not there at all, so reading the chart never moves or changes it. */
+.cs-page:not(.cs-editing) :is(.cs-gear, .cs-edit-only) { display: none !important; }
+/* Size handles (chartspace-editor.js), while editing only: one on the inner edge of each side column,
+   and one under the boxes above the notes. Each is a slider for the keyboard as well. */
+.cs-layout { position: relative; }
+.cs-size-handle { position: absolute; z-index: 30; background: transparent; border: 0; padding: 0; touch-action: none; }
+.cs-size-handle::after { content: ""; position: absolute; background: var(--cs-link); opacity: .35; border-radius: 2px; }
+.cs-size-handle:is(:hover, :focus-visible, .is-dragging)::after { opacity: .9; }
+.cs-size-handle:focus-visible { outline: 3px solid var(--cs-link); outline-offset: 1px; }
+.cs-size-col { top: 0; bottom: 0; width: max(var(--cs-gap), 8px); cursor: col-resize; }
+.cs-size-col::after { top: 0; bottom: 0; left: 50%; width: 3px; transform: translateX(-50%); }
+.cs-size-top { position: relative; display: block; width: 100%; height: 8px; margin: 0; cursor: row-resize; }
+.cs-size-top::after { left: 0; right: 0; top: 50%; height: 3px; transform: translateY(-50%); }
+.cs-size-label { position: absolute; z-index: 31; padding: 0 .25rem; background: var(--cs-link); color: #fff; font-size: .92em; border-radius: 2px; pointer-events: none; white-space: nowrap; }
+body.cs-resizing { user-select: none; }
+body.cs-resizing, body.cs-resizing * { cursor: inherit; }
+.cs-page:not(.cs-editing) :is(.cs-size-handle, .cs-size-label) { display: none !important; }
+@media (max-width: 639.98px) { .cs-size-handle, .cs-size-label { display: none !important; } }
+.cs-editing .cs-block-head[draggable="true"] { outline: 1px dashed rgba(255, 255, 255, .7); outline-offset: -3px; }
+#cs-layout-edit[aria-pressed="true"] { background: var(--cs-link); border-color: var(--cs-link); color: #fff; }
+.cs-gear {
+  flex: none; width: var(--cs-head-h); height: var(--cs-head-h); padding: 0; border: 0; border-radius: 3px;
+  background: transparent; color: inherit; font: inherit; line-height: 1; opacity: 0;
+}
+.cs-block:is(:hover, :focus-within) .cs-gear, .cs-gear:focus-visible { opacity: .9; }
+@media (hover: none) { .cs-gear { opacity: .9; } }
+.cs-gear:hover { background: rgba(255, 255, 255, .25); }
+.cs-dragging .cs-block > .cs-box { pointer-events: none; }
+.cs-drop-before { box-shadow: 0 -2px 0 0 var(--cs-link); }
+.cs-drop-after { box-shadow: 0 2px 0 0 var(--cs-link); }
+.cs-drop-zone { outline: 2px dashed var(--cs-link); outline-offset: -2px; }
+/* While dragging, a side column with no box shown still has a place to drop: above "More boxes"
+   in the right column, which would otherwise sit at the column's top with no room above it. */
+.cs-dragging :is(.cs-left, .cs-right) { min-height: 2.5rem; }
+.cs-dialog { width: min(30rem, calc(100vw - 2rem)); border: 1px solid var(--cs-border); border-radius: .375rem; padding: .75rem 1rem; font-size: .875rem; }
+.cs-dialog::backdrop { background: rgba(0, 0, 0, .2); }
+.cs-dialog-title { font-size: 1rem; font-weight: 700; margin: 0 0 .5rem; }
+.cs-field { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); align-items: center; gap: .25rem .5rem; margin-bottom: .375rem; }
+.cs-field-help { color: var(--cs-muted); font-size: .85em; }
+.cs-position, .cs-colour { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
+.cs-dialog-actions { display: flex; justify-content: space-between; gap: .5rem; margin-top: .75rem; }
+/* "Layout as text": wider, for the layout's JSON, with Copy and Use together on the left. */
+.cs-texter { width: min(44rem, calc(100vw - 2rem)); }
+.cs-layout-json { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .8rem; white-space: pre; }
+.cs-texter-status { min-height: 1.25rem; margin: .25rem 0 0; color: var(--cs-muted); }
+.cs-dialog-actions-start { display: flex; flex-wrap: wrap; gap: .5rem; }
+.cs-choices { border: 1px solid var(--cs-border); border-radius: .25rem; margin: 0 0 .25rem; padding: .25rem .5rem; }
+.cs-choice-list { max-height: 14rem; overflow-y: auto; }
+.cs-choice-list .form-check[hidden] { display: none; }
 
 .cs-state { display: flex; gap: .5rem; align-items: flex-start; margin: 0; overflow-wrap: anywhere; }
 .cs-icon { flex: none; font-weight: 700; }
@@ -50,15 +456,46 @@
 .cs-icon-error::before { content: "\26A0"; }
 .cs-state-no-access, .cs-state-error { font-weight: 600; }
 
-.cs-allergy-list { list-style: none; margin: 0; padding: 0; }
-.cs-allergy { display: flex; flex-wrap: wrap; gap: .25rem .75rem; padding: .35rem 0; border-bottom: 1px solid var(--bs-border-color); overflow-wrap: anywhere; }
-.cs-allergy > * { min-width: 0; overflow-wrap: anywhere; }
-.cs-allergy-name { font-weight: 600; }
-.cs-sev { padding: 0 .4rem; border-radius: .25rem; border: 1px solid currentColor; font-size: .875rem; }
+.cs-allergy-list, .cs-med-list, .cs-prev-list, .cs-row-list { list-style: none; margin: 0; padding: 0; }
+.cs-allergy-name { font-weight: 400; }
+.cs-sev { flex: none; padding: 0 .3rem; border-radius: .25rem; border: 1px solid currentColor; font-size: .75rem; line-height: 1.3; }
 .cs-sev-severe { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); }
 .cs-sev-moderate { color: var(--bs-warning-text-emphasis); background: var(--bs-warning-bg-subtle); }
 .cs-sev-mild { color: var(--bs-success-text-emphasis); background: var(--bs-success-bg-subtle); }
 .cs-sev-none, .cs-sev-unknown { color: var(--bs-secondary-text-emphasis); background: var(--bs-secondary-bg-subtle); }
+
+/* Medications: one dense line each, as the legacy eChart box. Long-term is emphasised and expired
+   dimmed (the legacy colours' meaning); every status is also a text tag, never colour alone. */
+.cs-med-longTerm .cs-med-text { font-weight: 600; font-style: italic; }
+.cs-med-expired .cs-med-text { color: var(--cs-muted); }
+.cs-med-discontinued .cs-med-text { text-decoration: line-through; }
+.cs-tag { flex: none; padding: 0 .3rem; border-radius: .25rem; border: 1px solid currentColor; font-size: .7rem; line-height: 1.3; }
+.cs-tag-longTerm { color: var(--bs-primary-text-emphasis); background: var(--bs-primary-bg-subtle); }
+.cs-tag-expiringSoon { color: var(--bs-warning-text-emphasis); background: var(--bs-warning-bg-subtle); }
+.cs-tag-expired, .cs-tag-discontinued { color: var(--bs-secondary-text-emphasis); background: var(--bs-secondary-bg-subtle); }
+.cs-tag-external { color: var(--bs-info-text-emphasis); background: var(--bs-info-bg-subtle); }
+
+/* Preventions: the legacy box's symbol and colour per state, one dense line each. The symbol's
+   shape carries the state too, and the state is in visually-hidden text and the tooltip. */
+.cs-prev-symbol { flex: none; width: 1.1em; text-align: center; }
+.cs-prev-date { flex: none; color: inherit; font-variant-numeric: tabular-nums; }
+.cs-prev-due, .cs-prev-timing-review { color: var(--cs-alert); font-weight: 600; }
+.cs-prev-up-to-date .cs-prev-symbol { color: #007a00; }
+.cs-prev-declined .cs-prev-symbol, .cs-prev-ineligible .cs-prev-symbol { color: #b34700; }
+.cs-prev-pending .cs-prev-symbol { color: #a000a0; }
+.cs-prev-not-documented { color: var(--cs-due); }
+
+/* List block rows (Documents, Labs, Ticklers, Measurements, Consultations, Forms, eForms): the name
+   opens the legacy page, a short value follows, the date sits at the end. Abnormal and overdue are
+   red and tagged in text; an unread lab is bold, and said in visually-hidden text. */
+.cs-row-date { flex: none; color: inherit; font-variant-numeric: tabular-nums; }
+.cs-row-value { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cs-row-abnormal, .cs-row-overdue { color: var(--cs-alert); }
+.cs-row-unread .cs-row-name { font-weight: 700; }
+.cs-tag-abnormal { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); }
+.cs-tag-urgent, .cs-tag-high-priority { color: var(--bs-warning-text-emphasis); background: var(--bs-warning-bg-subtle); }
+.cs-tag-overdue { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); }
+.cs-tag-no-report { color: var(--bs-secondary-text-emphasis); background: var(--bs-secondary-bg-subtle); }
 
 #cs-hidden-toggle .cs-hidden-flag { margin-left: .35rem; font-weight: 700; }
 
@@ -75,3 +512,37 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+
+/* The Ocean widget: the toolbar draws itself into #ocean_placeholder (chartspace-ocean.js). */
+.cs-ocean {
+  min-height: 1.5rem;
+  padding: .125rem .25rem;
+  overflow-x: auto;
+}
+
+/* Row detail: the whole row, its date and what the box knows about the item (chartspace-tip.js). */
+.cs-tip {
+  position: fixed; z-index: 70; max-width: min(28rem, calc(100vw - 8px)); padding: .1875rem .375rem; border-radius: 3px;
+  background: #1f1f1f; color: #fff; font: .75rem/1.4 var(--cs-font-family); white-space: pre-line;
+  overflow-wrap: anywhere; pointer-events: none; box-shadow: 0 .25rem .75rem var(--cs-shadow);
+}
+/* A click anywhere on a row opens its item: the row's link covers the row. */
+.cs-row:has(> a.cs-row-name) { position: relative; cursor: pointer; }
+.cs-row > a.cs-row-name::after { content: ""; position: absolute; inset: 0; }
+.cs-row:has(> a.cs-row-name):hover > a.cs-row-name { text-decoration: underline; }
+
+/* Photos widget (chartspace-photo.js): one bar, a camera and a "+" button, and what happened. */
+.cs-photo-bar { display: flex; align-items: center; gap: .375rem; padding: .125rem .5rem; min-height: var(--cs-row-h); }
+.cs-photo-bar .btn { --bs-btn-padding-y: 0; --bs-btn-padding-x: .5rem; --bs-btn-font-size: .8rem; line-height: 1.4; }
+.cs-photo-status { min-width: 0; color: var(--cs-muted); overflow-wrap: anywhere; }
+/* The patient's photo in the Photo widget, scaled to the box. */
+.cs-photos { padding: .25rem .5rem; }
+.cs-photo-sample { display: flex; align-items: center; justify-content: center; height: 8rem; padding: .5rem; background: var(--cs-row-alt); border: 1px dashed var(--cs-border); color: var(--cs-muted); text-align: center; }
+.cs-photo-main { display: block; background: var(--cs-row-alt); border-radius: 2px; }
+/* Scaled to the box's share of its column (chartspace-photo.js fitTo sets max-height); 16rem until then. */
+.cs-photo-img { display: block; width: 100%; height: auto; max-height: 16rem; object-fit: contain; }
+.cs-photo-caption { margin: .125rem 0 0; color: var(--cs-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-camera { width: min(40rem, calc(100vw - 2rem)); }
+.cs-camera-view { display: block; width: 100%; height: auto; background: #000; }
+.cs-camera-msg { margin: .375rem 0 0; }
+.cs-camera-view[hidden] { display: none; }

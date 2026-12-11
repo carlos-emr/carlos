@@ -36,12 +36,14 @@ import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 
-public interface MeasurementsExtDao extends AbstractDao<MeasurementsExt> {
+public interface MeasurementsExtDao extends AbstractDao<MeasurementsExt>, CdsExportPatientTableReadDao {
     List<MeasurementsExt> getMeasurementsExtByMeasurementId(Integer measurementId);
 
     HashMap<String, MeasurementsExt> getMeasurementsExtMapByMeasurementId(Integer measurementId);
 
     List<MeasurementsExt> getMeasurementsExtListByMeasurementIdList(List<Integer> measurementIdList);
+
+    List<MeasurementsExt> findByMeasurementIdsAndKey(List<Integer> measurementIds, String key);
 
     MeasurementsExt getMeasurementsExtByMeasurementIdAndKeyVal(Integer measurementId, String keyVal);
 
@@ -52,4 +54,15 @@ public interface MeasurementsExtDao extends AbstractDao<MeasurementsExt> {
     List<MeasurementsExt> findByKeyValue(String key, String value);
 
     List<Integer> findUnmappedMeasuremntIds(List<String> excludeList);
+
+    /**
+     * The observation codes of stored readings that have no flowsheet type and whose source feed
+     * still has no single flowsheet destination for them, for mapping administration.
+     *
+     * @param matchName whether a mapping must also match the observation name
+     *                  ({@code MAP_BY_IDENTIFIER_AND_NAME})
+     * @return distinct {@code [feed, identifier, name]} rows (name empty when none was stored),
+     *         ordered by feed, identifier and name
+     */
+    List<String[]> findUnmappedLabCodes(boolean matchName);
 }

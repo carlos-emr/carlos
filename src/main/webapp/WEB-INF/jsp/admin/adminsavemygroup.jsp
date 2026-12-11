@@ -34,7 +34,9 @@
 
 
 
-<%@ page import="java.sql.*, java.util.*, io.github.carlos_emr.MyDateFormat" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ page  errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.MyGroup" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.MyGroupPrimaryKey" %>
@@ -45,6 +47,8 @@
         return;
     }
     MyGroupDao myGroupDao = SpringUtils.getBean(MyGroupDao.class);
+    UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
+    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 %>
 
 <!DOCTYPE html>
@@ -74,6 +78,14 @@
         String[] nums = request.getParameterValues("data");
 
         if (nums != null) {
+            if (targetValidator.isSiteScoped(loggedInInfo)) {
+                for (String datano : nums) {
+                    String targetProviderNo = request.getParameter("provider_no" + datano);
+                    if (!targetValidator.sharesActiveSiteWith(loggedInInfo, targetProviderNo)) {
+                        throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+                    }
+                }
+            }
             for (String datano : nums) {
                 MyGroup myGroup = new MyGroup();
                 myGroup.setId(new MyGroupPrimaryKey());

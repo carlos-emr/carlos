@@ -58,21 +58,24 @@
  *        for the earliest introduction date.
  */
 --%>
+<%@ page import="io.github.carlos_emr.carlos.eform.EFormLibraryAccess" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <%
     if (session.getAttribute("userrole") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
 
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    String userfirstname = (String) session.getAttribute("userfirstname");
-    String userlastname = (String) session.getAttribute("userlastname");
     boolean showScheduleNav = "1".equals(request.getParameter("scheduleNav"));
 %>
 
@@ -340,14 +343,14 @@
                     </div>
                 </security:oscarSec>
 
-                <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.eform" rights="r"
-                                   reverse="<%=false%>">
+                <% if (EFormLibraryAccess.canWrite(SpringUtils.getBean(SecurityInfoManager.class),
+                        LoggedInInfo.getLoggedInInfoFromSession(request))) { %>
                     <div class="card card-body bg-body-tertiary quick-links">
                         <a href="${ctx}/eform/efmformmanager${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultForms"><i
                                 class="fa-solid fa-file fa-4x"></i>
                             <h5><fmt:message key="eform.showmyform.msgManageEFrm"/></h5></a>
                     </div>
-                </security:oscarSec>
+                <% } %>
 
                 <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.schedule" rights="r"
                                    reverse="<%=false%>">
@@ -374,14 +377,23 @@
                     </div>
                 </security:oscarSec>
 
-                <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.userAdmin" rights="r"
-                                   reverse="<%=false%>">
+                <%-- Assign Role/Rights to Object writes, so its card follows ProviderPrivilege2Action:
+                     write on _admin or on _admin.userAdmin, checked one object at a time (a combined
+                     tag keeps one privilege per role). Read alone would offer a card that answers 403. --%>
+                <c:set var="canAssignRoleRights" value="${false}" />
+                <security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w">
+                    <c:set var="canAssignRoleRights" value="${true}" />
+                </security:oscarSec>
+                <security:oscarSec roleName="<%=roleName$%>" objectName="_admin.userAdmin" rights="w">
+                    <c:set var="canAssignRoleRights" value="${true}" />
+                </security:oscarSec>
+                <c:if test="${canAssignRoleRights}">
                     <div class="card card-body bg-body-tertiary quick-links">
                         <a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ProviderPrivilege"><i
                                 class="fa-solid fa-wrench fa-4x"></i>
                             <h5><fmt:message key="admin.admin.assignRightsObject"/></h5></a>
                     </div>
-                </security:oscarSec>
+                </c:if>
             </div>
 
             <%}%>
@@ -401,6 +413,7 @@
 <script type="text/javascript" src="<%=request.getContextPath() %>/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"></script>
 
 
+<fmt:message key="admin.admin.panelRequestFailed" var="adminPanelRequestFailed"/>
 <script type="text/javascript">
     // Standalone fragments such as eForm Management load their own jQuery.
     // Keep the shell instance with its validation/DataTables plugins, and restore
@@ -452,6 +465,31 @@
 
     });
 
+    // A hijacked form whose request fails (a 403 security or CSRF refusal, a
+    // 500 error page, a WAF block) used to leave the panel exactly as it was,
+    // so an admin could walk away believing a template, forwarding rule or
+    // referral edit had been saved (#5842). Keep the panel and the admin's
+    // entries, and put a message above the form with the HTTP status. The
+    // failed response body is never shown: it is an error page, not a panel.
+    var carlosAdminRequestFailedMessage = '${carlos:forJavaScript(adminPanelRequestFailed)}';
+
+    function showAdminRequestFailure(form, xhr, usableWhenSent) {
+        form.prevAll('.carlos-admin-request-failed').remove();
+        let status = xhr && xhr.status ? 'HTTP ' + xhr.status + ': ' : '';
+        let notice = $('<div class="alert alert-danger carlos-admin-request-failed" role="alert"></div>');
+        notice.text(status + carlosAdminRequestFailedMessage);
+        form.before(notice);
+        // A form that disabled its own button while sending must be usable again, but only the buttons
+        // that were usable when it was sent: a page may keep one disabled until its fields are valid
+        // (eForm groups' "Add group" for an empty or duplicate name). The event lets such a page check
+        // its fields again, since they may have changed while the request was out.
+        $(usableWhenSent || []).prop('disabled', false);
+        form.trigger('carlos:admin-request-failed');
+        if (notice[0] && notice[0].scrollIntoView) {
+            notice[0].scrollIntoView({block: 'nearest'});
+        }
+    }
+
     function registerFormSubmit(formId, divId) {
         let thisForm = $('#' + formId);
         $(thisForm.submit(function () {
@@ -466,12 +504,16 @@
             // eForm editor's save changes encoding depending on how it was
             // reached; the WAF exclusions cover both shapes.)
             let isMultipart = (thisForm.attr('enctype') || '').toLowerCase() === 'multipart/form-data';
+            let usableWhenSent = thisForm.find(':submit').filter(function () { return !this.disabled; }).get();
             let ajaxOptions = {
                 url: thisForm.attr('action'),
                 type: thisForm.attr('method'),
                 success: function (returnData) {
                     // insert returned html
                     $('#' + divId).html(returnData)
+                },
+                error: function (xhr) {
+                    showAdminRequestFailure(thisForm, xhr, usableWhenSent);
                 }
             };
             if (isMultipart) {
@@ -482,6 +524,8 @@
                 // gather the form data (CSRFGuard 4.5 auto-injects CSRF token into XHR headers)
                 ajaxOptions.data = $(this).serialize();
             }
+            // A notice from an earlier failed attempt is stale once the form is sent again.
+            thisForm.prevAll('.carlos-admin-request-failed').remove();
             $.ajax(ajaxOptions);
 
             return false; // stops browser from doing default submit process

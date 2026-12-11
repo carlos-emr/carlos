@@ -46,11 +46,11 @@
     }
 %>
 
-<%@ page import="java.net.*" %>
-<%@ page import="java.sql.*" %>
+
+
 <%@ page import="java.util.*" %>
 
-<%@ page import="io.github.carlos_emr.*" %>
+
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.AppointmentStatusDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao" %>
@@ -64,35 +64,33 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.LookupListItem" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ProviderData" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Site" %>
-<%@ page import="io.github.carlos_emr.carlos.db.*"%>
+
 <%@ page import="io.github.carlos_emr.carlos.managers.AppointmentManager" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.LookupListManager" %>
 <%@ page import="io.github.carlos_emr.carlos.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
+
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="org.apache.commons.lang3.StringUtils" %>
 <%@ page import="org.springframework.beans.BeanUtils" %>
-<%@ page import="org.springframework.web.context.WebApplicationContext" %>
+
 <%@ page import="org.springframework.web.context.support.WebApplicationContextUtils" %>
 
 
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
-<%@ taglib uri="/WEB-INF/special_tag.tld" prefix="special" %>
+
+
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%!
-    private List<Site> sites = new java.util.ArrayList<Site>();
-    private HashMap<String, String[]> siteBgColor = new HashMap<String, String[]>();
-%>
-
 <%
+    // Per-request site colours and labels; a JSP declaration would make them fields shared by every login.
+    List<Site> sites = new java.util.ArrayList<Site>();
+    HashMap<String, String[]> siteBgColor = new HashMap<String, String[]>();
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     OscarAppointmentDao appointmentDao = (OscarAppointmentDao) SpringUtils.getBean(OscarAppointmentDao.class);
     ProviderDataDao providerDao = SpringUtils.getBean(ProviderDataDao.class);
@@ -217,10 +215,14 @@
     }
 
     jQuery(document).ready(function () {
+        // Newest first, as the server lists them and as OSCAR 19 showed them. DataTables otherwise
+        // re-sorts by the first column, oldest first; with deleted appointments shown, the server
+        // lists them after the others, so the order is set here rather than kept (#6945).
         apptResultsTable = jQuery("#apptHistoryTbl").DataTable({
             searching: true,
             paging: true,
             pageLength: 10,
+            order: [[0, 'desc'], [1, 'desc']],
             language: {
                 url: '${pageContext.request.contextPath}/library/DataTables/i18n/<fmt:message key="global.i18n.datatablescode"/>.json'
                 }

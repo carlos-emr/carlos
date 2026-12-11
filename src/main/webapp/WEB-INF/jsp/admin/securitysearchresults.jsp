@@ -29,31 +29,37 @@
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%@ page import="java.sql.*, java.util.*, io.github.carlos_emr.*" buffer="none" %>
-
-<%@ page import="java.util.*" %>
+<%@ page import="java.util.*" buffer="none" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Security" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.SecurityDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
+
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
 
     boolean isSiteAccessPrivacy = false;
-    boolean authed = true;
+    // Deny by default: read on either object admits on its own, as SecuritySearchResults2Action
+    // does before forwarding here. The former single check asked for the legacy "*" right,
+    // which only full access holds, so the delegated user administrators that the gate and
+    // the Administration menu admit were sent to the security error page.
+    boolean authed = false;
 %>
-
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.userAdmin" rights="*" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.userAdmin");%>
+<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r">
+    <%authed = true; %>
+</security:oscarSec>
+<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.userAdmin" rights="r">
+    <%authed = true; %>
 </security:oscarSec>
 <%
     if (!authed) {
+        response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.userAdmin");
         return;
     }
 %>
@@ -148,19 +154,29 @@
         </tr>
         </thead>
         <%
-            List<Security> securityList = securityDao.findAllOrderBy("userName");
-
-            //if action is good, then give me the result
             String searchMode = request.getParameter("search_mode") != null ? request.getParameter("search_mode") : "";
             String keyword = (request.getParameter("keyword") != null ? request.getParameter("keyword").trim() : "") + "%";
 
-            // if search mode is provider_no
-            if ("search_providerno".equals(searchMode))
+            List<Security> securityList;
+            if ("search_providerno".equals(searchMode)) {
                 securityList = securityDao.findByLikeProviderNo(keyword);
-
-            // if search mode is user_name
-            if ("search_username".equals(searchMode))
+            } else if ("search_username".equals(searchMode)) {
                 securityList = securityDao.findByLikeUserName(keyword);
+            } else {
+                securityList = securityDao.findAllOrderBy("userName");
+            }
+
+            UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
+            LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+            if (securityList != null && !targetValidator.isSuperAdmin(loggedInInfo)) {
+                List<String> candidateProviderNos = new ArrayList<>(securityList.size());
+                for (Security s : securityList) {
+                    candidateProviderNos.add(s.getProviderNo());
+                }
+                Set<String> allowedProviderNos = targetValidator.filterAdministrableProviderNos(loggedInInfo, candidateProviderNos);
+                securityList = new ArrayList<>(securityList);
+                securityList.removeIf(s -> !allowedProviderNos.contains(s.getProviderNo()));
+            }
 
             for (Security securityRecord : securityList) {
         %>

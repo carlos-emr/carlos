@@ -38,11 +38,37 @@ import io.github.carlos_emr.carlos.commn.model.OscarLog;
 
 public interface OscarLogDao extends AbstractDao<OscarLog> {
 
+    /**
+     * Inserts an audit entry in a transaction of its own, which commits before this method returns.
+     *
+     * <p>Unlike {@link #persist}, which joins a transaction the caller has open, the entry does not
+     * depend on that transaction: it is kept when the caller's transaction rolls back, and it is not
+     * written on the caller's connection, which may be read-only. A failure here rolls back only the
+     * entry and leaves the caller's transaction usable. Use it for an audit record that must survive
+     * the failure it reports; use {@link #persist} where the record and the audited change must
+     * commit or roll back together.</p>
+     *
+     * @param oscarLog the entry to insert
+     * @since 2026-11-12
+     */
+    void persistInNewTransaction(OscarLog oscarLog);
+
     public List<OscarLog> findByDemographicId(Integer demographicId);
 
     public List<OscarLog> findByProviderNo(String providerNo);
 
     public boolean hasRead(String providerNo, String content, String contentId);
+
+    /**
+     * {@link #hasRead} for many items at once: which of {@code contentIds} the provider has a read
+     * entry for. One query per {@value OscarLogDaoImpl#READ_BATCH} ids, instead of one per item.
+     *
+     * @param providerNo the provider
+     * @param content    the content type, such as {@code lab} or {@code hrm}
+     * @param contentIds the items; {@code null} ids are ignored
+     * @return the ids, of those given, that have a read entry; never {@code null}
+     */
+    public java.util.Set<String> findReadContentIds(String providerNo, String content, java.util.Collection<String> contentIds);
 
     public List<OscarLog> findByActionAndData(String action, String data);
 
@@ -67,6 +93,10 @@ public interface OscarLogDao extends AbstractDao<OscarLog> {
      */
     public List<Integer> getRecentDemographicsAccessedByProvider(String providerNo, int startPosition,
                                                                  int itemsToReturn);
+
+    /** Request-scoped patient exclusions are applied before the recent-patient page limit. */
+    List<Integer> getRecentDemographicsAccessedByProvider(String providerNo, int startPosition,
+            int itemsToReturn, java.util.Set<Integer> deniedPatients);
 
     public List<Object[]> getRecentDemographicsViewedByProvider(String providerNo, int startPosition,
                                                                 int itemsToReturn);

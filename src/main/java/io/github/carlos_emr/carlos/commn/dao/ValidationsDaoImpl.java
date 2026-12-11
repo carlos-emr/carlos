@@ -125,4 +125,19 @@ public class ValidationsDaoImpl extends AbstractDaoImpl<Validations> implements 
         return query.getResultList();
 
     }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public Object[] findLatestValidationBy(Integer demo, String type, Integer validationId) {
+        // findValidationsBy's order with the measurement id as the tie-breaker, so the one row is
+        // always the same one.
+        Query query = entityManager.createQuery("SELECT v, m FROM Validations v, Measurement m WHERE m.demographicId = ?1 "
+                + "AND m.type = ?2 AND v.id = ?3 ORDER BY m.dateObserved DESC, m.createDate DESC, m.id DESC");
+        query.setParameter(1, demo);
+        query.setParameter(2, type);
+        query.setParameter(3, validationId);
+        query.setMaxResults(1);
+        List<Object[]> rows = query.getResultList();
+        return rows.isEmpty() ? null : rows.get(0);
+    }
 }

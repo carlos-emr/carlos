@@ -1,0 +1,180 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.chartspace;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.logging.log4j.Logger;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.apache.struts2.action.UploadedFilesAware;
+import org.apache.struts2.dispatcher.multipart.UploadedFile;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
+import org.springframework.context.annotation.Scope;
+import org.springframework.stereotype.Component;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * {@code POST encounter/chartspace/photo}: files a photo from ChartSpace's photo widget (#4349) in
+ * the patient's chart, as a "photo" document ({@link ChartSpacePhotoPersister}). Multipart, with the
+ * image in the {@code photo} part and {@code demographicNo}.
+ *
+ * <p>Check order: POST only (405, before anything else), ChartSpace's patient checks
+ * ({@link ChartSpaceRequestValidator}: {@code _eChart r}, {@code _demographic r}, record access,
+ * program domain), then {@code _edoc w} for the patient. A missing or unusable upload is a 400, and
+ * bytes that are not a JPEG, PNG or WebP image, or too large, a 415; nothing is stored then. The
+ * answer is {@code {"id": <document id>, "description": "..."}}. The upload's temporary file is
+ * always deleted.</p>
+ *
+ * @since 2026-12-07
+ */
+@Component(ChartSpacePhoto2Action.SPRING_BEAN_NAME)
+@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
+public class ChartSpacePhoto2Action extends ActionSupport implements UploadedFilesAware {
+
+    public static final String SPRING_BEAN_NAME = "chartSpacePhoto2Action";
+
+    private static final Logger logger = MiscUtils.getLogger();
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private final transient ChartSpaceRequestValidator validator;
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient ChartSpacePhotoPersister persister;
+
+    private transient File photo;
+
+    public ChartSpacePhoto2Action() {
+        this(SpringUtils.getBean(ChartSpaceRequestValidator.class), SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(ChartSpacePhotoPersister.class));
+    }
+
+    @Autowired
+    public ChartSpacePhoto2Action(ChartSpaceRequestValidator validator, SecurityInfoManager securityInfoManager,
+                                  ChartSpacePhotoPersister persister) {
+        this.validator = validator;
+        this.securityInfoManager = securityInfoManager;
+        this.persister = persister;
+    }
+
+    @Override
+    public void withUploadedFiles(List<UploadedFile> uploadedFiles) {
+        if (uploadedFiles == null) {
+            return;
+        }
+        for (UploadedFile uploaded : uploadedFiles) {
+            if ("photo".equals(uploaded.getInputName())) {
+                try {
+                    photo = PathValidationUtils.validateUploadContent(uploaded.getContent());
+                } catch (SecurityException e) {
+                    // Answered as a 400 by execute(); the file is not used.
+                    logger.warn("Rejected an invalid ChartSpace photo upload");
+                    photo = null;
+                }
+            }
+        }
+    }
+
+    /** Test seam: the upload Struts would bind. */
+    void setPhoto(File photo) {
+        this.photo = photo;
+    }
+
+    @Override
+    public String execute() throws Exception {
+        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
+        try {
+            return save(request, response);
+        } finally {
+            deleteUpload();
+        }
+    }
+
+    private String save(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        // A write: refuse every other method before any other work, GET and HEAD included.
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+        Optional<ChartSpaceRequestValidator.Validated> validated = validator.validatePostedRead(request, response);
+        if (validated.isEmpty()) {
+            return NONE;
+        }
+        int patient = validated.get().demographicNo();
+        PatientRecordAccess.require(securityInfoManager, validated.get().loggedInInfo(), String.valueOf(patient),
+                "_edoc", "w");
+        if (photo == null || !photo.isFile()) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        if (photo.length() > ChartSpacePhotoPersister.MAX_BYTES) {
+            response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+            return NONE;
+        }
+        // A patient number no chart has: nothing is filed against it.
+        if (!persister.patientExists(validated.get().loggedInInfo(), patient)) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+        Optional<Document> saved = persister.save(validated.get().loggedInInfo(), patient,
+                Files.readAllBytes(photo.toPath()), request.getParameter("uploadId"));
+        if (saved.isEmpty()) {
+            response.sendError(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE);
+            return NONE;
+        }
+        Map<String, Object> answer = new LinkedHashMap<>();
+        answer.put("id", saved.get().getId());
+        answer.put("description", saved.get().getDocdesc());
+        // Serialize before touching the response so a failure still yields a clean error, not half a body.
+        byte[] body = JSON.writeValueAsBytes(answer);
+        response.setContentType("application/json;charset=UTF-8");
+        response.setHeader("Cache-Control", "no-store");
+        response.getOutputStream().write(body);
+        return NONE;
+    }
+
+    private void deleteUpload() {
+        if (photo != null) {
+            try {
+                Files.deleteIfExists(photo.toPath());
+            } catch (IOException e) {
+                logger.warn("Could not delete a ChartSpace photo upload's temporary file");
+            }
+        }
+    }
+}

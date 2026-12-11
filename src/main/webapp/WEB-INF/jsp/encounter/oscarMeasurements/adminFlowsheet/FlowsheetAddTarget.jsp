@@ -29,9 +29,11 @@
 
 --%>
 <!DOCTYPE html>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
-<%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao" %>
+
+
+
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -48,12 +50,12 @@
 %>
 
 
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
@@ -110,6 +112,8 @@
                                                 <c:set var="__enc_2"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>
                         <c:set var="__enc_3"><carlos:encode value='<%= measurementType %>' context="uriComponent"/></c:set>
 location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetItemEditor?flowsheetId=<carlos:encode value='${__enc_2}' context="javaScript"/>&measurementType=<carlos:encode value='${__enc_3}' context="javaScript"/>';
+                    }).fail(function () {
+                        document.getElementById('rule-save-error').hidden = false;
                     });
             }
 
@@ -125,6 +129,7 @@ location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/admin
     <body>
     <h2>Flowsheet Target Editor</h2>
     <br/>
+    <p id="rule-save-error" role="alert" hidden><fmt:message key="flowsheet.ruleSaveError"/></p>
     <form name="theForm" id="theForm">
         <input type="hidden" name="flowsheetId" value="<carlos:encode value='<%= flowsheetId %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="measurementType" value="<carlos:encode value='<%= measurementType %>' context="htmlAttribute"/>"/>
@@ -146,7 +151,6 @@ location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/admin
                         <option value="isMale">isMale</option>
                         <option value="isFemale">isFemale</option>
                         <option value="isDataEqualTo">isDataEqualTo</option>
-                        <option value="patientAge">patientAge</option>
                     </select>
                 </td>
             </tr>

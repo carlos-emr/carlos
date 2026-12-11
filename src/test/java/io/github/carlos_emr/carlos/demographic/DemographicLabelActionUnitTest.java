@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -47,6 +48,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.InOrder;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -94,14 +96,21 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         when(loggedInInfo.getLoggedInProvider()).thenReturn(provider);
         when(provider.getProviderNo()).thenReturn("999998");
+        // Answer as SecurityInfoManager does: it refuses any patient number that is not already
+        // canonical (#6958), so a test that hands it an unvalidated identifier sees that refusal.
         when(security.hasPrivilege(eq(loggedInInfo), eq("_demographic"), eq("r"), any()))
-                .thenReturn(true);
+                .thenAnswer(invocation -> {
+                    String patient = invocation.getArgument(3);
+                    return patient == null || PatientRecordAccess.canonicalizePositiveDemographicNo(patient) != null;
+                });
         servlet = mockStatic(ServletActionContext.class);
         servlet.when(ServletActionContext::getRequest).thenReturn(request);
         servlet.when(ServletActionContext::getResponse).thenReturn(response);
         session = mockStatic(LoggedInInfo.class);
         session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
+        session.when(() -> LoggedInInfo.requireLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                .thenCallRealMethod();
         pdf = mockStatic(DemographicLabelPdf.class);
     }
 
@@ -110,6 +119,15 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
         if (pdf != null) pdf.close();
         if (session != null) session.close();
         if (servlet != null) servlet.close();
+    }
+
+    @ParameterizedTest @EnumSource(Route.class)
+    void shouldRejectMissingSession_beforeLoadingLabel(Route route) {
+        session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
+        ActionSupport action = route.action.get();
+        assertThrows(SecurityException.class, action::execute);
+        verifyNoInteractions(security);
+        assertNoLabelAccess();
     }
 
     @ParameterizedTest @EnumSource(Route.class)
@@ -122,29 +140,19 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest @EnumSource(Route.class)
-    void shouldRejectCanonicalPatientDenial_whenIdHasLeadingZeros(Route route) {
-        request.setParameter("demographic_no", "0012345");
-        when(security.hasPrivilege(loggedInInfo, "_demographic", "r", "12345"))
-                .thenReturn(false);
-        ActionSupport action = route.action.get();
-        assertThrows(SecurityException.class, action::execute);
-        assertNoLabelAccess();
-    }
-
-    @ParameterizedTest @EnumSource(Route.class)
-    void shouldRespectRawPatientDenial_beforeNormalizingId(Route route) {
-        request.setParameter("demographic_no", "0012345");
-        when(security.hasPrivilege(loggedInInfo, "_demographic", "r", "0012345"))
-                .thenReturn(false);
-        ActionSupport action = route.action.get();
-        assertThrows(SecurityException.class, action::execute);
-        verify(security, never()).hasPrivilege(loggedInInfo, "_demographic", "r", "12345");
-        assertNoLabelAccess();
+    void shouldCheckChartReadBeforePatientRead_forCanonicalPatient(Route route) throws Exception {
+        assertRendered(route, null);
+        InOrder order = inOrder(security);
+        order.verify(security).hasPrivilege(loggedInInfo, "_demographic", "r", null);
+        order.verify(security).hasPrivilege(loggedInInfo, "_demographic", "r", "12345");
     }
 
     static Stream<Arguments> invalidIds() {
+        // The HIN-shaped values are what the installed phi-in-error-pages check sends; the
+        // padded and signed spellings are aliases JDBC would match to patient 12345.
         return Arrays.stream(Route.values()).flatMap(route ->
-                Stream.of(null, "", "abc", "0", "-1", "2147483648", "1 OR 1=1")
+                Stream.of(null, "", "abc", "0", "-1", "2147483648", "1000000000x", "9999999999x", "1 OR 1=1",
+                                "0012345", "+12345", " 12345", "12345 ", "12345,1")
                         .map(id -> Arguments.of(route, id)));
     }
 
@@ -154,6 +162,9 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
         else request.setParameter("demographic_no", id);
         assertThat(route.action.get().execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
+        // Only the chart-wide check ran: no patient, valid or aliased, was looked up.
+        verify(security).hasPrivilege(loggedInInfo, "_demographic", "r", null);
+        verify(security, never()).hasPrivilege(eq(loggedInInfo), eq("_demographic"), eq("r"), notNull());
         assertNoLabelAccess();
     }
 
@@ -172,14 +183,6 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
         assertThrows(SecurityException.class, action::execute);
         assertThat(response.getErrorMessage()).isNull();
         assertNoLabelAccess();
-    }
-
-    @ParameterizedTest @EnumSource(Route.class)
-    void shouldUseCanonicalAuthorizedPatient_whenIdHasLeadingZeros(Route route) throws Exception {
-        request.setParameter("demographic_no", "0012345");
-        assertRendered(route, null);
-        verify(security).hasPrivilege(loggedInInfo, "_demographic", "r", "0012345");
-        verify(security).hasPrivilege(loggedInInfo, "_demographic", "r", "12345");
     }
 
     @ParameterizedTest @EnumSource(Route.class)
@@ -240,7 +243,7 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
                     String javascript = invocation.getArgument(3);
                     if (silent == null) assertThat(javascript).isNull();
                     else {
-                        assertThat(javascript).contains("this.print(params)", "Test printer");
+                        assertThat(javascript).contains("this.print(params)", "params.printerName='Test\\x20printe\\x72';");
                         if (silent) assertThat(javascript).contains("interactionLevel.silent");
                         else assertThat(javascript).doesNotContain("interactionLevel.silent");
                     }

@@ -48,6 +48,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
+import io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableException;
 import io.github.carlos_emr.carlos.prevention.pageUtil.PreventionReportDisplay;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -70,6 +71,7 @@ public class FOBTReport implements PreventionReport {
     public Hashtable<String, Object> runReport(LoggedInInfo loggedInInfo, ArrayList<ArrayList<String>> list, Date asofDate) {
 
         int inList = 0;
+        int unreadable = 0;
         double done = 0, doneWithGrace = 0;
         ArrayList<PreventionReportDisplay> returnReport = new ArrayList<PreventionReportDisplay>();
 
@@ -78,10 +80,22 @@ public class FOBTReport implements PreventionReport {
             Integer demo = Integer.valueOf(fieldList.get(0));
 
             //search   prevention_date prevention_type  deleted   refused
-            ArrayList<Map<String, Object>> prevs = PreventionData.getPreventionData(loggedInInfo, "FOBT", demo);
+            // Both reads decide this patient's row, so either failing makes the row unreadable.
+            ArrayList<Map<String, Object>> prevs;
+            ArrayList<Map<String, Object>> colonoscopys;
+            try {
+                prevs = PreventionData.getExactPreventionData(loggedInInfo, "FOBT", demo);
+                colonoscopys = PreventionData.getExactPreventionData(loggedInInfo, "COLONOSCOPY", demo);
+            } catch (PreventionSourceUnavailableException unavailable) {
+                // One unreadable chart must neither abort the report nor vanish from it: the
+                // patient is listed as "could not be read" and counted for the page's notice.
+                returnReport.add(PreventionReportDisplay.unreadable(demo));
+                PreventionData.logUnreadable("FOBT prevention report", demo);
+                unreadable++;
+                continue;
+            }
 
             ArrayList<Map<String, Object>> noFutureItems = removeFutureItems(prevs, asofDate);
-            ArrayList<Map<String, Object>> colonoscopys = PreventionData.getPreventionData(loggedInInfo, "COLONOSCOPY", demo);
 
             PreventionReportDisplay prd = new PreventionReportDisplay();
             prd.demographicNo = demo;
@@ -144,7 +158,11 @@ public class FOBTReport implements PreventionReport {
                 }
 
 
-                if (prevDate != null && !refused && dueDate.after(prevDate) && cutoffDate.before(prevDate)) { // due
+                // A last test exactly on the cutoff day is still "due": with before() here and
+                // after() below, that day matched neither branch, left the state null and the
+                // letter step failed on it. prevDate is set here: removeFutureItems kept only rows
+                // whose date parses with this same pattern.
+                if (!refused && dueDate.after(prevDate) && !cutoffDate.after(prevDate)) { // due
                     prd.rank = 2;
                     prd.lastDate = prevDateStr;
                     prd.state = "due";
@@ -202,6 +220,7 @@ public class FOBTReport implements PreventionReport {
         h.put("percent", percentStr);
         h.put("percentWithGrace", percentWithGraceStr);
         h.put("returnReport", returnReport);
+        h.put(UNREADABLE_COUNT, "" + unreadable);
         h.put("inEligible", "" + inList);
         h.put("eformSearch", "FOBT");
         h.put("followUpType", "FOBF");
@@ -279,6 +298,7 @@ public class FOBTReport implements PreventionReport {
     private static final String PHONE1 = "P1";
     private static final String CALLFU = "Follow Up";
 
+    /** Applies the existing screening recall schedule using follow-up values and dates; lab source links are unused. */
     private String letterProcessing(PreventionReportDisplay prd, String measurementType, Date asofDate, Date prevDate) {
         if (prd != null) {
             boolean inclUpToDate = false;
@@ -296,7 +316,7 @@ public class FOBTReport implements PreventionReport {
             }
 
             if (prd.state.equals("No Info") || prd.state.equals("due") || prd.state.equals("Overdue") || inclUpToDate) {
-                EctMeasurementsDataBeanHandler measurementDataHandler = new EctMeasurementsDataBeanHandler(prd.demographicNo, measurementType);
+                EctMeasurementsDataBeanHandler measurementDataHandler = new EctMeasurementsDataBeanHandler(prd.demographicNo, measurementType, false);
                 Collection<EctMeasurementsDataBean> followupData = measurementDataHandler.getMeasurementsDataVector();
 
                 if (followupData.size() == 0) {

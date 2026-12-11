@@ -46,7 +46,7 @@
 --%>
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
@@ -66,7 +66,7 @@
     request.setAttribute("cspNonce", cspNonce);
     response.setHeader("Content-Security-Policy",
             "default-src 'self'; img-src 'self' data: blob:; script-src 'self' 'nonce-" + cspNonce
-                    + "'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'");
+                    + "'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'");
     String ctx = request.getContextPath();
 %>
 <!DOCTYPE html>

@@ -42,8 +42,8 @@
 --%>
 
 
-<%@page import="io.github.carlos_emr.carlos.util.ConversionUtils"%>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay"%>
+
+
 <%  long start = System.currentTimeMillis(); %>
 <%@include file="/WEB-INF/jsp/casemgmt/taglibs.jsp"%>
 <fmt:setBundle basename="oscarResources"/>
@@ -58,9 +58,10 @@
 <%@page import="io.github.carlos_emr.carlos.commn.model.PartialDate"%>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils"%>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo"%>
-<%@page import="org.owasp.encoder.Encode" %>
+
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.services.security.SecurityManager" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege" %>
 <%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
@@ -68,7 +69,7 @@
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <%
@@ -88,19 +89,27 @@
 <c:set var="ctx" value="${pageContext.request.contextPath}"
 	scope="request" />
 <c:set var="num" value="${fn:length(Notes)}" />
+<c:if test="${not empty param.title}">
+    <fmt:message key="${param.title}" var="cppTitle" />
+</c:if>
 <div class="nav-menu-heading" style="background-color:#<carlos:encode value='<%= request.getParameter("hc") != null ? request.getParameter("hc") : "" %>' context="cssString"/>"><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
 <div class="nav-menu-add-button">
 <h3>
 <%
-    String paramTitle = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("title"));
     String paramCmd = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("cmd"));
     String paramDemoNo = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("demographicNo"));
 
 	LoggedInInfo loggedInInfo=LoggedInInfo.getLoggedInInfoFromSession(request);
-	SecurityManager securityManager = new SecurityManager();
-	if(securityManager.hasWriteAccess("_" + request.getParameter("issue_code"),roleName$)) {
+	String issueCodeParam = request.getParameter("issue_code");
+	String issueOverride = issueCodeParam != null && !issueCodeParam.isBlank() ? "_" + issueCodeParam : "";
+	String canonicalParamDemoNo = paramDemoNo.isEmpty()
+			? null
+			: OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(paramDemoNo);
+	boolean validDemoParam = paramDemoNo.isEmpty() || canonicalParamDemoNo != null;
+	if(validDemoParam && OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+			loggedInInfo, roleName$, "_casemgmt.notes", issueOverride, SecurityInfoManager.WRITE, canonicalParamDemoNo)) {
 %>
-<a href="javascript:void(0)" title='Add Item' onclick="return showEdit(event,'<fmt:message key="<%= paramTitle %>" />','',0,'','','','<carlos:encode value='<%= (String) request.getAttribute("addUrl") %>' context="javaScriptAttribute"/>0', '<carlos:encode value='<%= paramCmd %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= (String) request.getAttribute("identUrl") %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= (String) request.getAttribute("cppIssue") %>' context="javaScriptAttribute"/>','','<carlos:encode value='<%= paramDemoNo %>' context="javaScriptAttribute"/>');">+</a>
+<a href="javascript:void(0)" title='Add Item' onclick="return showEdit(event,'${carlos:forJavaScriptAttribute(cppTitle)}','',0,'','','','<carlos:encode value='<%= (String) request.getAttribute("addUrl") %>' context="javaScriptAttribute"/>0', '<carlos:encode value='<%= paramCmd %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= (String) request.getAttribute("identUrl") %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= (String) request.getAttribute("cppIssue") %>' context="javaScriptAttribute"/>','','<carlos:encode value='<%= paramDemoNo %>' context="javaScriptAttribute"/>');">+</a>
 <% } else { %>
 	&nbsp;
 <% } %>
@@ -109,7 +118,7 @@
 <div class="nav-menu-title">
 <h3>
 	<a href="javascript:void(0)" onclick="return showIssueHistory('<carlos:encode value='<%= io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("demographicNo")) %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= String.valueOf(request.getAttribute("issueIds")) %>' context="javaScriptAttribute"/>');">
-<fmt:message key="<%= paramTitle %>" /></a>
+<carlos:encode value="${cppTitle}"/></a>
 </h3>
 </div>
 </div>
@@ -123,13 +132,24 @@
         </c:choose>
 
 <ul>
-<c:if test="${empty Notes}">
-    <li class="cpp-empty-state"><fmt:message key="casemgmt.viewNotes.msgNoNotes"/></li>
-</c:if>
+<%-- A section without notes stays blank. It gets the same empty row the navbar modules print
+     (LeftNavBarDisplay.jsp), so an empty section keeps the spacing of its neighbours; it carries
+     no placeholder sentence. --%>
+<c:if test="${empty Notes}"><li>&nbsp;</li></c:if>
 <%
     List<CaseManagementNoteExt> noteExts = (List<CaseManagementNoteExt>)request.getAttribute("NoteExts");
     List<CaseManagementNote> notes = (List<CaseManagementNote>) request.getAttribute("Notes");
-    if (notes != null) {
+    if (notes != null && !notes.isEmpty()) {
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
+        CppPreferencesUIBean prefsBean = new CppPreferencesUIBean(providerNo);
+        prefsBean.loadValues();
+        // The single-line setting has its own first-row lookup on legacy duplicate properties.
+        boolean singleLine = Boolean.parseBoolean(CarlosProperties.getInstance().getProperty("echart.cpp.single_line", "false"));
+        UserPropertyDAO userPropertyDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
+        UserProperty prop = userPropertyDao.getProp(providerNo, UserProperty.CPP_SINGLE_LINE);
+        if (prop != null) {
+            singleLine = "yes".equals(prop.getValue());
+        }
         for (int i = 0; i < notes.size(); i++) {
             CaseManagementNote note = notes.get(i);
 %>
@@ -142,9 +162,6 @@
     <% } %>
 
 <%
-            CppPreferencesUIBean prefsBean = new CppPreferencesUIBean(loggedInInfo.getLoggedInProviderNo());
-            prefsBean.loadValues();
-
             String addlData = CaseManagementViewAction.getCppAdditionalData(note.getId(), (String) request.getAttribute("cppIssue"), noteExts, prefsBean);
             String strNoteExts = getNoteExts(note.getId(), noteExts);
 
@@ -156,12 +173,6 @@
 
             String htmlNoteTxt = SafeEncode.forHtml(note.getNote() + addlData);
 
-            boolean singleLine = Boolean.valueOf(CarlosProperties.getInstance().getProperty("echart.cpp.single_line", "false"));
-            UserPropertyDAO userPropertyDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
-            UserProperty prop = userPropertyDao.getProp(loggedInInfo.getLoggedInProviderNo(), UserProperty.CPP_SINGLE_LINE);
-            if (prop != null) {
-                singleLine = "yes".equals(prop.getValue());
-            }
             if (singleLine) {
                 if (htmlNoteTxt.indexOf("\n") != -1) {
                     htmlNoteTxt = htmlNoteTxt.substring(0, htmlNoteTxt.indexOf("\n")) + "...";
@@ -179,8 +190,8 @@
             while (iter.hasNext()) {
                 CaseManagementIssue iss = iter.next();
                 strNoteIssues.append(iss.getIssue_id()).append(";")
-                             .append(iss.getIssue().getCode()).append(";")
-                             .append(SafeEncode.forJavaScript(iss.getIssue().getDescription()));
+                             .append(SafeEncode.forUriComponent(iss.getIssue().getCode())).append(";")
+                             .append(SafeEncode.forUriComponent(iss.getIssue().getDescription()));
                 if (iter.hasNext()) {
                     strNoteIssues.append(";");
                 }
@@ -195,7 +206,7 @@
                    title="Rev:<%= note.getRevision() %> - <%= note.getUpdate_date() %>&#10;<carlos:encode value='<%= note.getNote() %>' context="htmlAttribute"/>"
                    id="listNote<%= note.getId() %>"
                    href="javascript:void(0)"
-                   onclick="showEdit(event,'<fmt:message key="${param.title}" />','<%= note.getId() %>','<carlos:encode value='<%= editors.toString() %>' context="javaScript"/>','<%= note.getObservation_date() %>','<%= note.getRevision() %>','<%= noteTxt %>', '<carlos:encode value='<%= (String) request.getAttribute("addUrl") %>' context="javaScriptAttribute"/><%= note.getId() %>', '<carlos:encode value='<%= StringUtils.noNull(request.getParameter("cmd")) %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= (String) request.getAttribute("identUrl") %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= strNoteIssues.toString() %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= strNoteExts %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= StringUtils.noNull(request.getParameter("demographicNo")) %>' context="javaScriptAttribute"/>');return false;">
+                   onclick="showEdit(event,'${carlos:forJavaScriptAttribute(cppTitle)}','<%= note.getId() %>','<carlos:encode value='<%= editors.toString() %>' context="javaScript"/>','<%= note.getObservation_date() %>','<%= note.getRevision() %>','<%= noteTxt %>', '<carlos:encode value='<%= (String) request.getAttribute("addUrl") %>' context="javaScriptAttribute"/><%= note.getId() %>', '<carlos:encode value='<%= StringUtils.noNull(request.getParameter("cmd")) %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= (String) request.getAttribute("identUrl") %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= strNoteIssues.toString() %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= strNoteExts %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= StringUtils.noNull(request.getParameter("demographicNo")) %>' context="javaScriptAttribute"/>');return false;">
             </c:when>
             <c:otherwise>
                 <a class="topLinks"
@@ -204,7 +215,7 @@
                    title="Rev:<%= note.getRevision() %> - <%= note.getUpdate_date() %>&#10;<carlos:encode value='<%= note.getNote() %>' context="htmlAttribute"/>"
                    id="listNote<%= note.getId() %>"
                    href="javascript:void(0)"
-                   onclick="showEdit(event,'<fmt:message key="${param.title}" />','<%= note.getId() %>','<carlos:encode value='<%= editors.toString() %>' context="javaScript"/>','<%= note.getObservation_date() %>','<%= note.getRevision() %>','<%= noteTxt %>', '<carlos:encode value='<%= (String) request.getAttribute("addUrl") %>' context="javaScriptAttribute"/><%= note.getId() %>', '<carlos:encode value='<%= StringUtils.noNull(request.getParameter("cmd")) %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= (String) request.getAttribute("identUrl") %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= strNoteIssues.toString() %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= strNoteExts %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= StringUtils.noNull(request.getParameter("demographicNo")) %>' context="javaScriptAttribute"/>');return false;">
+                   onclick="showEdit(event,'${carlos:forJavaScriptAttribute(cppTitle)}','<%= note.getId() %>','<carlos:encode value='<%= editors.toString() %>' context="javaScript"/>','<%= note.getObservation_date() %>','<%= note.getRevision() %>','<%= noteTxt %>', '<carlos:encode value='<%= (String) request.getAttribute("addUrl") %>' context="javaScriptAttribute"/><%= note.getId() %>', '<carlos:encode value='<%= StringUtils.noNull(request.getParameter("cmd")) %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= (String) request.getAttribute("identUrl") %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= strNoteIssues.toString() %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= strNoteExts %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= StringUtils.noNull(request.getParameter("demographicNo")) %>' context="javaScriptAttribute"/>');return false;">
             </c:otherwise>
         </c:choose>
 
@@ -230,7 +241,8 @@
 		if (key.contains(" Date")) {
 		    val = readPartialDate(cme);
 		} else {
-		    val = SafeEncode.forJavaScript(cme.getValue());
+		    // Protect the semicolon-delimited transport; the outer tag encodes the onclick context.
+		    val = SafeEncode.forUriComponent(cme.getValue());
 		}
 		if (strcme.length()>0) strcme.append(";");
 		strcme.append(key + ";" + val);

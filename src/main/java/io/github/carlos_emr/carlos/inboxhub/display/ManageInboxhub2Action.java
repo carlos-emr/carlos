@@ -138,7 +138,7 @@ public class ManageInboxhub2Action extends ActionSupport {
      */
     public String displayInboxForm() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment.doctorLink", SecurityInfoManager.READ, null)) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_appointment.doctorLink", SecurityInfoManager.READ, null)) {
             return "unauthorized";
         }
 
@@ -148,7 +148,7 @@ public class ManageInboxhub2Action extends ActionSupport {
         labDataController.setInboxFormQueryUnclaimed(query, unclaimed);
 
         labDataController.sanitizeInboxFormQuery(loggedInInfo, query, null, null);
-        CategoryData categoryData = labDataController.getCategoryData(query);
+        CategoryData categoryData = labDataController.getCategoryData(loggedInInfo, query);
         int[] totalCounts = labDataController.getTotalResultsCountBasedOnQuery(query, categoryData);
 
         request.setAttribute("totalDocsCount", totalCounts[0]);
@@ -163,7 +163,7 @@ public class ManageInboxhub2Action extends ActionSupport {
      * Displays the inbox results in a paginated list format.
      * <p>
      * This method retrieves and displays laboratory results, documents, and HRM data in a
-     * list view with pagination support. It delegates to {@link #fetchLabData(HttpServletRequest)}
+     * list view with pagination support. It delegates to {@link #fetchLabData(HttpServletRequest, LoggedInInfo)}
      * to retrieve the actual result data based on current query parameters including page number,
      * page size, demographic filters, and type filters.
      * </p>
@@ -175,11 +175,11 @@ public class ManageInboxhub2Action extends ActionSupport {
      */
     public String displayInboxList() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment.doctorLink", SecurityInfoManager.READ, null)) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_appointment.doctorLink", SecurityInfoManager.READ, null)) {
             return "unauthorized";
         }
 
-        fetchLabData(request);
+        fetchLabData(request, loggedInInfo);
         return "displayList";
     }
 
@@ -188,7 +188,7 @@ public class ManageInboxhub2Action extends ActionSupport {
      * <p>
      * This method retrieves and displays laboratory results, documents, and HRM data in a
      * more detailed view with enhanced result information. Like {@link #displayInboxList()},
-     * it delegates to {@link #fetchLabData(HttpServletRequest)} to retrieve result data based
+     * it delegates to {@link #fetchLabData(HttpServletRequest, LoggedInInfo)} to retrieve result data based
      * on current query parameters.
      * </p>
      * <p>
@@ -199,11 +199,11 @@ public class ManageInboxhub2Action extends ActionSupport {
      */
     public String displayInboxView() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment.doctorLink", SecurityInfoManager.READ, null)) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_appointment.doctorLink", SecurityInfoManager.READ, null)) {
             return "unauthorized";
         }
 
-        fetchLabData(request);
+        fetchLabData(request, loggedInInfo);
         return "displayView";
     }
 
@@ -237,10 +237,9 @@ public class ManageInboxhub2Action extends ActionSupport {
      * </ul>
      *
      * @param request HttpServletRequest the servlet request containing query parameters and session data
+     * @param loggedInInfo the authorized inbox viewer
      */
-    private void fetchLabData(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
+    private void fetchLabData(HttpServletRequest request, LoggedInInfo loggedInInfo) {
         String page = request.getParameter("page");
         String pageSize = request.getParameter("pageSize");
         String demographicFilter = request.getParameter("demographicFilter");
@@ -271,7 +270,7 @@ public class ManageInboxhub2Action extends ActionSupport {
         labDataController.sanitizeInboxFormQuery(loggedInInfo, query, demographicFilter, typeFilter);
         ArrayList<LabResultData> labDocs = labDataController.getLabData(loggedInInfo, query);
         if (labDocs.size() > 0) {
-            String providerNo = request.getSession().getAttribute("user").toString();
+            String providerNo = loggedInInfo.getLoggedInProviderNo();
             ArrayList<String> labLinks = labDataController.getLabLink(labDocs, query, request.getContextPath(), providerNo);
             request.setAttribute("labLinks", labLinks);
         }
@@ -279,7 +278,10 @@ public class ManageInboxhub2Action extends ActionSupport {
         request.setAttribute("page", page);
         request.setAttribute("pageSize", pageSize);
         request.setAttribute("labDocs", labDocs);
-        request.setAttribute("hasMoreData", labDocs.size() > 0);
+        // An omitted document occupied a position in this database page. Even if
+        // none of its rows can be displayed, the next offset can hold valid results.
+        request.setAttribute("hasMoreData", !labDocs.isEmpty()
+                || Boolean.TRUE.equals(request.getAttribute("inboxDocumentsIncomplete")));
         request.setAttribute("searchProviderNo", query.getSearchProviderNo());
     }
 

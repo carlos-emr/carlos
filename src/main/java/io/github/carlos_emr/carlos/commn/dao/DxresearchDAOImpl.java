@@ -32,6 +32,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -63,6 +64,58 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @Repository
 @SuppressWarnings("unchecked")
 public class DxresearchDAOImpl extends AbstractDaoImpl<Dxresearch> implements DxresearchDAO {
+
+    /** Ids per DELETE in {@link #removeAllAssociationEntries()}, well within any statement parameter limit. */
+    private static final int ASSOCIATION_DELETE_CHUNK = 1000;
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public java.util.List<io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column> readCdsExportReceiptColumns() {
+        return CdsExportNativeMetadataReadSupport.read(entityManager, CdsExportNativeMetadataReadSupport.Table.DISEASE_REGISTRY);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto readCdsExportSourceSchema() {
+        return CdsExportPatientTableReadSupport.schema(entityManager, CdsExportPatientTableReadSupport.Plan.DISEASE_REGISTRY);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public long countCdsExportRows(int patient) {
+        return CdsExportPatientTableReadSupport.count(entityManager, CdsExportPatientTableReadSupport.Plan.DISEASE_REGISTRY, patient);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public List<io.github.carlos_emr.carlos.commn.dto.CdsExportRawRowDto> findCdsExportRowsAfter(int patient, Long afterId, int limit) {
+        return CdsExportPatientTableReadSupport.page(entityManager, CdsExportPatientTableReadSupport.Plan.DISEASE_REGISTRY, patient, afterId, limit);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public byte[] readCdsExportValueChunk(int patient, long rowId, String column, long offset, int length) {
+        return CdsExportPatientTableReadSupport.chunk(entityManager, CdsExportPatientTableReadSupport.Plan.DISEASE_REGISTRY, patient, rowId, column, offset, length);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public List<io.github.carlos_emr.carlos.commn.dto.CdsExportDiagnosisCodeReferenceDto> readCdsExportDiagnosisCodeReferences(int patient) {
+        return CdsExportDiagnosisCodeReadSupport.read(entityManager, patient);
+    }
+
+    @Override
+    public List<CdmPatientRow> findActiveCdmPatients(List<String> codes) {
+        if (codes.isEmpty()) throw new IllegalArgumentException("At least one diagnosis code is required");
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = entityManager.createNativeQuery("SELECT de.demographic_no,de.provider_no,d.dxresearch_code"
+                        + " FROM dxresearch d,demographic de WHERE de.demographic_no=d.demographic_no"
+                        + " AND d.dxresearch_code IN (:codes) AND d.status='A' AND de.patient_status='AC' ORDER BY de.demographic_no", Object[].class)
+                .setParameter("codes", codes).getResultList();
+        return rows.stream().map(row -> new CdmPatientRow(String.valueOf(row[0]),
+                org.apache.commons.lang3.StringUtils.trimToEmpty((String) row[1]),
+                org.apache.commons.lang3.StringUtils.trimToEmpty((String) row[2]))).toList();
+    }
     private static final Logger logger = MiscUtils.getLogger();
 
     public DxresearchDAOImpl() {
@@ -403,11 +456,50 @@ public class DxresearchDAOImpl extends AbstractDaoImpl<Dxresearch> implements Dx
         return diagnosis.getId();
     }
 
+    /**
+     * Deletes the registry entries an issue association added ({@code association = 1}).
+     *
+     * <p>The rows are found by a plain read and deleted by primary key, in chunks. {@code association} has no index,
+     * so a DELETE that filters on it scans the table and, on MariaDB's default REPEATABLE READ, locks every row of
+     * {@code dxresearch} until the caller's transaction ends: while the association rebuild ran, every diagnosis
+     * saved from a chart waited on it. Deleting by key locks only the rows deleted. The {@code association}
+     * condition is kept on the delete, so a row changed since the read is left alone.</p>
+     *
+     * <p>The association rebuild reads the ids with its matches instead ({@link #findAssociationEntryIds()}) and
+     * deletes those ({@link #removeAssociationEntries}), so an entry a chart adds after it read them is kept.</p>
+     */
     public void removeAllAssociationEntries() {
-        String hql = "DELETE from Dxresearch dx WHERE dx.association='1'";
-        Query query = entityManager.createQuery(hql);
+        removeAssociationEntries(findAssociationEntryIds());
+    }
 
-        query.executeUpdate();
+    @Override
+    public List<Integer> findAssociationEntryIds() {
+        // association is a numeric flag: Hibernate 6+ refuses to compare it with the text '1'.
+        return entityManager.createQuery(
+                "select dx.dxresearchNo from Dxresearch dx where dx.association = 1", Integer.class).getResultList();
+    }
+
+    @Override
+    public List<AssociationEntry> findAssociationEntries() {
+        List<Object[]> rows = entityManager.createQuery(
+                "select dx.dxresearchNo, dx.demographicNo, dx.dxresearchCode, dx.codingSystem from Dxresearch dx"
+                        + " where dx.association = 1 order by dx.dxresearchNo", Object[].class).getResultList();
+        List<AssociationEntry> entries = new ArrayList<>(rows.size());
+        for (Object[] row : rows) {
+            entries.add(new AssociationEntry((Integer) row[0], (Integer) row[1], (String) row[2], (String) row[3]));
+        }
+        return entries;
+    }
+
+    @Override
+    public void removeAssociationEntries(Collection<Integer> entryIds) {
+        List<Integer> ids = new ArrayList<>(entryIds);
+        for (int from = 0; from < ids.size(); from += ASSOCIATION_DELETE_CHUNK) {
+            List<Integer> chunk = ids.subList(from, Math.min(ids.size(), from + ASSOCIATION_DELETE_CHUNK));
+            entityManager.createQuery("delete from Dxresearch dx where dx.dxresearchNo in (:ids) and dx.association = 1")
+                    .setParameter("ids", chunk)
+                    .executeUpdate();
+        }
     }
 
     @SuppressWarnings("unchecked")

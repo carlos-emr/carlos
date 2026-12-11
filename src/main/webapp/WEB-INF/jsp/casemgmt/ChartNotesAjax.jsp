@@ -44,35 +44,36 @@
 <%@page buffer="1024kb" %>
 <% response.setBufferSize(1024 * 1024); %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="io.github.carlos_emr.Misc" %>
-<%@page import="io.github.carlos_emr.carlos.util.UtilMisc" %>
+<%@page import="io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown" %>
+
+
 <%@include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@page import="java.util.Enumeration" %>
-<%@page import="io.github.carlos_emr.carlos.encounter.pageUtil.NavBarDisplayDAO" %>
-<%@page import="java.util.Arrays,java.util.Properties,java.util.List,java.util.Set,java.util.ArrayList,java.util.Enumeration,java.util.HashSet,java.util.Iterator,java.text.SimpleDateFormat,java.util.Calendar,java.util.Date,java.text.ParseException" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.UserProperty,io.github.carlos_emr.carlos.casemgmt.model.*,io.github.carlos_emr.carlos.casemgmt.service.* " %>
+
+<%@page import="java.util.List, java.util.ArrayList, java.util.Enumeration, java.util.Iterator, java.text.SimpleDateFormat, java.util.Calendar, java.util.Date, java.text.ParseException" %>
+<%@page import="io.github.carlos_emr.carlos.commn.model.UserProperty, io.github.carlos_emr.carlos.casemgmt.model.*" %>
 <%@page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.*" %>
 <%@page import="io.github.carlos_emr.carlos.PMmodule.model.*" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.*" %>
 <%@page import="io.github.carlos_emr.carlos.util.DateUtils" %>
 <%@page import="io.github.carlos_emr.carlos.documentManager.EDocUtil" %>
-<%@page import="org.springframework.web.context.WebApplicationContext" %>
-<%@page import="org.springframework.web.context.support.WebApplicationContextUtils" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.common.Colour" %>
+
+
+
 <%@page import="io.github.carlos_emr.carlos.documentManager.EDoc" %>
-<%@page import="org.springframework.web.context.support.WebApplicationContextUtils" %>
-<%@page import="com.quatro.dao.security.*,io.github.carlos_emr.carlos.model.security.Secrole" %>
+
+
 <%@page import="io.github.carlos_emr.carlos.utility.EncounterUtil" %>
-<%@page import="org.apache.cxf.common.i18n.UncheckedException" %>
+
 <%@page import="io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay" %>
 <%@page import="io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO" %>
+
 <%@page import="io.github.carlos_emr.CarlosProperties" %>
 <%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LogSafe" %>
@@ -82,8 +83,8 @@
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
 <%@page import="io.github.carlos_emr.carlos.casemgmt.web.NoteDisplayNonNote" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.EncounterTemplateDao" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.web.CheckBoxBean" %>
+
+
 <%@page import="io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.EmailLog" %>
 <%@page import="io.github.carlos_emr.carlos.managers.EmailManager" %>
@@ -95,7 +96,7 @@
 <%@ page import="io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Facility" %>
-<%@ page import="org.owasp.encoder.Encode" %>
+
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%
@@ -120,7 +121,7 @@
     EmailManager emailManager = SpringUtils.getBean(EmailManager.class);
 EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManager.class);
 
-    String pId = (String) session.getAttribute("case_program_id");
+    String pId = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.resolve(request);
     Program program = null;
     if (pId == null) {
         pId = "";
@@ -129,22 +130,16 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
         program = programDao.getProgram(Integer.valueOf(pId));
     }
 
-    String demographicNo = request.getParameter("demographicNo");
-    EctSessionBean bean;
-    if ((bean = (EctSessionBean) request.getSession().getAttribute("EctSessionBean")) == null) {
-        response.sendRedirect(request.getContextPath() + "/casemgmt/ViewError");
-        return;
-    }
-    // The session bean follows whichever chart was entered last in any window of this login
-    // (issues #4556, #4673). Only this chart's own patient may supply its entry metadata and its
-    // pending message; another chart's are neither shown here nor consumed.
     String chartPatientNo;
     try {
         chartPatientNo = EncounterPatientContext.requireDemographicNo(request);
     } catch (IllegalArgumentException invalidPatient) {
-        chartPatientNo = null;
+        response.sendError(400);
+        return;
     }
-    boolean ownChartBean = chartPatientNo != null && chartPatientNo.equals(bean.demographicNo);
+    String demographicNo = chartPatientNo;
+    EctSessionBean bean = EncounterPatientContext.entryOrLoggedIn(request, loggedInInfo, chartPatientNo);
+    // Encounter metadata belongs to the explicitly named chart.
 
     // This chart's own entry provider: the patient's remembered entry, or the logged-in provider
     // when this login has not entered the chart. The login-wide bean's belongs to whichever chart
@@ -182,7 +177,7 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
     Date dToday = new Date();
     String strToday = jsfmt.format(dToday);
 
-    String frmName = "caseManagementEntryForm" + demographicNo;
+    String frmName = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.formKey(request, demographicNo);
     CaseManagementEntryFormBean cform = (CaseManagementEntryFormBean) session.getAttribute(frmName);
 
     if (cform == null) {
@@ -352,15 +347,26 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                 }
             }
 
+            // An encounter note's text may carry Markdown marks (NoteMarkdown, #4349); documents, eForms,
+            // forms, invoices, history and email notes are generated text and are shown as before.
+            boolean formattedNote = !(note.isDocument() || note.isCpp() || note.isEformData()
+                    || note.isEncounterForm() || note.isInvoice() || note.isEmailNote());
+            String rawNote = noteStr == null ? "" : noteStr;
             noteStr = SafeEncode.forHtml(noteStr);
             fulltxt = fullTxtFormat.get(pos);
             --pos;
             bgColour = CaseManagementViewAction.getNoteColour(note);
-            if (fulltxt) {
+            if (fulltxt && formattedNote) {
+                // The formatted note, then its stored text in a template: the editor takes the text
+                // from there (renderedNoteText), so the marks survive an edit. Both are escaped.
+                noteStr = "<div class=\"note-md\">" + NoteMarkdown.toHtml(rawNote) + "</div><template class=\"note-src\">"
+                        + SafeEncode.forHtml(rawNote) + "</template>";
+            } else if (fulltxt) {
                 noteStr = noteStr.replaceAll("\n", "<br>");
             } else {
-                length = noteStr.length() > 50 ? 50 : noteStr.length();
-                noteStr = noteStr.substring(0, length);
+                // Cut before escaping, so an entity is never cut in half; without its marks.
+                String shortText = formattedNote ? NoteMarkdown.toPlainText(rawNote) : rawNote;
+                noteStr = SafeEncode.forHtml(shortText.length() > 50 ? shortText.substring(0, 50) : shortText);
             }
 
             boolean editWarn = !note.isSigned() && !note.getProviderNo().equals(provNo);
@@ -438,10 +444,7 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                 savedNoteId =<%=note.getNoteId()%>;
             </script>
             <div class='tool-button print-button'>
-                <img title="<fmt:message key="encounter.print.title"/>" id='print<%=globalNoteId%>'
-                     alt="<fmt:message key="encounter.togglePrintNote.title"/>"
-                     onclick="togglePrint(<%=globalNoteId%>, event)" style='float: right; margin-right: 5px;'
-                     src='<%=ctx %>/encounter/graphics/printer.png'/>
+                <%@ include file="/WEB-INF/jsp/casemgmt/notePrintControl.jspf" %>
             </div>
             <textarea tabindex="7" cols="84" rows="10"
                       class="txtArea boxsizingBorder <%= note.isSigned() ? "" : "unsigned-textarea"%>" wrap="soft"
@@ -487,11 +490,7 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                 if (!note.isDocument() && !note.isCpp() && !note.isEformData() && !note.isEncounterForm() && !note.isInvoice() && !note.isEmailNote()) {
 
             %>
-            <img title="<fmt:message key="encounter.print.title"/>" id='print<%=globalNoteId%>'
-                 alt="<fmt:message key="encounter.togglePrintNote.title"/>"
-                 onclick="togglePrint('<%=globalNoteId%>'   , event)"
-                 style='float: right; margin-right: 5px; margin-top: 2px;'
-                 src='<%=ctx %>/encounter/graphics/printer.png'/>
+            <%@ include file="/WEB-INF/jsp/casemgmt/notePrintControl.jspf" %>
             <%
                 }
 
@@ -883,10 +882,21 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
 <%
     boolean renderMoreNotesScript = request.getAttribute("moreNotes") == null;
     boolean hasNoteLock = casemgmtNoteLock != null;
-    boolean noteLocked = renderMoreNotesScript && hasNoteLock && casemgmtNoteLock.isLocked();
+    // The editor opened a new note because the note it was asked for is being edited by another
+    // provider. It leaves a marker for this list to say so once; the cached lock is this provider's
+    // own lock on the new note, so it no longer carries that fact (#6992).
+    boolean noteLocked = false;
+    if (renderMoreNotesScript) {
+        String noteLockedElsewhere = io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys.noteLockedElsewhere(demographicNo);
+        noteLocked = session.getAttribute(noteLockedElsewhere) != null;
+        session.removeAttribute(noteLockedElsewhere);
+    }
+    // Asked whatever the marker says. The new note opened beside a locked note has a lock of its
+    // own, and this provider may already hold that one in another browser. Without the question
+    // the lock is never moved here and every save of the new note is refused.
     boolean noteLockedBySameUser = false;
     String noteLockIpAddress = "";
-    if (renderMoreNotesScript && hasNoteLock && !noteLocked) {
+    if (renderMoreNotesScript && hasNoteLock) {
         noteLockedBySameUser = casemgmtNoteLock.isLockedBySameUser()
                 && !Objects.equals(casemgmtNoteLock.getSessionId(), request.getRequestedSessionId());
         if (noteLockedBySameUser) {
@@ -900,13 +910,6 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
         if (slProp != null && slProp.getValue().equals("yes")) {
             singleLineFormat = "true";
         }
-    }
-
-    String oscarMsg = ownChartBean && bean.oscarMsg != null ? bean.oscarMsg : "";
-    boolean hasOscarMsg = renderMoreNotesScript && !oscarMsg.equals("");
-    if (hasOscarMsg) {
-        bean.reason = "";
-        bean.oscarMsg = "";
     }
 
     String noteBody = null;
@@ -957,7 +960,7 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
             var params = "method=updateNoteLock&demographicNo=" + demographicNo;
             jQuery.ajax({
                 type: "POST",
-                url: "<%=ctx%>/CaseManagementEntry",
+                url: chartActionUrl("/CaseManagementEntry"),
                 data: params,
                 success: function () {
                     //force save when exiting chart in case we loaded edited note in other chart
@@ -984,9 +987,9 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
 
     document.forms["caseManagementEntryForm"].noteId.value = "<%=savedId%>";
 
-    // Empty means absent or already consumed in this chart; only legacy layouts use the shared bean.
+    // The chart render owns its message; asynchronous fragments never borrow another window's bean.
     var encounterMessage = typeof pendingEncounterMessage === 'string'
-        ? pendingEncounterMessage : "<carlos:encode value='<%= oscarMsg %>' context="javaScriptBlock"/>";
+        ? pendingEncounterMessage : "";
     if (encounterMessage && document.getElementById(caseNote)) {
         document.getElementById(caseNote).value += "\n\n" + encounterMessage;
         if (typeof pendingEncounterMessage === 'string') pendingEncounterMessage = '';
@@ -1016,17 +1019,13 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
     noteIssuesChanged = false;
 
 <%
-    int MaxLen = 20;
-    int TruncLen = 17;
-    String ellipses = "...";
     // Template names are not patient data; a bean that never set up an encounter carries none.
     List<String> templateNames = bean.templateNames != null ? bean.templateNames : List.of();
     for (int j = 0; j < templateNames.size(); j++) {
         String encounterTmp = templateNames.get(j);
-        encounterTmp = StringUtils.maxLenString(encounterTmp, MaxLen, TruncLen, ellipses);
         encounterTmp = SafeEncode.forJavaScript(encounterTmp);
 %>
-    autoCompleted["<%=encounterTmp%>"] = "ajaxInsertTemplate('<%=encounterTmp%>')";
+    autoCompleted["<%=encounterTmp%>"] = function () { ajaxInsertTemplate("<%=encounterTmp%>"); };
     autoCompList.push("<%=encounterTmp%>");
     itemColours["<%=encounterTmp%>"] = "99CCCC";
 <%

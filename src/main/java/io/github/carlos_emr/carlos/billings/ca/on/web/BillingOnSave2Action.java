@@ -26,6 +26,8 @@ import io.github.carlos_emr.carlos.appt.ApptStatusData;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -189,6 +191,13 @@ public class BillingOnSave2Action extends ActionSupport {
                         if (claim != null) {
                             claim.storageStarted();
                         }
+                        boolean forAppointment = apptNo != null && !apptNo.isEmpty() && !apptNo.equals("0");
+                        if (forAppointment) {
+                            // Lock the appointment before its claim is inserted, as the schedule
+                            // unbill does before it reads the appointment's claims: an unbill can
+                            // then no longer miss this claim and reopen the appointment it bills.
+                            claimSubmissionService.lockAppointment(apptNo);
+                        }
                         BillingClaimSubmissionService.SaveResult result =
                                 claimSubmissionService.saveBillingWithExtAndPayee(submission, request, xmlBillType, payeeValue);
                         if (result == null || !result.saved()) {
@@ -199,7 +208,7 @@ public class BillingOnSave2Action extends ActionSupport {
                         }
                         // The saved token describes the whole operation. Appointment/archive and
                         // corrected-bill writes must commit with the claim, or all roll back.
-                        if (apptNo != null && apptNo.length() > 0 && !apptNo.equals("0")) {
+                        if (forAppointment) {
                             String apptCurStatus = claimSubmissionService.getApptStatus(apptNo);
                             ApptStatusData as = new ApptStatusData();
                             String billStatus = as.billStatus(apptCurStatus);
@@ -234,6 +243,11 @@ public class BillingOnSave2Action extends ActionSupport {
                 claim.saved(String.valueOf(billingNo));
             }
             request.setAttribute("billingNo", billingNo);
+            // The claim committed: audit the invoice against its patient. The invoice number and the
+            // patient only; the health number, diagnosis and fees stay in the billing tables. A
+            // repeated submission is answered above from the first save and is not audited again.
+            LogAction.addLog(loggedInInfo, LogConst.ADD, LogConst.CON_BILLING, String.valueOf(billingNo),
+                    ViewBillingOnHistory2Action.auditPatientNumber(request.getParameter("demographic_no")), null);
             return routeSavedBill(request, loggedInInfo, billingAction, safeUrlBack);
         }
 

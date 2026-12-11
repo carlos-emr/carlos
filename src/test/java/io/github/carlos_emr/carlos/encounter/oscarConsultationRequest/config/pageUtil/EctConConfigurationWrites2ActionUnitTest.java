@@ -42,9 +42,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 
 import java.io.FileWriter;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -54,14 +52,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Isolated;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
@@ -69,7 +65,6 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
@@ -95,25 +90,11 @@ import static org.mockito.Mockito.when;
  *
  * @since 2026-10-14
  */
-@Isolated("Replaces the static security managers of the consultation configuration 2Actions")
 @DisplayName("Consultation configuration 2Actions without the legacy specialists script")
 @Tag("unit")
 @Tag("fast")
 @Tag("consultation")
 class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
-
-    /** The actions under test that hold their security manager in a static field initialised at class load. */
-    private static final List<Class<?>> ACTIONS = List.of(
-            EctConAddService2Action.class,
-            EctConDeleteServices2Action.class,
-            EctConDisplayService2Action.class,
-            EctConDisplayInstitution2Action.class,
-            EctConAddSpecialist2Action.class,
-            EctConEditSpecialists2Action.class,
-            EctConEditInstitutions2Action.class,
-            EctConEditDepartments2Action.class);
-
-    private final Map<Class<?>, Object> previousSecurity = new HashMap<>();
 
     /** A transaction manager that begins and ends nothing, for actions that open a transaction. */
     static final class NoOpTransactionManager extends AbstractPlatformTransactionManager {
@@ -133,7 +114,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
         security = createAndRegisterMock(SecurityInfoManager.class);
         // Add Service commits its insert in a transaction its submission guard observes (issue #4225).
         registerMock(PlatformTransactionManager.class, new NoOpTransactionManager());
-        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_con"), anyString(), ArgumentMatchers.<String>isNull()))
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_admin,_admin.consult"), eq("w"), ArgumentMatchers.<String>isNull()))
                 .thenReturn(true);
 
         request = new MockHttpServletRequest("POST", "/carlos/encounter");
@@ -147,18 +128,10 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
-
-        // The static field is bound once per JVM; point it at this test's mock and put it back afterwards.
-        for (Class<?> action : ACTIONS) {
-            previousSecurity.put(action, ReflectionTestUtils.getField(action, "securityInfoManager"));
-            ReflectionTestUtils.setField(action, "securityInfoManager", security);
-        }
     }
 
     @AfterEach
     void tearDown() {
-        previousSecurity.forEach((action, previous) -> ReflectionTestUtils.setField(action, "securityInfoManager", previous));
-        previousSecurity.clear();
         if (loggedInInfoMock != null) loggedInInfoMock.close();
         if (servletActionContextMock != null) servletActionContextMock.close();
     }

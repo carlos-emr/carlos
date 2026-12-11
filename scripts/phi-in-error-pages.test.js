@@ -4,7 +4,7 @@
 // (the answers a running install gives) is the check itself.
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { detector, maskedContext, originOf, readAnswer, describeRoute, FAMILIES } = require('./phi-in-error-pages-playwright-checks');
+const { detector, maskedContext, originOf, readAnswer, describeRoute, csrfTokenCarrier, FAMILIES } = require('./phi-in-error-pages-playwright-checks');
 const { APPLICATION_HEADER } = require('./lib/playwright-harness');
 
 // Fictitious fixture: a 10-digit HIN, FAKE- names and a four-digit demographic_no.
@@ -97,6 +97,22 @@ test('shouldCarryThePatientInEveryProbe_andSendOnlyPlaceholdersNeverFixtureValue
   }
 });
 
+test('shouldRejectNumericProbeValues_forEveryTenDigitHin', () => {
+  const invalidValues = [
+    FAMILIES.find(family => family.name === 'demographic').probes.find(probe => probe.status === 400).query.demographic_no,
+    FAMILIES.find(family => family.name === 'admin').probes.find(probe => probe.status === 400).query.limit1,
+  ];
+  // Include both sides of Integer.MAX_VALUE: the original probe only failed
+  // validation when its randomly drawn HIN overflowed that boundary.
+  for (const hin of ['1000000000', '2147483647', '2147483648', '9999999999']) {
+    for (const value of invalidValues) {
+      const invalid = value.replace('{HIN}', hin);
+      assert.ok(invalid.includes(hin), 'the malformed value must still carry the HIN');
+      assert.ok(!/^[+-]?\d+$/.test(invalid), 'the probe must fail integer parsing even below Integer.MAX_VALUE');
+    }
+  }
+});
+
 test('shouldSendTheCsrfTokenOnlyWithAProbeMeantToFailBeforeItWrites', () => {
   for (const family of FAMILIES) {
     for (const probe of family.probes) {
@@ -107,6 +123,20 @@ test('shouldSendTheCsrfTokenOnlyWithAProbeMeantToFailBeforeItWrites', () => {
       assert.ok(refusesFirst, `${family.name} ${probe.path}: a POST that carries the CSRF token must be one that cannot write`);
     }
   }
+});
+
+test('shouldCarryTheRestToken_inTheHeaderTheRestCsrfFilterReads', () => {
+  // RestCsrfRequestFilter refuses a form-encoded REST POST whose token is only in the body (403 before the
+  // resource is matched), so a REST probe that put it there would never see the 405 it is for.
+  assert.equal(csrfTokenCarrier('ws/rs/demographics/{N}'), 'header');
+  assert.equal(csrfTokenCarrier('ws/rs/nosuchresource/{N}'), 'header');
+  // CSRFGuard reads a classic form POST's token from the body.
+  assert.equal(csrfTokenCarrier('demographic/printDemoLabelAction'), 'form');
+  assert.equal(csrfTokenCarrier('wsx/rs/demographics/{N}'), 'form');
+  const rest = FAMILIES.find(family => family.name === 'rest');
+  const tokened = rest.probes.filter(probe => (probe.method || 'GET') === 'POST' && probe.token);
+  assert.ok(tokened.length > 0, 'the REST family must keep its tokened POST probe');
+  for (const probe of tokened) assert.equal(csrfTokenCarrier(probe.path), 'header', `${probe.path} must send its token as a header`);
 });
 
 test('shouldMaskEveryFixtureValue_inTheContextItPrintsForADeveloper', () => {

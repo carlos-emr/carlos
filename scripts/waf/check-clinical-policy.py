@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
-"""Real nginx/ModSecurity/CRS regression checks for issues #4571--4575 and the
-add-prevention free text of PR #4742.
+"""Real nginx/ModSecurity/CRS regression checks for issues #4571--4575, the
+add-prevention free text of PR #4742, and the eForm signature data-URI
+carrier of issue #3552.
 
 Run from any directory (Python >= 3.10, Node for the shared prose corpus):
   python3 scripts/waf/check-clinical-policy.py
   python3 scripts/waf/check-clinical-policy.py --evidence-dir /tmp/waf-evidence
   python3 scripts/waf/check-clinical-policy.py --check-config
+  python3 scripts/waf/check-clinical-policy.py --check-inventory
   python3 scripts/waf/check-clinical-policy.py --self-test
 
 No root, production listener, service command, application, or database is used.
@@ -41,6 +43,7 @@ Without it, all runtime artifacts are removed, including after failures.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import html
 import http.client
@@ -57,6 +60,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 from dataclasses import asdict, dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
@@ -73,7 +77,27 @@ VITALS = "/carlos/encounter/Measurements"
 FORWARD = "/carlos/casemgmt/ViewForward"
 ENTRY = "/carlos/CaseManagementEntry"
 PREVENTION = "/carlos/prevention/AddPrevention"
+PREGNANCY = "/carlos/Pregnancy"
 ERROR_LOG = "/carlos/eform/logEformError"
+DHDR_DECISION = "/carlos/dhdr/consentDecision"
+# Reasons a clinician gives for continuing past (or declining) a patient's consent directive in
+# DHDR (#3983). Six of these fourteen were refused before rule 1187.
+DHDR_REASONS = (
+    "Patient unconscious in emergency; unable to obtain consent. Family contacted; select medications reviewed.",
+    "Consent given verbally; find details in the encounter note from today.",
+    "Patient consented verbally at today's visit.",
+    "Express consent from patient to view all medications for med reconciliation.",
+    "Substitute decision-maker (daughter) gave consent by phone at 14:30.",
+    "Emergency: suspected overdose, patient unable to communicate.",
+    "Patient asked me to review their pharmacy fills; consent documented in chart.",
+    "Reconciling meds before surgery -- consent on file, see form 2026-12-08.",
+    "Patient declined; will ask again at next appointment.",
+    "Refused: patient wishes to keep the directive in place.",
+    "Consent obtained; drop-in visit, prior records unavailable (select all & review).",
+    "Pt consented. Need full list of opioids dispensed in the last 12 months.",
+    "Consent given for this visit only; update the record afterwards.",
+    "Consent per patient: \"yes, look at everything\" -- witnessed by RN.",
+)
 # What a browser hands window.onerror for a broken eForm script, plus the two fixed reports CARLOS
 # itself sends. The first was answered 403 on a packaged install (932130 reads jQuery's "$(...)"
 # callee abbreviation as shell command substitution); the rest are the message shapes Chromium,
@@ -108,6 +132,39 @@ ERROR_MESSAGES = (
 RFI = "http://10.0.0.5/pacs/study"
 TRAVERSAL = "../../private/record"
 XSS = "<script>alert(1)</script>"
+# Prose lines CRS 921110 reads as a smuggled request line: a method word ("get", "post",
+# "head", "copy"...), one token and a line break. Each was answered 403 by 921110 alone
+# on the raw body of a chart note, a tickler, a consultation, a message, the Rx PDF and
+# the Rourke form before exclusion 1099.
+SMUGGLING_SHAPES = (
+    ("get-line", "Plan: get CBC\nfollow up 2 wks"),
+    ("post-line", "Wound clean, day 3 post op\nSutures out Friday"),
+    ("head-line", "Fall last week. Order head CT\nReturn if worse"),
+    ("copy-line", "Letter dictated, copy sent\nto family doctor"),
+)
+# Ordinary text that the 2026.08.0 second-pass sweep found refused on fields with no
+# exclusion: a line, or a clause after ";" or "&", beginning with an everyday word CRS also
+# knows as a command (932110/932115), and a value beginning with a lower-case "head" or
+# "echo" (932150). Prescription lines are what the Rx PDF and fax post, one drug a line.
+SECOND_PASS_SHAPES = (
+    ("call-line", "Pt needs refill of ramipril.\nCall pharmacy to confirm dose."),
+    ("start-line", "BP 150/95 today.\nStart ramipril 2.5 mg daily; recheck in 2 wks."),
+    ("more-line", "Seen in ER last night.\nMore results pending; will forward when final."),
+    ("sleep-line", "Melatonin 3 mg at bedtime.\nSleep hygiene reviewed."),
+    ("replace-line", "Old script cancelled.\nReplace with 10 mg tablets."),
+    ("date-line", "Dispense 30 tablets.\nDate of last fill unknown."),
+    ("type-clause", "PMHx: HTN; Type 2 DM; sleep apnea on CPAP."),
+    ("find-clause", "Reviewed labs with the patient; find attached the CBC and lytes."),
+    ("print-clause", "Copy for chart & Print a second for the patient."),
+    ("head-value", "head CT"),
+    ("echo-value", "echo report"),
+)
+# A 2048-bit signature's worth of random Base64 that libinjection reads as SQL (942100): the one such
+# value among some 800,000 tried for issue #6976, kept verbatim because it is too rare to find by number.
+LAB_UPLOAD_SQLI = ("OHZGuBkzXXt3G25/K4ELqWxPdLFIZsrvecU0IG7kD95J/+3GO+MgJnQHhji6ki+SNPr2L05Wgb3270c7nSL61YwiAAtny0CmJI3E"
+                   "r//PLszAf5doE9j47JrW/zbdrrTcsxhYx8Iy7HN59pJSSeOiIlUMNZ/NG2yYyMWJcq2oFcxBByUSzJrh8xFyP+3rdAoql9B/ntH2"
+                   "+kFlrt2h9MWz10a0QFpH5yxqJ/GpBXAxZGRXsqPZERBNukWL4NoIM7PQeOq2DqHEBHATtaJKvUY/vdBnqyY5mU0XV8Ip4F1RtM3L"
+                   "j9p+lOrYvjBJJNkmVLtNMpZ0ZM0lPScra9oo732iAw==")
 HEADER = "X-Waf-Harness-Id"
 MARKER = "X-Waf-Harness-Upstream"
 EVALUATION = {"949110", "949111", "959100", "980130"}
@@ -115,6 +172,7 @@ OUTBOUND_SENTINELS = {
     "clinical": (b"<?",),
     "sql": (b"You have an error in your SQL syntax", b"MySQL server version"),
     "java": (b"javax.servlet", b"java.lang.NullPointerException"),
+    "webserver": (b"Server Error in '/' Application", b"An Error Has Occurred"),
 }
 
 
@@ -131,6 +189,9 @@ class Case:
     mime: str = "application/json"
     text: str = ""
     response_status: int = 200
+    response_budget_seconds: float | None = None
+    headers: tuple[tuple[str, str], ...] = ()
+    forbidden_rules: tuple[str, ...] = ()
 
 
 def request_case(name, issue, route, field, value, method="POST", extra=(), **kw):
@@ -158,14 +219,231 @@ def load_corpus(node, root):
     return phrases, corpus
 
 
-def build_cases(phrases, corpus):
+def signature_png(size=96 * 1024):
+    """A signature-sized PNG data URI: the PNG file signature, then deterministic noise.
+
+    Real canvas output is compressed image data, so its Base64 is about as random as this.
+    """
+    noise = bytearray()
+    counter = 0
+    while len(noise) < size:
+        noise += hashlib.sha256(b"carlos-3552-signature-%d" % counter).digest()
+        counter += 1
+    image = b"\x89PNG\r\n\x1a\n" + bytes(noise[:size])
+    return "data:image/png;base64," + base64.b64encode(image).decode("ascii")
+
+
+def dhdr_reply_cases():
+    """The DHDR reply exclusions' cases, kept apart from build_cases (#3983)."""
     cases = []
+    # Exclusions 1076-1079 and 1081-1083 (#3983): DHDR replies repeat DHDR, Context Management
+    # and gateway messages, which may read like a Java, SQL or web-server error. On its own route,
+    # method, status 200 and MIME type each such reply passes; the wrong route, method, status or
+    # MIME type is still cut off, and the PHP detector still applies on the route itself.
+    for name, route, method, mime, wrong_mime in (
+        ("search", "/carlos/dhdr/search", "POST", "application/json", "text/html"),
+        ("decision", DHDR_DECISION, "POST", "application/json", "text/html"),
+        ("context", "/carlos/dhdr/consentContext", "POST", "application/json", "text/html"),
+        ("outcome", "/carlos/dhdr/viewletOutcome", "POST", "application/json", "text/html"),
+        ("transaction-log", "/carlos/admin/dhdr/transactionLog", "GET", "text/html", "application/json"),
+        ("report-get", "/carlos/admin/dhdr/consentReport", "GET", "text/html", "application/json"),
+        ("report-post", "/carlos/admin/dhdr/consentReport", "POST", "text/html", "application/json"),
+    ):
+        for leak in ("sql", "java", "webserver"):
+            cases.append(Case(f"dhdr-{name}-{leak}-message", 3983, method, route, response=leak, mime=mime))
+            cases.append(Case(f"dhdr-{name}-{leak}-message-charset", 3983, method, route, response=leak,
+                              mime=mime + ";charset=UTF-8"))
+        blocked = {"expect": "outbound", "signatures": ("952100", "952110"), "response": "java"}
+        for suffix in ("Evil", "/child"):
+            cases.append(Case(f"dhdr-{name}-wrong-route-{suffix.replace('/', '-')}", 3983, method, route + suffix,
+                              mime=mime, **blocked))
+        for wrong_method in ("GET", "POST", "PUT"):
+            if wrong_method != method and not (name == "report-get" and wrong_method == "POST") \
+                    and not (name == "report-post" and wrong_method == "GET"):
+                cases.append(Case(f"dhdr-{name}-wrong-method-{wrong_method}", 3983, wrong_method, route,
+                                  mime=mime, **blocked))
+        cases.append(Case(f"dhdr-{name}-wrong-mime", 3983, method, route, mime=wrong_mime, **blocked))
+        for status in (201, 500):
+            cases.append(Case(f"dhdr-{name}-wrong-status-{status}", 3983, method, route, mime=mime,
+                              response_status=status, **blocked))
+        cases.append(Case(f"dhdr-{name}-sql-wrong-route", 3983, method, route + "Evil", mime=mime,
+                          expect="outbound", signatures=("951230",), response="sql"))
+        cases.append(Case(f"dhdr-{name}-webserver-wrong-route", 3983, method, route + "Evil", mime=mime,
+                          expect="outbound", signatures=("954120", "954130"), response="webserver"))
+        cases.append(Case(f"dhdr-{name}-php-still-inspected", 3983, method, route, mime=mime, expect="outbound",
+                          signatures=("953120",), response="clinical", text="Wound <?> follow up."))
+    return cases
+
+
+def dhdr_reason_cases(variants, inbound):
+    """The DHDR consent override reason exclusion's cases, kept apart from build_cases (#3983)."""
+    cases = []
+    # Exclusion 1187 (#3983): the DHDR consent override reason. Only ARGS:reason, only on POST to
+    # dhdr/consentDecision, only the six prose families; the other arguments, route, methods and
+    # the XSS family stay inspected.
+    decision = (("demographicNo", "123"), ("overrideRef", "7"), ("searchRef", "search-1"), ("decision", "CONTINUE"))
+    for i, reason in enumerate(DHDR_REASONS):
+        cases.append(request_case(f"dhdr-reason-{i + 1}", 3983, DHDR_DECISION, "reason", reason, extra=decision))
+    for variant, value in variants:
+        cases.append(request_case(f"dhdr-reason-{variant}", 3983, DHDR_DECISION, "reason", value, extra=decision))
+    cases.append(request_case("dhdr-reason-route-Evil", 3983, DHDR_DECISION + "Evil", "reason", RFI,
+                              extra=decision, **inbound))
+    cases.append(request_case("dhdr-reason-route-child", 3983, DHDR_DECISION + "/child", "reason", RFI,
+                              extra=decision, **inbound))
+    for wrong_method in ("GET", "PUT"):
+        cases.append(request_case(f"dhdr-reason-wrong-{wrong_method}", 3983, DHDR_DECISION, "reason", RFI,
+                                  wrong_method, decision, **inbound))
+    cases.append(request_case("dhdr-reason-nonprose-searchRef", 3983, DHDR_DECISION, "searchRef", RFI,
+                              extra=(("reason", "Routine"),), **inbound))
+    cases.append(request_case("dhdr-reason-xss-still-inspected", 3983, DHDR_DECISION, "reason", XSS,
+                              extra=decision, expect="inbound", signatures=("941100", "941110")))
+    return cases
+
+
+def lab_upload_blob(sample, size=256):
+    """Base64 of deterministic noise the size of one 2048-bit RSA block.
+
+    A signed lab upload's ``key`` (the RSA-wrapped AES key) and ``signature`` are ciphertext, so
+    their Base64 is as random as this. ``sample`` numbers the value: the lab-upload cases name the
+    samples whose text happens to spell a keyword, found by sending the first few thousand through
+    the engine (issue #6976).
+    """
+    noise = bytearray()
+    counter = 0
+    while len(noise) < size:
+        noise += hashlib.sha256(b"carlos-6976-lab-upload-%d-%d" % (sample, counter)).digest()
+        counter += 1
+    return base64.b64encode(bytes(noise[:size])).decode("ascii")
+
+
+def lab_upload_body(boundary, signature, key, service="SYNTHETICLAB", ciphertext="c2ludGhldGljLWNpcGhlcnRleHQ"):
+    """The multipart body a lab sender posts: service, key, signature, then the encrypted file."""
+    def field(name, value):
+        return f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
+    return (field("service", service) + field("key", key) + field("signature", signature)
+            + f'--{boundary}\r\nContent-Disposition: form-data; name="importFile"; filename="result.xml"\r\n'
+              f"Content-Type: application/octet-stream\r\n\r\n{ciphertext}\r\n--{boundary}--\r\n")
+
+
+def body_smuggling_targets(repo):
+    """Each route of exclusion 1099 with one of its excluded prose arguments.
+
+    The route list is read from the rule itself, so a route added there without a
+    prose argument here (or the reverse) stops the run instead of passing untested.
+    """
+    before = (repo / "debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf").read_text()
+    rule = re.search(r'SecRule REQUEST_URI "@rx \^/carlos/\(\?:([^()"]+)\)\(\?:\[;\?\]\|\$\)" \\\n'
+                     r'\s+"id:1099,phase:1,pass,nolog,chain"', before)
+    if not rule:
+        raise ValueError("exclusion 1099 is missing or changed shape")
+    routes = rule[1].split("|")
+    # The routes whose prose argument is selected by another argument, or whose prose
+    # names carry a row number, so no route rule names them literally.
+    special = {
+        "CaseManagementEntry": ("caseNote_note", ()),
+        "eform/addEForm": ("Letter", ()),
+        "Pregnancy": ("notes", (("method", "create"),)),
+        "admin/ProviderTemplate": ("value", (("dboperation", "Save"),)),
+        "form/formname": ("c_birthRemarks", (("form_class", "Rourke2020"),)),
+        "form/RHPrevention": ("pmHisBlClDisordersComment", (("form_class", "RhImmuneGlobulin"),)),
+        "encounter/Measurements": ("comments-1", ()),
+        "oscarMDS/SubmitLab": ("test_1.labnotes", ()),
+        "demographic/Contact": ("contact_1.note", ()),
+        "waitinglist/SetupDisplayWaitingList": ("waitingListBean[0].note", ()),
+    }
+    generated = (repo / "debian/assets/modsecurity/REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf").read_text()
+    first_argument = {}
+    for text in (before, generated):
+        for block in text.split("\n\n"):
+            route = re.search(r'SecRule REQUEST_URI "@rx \^/carlos/([^"]+?)\(\?:\[;\?\]\|\$\)"', block)
+            argument = re.search(r"ctl:ruleRemoveTargetByTag=attack-protocol;ARGS:([A-Za-z0-9_.\-\[\]]+)", block)
+            if not route or not argument or '"@streq POST"' not in block:
+                continue
+            alternation = re.fullmatch(r"([^()]*)\(\?:([^()]+)\)", route[1])
+            for path in ([alternation[1] + tail for tail in alternation[2].split("|")] if alternation else [route[1]]):
+                first_argument.setdefault(path, (argument[1], ()))
+    targets = []
+    for route in routes:
+        field, extra = special.get(route) or first_argument.get(route, (None, ()))
+        if field is None:
+            raise ValueError(f"exclusion 1099 lists {route} but no rule exempts a prose argument on it")
+        targets.append((route, field, extra))
+    return targets
+
+
+def build_cases(phrases, corpus, repo=ROOT):
+    cases = []
+    variants = [("full", corpus)] + [(f"phrase-{i + 1}", p["text"]) for i, p in enumerate(phrases)]
+    for route, fields in (
+        ("/carlos/formBPMH", ("form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")),
+        ("/carlos/rx/addFavorite2", ("favoriteName",)),
+        ("/carlos/rx/addFavoriteWriteScript", ("favoriteName",)),
+        ("/carlos/rx/updateFavorite2", ("favoriteName",)),
+    ):
+        for field in fields:
+            for variant, value in variants:
+                cases.append(request_case(f"medication-prose-{route.split('/')[-1]}-{field}-{variant}", 6424, route, field, value))
+    # The favourite editor accepts pack and supply descriptions with full quantity inspection.
+    for name, quantity in (
+        ("plain", "30 tablets"),
+        ("pack-size", "1 bottle (120 mL)"),
+        ("blister-pack", "7 tabs -- blister pack; dispense weekly"),
+        ("calendar-pack", "28 tablets (4 x 7-day blister packs)"),
+        ("weekly-supply", "14 tablets; dispense 7 tablets per week in blister packs"),
+        ("manufacturer-pack", "1 original manufacturer pack; do not split"),
+        ("device-pack", "1 box of 5 pens; keep refrigerated until use"),
+        ("remaining-supply", "2 bottles of 100 mL; supply balance from original pack"),
+    ):
+        cases.append(request_case(f"favourite-quantity-{name}", 6424, "/carlos/rx/updateFavorite2", "quantity", quantity))
+    rourke = "/carlos/form/formname"
+    identity = (("form_class", "Rourke2020"),)
+    cases.append(request_case("rourke-prose", 5400, rourke, "c_birthRemarks", corpus, extra=identity))
+    for label, route, field, method, extra in (
+        ("wrong-route", rourke + "Evil", "c_birthRemarks", "POST", identity),
+        ("wrong-form", rourke, "c_birthRemarks", "POST", (("form_class", "Other"),)),
+        ("wrong-method", rourke, "c_birthRemarks", "GET", identity),
+        ("other-field", rourke, "demographic_no", "POST", identity),
+    ):
+        cases.append(request_case("rourke-" + label, 5400, route, field, RFI, method, extra=extra,
+                                  expect="inbound", signatures=("931100",)))
+    cases.append(request_case("rourke-xss", 5400, rourke, "c_birthRemarks", XSS, extra=identity,
+                              expect="inbound", signatures=("941100", "941110")))
+    # Exercise the real exclusion scan at normal/sweep cardinalities. Browser
+    # integration separately proves the actual controls and stored clinical data.
+    generated = (repo / "debian/assets/modsecurity/REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf").read_text()
+    block = re.search(r"(?ms)^# \d+: /carlos/form/formname form_class=Rourke2020\b[^\n]*\n(.*?)(?=^# \d+:|\Z)", generated)
+    if not block:
+        raise ValueError("generated Rourke prose exclusions are missing")
+    prose_names = sorted(set(re.findall(r";ARGS:([A-Za-z0-9_.-]+)", block[1])))
+    for count, budget in ((450, 6.5), (1397, 15)):
+        fields = [*identity, *((name, "FAKE clinical note") for name in prose_names),
+                  *((f"checkbox{i}", "on") for i in range(count))]
+        cases.append(Case(f"rourke-{count}-controls-budget", 5400, "POST", rourke,
+                          urlencode(fields), response_budget_seconds=budget))
+    for operation in ("create", "complete"):
+        for name, value in (("baseline", "Routine follow up."), ("corpus", corpus), ("literal-markup", XSS)):
+            cases.append(request_case(f"pregnancy-{operation}-{name}", 5184, PREGNANCY, "notes", value,
+                                      extra=(("method", operation),)))
+    for field in ("demographicNo", "episodeId", "code", "startDate", "endDate", "method", "unrelatedField"):
+        cases.append(request_case(f"pregnancy-protected-{field}", 5184, PREGNANCY, field, XSS,
+                                  extra=() if field == "method" else (("method", "create"),),
+                                  expect="inbound", signatures=("941100", "941110")))
+    for suffix in ("Evil", "/child"):
+        cases.append(request_case(f"pregnancy-wrong-route-{suffix.replace('/', '-')}", 5184, PREGNANCY + suffix,
+                                  "notes", XSS, extra=(("method", "create"),),
+                                  expect="inbound", signatures=("941100", "941110")))
+    for verb in ("GET", "PUT"):
+        cases.append(request_case(f"pregnancy-wrong-{verb}", 5184, PREGNANCY, "notes", XSS, method=verb,
+                                  extra=(("method", "create"),), expect="inbound", signatures=("941100", "941110")))
+    for name, extra in (("absent", ()), ("unknown", (("method", "saveFormAjax"),)),
+                        ("duplicate", (("method", "create"), ("method", "complete")))):
+        cases.append(request_case(f"pregnancy-operation-{name}", 5184, PREGNANCY, "notes", XSS, extra=extra,
+                                  expect="inbound", signatures=("941100", "941110")))
     # Preserve diagnostic case names while the submitted Rx comment name is
     # distinct from comment_<n> used by the unrelated growth forms.
     rx_fields = {"instructions": "instructions", "drugName": "drugName", "comment": "rxComment"}
     # Every phrase separately diagnoses a failure hidden by a combined score;
     # the combined case proves the complete corpus survives in one field.
-    variants = [("full", corpus)] + [(f"phrase-{i + 1}", p["text"]) for i, p in enumerate(phrases)]
     fields = [
         ("letter", 4571, LETTER, "Letter", "POST", ()),
         ("custom-name", 4572, RX, "customName", "POST", (("parameterValue", "saveCustomName"), ("randomId", "522730"))),
@@ -300,6 +578,9 @@ def build_cases(phrases, corpus):
         cases.append(Case(f"{name}-sql-leak", 4574, method, route, expect="outbound", signatures=("951230",), response="sql"))
         # Each Java signature scores 3; together they cross the unchanged 4.
         cases.append(Case(f"{name}-java-leak", 4574, method, route, expect="outbound", signatures=("952100", "952110"), response="java"))
+    cases.extend(dhdr_reply_cases())
+    cases.extend(dhdr_reason_cases(variants, inbound))
+
     # Exclusion 1117: every free-text box the add-prevention and Rh-injection pages post. The
     # vaccine's lot and the XSS family stay inspected, as does the same text on another route
     # or method.
@@ -312,6 +593,162 @@ def build_cases(phrases, corpus):
     cases.append(request_case("prevention-nonprose-lot", 4742, PREVENTION, "lot", RFI, **inbound))
     cases.append(request_case("prevention-xss-still-inspected", 4742, PREVENTION, "providerName", XSS,
                               expect="inbound", signatures=("941100", "941110")))
+
+    # Exclusion 1099: 921110 reads the url-decoded raw body as well as each argument, so the
+    # four lines below refused a save even where the prose argument is excluded. Each route's
+    # prose argument now passes; the same text in another argument, on GET, or on a lookalike
+    # route is still refused by 921110, so only the body copy of the excluded prose is skipped.
+    for route, field, extra in body_smuggling_targets(repo):
+        slug = route.replace("/", "-")
+        target = "/carlos/" + route
+        for shape, value in SMUGGLING_SHAPES:
+            cases.append(request_case(f"body-smuggling-{slug}-{shape}", 6910, target, field, value, extra=extra))
+        cases.append(request_case(f"body-smuggling-{slug}-all-shapes", 6910, target, field,
+                                  "\n".join(value for _, value in SMUGGLING_SHAPES), extra=extra))
+        smuggling = {"expect": "inbound", "signatures": ("921110",)}
+        cases.append(request_case(f"body-smuggling-{slug}-other-argument", 6910, target, "unrelatedField",
+                                  SMUGGLING_SHAPES[1][1], extra=extra, **smuggling))
+        cases.append(request_case(f"body-smuggling-{slug}-route-Evil", 6910, target + "Evil", field,
+                                  SMUGGLING_SHAPES[1][1], extra=extra, **smuggling))
+        # PUT keeps the body, so 921110 must still refuse it there: 1099 is POST only. GET has
+        # no body; it is refused on the argument, except for the four per-row names, which the
+        # AFTER-CRS file exempts on every route and method (its documented trade-off).
+        cases.append(request_case(f"body-smuggling-{slug}-wrong-PUT", 6910, target, field,
+                                  SMUGGLING_SHAPES[1][1], "PUT", extra=extra, **smuggling))
+        if route not in ("encounter/Measurements", "oscarMDS/SubmitLab", "demographic/Contact",
+                         "waitinglist/SetupDisplayWaitingList"):
+            cases.append(request_case(f"body-smuggling-{slug}-wrong-GET", 6910, target, field,
+                                      SMUGGLING_SHAPES[1][1], "GET", extra=extra, **smuggling))
+        cases.append(request_case(f"body-smuggling-{slug}-argument-name", 6910, target, "post /admin\nx", "1",
+                                  extra=extra, **smuggling))
+
+    # Messenger: Reply, Reply All, Forward and Delete post the message page's form to
+    # HandleMessages, which reads the message from the database and has no exclusion. The page
+    # must not post the body back (ViewMessage.jsp's box has no name): with it, an ordinary
+    # message line is refused; without it, every button reaches the action.
+    handle = "/carlos/messenger/HandleMessages"
+    for button in ("reply", "replyAll", "forward", "delete"):
+        selection = (("messageNo", "4242"), (button, "1"))
+        cases.append(Case(f"messenger-{button}-without-body", 6910, "POST", handle, urlencode(selection)))
+        cases.append(request_case(f"messenger-{button}-with-body-refused", 6910, handle, "Message",
+                                  SMUGGLING_SHAPES[1][1], extra=selection,
+                                  expect="inbound", signatures=("921110",)))
+
+    # Exclusions 1148-1183, and the fields added to 1100, 1114, 1115, 1124-1135 and 1142, from the
+    # 2026.08.0 second-pass sweep. Each named field takes the shared corpus and every shape that
+    # refused it before; the same text in an unnamed argument, on a look-alike route or on GET is
+    # still refused, and so is script markup in the named field.
+    second_pass = (
+        ("/carlos/form/createcustomedpdf", ("rx", "rx_no_newlines", "additNotes"), ()),
+        ("/carlos/rx/WriteToEncounter", ("body",), ()),
+        ("/carlos/Scratch", ("scratchpad",), ()),
+        ("/carlos/documentManager/addEditDocument", ("docDesc", "source"), ()),
+        ("/carlos/documentManager/addEditHtml", ("docDesc", "source"), ()),
+        ("/carlos/documentManager/addLink", ("docDesc",), ()),
+        ("/carlos/demographic/DemographicSearch", ("reason", "notes", "location", "resources", "ticklerMessage"), ()),
+        ("/carlos/appointment/addappointment", ("reason", "notes", "location", "resources"), ()),
+        ("/carlos/appointment/appointmentrepeatbooking", ("reason", "notes", "location", "resources"), ()),
+        ("/carlos/appointment/appointmenteditrepeatbooking", ("reason", "notes", "location", "resources"), ()),
+        ("/carlos/demographic/ViewDemographicAddARecordHtm", ("reason", "notes", "location", "resources"), ()),
+        ("/carlos/tickler/ViewAddTickler", ("ticklerMessage",), ()),
+        ("/carlos/lab/CA/ALL/createLabLabel", ("label",), ()),
+        ("/carlos/encounter/oscarConsultationRequest/ConsultationFormFax", ("comments",), ()),
+        ("/carlos/demographic/Contact", ("contact.note", "pcontact.note"), ()),
+        ("/carlos/billing/CA/BC/UpdateBilling", ("messageNotes",), ()),
+        ("/carlos/billing/CA/BC/formwcb", ("w_problem", "w_diagnosis", "w_clinicinfo", "w_capreason"), ()),
+        ("/carlos/billing/CA/BC/billingTeleplanCorrectionWCB",
+         ("w_problem", "w_diagnosis", "w_clinicinfo", "w_capreason"), ()),
+        ("/carlos/billing/CA/BC/CreateBilling", ("notes", "messageNotes"), ()),
+        ("/carlos/Episode", ("episode.description",), ()),
+        ("/carlos/eform/addEForm", ("subject",), ()),
+        ("/carlos/setProviderStaleDate", ("labRecallMsgSubject.value",), ()),
+        ("/carlos/EnterSignature", ("signature",), ()),
+        ("/carlos/appointment/appointmentTypeAction", ("reason", "notes"), ()),
+        ("/carlos/admin/BillingSettings", ("invoice_custom_clinic_info",), ()),
+        ("/carlos/admin/ManageClinic", ("clinic.clinicAddress",), ()),
+        ("/carlos/DocumentDescriptionTemplate", ("description",), (("method", "addDocumentDescription"),)),
+        ("/carlos/eform/uploadHtml", ("formSubject",), ()),
+        ("/carlos/admin/AdminSaveMyGroup", ("mygroup_no",), ()),
+        ("/carlos/schedule/HolidaySetting", ("holiday_name",), ()),
+        ("/carlos/admin/ProviderUpdate", ("address",), ()),
+        ("/carlos/schedule/TemplateCodeSetting", ("description",), ()),
+        ("/carlos/schedule/EditTemplate", ("summary",), ()),
+        ("/carlos/billing/CA/ON/AddEditServiceCode", ("description",), ()),
+        ("/carlos/tickler/EditTicklerTextSuggest", ("newTextSuggest", "activeText", "inactiveText"), ()),
+        # Fields added to existing rules.
+        ("/carlos/encounter/RequestConsultation", ("address",), ()),
+        ("/carlos/rx/RxReason", ("archiveReason",), ()),
+        ("/carlos/rx/managePharmacy", ("pharmacyName", "pharmacyAddress"), ()),
+        ("/carlos/email/emailSendAction", ("subjectEmail", "encryptedMessage", "emailPDFPasswordClue"), ()),
+        *[(f"/carlos/appointment/{route}", ("location", "resources"), ())
+          for route in ("AddRecord", "UpdateRecord", "CutRecord", "appointmentcopyrecord", "DeleteRecord",
+                        "appointmentgrouprecords")],
+        ("/carlos/demographic/DemographicUpdate", ("waiting_list_note",), ()),
+        ("/carlos/demographic/DemographicAddRecord", ("waiting_list_note",), ()),
+        ("/carlos/billing/CA/ON/BillingONSave", ("billto", "remitto", "payee"), ()),
+        ("/carlos/billing/CA/ON/UpdateBillingONCorrection", ("billTo",), ()),
+        ("/carlos/admin/ProviderTemplate", ("name",), (("dboperation", " Save "),)),
+    )
+    shape_text = "\n".join(text for _, text in SECOND_PASS_SHAPES)
+    for route, fields, extra in second_pass:
+        slug = route.removeprefix("/carlos/").replace("/", "-")
+        for field in fields:
+            for variant, value in (("baseline", "Routine follow up."), ("corpus", corpus), ("shapes", shape_text),
+                                   *SECOND_PASS_SHAPES):
+                cases.append(request_case(f"second-pass-{slug}-{field}-{variant}", 6910, route, field, value,
+                                          extra=extra))
+            cases.append(request_case(f"second-pass-{slug}-{field}-xss-still-inspected", 6910, route, field, XSS,
+                                      extra=extra, expect="inbound", signatures=("941100", "941110")))
+        cases.append(request_case(f"second-pass-{slug}-other-argument", 6910, route, "unrelatedField", RFI,
+                                  extra=extra, **inbound))
+        cases.append(request_case(f"second-pass-{slug}-route-Evil", 6910, route + "Evil", fields[0], RFI,
+                                  extra=extra, **inbound))
+        cases.append(request_case(f"second-pass-{slug}-wrong-GET", 6910, route, fields[0], RFI, "GET",
+                                  extra=extra, **inbound))
+    # Suggested text as Save posts it: every line of each list as its own value, "text:" + the line.
+    suggested = tuple("text:" + line for line in corpus.split("\n") if line)
+    for field in ("activeText", "inactiveText"):
+        cases.append(request_case(f"second-pass-tickler-EditTicklerTextSuggest-{field}-as-posted", 6910,
+                                  "/carlos/tickler/EditTicklerTextSuggest", field, suggested[-1],
+                                  extra=tuple((field, value) for value in suggested[:-1])))
+    # The page route the template list is shown on takes no description.
+    cases.append(request_case("second-pass-admin-DisplayDocumentDescriptionTemplate-description", 6910,
+                              "/carlos/admin/DisplayDocumentDescriptionTemplate", "description", RFI, **inbound))
+    # Rules 1142 and 1183, the template round trip: a name the Save accepts, such as "head CT", is
+    # posted again by Edit (its own form) and by Delete (the Save form, body included), so the
+    # template can be opened and deleted again. Edit posts no body and keeps ARGS:value inspected;
+    # any other operation, or none, keeps the name inspected.
+    tpl_route = "/carlos/admin/ProviderTemplate"
+    tpl_name = dict(SECOND_PASS_SHAPES)["head-value"]
+    cases.append(request_case("provider-template-roundtrip-save", 6910, tpl_route, "value", corpus,
+                              extra=(("dboperation", " Save "), ("name", tpl_name))))
+    cases.append(request_case("provider-template-roundtrip-edit", 6910, tpl_route, "name", tpl_name,
+                              extra=(("dboperation", "Edit"),)))
+    cases.append(request_case("provider-template-roundtrip-delete", 6910, tpl_route, "value", corpus,
+                              extra=(("dboperation", "Delete"), ("name", tpl_name))))
+    for op in ("Edit", "Delete"):
+        for variant, value in (("shapes", shape_text), *SECOND_PASS_SHAPES):
+            cases.append(request_case(f"provider-template-name-{op.lower()}-{variant}", 6910, tpl_route, "name",
+                                      value, extra=(("dboperation", op),)))
+        cases.append(request_case(f"provider-template-name-{op.lower()}-xss-still-inspected", 6910, tpl_route,
+                                  "name", XSS, extra=(("dboperation", op),),
+                                  expect="inbound", signatures=("941100", "941110")))
+    for variant, value in (("shapes", shape_text), *SECOND_PASS_SHAPES):
+        cases.append(request_case(f"provider-template-value-delete-{variant}", 6910, tpl_route, "value", value,
+                                  extra=(("dboperation", "Delete"), ("name", tpl_name))))
+    cases.append(request_case("provider-template-value-delete-xss-still-inspected", 6910, tpl_route, "value", XSS,
+                              extra=(("dboperation", "Delete"),), expect="inbound", signatures=("941100", "941110")))
+    cases.append(request_case("provider-template-value-edit-still-inspected", 6910, tpl_route, "value", RFI,
+                              extra=(("dboperation", "Edit"),), **inbound))
+    for label, extras in (
+        ("other-operation", (("dboperation", "Rename"),)),
+        ("no-operation", ()),
+        ("dup-edit-delete", (("dboperation", "Edit"), ("dboperation", "Delete"))),
+        ("cross-case-dup", (("dboperation", "Rename"), ("DBOPERATION", "Edit"))),
+        ("multiline-smuggle", (("dboperation", "Rename\nEdit"),)),
+    ):
+        cases.append(request_case(f"provider-template-name-{label}", 6910, tpl_route, "name", RFI,
+                                  extra=extras, **inbound))
 
     # Exclusion 1075: the eForm script-error report (toolbar window.onerror, lab-stub and RTL
     # reports) posts formId plus the browser's error message. Only ARGS:error on POST to this one
@@ -341,6 +778,355 @@ def build_cases(phrases, corpus):
     cases.append(request_case("eform-error-xss-other-route", 0, ERROR_LOG + "Evil", "error", XSS, extra=form_id,
                               expect="inbound", signatures=("941100", "941110")))
 
+    # Image placeholder transport was renamed together with browser and server.
+    # Only the exact argument name is exempt (1030): a stale or mismatched name
+    # is still scored, by the RCE marker and by the data-URI XSS rules.
+    image_source = '{"id":"signature","value":"data:image/png;base64,AQID$(id)"}'
+    cases.append(request_case("carlos-image-link-save", 3352, LETTER, "carlos-image-link", image_source))
+    for field in ("openosp-image-link", "clinicalNote"):
+        cases.append(request_case(f"image-link-inspected-{field}", 3352, LETTER, field, image_source, **rce))
+    for method in ("GET", "PUT"):
+        cases.append(request_case(f"image-link-wrong-{method}", 3352, LETTER, "carlos-image-link", image_source, method, **rce))
+    cases.append(request_case("image-link-wrong-route", 3352, LETTER + "Evil", "carlos-image-link", image_source, **rce))
+
+    # Exclusion 1040 (#3552): the page moves signature data URIs out of the eForm's own
+    # (author-named) fields into ARGS:carlos-data-uri and leaves "carlos-data-uri:<nonce>:<n>"
+    # behind, the nonce in ARGS:carlos-data-uri-nonce (scored like any field).
+    # A signature-sized carried value passes; the same value left in an author-named field, and
+    # every attribute-XSS vector the old request-wide 941130/941170 removal let through, is
+    # scored again; and the carrier itself is still scored off its route/method and by the
+    # families it does not unhook.
+    png, jsignature = signature_png(), "data:image/jsignature;base30,3E13Z5Y5_1O24Z66_1O1Z3_3E2Z4"
+    nonce = "0123456789abcdef0123456789abcdef"
+    cases.append(Case("data-uri-carried-save", 3552, "POST", LETTER, urlencode([
+        ("SignatureBox", f"carlos-data-uri:{nonce}:0"), ("StoreSignature1", f"carlos-data-uri:{nonce}:1"),
+        ("clinicalNote", "Routine follow up."), ("carlos-data-uri", png), ("carlos-data-uri", jsignature),
+        ("carlos-data-uri-nonce", nonce)])))
+    data_uri_xss = {"expect": "inbound", "signatures": ("941130", "941170")}
+    for name, value in (("png", png), ("jsignature", jsignature)):
+        cases.append(request_case(f"data-uri-in-author-field-{name}", 3552, LETTER, "SignatureBox", value, **data_uri_xss))
+    for name, value, signatures in (
+        ("data-html", "data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==", ("941130", "941170")),
+        ("svg", "data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+", ("941130", "941170")),
+        ("javascript", "javascript:alert(document.domain)", ("941170",)),
+        ("xlink", "a xlink:href=x", ("941130",)),
+        ("formaction", "a formaction=x", ("941130",)),
+    ):
+        cases.append(request_case(f"data-uri-author-field-{name}", 3552, LETTER, "clinicalNote", value,
+                                  extra=(("carlos-data-uri", png),), expect="inbound", signatures=signatures))
+    # Random Base64 trips more than the two data-URI rules: with "==" padding at its end and
+    # "/if+" anywhere before it, 932140 (attack-rce, Windows "if ... ==") matches on its own. 9 of
+    # 300 random 30-200 KB payloads did, so under the former by-id 1040 about one signature save in
+    # 33 was refused. The carried argument must keep attack-rce unhooked; the control shows the
+    # value really does score 932140 on an argument 1040 does not name.
+    rce_shaped = "data:image/png;base64,iVBORw0KGgoAAAA/if+AAAAAAAAAAAAAAA=="
+    cases.append(Case("data-uri-carried-rce-shaped", 3552, "POST", LETTER, urlencode([
+        ("SignatureBox", f"carlos-data-uri:{nonce}:0"), ("carlos-data-uri", rce_shaped),
+        ("carlos-data-uri-nonce", nonce)])))
+    cases.append(request_case("data-uri-rce-shaped-control", 3552, LETTER, "carlos-data-uri-x", rce_shaped,
+                              expect="inbound", signatures=("932140",)))
+    # The nonce is drawn afresh for every submission, and it is scored like any field, both in
+    # ARGS:carlos-data-uri-nonce and inside every "carlos-data-uri:<nonce>:<n>" reference. A nonce
+    # that tripped CRS would refuse saves at random, as random Base64 did with 932140. Pin a fixed
+    # sample: edge shapes (all digits, all letters, exponent-like) and SHA-256-derived nonces, in
+    # references with index 0 and 255 (the largest one a save can carry; this is policy only, so
+    # the indices need not resolve). 1,500 random nonces passed when this was added.
+    one_pixel = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB"
+                 "9Wl5n2QAAAAASUVORK5CYII=")
+    sample_nonces = ["0" * 32, "f" * 32, "1e" + "0" * 30, "0e1" + "9" * 29, "deadbeef" * 4]
+    sample_nonces += [hashlib.sha256(b"carlos-3552-nonce-%d" % k).hexdigest()[:32] for k in range(19)]
+    for k, sample in enumerate(sample_nonces):
+        cases.append(Case(f"data-uri-nonce-sample-{k:02d}", 3552, "POST", LETTER, urlencode([
+            ("SignatureBox", f"carlos-data-uri:{sample}:0"), ("MirrorPad", f"carlos-data-uri:{sample}:255"),
+            ("clinicalNote", "Routine follow up."), ("carlos-data-uri", one_pixel),
+            ("carlos-data-uri-nonce", sample)])))
+    carrier_probe = "data:image/png;base64,AQID"
+    for method in ("GET", "PUT"):
+        cases.append(request_case(f"data-uri-carrier-wrong-{method}", 3552, LETTER, "carlos-data-uri",
+                                  carrier_probe, method, **data_uri_xss))
+    for suffix in ("Evil", "/child"):
+        cases.append(request_case(f"data-uri-carrier-route-{suffix.replace('/', '-')}", 3552, LETTER + suffix,
+                                  "carlos-data-uri", carrier_probe, **data_uri_xss))
+    for similar in ("carlos-data-uri-x", "carlos-data-uri-nonce"):
+        cases.append(request_case(f"data-uri-carrier-similar-name-{similar}", 3552, LETTER, similar, carrier_probe,
+                                  **data_uri_xss))
+    for family, value, signatures in (("lfi", TRAVERSAL, ("930100", "930110")),
+                                      ("rfi", RFI, ("931100",)),
+                                      ("php", "<?php echo 1;", ("933100",))):
+        cases.append(request_case(f"data-uri-carrier-{family}-still-inspected", 3552, LETTER, "carlos-data-uri",
+                                  value, expect="inbound", signatures=signatures))
+
+    # CSRFGuard's token (TokenName=CSRF-TOKEN) is A-Z/0-9 in dash-separated groups of four. Its
+    # dashes read as restricted SQL characters from paranoia 3, so crs-overrides.conf (10150-10151)
+    # unhooks ARGS:CSRF-TOKEN from attack-sqli/attack-xss, but per transaction and only when every
+    # value has that shape. The former configuration-time exclusion exempted ANY value on every
+    # route and method, including the GETs and routes CSRFGuard never validates. Real-shaped
+    # tokens must pass; a payload in the argument, on any method, smuggled after a newline, as a
+    # second value or beside a valid token in another argument, must still be scored.
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    tokens = []
+    for k in range(8):
+        digest = hashlib.sha256(b"carlos-csrf-token-%d" % k).digest()
+        chars = "".join(alphabet[b % len(alphabet)] for b in digest[:32])
+        tokens.append("-".join(chars[i:i + 4] for i in range(0, 32, 4)))
+    tokens += ["0000-0000-0000-0000-0000-0000-0000-0000", "SELE-CT1U-NION-OR11-AND1-DROP-EXEC-XP01"]
+    for k, token in enumerate(tokens):
+        cases.append(request_case(f"csrf-token-shape-post-{k:02d}", 6509, TICKLERS, "CSRF-TOKEN", token,
+                                  extra=(("status", "A"),)))
+    cases.append(request_case("csrf-token-shape-get", 6509, TICKLERS, "CSRF-TOKEN", tokens[0], "GET"))
+    csrf_xss = {"expect": "inbound", "signatures": ("941100", "941110")}
+    csrf_sqli = {"expect": "inbound", "signatures": ("942100",)}
+    for method in ("GET", "POST"):
+        cases.append(request_case(f"csrf-token-xss-{method}", 6509, TICKLERS, "CSRF-TOKEN", XSS, method, **csrf_xss))
+        cases.append(request_case(f"csrf-token-sqli-{method}", 6509, TICKLERS, "CSRF-TOKEN", "1' OR 1=1--", method,
+                                  **csrf_sqli))
+    cases.append(request_case("csrf-token-xss-unprotected-route", 6509, "/carlos/ws/rs/status", "CSRF-TOKEN", XSS,
+                              "GET", **csrf_xss))
+    cases.append(request_case("csrf-token-newline-smuggle", 6509, TICKLERS, "CSRF-TOKEN", tokens[0] + "\n" + XSS,
+                              **csrf_xss))
+    cases.append(request_case("csrf-token-lowercase-xss", 6509, TICKLERS, "CSRF-TOKEN", tokens[0].lower() + XSS,
+                              **csrf_xss))
+    cases.append(request_case("csrf-token-second-value", 6509, TICKLERS, "CSRF-TOKEN", XSS,
+                              extra=(("CSRF-TOKEN", tokens[0]),), **csrf_xss))
+    cases.append(request_case("csrf-token-other-argument-inspected", 6509, TICKLERS, "status", XSS,
+                              extra=(("CSRF-TOKEN", tokens[0]),), **csrf_xss))
+
+    # Issue #6802 (#6891): multi-value parameter (HPP) cardinality, case-sensitive selectors & multiline anchor enforcement
+    # across REQUEST-901 form_class rules and REQUEST-900 conditional rules (1402, 1098, 1142, 1096, 1097).
+    cases.append(request_case("form-discharge-multiline-prose", 6802, rourke, "admissionNotes", corpus,
+                              extra=(("form_class", "DischargeSummary"),)))
+    for label, extras in (
+        ("dup-other-first", (("form_class", "DischargeSummary"), ("form_class", "Rourke2020"))),
+        ("dup-rourke-first", (("form_class", "Rourke2020"), ("form_class", "DischargeSummary"))),
+        ("dup-same-class", (("form_class", "Rourke2020"), ("form_class", "Rourke2020"))),
+        ("wrong-case-only", (("FORM_CLASS", "Rourke2020"),)),
+        ("cross-case-dup", (("form_class", "DischargeSummary"), ("FORM_CLASS", "Rourke2020"))),
+    ):
+        cases.append(request_case(f"rourke-hpp-{label}", 6802, rourke, "c_birthRemarks", RFI,
+                                  extra=extras, expect="inbound", signatures=("931100",)))
+    cases.append(request_case("rourke-hpp-query-and-body", 6802, rourke + "?form_class=DischargeSummary",
+                              "c_birthRemarks", RFI, extra=(("form_class", "Rourke2020"),),
+                              expect="inbound", signatures=("931100",)))
+    cases.append(request_case("discharge-hpp-dup-form-class", 6802, rourke, "admissionNotes", RFI,
+                              extra=(("form_class", "Rourke2020"), ("form_class", "DischargeSummary")),
+                              expect="inbound", signatures=("931100",)))
+
+    # Rule 1098 (Pregnancy): verify embedded/trailing newlines and wrong-case METHOD are blocked.
+    for label, bad_method in (("trailing-lf", "create\n"), ("leading-lf", "\ncreate"),
+                              ("second-line", "delete\ncreate"), ("first-line-smuggle", "complete\nsaveFormAjax")):
+        cases.append(request_case(f"pregnancy-method-multiline-{label}", 6802, PREGNANCY, "notes", XSS,
+                                  extra=(("method", bad_method),), expect="inbound", signatures=("941100", "941110")))
+    cases.append(request_case("pregnancy-method-wrong-case", 6802, PREGNANCY, "notes", XSS,
+                              extra=(("METHOD", "create"),), expect="inbound", signatures=("941100", "941110")))
+
+    # Rule 1402 (Report by Template): unique case-sensitive add/edit operation with whole-value \A...\z anchor.
+    report_tpl = "/carlos/oscarReport/reportByTemplate/addEditTemplatesAction"
+    tpl_xml = "<report title=\"Demo\">\n  <query>SELECT 1 FROM dual WHERE 1=1 OR 'a'='a'</query>\n</report>"
+    cases.extend(
+        request_case(f"report-template-{op}-multiline-xml", 6802, report_tpl, "xmltext", tpl_xml,
+                     extra=(("action", op),))
+        for op in ("add", "edit")
+    )
+    for label, extras in (
+        ("dup-delete-add", (("action", "delete"), ("action", "add"))),
+        ("dup-add-add", (("action", "add"), ("action", "add"))),
+        ("wrong-case-only", (("ACTION", "add"),)),
+        ("cross-case-dup", (("action", "delete"), ("ACTION", "add"))),
+        ("multiline-trailing-lf", (("action", "add\n"),)),
+        ("multiline-smuggle", (("action", "delete\nedit"),)),
+        ("multiline-prefix", (("action", "add\ndelete"),)),
+    ):
+        cases.append(request_case(f"report-template-action-{label}", 6802, report_tpl, "xmltext", XSS,
+                                  extra=extras, expect="inbound", signatures=("941100", "941110")))
+    cases.append(request_case("report-template-action-query-and-body", 6802, report_tpl + "?action=delete",
+                              "xmltext", XSS, extra=(("action", "add"),),
+                              expect="inbound", signatures=("941100", "941110")))
+
+    # Rule 1142 (ProviderTemplate): unique case-sensitive Save operation with horizontal-whitespace-only \A...\z anchor.
+    provider_tpl = "/carlos/admin/ProviderTemplate"
+    for label, op in (("plain", "Save"), ("padded-spaces", " Save "), ("padded-tab", "\tSave\t")):
+        cases.append(request_case(f"provider-template-save-{label}", 6802, provider_tpl, "value", corpus,
+                                  extra=(("dboperation", op),)))
+    for label, extras in (
+        ("dup-delete-save", (("dboperation", "Delete"), ("dboperation", "Save"))),
+        ("dup-save-save", (("dboperation", "Save"), ("dboperation", "Save"))),
+        ("wrong-case-only", (("DBOPERATION", "Save"),)),
+        ("cross-case-dup", (("dboperation", "Delete"), ("DBOPERATION", "Save"))),
+        ("multiline-trailing-lf", (("dboperation", "Save\n"),)),
+        ("multiline-leading-crlf", (("dboperation", "\r\nSave"),)),
+        ("multiline-smuggle", (("dboperation", "Delete\nSave"),)),
+    ):
+        cases.append(request_case(f"provider-template-op-{label}", 6802, provider_tpl, "value", RFI,
+                                  extra=extras, expect="inbound", signatures=("931100",)))
+    cases.append(request_case("provider-template-op-query-and-body", 6802, provider_tpl + "?dboperation=Delete",
+                              "value", RFI, extra=(("dboperation", "Save"),),
+                              expect="inbound", signatures=("931100",)))
+
+    # Rules 1096/1097 (formExists): exact 2147483647 allowed only when single-valued and exact-cased.
+    form_exists = "/carlos/encounter/formExists"
+    cases.append(request_case("form-exists-max-int-single", 6802, form_exists, "demographicNo", "2147483647",
+                              method="GET", extra=(("appointmentNo", "2147483647"),)))
+    for field in ("demographicNo", "appointmentNo"):
+        cases.append(request_case(f"form-exists-{field}-hpp-overflow", 6802, form_exists, field, "2147483647",
+                                  method="GET", extra=((field, "9999999999999999999"),),
+                                  expect="inbound", signatures=("942220",)))
+        cases.append(request_case(f"form-exists-{field}-hpp-duplicate", 6802, form_exists, field, "2147483647",
+                                  method="GET", extra=((field, "2147483647"),),
+                                  expect="inbound", signatures=("942220",)))
+        cases.append(request_case(f"form-exists-{field}-wrong-case", 6802, form_exists, field.upper(), "2147483647",
+                                  method="GET", expect="inbound", signatures=("942220",)))
+
+    # Issue #6678 (#6891): enforce a single unambiguous Content-Type in phase 1 before rules 200000/200001
+    # choose an XML or JSON request-body processor, while keeping single-valued form, multipart, JSON, and
+    # XML processing and CRS body inspection intact.
+    ct_route = "/carlos/ws/rs/status"
+    multipart_boundary = "----CarlosPolicyBoundary7MA4YWxkTrZu0gW"
+    multipart_ok = (
+        f"--{multipart_boundary}\r\n"
+        'Content-Disposition: form-data; name="note"\r\n\r\n'
+        "Routine follow up.\r\n"
+        f"--{multipart_boundary}--\r\n"
+    )
+    multipart_sqli = (
+        f"--{multipart_boundary}\r\n"
+        'Content-Disposition: form-data; name="note"\r\n\r\n'
+        "1' OR 1=1--\r\n"
+        f"--{multipart_boundary}--\r\n"
+    )
+    quoted_comma_boundary = "a,b"
+    multipart_quoted_ok = (
+        f"--{quoted_comma_boundary}\r\n"
+        'Content-Disposition: form-data; name="note"\r\n\r\n'
+        "Routine follow up.\r\n"
+        f"--{quoted_comma_boundary}--\r\n"
+    )
+    cases.append(Case("ct-single-form-allow", 6678, "POST", ct_route, "note=Routine+follow+up",
+                      headers=(("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8"),)))
+    cases.append(Case("ct-single-form-sqli-blocked", 6678, "POST", ct_route, "note=1%27%20OR%201%3D1--",
+                      expect="inbound", signatures=("942100",),
+                      headers=(("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8"),)))
+    cases.append(Case("ct-single-multipart-allow", 6678, "POST", ct_route, multipart_ok,
+                      headers=(("Content-Type", f"multipart/form-data; boundary={multipart_boundary}"),)))
+    cases.append(Case("ct-single-multipart-sqli-blocked", 6678, "POST", ct_route, multipart_sqli,
+                      expect="inbound", signatures=("942100",),
+                      headers=(("Content-Type", f"multipart/form-data; boundary={multipart_boundary}"),)))
+    cases.append(Case("ct-single-multipart-quoted-comma-reaches-200003", 6678, "POST", ct_route, multipart_quoted_ok,
+                      expect="reject400", signatures=("200003",), forbidden_rules=("10090", "10091"),
+                      headers=(("Content-Type", f'multipart/form-data; boundary="{quoted_comma_boundary}"'),)))
+    for label, ct_val in (
+        ("json", "application/json; charset=utf-8"),
+        ("json-mixed-case", "APPLICATION/JSON; charset=UTF-8"),
+    ):
+        cases.append(Case(f"ct-single-{label}-allow", 6678, "POST", ct_route, '{"note":"Routine follow up."}',
+                          headers=(("Content-Type", ct_val),)))
+        cases.append(Case(f"ct-single-{label}-sqli-blocked", 6678, "POST", ct_route, '{"note":"1\' OR 1=1--"}',
+                          expect="inbound", signatures=("942100",),
+                          headers=(("Content-Type", ct_val),)))
+    for label, ct_val in (
+        ("text-xml", "text/xml; charset=utf-8"),
+        ("text-xml-mixed-case", "Text/XML; charset=UTF-8"),
+        ("application-xml", "application/xml; charset=UTF-8"),
+        ("soap-xml", 'application/soap+xml; charset=utf-8; action="urn:carlos:ping"'),
+        ("soap-xml-quoted-comma-action", 'application/soap+xml; charset=utf-8; action="urn:carlos:ping,v2"'),
+    ):
+        cases.append(Case(f"ct-single-{label}-allow", 6678, "POST", ct_route, "<root><note>Routine follow up.</note></root>",
+                          headers=(("Content-Type", ct_val),)))
+        cases.append(Case(f"ct-single-{label}-sqli-blocked", 6678, "POST", ct_route, "<root><note>1' OR 1=1--</note></root>",
+                          expect="inbound", signatures=("942100",),
+                          headers=(("Content-Type", ct_val),)))
+
+    for label, hdrs, body in (
+        ("dup-form-json", (("Content-Type", "application/x-www-form-urlencoded"), ("Content-Type", "application/json")), "a=1"),
+        ("dup-json-form", (("Content-Type", "application/json"), ("Content-Type", "application/x-www-form-urlencoded")), '{"a":1}'),
+        ("dup-form-xml", (("Content-Type", "application/x-www-form-urlencoded"), ("Content-Type", "text/xml")), "a=1"),
+        ("dup-multipart-json", (("Content-Type", f"multipart/form-data; boundary={multipart_boundary}"), ("Content-Type", "application/json")), multipart_ok),
+        ("dup-identical-json", (("Content-Type", "application/json"), ("Content-Type", "application/json")), '{"a":1}'),
+    ):
+        cases.append(Case(f"ct-ambiguous-{label}", 6678, "POST", ct_route, body,
+                          expect="reject400", signatures=("10090",), forbidden_rules=("200002",), headers=hdrs))
+
+    for label, ct_val, body in (
+        ("empty-value", "", "a=1"),
+        ("comma-form-json", "application/x-www-form-urlencoded, application/json", "a=1"),
+        ("comma-json-form", "application/json, application/x-www-form-urlencoded", '{"a":1}'),
+        ("comma-after-charset", "application/x-www-form-urlencoded; charset=utf-8, application/json", "a=1"),
+        ("comma-after-quoted-param", 'application/json; charset="utf-8", text/xml', '{"a":1}'),
+        ("comma-xml-json", "text/xml, application/json", "<r/>"),
+        ("empty-semicolon-param", "application/json; ;", '{"a":1}'),
+        ("unquoted-equals-in-value", "application/json; charset=utf=8", '{"a":1}'),
+        ("missing-media-type", "; charset=utf-8", "a=1"),
+        ("missing-subtype", "application", "a=1"),
+    ):
+        cases.append(Case(f"ct-ambiguous-{label}", 6678, "POST", ct_route, body,
+                          expect="reject400", signatures=("10091",), forbidden_rules=("200002",),
+                          headers=(("Content-Type", ct_val),)))
+
+    # Prefix lookalikes must not select the JSON/XML parser before CRS 920420 rejects them.
+    for label, ct_val in (("json-prefix-lookalike", "application/jsonx"), ("xml-prefix-lookalike", "text/xmlx")):
+        cases.append(Case(f"ct-{label}", 6678, "POST", ct_route, "a=1",
+                          expect="inbound", signatures=("920420",), forbidden_rules=("200002",),
+                          headers=(("Content-Type", ct_val),)))
+
+    # Rule 1085 (#6976): a signed lab upload posts the RSA-wrapped AES key and the RSA signature as
+    # Base64, and random Base64 spells a keyword by chance. Each sample below is unmodified noise
+    # from lab_upload_blob that scores the named rule; the same body posted to the CML upload route,
+    # which has no exclusion, is the control that the value really is refused and that the
+    # exclusion does not travel. Sample 0 scores nothing and fills the other argument.
+    lab_upload, lab_upload_cml = "/carlos/lab/newLabUpload", "/carlos/lab/CMLlabUpload"
+    lab_boundary = "----CarlosLabUploadBoundary7MA4YWxkTrZu0gW"
+    lab_headers = (("Content-Type", f"multipart/form-data; boundary={lab_boundary}"),)
+    quiet = lab_upload_blob(0)
+    cases.append(Case("lab-upload-quiet-allow", 6976, "POST", lab_upload,
+                      lab_upload_body(lab_boundary, quiet, lab_upload_blob(1)), headers=lab_headers))
+    for rule, sample in (("941120", 5756), ("932140", 1106), ("942100", LAB_UPLOAD_SQLI)):
+        noisy = sample if isinstance(sample, str) else lab_upload_blob(sample)
+        for field, body in (("signature", lab_upload_body(lab_boundary, noisy, quiet)),
+                            ("key", lab_upload_body(lab_boundary, quiet, noisy))):
+            cases.append(Case(f"lab-upload-{rule}-in-{field}-allow", 6976, "POST", lab_upload, body, headers=lab_headers))
+            cases.append(Case(f"lab-upload-{rule}-in-{field}-cml-route-control", 6976, "POST", lab_upload_cml, body,
+                              expect="inbound", signatures=(rule,), headers=lab_headers))
+    # 921110 (request smuggling) reads the RAW body, where each value is followed by a line ending:
+    # Base64 that ends "...<method>+<word>" is then a request line ("put xyz<CRLF>"), and so is
+    # the same run of bytes anywhere in the encrypted file. No argument matches, so only the
+    # REQUEST_BODY removal lets these through.
+    smuggling_shaped = lab_upload_blob(9659)
+    file_shaped = "x7Qput\tZk3\nB8fQ"
+    for name, body in (
+        ("signature-line", lab_upload_body(lab_boundary, smuggling_shaped, quiet)),
+        ("key-line", lab_upload_body(lab_boundary, quiet, smuggling_shaped)),
+        ("file-bytes", lab_upload_body(lab_boundary, quiet, lab_upload_blob(1), ciphertext=file_shaped)),
+    ):
+        cases.append(Case(f"lab-upload-921110-{name}-allow", 6976, "POST", lab_upload, body, headers=lab_headers))
+        cases.append(Case(f"lab-upload-921110-{name}-cml-route-control", 6976, "POST", lab_upload_cml, body,
+                          expect="inbound", signatures=("921110",), headers=lab_headers))
+    # What the exclusion must NOT reach: other methods, lookalike routes, other arguments (the
+    # sender's name above all), and on the two arguments themselves every family it does not unhook.
+    event_handler = lab_upload_blob(5756)
+    lab_xss = {"expect": "inbound", "signatures": ("941120",)}
+    cases.append(request_case("lab-upload-wrong-GET", 6976, lab_upload, "signature", event_handler, "GET", **lab_xss))
+    cases.append(Case("lab-upload-wrong-PUT", 6976, "PUT", lab_upload,
+                      lab_upload_body(lab_boundary, event_handler, quiet), headers=lab_headers, **lab_xss))
+    for suffix in ("Evil", "/child", "/..;/CMLlabUpload"):
+        cases.append(Case(f"lab-upload-route-{suffix.strip('/').replace('/', '-').replace(';', '').replace('.', 'dot')}", 6976,
+                          "POST", lab_upload + suffix, lab_upload_body(lab_boundary, event_handler, quiet),
+                          headers=lab_headers, **lab_xss))
+    cases.append(Case("lab-upload-service-still-inspected", 6976, "POST", lab_upload,
+                      lab_upload_body(lab_boundary, quiet, lab_upload_blob(1), service=event_handler),
+                      headers=lab_headers, **lab_xss))
+    for similar in ("signature2", "signatureData", "keys", "apikey"):
+        body = lab_upload_body(lab_boundary, quiet, lab_upload_blob(1)).replace(
+            f'--{lab_boundary}--', f'--{lab_boundary}\r\nContent-Disposition: form-data; name="{similar}"\r\n\r\n'
+                                   f'{event_handler}\r\n--{lab_boundary}--')
+        cases.append(Case(f"lab-upload-similar-name-{similar}", 6976, "POST", lab_upload, body, headers=lab_headers, **lab_xss))
+    for family, value, signatures in (("lfi", TRAVERSAL, ("930100", "930110")),
+                                      ("rfi", RFI, ("931100",)),
+                                      ("php", "<?php echo 1;", ("933100",)),
+                                      ("smuggling", "GET /carlos/admin HTTP/1.1", ("921110",))):
+        for field, body in (("signature", lab_upload_body(lab_boundary, value, quiet)),
+                            ("key", lab_upload_body(lab_boundary, quiet, value))):
+            cases.append(Case(f"lab-upload-{field}-{family}-still-inspected", 6976, "POST", lab_upload, body,
+                              expect="inbound", signatures=signatures, headers=lab_headers))
+
     if len({case.name for case in cases}) != len(cases):
         raise ValueError("duplicate case names")
     return cases
@@ -357,6 +1143,8 @@ def response_body(case, token):
         body["error"] = "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version"
     elif case.response == "java":
         body["error"] = "javax.servlet.ServletException: java.lang.NullPointerException"
+    elif case.response == "webserver":
+        body["error"] = "Server Error in '/' Application. An Error Has Occurred."
     return json.dumps(body, ensure_ascii=False).encode("utf-8")
 
 
@@ -459,6 +1247,35 @@ def relocate(text, mappings):
     return "".join(lines)
 
 
+def validate_rourke_rule_inventory(repo, crs_dir, installed_version=None):
+    """Fail on CRS drift before exercising the generated ID-based exclusions."""
+    inventory = json.loads((repo / "scripts/waf/rourke-prose-rule-ids.json").read_text())
+    if installed_version is not None:
+        upstream_version = installed_version.split(":")[-1].split("-")[0]
+        if upstream_version != inventory["crs_version"]:
+            raise ValueError("installed CRS version differs from the reviewed Rourke inventory; review before upgrading")
+    tags = {"attack-sqli", "attack-rce", "attack-injection-php", "attack-protocol", "attack-lfi", "attack-rfi"}
+    if set(inventory["content_attack_tags"]) != tags:
+        raise ValueError("Rourke inventory must retain exactly the six existing prose attack families")
+    actual = {str(level): [] for level in range(1, 5)}
+    for source in (crs_dir / "rules").glob("*.conf"):
+        for line in source.read_text().replace("\\\n", " ").splitlines():
+            rule = re.match(r"^\s*SecRule\s+(\S+).*?\bid:(\d+)", line)
+            if not rule or not any(v == "ARGS" or v.startswith("ARGS:") for v in rule[1].split("|")):
+                continue
+            rule_tags = set(re.findall(r"tag:'([^']+)'", line))
+            if rule_tags & tags:
+                levels = [tag.split("/")[1] for tag in rule_tags if tag.startswith("paranoia-level/")]
+                if len(levels) != 1 or levels[0] not in actual:
+                    raise ValueError("CRS prose rule has no supported paranoia level")
+                actual[levels[0]].append(int(rule[2]))
+    actual = {level: sorted(ids) for level, ids in actual.items()}
+    expected = inventory["rules_by_paranoia_level"]
+    if not any(actual.values()) or any(type(rule) is not int for ids in expected.values() for rule in ids) or expected != actual:
+        raise ValueError("Rourke prose rule inventory differs from installed CRS ARGS rules; review and regenerate before upgrading")
+    return expected
+
+
 def prepare_prefix(prefix, args):
     for name in ("logs", "state/tmp", "state/data", "nginx-body", "nginx-proxy", "nginx-fastcgi", "nginx-uwsgi", "nginx-scgi"):
         (prefix / name).mkdir(parents=True)
@@ -478,6 +1295,9 @@ def prepare_prefix(prefix, args):
     corpus_file = args.repo / "scripts/lib/clinical-prose-corpus.js"
     hashes[str(corpus_file)] = hashlib.sha256(corpus_file.read_bytes()).hexdigest()
     shutil.copyfile(corpus_file, prefix / "clinical-prose-corpus.js")
+    validate_rourke_rule_inventory(args.repo, prefix / "crs")
+    inventory_file = args.repo / "scripts/waf/rourke-prose-rule-ids.json"
+    hashes[str(inventory_file)] = hashlib.sha256(inventory_file.read_bytes()).hexdigest()
     mappings = [
         ("/etc/carlos-emr/modsecurity", prefix / "policy"),
         ("/usr/share/modsecurity-crs", prefix / "crs"),
@@ -597,11 +1417,18 @@ def assess(case, token, status, body, marker, error, receipts, rules):
     expected_receipt = {"method": case.method, "target": case.target, "body": case.body}
     if case.expect in ("allow", "outbound") and receipts != [expected_receipt]:
         reasons.append("upstream did not receive the exact request once")
+    if case.forbidden_rules and rules.intersection(case.forbidden_rules):
+        reasons.append("unexpected forbidden rule fired: " + ", ".join(sorted(rules.intersection(case.forbidden_rules))))
     if case.expect == "allow":
         if status != 200 or error or marker != token or body != expected:
             reasons.append("expected complete, exact upstream response with its unique marker")
         if rules & EVALUATION - {"980130"}:
             reasons.append("unexpected anomaly blocking evaluation")
+    elif case.expect == "reject400":
+        if not rules.intersection(case.signatures):
+            reasons.append("missing expected signature: " + " or ".join(case.signatures))
+        if status != 400 or error or receipts:
+            reasons.append("expected phase-1 400 rejection before reaching upstream")
     else:
         if not rules.intersection(case.signatures):
             reasons.append("missing expected signature: " + " or ".join(case.signatures))
@@ -628,15 +1455,28 @@ def assess(case, token, status, body, marker, error, receipts, rules):
 def perform_request(port, case, token, timeout):
     status, body, marker, error = None, b"", "", ""
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
-    headers = {"Host": "harness.invalid", HEADER: token, "User-Agent": "clinical-policy-harness/1.0",
-               "Accept": "application/json", "Connection": "close"}
+    header_list = [
+        ("Host", "harness.invalid"),
+        (HEADER, token),
+        ("User-Agent", "clinical-policy-harness/1.0"),
+        ("Accept", "application/json"),
+        ("Connection", "close"),
+    ]
     payload = None
+    has_custom_ct = any(name.lower() == "content-type" for name, _ in case.headers)
     if case.method != "GET":
-        headers["Content-Type"] = "application/x-www-form-urlencoded"
+        if not has_custom_ct:
+            header_list.append(("Content-Type", "application/x-www-form-urlencoded"))
         payload = case.body.encode("ascii")
+        header_list.append(("Content-Length", str(len(payload))))
+    header_list.extend(case.headers)
     try:
-        # http.client preserves literal /../ and percent escapes in the target.
-        conn.request(case.method, case.target, payload, headers)
+        # putrequest/putheader preserves duplicate headers (e.g. duplicate Content-Type)
+        # as well as literal /../ and percent escapes in the request target.
+        conn.putrequest(case.method, case.target, skip_host=True, skip_accept_encoding=True)
+        for name, value in header_list:
+            conn.putheader(name, value)
+        conn.endheaders(payload)
         response = conn.getresponse()
         status = response.status
         marker = response.getheader(MARKER, "")
@@ -655,19 +1495,30 @@ def run_case(prefix, server, port, case, token, args):
     paths = {key: prefix / "logs" / name for key, name in
              (("audit", "modsec_audit.log"), ("error", "error.log"), ("access", "access.log"))}
     offsets = {key: path.stat().st_size if path.exists() else 0 for key, path in paths.items()}
+    # The connector may finish writing the previous JSON transaction after we
+    # snapshot its size. Starting mid-object can decode a string instead of a
+    # transaction. Parse the complete stream and keep the existing token filter.
+    offsets["audit"] = 0
     start = time.monotonic()
-    status, body, marker, error = perform_request(port, case, token, args.request_timeout)
+    status, body, marker, error = perform_request(port, case, token,
+                                                max(args.request_timeout, case.response_budget_seconds or 0))
+    request_elapsed = time.monotonic() - start
     deadline = time.monotonic() + args.evidence_timeout
     while True:
         logs = {key: read_since(path, offsets[key]) for key, path in paths.items()}
         rules, transactions, correlated = audit_rules(logs["audit"], logs["error"], token)
         finished = any(line.startswith(token + " ") for line in logs["access"].splitlines())
-        needs_block = case.expect != "allow" and not rules.intersection({"949110", "959100"})
+        if case.expect == "reject400":
+            needs_block = not rules.intersection(case.signatures)
+        else:
+            needs_block = case.expect != "allow" and not rules.intersection({"949110", "959100"})
         if (finished and not needs_block) or time.monotonic() >= deadline:
             break
         time.sleep(0.02)
     receipts = server.receipts.get(token, [])
     reasons = assess(case, token, status, body, marker, error, receipts, rules)
+    if case.response_budget_seconds is not None and request_elapsed > case.response_budget_seconds:
+        reasons.append(f"response took {request_elapsed:.3f}s; budget {case.response_budget_seconds}s")
     if not finished:
         reasons.append("missing correlated nginx access-log completion")
     return {
@@ -757,6 +1608,91 @@ def run_engine(prefix, args, cases, report):
 
 
 class MechanicsTests(unittest.TestCase):
+    def test_medication_exclusions_apply_only_to_declared_post_fields_and_keep_xss_inspection(self):
+        policy = (ROOT / "debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf").read_text()
+        sections = re.split(r"(?m)(?=^SecRule REQUEST_URI )", policy)
+        common = {"attack-sqli", "attack-rce", "attack-injection-php", "attack-protocol", "attack-lfi", "attack-rfi"}
+        routes = [
+            ("1146", "/carlos/formBPMH", {"form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction"}),
+            ("1147", "/carlos/rx/(?:addFavorite2|addFavoriteWriteScript)", {"favoriteName"}),
+            ("1112", "/carlos/rx/updateFavorite2", {"special", "customName", "favoriteName"}),
+        ]
+        for rule, route, approved_fields in routes:
+            with self.subTest(rule=rule):
+                block, = [part.split("\n\n", 1)[0] for part in sections if f'"id:{rule},' in part.split("\n\n", 1)[0]]
+                self.assertIn('SecRule REQUEST_URI "@rx ^' + route + '(?:[;?]|$)"', block)
+                self.assertIn(f'"id:{rule},phase:1,pass,nolog,chain"', block)
+                self.assertIn('SecRule REQUEST_METHOD "@streq POST"', block)
+                exclusions = re.findall(r"ctl:ruleRemoveTargetByTag=([^;]+);ARGS:([^,\"\s]+)", block)
+                self.assertEqual(set(exclusions), {(tag, field) for tag in common for field in approved_fields})
+                self.assertEqual(block.count("ctl:"), len(exclusions))
+
+    def test_lab_upload_exclusion_covers_only_the_two_ciphertext_arguments_on_the_signed_route(self):
+        # Rule 1085 (#6976). The signed route's `service` stays inspected, and the CML route, whose
+        # `key` is a typed shared secret and not ciphertext, gets no exclusion at all.
+        policy = (ROOT / "debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf").read_text()
+        sections = [part.split("\n\n", 1)[0] for part in re.split(r"(?m)(?=^SecRule REQUEST_URI )", policy)]
+        block, = [part for part in sections if '"id:1085,' in part]
+        self.assertIn('SecRule REQUEST_URI "@rx ^/carlos/lab/newLabUpload(?:[;?]|$)"', block)
+        self.assertIn('"id:1085,phase:1,pass,nolog,chain"', block)
+        self.assertIn('SecRule REQUEST_METHOD "@streq POST"', block)
+        by_tag = set(re.findall(r"ctl:ruleRemoveTargetByTag=([^;]+);([^,\"\s]+)", block))
+        self.assertEqual(by_tag, {(tag, "ARGS:" + field) for tag in ("attack-sqli", "attack-xss", "attack-rce")
+                                  for field in ("signature", "key")})
+        self.assertEqual(re.findall(r"ctl:ruleRemoveTargetById=([^,\"\s]+)", block), ["921110;REQUEST_BODY"])
+        self.assertEqual(block.count("ctl:"), len(by_tag) + 1)
+        for part in sections:
+            if '"id:1085,' not in part:
+                self.assertNotIn("labupload", part.split("\n", 1)[0].lower(), "only rule 1085 may name a lab upload route")
+
+    def test_csrf_token_gate_matches_exactly_the_wars_token_shape(self):
+        # Rule 10150 exempts ARGS:CSRF-TOKEN only for a value shaped like CSRFGuard's token, which
+        # Owasp.CsrfGuard.properties sizes with TokenLength. A TokenLength change must come with
+        # the rule's: otherwise real tokens lose the exemption and paranoia 3+ scores every POST.
+        props = (ROOT / "src/main/webapp/WEB-INF/Owasp.CsrfGuard.properties").read_text(encoding="utf-8")
+        length = int(re.search(r"(?m)^org\.owasp\.csrfguard\.TokenLength=(\d+)\s*$", props).group(1))
+        conf = (ROOT / "debian/assets/modsecurity/crs-overrides.conf").read_text(encoding="utf-8")
+        pattern = re.search(r'(?m)^SecRule ARGS:CSRF-TOKEN "!@rx (\S+)"', conf).group(1)
+        # PCRE's \z (end of subject) is Python's \Z.
+        gate = re.compile(pattern.replace(r"\z", r"\Z"))
+
+        def token(n):
+            chars = ("QZ7K" * n)[:n]
+            return "-".join(chars[i:i + 4] for i in range(0, n, 4))
+
+        self.assertIsNotNone(gate.match(token(length)))
+        for other in (token(length - 4), token(length + 4), token(length - 1), token(length + 1),
+                      token(length).lower(), token(length) + "\n", token(length) + "-", "A", "ABCD-E"):
+            self.assertIsNone(gate.match(other), other)
+
+    def test_rourke_inventory_matches_tagged_args_and_rejects_crs_drift(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "scripts/waf").mkdir(parents=True)
+            rules = root / "crs/rules"
+            rules.mkdir(parents=True)
+            inventory = root / "scripts/waf/rourke-prose-rule-ids.json"
+            manifest = {"crs_version": "3.3.8", "content_attack_tags": ["attack-sqli", "attack-rce", "attack-injection-php",
+                                               "attack-protocol", "attack-lfi", "attack-rfi"],
+                        "rules_by_paranoia_level": {"1": [942100], "2": [], "3": [], "4": []}}
+            inventory.write_text(json.dumps(manifest))
+            source = rules / "sample.conf"
+            source.write_text("SecRule ARGS \"@rx sql\" \"id:942100,tag:'attack-sqli',tag:'paranoia-level/1'\"\n"
+                              "SecRule ARGS \"@rx script\" \"id:941100,tag:'attack-xss'\"\n"
+                              "SecRule REQUEST_HEADERS \"@rx protocol\" \"id:920100,tag:'attack-protocol'\"\n")
+            self.assertEqual(validate_rourke_rule_inventory(root, root / "crs"), manifest["rules_by_paranoia_level"])
+            self.assertEqual(validate_rourke_rule_inventory(root, root / "crs", "1:3.3.8-1ubuntu1"),
+                             manifest["rules_by_paranoia_level"])
+            with self.assertRaisesRegex(ValueError, "installed CRS version differs"):
+                validate_rourke_rule_inventory(root, root / "crs", "3.3.9-1")
+            source.write_text(source.read_text() + "SecRule ARGS \"@rx sql\" \"id:942110,tag:'attack-sqli',tag:'paranoia-level/2'\"\n")
+            with self.assertRaisesRegex(ValueError, "differs from installed CRS"):
+                validate_rourke_rule_inventory(root, root / "crs")
+            manifest["content_attack_tags"].append("attack-xss")
+            inventory.write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ValueError, "six existing prose attack families"):
+                validate_rourke_rule_inventory(root, root / "crs")
+
     """Harness integrity tests, not substitutes for live security checks."""
 
     @staticmethod
@@ -849,6 +1785,30 @@ class MechanicsTests(unittest.TestCase):
         self.assertEqual(relocated, source.replace('Include /etc/site/rules.conf', 'Include /tmp/snapshot/rules.conf').replace('SecUnicodeMapFile /etc/site/map', 'SecUnicodeMapFile /tmp/snapshot/map'))
         with self.assertRaises(ValueError):
             relocate("SecAuditLog /production/audit\n", [])
+
+    def test_run_case_reads_complete_audit_transactions_after_delayed_write(self):
+        case = Case("delayed-audit", 0, "GET", "/fixture")
+        token = "current-audit"
+        server = SimpleNamespace(fixtures={}, receipts={})
+        args = SimpleNamespace(request_timeout=1, evidence_timeout=0)
+        with tempfile.TemporaryDirectory() as directory:
+            prefix = Path(directory)
+            (prefix / "logs").mkdir()
+            audit = prefix / "logs/modsec_audit.log"
+            # The next read would start at a JSON string in the previous object.
+            audit.write_text('{"transaction":{')
+
+            def finish_request(*unused):
+                with audit.open("a") as stream:
+                    stream.write('"unique_id":"previous"}}\n')
+                    stream.write(json.dumps({"transaction": {"unique_id": token}}))
+                (prefix / "logs/access.log").write_text(token + " 200\n")
+                server.receipts[token] = [{"method": "GET", "target": case.target, "body": ""}]
+                return 200, response_body(case, token), token, ""
+
+            with patch(__name__ + ".perform_request", side_effect=finish_request):
+                result = run_case(prefix, server, 1, case, token, args)
+            self.assertEqual(result["audit_transactions"], [{"unique_id": token}])
 
     def test_audit_and_error_evidence_are_transaction_scoped(self):
         def tx(token, rule):
@@ -959,6 +1919,27 @@ class MechanicsTests(unittest.TestCase):
         self.assertFalse(assess(case, "id", 200, response_body(case, "id"), "id", "", receipt, set()))
         self.assertTrue(assess(case, "id", 200, response_body(case, "id"), "id", "", [], set()))
 
+    def test_reject400_and_forbidden_rules_enforce_early_denial(self):
+        case = Case("ambiguous-ct", 6678, "POST", "/carlos/ws/rs/status", body="a=1",
+                    expect="reject400", signatures=("10090",), forbidden_rules=("200002",))
+        self.assertFalse(assess(case, "id", 400, b"", "", "", [], {"10090"}))
+        self.assertTrue(assess(case, "id", 403, b"", "", "", [], {"10090"}))
+        self.assertTrue(assess(case, "id", 400, b"", "", "", [], {"920620"}))
+        self.assertTrue(assess(case, "id", 400, b"", "", "", [], {"10090", "200002"}))
+        self.assertTrue(assess(case, "id", 400, b"", "", "", [{"method": "POST", "target": case.target, "body": "a=1"}], {"10090"}))
+
+    def test_main_conf_enforces_unambiguous_content_type_before_body_processors(self):
+        conf = (ROOT / "debian/assets/modsecurity/main.conf").read_text(encoding="utf-8")
+        pos_10090 = conf.index("id:10090,")
+        pos_10091 = conf.index("id:10091,")
+        pos_200000 = conf.index("id:200000,")
+        pos_200001 = conf.index("id:200001,")
+        self.assertLess(pos_10090, pos_200000)
+        self.assertLess(pos_10091, pos_200000)
+        self.assertLess(pos_200000, pos_200001)
+        self.assertEqual(conf.count("setvar:'tx.carlos_ct_malformed=1'"), 2)
+        self.assertEqual(conf.count('SecRule &TX:carlos_ct_malformed "@eq 0" "t:none,chain"'), 2)
+
 
 def positive_int(value):
     number = int(value)
@@ -972,6 +1953,7 @@ def parse_args(argv=None):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--self-test", action="store_true", help="test harness mechanics without listeners or host dependencies")
     mode.add_argument("--check-config", action="store_true", help="run isolated nginx -t without listeners")
+    mode.add_argument("--check-inventory", action="store_true", help="validate installed CRS version and rule inventory without nginx or Node")
     mode.add_argument("--list-cases", action="store_true", help="list the selected cases without listeners")
     parser.add_argument("--repo", type=Path, default=ROOT)
     parser.add_argument("--nginx", default=shutil.which("nginx") or "/usr/sbin/nginx")
@@ -1000,12 +1982,21 @@ def main(argv=None):
     report = {"results": [], "scope": "nginx/ModSecurity/CRS policy against a fixture upstream; no real application", "filters": args.case}
     exit_code = 2
     try:
+        if args.check_inventory:
+            # Fixed package query, never a shell command or request-derived path.
+            version = subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+                ["dpkg-query", "-W", "-f=${Version}", "modsecurity-crs"],
+                capture_output=True, text=True, timeout=5, check=True, shell=False,
+            ).stdout.strip()
+            validate_rourke_rule_inventory(args.repo, args.crs_dir, version)
+            print("PASS installed CRS version and Rourke rule inventory")
+            return 0
         if args.evidence_dir:
             args.evidence_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
             if any(args.evidence_dir.iterdir()):
                 raise ValueError("--evidence-dir must be empty (existing evidence is never overwritten)")
         phrases, corpus = load_corpus(args.node, args.repo)
-        cases = build_cases(phrases, corpus)
+        cases = build_cases(phrases, corpus, args.repo)
         if args.case:
             cases = [case for case in cases if any(fragment in case.name for fragment in args.case)]
         if not cases:

@@ -8,10 +8,12 @@
 // the saved plan for that patient, that a GET carrying the save intent is refused without
 // a write, and that the shared risk/checklist editors render the deployed lists (opened
 // read-only: their Save rewrites a clinic-wide file, so the check never submits them).
-// The antenatal planner, its OB risk/checklist editors, SaveAntenatalRiskConfig and
-// provider/ViewObar* have no UI entry on an Ontario install, so they get no check here.
+// The antenatal planner, its OB risk/checklist editors and SaveAntenatalRiskConfig have
+// no UI entry on an Ontario install, so they get no check here. (The unlinked
+// provider/ViewObar* copies of those editors were removed, #3438.)
 // Fixtures: the owned synthetic patient and a marker-named Forms-menu registration of the
 // Annual form (a clinic-wide menu entry, so run EXCLUSIVE=1); cleanup deletes both.
+const { authenticatedProbe } = require('./lib/authenticated-probe');
 const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
@@ -49,7 +51,7 @@ async function workflow(s) {
   sql.execute(`INSERT INTO encounterForm (form_value,form_name,form_table,hidden)
     SELECT ${h.sqlString(formValue)},${h.sqlString(formName)},'formAnnual',COALESCE(MAX(hidden),0)+1 FROM encounterForm`);
   const chart = await s.chart();
-  await chart.locator('#menuTitle1 a').hover();
+  await ui.openFormsMenu(chart);
   const annual = await s.popup(chart, chart.getByRole('link', { name: formName, exact: true }), 'annual-form');
   const openPlanner = () => s.popup(annual, annual.getByRole('link', { name: 'Annual Review Planner' }).first(), 'annual-review-planner');
   let planner;
@@ -113,7 +115,7 @@ async function workflow(s) {
 
   await s.step('a GET carrying the save intent is refused without a write', async () => {
     const endpoint = new URL('decision/annualreview/annualreviewplanner', s.config.baseUrl.href + '/').href;
-    const response = await s.context.request.get(endpoint, { params: {
+    const response = await authenticatedProbe(s, endpoint, { params: {
       demographic_no: patient, formId: '0', submit: ' Save ', risk_TIA: 'checked' } });
     h.assert(response.status() === 405, 'A GET with the save intent was not refused');
     h.assert(sql.value(`SELECT COUNT(*) FROM desannualreviewplan WHERE demographic_no=${patient}`) === '2',

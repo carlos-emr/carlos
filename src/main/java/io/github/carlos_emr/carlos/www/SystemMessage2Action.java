@@ -27,6 +27,7 @@
 
 package io.github.carlos_emr.carlos.www;
 
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Date;
 import java.util.List;
 
@@ -38,6 +39,9 @@ import io.github.carlos_emr.carlos.commn.model.SystemMessage;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
@@ -62,6 +66,7 @@ public class SystemMessage2Action extends MessageBannerAction {
 
     @Override
     public String edit() {
+        HttpSession session = LoggedInInfo.requireHttpSession(request);
         String messageId = request.getParameter("id");
 
         if (messageId != null) {
@@ -76,15 +81,14 @@ public class SystemMessage2Action extends MessageBannerAction {
             SystemMessage msg = systemMessageDao.find(parsedId);
 
             if (msg == null) {
-                request.getSession().removeAttribute("systemMessageId");
+                session.removeAttribute("systemMessageId");
                 addActionMessage(getText("system_message.missing"));
-                request.getSession().removeAttribute("systemMessageId");
                 return list();
             }
-            request.getSession().setAttribute("systemMessageId", String.valueOf(msg.getId())); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): msg.getId() is DAO-sourced primary key
+            session.setAttribute("systemMessageId", String.valueOf(msg.getId())); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): msg.getId() is DAO-sourced primary key
         } else {
             // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- value is hardcoded empty string literal, not user input
-            request.getSession().setAttribute("systemMessageId", "");
+            session.setAttribute("systemMessageId", "");
         }
 
         return "edit";
@@ -92,11 +96,16 @@ public class SystemMessage2Action extends MessageBannerAction {
 
     @Override
     public String save() {
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
 
         SystemMessage msg = this.getSystem_message();
         msg.setCreationDate(new Date());
         int messageId = 0;
-        String messageId_str = (String) request.getSession().getAttribute("systemMessageId");
+        String messageId_str = (String) LoggedInInfo.requireHttpSession(request).getAttribute("systemMessageId");
         if (messageId_str != null && !messageId_str.isEmpty()) {
             try {
                 messageId = Integer.valueOf(messageId_str).intValue();

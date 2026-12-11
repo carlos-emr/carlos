@@ -36,7 +36,7 @@
 ## Core Context
 
 **Domain**: Canadian healthcare EMR system with multi-jurisdictional compliance (BC, ON, generic)
-**Stack**: Java 25, Spring 7.0.6, Struts 7.1.1, Hibernate 7.2.7, Maven 3, Tomcat 11.0, MariaDB/MySQL
+**Stack**: Java 25, Spring 7.0.11, Struts 7.5.1, Hibernate 7.2.7, Maven 3, Tomcat 11.0, MariaDB/MySQL
 **Regulatory**: HIPAA/PIPEDA compliance REQUIRED - PHI protection is CRITICAL
 
 
@@ -56,6 +56,34 @@
 - SRFax duplicate prevention policy is unread/read flag based (unread-only pull + mark-as-read), not remote delete.
 - See `docs/fax-provider-configuration-and-ux.md` for implementation and operational details.
 
+## Ontario DHDR (AI + Dev)
+
+- DHDR (#3983) lives in `integration.dhdr` (and the Context Management client in
+  `integration.cms`), layered as Ontario billing is: action, validator and command, service
+  (loaders read-only, persisters transactional), assembler and immutable view model, JSP.
+  Start at `docs/dhdr-integration.md`; the design is `docs/plans/dhdr-integration-3983-plan.md`.
+- Clinical routes check `_rx` for the named patient with `RxRequestedPatientAccess.require` and
+  exist only while DHDR is on in Ontario; `admin/dhdr/*` (`_admin.dhdr.config`,
+  `_admin.dhdr.audit`) and `dhdr/rxLinks` need only Ontario. `DhdrAvailabilityResolver` decides.
+- Provincial text is data: JSON plus `textContent`, or `<carlos:encode>`. Mandated wording stays
+  in `DhdrMessages`, in English in every bundle. Log exception class names only.
+- WAF rules 1187 (override reason) and 1076-1079, 1081-1083 (replies that repeat provincial
+  messages) are pinned by `ClinicalProseWafExclusionRegressionTest`,
+  `scripts/waf-exclusion-routes.test.js` and `scripts/waf/check-clinical-policy.py`.
+
+## CDS Import Context (AI + Dev)
+
+- Start at `docs/cds-import.md`; server defaults and delegation are in
+  `docs/cds-import-configuration.md`. Admission defaults off. Enabling imports requires the
+  installed qualification and maintenance prerequisites in the operator guide.
+- Browser and trusted CLI imports share `demographic/cdsimport`. Resume intent is a durable
+  audited event. Preserve physical ownership, epochs, receipt verification, patient holds and
+  separate report/cleanup outcomes when changing recovery.
+- Preserve source values and partial-date precision alongside native projections. Read the
+  clinical and legacy-reader contracts before changing persisters or downstream readers.
+- Generate crosswalks and physical schema contracts with their tools. Qualify native changes
+  with the fresh ON/BC MariaDB tier and the actual packaged WAR.
+
 ## eForm Chrome Styling
 
 - eForm pages must not receive a global stylesheet: the renderers (`efmshowform_data.jsp`,
@@ -65,6 +93,154 @@
   `eform/eformFloatingToolbar/bootstrap-eform-scoped.min.css`, generated (never hand-edited) by
   `scripts/build-eform-scoped-bootstrap.js`; new chrome goes inside an element with
   `class="carlos-eform-ui"`. See `docs/eform-chrome-bootstrap-scope.md`.
+
+## eForm Signature Data URIs and the WAF
+
+- Signature pads store data URIs in author-named eForm fields, which the packaged WAF cannot name.
+  `eform_floating_toolbar.js` moves each image data URI into the fixed `carlos-data-uri` argument
+  while the save request is built (leaving `carlos-data-uri:<nonce>:<n>` in the field, with a
+  per-submission nonce in `carlos-data-uri-nonce` so typed text is never taken for a reference), and
+  `AddEForm2Action` restores it through `EFormDataUriCarrier` before anything is stored (#3552).
+- WAF rule 1040 exempts only `ARGS:carlos-data-uri`; never return to a request-wide
+  `ruleRemoveById`. `EFormDataUriCarrier` is the boundary: it accepts only padded Base64
+  PNG/JPEG/GIF/WebP (file signature checked) and jSignature base30, never SVG. The page and server
+  rules must stay identical: `scripts/fixtures/eform/data-uri-carrier-cases.json` drives both sides'
+  tests, and `scripts/waf/check-clinical-policy.py` (`data-uri-*`) pins the real-engine behaviour.
+
+## eForm Library Privilege
+
+`EFormLibraryAccess` requires `_admin.eform` write or `_admin` write on library endpoints.
+Clinical `_eform` write covers patient forms. Stream clinic-disk editor documents with the
+no-script policy and the HTML injection skip attribute. Both patient form renderers use
+`EFormContentSecurityPolicy.RENDERED_FORM`. See [eForm library privilege](docs/eform-library-privilege.md).
+
+## Query by Example Reporting Account
+
+- Query by Example runs every query as the read-only database account `carlos_report`
+  (`db_reporting_username` / `db_reporting_password`), never as `db_username`, and refuses to run
+  without it (issue #3372).
+- Report by Template uses the same account for report queries and parameter choices via
+  `ReportTemplateQueryService` (issue #6522). Both workflows fail closed if the reporting
+  account is unavailable. Saving, uploading and deleting templates requires write access
+  to `_admin` or `_admin.reporting`.
+- `src/main/resources/db/reporting/carlos_report_grants.sql` lists every table as `reportable` or
+  `restricted` and rebuilds the account's grants. A migration that creates a table must add its
+  row there; `QueryByExampleReportingClassificationUnitTest` fails the build until it does, and
+  when the restricted rows differ from `QueryByExampleSqlValidator.SECURITY_SENSITIVE_TABLES`.
+- The application reads the same file from the WAR (`ReportingGrantList`) and refuses an account
+  whose `SHOW GRANTS` reach past it, so keep its one-row-per-line format: a row the reader cannot
+  parse makes the reporting account unavailable to both workflows.
+- Provisioning: `carlos-ctl db-users` / `db-migrate` on packaged installs; `populate_db.sh` and
+  the `qbe-reporting-account` helper in the devcontainer. See
+  `docs/query-by-example-least-privilege.md`.
+
+## Demographic Report Tool SQL
+
+Both demographic query builders select SQL projections from `DemographicReportColumns`.
+Update the report checkbox, column title, and registry together when adding a column.
+`AgeMonthsParser` supplies the SQL interval quantity for demographic and prevention reports.
+The save and execution paths validate report criteria, including criteria loaded from existing favourites.
+
+## Chart Note Edit Locks
+
+- A chart note lock (`casemgmt_note_lock`) is a lease on `lock_acquired`; the rules live in
+  `NoteLockLease` (#3423, #6992). The open editor renews it about once a minute
+  (`method=renewNoteLock`), and so does every save and draft save. A lock with no renewal for
+  `casemgmt.note_lock_timeout_minutes` (default 5) is idle.
+- An idle lock is only ever handed over, in one conditional `UPDATE` (`claimIdle`), to whoever
+  asks for that note. Never sweep idle rows or clear the table at startup: a second server on
+  the same database would lose live locks.
+- Never `merge` a lock row from a copy read earlier: it takes the note back from whoever was
+  handed it in between. Renew, move and advance a lock with the conditional updates
+  (`renewForSession`, `moveToSession`, `pointAtRevision`). A note save runs inside
+  `CaseManagementManager.saveWithOwnedNoteLock`, which holds the lock row until the commit.
+- The prompts are OSCAR 19's. The editor's report must stay silent: it asks the session
+  heartbeat first and is answered 2xx whether or not the lock is still held, because any error
+  from a request every open chart sends fails unrelated browser checks. See
+  `docs/chart-note-locks.md`.
+
+## PDF and Report Fonts
+
+- Never let a host font decide what prints (#5046). Jasper templates name a bundled DejaVu family
+  or nothing: `src/main/resources/jasperreports.properties` makes DejaVu Sans the default, and
+  `fonts/carlos-jasper-fonts.xml` maps Java's logical names to bundled faces. A fixed-height Jasper
+  text box must fit one line of its face, or Jasper prints nothing; `JasperTemplateFontPolicyUnitTest`
+  fails the build otherwise.
+- OpenPDF record text goes through `PdfFonts.phrase`/`paragraph`/`addText`/`showTextAligned`, which
+  fall back to bundled CJK and symbol faces. Not `new Phrase(text, font)`, `Phrase.add(String)`,
+  font-less chunks, `addCell(String)`, `PdfContentByte.showText*` or OpenPDF's default font.
+- `bash scripts/check-report-fonts.sh` re-runs the report tests under other host fonts in fresh
+  JVMs. See `docs/pdf-font-policy.md`.
+- Non-scripted HTML-to-PDF (forms, HRM reports, email, Messenger) goes through
+  `HtmlPdfRenderService`, never a new `ITextRenderer`; see `docs/html-pdf-rendering.md`.
+
+## Patient Letter Templates
+
+- A patient letter template is HTML data, never code (AUTH-CRIT-01). Uploaded and stored `.jrxml`
+  is never compiled: no class in `report.letter`, `PatientLetterBatchService`, `ManageLetters` or
+  the letter actions may reference `net.sf.jasperreports` (`PatientLetterArchitectureUnitTest`).
+- `PatientLetterTemplateParser` is the trust boundary: default-deny elements, attributes, styles
+  (`PatientLetterCss`), embedded images (`PatientLetterImage`) and `${token}` placeholders. Only its
+  canonical output is stored, and stored rows are parsed again on every use.
+- Patient values enter a letter only as DOM text nodes (`PatientLetterHtmlComposer`). Never build
+  letter markup from a value with `html()`, `append()` or string concatenation.
+- Letters print through `PatientLetterPdfService`, which gives `HtmlPdfRenderService` one empty
+  private directory and refuses a degraded render. Templates are never served as pages: downloads
+  are attachments, previews are PDFs.
+- Managing templates needs `_admin` or `_admin.reporting` write (`PatientLetterTemplateAccess`);
+  generating letters needs `_report` read. To extend the vocabulary, add the name, add it to
+  `accepted/every-name.html`, and add a refused fixture for what it must not allow. See
+  `docs/patient-letter-templates.md`.
+
+## Container-Provided Jakarta APIs
+
+- Tomcat 11 supplies Servlet 6.1, Pages 4.0, Expression Language 6.0 and Annotations 3.0 and
+  always loads those packages from its own `lib/`, so `pom.xml` keeps them `provided`, even when a
+  library asks for one at compile scope (#5416: EL 5.0.1 shipped beside Tomcat's EL 6.0). JSTL is
+  the exception: Tomcat has none, so the directly declared `jakarta.servlet.jsp.jstl-api`
+  and Glassfish implementation stay `compile`.
+- `ContainerApiPackagingUnitTest` (dependency graph) and `scripts/check-war-container-apis.py`
+  (the built WAR, run by `debian/rules`) enforce this from
+  `scripts/fixtures/tomcat-container-packages.json`. The `jspc` profile compiles with Tomcat 11's
+  Jasper (`${tomcat.version}`), not the plugin's default 10.1. See `docs/container-provided-apis.md`.
+
+## Dependency Convergence
+
+- The `require-converged-dependencies` enforcer execution fails `validate` when a library family
+  splits (`requireSameVersions`), when a resolved version is below one a dependency asks for
+  (`requireUpperBoundDeps`), or when two WAR jars define one class differently
+  (`banDuplicateClasses`) (#5711: `httpclient5-cache` 5.3.1 and `jackson-datatype-jsr310` 2.17.1
+  had shipped beside 5.6.5 and 2.22.4).
+- Jackson comes from `jackson-bom` at `${jackson.version}`: declare Jackson dependencies without a
+  version. Fix a failure by managing the artifact at its family's version, then `make lock`; a
+  deliberate downgrade needs a reasoned `requireUpperBoundDeps` exclude. See
+  `docs/dependency-convergence.md`.
+## HAPI HL7 v2 Parsing
+
+- `ca.uhn.hapi` (HL7 v2, 2.6.0; not the `ca.uhn.hapi.fhir` line) reads lab and PHS/STAR messages
+  (#5414). Keep `hapi-base` and the five `hapi-structures-vNN` modules on the one
+  `hapi-hl7.version` property, and never reintroduce a vendored copy under `local_repo/`.
+- Text from outside CARLOS that may be HL7 v2 XML goes through `Hl7XmlMessageValidator` before
+  `GenericParser` / `DefaultXMLParser.parse`: HAPI 2.x no longer loads external entities or DTDs
+  but still expands internal ones. `PipeParser` never reads XML. Tests that need hostile XML use
+  `HostileHl7Xml` (loopback observer, synthetic marker file); never contact a public service.
+- Typed HAPI accessors report a missing repetition as a `RuntimeException` caused by an
+  `HL7Exception`. Where a handler answers such a miss with an empty value, catch `RuntimeException`
+  and call `Hl7Utils.rethrowUnlessHl7AccessFailure`; do not rely on `catch (HL7Exception)`.
+- Do not look repetitions of a generic message up by HAPI's segment names (`"OBR" + n`); use
+  `GenericSegmentNames`. See `docs/hapi-hl7v2-xml-hardening.md`.
+
+## Generic DAO Paging Order
+
+- `AbstractDaoImpl.findAll(offset, limit)` always orders by the entity identifier, read from the
+  JPA metamodel (composite `@EmbeddedId`/`@IdClass` keys expand to every component, by attribute
+  name), so offset pages never overlap or skip on an unchanged table (#5308). Never page with
+  `setFirstResult`/`setMaxResults` over a query without a unique `ORDER BY`: MariaDB returns
+  unordered rows in whatever index order it scans. A DAO needing a business order overrides
+  `getFindAllDomainOrder(alias)`; the identifier is still appended as the tie-breaker, and
+  `getIdentifierOrder(alias)` gives the same tie-breaker to a DAO's own paged queries.
+- Ordering is not a snapshot: see `AbstractDao#findAll` and
+  `docs/architecture/dao-findall-ordering.md` for concurrent inserts/deletes.
 
 ## Debian Packaging and carlos-ctl
 
@@ -156,7 +332,9 @@ CARLOS provides null-safe wrappers around OWASP Encoder. **Use the CARLOS wrappe
 
 **Why the CARLOS wrapper?** `Encode.forHtmlContent(null)` returns the literal 4-character string `"null"` — `<e:forHtmlContent value='<%= x %>'/>` renders the word `null` in every cell where `x` is a nullable DB field. JSTL `<c:out>` rendered null as empty; the mass `<c:out>` → OWASP migration silently broke this. `<carlos:encode>`, `${carlos:forXxx(...)}`, and `SafeEncode.forXxx(...)` coalesce null to empty before delegating to OWASP.
 
-**CI enforces this.** `scripts/lint/check-encoder-null-safety.sh` runs on every PR and fails if new code uses `<e:forXxx>`, `${e:forXxx(...)}`, or `<%= Encode.forXxx(...) %>`.
+**CI enforces this.** `scripts/lint/check-encoder-null-safety.sh` runs on every PR and fails if new code uses `<e:forXxx>`, an `e:forXxx(...)` call anywhere inside `${...}`/`#{...}` (nested calls included), or `<%= Encode.forXxx(...) %>`. It also fails any JSP that declares the OWASP encoder taglib: `encoder-jakarta-jsp` is not shipped, so such a page cannot translate (#5477).
+
+`JspOutputEncodingPolicyUnitTest` rejects direct request-derived EL in JSP output without a CARLOS encoder. The rule has no file allowlist. It also records two counts per file for unencoded JSP expressions and direct scriptlet writer calls in `src/test/resources/policy/jsp-raw-scriptlet-baseline.txt`. After removing raw output, regenerate the baseline with `mvn test -Dtest=JspOutputEncodingPolicyUnitTest -Dcarlos.jspRawOutput.writeBaseline=true` and commit the reduced counts.
 
 **Taglib declaration** (once per JSP that uses the tag or EL functions):
 ```jsp
@@ -180,12 +358,12 @@ CARLOS provides null-safe wrappers around OWASP Encoder. **Use the CARLOS wrappe
 
 **When to use which:**
 - **JSP tag** (preferred): `<carlos:encode value="${v}"/>` — declarative, null-safe, XSS-safe, context-selectable.
-- **EL function** (inline in attribute strings, URL components, JSON): `href="?id=${carlos:forUriComponent(v)}"` — use where a tag element can't fit.
+- **EL function** (inline in attribute strings and URL components): `href="?id=${carlos:forUriComponent(v)}"` — use where a tag element can't fit.
+- **JSON values**: serialize with Jackson, not an HTML, URI or JavaScript encoder. When placing serialized JSON in an HTML data attribute, HTML-attribute encode the complete JSON string and read it back through the DOM.
 - **Java code / scriptlets**: `SafeEncode.forHtmlContent(v)` — drop-in replacement for `Encode.forHtmlContent(v)` with null-safety.
 
 **Legacy forms — DO NOT use in new code:**
-- `<e:forHtmlContent>` and friends (renders null as literal `"null"`; silently drops if the taglib isn't declared).
-- `${e:forXxx(...)}` EL functions (same null bug).
+- `<e:forHtmlContent>` and friends, and `${e:forXxx(...)}` EL functions: the OWASP encoder taglib they need is not in the WAR (#5477).
 - `Encode.forXxx(...)` static calls (same null bug).
 - `<c:out>` and `fn:escapeXml()` (only basic XML entity escaping; not context-aware).
 
@@ -359,6 +537,13 @@ the top of that file:
 - `NON_MUTATOR_GATES` — a read-scope gate that permits GET and only 405s
   on truly unsupported methods like DELETE/PUT.
 
+`HttpMethodGuardFilter` only infers a write from the route name or the
+`method` value. When a route picks its write from another parameter
+(`buttonUpdate`, `delete`, `forward`, ...), the action must refuse the GET
+itself; also list the route in the filter's
+`MUTATION_INTENT_PARAMS_BY_ROUTE`, and the contract test drives every entry
+there against its action (issue #3394).
+
 **When a new slice is migrated**, extend `IN_SCOPE_PACKAGE_PREFIXES` with
 the slice's package prefix only after the existing guarded actions in that
 slice have been audited and classified in the contract manifest. For a
@@ -366,7 +551,7 @@ legacy-heavy slice where one mutator is migrated first, add that specific
 class to `IN_SCOPE_EXPLICIT_CLASSES` and file/track the broader slice-audit
 work instead of sweeping unreviewed legacy actions into the manifest.
 
-### Struts 7.1.1 Notes
+### Struts 7.5.1 Notes
 
 `*2Action` files extend `org.apache.struts2.ActionSupport` (the Struts 7
 package location). The deprecated `com.opensymphony.xwork2.*` packages
@@ -378,7 +563,17 @@ default for new code.
 **Migration History**:
 - Struts 2.5.33 → 6.8.0 (January 2026, PR #88) — security fix for CVE-2025-64775
 - Struts 6.8.0 → 7.1.1 (March 2026) — Jakarta EE namespace migration, `com.opensymphony.xwork2.*` → `org.apache.struts2.*`
-- Caffeine 3.2.4 cache dependency required by Struts for internal caching
+- Struts 7.4.0 → 7.5.1 (December 2026) — CVE-2026-133642 (S2-086) and CVE-2026-133637.
+  Struts picks the action from the container-decoded `servletPath + pathInfo`, not the raw request URI. That was
+  already true of 7.4, so `/tickler/%61ddTickler` runs `addTickler` on both. Struts 7.5 routes on that decoded path
+  alone, so `/tickler/addTickler;.ico` now runs `addTickler` too; 7.4 answered it with 404.
+  A filter that decides by path must therefore use `ContainerRequestPath.of(request)`. `HttpMethodGuardFilter`,
+  `LoginFilter`, `RateLimitFilter`, `UserActivityFilter`, `ResponseDefaultsFilter` and the CSRF validation in
+  `CarlosCsrfGuardFilter` do.
+  The CARLOS stacks carry the new `actionExtension` interceptor after `httpMethod`. Fetch Metadata refuses cross-site
+  POST navigations by returning the result `"403"`, which `carlos-default` maps to an HTTP 403. A blank field binds
+  `null` to a boxed type. 7.5.0 is skipped (String-trim regression WW-5871).
+- Caffeine 3.3.1 cache dependency required by Struts for internal caching
 
 ### Direct Response Actions
 
@@ -422,9 +617,11 @@ token into the form and claim it in the action before validation. Answer a repea
 rendering with the first save's own result page, and map `submissionRefused` to
 `/WEB-INF/jsp/common/formSubmissionRefused.jsp` for the 409 cases. An edit form that posts every
 field must refuse a form rendered from an older version rather than overwrite the newer record;
-`DemographicEditVersion` with `DemographicDao.findForUpdate()` is the reference. Browser checks
-that deliberately replay a captured POST must drop `carlosFormSubmission` and
-`demographicVersion`. See `docs/form-submission-guard.md`.
+`DemographicEditVersion` with `DemographicDao.findForUpdate()` is the reference; the Edit
+Appointment form carries `appointmentVersion` (`AppointmentEditConflict`) and the Edit Tickler
+form `ticklerVersion` (`TicklerEditVersion`). Browser checks that deliberately replay a captured
+POST must drop `carlosFormSubmission`, `demographicVersion`, `appointmentVersion` and
+`ticklerVersion`. See `docs/form-submission-guard.md`.
 
 ## Layer Names — class naming policy
 
@@ -436,6 +633,9 @@ Sanctioned suffixes for new code:
 Forbidden in new code: `*Prep`, `*Manager`, `*Helper`, `*Utils`, compound suffixes except the sanctioned `*ImportService` file-import workflow suffix. DAOs may not inject other DAOs (cross-DAO orchestration goes in a `*Service`).
 
 Full policy + decision rules + retired-suffix migration guidance: **`docs/architecture/layer-names.md`**.
+CDS transfer readers, mappers, field reconcilers, planners, classifiers, resource
+factories, immutable registries and static DAO read support follow the narrowly
+defined additional roles in that policy's "CDS transfer components" section.
 
 ## Healthcare Domain Context
 
@@ -551,13 +751,18 @@ dao.searchNotes("111", "%diabetes%");
 Note: This is standard SQL behavior, NOT a production bug. Callers provide wildcards from the UI layer.
 
 **4. DAO Methods May Override Test Data**
-Some DAO `save*()` methods override fields like `update_date` with `new Date()`. When testing date-based queries, re-set the date after saving:
+Some DAO `save*()` methods override fields like `update_date` with `new Date()`, and some entities stamp
+dates in `@PrePersist`/`@PreUpdate` callbacks. Always check the DAO and the entity before assuming test
+data is persisted as-is. `CaseManagementIssue` (finding 361): the DAO stamps new issues, never writes the
+date a caller's copy of an existing issue carries, and the entity's `@PreUpdate` stamps every UPDATE, so
+re-setting the date after `saveIssue` and flushing does not work. Give the fixture its date on INSERT:
 ```java
-caseManagementIssueDAO.saveIssue(cmi);  // Overwrites update_date with now()
-cmi.setUpdate_date(desiredDate);         // Re-set to test-specific date
-hibernateTemplate.flush();               // Persist the corrected date
+cmi.setUpdate_date(pastDate);   // an INSERT runs no @PreUpdate
+entityManager.persist(cmi);     // or hibernateTemplate.save(cmi)
+entityManager.flush();
 ```
-Always check the DAO implementation before assuming test data is persisted as-is.
+To move an existing issue's date in a test, use a bulk JPQL/SQL `update` (no entity callbacks). See
+`docs/test/test-writing-guide.md` and `CaseManagementIssueUpdateDateIntegrationTest`.
 
 **5. SpringUtils Identity Across Multiple Contexts**
 When running the full test suite, classes with `@TestPropertySource` create separate Spring contexts. `SpringUtils.getBean()` may return instances from a different context than `@Autowired` injection. Do NOT assert instance identity (`isSameAs`/`isEqualTo`). Instead assert type:
@@ -574,11 +779,21 @@ DAO method names can be misleading. For example, `getProviders(boolean active)` 
 
 ## Code Quality Standards
 
+**Library choices for new code**: Follow [Library conventions](docs/architecture/library-conventions.md)
+for common JDK and library APIs, including the HTTP-client decision and legacy compatibility
+exceptions. These conventions do not authorize rewriting existing call sites.
+
 **Security (CodeQL Integration)**:
 - Null-safe CARLOS encoder for all JSP outputs — prefer `<carlos:encode>` tag or `${carlos:forXxx()}` EL functions (see [OWASP Encoding](#owasp-encoding--xss-prevention))
 - Parameterized SQL queries (never concatenation)
 - File upload filename validation
 - CodeQL security scanning must pass
+
+**Account Access Revocation** (see `docs/account-access-revocation.md`):
+- Every credential or account lifecycle change (password/PIN change, admin login edit/delete, MFA reset, provider deactivation) MUST call `AccountAccessRevocationService` to revoke browser sessions, SOAP tokens, OAuth grants, and liveness cache entries.
+- Per-request liveness is enforced by `AccountLivenessResolver` (30-second Caffeine cache) across `LoginFilter`, `OAuthInterceptor`, and `WsUtils`; transient lookup errors return 503 in `LoginFilter` without invalidating the session.
+- `Login2Action` and `WsUtils` reserve lockout slots atomically via `LoginCheckLogin#isBlockAndReserve` before BCrypt and release/commit in `finally`; expired/revoked `ct1.` SOAP tokens never increment password lockout.
+- Transparent password-hash upgrades run only after active-provider and caller-eligibility checks succeed, via `SecurityDao#upgradePasswordHashIfUnchanged` (never blind full-entity `merge()`).
 
 **Static analysis (Semgrep, SpotBugs + Find Security Bugs)**: these scanners run alongside
 CodeQL/PMD and upload SARIF to the Security tab (see `docs/static-analysis-workflows.md`).
@@ -588,7 +803,7 @@ or per-site `@SuppressFBWarnings`; Semgrep uses CARLOS sanitizer-aware rules in 
 rule-specific `nosemgrep` comments only when the code is already encoded/sanitized and the rule
 cannot model that sanitizer. Semgrep CI filters suppressed SARIF results before GitHub Code Scanning
 upload, so `nosemgrep` suppressions must remain specific and justified; do not blanket-disable
-Semgrep Pro or broad rule groups to clear PR noise. The `IMPROPER_UNICODE` detector is
+Semgrep Pro or broad rule groups to clear PR noise. SonarCloud path-traversal false positives (`javasecurity:S2083`/`S6549`/`S6096`) are excluded in `pom.xml` one file at a time, never by package, each with a source-and-helper comment; `SonarPathTraversalExclusionPolicyUnitTest` enforces this (issue #5316, see `docs/static-analysis-workflows.md`). The `IMPROPER_UNICODE` detector is
 *informational* — it flags `equalsIgnoreCase`/`toLowerCase`/`Normalizer` case folding **regardless
 of `Locale`** (so it cannot be cleared by adding `Locale.ROOT`), and almost all hits are intended
 case-insensitive domain comparisons. It is suppressed **per-site** with
@@ -637,7 +852,7 @@ public Example2Action(SomeManager someManager) {
 
 **Standards & Protocols**:
 - **HL7 v2/v3**: Full message processing with MSH, PID, OBX, ORC, OBR segment handlers
-- **FHIR R4**: HAPI FHIR 6.10.5 with resource filters and healthcare provider context
+- **FHIR DSTU3**: HAPI FHIR 8.12.1; core follows HAPI (6.9.12 minimum enforced), Saxon-HE remains 11.6, and outbound JSON retains the legacy blank-primitive contract
 - **SNOMED CT**: Clinical terminology with core dataset loading
 - **ICD-9/ICD-10**: Diagnosis coding systems fully integrated
 - **ATC Codes**: Anatomical Therapeutic Chemical classification for medications
@@ -665,6 +880,9 @@ public Example2Action(SomeManager someManager) {
 - `DroolsCompilationException` — checked exception for DRL compilation failures
 - `RuleBaseCreator` — generates DRL from `DSCondition` objects, compiles and caches
 - `TargetColour` / `Recommendation` — generate DRL from flowsheet XML for color indicators and clinical reminders
+- `DSCondition` / `DrlLiteral` — validate source fragments and render raw operands as literals.
+  The generated-rule boundary, compatibility fixture, and rejected-rule log are documented
+  in the Generated rule text boundary section of `docs/drools-decision-support-system.md`.
 - `WorkFlowDS` — wraps `KieBase` for workflow rule execution (e.g., Rh pregnancy management)
 
 **Test Coverage**: Tests under `src/test/` tagged `@Tag("drools")`. Run with `make install --run-unit-tests` or `mvn test -Dgroups="drools"`. See `docs/drools-decision-support-system.md#test-coverage` for details.
@@ -673,18 +891,19 @@ public Example2Action(SomeManager someManager) {
 
 ### Core Technologies
 - **Java 25** with modern language features and Jakarta XML Binding
-- **Spring Framework 7.0.6**: IoC container, MVC, AOP, Security, transaction management (Jakarta EE 11)
-- **Spring Security 7.0.4**: Crypto module for password hashing
+- **Spring Framework 7.0.11**: IoC container, MVC, AOP, Security, transaction management (Jakarta EE 11)
+- **Spring Security 7.1.3**: Crypto module for password hashing
 - **Hibernate 7.2.7**: ORM framework with custom MySQL dialect (`OscarMySQL5Dialect`)
 - **Maven 3**: Build management with 200+ healthcare-specific dependencies
 - **Apache Tomcat 11.0**: Web application server with debugging enabled (Jakarta EE 11)
 - **MariaDB/MySQL**: Database with custom connection tracking (`OscarTrackingBasicDataSource`)
 
 ### Web Technologies
-- **Struts 7.1.1**: Modern actions (2Action pattern) using `org.apache.struts2.ActionSupport`
-  - Upgraded from 6.8.0 (March 2026) - Jakarta EE namespace migration
+- **Struts 7.5.1**: Modern actions (2Action pattern) using `org.apache.struts2.ActionSupport`
+  - Upgraded from 7.4.0 (December 2026) for CVE-2026-133642 (S2-086) and CVE-2026-133637; see the Struts 7.5.1 notes
+  - Jakarta EE namespace migration came with the 6.8.0 → 7.1.1 upgrade (March 2026)
   - `*2Action` classes migrated from `com.opensymphony.xwork2.*` to `org.apache.struts2.*`
-  - Requires Caffeine 3.2.4 cache dependency for internal caching
+  - Requires Caffeine 3.3.1 cache dependency for internal caching
 - **Apache CXF 4.1.8**: Web services framework for healthcare integrations (Jakarta EE 10, upgrade to 4.2.x pending Jackson 3 migration)
 - **JSP/JSTL**: View layer with extensive medical form templates
 - **Bootstrap 5.3.0**: Modern UI framework loaded from CDN for responsive design
@@ -694,7 +913,7 @@ public Example2Action(SomeManager someManager) {
 ### Security Libraries
 - **OWASP CSRFGuard 4.5 (Jakarta edition)**: CSRF protection with auto-injected tokens (see `docs/csrf-protection-architecture.md`)
 - **OWASP Encoder** (`encoder` 1.4.0): `Encode.*` static methods for Java code and JSP scriptlets
-- **OWASP Encoder JSP** (`encoder-jakarta-jsp` 1.4.0): underlying tag library behind the CARLOS null-safe wrapper (TLD URI `owasp.encoder.jakarta.advanced`). Do not reference `<e:forXxx>` / `${e:forXxx()}` directly in new code — use `<carlos:encode>` / `${carlos:forXxx()}`.
+- **OWASP Encoder JSP** (`encoder-jakarta-jsp`): removed (#5477). `<carlos:encode>` / `${carlos:forXxx()}` are CARLOS's own taglib (`carlos-tag.tld`) over `SafeEncode` and the `encoder` jar; a JSP that declares `owasp.encoder.jakarta[.advanced]` fails to translate and fails the encoder lint.
 - **BCrypt**: Password hashing for provider authentication
 - **Bouncy Castle**: Cryptographic functions for PHI protection
 
@@ -1003,7 +1222,8 @@ build-demo.sh           # filters the dev demo dataset to the live (pruned) sche
 
 **Demo/dev data companions** (all outside `database/`):
 - `.devcontainer/db/scripts/demo-name-sanitization.sql` (+ `-on.sql`) — FAKE- name sanitization v2 across all person-name tables; idempotent, exempts functional accounts (`-1`, `999998` carlosdoc)
-- `.devcontainer/db/scripts/demo-specialists.sql` — 60 clearly-fake referral specialists (specIds 9001–9060) for both ON and BC demo sets; never load a real provincial specialist directory into demo/dev
+- `.devcontainer/db/scripts/demo-specialists.sql` — 60 clearly-fake referral specialists (specIds 9001–9060) for both ON and BC demo sets; never load a real provincial specialist directory into demo/dev. Also owns the `serviceSpecialists` consultation links, including a trailing block that gives each of the dev snapshot's six fictional consultation services a distinct slice of the roster (a no-op against either province's Flyway service catalog); pinned by `ConsultationSpecialistDemoSeedRegressionTest`
+- `.devcontainer/db/scripts/demo-synthetic-patients.sql` — 22 FAKE adults with full histories (problems, medicines, allergies, preventions, measurements, visit notes) for the AI chart tools (#6148); demographic_no 90001–90099, idempotent, devcontainer only. GENERATED from our own pinned Synthea v4.0.0 run (`scripts/devdata/synthea/run_synthea.sh`) by `scripts/devdata/synthea/generate_dev_patients.py` (code maps, clean-up rules and pins in its README); never hand-edit
 - `scripts/build-demo-additive.sh` + `demo-additive-exclude.txt` + `check-demo-additive.sh` — build-time transform of development.sql into the ADDITIVE per-province artifact the deb's optional `carlos-ctl demo-data` load uses (INSERT IGNORE only; Flyway data always wins)
 
 **Development Database**:

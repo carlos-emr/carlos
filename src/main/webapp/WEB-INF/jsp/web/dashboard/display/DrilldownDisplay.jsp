@@ -25,19 +25,17 @@
   Keep request setup in the paired action and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
-<security:oscarSec roleName='${ sessionScope[userrole] }, ${ sessionScope[user] }' rights="w"
-                   objectName="_dashboardDrilldown">
-    <c:redirect url="/securityError?type=_dashboardDrilldown"/>
-</security:oscarSec>
+<%-- Access is enforced by DisplayDrilldown2Action (_dashboardDrilldown read) before this view is forwarded to.
+     The former oscarSec block here redirected users who HELD _dashboardDrilldown write (no reverse),
+     so it refused exactly the people the action had admitted. --%>
 
 <!DOCTYPE html >
-<html lang="">
+<html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>Dashboard Drilldown</title>
@@ -65,10 +63,12 @@
     <script type="text/javascript" src="${ pageContext.request.contextPath }/library/flatpickr/flatpickr.min.js"></script>
     <script type="text/javascript"
             src="${ pageContext.request.contextPath }/library/dompurify/purify.min.js"></script>
+    <script src="${ pageContext.request.contextPath }/web/dashboard/display/dashboard-provider-context.js"></script>
     <script type="text/javascript"
             src="${ pageContext.request.contextPath }/web/dashboard/display/drilldownDisplayController.js"></script>
 </head>
 <body>
+<input type="hidden" id="dashboardProviderNo" value="${carlos:forHtmlAttribute(requestScope.dashboardProviderNo)}">
 
 <div class="container">
 
@@ -89,6 +89,8 @@
             <form action="${ pageContext.request.contextPath }/web/dashboard/display/ExportResults" method="POST"
                   class="inlineForm">
                 <input type="hidden" name="indicatorId" value="${ drilldown.id }">
+                <input type="hidden" name="dashboardProviderNo" value="${carlos:forHtmlAttribute(requestScope.dashboardProviderNo)}">
+                <input type="hidden" name="sharedMetricLabel" value="${carlos:forHtmlAttribute(requestScope.sharedMetricLabel)}">
                 <button class="btn btn-secondary exportResults" type="submit" id="exportResults_${ drilldown.id }">
                     <span class="fa-solid fa-download text-center" aria-hidden="true"></span>
                     Export
@@ -203,7 +205,7 @@
 
                             <c:if test="${fn:contains(drilldown.actionIds, 'dxUpdate')}">
                                 <li>
-                                    <a href="${ pageContext.request.contextPath }/web/dashboard/display/BulkPatientAction?method=getICD9Description&dxUpdateICD9Code=${ drilldown.dxUpdateICD9Code }"
+                                    <a href="${ pageContext.request.contextPath }/web/dashboard/display/BulkPatientAction?method=getICD9Description&amp;dxUpdateICD9Code=${carlos:forUriComponent(drilldown.dxUpdateICD9Code)}"
                                        class="dropdown-item"
                                        title="Add Checked Patients to Disease Registry."
                                        id="addToDiseaseRegistryChecked">
@@ -268,7 +270,7 @@
                                             ${carlos:forHtml(column)}
                                         </c:when>
                                         <c:otherwise>
-                                            <input type="checkbox" id="${ column }" class="patientChecked"/>
+                                            <input type="checkbox" id="${carlos:forHtmlAttribute(column)}" class="patientChecked"/>
                                         </c:otherwise>
                                     </c:choose>
                                 </td>
@@ -278,7 +280,7 @@
                                         <c:when test="${ fn:containsIgnoreCase( primaryDataType,'demographic_no' ) }">
 
                                             <a class="donotprint"
-                                               href="${ pageContext.request.contextPath }/demographic/DemographicEdit?demographic_no=${ column }"
+                                               href="${ pageContext.request.contextPath }/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(column)}"
                                                target="_blank" title="Open Patient File">
                                                 <span class="fa-solid fa-folder-open"
                                                       style="margin-right:10px;"></span>

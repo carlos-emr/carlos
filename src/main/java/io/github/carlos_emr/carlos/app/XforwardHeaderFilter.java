@@ -42,7 +42,6 @@ import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
 import java.net.InetAddress;
-import java.net.UnknownHostException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -56,6 +55,10 @@ import java.util.Set;
  * which made rate limiting and audit logging spoofable. This filter now honors
  * proxy headers only when the TCP peer address is explicitly trusted via
  * {@code WAF_TRUSTED_PROXY_IPS} or {@code WAF_TRUSTED_PROXY_CIDRS}.</p>
+ *
+ * <p>Forwarded hops and CIDR entries are read as IP literals only ({@link #parseLiteral}). A host
+ * name is never resolved: in a forwarded hop it is skipped, and in
+ * {@code WAF_TRUSTED_PROXY_CIDRS} it is ignored with a warning at start-up.</p>
  *
  * @since 2026-04-15
  */
@@ -171,14 +174,28 @@ public class XforwardHeaderFilter implements Filter {
     }
 
     static boolean isValidIpAddress(String candidate) {
+        return parseLiteral(candidate) != null;
+    }
+
+    /**
+     * Parses an IPv4 or IPv6 address literal without consulting any name service.
+     *
+     * <p>{@code InetAddress.getByName} resolves anything that is not a literal, so a host name
+     * placed in {@code X-Forwarded-For} by a client made every request wait on a DNS lookup the
+     * client chose, and a name that resolved was accepted as the client address. Only literals
+     * can be client addresses here, so a name is simply not one.</p>
+     *
+     * @param candidate the text to parse; may be {@code null}
+     * @return the address, or {@code null} when the text is blank or is not an IP literal
+     */
+    static InetAddress parseLiteral(String candidate) {
         if (candidate == null || candidate.isBlank()) {
-            return false;
+            return null;
         }
         try {
-            InetAddress.getByName(candidate);
-            return true;
-        } catch (UnknownHostException e) {
-            return false;
+            return InetAddress.ofLiteral(candidate);
+        } catch (IllegalArgumentException e) {
+            return null;
         }
     }
 
@@ -207,6 +224,162 @@ public class XforwardHeaderFilter implements Filter {
             String clientIp = extractClientIp(forwardedFor, trustedProxyIps, trustedProxyCidrs);
             return clientIp != null ? clientIp : remoteAddr;
         }
+
+        @Override
+        public String getScheme() {
+            String proto = forwardedProto();
+            return proto != null ? proto : super.getScheme();
+        }
+
+        @Override
+        public boolean isSecure() {
+            String proto = forwardedProto();
+            return proto != null ? "https".equals(proto) : super.isSecure();
+        }
+
+        @Override
+        public String getServerName() {
+            String host = forwardedHostName();
+            return host != null ? host : super.getServerName();
+        }
+
+        @Override
+        public int getServerPort() {
+            if (!peerIsTrusted()) {
+                return super.getServerPort();
+            }
+            Integer explicitPort = parsePort(firstToken(super.getHeader("X-Forwarded-Port")));
+            if (explicitPort != null) {
+                return explicitPort;
+            }
+            Integer hostPort = parsePort(hostPortPart(firstToken(super.getHeader("X-Forwarded-Host"))));
+            if (hostPort != null) {
+                return hostPort;
+            }
+            String proto = forwardedProto();
+            if (proto != null) {
+                return "https".equals(proto) ? 443 : 80;
+            }
+            return super.getServerPort();
+        }
+
+        private boolean peerIsTrusted() {
+            return isTrustedProxy(super.getRemoteAddr(), trustedProxyIps, trustedProxyCidrs);
+        }
+
+        /**
+         * @return the lowercased {@code X-Forwarded-Proto} value ({@code http} or {@code https})
+         *         when the peer is trusted and the header is present and valid, otherwise {@code null}.
+         */
+        private String forwardedProto() {
+            if (!peerIsTrusted()) {
+                return null;
+            }
+            String proto = firstToken(super.getHeader("X-Forwarded-Proto"));
+            if (equalsAsciiIgnoreCase(proto, "https")) {
+                return "https";
+            }
+            if (equalsAsciiIgnoreCase(proto, "http")) {
+                return "http";
+            }
+            return null;
+        }
+
+        /**
+         * @return the host portion (port stripped) of {@code X-Forwarded-Host} when the peer is
+         *         trusted and the header is present, otherwise {@code null}. A bracketed IPv6
+         *         literal keeps its brackets so it remains valid in a reconstructed URL.
+         */
+        private String forwardedHostName() {
+            if (!peerIsTrusted()) {
+                return null;
+            }
+            String host = firstToken(super.getHeader("X-Forwarded-Host"));
+            if (host == null) {
+                return null;
+            }
+            String name;
+            if (host.startsWith("[")) {
+                int close = host.indexOf(']');
+                // A bracketed value with no closing bracket is malformed; ignore it so it
+                // cannot override the server name (an empty name falls back to the peer below).
+                name = (close >= 0) ? host.substring(0, close + 1).trim() : "";
+            } else {
+                int colon = host.indexOf(':');
+                // Only treat as host:port when there is a single colon (IPv4 / hostname); an
+                // unbracketed value with multiple colons is a bare IPv6 literal, so keep it whole.
+                name = (colon >= 0 && host.indexOf(':', colon + 1) < 0)
+                        ? host.substring(0, colon).trim() : host;
+            }
+            return name.isEmpty() ? null : name;
+        }
+
+        private static String hostPortPart(String host) {
+            if (host == null) {
+                return null;
+            }
+            if (host.startsWith("[")) {
+                int close = host.indexOf(']');
+                if (close >= 0 && close + 1 < host.length() && host.charAt(close + 1) == ':') {
+                    String port = host.substring(close + 2).trim();
+                    return port.isEmpty() ? null : port;
+                }
+                return null;
+            }
+            int colon = host.indexOf(':');
+            // A single colon delimits host:port; multiple colons mean a bare IPv6 literal (no port).
+            if (colon >= 0 && colon < host.length() - 1 && host.indexOf(':', colon + 1) < 0) {
+                return host.substring(colon + 1).trim();
+            }
+            return null;
+        }
+
+        private static String firstToken(String header) {
+            if (header == null) {
+                return null;
+            }
+            int comma = header.indexOf(',');
+            String token = (comma >= 0 ? header.substring(0, comma) : header).trim();
+            return token.isEmpty() ? null : token;
+        }
+
+        private static Integer parsePort(String value) {
+            if (value == null) {
+                return null;
+            }
+            try {
+                int port = Integer.parseInt(value);
+                return (port >= 1 && port <= 65535) ? port : null;
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+
+        /**
+         * ASCII-only case-insensitive equality against a known lowercase token. This deliberately
+         * avoids {@link String#equalsIgnoreCase} / {@link String#toLowerCase}, whose Unicode case
+         * folding trips the Find Security Bugs IMPROPER_UNICODE rule, while still matching the
+         * small fixed set of expected scheme tokens.
+         *
+         * @param value             the candidate value (may be {@code null})
+         * @param asciiLowerTarget  the target token, expected to be ASCII lowercase
+         * @return {@code true} when {@code value} equals the target ignoring ASCII letter case
+         */
+        private static boolean equalsAsciiIgnoreCase(String value, String asciiLowerTarget) {
+            if (value == null || value.length() != asciiLowerTarget.length()) {
+                return false;
+            }
+            for (int i = 0; i < value.length(); i++) {
+                char c = value.charAt(i);
+                if (c >= 'A' && c <= 'Z') {
+                    c += 32;
+                }
+                if (c != asciiLowerTarget.charAt(i)) {
+                    return false;
+                }
+            }
+            return true;
+        }
     }
 
     static final class CidrRange {
@@ -228,44 +401,48 @@ public class XforwardHeaderFilter implements Filter {
             String addressPart = cidr.substring(0, slash).trim();
             String prefixPart = cidr.substring(slash + 1).trim();
 
+            InetAddress address;
+            int prefixLength;
             try {
-                InetAddress address = InetAddress.getByName(addressPart);
-                int prefixLength = Integer.parseInt(prefixPart);
-                int maxBits = address.getAddress().length * 8;
-                if (prefixLength < 0 || prefixLength > maxBits) {
-                    throw new IllegalArgumentException("CIDR prefix out of range");
-                }
-                return new CidrRange(address.getAddress(), prefixLength);
-            } catch (UnknownHostException | NumberFormatException e) {
+                // Literal only: a trusted range must not depend on what a name resolves to.
+                address = InetAddress.ofLiteral(addressPart);
+                prefixLength = Integer.parseInt(prefixPart);
+            } catch (IllegalArgumentException e) {
+                // Covers NumberFormatException, which is an IllegalArgumentException.
                 throw new IllegalArgumentException("Invalid CIDR", e);
             }
+            int maxBits = address.getAddress().length * 8;
+            if (prefixLength < 0 || prefixLength > maxBits) {
+                throw new IllegalArgumentException("CIDR prefix out of range");
+            }
+            return new CidrRange(address.getAddress(), prefixLength);
         }
 
         boolean contains(String address) {
-            try {
-                byte[] candidate = InetAddress.getByName(address).getAddress();
-                if (candidate.length != addressBytes.length) {
-                    return false;
-                }
-
-                int fullBytes = prefixLength / 8;
-                int remainingBits = prefixLength % 8;
-
-                for (int i = 0; i < fullBytes; i++) {
-                    if (candidate[i] != addressBytes[i]) {
-                        return false;
-                    }
-                }
-
-                if (remainingBits == 0) {
-                    return true;
-                }
-
-                int mask = 0xFF << (8 - remainingBits);
-                return (candidate[fullBytes] & mask) == (addressBytes[fullBytes] & mask);
-            } catch (UnknownHostException e) {
+            InetAddress parsed = parseLiteral(address);
+            if (parsed == null) {
                 return false;
             }
+            byte[] candidate = parsed.getAddress();
+            if (candidate.length != addressBytes.length) {
+                return false;
+            }
+
+            int fullBytes = prefixLength / 8;
+            int remainingBits = prefixLength % 8;
+
+            for (int i = 0; i < fullBytes; i++) {
+                if (candidate[i] != addressBytes[i]) {
+                    return false;
+                }
+            }
+
+            if (remainingBits == 0) {
+                return true;
+            }
+
+            int mask = 0xFF << (8 - remainingBits);
+            return (candidate[fullBytes] & mask) == (addressBytes[fullBytes] & mask);
         }
     }
 }

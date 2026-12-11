@@ -39,7 +39,7 @@
 "http://www.w3.org/TR/html4/loose.dtd">
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@page
-        import="io.github.carlos_emr.carlos.demographic.data.*,java.util.*,io.github.carlos_emr.carlos.prevention.*,io.github.carlos_emr.carlos.providers.data.*,io.github.carlos_emr.carlos.util.*,io.github.carlos_emr.carlos.report.ClinicalReports.*,io.github.carlos_emr.carlos.workflow.*" %>
+        import="io.github.carlos_emr.carlos.demographic.data.*, java.util.*, io.github.carlos_emr.carlos.util.*, io.github.carlos_emr.carlos.report.ClinicalReports.*, io.github.carlos_emr.carlos.workflow.*" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString" %>
 <%@ page import="io.github.carlos_emr.carlos.workflow.WorkFlowDS" %>
 <%@ page import="io.github.carlos_emr.carlos.workflow.WorkFlowFactory" %>
@@ -51,7 +51,7 @@
 <fmt:setBundle basename="oscarResources"/>
 
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
@@ -69,7 +69,7 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
         <title>WorkFlow</title>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
 
         <link rel="stylesheet" type="text/css"
               href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css">
@@ -145,7 +145,7 @@
                     //WorkFlowState workFlow = new WorkFlowState();
                     WorkFlowFactory flowFactory = new WorkFlowFactory();
                     WorkFlow flow = flowFactory.getWorkFlow(workflowType);
-                    ArrayList workList = flow.getActiveWorkFlowList();
+                    List<Map<String, Object>> workList = flow.getActiveWorkFlowList();
 
                     if (workList != null && workList.size() > 0) {
                         DemographicNameAgeString deName = DemographicNameAgeString.getInstance();
@@ -167,7 +167,7 @@
                         WorkFlowDS wfDS = flow.getWorkFlowDS();
 
                         for (int j = 0; j < workList.size(); j++) {
-                            Hashtable h = (Hashtable) workList.get(j);
+                            Map<String, Object> h = workList.get(j);
                           Map<String, String> demoHash = deName.getNameAgeSexHashtable(LoggedInInfo.getLoggedInInfoFromSession(request), ""+h.get("demographic_no"));
                             String colour = "";
 
@@ -181,7 +181,7 @@
                     %>
                     <tr style="background-color: <%=colour%>">
                         <td><a
-                                href="<%=flow.getLink(""+h.get("demographic_no"),""+h.get("ID"))%>"
+                                href="<carlos:encode value='<%= request.getContextPath() + flow.getLink(""+h.get("demographic_no"),""+h.get("ID")) %>' context="htmlAttribute"/>"
                                 target="_blank"><%=h.get("workflow_type")%>
                         </a></td>
                         <td><%=h.get("create_date_time")%>

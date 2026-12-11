@@ -21,12 +21,12 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
+
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
@@ -82,7 +82,7 @@
     <title>
         <fmt:message key="oscarMDS.index.title"/>
     </title>
-    <base href="<carlos:encode value='<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>' context="htmlAttribute"/>">
+    <base href="<carlos:encode value='<%= request.getContextPath() + "/" %>' context="htmlAttribute"/>">
     <link rel="stylesheet" type="text/css" media="all"
           href="${pageContext.servletContext.contextPath}/library/jquery/jquery-ui.theme-1.14.2.min.css"/>
     <link rel="stylesheet" type="text/css" media="all"
@@ -128,6 +128,11 @@
 </head>
 
 <body vlink="#0000FF">
+<% if (Boolean.TRUE.equals(request.getAttribute("inboxDocumentsIncomplete"))) { %>
+<div data-inbox-incomplete="true" role="alert" class="alert alert-warning"><%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(
+    java.util.ResourceBundle.getBundle("oscarResources", request.getLocale()).getString("inbox.documentsIncomplete")) %></div>
+<% } %>
+
 <jsp:include page="/WEB-INF/jsp/includes/spinner.jspf"/>
 <div id="inbox_wrapper">
     <form name="reassignForm" method="post" action="ReportReassign" id="lab_form">
@@ -167,15 +172,15 @@
 
                             <td align="right" valign="top">
                                                      <c:set var="__enc_2"><carlos:encode value='<%= StringUtils.noNull(providerNo) %>' context="uriComponent"/></c:set>
-           <a href="javascript:parent.reportWindow('${pageContext.servletContext.contextPath}/oscarMDS/ForwardingRules?providerNo=<carlos:encode value='${__enc_2}' context="javaScriptAttribute"/>');"
+           <a href="${pageContext.servletContext.contextPath}/oscarMDS/ForwardingRules?providerNo=<carlos:encode value='${__enc_2}' context="htmlAttribute"/>" onclick="parent.reportWindow(this.href); return false;"
                                    style="color: #FFFFFF;">Forwarding Rules</a>
-                                <a href="javascript:popupStart(800,1000,'${pageContext.servletContext.contextPath}/lab/CA/ALL/ViewInsideLabUpload')"
+                                <a href="${pageContext.servletContext.contextPath}/lab/CA/ALL/ViewInsideLabUpload" onclick="popupStart(800,1000,this.href); return false;"
                                    style="color: #FFFFFF; "><fmt:message key="admin.admin.hl7LabUpload"/></a>
                                 <% if (CarlosProperties.getInstance().getBooleanProperty("legacy_document_upload_enabled", "true")) { %>
-                                <a href="javascript:popupStart(600,500,'${pageContext.servletContext.contextPath}/documentManager/ViewHtml5AddDocuments')"
+                                <a href="${pageContext.servletContext.contextPath}/documentManager/ViewHtml5AddDocuments" onclick="popupStart(600,500,this.href); return false;"
                                    style="color: #FFFFFF; "><fmt:message key="inboxmanager.document.uploadDoc"/></a>
                                 <% } else { %>
-                                <a href="javascript:popupStart(800,1000,'${pageContext.servletContext.contextPath}/documentManager/ViewDocumentUploader')"
+                                <a href="${pageContext.servletContext.contextPath}/documentManager/ViewDocumentUploader" onclick="popupStart(800,1000,this.href); return false;"
                                    style="color: #FFFFFF; "><fmt:message key="inboxmanager.document.uploadDoc"/></a>
 
                                 <%--    Soon:         	<a href="javascript:void(0)" style="color:white;" class="dialog-link" id="/documentManager/ViewDocumentUploader" >
@@ -183,14 +188,14 @@
                                                 </a> --%>
                                 <% } %>
 
-                                <a href="javascript:popupStart(700,1100,'${pageContext.servletContext.contextPath}/documentManager/inboxManage?method=getDocumentsInQueues')"
+                                <a href="${pageContext.servletContext.contextPath}/documentManager/inboxManage?method=getDocumentsInQueues" onclick="popupStart(700,1100,this.href); return false;"
                                    style="color: #FFFFFF;"><fmt:message key="inboxmanager.document.pendingDocs"/></a>
 
-                                <a href="javascript:popupStart(800,1200,'${pageContext.servletContext.contextPath}/documentManager/ViewIncomingDocs')"
+                                <a href="${pageContext.servletContext.contextPath}/documentManager/ViewIncomingDocs" onclick="popupStart(800,1200,this.href); return false;"
                                    style="color: #FFFFFF;"><fmt:message key="inboxmanager.document.incomingDocs"/></a>
 
                                 <% if (!CarlosProperties.getInstance().isBritishColumbiaBillingRegion()) { %>
-                                <a href="javascript:popupStart(800,1000, '${pageContext.servletContext.contextPath}/oscarMDS/ViewCreateLab')"
+                                <a href="${pageContext.servletContext.contextPath}/oscarMDS/ViewCreateLab" onclick="popupStart(800,1000, this.href); return false;"
                                    style="color: #FFFFFF;"><fmt:message key="global.createLab"/></a>
                                 <% } %>
                             </td>
@@ -602,53 +607,62 @@
             });
         }
 
+        // The search name, health number and dates come from what the user typed, so each value is
+        // encoded on its way into the request: a raw "%", "&" or "+" would be refused as a malformed
+        // URL, or read as the start of another parameter (issue #6991).
+        function inboxParam(name, value) {
+            return "&" + name + "=" + encodeURIComponent(value == null ? "" : value);
+        }
+
         function getQuery() {
             var CATEGORY_ALL = 1, CATEGORY_DOCUMENTS = 2, CATEGORY_HL7 = 3, CATEGORY_NORMAL = 4, CATEGORY_ABNORMAL = 5,
                 CATEGORY_PATIENT = 6, CATEGORY_PATIENT_SUB = 7, CATEGORY_HRM = 8, CATEGORY_TYPE_DOC = 'DOC',
                 CATEGORY_TYPE_HL7 = 'HL7', CATEGORY_TYPE_HRM = 'HRM';
+            var patientSearch = inboxParam("fname", firstName) + inboxParam("lname", lastName) + inboxParam("hnum", hin);
             var query = "method=prepareForContentPage";
-            query += "&searchProviderNo=" + searchProviderNo + "&providerNo=" + providerNo + "&status=" + searchStatus + "&page=" + page
-                + "&pageSize=" + pageSize + "&isListView=" + (isListView ? "true" : "false")
-                + "&startDate=" + startDate + "&endDate=" + endDate;
+            query += inboxParam("searchProviderNo", searchProviderNo) + inboxParam("providerNo", providerNo)
+                + inboxParam("status", searchStatus) + inboxParam("page", page)
+                + inboxParam("pageSize", pageSize) + "&isListView=" + (isListView ? "true" : "false")
+                + inboxParam("startDate", startDate) + inboxParam("endDate", endDate);
             switch (selected_category) {
                 case CATEGORY_ALL:
                     query += "&view=all";
-                    query += "&fname=" + firstName + "&lname=" + lastName + "&hnum=" + hin;
+                    query += patientSearch;
                     break;
                 case CATEGORY_DOCUMENTS:
                     query += "&view=documents";
-                    query += "&fname=" + firstName + "&lname=" + lastName + "&hnum=" + hin;
+                    query += patientSearch;
                     if (abnormalStatus !== '') {
-                        query += "&abnormalStatus=" + abnormalStatus;
+                        query += inboxParam("abnormalStatus", abnormalStatus);
                     }
                     break;
                 case CATEGORY_HRM:
                     query += "&view=hrms";
-                    query += "&fname=" + firstName + "&lname=" + lastName + "&hnum=" + hin;
+                    query += patientSearch;
                     if (abnormalStatus !== '') {
-                        query += "&abnormalStatus=" + abnormalStatus;
+                        query += inboxParam("abnormalStatus", abnormalStatus);
                     }
                     break;
                 case CATEGORY_HL7:
                     query += "&view=labs";
-                    query += "&fname=" + firstName + "&lname=" + lastName + "&hnum=" + hin;
+                    query += patientSearch;
                     if (abnormalStatus !== '') {
-                        query += "&abnormalStatus=" + abnormalStatus;
+                        query += inboxParam("abnormalStatus", abnormalStatus);
                     }
                     break;
                 case CATEGORY_NORMAL:
                     query += "&view=normal";
-                    query += "&fname=" + firstName + "&lname=" + lastName + "&hnum=" + hin;
+                    query += patientSearch;
                     break;
                 case CATEGORY_ABNORMAL:
                     query += "&view=abnormal";
-                    query += "&fname=" + firstName + "&lname=" + lastName + "&hnum=" + hin;
+                    query += patientSearch;
                     break;
                 case CATEGORY_PATIENT:
-                    query += "&view=all&demographicNo=" + selected_category_patient;
+                    query += "&view=all" + inboxParam("demographicNo", selected_category_patient);
                     break;
                 case CATEGORY_PATIENT_SUB:
-                    query += "&demographicNo=" + selected_category_patient;
+                    query += inboxParam("demographicNo", selected_category_patient);
                     switch (selected_category_type) {
                         case CATEGORY_TYPE_DOC:
                             query += "&view=documents";
@@ -664,7 +678,7 @@
             }
 
             if (oldestLab) {
-                query += "&newestDate=" + oldestLab;
+                query += inboxParam("newestDate", oldestLab);
             }
 
             return query;

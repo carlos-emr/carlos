@@ -8,23 +8,25 @@
  *   "Move to" filter (Active / Completed / Deleted ▸ Create Report).
  * Asserts the `tickler` status of every owned tickler after each action (only the ticked ones
  * change), one `tickler_update` row per change, the return to the same patient's list, the
- * buttons each view offers (Complete and Delete on Active and Completed; Erase Completely, and
- * neither of the others, on Deleted), and that GET and a tokenless POST to DbTicklerDemoMain are
+ * buttons each view offers (Complete and Delete on Active and Completed; neither and no erase
+ * action on Deleted), and that GET and a tokenless POST to DbTicklerDemoMain are
  * refused without writing. Complete from the Active view is also covered by
- * workflow-tickler-suggested-text; the independent tickler-patient-erase check now presses
- * Erase Completely and requires that only the checked task leave the ordinary Deleted queue,
- * while permitting retention of audit history.
+ * workflow-tickler-suggested-text. A legacy Erase Completely submission retains the tickler,
+ * comments, links, attachments and status history, and leaves the unticked deleted tickler alone.
+ * The independent tickler-patient-erase check also verifies legacy submissions and selection isolation.
  * Fixtures: the synthetic patient from lib/workflow-session.js, three active ticklers due today,
  * and one PDF document (row, ctl_document link and file) so the document viewer offers the list;
  * all removed and verified gone.
  * Env: DOCUMENT_DIR (or RX_FAX_DOCUMENT_DIR), the installed document directory; the check SKIPs
  * without it.
  */
+const { authenticatedProbe } = require('./lib/authenticated-probe');
 const fs = require('node:fs');
 const path = require('node:path');
 const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
+const { withTicklerConfirmations, dismissTicklerDelete } = require('./lib/tickler-confirmation');
 
 const TIMEOUT = 20000;
 const FORM = 'form[name="ticklerform"]';
@@ -58,16 +60,26 @@ function documentStore() {
   return real;
 }
 
+/**
+ * Drives the patient task list opened from the chart document viewer: Delete (which asks for one native
+ * confirmation, #5683) and Complete on owned tasks, the Move to views, a legacy erase submission, and
+ * refused GET and tokenless POST requests. The owned tasks and the PDF fixture are removed and verified gone.
+ *
+ * @param {object} s the workflow session from lib/workflow-session.js (patient, marker, sql, steps)
+ */
 async function workflow(s) {
   const { sql, marker, patient, provider, recorder } = s;
   const store = documentStore();
   const docFile = path.join(store, `20260101000000${marker}-ticklers.pdf`);
+  const tickler = {};
   const ownedTicklers = `SELECT tickler_no FROM tickler WHERE demographic_no=${patient}`;
   s.cleanup(() => {
+    const idList = Object.values(tickler).join(',') || '0';
     sql.execute([
       `DELETE FROM tickler_update WHERE tickler_no IN (${ownedTicklers})`,
       `DELETE FROM tickler_comments WHERE tickler_no IN (${ownedTicklers})`,
       `DELETE FROM tickler_link WHERE tickler_no IN (${ownedTicklers})`,
+      `DELETE FROM ticklerdocs WHERE tickler_id IN (${ownedTicklers})`,
       `DELETE FROM tickler WHERE demographic_no=${patient}`,
       `DELETE FROM ctl_document WHERE module='demographic' AND module_id=${patient}`,
       `DELETE FROM document WHERE docdesc=${h.sqlString(marker)}`,
@@ -75,13 +87,16 @@ async function workflow(s) {
     ].join(';'));
     if (fs.existsSync(docFile)) fs.unlinkSync(docFile);
     h.assert(sql.value(`SELECT (SELECT COUNT(*) FROM tickler WHERE demographic_no=${patient})
+      + (SELECT COUNT(*) FROM tickler_comments WHERE tickler_no IN (${idList}))
+      + (SELECT COUNT(*) FROM tickler_link WHERE tickler_no IN (${idList}))
+      + (SELECT COUNT(*) FROM ticklerdocs WHERE tickler_id IN (${idList}))
+      + (SELECT COUNT(*) FROM tickler_update WHERE tickler_no IN (${idList}))
       + (SELECT COUNT(*) FROM ctl_document WHERE module='demographic' AND module_id=${patient})
       + (SELECT COUNT(*) FROM document WHERE docdesc=${h.sqlString(marker)})`) === '0'
       && !fs.existsSync(docFile), 'Owned tickler or document rows were not removed');
   });
 
   // Due today, so the document viewer's six-week tickler alert lists them.
-  const tickler = {};
   for (const label of ['first', 'second', 'third']) {
     tickler[label] = sql.value(`INSERT INTO tickler(demographic_no,message,status,update_date,service_date,creator,priority,task_assigned_to)
       VALUES(${patient},${h.sqlString(`${marker} ${label} tickler`)},'A',NOW(),CURDATE(),${h.sqlString(provider)},'Normal',${h.sqlString(provider)});
@@ -89,7 +104,7 @@ async function workflow(s) {
     h.assert(/^[1-9]\d*$/.test(tickler[label]), `The ${label} tickler fixture was not created`);
   }
   const statuses = () => ['first', 'second', 'third']
-    .map(label => sql.value(`SELECT status FROM tickler WHERE tickler_no=${tickler[label]}`)).join('');
+    .map(label => sql.value(`SELECT COALESCE((SELECT status FROM tickler WHERE tickler_no=${tickler[label]}),'-')`)).join('');
   const updates = (label, status) => sql.value(`SELECT COUNT(*) FROM tickler_update WHERE tickler_no=${tickler[label]}
     AND status=${h.sqlString(status)} AND provider_no=${h.sqlString(provider)}`);
 
@@ -103,6 +118,23 @@ async function workflow(s) {
   h.assert(/^[1-9]\d*$/.test(documentNo), 'The document fixture was not created');
   sql.execute(`INSERT INTO ctl_document (module,module_id,document_no,status) VALUES ('demographic',${patient},${documentNo},'A')`);
 
+  // Retain the complete clinical context, including a detached attachment association.
+  sql.execute([
+    `INSERT INTO tickler_comments (tickler_no,message,provider_no,update_date)
+      VALUES (${tickler.first},${h.sqlString(`${marker} retained note`)},${h.sqlString(provider)},NOW())`,
+    `INSERT INTO tickler_link (table_name,table_id,tickler_no) VALUES ('DOC',${documentNo},${tickler.first})`,
+    `INSERT INTO ticklerdocs (tickler_id,document_no,doctype,deleted,attach_date,provider_no)
+      VALUES (${tickler.first},${documentNo},'D',NULL,CURDATE(),${h.sqlString(provider)}),
+             (${tickler.first},${documentNo},'D','Y',CURDATE(),${h.sqlString(provider)})`,
+  ].join(';'));
+  const clinicalRecord = () => JSON.stringify([
+    sql.rows(`SELECT tickler_no,demographic_no,message FROM tickler WHERE tickler_no=${tickler.first}`),
+    sql.rows(`SELECT * FROM tickler_comments WHERE tickler_no=${tickler.first} ORDER BY id`),
+    sql.rows(`SELECT * FROM tickler_link WHERE tickler_no=${tickler.first} ORDER BY id`),
+    sql.rows(`SELECT * FROM ticklerdocs WHERE tickler_id=${tickler.first} ORDER BY id`),
+  ]);
+  const originalRecord = clinicalRecord();
+
   let viewer;
   let list;
   /** The viewer's alert link opens the list in a named window; close the old one so each open is a fresh popup. */
@@ -115,11 +147,24 @@ async function workflow(s) {
     return list;
   }
   const box = label => list.locator(`${FORM} input[name="checkbox"][value="${tickler[label]}"]`);
+  /**
+   * Clicks one of the patient list's actions (or posts the retired legacy erase form) and waits for the
+   * return to that patient's list. Delete raises one native confirmation that is accepted; Complete and
+   * the legacy erase raise none.
+   *
+   * @param {'complete'|'delete'|'legacyErase'} button the action to run
+   */
   async function press(button) {
-    await Promise.all([
-      list.waitForURL(/\/tickler\/ViewTicklerMain\?/, { timeout: TIMEOUT }),
-      list.locator(BUTTON[button]).click(),
-    ]);
+    // Only Delete asks for confirmation (#5683); the helper accepts it and fails if Delete stops asking
+    // or Complete / the legacy erase submission start to.
+    await withTicklerConfirmations(list, button === 'delete' ? 1 : 0, () => Promise.all([
+      list.waitForEvent('domcontentloaded', { timeout: TIMEOUT }),
+      button === 'legacyErase' ? list.evaluate(() => {
+        const form = document.forms['ticklerform'];
+        form.submit_form.value = 'Erase Completely';
+        form.submit();
+      }) : list.locator(BUTTON[button]).click(),
+    ]));
     await h.assertNotErrorPage(list, `the tickler list after ${button}`);
     const returned = new URL(list.url()).searchParams;
     h.assert(returned.get('demoview') === patient, `${button} returned to another patient's tickler list`);
@@ -159,12 +204,28 @@ async function workflow(s) {
     await offers({ complete: true, delete: true, erase: false });
   });
 
+  // Run by the dialog-confirmations-tickler suite entry (DIALOG_CONFIRMATION_TARGET=tickler); the ordinary run
+  // still answers and counts the same prompt in press('delete') below.
+  if (process.env.DIALOG_CONFIRMATION_TARGET === 'tickler') await s.step('dismissing task Delete confirms once and preserves every task and status history', async () => {
+    const records = () => JSON.stringify(sql.rows(`SELECT * FROM tickler WHERE tickler_no IN (${Object.values(tickler).join(',')}) ORDER BY tickler_no`));
+    const history = () => JSON.stringify(sql.rows(`SELECT * FROM tickler_update WHERE tickler_no IN (${Object.values(tickler).join(',')}) ORDER BY id`));
+    await box('first').check();
+    const recordsBefore = records();
+    const historyBefore = history();
+    await dismissTicklerDelete(list, () => list.locator(BUTTON.delete).click());
+    h.assert(records() === recordsBefore && history() === historyBefore,
+      'Task Delete changed a task or its status history after the confirmation was dismissed');
+    h.assert(await box('first').isChecked() && new URL(list.url()).pathname.endsWith('/tickler/ViewTicklerDemoMain'),
+      'Dismissing the Delete confirmation reloaded or left the task list instead of staying on it with the selection intact');
+  });
+
   await s.step('Delete with one tickler ticked marks only that one deleted and returns to the patient\'s list', async () => {
     await box('first').check();
     await press('delete');
     await expectValue(sql, `SELECT status FROM tickler WHERE tickler_no=${tickler.first}`, 'D', 'Delete did not mark the ticked tickler deleted');
     h.assert(statuses() === 'DAA', `Delete changed an unticked tickler (statuses first/second/third: ${statuses()})`);
     h.assert(updates('first', 'D') === '1', 'Delete wrote no tickler_update row for the deleted tickler');
+    h.assert(clinicalRecord() === originalRecord, 'Delete changed or removed the clinical record or its related rows');
   });
 
   await s.step('Complete with two ticklers ticked marks both completed and leaves the deleted one deleted', async () => {
@@ -178,11 +239,11 @@ async function workflow(s) {
     h.assert(updates('second', 'C') === '1' && updates('third', 'C') === '1', 'Complete wrote no tickler_update row for each ticked tickler');
   });
 
-  await s.step('Move to ▸ Deleted lists only the deleted tickler and offers Erase Completely instead of Complete and Delete', async () => {
+  await s.step('Move to ▸ Deleted lists the retained tickler without Complete, Delete or erase actions', async () => {
     await openList();
     await moveTo('D');
     await lists({ first: true, second: false, third: false });
-    await offers({ complete: false, delete: false, erase: true });
+    await offers({ complete: false, delete: false, erase: false });
   });
 
   await s.step('Move to ▸ Completed lists both completed ticklers, and Delete there marks only the ticked one deleted', async () => {
@@ -195,12 +256,29 @@ async function workflow(s) {
     h.assert(statuses() === 'DDC', `Delete from the Completed view left first/second/third as ${statuses()}`);
   });
 
+  await s.step('a legacy erase submission retains the Deleted tickler and all its clinical context', async () => {
+    await openList();
+    await moveTo('D');
+    await lists({ first: true, second: true, third: false });
+    await offers({ complete: false, delete: false, erase: false });
+    const history = sql.value(`SELECT COUNT(*) FROM tickler_update WHERE tickler_no=${tickler.first}`);
+    await box('first').check();
+    await press('legacyErase');
+    h.assert(clinicalRecord() === originalRecord, 'A legacy erase submission changed or removed the clinical record or its related rows');
+    h.assert(sql.value(`SELECT COUNT(*) FROM tickler_update WHERE tickler_no=${tickler.first}`) === history && history !== '0',
+      'A legacy erase submission changed the task status history');
+    h.assert(statuses() === 'DDC', `A legacy erase submission changed first/second/third to ${statuses()}`);
+    await openList();
+    await moveTo('D');
+    await lists({ first: true, second: true, third: false });
+  });
+
   await s.step('GET and a tokenless POST to DbTicklerDemoMain are refused and change nothing', async () => {
     const where = `tickler_no=${tickler.third} AND status='C'`;
     const fields = { checkbox: tickler.third, submit_form: 'Delete', demoview: patient, updateParent: 'true' };
     const route = h.appUrl(s.config.baseUrl, '/tickler/DbTicklerDemoMain');
     await h.assertRefused(s, { label: 'GET DbTicklerDemoMain', table: 'tickler', where, before: '1',
-      response: await s.context.request.get(route, { params: fields, maxRedirects: 0 }) });
+      response: await authenticatedProbe(s, route, { params: fields, maxRedirects: 0 }) });
     await h.assertRefused(s, { label: 'POST DbTicklerDemoMain without a CSRF token', table: 'tickler', where, before: '1',
       response: await s.context.request.post(route, { form: fields, maxRedirects: 0 }) });
     h.assert(statuses() === 'DDC', `A refused request changed a tickler (first/second/third: ${statuses()})`);

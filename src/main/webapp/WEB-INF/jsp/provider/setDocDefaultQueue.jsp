@@ -59,7 +59,7 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <title><%=bundle.getString(providertitle)%></title>
 
         <link rel="stylesheet" type="text/css"
@@ -119,8 +119,8 @@
                         <input type="hidden" name="method" value="${carlos:forHtmlAttribute(method)}">
                         <select name="existingDefaultDocQueueProperty.value" id="existingDefaultDocQueueProperty.value">
                             <c:forEach var="viewChoice" items="${viewChoices}">
-                                <option value="${viewChoice.value}">
-                                        ${viewChoice.label}
+                                <option value="${carlos:forHtmlAttribute(viewChoice.value)}">
+                                        ${carlos:forHtml(viewChoice.label)}
                                 </option>
                             </c:forEach>
                         </select>

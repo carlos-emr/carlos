@@ -44,6 +44,12 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class BillActivityDaoImpl extends AbstractDaoImpl<BillActivity> implements BillActivityDao {
 
+    @Override
+    public boolean isImportedFilenameReserved(String filename) {
+        return io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingFilenameImportDao.isReserved(
+                entityManager, filename);
+    }
+
     public BillActivityDaoImpl() {
         super(BillActivity.class);
     }
@@ -73,5 +79,34 @@ public class BillActivityDaoImpl extends AbstractDaoImpl<BillActivity> implement
         List<BillActivity> results = q.getResultList();
 
         return results;
+    }
+
+    @Override
+    public List<BillActivity> findCurrentByFilename(String filename) {
+        Query q = entityManager.createQuery(
+                "SELECT b FROM BillActivity b WHERE (b.ohipFilename = ?1 OR b.htmlFilename = ?1) AND b.status != 'D' ORDER BY b.id");
+        q.setParameter(1, filename);
+
+        @SuppressWarnings("unchecked")
+        List<BillActivity> results = q.getResultList();
+
+        return results;
+    }
+
+    @Override
+    public List<Integer> findSameExportClaimFileIds(BillActivity batch) {
+        String filename = batch.getOhipFilename();
+        Date written = batch.getUpdateDateTime();
+        if (batch.getId() == null || filename == null || filename.isBlank() || written == null) {
+            return List.of();
+        }
+        return entityManager.createQuery("SELECT b.id FROM BillActivity b WHERE b.ohipFilename = ?1 AND b.id <> ?2 "
+                        + "AND b.status <> 'D' AND b.updateDateTime >= ?3 AND b.updateDateTime <= ?4 ORDER BY b.id",
+                        Integer.class)
+                .setParameter(1, filename)
+                .setParameter(2, batch.getId())
+                .setParameter(3, new Date(written.getTime() - SAME_EXPORT_WINDOW_MILLIS))
+                .setParameter(4, new Date(written.getTime() + SAME_EXPORT_WINDOW_MILLIS))
+                .getResultList();
     }
 }

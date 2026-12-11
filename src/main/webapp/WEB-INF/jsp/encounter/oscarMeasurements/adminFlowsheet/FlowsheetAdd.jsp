@@ -31,9 +31,9 @@
 <!DOCTYPE html>
 
 <%@page import="io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
-<%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao" %>
+
+
+
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -50,10 +50,10 @@
 %>
 
 
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 
 
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+
+
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
 
@@ -115,19 +115,25 @@
             function getSystemFlowsheets() {
                 jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=listSystem", {},
                     function (xml) {
-                        var arr = new Array();
-                        if (xml.results instanceof Array) {
+                        var arr = [];
+                        if (Array.isArray(xml.results)) {
                             arr = xml.results;
-                        } else {
-                            arr[0] = xml.results;
+                        } else if (xml.results) {
+                            arr = [xml.results];
                         }
 
-                        $("#template").empty();
-                        $("#template").append("<option value=''>Select Below</option>");
+                        var $template = $("#template");
+                        $template.empty();
+                        $template.append($('<option>').val('').text('Select Below'));
 
                         for (var i = 0; i < arr.length; i++) {
                             var fs = arr[i];
-                            $("#template").append("<option value='" + fs.name + "'>" + fs.displayName + "</option>");
+                            if (!fs) {
+                                continue;
+                            }
+                            $template.append($('<option>')
+                                .val(fs.name != null ? fs.name : '')
+                                .text(fs.displayName != null ? fs.displayName : ''));
                         }
                     });
             }
@@ -144,7 +150,7 @@
                 var template = document.getElementById('template').value;
 
                 if (template != '') {
-                    jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=getTemplateDetails&template=" + template, {},
+                    jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=getTemplateDetails&template=" + encodeURIComponent(template), {},
                         function (xml) {
                             document.getElementById('recommendationColour').value = xml.recommendationColour;
                             document.getElementById('warningColour').value = xml.warningColour;

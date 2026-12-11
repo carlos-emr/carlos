@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dto/package-info.java",
+  "kind": "exclusion",
+  "exclusion": {
+    "reason": "Package-level documentation only; a package-info.java with no annotations has no executable Java bytecode.",
+    "tests": [
+      "src/test/java/io/github/carlos_emr/carlos/www/AdminEntityBindingAndFacilityScopeUnitTest.java"
+    ]
+  },
+  "sourceBlob": "2f31f001535afd68f55908e84bf3592d54b62885",
+  "evidenceSha256": "0a885ba4614d915bf9f92fe0911f85949a685c6162ac6960160e370930e417f4"
+}

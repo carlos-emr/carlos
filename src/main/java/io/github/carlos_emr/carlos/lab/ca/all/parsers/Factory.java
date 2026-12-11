@@ -22,6 +22,7 @@
  * Ontario, Canada
  
  * <p>
+ * Modifications by CARLOS Contributors, 2026.
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
@@ -39,19 +40,26 @@
 
 package io.github.carlos_emr.carlos.lab.ca.all.parsers;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
-import java.net.URISyntaxException;
+import java.io.SequenceInputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.commons.codec.binary.Base64;
 import org.apache.logging.log4j.Logger;
-import org.jdom2.Document;
+import org.jdom2.JDOMException;
 import org.jdom2.Element;
-import org.jdom2.input.SAXBuilder;
+import org.springframework.core.io.ClassPathResource;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
@@ -66,40 +74,127 @@ public final class Factory {
 
     private static Logger logger = MiscUtils.getLogger();
 
+    private static final String MESSAGE_CONFIG = "io/github/carlos_emr/carlos/lab/ca/all/parsers/message_config.xml";
+    private static final BundledMappings BUNDLED = new BundledMappings();
+
+    /** Keep configuration only. Every caller constructs and initializes its own handler. */
+    static final class BundledMappings {
+        // The shipped mapping is under 2 KiB. Parse larger local replacements live.
+        private static final int MAX_CACHED_BYTES = 64 * 1024;
+        private static final class Snapshot {
+            private final byte[] xml;
+            private final Map<String, String> classes;
+
+            private Snapshot(byte[] xml, Map<String, String> classes) {
+                this.xml = xml;
+                this.classes = Collections.unmodifiableMap(classes);
+            }
+        }
+
+        private final AtomicReference<Snapshot> current = new AtomicReference<>();
+
+        String resolve(InputStream input, String type) throws IOException, JDOMException {
+            byte[] xml = input.readNBytes(MAX_CACHED_BYTES + 1);
+            if (xml.length > MAX_CACHED_BYTES) {
+                return liveMapping(elements(new SequenceInputStream(new ByteArrayInputStream(xml), input)), type);
+            }
+            Snapshot snapshot = current.get();
+            if (snapshot == null || !Arrays.equals(snapshot.xml, xml)) {
+                return load(xml, type);
+            }
+            return snapshot.classes.get(type);
+        }
+
+        private synchronized String load(byte[] xml, String type) throws IOException, JDOMException {
+            Snapshot snapshot = current.get();
+            if (snapshot == null || !Arrays.equals(snapshot.xml, xml)) {
+                Map<String, String> classes = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+                List<Element> entries = elements(new ByteArrayInputStream(xml));
+                for (Element entry : entries) {
+                    if (entry.getAttributeValue("name") == null || entry.getAttributeValue("className") == null) {
+                        // Keep the legacy per-type behavior of incomplete local edits. Retry on the next read.
+                        return liveMapping(entries, type);
+                    }
+                    classes.put(entry.getAttributeValue("name"), qualifiedClass(entry));
+                }
+                snapshot = new Snapshot(xml, classes);
+                current.set(snapshot);
+            }
+            return snapshot.classes.get(type);
+        }
+    }
+
+    private static List<Element> elements(InputStream input) throws IOException, JDOMException {
+        return XmlUtils.createSecureSAXBuilder().build(input).getRootElement().getChildren();
+    }
+
+    static Path bundledPath(ClassLoader loader) {
+        try {
+            return new ClassPathResource(MESSAGE_CONFIG, loader).getFile().toPath();
+        } catch (IOException invalid) {
+            logger.error("Could not resolve the bundled HL7 configuration path", invalid);
+            return null;
+        }
+    }
+
+    private static String qualifiedClass(Element entry) {
+        String name = entry.getAttributeValue("className");
+        return name.indexOf('.') < 0 ? Factory.class.getPackageName() + "." + name : name;
+    }
+
+    private static String liveMapping(List<Element> entries, String type) {
+        String match = null;
+        for (Element entry : entries) {
+            if (String.CASE_INSENSITIVE_ORDER.compare(entry.getAttributeValue("name"), type) == 0) {
+                match = qualifiedClass(entry);
+            }
+        }
+        return match;
+    }
+
     private Factory() {
         // static methods no need for instance
     }
 
     /**
-     * Find the lab corresponding to segmentID and return the appropriate MessageHandler for it
+     * Find the HL7 lab corresponding to segmentID and return its MessageHandler,
+     * or null when the record is missing or cannot be parsed. IDs from legacy
+     * PathNet and other lab stores must not be passed to this factory.
      */
     public static MessageHandler getHandler(String segmentID) {
         try {
             Hl7TextMessageDao hl7TextMessageDao = (Hl7TextMessageDao) SpringUtils.getBean(Hl7TextMessageDao.class);
-            Hl7TextMessage hl7TextMessage = hl7TextMessageDao.find(Integer.parseInt(segmentID));
-
-            String type = hl7TextMessage.getType();
-            String hl7Body = new String(Base64.decodeBase64(hl7TextMessage.getBase64EncodedeMessage()), MiscUtils.DEFAULT_UTF8_ENCODING);
-            return getHandler(type, hl7Body);
+            return getHandler(hl7TextMessageDao.find(Integer.parseInt(segmentID)));
         } catch (Exception e) {
             logger.error("Could not retrieve lab for segmentID(" + segmentID + ")", e);
         }
 
-        return getHandler("", "");
+        return null;
     }
 
 
-	public static MessageHandler getHandler(Hl7TextMessage hl7TextMessage) {
-		try {
-			String type = hl7TextMessage.getType();
-			String hl7Body = new String(Base64.decodeBase64(hl7TextMessage.getBase64EncodedeMessage()), MiscUtils.DEFAULT_UTF8_ENCODING);
-			return getHandler(type, hl7Body);
-		} catch (Exception e) {
-			logger.error("Could not retrieve lab for segmentID(" + hl7TextMessage.getId() + ")", e);
-		}
+    public static MessageHandler getHandler(Hl7TextMessage hl7TextMessage) {
+        try {
+            String hl7Body = decodeHL7Body(hl7TextMessage);
+            return hl7Body == null ? null : getHandler(hl7TextMessage.getType(), hl7Body);
+        } catch (Exception e) {
+            logger.error("Could not create handler for stored HL7 message", e);
+        }
+        return null;
+    }
 
-		return getHandler("", "");
-	}
+    private static String decodeHL7Body(Hl7TextMessage hl7TextMessage) {
+        if (hl7TextMessage == null) {
+            logger.warn("HL7 message was not found; cannot read or parse it");
+            return null;
+        }
+        String encodedBody = hl7TextMessage.getBase64EncodedeMessage();
+        if (encodedBody == null || encodedBody.isBlank()) {
+            logger.warn("HL7 message {} has no encoded body; cannot read or parse it", hl7TextMessage.getId());
+            return null;
+        }
+        return new String(Base64.decodeBase64(encodedBody), StandardCharsets.UTF_8);
+    }
 
     public static String getHL7Body(String segmentID) {
         String ret = null;
@@ -107,7 +202,7 @@ public final class Factory {
             Hl7TextMessageDao hl7TextMessageDao = (Hl7TextMessageDao) SpringUtils.getBean(Hl7TextMessageDao.class);
             Hl7TextMessage hl7TextMessage = hl7TextMessageDao.find(Integer.parseInt(segmentID));
 
-            ret = new String(Base64.decodeBase64(hl7TextMessage.getBase64EncodedeMessage()), MiscUtils.DEFAULT_UTF8_ENCODING);
+            ret = decodeHL7Body(hl7TextMessage);
         } catch (Exception e) {
             logger.error("Could not retrieve lab for segmentID(" + segmentID + ")", e);
         }
@@ -117,101 +212,104 @@ public final class Factory {
     /*
      * Create and return the message handler corresponding to the message type
      */
-    // PATH_TRAVERSAL_IN + IMPROPER_UNICODE: LAB_TYPES is admin-only config; case folding is not used for a security or authorization decision.
-    @SuppressFBWarnings(
-            value = {"PATH_TRAVERSAL_IN", "IMPROPER_UNICODE"},
-            justification = "LAB_TYPES is admin-only config; case folding is not used for a security or authorization decision")
     public static MessageHandler getHandler(String type, String hl7Body) {
-        Document doc = null;
-        String msgType;
-        String msgHandler = "";
-        Path labTypesPath = null;
+        return getHandler(type, hl7Body, BUNDLED);
+    }
 
-        try {
-            labTypesPath = Paths.get(Factory.class.getClassLoader().getResource("io/github/carlos_emr/carlos/lab/ca/all/parsers/message_config.xml").toURI());
-        } catch (URISyntaxException e2) {
-            logger.error("Could not default Message configuration file ", e2);
+    // LAB_TYPES is administrator-supplied configuration and passes the configured-file validator.
+    @SuppressFBWarnings(
+            value = "PATH_TRAVERSAL_IN",
+            justification = "LAB_TYPES is admin-only config and validated before opening")
+    static MessageHandler getHandler(String type, String hl7Body, BundledMappings bundled) {
+        if (hl7Body == null || hl7Body.isBlank()) {
+            logger.warn("HL7 message body is missing; cannot create a message handler");
+            return null;
         }
-
-        String labTypesPathOverride = CarlosProperties.getInstance().getProperty("LAB_TYPES");
-
-        if (labTypesPathOverride != null && !labTypesPathOverride.isEmpty()) {
+        // Imported CDS results require the precision-preserving adapter even when an existing
+        // installation overrides LAB_TYPES with a configuration predating this built-in type.
+        if ("CARLOS-CDS".equals(type)) {
             try {
-                labTypesPath = PathValidationUtils.validateConfiguredFile(labTypesPathOverride, "LAB_TYPES").toPath();
-            } catch (SecurityException e) {
-                // Invalid/missing LAB_TYPES override: log and fall back to the bundled default
-                // configuration resolved above rather than failing lab message parsing outright.
-                logger.error("Configured LAB_TYPES override is invalid; using default message configuration instead", e);
-            }
-        }
-
-        if (labTypesPath == null) {
-            logger.error("Could not resolve Message configuration file. Using default message handler instead.");
-            try {
-                MessageHandler handler = new DefaultGenericHandler();
+                MessageHandler handler = new CdsLaboratoryMessageParser();
                 handler.init(hl7Body);
                 return handler;
-            } catch (Exception e) {
-                logger.error("Could not create default message handler", e);
+            } catch (ca.uhn.hl7v2.HL7Exception invalid) {
+                logger.error("Could not parse a stored CDS laboratory result");
                 return null;
             }
         }
-
-        try (InputStream is = Files.newInputStream(PathValidationUtils.validateConfiguredFile(labTypesPath.toString(), "message configuration file").toPath())) {
-
-            // return default handler if the type is not specified
-            if (type == null) {
-                MessageHandler handler = new DefaultGenericHandler();
-                handler.init(hl7Body);
-                return (handler);
-            } else {
-                type = type.trim();
+        boolean ontario = type != null && "ExcellerisON".equals(type.trim());
+        Path override = null;
+        String setting = CarlosProperties.getInstance().getProperty("LAB_TYPES");
+        if (setting != null && !setting.isEmpty()) {
+            try {
+                override = PathValidationUtils.validateConfiguredFile(setting, "LAB_TYPES").toPath();
+            } catch (SecurityException invalid) {
+                logger.error("Configured LAB_TYPES override is invalid; using default message configuration instead", invalid);
             }
+        }
 
-            SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-            doc = parser.build(is);
-
-            Element root = doc.getRootElement();
-            List<?> items = root.getChildren();
-
-            for (int i = 0; i < items.size(); i++) {
-
-                Element element = (Element) items.get(i);
-                msgType = element.getAttributeValue("name");
-
-                if (msgType.equalsIgnoreCase(type)) {
-                    String className = element.getAttributeValue("className");
-
-                    // in case we have dots in the handler class name (i.e. package
-                    // is specified), don't assume default package
-                    if (className.indexOf(".") != -1) {
-                        msgHandler = className;
-                    } else {
-                        msgHandler = "io.github.carlos_emr.carlos.lab.ca.all.parsers." + className;
-                    }
+        try {
+            Path configuration = override;
+            if (configuration == null) {
+                configuration = bundledPath(Factory.class.getClassLoader());
+                if (configuration == null) {
+                    if (ontario) return ontarioHandler(hl7Body);
+                    logger.error("Could not resolve Message configuration file. Using default message handler instead.");
+                    MessageHandler handler = new DefaultGenericHandler();
+                    handler.init(hl7Body);
+                    return handler;
                 }
             }
 
-            // create and return the message handler
-            if (msgHandler.equals("")) {
+            String msgHandler;
+            try (InputStream input = Files.newInputStream(PathValidationUtils.validateConfiguredFile(
+                    configuration.toString(), "message configuration file").toPath())) {
+                if (type == null) {
+                    MessageHandler handler = new DefaultGenericHandler();
+                    handler.init(hl7Body);
+                    return handler;
+                }
+                type = type.trim();
+                // An exploded deployment can replace its bundled XML between requests. Compare its bytes
+                // before reusing a parse. Administrator overrides are always opened and parsed live.
+                msgHandler = override == null ? bundled.resolve(input, type) : liveMapping(elements(input), type);
+            }
+
+            if (msgHandler == null) {
+                if (ontario) return ontarioHandler(hl7Body);
                 logger.warn("No message handler specified for type: " + type + ". Using default message handler instead.");
                 MessageHandler mh = new DefaultGenericHandler();
                 mh.init(hl7Body);
-                return (mh);
+                return mh;
             } else {
                 try {
                     Class<?> classRef = Class.forName(msgHandler);
                     MessageHandler mh = (MessageHandler) classRef.newInstance();
                     logger.debug("Message handler '" + msgHandler + "' created successfully");
-                    logger.debug("Message: " + hl7Body);
                     mh.init(hl7Body);
+                    if (ontario && !"ExcellerisON".equals(mh.getMsgType())) {
+                        // Only the Ontario parser may read these reports; say why every one of
+                        // them is now unreadable instead of failing silently.
+                        logger.error("The message configuration maps ExcellerisON to " + msgHandler
+                                + ", which does not read Ontario reports; ExcellerisON reports cannot be"
+                                + " shown until it names ExcellerisOntarioHandler or the LAB_TYPES override is removed");
+                        return null;
+                    }
                     return (mh);
                 } catch (ClassNotFoundException e) {
+                    if (ontario) {
+                        logger.error("The configured ExcellerisON parser could not read this report");
+                        return null;
+                    }
                     logger.warn("Could not find message handler: " + msgHandler + ". Using default message handler instead.");
                     MessageHandler mh = new DefaultGenericHandler();
                     mh.init(hl7Body);
                     return (mh);
                 } catch (Exception e1) {
+                    if (ontario) {
+                        logger.error("The configured ExcellerisON parser could not read this report");
+                        return null;
+                    }
                     logger.error("Could not create message handler: " + msgHandler + ". Using default message handler instead.", e1);
                     MessageHandler mh = new DefaultGenericHandler();
                     mh.init(hl7Body);
@@ -221,9 +319,15 @@ public final class Factory {
         } catch (NoSuchFileException e) {
             logger.error("Could not default Message configuration file ", e);
         } catch (Exception e) {
-            logger.error("Could not create message handler", e);
+            if (ontario) logger.error("Could not parse ExcellerisON report");
+            else logger.error("Could not create message handler", e);
         }
 
         return null;
+    }
+    private static MessageHandler ontarioHandler(String body) throws ca.uhn.hl7v2.HL7Exception {
+        MessageHandler handler = new ExcellerisOntarioHandler();
+        handler.init(body);
+        return handler;
     }
 }

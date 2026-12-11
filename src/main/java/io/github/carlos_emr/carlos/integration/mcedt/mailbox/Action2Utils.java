@@ -28,6 +28,8 @@
  */
 package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 
+import io.github.carlos_emr.carlos.utility.LogSafe;
+
 import ca.ontario.health.edt.*;
 import org.apache.commons.io.FileUtils;
 import org.apache.logging.log4j.Logger;
@@ -36,7 +38,6 @@ import io.github.carlos_emr.carlos.integration.mcedt.ResourceForm;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.util.ConversionUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -144,17 +145,7 @@ public class Action2Utils {
     }
 
     static List<BigInteger> getResourceIds(HttpServletRequest request) {
-        String[] resourceIds = request.getParameterValues(REQUEST_ATTR_KEY_RESOURCE_ID);
-
-        List<BigInteger> ids = new ArrayList<BigInteger>();
-        if (resourceIds == null) {
-            return ids;
-        }
-
-        for (String i : resourceIds) {
-            ids.add(BigInteger.valueOf(ConversionUtils.fromIntString(i)));
-        }
-        return ids;
+        return io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.getResourceIds(request);
     }
 
     static TypeListResult getTypeList(HttpServletRequest request) {
@@ -284,7 +275,7 @@ public class Action2Utils {
         String suffix = filename.substring(filename.lastIndexOf(".") + 1);
         String prefix = "";
         if (filename.length() < 4) {
-            logger.warn("Checked for OBEC file, found one with too short name: " + filename);
+            logger.warn("Checked for OBEC file, found one with too short name");
         } else {
             prefix = filename.substring(0, 4);
         }
@@ -317,7 +308,7 @@ public class Action2Utils {
 //				if (new Date(file.lastModified()).after(startDate) && new Date(file.lastModified()).before(endDate)) copyFileToDirectory(file, outbox,false, true);
 //			}
         } catch (Exception e) {
-            logger.error("Unable to copy OHIP files to outbox", e);
+            logger.error("Unable to copy OHIP files to outbox: {}", LogSafe.exceptionTrace(e));
         }
     }
 
@@ -345,7 +336,7 @@ public class Action2Utils {
             }
 
         } catch (Exception e) {
-            logger.error("Unable to copy OBEC files to outbox", e);
+            logger.error("Unable to copy OBEC files to outbox: {}", LogSafe.exceptionTrace(e));
         }
     }
 
@@ -382,7 +373,7 @@ public class Action2Utils {
                 result = delegate.getTypeList();
                 setTypeList(request, result);
             } catch (Exception e) {
-                logger.error("Unable to load type list", e);
+                logger.error("Unable to load type list: {}", LogSafe.exceptionTrace(e));
 
                 //saveErrors(request, ActionUtils.addMessage("resourceAction.getTypeList.fault", McedtMessageCreator.exceptionToString(e)));
             }
@@ -520,14 +511,7 @@ public class Action2Utils {
     }
 
     public static List<String> getServiceIds() {
-        CarlosProperties props = CarlosProperties.getInstance();
-        String id = props.getProperty("mcedt.service.id");
-        String ids = props.getProperty("mcedt.service.designated.ids");
-        List<String> serviceIds = new ArrayList<String>();
-        serviceIds.addAll(Arrays.asList(ids.trim().split(",")));
-        if (serviceIds.contains(id)) serviceIds.remove(id);
-        if (!serviceIds.contains(id)) serviceIds.add(0, id);
-        return serviceIds;
+        return ActionUtils.getServiceIds();
     }
 
     public static String getDefaultServiceId() {

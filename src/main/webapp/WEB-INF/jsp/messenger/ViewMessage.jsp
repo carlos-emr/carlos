@@ -26,6 +26,7 @@
     Now maintained by the CARLOS EMR Project (2026+).
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
+    Modifications by CARLOS Contributors, 2026.
 
 --%>
 
@@ -68,14 +69,14 @@
   @since 2002-11-08
 --%>
 
-<%@page import="java.util.HashMap" %>
-<%@ page import="java.util.List" %>
+
+
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
-<%@ page import="org.owasp.encoder.Encode" %>
+
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachmentStaging" %>
 
@@ -83,14 +84,14 @@
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     // Retrieve user information from session
-    String providerNo = (String) session.getAttribute("providerNo");
+    String providerNo = (String) request.getAttribute("providerNo");
     String curUser_no = (String) session.getAttribute("user");
     String userrole = (String) session.getAttribute("userrole");
     String roleName$ = (userrole != null ? userrole : "") + "," + (curUser_no != null ? curUser_no : "");
@@ -148,6 +149,12 @@
     <% } %>
 <%
 String boxType = request.getParameter("boxType");
+String mailboxSearch = request.getParameter("searchString");
+if (mailboxSearch == null) mailboxSearch = "";
+String mailboxOrder = request.getParameter("orderby");
+if (mailboxOrder == null) mailboxOrder = "!date";
+String mailboxQuerySuffix = "&amp;searchString=" + SafeEncode.forUriComponent(mailboxSearch)
+        + "&amp;orderby=" + SafeEncode.forUriComponent(mailboxOrder);
 %>
 
 <script>
@@ -329,6 +336,10 @@ function fmtOscarMsg() {
     <jsp:include page="/WEB-INF/jsp/provider/mainMenu.jsp"/>
 <% } %>
 <form action="<%=request.getContextPath()%>/messenger/HandleMessages" method="post">
+    <input type="hidden" name="chartPatientNo" value="<%=SafeEncode.forHtmlAttribute((String) request.getAttribute("chartPatientNo"))%>">
+    <input type="hidden" name="searchString" value="<%=SafeEncode.forHtmlAttribute(mailboxSearch)%>">
+    <input type="hidden" name="orderby" value="<%=SafeEncode.forHtmlAttribute(mailboxOrder)%>">
+    <input type="hidden" name="boxType" value="<%=SafeEncode.forHtmlAttribute(boxType)%>">
     <% if (showScheduleNav) { %>
     <input type="hidden" name="scheduleNav" value="1">
     <% } %>
@@ -353,12 +364,12 @@ function fmtOscarMsg() {
 					<table>
 						<tr>
 							<!-- dont need this button from the encounter view -->
-							<c:if test="${ empty param.from or not param.from eq 'encounter' }">
+							<c:if test="${ from ne 'encounter' }">
 								<td>
 								<table class=messButtonsA >
 									<tr>
 										<td class="messengerButtonsA">
-									        <a href="${pageContext.request.contextPath}/messenger/DisplayMessages<%=scheduleNavFirstQuerySuffix%>"
+									        <a href="${pageContext.request.contextPath}/messenger/DisplayMessages?boxType=0<%=scheduleNavQuerySuffix%><%=mailboxQuerySuffix%>"
 									            class="btn btn-primary">
 									            <fmt:message key="messenger.ViewMessage.btnInbox"/>
 									        </a>
@@ -374,7 +385,7 @@ function fmtOscarMsg() {
 							<table class=messButtonsA >
 								<tr>
 									<td class="messengerButtonsA">
-									    <a href="${pageContext.request.contextPath}/messenger/DisplayMessages?boxType=1<%=scheduleNavQuerySuffix%>"
+									    <a href="${pageContext.request.contextPath}/messenger/DisplayMessages?boxType=1<%=scheduleNavQuerySuffix%><%=mailboxQuerySuffix%>"
 									        class="btn btn-primary">
 									        <fmt:message key="messenger.ViewMessage.btnSent"/>
 									    </a>
@@ -385,7 +396,7 @@ function fmtOscarMsg() {
 							<%} %>
 
 							<!-- dont need this button from the encounter view -->
-							<c:if test="${ empty param.from or not param.from eq 'encounter' }">
+							<c:if test="${ from ne 'encounter' }">
 								<td>
 								<table class=messButtonsA>
 									<tr>
@@ -461,7 +472,7 @@ function fmtOscarMsg() {
 						<tr class="DoNotPrint">
 							<td><fmt:message key="messenger.ViewMessage.msgAttachments" />:</td>
 							<td colspan="2"><a
-								href="javascript:popupViewAttach(700,960,'ViewAttach?attachId=<carlos:encode value='<%= id %>' context="javaScript"/>&amp;attachmentKey=<carlos:encode value='<%= forwardKey %>' context="javaScript"/>')">
+								href="ViewAttach?attachId=<carlos:encode value='<%= id %>' context="uriComponent"/>&amp;chartPatientNo=<carlos:encode value='<%= (String) request.getAttribute("chartPatientNo") %>' context="uriComponent"/>&amp;attachmentKey=<carlos:encode value='<%= forwardKey %>' context="uriComponent"/>" onclick="popupViewAttach(700,960,this.href);return false;">
 							<fmt:message key="messenger.ViewMessage.btnAttach" /> </a></td>
 						</tr>
 						<%
@@ -474,7 +485,7 @@ function fmtOscarMsg() {
 						<tr class="DoNotPrint">
 							<td><fmt:message key="messenger.ViewMessage.msgAttachments" />:</td>
 							<td colspan="2"><a
-								href="javascript:popupViewAttach(700,960,'ViewPDFAttach?attachId=<carlos:encode value='<%= id %>' context="javaScript"/>')">
+								href="ViewPDFAttach?attachId=<carlos:encode value='<%= id %>' context="uriComponent"/>&amp;chartPatientNo=<carlos:encode value='<%= (String) request.getAttribute("chartPatientNo") %>' context="uriComponent"/>" onclick="popupViewAttach(700,960,this.href);return false;">
 							<fmt:message key="messenger.ViewMessage.btnAttach" /> </a></td>
 						</tr>
 						<%
@@ -486,13 +497,18 @@ function fmtOscarMsg() {
 						  that JavaScript reads and passes to the Toast UI viewer for markdown
 						  rendering. The print_helper div provides a plain-text fallback for
 						  print media.
+						  The textarea has no name, so Reply, Reply All, Forward and Delete do
+						  not post the body back: HandleMessages reads it from the database, and
+						  ordinary message text sent back through the packaged firewall (a
+						  pasted link carrying "&", a line ending "day 3 post op") was refused
+						  before the action ran.
 						--%>
 						<tr>
 							<td></td>
 							<td colspan="2" class="Printable"><p>&nbsp;</p>
 
                             <div id="viewer" class="DoNotPrint"></div>
-								<textarea id="msgBody" name="Message" wrap="hard" readonly rows="18" cols="80" class="DoNotPrint" style="display:none; min-width: 100%"><carlos:encode value='<%= bodyTextAsHTML %>' context="html"/></textarea>
+								<textarea id="msgBody" aria-label="Message" wrap="hard" readonly rows="18" cols="80" class="DoNotPrint" style="display:none; min-width: 100%"><carlos:encode value='<%= bodyTextAsHTML %>' context="html"/></textarea>
 
                             <div id="print_helper"><carlos:encode value='<%= bodyTextAsHTML %>' context="html"/></div>
 							</td>
@@ -595,7 +611,7 @@ function fmtOscarMsg() {
                                             <%
                                                 // Null-safe session attribute retrieval for use in the link button onclick
                                                 String viewMsgId = request.getAttribute("viewMessageId") != null ? (String) request.getAttribute("viewMessageId") : "";
-                                                String viewProvNo = session.getAttribute("providerNo") != null ? (String) session.getAttribute("providerNo") : "";
+                                                String viewProvNo = request.getAttribute("providerNo") != null ? (String) request.getAttribute("providerNo") : "";
 
                                                 // Demographic search and link section: looks up a patient by
                                                 // demographic_no from the request and allows associating (linking)
@@ -654,17 +670,18 @@ function fmtOscarMsg() {
 									title="${ fn:escapeXml(demographic.key) }">
                                 <span class="DoNotPrint">
 								<%
-                                    String demoKeyJs = SafeEncode.forJavaScript((String) (pageContext.getAttribute("demographicNumber")+""));
+                                    String demoKeyJs = SafeEncode.forJavaScriptAttribute((String) (pageContext.getAttribute("demographicNumber")+""));
                                     %>
-                                    <a href="javascript:popupViewAttach(700,960,'../demographic/DemographicEdit?demographic_no=<%=demoKeyJs%>')"><fmt:message key="global.M" /></a>
-                                    <a href="javascript:void(0)" onclick="popupViewAttach(700,960,'../encounter/IncomingEncounter?demographicNo=<%=demoKeyJs%>&curProviderNo=<carlos:encode value='<%= (String)session.getAttribute("providerNo") %>' context="javaScript"/>');return false;"><fmt:message key="global.E" /></a>
-                                    <a href="javascript:popupViewAttach(700,960,'../rx/choosePatient?providerNo=<carlos:encode value='<%= (String)session.getAttribute("providerNo") %>' context="javaScript"/>&demographicNo=<%=demoKeyJs%>')">Rx</a>
+                                    <a href="../demographic/DemographicEdit?demographic_no=<carlos:encode value='<%= String.valueOf(pageContext.getAttribute("demographicNumber")) %>' context="uriComponent"/>" onclick="popupViewAttach(700,960,this.href);return false;"><fmt:message key="global.M" /></a>
+                                    <a href="<%=request.getContextPath()%>/encounter/IncomingEncounter?demographicNo=<carlos:encode value='<%= String.valueOf(pageContext.getAttribute("demographicNumber")) %>' context="uriComponent"/>&amp;curProviderNo=<carlos:encode value='<%= providerNo %>' context="uriComponent"/>"
+                                       onclick="popupViewAttach(700,960,this.href);return false;"><fmt:message key="global.E" /></a>
+                                    <a href="../rx/choosePatient?providerNo=<carlos:encode value='<%= (String)request.getAttribute("providerNo") %>' context="uriComponent"/>&amp;demographicNo=<carlos:encode value='<%= String.valueOf(pageContext.getAttribute("demographicNumber")) %>' context="uriComponent"/>" onclick="popupViewAttach(700,960,this.href);return false;">Rx</a>
                                 </span>
 								</td>
 								<td class="DoNotPrint">
 								<button type="button" class="btn btn-secondary"
 									name="writeEncounter"
-                                    onclick="popup( '<%=demoKeyJs%>','<carlos:encode value='<%= (String)request.getAttribute("viewMessageId") %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= (String)session.getAttribute("providerNo") %>' context="javaScriptAttribute"/>','writeToEncounter')" >
+                                    onclick="popup( '<%=demoKeyJs%>','<carlos:encode value='<%= (String)request.getAttribute("viewMessageId") %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= (String)request.getAttribute("providerNo") %>' context="javaScriptAttribute"/>','writeToEncounter')" >
                                     <i class="fa-solid fa-pen-to-square"></i>
                                     <fmt:message key="messenger.ViewMessage.writeToE"/>
 								</button>
@@ -673,7 +690,7 @@ function fmtOscarMsg() {
 							<tr>
 								<td></td>
 								<td><a class="DoNotPrint"
-									href="javascript:popupStart(400,850,'../demographic/DemographicApptHistory?demographic_no=<%=demoKeyJs%>&orderby=appointment_date&dboperation=appt_history&limit1=0&limit2=25','ApptHist')"
+									href="../demographic/DemographicApptHistory?demographic_no=<carlos:encode value='<%= pageContext.getAttribute("demographicNumber") + "" %>' context="uriComponent"/>&amp;orderby=appointment_date&amp;dboperation=appt_history&amp;limit1=0&amp;limit2=25" onclick="popupStart(400,850,this.href,'ApptHist'); return false;"
 									title="<fmt:message key="messenger.ViewMessage.clickApptHx" />"><fmt:message key="encounter.oscarConsultationRequest.consultationFormPrint.msgappDate" />   <oscar:nextAppt demographicNo="${ demographic.key }" /></a></td>
 								<td></td>
 							</tr>

@@ -29,7 +29,7 @@
 
 --%>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -54,6 +54,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.HelpHtmlSanitizer" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.NavPath" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -82,7 +83,7 @@
     String resourcehelpHtml = "";
     UserProperty rbuHtml = userPropertyDao.getProp("resource_helpHtml");
     if (rbuHtml != null) {
-        resourcehelpHtml = rbuHtml.getValue();
+        resourcehelpHtml = HelpHtmlSanitizer.sanitize(rbuHtml.getValue());
     }
 
     Provider loggedInProvider = loggedInInfo != null ? loggedInInfo.getLoggedInProvider() : null;
@@ -279,16 +280,16 @@
                         </oscar:oscarPropertiesCheck>
 
                         <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
-                            <security:oscarSec roleName="<%=roleName$%>"
-                                               objectName="_admin,_admin.userAdmin,_admin.schedule,_admin.billing,_admin.resource,_admin.reporting,_admin.backup,_admin.messenger,_admin.eform,_admin.encounter,_admin.misc,_admin.fax,_admin.flowsheet"
-                                               rights="r">
+                            <%-- One oscarSec tag per object: see administration-menu-gate.jspf (issues #4238, #4623). --%>
+                            <%@ include file="/WEB-INF/jspf/administration-menu-gate.jspf" %>
+                            <c:if test="${canOpenAdministration}">
 
                                 <li id="admin2" class="<%= adminTabActive ? "nav-active" : "" %>">
                                     <a href="javascript:void(0)" id="admin-panel" TITLE='<fmt:message key="admin.admin.page.title"/>'
                                        onclick="return openScheduleMenuSection('<%=SafeEncode.forJavaScriptAttribute(administrationUrl)%>', function(u){ newWindow(u,'admin'); }, event);"><fmt:message key="provider.mainMenu.administration"/></a>
                                 </li>
 
-                            </security:oscarSec>
+                            </c:if>
                         </caisi:isModuleLoad>
 
                         <security:oscarSec roleName="<%=roleName$%>" objectName="_dashboardDisplay" rights="r">
@@ -348,7 +349,7 @@
                                     <div class="help-title"><fmt:message key="provider.mainMenu.helpTitle"/></div>
 
                                     <div class="help-body">
-
+                                        <%-- Sanitized via HelpHtmlSanitizer.sanitize (Jsoup allowlist) above --%>
                                         <%=resourcehelpHtml%>
                                     </div>
                                     <a href="javascript:void(0)" class="help-close"

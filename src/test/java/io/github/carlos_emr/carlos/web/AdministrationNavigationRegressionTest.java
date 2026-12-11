@@ -22,13 +22,19 @@
 package io.github.carlos_emr.carlos.web;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -42,6 +48,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("unit")
 @Tag("admin")
 class AdministrationNavigationRegressionTest {
+
+    private static final Path LEFT_NAV = Path.of("src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf");
+    private static final Path ADMIN_HOME = Path.of("src/main/webapp/WEB-INF/jsp/administration/index.jsp");
 
     private static final List<Path> ADMIN_NAV_FILES = List.of(
             Path.of("src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf"),
@@ -104,6 +113,58 @@ class AdministrationNavigationRegressionTest {
     }
 
     @Test
+    @DisplayName("Group preference link should be offered only to the _admin writers its action admits")
+    void shouldOfferGroupPreferenceLink_onlyToAdminWriters() throws IOException {
+        for (Path navFile : ADMIN_NAV_FILES) {
+            assertLinkGuardedBy(Files.readString(navFile), "/admin/GroupPreference", "_admin", "w");
+        }
+        assertThat(Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/commn/web/GroupPreference2Action.java")))
+                .contains("hasPrivilege(loggedInInfo, \"_admin\", \"w\", null)");
+    }
+
+    @Test
+    @DisplayName("Appointment type link should be offered only to the schedule or full admin writers its action admits")
+    void shouldOfferAppointmentTypeLink_onlyToScheduleOrAdminWriters() throws IOException {
+        String role = "roleName=\"${sessionScope.userrole},${sessionScope.user}\"";
+
+        String nav = Files.readString(LEFT_NAV);
+        int navLink = nav.indexOf("/appointment/appointmentTypeAction");
+        int navTest = nav.lastIndexOf("<c:if test=\"${canEditAppointmentTypes}\">", navLink);
+        int navReset = nav.lastIndexOf("<c:set var=\"canEditAppointmentTypes\" value=\"${false}\" />", navTest);
+        assertThat(navReset).as("leftNav.jspf should reset the flag before its checks").isNotNegative();
+        assertThat(navTest).as("leftNav.jspf should test the flag before the link").isGreaterThan(navReset);
+        assertThat(nav.indexOf("</c:if>", navLink)).as("leftNav.jspf should close the flag test after the link")
+                .isPositive();
+        assertThat(nav.substring(navReset, navTest))
+                .contains("<security:oscarSec " + role + " objectName=\"_admin.schedule\" rights=\"w\">"
+                        + "<c:set var=\"canEditAppointmentTypes\" value=\"${true}\" />")
+                .contains("<security:oscarSec " + role + " objectName=\"_admin\" rights=\"w\">"
+                        + "<c:set var=\"canEditAppointmentTypes\" value=\"${true}\" />")
+                .doesNotContainPattern("objectName=\"[^\"]*,");
+        assertThat(nav.substring(navReset, navTest).split("<security:oscarSec", -1)).hasSize(3);
+
+        String legacy = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/admin.jsp"));
+        int link = legacy.indexOf("/appointment/appointmentTypeAction");
+        int test = legacy.lastIndexOf("<% if (canEditAppointmentTypes) { %>", link);
+        int reset = legacy.lastIndexOf("<% boolean canEditAppointmentTypes = false; %>", test);
+        assertThat(reset).as("admin.jsp should reset the flag before its checks").isNotNegative();
+        assertThat(test).as("admin.jsp should test the flag before the link").isGreaterThan(reset);
+        assertThat(legacy.substring(reset, test))
+                .contains("<security:oscarSec " + role
+                        + " objectName=\"_admin.schedule\" rights=\"w\"><% canEditAppointmentTypes = true; %>")
+                .contains("<security:oscarSec " + role
+                        + " objectName=\"_admin\" rights=\"w\"><% canEditAppointmentTypes = true; %>")
+                .doesNotContainPattern("objectName=\"[^\"]*,");
+        assertThat(legacy.indexOf("<% } %>", link)).as("admin.jsp should close the flag test after the link")
+                .isPositive();
+        assertThat(Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/appt/web/AppointmentType2Action.java")))
+                .contains("hasPrivilege(loggedInInfo, \"_admin.schedule\", \"w\", null)")
+                .contains("hasPrivilege(loggedInInfo, \"_admin\", \"w\", null)");
+    }
+
+    @Test
     @DisplayName("Administration index should not render Help or About header controls")
     void shouldNotRenderHelpOrAboutControls_forAdministrationIndex() throws IOException {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/administration/index.jsp"));
@@ -144,9 +205,205 @@ class AdministrationNavigationRegressionTest {
         }
     }
 
+    @Test
+    @DisplayName("Administration navigation should leave the Messenger inbox to the main Msg link")
+    void shouldNotLinkToMessengerInbox_forAdministrationNavigation() throws IOException {
+        // Issue #3399: Admin > Messages reopened the user's own inbox (the same
+        // DisplayMessages route, still gated by _msg there). Messenger Admin is the
+        // admin-only page and stays.
+        for (Path navFile : ADMIN_NAV_FILES) {
+            assertThat(Files.readString(navFile))
+                    .as(navFile + " should not duplicate the Messenger inbox link")
+                    .doesNotContain("/messenger/DisplayMessages")
+                    .doesNotContain("admin.admin.messages")
+                    .contains("admin.admin.btnMessengerAdmin");
+        }
+
+        // The inbox stays reachable from the shared header (which the Administration
+        // page also shows under focused schedule navigation) and from the schedule's
+        // own header.
+        String mainMenu = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp"));
+        assertThat(mainMenu).contains("messengerUrl = request.getContextPath() + \"/messenger/DisplayMessages?");
+        assertLinkGuardedBy(mainMenu, "SafeEncode.forJavaScriptAttribute(messengerUrl)", "_msg", "r");
+
+        String schedule = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp"));
+        assertThat(schedule).contains("scheduleMessengerUrl = request.getContextPath() + \"/messenger/DisplayMessages?");
+        assertLinkGuardedBy(schedule, "openScheduleSection('<%=scheduleMessengerUrlForJsAttribute%>'", "_msg", "r");
+    }
+
+    @Test
+    @DisplayName("Manage Flowsheets link should follow the action's per-object read gate")
+    void shouldGuardManageFlowsheetsLink_withPerObjectReadChecks() throws IOException {
+        // ManageFlowsheets2Action opens the list for read on any of these (issue #4623); the page
+        // itself offers enable/disable and upload only to a writer.
+        assertEntryGuardedByEachObject(Files.readString(LEFT_NAV), "/admin/ManageFlowsheets",
+                "canViewFlowsheets", "r", "_admin", "_admin.misc", "_admin.flowsheet");
+    }
+
+    @Test
+    @DisplayName("Assign Role/Rights to Object entries should follow the action's per-object write gate")
+    void shouldGuardRoleRightsEntries_withPerObjectWriteChecks() throws IOException {
+        assertEntryGuardedByEachObject(Files.readString(LEFT_NAV), "/admin/ProviderPrivilege",
+                "canManageRoleRights", "w", "_admin", "_admin.userAdmin");
+        assertEntryGuardedByEachObject(Files.readString(ADMIN_HOME), "/admin/ProviderPrivilege",
+                "canAssignRoleRights", "w", "_admin", "_admin.userAdmin");
+    }
+
+    @Test
+    @DisplayName("Document Description Template link should follow the page gate's per-object read rule")
+    void shouldGuardDocumentDescriptionTemplateLink_withPerObjectReadChecks() throws IOException {
+        // DisplayDocumentDescriptionTemplate2Action opens the clinic-wide list for read on either
+        // object (issue #5057); _admin.document gates nothing else, so the menu offers it alone too.
+        assertEntryGuardedByEachObject(Files.readString(LEFT_NAV), "/admin/DisplayDocumentDescriptionTemplate?setDefault=true",
+                "canOpenDocumentDescriptionTemplates", "r", "_admin", "_admin.document");
+    }
+
+    @Test
+    @DisplayName("System Management section should open for read on any of its objects, each checked alone")
+    void shouldGateSystemManagementSection_withPerObjectReadChecks() throws IOException {
+        assertEntryGuardedByEachObject(Files.readString(LEFT_NAV), "admin.admin.SystemManagement",
+                "canSeeSystemManagement", "r", "_admin", "_admin.measurements", "_admin.document",
+                "_admin.flowsheet", "_admin.misc", "_admin.userAdmin");
+    }
+
+    @Test
+    @DisplayName("Assign Role/Rights to Object page should admit the same write grants as its action")
+    void shouldAdmitRoleRightsPage_forWriteOnEitherObject() throws IOException {
+        String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/providerPrivilege.jsp"));
+        String gate = jsp.substring(0, jsp.indexOf("if (!authed)"));
+
+        // Deny by default; each object's write grant admits on its own, as in ProviderPrivilege2Action.
+        assertThat(gate)
+                .contains("boolean authed = false;")
+                .contains("<security:oscarSec roleName=\"<%=roleName$%>\" objectName=\"_admin\" rights=\"w\">")
+                .contains("<security:oscarSec roleName=\"<%=roleName$%>\" objectName=\"_admin.userAdmin\" rights=\"w\">")
+                .doesNotContain("rights=\"*\"")
+                .doesNotContainPattern("objectName=\"[^\"]*,");
+    }
+
+    /**
+     * The user search pages repeat their action's read check. Each once asked for the legacy
+     * {@code "*"} right on {@code _admin,_admin.userAdmin}, which only full access holds, so a
+     * delegated user administrator (for example {@code _admin.userAdmin} write) passed the action
+     * and the Administration menu and was then sent to the security error page.
+     */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "securitysearchrecordshtm.jsp, gate/ViewSecuritySearchRecordsHtm2Action.java",
+            "securitysearchresults.jsp, web/SecuritySearchResults2Action.java",
+            "providersearchrecordshtm.jsp, gate/ViewProviderSearchRecordsHtm2Action.java",
+            "providersearchresults.jsp, gate/ViewProviderSearchResults2Action.java"})
+    @DisplayName("User search pages should admit the same read grants as their actions")
+    void shouldAdmitUserSearchPage_forReadOnEitherObject(String page, String action) throws IOException {
+        String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/" + page));
+        int check = jsp.indexOf("if (!authed)");
+        assertThat(check).as(page + " should end its page check with the authed test").isPositive();
+        String gate = jsp.substring(0, check);
+
+        // Deny by default; each object's read grant admits on its own, as in the action.
+        assertThat(gate)
+                .contains("boolean authed = false;")
+                .contains("<security:oscarSec roleName=\"<%=roleName$%>\" objectName=\"_admin\" rights=\"r\">")
+                .contains("<security:oscarSec roleName=\"<%=roleName$%>\" objectName=\"_admin.userAdmin\" rights=\"r\">")
+                .doesNotContainPattern("objectName=\"[^\"]*,");
+        assertThat(jsp.substring(check, jsp.indexOf("%>", check)))
+                .contains("response.sendRedirect(request.getContextPath() + \"/securityError?type=_admin&type=_admin.userAdmin\");")
+                .contains("return;");
+
+        String java = Files.readString(Path.of("src/main/java/io/github/carlos_emr/carlos/admin/" + action));
+        assertThat(java)
+                .as(action + " should admit read on either object, the grants its page repeats")
+                .contains("hasPrivilege(loggedInInfo, \"_admin\", \"r\", null)")
+                .contains("hasPrivilege(loggedInInfo, \"_admin.userAdmin\", \"r\", null)");
+    }
+
+    @Test
+    @DisplayName("No page should ask for the legacy * right, which only full access holds")
+    void shouldNotAskForLegacyStarRight_onAnyPage() throws IOException {
+        // OscarRoleObjectPrivilege matches "*" only for an x (full access) grant, so the spelling
+        // reads as "any right" but refuses every read, update and write grant. Name the right.
+        Pattern starRight = Pattern.compile("rights\\s*=\\s*[\"']\\*[\"']");
+        List<String> pages;
+        try (Stream<Path> files = Files.walk(Path.of("src/main/webapp"))) {
+            pages = files.filter(Files::isRegularFile)
+                    .filter(path -> path.toString().matches(".*\\.(?:jspf?|tagf?)$"))
+                    .filter(path -> {
+                        try {
+                            return starRight.matcher(Files.readString(path)).find();
+                        } catch (IOException e) {
+                            throw new UncheckedIOException(e);
+                        }
+                    })
+                    .map(Path::toString)
+                    .sorted()
+                    .toList();
+        }
+        assertThat(pages).as("pages that ask for rights=\"*\"").isEmpty();
+    }
+
+    @Test
+    @DisplayName("Schedule Administration link should check each admin object on its own")
+    void shouldGateScheduleAdministrationLink_withPerObjectReadChecks() throws IOException {
+        String gate = Files.readString(Path.of("src/main/webapp/WEB-INF/jspf/administration-menu-gate.jspf"));
+        String checks = gate.substring(gate.indexOf("<c:set var=\"canOpenAdministration\" value=\"${false}\" />"));
+        assertThat(checks).doesNotContainPattern("objectName=\"[^\"]*,");
+
+        // Everyone the Administration shell admits must be offered the link that opens it.
+        String action = Files.readString(Path.of(
+                "src/main/java/io/github/carlos_emr/carlos/administration/gate/ViewAdministrationIndex2Action.java"));
+        String admitted = action.substring(action.indexOf("ADMIN_PRIVS = {"), action.indexOf("};", action.indexOf("ADMIN_PRIVS = {")));
+        Matcher objects = Pattern.compile("\"(_admin[^\"]*)\"").matcher(admitted);
+        int count = 0;
+        while (objects.find()) {
+            count++;
+            assertThat(checks).contains("<security:oscarSec roleName=\"<%=roleName$%>\" objectName=\""
+                    + objects.group(1) + "\" rights=\"r\"><c:set var=\"canOpenAdministration\" value=\"${true}\" />");
+        }
+        assertThat(count).as("objects admitted by ViewAdministrationIndex2Action").isPositive();
+
+        for (String page : List.of("src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp",
+                "src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp")) {
+            String jsp = Files.readString(Path.of(page));
+            int link = jsp.indexOf("id=\"admin-panel\"");
+            assertThat(link).as(page + " should offer the Administration link").isNotNegative();
+            int include = jsp.lastIndexOf("<%@ include file=\"/WEB-INF/jspf/administration-menu-gate.jspf\" %>", link);
+            int test = jsp.lastIndexOf("<c:if test=\"${canOpenAdministration}\">", link);
+            assertThat(include).as(page + " should include the per-object gate").isNotNegative();
+            assertThat(test).as(page + " should wrap the link in the gate's flag").isGreaterThan(include);
+            assertThat(jsp.indexOf("</c:if>", link)).as(page + " should close the gate after the link").isPositive();
+            assertThat(jsp).as(page + " should not keep the combined thirteen-object tag")
+                    .doesNotContain("objectName=\"_admin,_admin.userAdmin,_admin.schedule");
+        }
+    }
+
+    /**
+     * Asserts that {@code entry} sits inside {@code <c:if test="${flag}">} and that the flag is set only
+     * by one single-object {@code oscarSec} check per object. A comma-separated objectName list keeps
+     * ONE privilege per role across its objects, so one object's row could mask another's grant.
+     */
+    private static void assertEntryGuardedByEachObject(String jsp, String entry, String flag, String rights,
+                                                       String... objectNames) {
+        int entryIndex = jsp.indexOf(entry);
+        assertThat(entryIndex).as(entry + " should be present").isNotNegative();
+        int reset = jsp.lastIndexOf("<c:set var=\"" + flag + "\" value=\"${false}\" />", entryIndex);
+        int test = jsp.lastIndexOf("<c:if test=\"${" + flag + "}\">", entryIndex);
+        assertThat(reset).as(entry + " should be preceded by a reset of " + flag).isNotNegative();
+        assertThat(test).as(entry + " should be inside <c:if test=\"${" + flag + "}\">").isGreaterThan(reset);
+        assertThat(jsp.indexOf("</c:if>", test)).as(entry + " should be inside the " + flag + " block")
+                .isGreaterThan(entryIndex);
+
+        String gate = jsp.substring(reset, test);
+        for (String objectName : objectNames) {
+            assertThat(gate).contains("<security:oscarSec roleName=\"<%=roleName$%>\" objectName=\""
+                    + objectName + "\" rights=\"" + rights + "\">");
+        }
+        assertThat(gate.split("<security:oscarSec", -1)).as(flag + " checks").hasSize(objectNames.length + 1);
+        assertThat(gate).doesNotContainPattern("objectName=\"[^\"]*,");
+    }
+
     private static void assertLinkGuardedBy(String jsp, String link, String objectName, String rights) {
         int linkIndex = jsp.indexOf(link);
-        assertThat(linkIndex).as(link + " should be present in the Administration navigation").isNotNegative();
+        assertThat(linkIndex).as(link + " should be present").isNotNegative();
 
         int guardStart = jsp.lastIndexOf("<security:oscarSec", linkIndex);
         int guardEnd = jsp.indexOf("</security:oscarSec>", guardStart);

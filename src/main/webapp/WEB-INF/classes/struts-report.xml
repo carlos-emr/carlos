@@ -121,12 +121,15 @@
         <action name="report/DownloadLetter" class="io.github.carlos_emr.carlos.report.pageUtil.DownloadPatientLetters2Action">
             <result name="success">/WEB-INF/jsp/report/GenerateLetters.jsp</result>
         </action>
+        <action name="report/PreviewLetter" class="io.github.carlos_emr.carlos.report.pageUtil.PreviewPatientLetter2Action"/>
         <action name="report/DeleteLetter" class="io.github.carlos_emr.carlos.report.pageUtil.DeletePatientLetters2Action">
+            <result name="input">/WEB-INF/jsp/report/ManageLetters.jsp</result>
             <result name="success">/WEB-INF/jsp/report/ManageLetters.jsp</result>
         </action>
         <action name="oscarReport/reportByTemplate/GenerateReportAction" class="io.github.carlos_emr.carlos.report.reportByTemplate.actions.GenerateReport2Action">
             <result name="success">/WEB-INF/jsp/oscarReport/reportByTemplate/resultReport.jsp</result>
             <result name="fail">/WEB-INF/jsp/oscarReport/reportByTemplate/reportConfiguration.jsp</result>
+            <result name="unavailable">/WEB-INF/jsp/oscarReport/reportByTemplate/resultUnavailable.jsp</result>
         </action>
         <action name="oscarReport/reportByTemplate/exportTemplateAction" class="io.github.carlos_emr.carlos.report.reportByTemplate.actions.ExportTemplate2Action">
             <result name="success">/WEB-INF/jsp/oscarReport/reportByTemplate/reportConfiguration.jsp</result>
@@ -139,7 +142,9 @@
             <result name="deleted">/WEB-INF/jsp/oscarReport/reportByTemplate/homePage.jsp</result>
         </action>
         <action name="oscarReport/reportByTemplate/generateOutFilesAction" class="io.github.carlos_emr.carlos.report.reportByTemplate.actions.GenerateOutFiles2Action">
-            <result name="success">/WEB-INF/jsp/oscarReport/reportByTemplate/resultReport.jsp</result>
+            <!-- Downloads are written directly (NONE). A result token this session no longer holds, or a
+                 pre-upgrade page that posts its CSV, gets the 410 "run the report again" page. -->
+            <result name="unavailable">/WEB-INF/jsp/oscarReport/reportByTemplate/resultUnavailable.jsp</result>
         </action>
         <action name="oscarReport/reportByTemplate/uploadTemplates" class="io.github.carlos_emr.carlos.report.reportByTemplate.actions.UploadTemplates2Action">
             <!-- "input": where the workflow interceptor lands when the multipart layer
@@ -156,9 +161,11 @@
         </action>
         <action name="oscarReport/reportByTemplate/actions/addGroup" class="io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTAddGroup2Action">
             <result name="success">/oscarReport/reportByTemplate/rbtGroup</result>
+            <result name="input">/oscarReport/reportByTemplate/rbtGroup</result>
         </action>
         <action name="oscarReport/reportByTemplate/actions/rbtAddToGroup" class="io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTAddToGroup2Action">
             <result name="success">/oscarReport/reportByTemplate/actions/tempInGroup</result>
+            <result name="input">/oscarReport/reportByTemplate/rbtGroup</result>
         </action>
         <action name="oscarReport/reportByTemplate/actions/remFromGroup" class="io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTRemoveFromGroup2Action">
             <result name="success">/oscarReport/reportByTemplate/actions/tempInGroup</result>
@@ -246,14 +253,16 @@
         <action name="oscarReport/ViewProviderServiceReportForm" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
             <result name="success">/WEB-INF/jsp/oscarReport/provider_service_report_form.jsp</result>
         </action>
-        <action name="oscarReport/reportByTemplate/ViewAddEditTemplate" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
+        <action name="oscarReport/reportByTemplate/ViewAddEditTemplate" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action" method="templateEditor">
             <result name="success">/WEB-INF/jsp/oscarReport/reportByTemplate/addEditTemplate.jsp</result>
+            <allowed-methods>templateEditor</allowed-methods>
         </action>
         <action name="oscarReport/reportByTemplate/ViewClearSession" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
             <result name="success">/WEB-INF/jsp/oscarReport/reportByTemplate/clearSession.jsp</result>
         </action>
-        <action name="oscarReport/reportByTemplate/ViewHomePage" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
+        <action name="oscarReport/reportByTemplate/ViewHomePage" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action" method="templateLibrary">
             <result name="success">/WEB-INF/jsp/oscarReport/reportByTemplate/homePage.jsp</result>
+            <allowed-methods>templateLibrary</allowed-methods>
         </action>
         <action name="oscarReport/reportByTemplate/ViewListTemplates" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
             <result name="success">/WEB-INF/jsp/oscarReport/reportByTemplate/listTemplates.jsp</result>
@@ -282,28 +291,28 @@
         <action name="report/ViewReportFilter" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
             <result name="success">/WEB-INF/jsp/report/reportFilter.jsp</result>
         </action>
-        <action name="report/ViewReportFormCaption" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
+        <action name="report/ViewReportFormCaption" class="io.github.carlos_emr.carlos.report.gate.ReportFormCaption2Action">
             <result name="success">/WEB-INF/jsp/report/reportFormCaption.jsp</result>
         </action>
-        <action name="report/ViewReportFormConfig" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
+        <action name="report/ViewReportFormConfig" class="io.github.carlos_emr.carlos.report.gate.ReportFormConfig2Action">
             <result name="success">/WEB-INF/jsp/report/reportFormConfig.jsp</result>
         </action>
-        <action name="report/ViewReportFormDemoConfig" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
+        <action name="report/ViewReportFormDemoConfig" class="io.github.carlos_emr.carlos.report.gate.ReportFormDemoConfig2Action">
             <result name="success">/WEB-INF/jsp/report/reportFormDemoConfig.jsp</result>
         </action>
-        <action name="report/ViewReportFormOrder" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
+        <action name="report/ViewReportFormOrder" class="io.github.carlos_emr.carlos.report.gate.ReportFormOrder2Action">
             <result name="success">/WEB-INF/jsp/report/reportFormOrder.jsp</result>
         </action>
-        <action name="report/ViewReportFormRecord" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
+        <action name="report/ViewReportFormRecord" class="io.github.carlos_emr.carlos.report.gate.ReportFormRecord2Action">
             <result name="success">/WEB-INF/jsp/report/reportFormRecord.jsp</result>
         </action>
         <action name="report/ViewReportResult" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
             <result name="success">/WEB-INF/jsp/report/reportResult.jsp</result>
         </action>
-        <action name="report/ViewReportdaysheet" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
+        <action name="report/ViewReportdaysheet" class="io.github.carlos_emr.carlos.report.gate.ViewReportDaySheet2Action">
             <result name="success">/WEB-INF/jsp/report/reportdaysheet.jsp</result>
         </action>
-        <action name="report/ViewReportecharthistory" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">
+        <action name="report/ViewReportecharthistory" class="io.github.carlos_emr.carlos.report.gate.ViewReportEChartHistory2Action">
             <result name="success">/WEB-INF/jsp/report/reportecharthistory.jsp</result>
         </action>
         <action name="report/ViewReportedblist" class="io.github.carlos_emr.carlos.report.gate.ViewReport2Action">

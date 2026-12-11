@@ -34,8 +34,8 @@
     @since 2026-07-07
 --%>
 
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
@@ -48,14 +48,14 @@
 <fmt:setBundle basename="oscarResources"/>
 
 <%@page import="java.util.Enumeration" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.*, io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote" %>
+<%@page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.*" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO, io.github.carlos_emr.CarlosProperties" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean" %>
 <%@page import="io.github.carlos_emr.carlos.casemgmt.common.Colour" %>
-<%@page import="java.util.List, java.util.Random" %>
+<%@page import="java.util.Random" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt" %>
 <%@ page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean" %>
@@ -74,10 +74,14 @@
 
     CaseManagementNoteExt cme = new CaseManagementNoteExt();
 
-    String frmName = "caseManagementEntryForm" + request.getParameter("demographicNo");
+    String frmName = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.formKey(request, request.getParameter("demographicNo"));
     CaseManagementEntryFormBean cform = (CaseManagementEntryFormBean) session.getAttribute(frmName);
 
     String encTimeMandatoryValue = CarlosProperties.getInstance().getProperty("ENCOUNTER_TIME_MANDATORY", "false");
+    // ChartSpace's notes frame (#4349): the notes and note editor only. ChartSpace shows the
+    // patient header and every box itself, so the header, navbars and CPP boxes are not loaded and
+    // are hidden (their elements stay, so the scripts that refresh them still find them).
+    boolean chartSpaceNotesOnly = io.github.carlos_emr.carlos.chartspace.ChartViewRoute.notesOnlyRequested(request);
 
     CppPreferencesUIBean cppPreferences = new CppPreferencesUIBean(loggedInInfo.getLoggedInProviderNo());
     cppPreferences.loadValues();
@@ -90,11 +94,37 @@
 <html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <title>
-            Encounter
-        </title>
+        <%-- OSCAR 19's eChart window title, "E - LAST, FIRST M 41 years": the patient's name, sex and
+             age in the popup's title bar and taskbar entry, so a provider with several charts open
+             can tell them apart. oscar:nameage encodes the text for HTML. --%>
+        <title><fmt:message key="encounter.Index.windowTitle"/> - <oscar:nameage demographicNo="${demographicNo}"/></title>
         <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
         <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/encounterStyles.css?v=<%= System.currentTimeMillis() %>" type="text/css">
+        <%-- The note editor's formatting bar (#4349): Markdown marks in the note text. --%>
+        <fmt:message key="encounter.noteFormat.toolbar" var="noteFormat_toolbar"/>
+        <fmt:message key="encounter.noteFormat.bold" var="noteFormat_bold"/>
+        <fmt:message key="encounter.noteFormat.italic" var="noteFormat_italic"/>
+        <fmt:message key="encounter.noteFormat.heading" var="noteFormat_heading"/>
+        <fmt:message key="encounter.noteFormat.bullets" var="noteFormat_bullets"/>
+        <fmt:message key="encounter.noteFormat.numbers" var="noteFormat_numbers"/>
+        <fmt:message key="encounter.noteFormat.link" var="noteFormat_link"/>
+        <fmt:message key="encounter.noteFormat.linkText" var="noteFormat_linkText"/>
+        <script>
+            window.noteFormatLabels = {
+                toolbar: '${carlos:forJavaScript(noteFormat_toolbar)}',
+                bold: '${carlos:forJavaScript(noteFormat_bold)}',
+                italic: '${carlos:forJavaScript(noteFormat_italic)}',
+                heading: '${carlos:forJavaScript(noteFormat_heading)}',
+                bullets: '${carlos:forJavaScript(noteFormat_bullets)}',
+                numbers: '${carlos:forJavaScript(noteFormat_numbers)}',
+                link: '${carlos:forJavaScript(noteFormat_link)}',
+                linkText: '${carlos:forJavaScript(noteFormat_linkText)}'
+            };
+        </script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/noteFormatToolbar.js?v=<%= System.currentTimeMillis() %>"></script>
+        <%-- Font Awesome 6 (bundled locally): the header bar's phone, cell and work-phone glyphs, the
+             same icon family OSCAR 19's header used. --%>
+        <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/fontawesome-all.min.css" type="text/css">
 
         <link rel="stylesheet" type="text/css" href="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-ui-1.14.2.min.css"/>
         <link rel="stylesheet" type="text/css" href="${carlos:forHtmlAttribute(ctx)}/css/oscarRx.css">
@@ -105,11 +135,13 @@
 
         <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-3.7.1.min.js"></script>
         <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-ui-1.14.2.min.js"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/formOpenGuard.js"></script>
         <script type="text/javascript">jQuery.noConflict();</script>
         <!-- Prototype.js/Scriptaculous removed — using prototype-compat.js shim + carlos-ajax.js (Phase 4d migration) -->
         <!-- jQuery.noConflict() frees $ for the Prototype shim; use jQuery() or jQuery.ajax() for jQuery calls -->
         <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/prototype-compat.js" type="text/javascript"></script>
         <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/carlos-ajax.js" type="text/javascript"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/email-compose-popup.js"></script>
         <!-- CSRFGuard must load AFTER prototype-compat.js so its XHR.send() interception
              takes final precedence for automatic CSRF token injection -->
         <script src="${carlos:forHtmlAttribute(ctx)}/csrfguard"></script>
@@ -164,6 +196,9 @@
 
 
 <script type="text/javascript" src="${pageContext.request.contextPath}/js/validateTextInputs.js"></script>
+<script>
+window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>';
+</script>
 <!--js code for newCaseManagementView.jsp -->
 <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/js/newCaseManagementView.js.jsp"></script>
 
@@ -305,9 +340,31 @@
                 tmpEl.parentNode.removeChild(tmpEl);
             }
 
+            /*
+             * A popup changed one of the chart's boxes (it calls opener.reloadNav with the box's
+             * command). Every ChartSpace page open on this patient reloads the matching box (#4349):
+             * they listen on the patient's carlos_chart_refresh_ channel. In ChartSpace's notes frame
+             * the boxes are ChartSpace's own, so this page has no navbar box to reload itself.
+             */
             function reloadNav(name) {
+                announceChartChange(name);
+                <% if (!chartSpaceNotesOnly) { %>
                 var url = jQuery("#" + name + " input[name='reloadUrl']").val();
                 popColumn(url, name, name, null, null);
+                <% } %>
+            }
+
+            function announceChartChange(name) {
+                try {
+                    if (typeof BroadcastChannel !== 'function' || typeof name !== 'string') {
+                        return;
+                    }
+                    var chartChannel = new BroadcastChannel('carlos_chart_refresh_<carlos:encode value='<%= request.getParameter("demographicNo") != null ? request.getParameter("demographicNo") : "0" %>' context="javaScript"/>');<%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
+                    chartChannel.postMessage({nav: name});
+                    chartChannel.close();
+                } catch (e) {
+                    // No BroadcastChannel: ChartSpace shows the change on its next load.
+                }
             }
 
             // Listen for tickler refresh broadcasts from ticklerAdd/ticklerEdit popup windows
@@ -383,30 +440,30 @@
             UserProperty maximizeP = uPropDao.getProp(providerNo, "encounterWindowMaximize");
 
             if (maximizeP != null && maximizeP.getValue().equals("yes")) {%>
-        <script> jQuery(window).on('load', function () {
+        <script> jQuery(document).ready(function () {
             window.resizeTo(screen.width, screen.height);
         });</script>
         <% } else if (widthP != null && !widthP.getValue().isEmpty() && heightP != null && !heightP.getValue().isEmpty()) {
             String width = widthP.getValue();
             String height = heightP.getValue();%>
-        <script> jQuery(window).on('load', function () {
-            window.resizeTo(<%=width%>, <%=height%>)
-        }) </script>
+        <script> jQuery(document).ready(function () {
+            window.resizeTo(<%=width%>, <%=height%>);
+        });</script>
         <% } %>
 
         <!-- Instead of importing cme.js using the CME tag (as done in Oscar19/OscarPro), we are opting to directly import cme.js without utilizing the CME tag. -->
         <%-- Matches OSCAR19's CustomInterfaceTag: cme_js alone gates the script tag. The
              echart_show_ocean admin toggle instead gates the #ocean_placeholder div the
              script looks for (see newCaseManagementView.jsp), same as OSCAR19. --%>
-        <% if ("ocean".equals(CarlosProperties.getInstance().get("cme_js"))) {
+        <%-- ChartSpace hosts Ocean in its own widget, so its notes frame does not load it again. --%>
+        <% if (!chartSpaceNotesOnly && "ocean".equals(CarlosProperties.getInstance().get("cme_js"))) {
             int randomNo = new Random().nextInt();%>
         <script id="mainScript"
                 src="${ pageContext.request.contextPath }/js/custom/ocean/cme.js?no-cache=<%=randomNo%>&autoRefresh=true"
                 ocean-host=<carlos:encode value='<%= CarlosProperties.getInstance().getProperty("ocean_host") %>' context="uriComponent"/>></script>
         <% } %>
 
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
-        <title><fmt:message key="encounter.Index.title"/></title>
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <script type="text/javascript">
             ctx = "${carlos:forJavaScript(ctx)}";
             demographicNo = "${carlos:forJavaScript(demographicNo)}";
@@ -443,7 +500,16 @@
             closeWithoutSaveMsg = "<fmt:message key="encounter.closeWithoutSave.msg"/>";
             pickIssueMsg = "<fmt:message key="encounter.pickIssue.msg"/>";
             assignIssueMsg = "<fmt:message key="encounter.assign.title"/>";
-            updateIssueError = "<fmt:message key="encounter.updateIssueError.msg"/>";
+            <fmt:message key="encounter.updateIssueError.msg" var="updateIssueErrorText"/>
+            updateIssueError = "${carlos:forJavaScriptBlock(updateIssueErrorText)}";
+            <fmt:message key="encounter.issueSaveError.msg" var="issueSaveErrorText"/>
+            issueSaveError = "${carlos:forJavaScriptBlock(issueSaveErrorText)}";
+            <fmt:message key="encounter.cppSaveError.msg" var="cppSaveErrorText"/>
+            cppSaveError = "${carlos:forJavaScriptBlock(cppSaveErrorText)}";
+            <fmt:message key="encounter.chartLoadError.msg" var="chartLoadErrorText"/>
+            chartLoadError = "${carlos:forJavaScriptBlock(chartLoadErrorText)}";
+            <fmt:message key="encounter.issueSidebarRefreshError.msg" var="issueSidebarRefreshErrorText"/>
+            issueSidebarRefreshError = "${carlos:forJavaScriptBlock(issueSidebarRefreshErrorText)}";
             unsavedNoteMsg = "<fmt:message key="encounter.unsavedNote.msg"/>";
             printDateMsg = "<fmt:message key="encounter.printDate.msg"/>";
             printDateOrderMsg = "<fmt:message key="encounter.printDateOrder.msg"/>";
@@ -466,15 +532,23 @@
             month[11] = "<fmt:message key="share.CalendarPopUp.msgDec"/>";
 
 
-            jQuery(window).on("load", function () {
+            // Whether this chart is ChartSpace's notes frame (#4349), read by the start-up block below.
+            var chartSpaceNotesOnly = <%= chartSpaceNotesOnly ? "true" : "false" %>;
 
+            // The blocking chart and CSRFGuard scripts are installed before DOM ready.
+            // The clinical panes can start while the remaining images are loading.
+            jQuery(document).ready(function () {
                 viewFullChart(false);
+                // In ChartSpace's notes frame (#4349) the boxes are ChartSpace's own: no navbar here.
+                // Written without braces: the start-up block is checked as plain script
+                // (scripts/echart-navbar-readiness.test.js); undefined there means an ordinary chart.
+                var sidebars = typeof chartSpaceNotesOnly === 'undefined' || !chartSpaceNotesOnly;
+                var navBars = sidebars ? new navBarLoader() : null;
+                navBars && navBars.load();
+                sidebars && getPreferenceBasedEChart();
+            });
 
-                var navBars = new navBarLoader();
-                navBars.load();
-
-                getPreferenceBasedEChart();
-
+            jQuery(window).on("load", function () {
                 Calendar.setup({
                     inputField: "printStartDate",
                     ifFormat: "%d-%b-%Y",
@@ -606,12 +680,19 @@
                 window.scrollTo(0, bodyScroll);
             }
 
-            window.onbeforeunload = onClosing;
 
 
         </script>
+        <% if (chartSpaceNotesOnly) { %>
+        <style>
+            .chartspace-notes #header, .chartspace-notes #leftNavBar, .chartspace-notes #rightNavBar,
+            .chartspace-notes #cppBoxes { display: none !important; }
+            .chartspace-notes #navigation-layout { display: block !important; }
+            .chartspace-notes #content { margin: 0 !important; width: auto !important; left: 0 !important; right: 0 !important; }
+        </style>
+        <% } %>
     </head>
-    <body id="body" class="encounter-layout">
+    <body id="body" class="encounter-layout<%= chartSpaceNotesOnly ? " chartspace-notes" : "" %>">
     <jsp:include page="/WEB-INF/jsp/includes/spinner.jspf" flush="true"/>
     <div id="header">
         <jsp:include page="/WEB-INF/jsp/casemgmt/newEncounterHeader.jsp"/>
@@ -630,7 +711,7 @@
             <%--
                 newCaseManagementView.jsp supplies the CPP summary boxes and the empty #notCPP
                 container. The clinical notes panel (ChartNotes.jsp) is deliberately NOT included
-                here: the window load handler above calls viewFullChart(false), which POSTs to
+                here: the DOM-ready handler above calls viewFullChart(false), which POSTs to
                 CaseManagementEntry (method=edit, chain=list) and renders ChartNotes.jsp into
                 #notCPP with the state only that path prepares (entry form bean, restored draft,
                 note lock, filter lists). Filter and save reloads replace #notCPP the same way.
@@ -812,12 +893,14 @@
                     <td>
                         <security:oscarSec roleName="<%=roleName%>"
                                            objectName="_newCasemgmt.cpp" rights="r" reverse="false">
-                            <img style="cursor: pointer;"
+                            <button type="button"
                                  title="<fmt:message key="encounter.print.title"/>"
                                  id='imgPrintCPP'
-                                 alt="<fmt:message key="encounter.togglePrintCPP.title"/>"
-                                 onclick="return printInfo(this,'printCPP');"
-                                 src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>&nbsp;<fmt:message key="encounter.cpp.title"/>
+                                 aria-label="<fmt:message key="encounter.togglePrintCPP.title"/>" aria-pressed="false"
+                                 onclick="return printInfo(this, 'printCPP');"
+                                 style="border:0; padding:0; background:transparent; cursor:pointer; line-height:0; vertical-align:middle;">
+                                <img alt="" src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>
+                            </button>&nbsp;<fmt:message key="encounter.cpp.title"/>
                         </security:oscarSec>
                     </td>
                 </tr>
@@ -825,39 +908,71 @@
                     <td><input type="radio" id="printopAll" name="printop"
                                value="all">
                         <fmt:message key="encounter.Index.PrintAll"/></td>
-                    <td><img style="cursor: pointer;"
-                             title="<fmt:message key="encounter.print.title"/>"
-                             id='imgPrintRx'
-                             alt="<fmt:message key="encounter.togglePrintRx.title"/>"
-                             onclick="return printInfo(this, 'printRx');"
-                             src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>&nbsp;<fmt:message key="encounter.Rx.title"/></td>
+                    <td>
+                        <%-- The print refuses prescriptions to a reader without _rx read (CaseManagementPrint.unreadablePrintedSection). --%>
+                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}"
+                                           objectName="_rx" rights="r" reverse="false">
+                            <button type="button"
+                                 title="<fmt:message key="encounter.print.title"/>"
+                                 id='imgPrintRx'
+                                 aria-label="<fmt:message key="encounter.togglePrintRx.title"/>" aria-pressed="false"
+                                 onclick="return printInfo(this, 'printRx');"
+                                 style="border:0; padding:0; background:transparent; cursor:pointer; line-height:0; vertical-align:middle;">
+                                <img alt="" src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>
+                            </button>&nbsp;<fmt:message key="encounter.Rx.title"/>
+                        </security:oscarSec>
+                    </td>
                 </tr>
                 <tr>
                     <td></td>
-                    <td><img style="cursor: pointer;"
-                             title="<fmt:message key="encounter.print.title"/>"
-                             id='imgPrintLabs'
-                             alt="<fmt:message key="encounter.togglePrintLabs.title"/>"
-                             onclick="return printInfo(this, 'printLabs');"
-                             src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>&nbsp;<fmt:message key="encounter.Labs.title"/></td>
+                    <td>
+                        <%-- The print refuses labs to a reader without _lab read (CaseManagementPrint.unreadablePrintedSection). --%>
+                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}"
+                                           objectName="_lab" rights="r" reverse="false">
+                            <button type="button"
+                                 title="<fmt:message key="encounter.print.title"/>"
+                                 id='imgPrintLabs'
+                                 aria-label="<fmt:message key="encounter.togglePrintLabs.title"/>" aria-pressed="false"
+                                 onclick="return printInfo(this, 'printLabs');"
+                                 style="border:0; padding:0; background:transparent; cursor:pointer; line-height:0; vertical-align:middle;">
+                                <img alt="" src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>
+                            </button>&nbsp;<fmt:message key="encounter.Labs.title"/>
+                        </security:oscarSec>
+                    </td>
                 </tr>
                 <tr>
                     <td></td>
-                    <td><img style="cursor: pointer;"
-                             title="<fmt:message key="encounter.print.title"/>"
-                             id='imgPrintPreventions'
-                             alt="<fmt:message key="encounter.togglePrintPreventions.title"/>"
-                             onclick="return printInfo(this, 'printPreventions');"
-                             src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>&nbsp;<fmt:message key="encounter.Preventions.title"/></td>
+                    <td>
+                        <%-- The print refuses preventions to a reader without _prevention read (CaseManagementPrint.unreadablePrintedSection). --%>
+                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}"
+                                           objectName="_prevention" rights="r" reverse="false">
+                            <button type="button"
+                                 title="<fmt:message key="encounter.print.title"/>"
+                                 id='imgPrintPreventions'
+                                 aria-label="<fmt:message key="encounter.togglePrintPreventions.title"/>" aria-pressed="false"
+                                 onclick="return printInfo(this, 'printPreventions');"
+                                 style="border:0; padding:0; background:transparent; cursor:pointer; line-height:0; vertical-align:middle;">
+                                <img alt="" src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>
+                            </button>&nbsp;<fmt:message key="encounter.Preventions.title"/>
+                        </security:oscarSec>
+                    </td>
                 </tr>
                 <tr>
                     <td></td>
-                    <td><img style="cursor: pointer;"
-                             title="<fmt:message key="encounter.print.title"/>"
-                             id='imgPrintAllergies'
-                             alt="<fmt:message key="encounter.togglePrintAllergies.title"/>"
-                             onclick="return printInfo(this, 'printAllergies');"
-                             src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>&nbsp;<fmt:message key="encounter.Allergies.title"/></td>
+                    <td>
+                        <%-- The print refuses allergies to a reader without _allergy read (CaseManagementPrint.unreadablePrintedSection). --%>
+                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}"
+                                           objectName="_allergy" rights="r" reverse="false">
+                            <button type="button"
+                                 title="<fmt:message key="encounter.print.title"/>"
+                                 id='imgPrintAllergies'
+                                 aria-label="<fmt:message key="encounter.togglePrintAllergies.title"/>" aria-pressed="false"
+                                 onclick="return printInfo(this, 'printAllergies');"
+                                 style="border:0; padding:0; background:transparent; cursor:pointer; line-height:0; vertical-align:middle;">
+                                <img alt="" src='${carlos:forHtmlAttribute(ctx)}/encounter/graphics/printer.png'>
+                            </button>&nbsp;<fmt:message key="encounter.Allergies.title"/>
+                        </security:oscarSec>
+                    </td>
                 </tr>
                 <!--  extension point -->
                 <tr id="printDateRow">

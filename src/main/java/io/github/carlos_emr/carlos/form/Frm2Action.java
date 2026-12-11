@@ -52,6 +52,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -72,6 +73,19 @@ public final class Frm2Action extends ActionSupport {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_form", "w", null)) {
             throw new SecurityException("missing required sec object (_form)");
+        }
+
+        String submitType = request.getParameter("submit");
+        // Every save comes as the form page's POST. Only the read-only graph and print-all views
+        // open by GET. Refuse before the record class is constructed or any identifier is parsed.
+        if (!"POST".equals(request.getMethod()) && !isReadOnlySubmit(submitType)) {
+            response.setHeader("Allow", "POST");
+            try {
+                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            } catch (IOException e) {
+                log.error("Could not send 405 for a form save sent without POST", e);
+            }
+            return NONE;
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -100,9 +114,9 @@ public final class Frm2Action extends ActionSupport {
         // instantiate. Every use of rec below dereferences it, so a refused class raised a
         // NullPointerException that the catch at the end of this method downgraded to the
         // "failure" forward — surfacing to the clinician as "CARLOS Error: 500" for what is
-        // really a request naming a form this build cannot service. The chart can reach this:
-        // the form selector offers ALPHA and formAlpha carries rows, but no FrmAlphaRecord
-        // exists. Answer it as a client error and stop, rather than resolving a named result
+        // really a request naming a form this build cannot service (ALPHA reached this until
+        // FrmAlphaRecord was added, #4590; a registration left behind by a removed form still
+        // can). Answer it as a client error and stop, rather than resolving a named result
         // after the response is written (see the direct-response contract in CLAUDE.md).
         // Issue #3735. This runs before formId / demographic_no are parsed so a malformed
         // request naming an unsupported class is still refused with 400 rather than a 500.
@@ -118,7 +132,6 @@ public final class Frm2Action extends ActionSupport {
             return NONE;
         }
 
-        String submitType = request.getParameter("submit");
         String id = request.getParameter("formId");
         Integer formId = null;
 
@@ -224,13 +237,16 @@ public final class Frm2Action extends ActionSupport {
                 }
 
                 props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
-                newID = rec.saveFormRecord(props);
+                newID = rec.saveFormRecord(loggedInInfo, props);
                 LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.UPDATE, request
                         .getParameter("form_class"), "" + newID, request.getRemoteAddr(), request.getParameter("demographic_no"));
             } else if ("autosaveAjax".equals(request.getParameter("submit"))) {
                 quickSaveForm(rec, request, response);
                 return null;
             } else if ("saveFormLetter".equals(request.getParameter("submit"))) {
+                if (rec instanceof FrmBCAR2020Record) {
+                    throw new SQLException(FrmBCAR2020Record.RETIRED_SAVE_MESSAGE);
+                }
                 for (Enumeration varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
                     String name = (String) varEnum.nextElement();
                     props.setProperty(name, request.getParameter(name));
@@ -275,13 +291,13 @@ public final class Frm2Action extends ActionSupport {
                 }
 
                 props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
-                newID = rec.saveFormRecord(props);
+                newID = rec.saveFormRecord(loggedInInfo, props);
 
                 if (newID > 0) {
-                    log.info("{} new form ID {} successfully saved.", LogSafe.sanitize(formClassName), newID); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+                    log.info("{} new form ID {} successfully saved.", LogSafe.sanitize(formClassName), LogSafe.sanitize(String.valueOf(newID))); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
                     saveSuccess = Boolean.TRUE;
                 } else {
-                    log.info("{} form ID {} failed to save.", LogSafe.sanitize(formClassName), formId); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+                    log.info("{} form ID {} failed to save.", LogSafe.sanitize(formClassName), LogSafe.sanitize(String.valueOf(formId))); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
                 }
 
                 String ip = request.getRemoteAddr();
@@ -393,7 +409,7 @@ public final class Frm2Action extends ActionSupport {
         String redirectUrl = StringUtils.defaultString(contextPath)
                 + "/form/forwardname?form_link="
                 + URLEncoder.encode(StringUtils.defaultString(formLink), StandardCharsets.UTF_8)
-                + "&" + actionForward.substring(SAVE_ACTION_PREFIX.length());
+                + "&" + actionForward.substring(SAVE_ACTION_PREFIX.length()) + "&saved=true";
         if (!RedirectValidationUtils.isValidRelativeRedirect(redirectUrl)) {
             throw new IllegalArgumentException("Unsafe form forward redirect");
         }
@@ -414,7 +430,7 @@ public final class Frm2Action extends ActionSupport {
         }
         props.setProperty("provider_no", LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
         try {
-            int newFormId = formRecord.saveFormRecord(props);
+            int newFormId = formRecord.saveFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), props);
             LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(),
                     LogConst.ADD, request.getParameter("form_class"), String.valueOf(newFormId),
                     request.getRemoteAddr(), request.getParameter("demographic_no"));
@@ -437,4 +453,11 @@ public final class Frm2Action extends ActionSupport {
         }
     }
 
+    /**
+     * Whether {@code submit} names a view that only reads the form record: the growth graph and the print-all views.
+     * Every other submission saves.
+     */
+    private static boolean isReadOnlySubmit(String submit) {
+        return "graph".equals(submit) || "printAll".equals(submit) || "printAllJasperReport".equals(submit);
+    }
 }

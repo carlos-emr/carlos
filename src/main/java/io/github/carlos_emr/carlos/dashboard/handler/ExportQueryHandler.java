@@ -30,27 +30,32 @@ package io.github.carlos_emr.carlos.dashboard.handler;
 
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 import org.apache.commons.text.StringEscapeUtils;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.dashboard.query.Column;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SpreadsheetCsv;
 
 public class ExportQueryHandler extends AbstractQueryHandler {
 
     private static Logger logger = MiscUtils.getLogger();
     private static final char SEPARATOR = ',';
-    private static final Pattern FORMULA_PREFIX = Pattern.compile("^[=+\\-@\\t\\r\\n]");
-    private static final Pattern NEGATIVE_NUMBER = Pattern.compile("^-\\d+(?:\\.\\d+)?$");
 
     private String csvFile;
 
     private String[] columnNames;
 
+    private int exportedRowCount;
+
     public ExportQueryHandler() {
         // default
+    }
+
+    @Override
+    protected boolean isPatientScopedResult() {
+        return true;
     }
 
     @Override
@@ -65,8 +70,9 @@ public class ExportQueryHandler extends AbstractQueryHandler {
 
     @Override
     public void setQuery(String query) {
-        String finalQuery = super.buildQuery(query);
-        super.setQuery(finalQuery);
+        BoundQuery built = super.buildBoundQuery(query);
+        super.setBoundQuery(built);
+        super.setQuery(built.sql());
     }
 
     @Override
@@ -83,10 +89,15 @@ public class ExportQueryHandler extends AbstractQueryHandler {
         return csvFile;
     }
 
+    public int getExportedRowCount() {
+        return exportedRowCount;
+    }
+
     @SuppressWarnings("unchecked")
     private void setCsvFile(List<?> results) {
         if (columnNames == null) {
             this.csvFile = "";
+            this.exportedRowCount = 0;
             return;
         }
 
@@ -105,6 +116,7 @@ public class ExportQueryHandler extends AbstractQueryHandler {
             stringBuilder.append(writeLine(resultArray));
         }
 
+        this.exportedRowCount = results.size();
         this.csvFile = stringBuilder.toString();
     }
 
@@ -119,10 +131,7 @@ public class ExportQueryHandler extends AbstractQueryHandler {
     }
     /** Neutralizes spreadsheet formulas before applying CSV quoting, retaining plain negative amounts. */
     private static String escapeCell(String text) {
-        if ((FORMULA_PREFIX.matcher(text).find() || FORMULA_PREFIX.matcher(text.stripLeading()).find())
-                && !NEGATIVE_NUMBER.matcher(text).matches()) {
-            text = "\t" + text;
-        }
+        text = SpreadsheetCsv.sanitizeCell(text);
         // A tab alone does not cause escapeCsv to quote a field, but spreadsheet guards need quoting.
         if (text.startsWith("\t")) return "\"" + text.replace("\"", "\"\"") + "\"";
         return StringEscapeUtils.escapeCsv(text);

@@ -1,5 +1,5 @@
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 
 <%
     String roleName2$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -21,6 +21,7 @@
 <fmt:setBundle basename="oscarResources"/>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
+<%@ page import="io.github.carlos_emr.carlos.form.FormPropertyEncoder" %>
 <%@ page import="io.github.carlos_emr.carlos.form.data.FrmData" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
@@ -74,7 +75,7 @@
         <!-- the following script defines the Calendar.setup helper function, which makes
                adding a calendar a matter of 1 or 2 lines of code. -->
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
     </head>
 
     <script type="text/javascript" language="Javascript">
@@ -170,9 +171,9 @@
     -->
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
         <input type="hidden" name="demographic_no"
-               value="<%= props.getProperty("demographic_no", "0") %>"/>
+               value="<%= FormPropertyEncoder.propAttr(props, "demographic_no", "0") %>"/>
         <input type="hidden" name="formCreated"
-               value="<%= props.getProperty("formCreated", "") %>"/>
+               value="<%= FormPropertyEncoder.propAttr(props, "formCreated") %>"/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="formId" value="<%=formId%>"/>
@@ -209,39 +210,39 @@
                                             <td nowrap>Patient name:</td>
                                             <td><input type="text" name="patientName" size="60"
                                                        maxlength="80"
-                                                       value="<%= props.getProperty("patientName", "") %>"
+                                                       value="<%= FormPropertyEncoder.propAttr(props, "patientName") %>"
                                                        @oscar.formDB/></td>
                                         </tr>
                                         <tr>
                                             <td>Address:</td>
                                             <td><input type="text" name="c_address" size="60"
-                                                       maxlength="80" value="<%= props.getProperty("c_address", "") %>"
+                                                       maxlength="80" value="<%= FormPropertyEncoder.propAttr(props, "c_address") %>"
                                                        @oscar.formDB/> <input type="text" name="c_address2" size="60"
                                                                               maxlength="80"
-                                                                              value="<%= props.getProperty("c_address2", "") %>"
+                                                                              value="<%= FormPropertyEncoder.propAttr(props, "c_address2") %>"
                                                                               @oscar.formDB/>
                                             </td>
                                         </tr>
                                         <tr>
                                             <td>Phone:</td>
                                             <td><input type="text" name="c_phone" size="60"
-                                                       maxlength="60" value="<%= props.getProperty("c_phone", "") %>"
+                                                       maxlength="60" value="<%= FormPropertyEncoder.propAttr(props, "c_phone") %>"
                                                        @oscar.formDB/></td>
                                         </tr>
                                         <tr>
                                             <td>DOB:</td>
                                             <td><input type="text" name="dateOfBirth" size="10"
                                                        maxlength="10"
-                                                       value="<%= props.getProperty("dateOfBirth", "") %>"
+                                                       value="<%= FormPropertyEncoder.propAttr(props, "dateOfBirth") %>"
                                                        @oscar.formDB/> <input type="text" name="patientSex" size="1"
                                                                               maxlength="6"
-                                                                              value="<%= props.getProperty("patientSex", "") %>"
+                                                                              value="<%= FormPropertyEncoder.propAttr(props, "patientSex") %>"
                                                                               @oscar.formDB/></td>
                                         </tr>
                                         <tr>
                                             <td nowrap>Health Number:</td>
                                             <td><input type="text" name="c_phn" size="20" maxlength="20"
-                                                       value="<%= props.getProperty("c_phn", "") %>" @oscar.formDB/>
+                                                       value="<%= FormPropertyEncoder.propAttr(props, "c_phn") %>" @oscar.formDB/>
                                             </td>
                                         </tr>
                                     </table>
@@ -262,62 +263,62 @@
                                 <td nowrap width="10%">Date:</td>
                                 <td><input type="text" name="date_invoice" id="date_invoice"
                                            readonly size="8" maxlength="10"
-                                           value="<%= props.getProperty("date_invoice", "") %>" @oscar.formDB
+                                           value="<%= FormPropertyEncoder.propAttr(props, "date_invoice") %>" @oscar.formDB
                                            dbType="date"/> <img src="<%= request.getContextPath() %>/images/cal.gif"
                                                                 id="date_invoice_cal"/></td>
                             </tr>
                             <tr>
                                 <td nowrap>To:</td>
                                 <td><input type="text" name="invoiceTo" size="50"
-                                           maxlength="80" value="<%= props.getProperty("invoiceTo", "") %>"
+                                           maxlength="80" value="<%= FormPropertyEncoder.propAttr(props, "invoiceTo") %>"
                                            @oscar.formDB/></td>
                             </tr>
                             <tr>
                                 <td nowrap>Ref.:</td>
                                 <td><input type="text" name="invoiceRef" size="50"
-                                           maxlength="80" value="<%= props.getProperty("invoiceRef", "") %>"
+                                           maxlength="80" value="<%= FormPropertyEncoder.propAttr(props, "invoiceRef") %>"
                                            @oscar.formDB/></td>
                             </tr>
                             <tr>
                                 <td nowrap>Service date:</td>
                                 <td><input type="text" name="date_service" id="date_service"
                                            readonly size="8" maxlength="10"
-                                           value="<%= props.getProperty("date_service", "") %>" @oscar.formDB
+                                           value="<%= FormPropertyEncoder.propAttr(props, "date_service") %>" @oscar.formDB
                                            dbType="date"/> <img src="<%= request.getContextPath() %>/images/cal.gif"
                                                                 id="date_service_cal"/></td>
                             </tr>
                             <tr>
                                 <td nowrap>Service type:</td>
                                 <td><input type="text" name="serviceType" size="50"
-                                           maxlength="80" value="<%= props.getProperty("serviceType", "") %>"
+                                           maxlength="80" value="<%= FormPropertyEncoder.propAttr(props, "serviceType") %>"
                                            @oscar.formDB/></td>
                             </tr>
                             <tr>
                                 <td nowrap>Amount billed: $</td>
                                 <td><input type="text" name="amountBilled"
                                            onChange="checkTypeIn()" size="10" maxlength="10"
-                                           value="<%= props.getProperty("amountBilled", "") %>" @oscar.formDB/>
+                                           value="<%= FormPropertyEncoder.propAttr(props, "amountBilled") %>" @oscar.formDB/>
                                 </td>
                             </tr>
                             <tr>
                                 <td nowrap valign="top">Comments:</td>
                                 <td><textarea name="comments" style="width: 100%" cols="100"
                                               rows="12" @oscar.formDB
-                                              dbType="text"> <%= props.getProperty("comments", "") %> </textarea>
+                                              dbType="text"><%= FormPropertyEncoder.propHtml(props, "comments") %></textarea>
                                 </td>
                             </tr>
                             <tr>
                                 <td align="right">Dr.</td>
                                 <td><input type="text" name="signature" size="50"
                                            maxlength="60"
-                                           value="<%= props.getProperty("signature", providerName) %>"
+                                           value="<%= FormPropertyEncoder.propAttr(props, "signature", providerName) %>"
                                            @oscar.formDB/></td>
                             </tr>
                             <tr>
                                 <td nowrap>Date:</td>
                                 <td><input type="text" name="date_signature"
                                            id="date_signature" readonly size="8" maxlength="10"
-                                           value="<%= props.getProperty("date_signature", "") %>"
+                                           value="<%= FormPropertyEncoder.propAttr(props, "date_signature") %>"
                                            @oscar.formDB dbType="date"/> <img src="<%= request.getContextPath() %>/images/cal.gif"
                                                                               id="date_signature_cal"/></td>
                             </tr>

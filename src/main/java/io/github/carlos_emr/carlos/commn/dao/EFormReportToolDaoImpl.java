@@ -28,6 +28,8 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * Modifications by CARLOS Contributors, 2026.
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
@@ -111,6 +113,7 @@ public class EFormReportToolDaoImpl extends AbstractDaoImpl<EFormReportTool> imp
     }
 
     public void addNew(EFormReportTool eformReportTool, EForm eform, List<String> fields, String providerNo) {
+        List<String> columns = fields.stream().map(field -> validateIdentifier(field, "eForm field name")).toList();
         //generate the create table statement
         String tableName = buildTableName(eformReportTool.getName());
         StringBuilder sql = new StringBuilder("CREATE TABLE " + tableName + " (");
@@ -121,8 +124,8 @@ public class EFormReportToolDaoImpl extends AbstractDaoImpl<EFormReportTool> imp
         sql.append("providerNo varchar(6) NOT NULL, ");
         sql.append("eft_latest tinyint(1) NOT NULL, ");
         sql.append("dateCreated timestamp NOT NULL ");
-        for (String field : fields) {
-            sql.append(",`" + field + "` text");
+        for (String column : columns) {
+            sql.append(",`").append(column).append("` text");
         }
         sql.append(")");
 
@@ -149,10 +152,7 @@ public class EFormReportToolDaoImpl extends AbstractDaoImpl<EFormReportTool> imp
         StringBuilder columnFragment = new StringBuilder();
         StringBuilder placeholderFragment = new StringBuilder();
         for (int i = 0; i < values.size(); i++) {
-            String varName = values.get(i).getVarName();
-            if (varName == null || !VALID_IDENTIFIER_PATTERN.matcher(varName).matches()) {
-                throw new IllegalArgumentException("Invalid eform var name: " + varName);
-            }
+            String varName = validateIdentifier(values.get(i).getVarName(), "eForm field name");
             columnFragment.append(", `").append(varName).append("`");
             placeholderFragment.append(", ?").append(i + 5);
         }

@@ -39,19 +39,24 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockFilterConfig;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
+import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -68,11 +73,17 @@ import static org.mockito.Mockito.when;
 class LoginFilterUnitTest extends CarlosUnitTestBase {
 
     private static final String CONTEXT_PATH = "/carlos";
+    private static final Integer LIVE_SECURITY_CODE = 42;
     private LoginFilter filter;
+    private AccountLivenessResolver accountLivenessResolver;
 
     @BeforeEach
     void setUp() {
+        accountLivenessResolver = mock(AccountLivenessResolver.class);
+        when(accountLivenessResolver.isLoginLive(LIVE_SECURITY_CODE)).thenReturn(true);
+        registerMock(AccountLivenessResolver.class, accountLivenessResolver);
         filter = new LoginFilter();
+        filter.setAccountLivenessResolver(accountLivenessResolver);
     }
 
     @Nested
@@ -88,6 +99,23 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
 
             filter.doFilter(request, response, new MockFilterChain());
 
+            assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
+        }
+
+        @Test
+        @DisplayName("should reject unauthenticated request whose encoded dot segment leaves an exempt prefix")
+        void shouldRejectUnauthenticatedRequest_whenEncodedDotSegmentLeavesExemptPrefix()
+                throws ServletException, IOException {
+            // The raw URI starts with the exempt /ws/ prefix, but Tomcat decodes %2e%2e and maps
+            // (and Struts 7.5 dispatches, S2-086) /admin/secret: the exemption must not apply.
+            MockHttpServletRequest request = request("GET", CONTEXT_PATH + "/ws/%2e%2e/admin/secret");
+            request.setServletPath("/admin/secret");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            filter.doFilter(request, response, chain);
+
+            assertThat(chain.getRequest()).isNull();
             assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
         }
 
@@ -374,16 +402,19 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
             assertThat(response.getRedirectedUrl()).isNotNull();
         }
 
-        @Test
+        @ParameterizedTest
+        @CsvSource({
+                "GET, /ws/service",
+                "GET, /ws/oauth/authorize",
+                "HEAD, /ws/oauth/authorize",
+                "POST, /ws/services-legacy"
+        })
         @DisplayName("should audit rejected token authentication")
-        void shouldAuditRejectedTokenAuthentication_whenTokenManagerRejects()
-                throws ServletException, IOException {
-            String originalTokenManager = CarlosProperties.getInstance().getProperty("sec.token.manager");
-            try (LogCapture capture = LogCapture.forLogger(LoginFilter.class)) {
-                CarlosProperties.getInstance().setProperty("sec.token.manager",
-                        RejectingTokenManager.class.getName());
-                SecurityTokenManager.resetForTesting();
-                MockHttpServletRequest request = request("GET", CONTEXT_PATH + "/ws/service");
+        void shouldAuditRejectedTokenAuthentication_whenTokenManagerRejects(String method, String path)
+                throws Exception {
+            try (var configuration = RejectingTokenManager.configure();
+                    LogCapture capture = LogCapture.forLogger(LoginFilter.class)) {
+                MockHttpServletRequest request = request(method, CONTEXT_PATH + path);
                 request.setRemoteAddr("198.51.100.42");
                 request.addParameter("token", "bad-token");
                 MockHttpServletResponse response = new MockHttpServletResponse();
@@ -396,16 +427,9 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
                     assertThat(event.getLevel()).isEqualTo(Level.WARN);
                     assertThat(event.getMessage().getFormattedMessage())
                             .contains("Rejected token authentication request")
-                            .contains("uri=/carlos/ws/service")
+                            .contains("uri=" + CONTEXT_PATH + path)
                             .contains("remote=198.51.100.42");
                 });
-            } finally {
-                if (originalTokenManager == null) {
-                    CarlosProperties.getInstance().remove("sec.token.manager");
-                } else {
-                    CarlosProperties.getInstance().setProperty("sec.token.manager", originalTokenManager);
-                }
-                SecurityTokenManager.resetForTesting();
             }
         }
 
@@ -429,6 +453,10 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         @ParameterizedTest
         @ValueSource(strings = {
                 "/images/favicon.ico",
+                // The sign-in flow's shared frame: brand panel logo, stylesheet and font.
+                "/images/carlos-logo.png",
+                "/share/css/login-shell.css",
+                "/css/Roboto.css",
                 "/library/jquery/jquery-ui-1.14.2.min.css",
                 "/library/jquery/jquery-ui-1.14.2.min.js",
                 "/library/jquery/jquery-3.7.1.min.js",
@@ -497,11 +525,95 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
 
             assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
         }
+
+        /**
+         * These exemptions outlived their routes. The lab uploads and the tablet-signature
+         * actions check the session themselves, so an exemption only let an anonymous caller
+         * spool a multipart upload and mint a session before the action refused it; the other
+         * two paths no longer resolve to anything.
+         */
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "/lab/CMLlabUpload",
+                "/lab/newLabUpload",
+                "/LabViewForPdfGenerationServlet",
+                "/signature_pad/tabletSignature",
+                "/signature_pad/SaveSignatureUpload",
+                "/oscarFacesheet/token_error.jsp"
+        })
+        @DisplayName("should redirect routes whose stale exemptions were retired when unauthenticated")
+        void shouldRedirectRetiredExemptions_whenUnauthenticated(String path)
+                throws ServletException, IOException {
+            MockHttpServletRequest request = request("POST", CONTEXT_PATH + path);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            filter.doFilter(request, response, chain);
+
+            assertThat(chain.getRequest()).isNull();
+            assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
+        }
     }
 
     @Nested
     @DisplayName("Inactivity timeout")
     class InactivityTimeout {
+
+        @ParameterizedTest
+        @CsvSource({"cdsImportStatus,true", "cdsImportStatus,false", "cdsExportStatus,true", "cdsExportStatus,false"})
+        void shouldRefreshOnlyManualCdsStatusRequests_byAutoRefreshFlag(String route, String background) throws Exception {
+            var request=authenticatedRequest();
+            request.setRequestURI(CONTEXT_PATH+"/form/"+route);
+            request.setParameter("autoRefresh",background);
+            var session=request.getSession(false);
+            var previous=new Date(System.currentTimeMillis()-30_000);
+            session.setAttribute("last_request_time",previous);
+            var response=new MockHttpServletResponse();var chain=new MockFilterChain();
+            try(var statics=mockStatic(CarlosProperties.class)) {
+                var properties=mock(CarlosProperties.class);
+                statics.when(CarlosProperties::getInstance).thenReturn(properties);
+                when(properties.getProperty("INACTIVITY_LIMIT_MINS")).thenReturn("60");
+                filter.doFilter(request,response,chain);
+                assertThat(chain.getRequest()).isNotNull();
+                if (Boolean.parseBoolean(background)) assertThat(session.getAttribute("last_request_time")).isSameAs(previous);
+                else assertThat((Date)session.getAttribute("last_request_time")).isAfter(previous);
+            }
+        }
+
+        @ParameterizedTest @ValueSource(strings = {"cdsImportStatus", "cdsExportStatus"})
+        void shouldInitializeTimer_forFirstCdsBackgroundRequest(String route) throws Exception {
+            var request=authenticatedRequest();
+            request.setRequestURI(CONTEXT_PATH+"/form/"+route);
+            request.setParameter("autoRefresh","true");
+            var chain=new MockFilterChain();
+            try(var statics=mockStatic(CarlosProperties.class)) {
+                var properties=mock(CarlosProperties.class);
+                statics.when(CarlosProperties::getInstance).thenReturn(properties);
+                when(properties.getProperty("INACTIVITY_LIMIT_MINS")).thenReturn("60");
+                filter.doFilter(request,new MockHttpServletResponse(),chain);
+                assertThat(chain.getRequest()).isNotNull();
+                assertThat(request.getSession(false).getAttribute("last_request_time")).isInstanceOf(Date.class);
+            }
+        }
+
+        @ParameterizedTest @ValueSource(strings = {"cdsImportStatus", "cdsExportStatus"})
+        void shouldRejectExpiredCdsBackgroundRequests_beforeAnyTimerReset(String route) throws Exception {
+            var request=authenticatedRequest();
+            request.setRequestURI(CONTEXT_PATH+"/form/"+route);
+            request.setParameter("autoRefresh","true");
+            var previous=new Date(System.currentTimeMillis()-7_200_000);
+            request.getSession(false).setAttribute("last_request_time",previous);
+            var response=new MockHttpServletResponse();var chain=new MockFilterChain();
+            try(var statics=mockStatic(CarlosProperties.class)) {
+                var properties=mock(CarlosProperties.class);
+                statics.when(CarlosProperties::getInstance).thenReturn(properties);
+                when(properties.getProperty("INACTIVITY_LIMIT_MINS")).thenReturn("60");
+                filter.doFilter(request,response,chain);
+                assertThat(chain.getRequest()).isNull();
+                assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT_PATH+"/logoutPage");
+                assertThat(request.getSession(false).getAttribute("last_request_time")).isSameAs(previous);
+            }
+        }
 
         @Test
         @DisplayName("should fail closed when inactivity limit is malformed")
@@ -529,6 +641,60 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
                     assertThat(event.getMessage().getFormattedMessage())
                             .contains("ERROR checking for last activity")
                             .contains("not-a-number");
+                });
+            }
+        }
+
+        @Test
+        @DisplayName("should answer 400 and keep the session when the request's parameters cannot be decoded (issue #6991)")
+        void shouldAnswerBadRequestAndKeepSession_whenParametersCannotBeDecoded()
+                throws ServletException, IOException {
+            // What Tomcat 11 does for "?searchString=1% hydrocortisone": the first parameter read
+            // throws, and its message quotes what the user typed.
+            String typed = "Jane Roe 1% hydrocortisone";
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", CONTEXT_PATH + "/rx/searchAllergy") {
+                @Override
+                public String getParameter(String name) {
+                    throw new org.apache.tomcat.util.http.InvalidParameterException(
+                            "Character decoding failed. Parameter [searchString] with value [" + typed
+                                    + "] has been ignored.");
+                }
+            };
+            request.setContextPath(CONTEXT_PATH);
+            request.setRemoteAddr("203.0.113.10");
+            request.getSession(true).setAttribute("user", "999998");
+            request.getSession(false).setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, LIVE_SECURITY_CODE);
+            MockHttpSession session = (MockHttpSession) request.getSession(false);
+            Date previous = new Date(System.currentTimeMillis() - 30_000);
+            session.setAttribute("last_request_time", previous);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            try (MockedStatic<CarlosProperties> propertiesStatic = mockStatic(CarlosProperties.class);
+                 LogCapture filterLog = LogCapture.forLogger(LoginFilter.class);
+                 LogCapture refusalLog = LogCapture.forLogger(
+                         io.github.carlos_emr.carlos.app.MalformedRequestParameters.class)) {
+                CarlosProperties properties = mock(CarlosProperties.class);
+                propertiesStatic.when(CarlosProperties::getInstance).thenReturn(properties);
+                when(properties.getProperty("INACTIVITY_LIMIT_MINS")).thenReturn("60");
+
+                filter.doFilter(request, response, chain);
+
+                // The request is refused; the clinician stays signed in.
+                assertThat(response.getStatus()).isEqualTo(400);
+                assertThat(response.getRedirectedUrl()).isNull();
+                assertThat(chain.getRequest()).isNull();
+                assertThat(session.isInvalid()).isFalse();
+                assertThat(session.getAttribute("user")).isEqualTo("999998");
+                assertThat(session.getAttribute("last_request_time")).isSameAs(previous);
+                // Not an inactivity failure, and nothing the user typed reaches the log.
+                assertThat(filterLog.events()).noneMatch(
+                        event -> event.getMessage().getFormattedMessage().contains("Failing closed"));
+                assertThat(filterLog.events()).noneMatch(event -> event.getThrown() != null);
+                assertThat(refusalLog.events()).isNotEmpty().allSatisfy(event -> {
+                    assertThat(event.getThrown()).isNull();
+                    assertThat(event.getMessage().getFormattedMessage())
+                            .doesNotContain("Jane Roe", "hydrocortisone");
                 });
             }
         }
@@ -562,6 +728,7 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
                 throws ServletException, IOException {
             MockHttpServletRequest request = request("GET", CONTEXT_PATH + "/logoutPage");
             request.getSession(true).setAttribute("user", "999998");
+            request.getSession(false).setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, LIVE_SECURITY_CODE);
             request.getSession(false).setAttribute("last_request_time", "stale-string");
             MockHttpServletResponse response = new MockHttpServletResponse();
             MockFilterChain chain = new MockFilterChain();
@@ -588,12 +755,120 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
 
         @ParameterizedTest
         @ValueSource(strings = {
+                "/images/favicon.ico",
+                "/images/carlos-logo.png",
+                "/share/css/login-shell.css",
+                "/css/Roboto.css",
+                "/css/font/Roboto/Roboto-Regular.woff2",
+                "/css/font/Roboto/Roboto-Medium.woff2"
+        })
+        @DisplayName("should serve the sign-in frame's files to a session past the limit, without restarting its timer")
+        void shouldServeSignInFrameAsset_whenSessionIsPastInactivityLimit(String assetPath)
+                throws ServletException, IOException {
+            // The inactivity redirect lands on /logoutPage while the session is still signed in and
+            // over the limit; the page must be able to load the files it is drawn with.
+            MockHttpServletRequest request = authenticatedRequest();
+            request.setRequestURI(CONTEXT_PATH + assetPath);
+            Date lastRequestDate = new Date(System.currentTimeMillis() - 7_200_000);
+            request.getSession(false).setAttribute("last_request_time", lastRequestDate);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            try (MockedStatic<CarlosProperties> propertiesStatic = mockStatic(CarlosProperties.class)) {
+                CarlosProperties properties = mock(CarlosProperties.class);
+                propertiesStatic.when(CarlosProperties::getInstance).thenReturn(properties);
+                when(properties.getProperty("INACTIVITY_LIMIT_MINS")).thenReturn("60");
+
+                filter.doFilter(request, response, chain);
+
+                assertThat(response.getRedirectedUrl()).isNull();
+                assertThat(chain.getRequest()).isSameAs(request);
+                assertThat(request.getSession(false).getAttribute("last_request_time"))
+                        .as("fetching a frame file must not revive the session being logged out")
+                        .isSameAs(lastRequestDate);
+            }
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "/share/css/global.css",
+                "/js/global.js",
+                "/images/Logo.png",
+                "/images/carlos-logo.png.bak",
+                "/images/carlos-logo.png/providercontrol",
+                "/share/css/login-shell.css.map",
+                "/share/css/login-shell.css/x",
+                "/css/font/Roboto",
+                "/css/font/Roboto/",
+                "/css/font/RobotoMono/RobotoMono-Regular.woff2",
+                "/css/font/Roboto/../../../provider/providercontrol",
+                "/provider/providercontrol"
+        })
+        @DisplayName("should still redirect anything else a session past the limit asks for")
+        void shouldRedirectToLogoutPage_whenSessionPastLimitRequestsOtherPath(String path)
+                throws ServletException, IOException {
+            MockHttpServletRequest request = authenticatedRequest();
+            request.setRequestURI(CONTEXT_PATH + path);
+            Date lastRequestDate = new Date(System.currentTimeMillis() - 7_200_000);
+            request.getSession(false).setAttribute("last_request_time", lastRequestDate);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            try (MockedStatic<CarlosProperties> propertiesStatic = mockStatic(CarlosProperties.class)) {
+                CarlosProperties properties = mock(CarlosProperties.class);
+                propertiesStatic.when(CarlosProperties::getInstance).thenReturn(properties);
+                when(properties.getProperty("INACTIVITY_LIMIT_MINS")).thenReturn("60");
+
+                filter.doFilter(request, response, chain);
+
+                assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
+                assertThat(chain.getRequest()).isNull();
+                assertThat(request.getSession(false).getAttribute("last_request_time")).isSameAs(lastRequestDate);
+            }
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"/logoutPage", "/logout", "/index", "/loginfailed"})
+        @DisplayName("should let a session past the limit reach the sign-out and sign-in pages, without restarting its timer")
+        void shouldNotRedirect_whenSessionPastLimitRequestsTimeoutRedirectExemptPage(String path)
+                throws ServletException, IOException {
+            // The redirect for an idle session lands on /logoutPage, which signs it out with
+            // POST /logout and then shows the sign-in page. The session is still over the limit at
+            // each step, so redirecting any of them would send it round in a loop.
+            MockHttpServletRequest request = authenticatedRequest();
+            request.setRequestURI(CONTEXT_PATH + path);
+            Date lastRequestDate = new Date(System.currentTimeMillis() - 7_200_000);
+            request.getSession(false).setAttribute("last_request_time", lastRequestDate);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            try (MockedStatic<CarlosProperties> propertiesStatic = mockStatic(CarlosProperties.class)) {
+                CarlosProperties properties = mock(CarlosProperties.class);
+                propertiesStatic.when(CarlosProperties::getInstance).thenReturn(properties);
+                when(properties.getProperty("INACTIVITY_LIMIT_MINS")).thenReturn("60");
+
+                filter.doFilter(request, response, chain);
+
+                assertThat(response.getRedirectedUrl()).isNull();
+                assertThat(chain.getRequest()).isSameAs(request);
+                assertThat(request.getSession(false).getAttribute("last_request_time"))
+                        .as("the sign-out and sign-in pages must not revive the idle session")
+                        .isSameAs(lastRequestDate);
+            }
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
                 "/library/bootstrap/5.3.8/css/bootstrap.min.css",
                 "/library/jquery/jquery-ui-1.14.2.min.js",
                 "/share/css/future-login.css",
                 "/share/javascript/Oscar.js",
                 "/js/global.js",
-                "/css/fontawesome-all.min.css"
+                "/css/fontawesome-all.min.css",
+                "/images/carlos-logo.png",
+                "/share/css/login-shell.css",
+                "/css/Roboto.css",
+                "/css/font/Roboto/Roboto-Medium.woff2"
         })
         @DisplayName("should not reset inactivity timer for public login assets")
         void shouldNotResetInactivityTimer_forPublicLoginAssets(String assetPath)
@@ -624,12 +899,24 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
     @DisplayName("Facility selection boundary")
     class FacilitySelectionBoundary {
 
-        @Test
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "/provider/providercontrol",
+                "/encounter/IncomingEncounter",
+                "/css/encounter.css",
+                "/js/other.js",
+                // The chooser is drawn in the sign-in frame and no longer loads these.
+                "/css/caisi_css.css",
+                "/js/global.js",
+                "/css/caisi_css.css.bak",
+                "/js/global.js.bak",
+                "/js/global.js/extra"
+        })
         @DisplayName("should redirect protected route when facility selection pending")
-        void shouldRedirectProtectedRoute_whenFacilitySelectionPending()
+        void shouldRedirectProtectedRoute_whenFacilitySelectionPending(String path)
                 throws ServletException, IOException {
             MockHttpServletRequest request = authenticatedRequest();
-            request.setRequestURI(CONTEXT_PATH + "/provider/providercontrol");
+            request.setRequestURI(CONTEXT_PATH + path);
             request.getSession(false).setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
             MockHttpServletResponse response = new MockHttpServletResponse();
             MockFilterChain chain = new MockFilterChain();
@@ -684,7 +971,12 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
                 "/library/bootstrap/5.3.8/css/bootstrap.min.css",
                 "/share/css/global.css",
                 "/csrfguard",
-                "/status/SessionHeartbeat"
+                "/status/SessionHeartbeat",
+                // The facility chooser is drawn in the sign-in flow's shared frame.
+                "/images/carlos-logo.png",
+                "/share/css/login-shell.css",
+                "/css/Roboto.css",
+                "/css/font/Roboto/Roboto-Medium.woff2"
         })
         @DisplayName("should pass required support routes when facility selection pending")
         void shouldPassSupportRoutes_whenFacilitySelectionPending(String path)
@@ -699,6 +991,68 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
 
             assertThat(response.getRedirectedUrl()).isNull();
             assertThat(chain.getRequest()).isSameAs(request);
+        }
+    }
+
+    @Nested
+    @DisplayName("Inactivity-timer exemptions shared with UserActivityFilter (#5305)")
+    class InactivityTimerExemptions {
+
+        @Test
+        @DisplayName("should exempt background polls and the heartbeat from the inactivity timer")
+        void shouldExemptBackgroundPolls_fromInactivityTimer() {
+            assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/provider/ViewTabAlertsRefresh", CONTEXT_PATH)).isTrue();
+            assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/status/SessionHeartbeat", CONTEXT_PATH)).isTrue();
+            assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/provider/providercontrol;jsessionid=abc", CONTEXT_PATH)).isTrue();
+        }
+
+        @Test
+        @DisplayName("should count ordinary clinical routes as user activity")
+        void shouldNotExemptClinicalRoutes_fromInactivityTimer() {
+            assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/tickler/ticklerMain", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/provider/providercontrolEvil", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isExemptFromInactivityTimer(null, CONTEXT_PATH)).isFalse();
+        }
+
+        @Test
+        @DisplayName("should name only the sign-in frame's static files as frame assets")
+        void shouldRecognizeSignInFrameAssets_byExactFileOrFontDirectory() {
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/share/css/login-shell.css", CONTEXT_PATH)).isTrue();
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/images/carlos-logo.png;jsessionid=abc", CONTEXT_PATH)).isTrue();
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/css/font/Roboto/Roboto-Bold.woff2", CONTEXT_PATH)).isTrue();
+            assertThat(LoginFilter.isSignInFrameAsset("/css/Roboto.css", null)).isTrue();
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/share/css/global.css", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/css/font/RobotoMono/x.woff2", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/logoutPage", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isSignInFrameAsset(null, CONTEXT_PATH)).isFalse();
+            // Files match exactly: nothing below a file name, and not the font directory itself.
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/images/carlos-logo.png/providercontrol", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/css/Roboto.css/x", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/css/font/Roboto", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + "/css/font/Roboto/", CONTEXT_PATH)).isFalse();
+            assertThat(LoginFilter.isSignInFrameAsset(
+                    CONTEXT_PATH + "/css/font/Roboto/../../../provider/providercontrol", CONTEXT_PATH)).isFalse();
+        }
+
+        @Test
+        @DisplayName("should keep every sign-in frame file public and out of the inactivity timer")
+        void shouldKeepEverySignInFrameAsset_publicAndOffInactivityTimer() throws ServletException, IOException {
+            // A timed-out session may fetch these, so each must be a file an anonymous visitor can
+            // already fetch, and fetching it must never restart the timer of the session being
+            // logged out. Driven by the real list, so a new entry is checked too.
+            assertThat(LoginFilter.SIGN_IN_FRAME_ASSETS).isNotEmpty();
+            for (String asset : LoginFilter.SIGN_IN_FRAME_ASSETS) {
+                String path = asset.endsWith("/") ? asset + "Roboto-Regular.woff2" : asset;
+                assertThat(LoginFilter.isSignInFrameAsset(CONTEXT_PATH + path, CONTEXT_PATH)).as(path).isTrue();
+                assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + path, CONTEXT_PATH)).as(path).isTrue();
+
+                MockHttpServletRequest anonymous = request("GET", CONTEXT_PATH + path);
+                MockHttpServletResponse response = new MockHttpServletResponse();
+                MockFilterChain chain = new MockFilterChain();
+                filter.doFilter(anonymous, response, chain);
+                assertThat(response.getRedirectedUrl()).as(path).isNull();
+                assertThat(chain.getRequest()).as(path).isSameAs(anonymous);
+            }
         }
     }
 
@@ -1125,6 +1479,279 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Nested
+    @DisplayName("Account liveness enforcement")
+    class AccountLivenessEnforcement {
+
+        @Test
+        @DisplayName("should invalidate session and redirect browser when backing login is no longer live")
+        void shouldInvalidateSessionAndRedirect_whenLoginNoLongerLive() throws ServletException, IOException {
+            MockHttpServletRequest request = authenticatedRequest();
+            MockHttpSession session = (MockHttpSession) request.getSession(false);
+            when(accountLivenessResolver.isLoginLive(LIVE_SECURITY_CODE)).thenReturn(false);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            filter.doFilter(request, response, chain);
+
+            assertThat(session.isInvalid()).isTrue();
+            assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
+            assertThat(chain.getRequest()).isNull();
+        }
+
+        @Test
+        @DisplayName("should invalidate session and return 401 for AJAX when backing login is no longer live")
+        void shouldInvalidateSessionAndReturn401_whenAjaxLoginNoLongerLive() throws ServletException, IOException {
+            MockHttpServletRequest request = authenticatedRequest();
+            request.addHeader("X-Requested-With", "XMLHttpRequest");
+            MockHttpSession session = (MockHttpSession) request.getSession(false);
+            when(accountLivenessResolver.isLoginLive(LIVE_SECURITY_CODE)).thenReturn(false);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            filter.doFilter(request, response, chain);
+
+            assertThat(session.isInvalid()).isTrue();
+            assertThat(response.getStatus()).isEqualTo(401);
+            assertThat(chain.getRequest()).isNull();
+        }
+
+        @Test
+        @DisplayName("should invalidate session when UserSecurityCode attribute is missing")
+        void shouldInvalidateSession_whenSecurityCodeAttributeMissing() throws ServletException, IOException {
+            MockHttpServletRequest request = request("GET", CONTEXT_PATH + "/provider/providercontrol");
+            MockHttpSession session = (MockHttpSession) request.getSession(true);
+            session.setAttribute("user", "999998");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            filter.doFilter(request, response, chain);
+
+            assertThat(session.isInvalid()).isTrue();
+            assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
+            assertThat(chain.getRequest()).isNull();
+        }
+
+        @Test
+        @DisplayName("should answer 503 and preserve session when liveness lookup throws transient error")
+        void shouldAnswer503AndKeepSession_whenLivenessLookupThrows() throws ServletException, IOException {
+            MockHttpServletRequest request = authenticatedRequest();
+            MockHttpSession session = (MockHttpSession) request.getSession(false);
+            when(accountLivenessResolver.isLoginLive(LIVE_SECURITY_CODE))
+                    .thenThrow(new RuntimeException("FAKE-transient-db-error"));
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            filter.doFilter(request, response, chain);
+
+            assertThat(response.getStatus()).isEqualTo(503);
+            assertThat(session.isInvalid()).isFalse();
+            assertThat(chain.getRequest()).isNull();
+        }
+
+        @Test
+        @DisplayName("should lazily resolve AccountLivenessResolver from SpringUtils when not pre-injected")
+        void shouldLazilyResolveLivenessResolver_fromSpringUtils() throws ServletException, IOException {
+            LoginFilter freshFilter = new LoginFilter();
+            freshFilter.init(new MockFilterConfig());
+            AccountLivenessResolver lazyResolver = mock(AccountLivenessResolver.class);
+            when(lazyResolver.isLoginLive(LIVE_SECURITY_CODE)).thenReturn(true);
+            registerMock(AccountLivenessResolver.class, lazyResolver);
+
+            MockHttpServletRequest request = authenticatedRequest();
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            freshFilter.doFilter(request, response, chain);
+
+            assertThat(chain.getRequest()).isSameAs(request);
+            verify(lazyResolver).isLoginLive(LIVE_SECURITY_CODE);
+        }
+
+        @Test
+        @DisplayName("should still reject dead login cleanly when session.invalidate throws IllegalStateException")
+        void shouldRejectDeadLogin_whenSessionAlreadyInvalidated() throws ServletException, IOException {
+            MockHttpServletRequest request = request("GET", CONTEXT_PATH + "/provider/providercontrol");
+            MockHttpSession alreadyInvalidating = new MockHttpSession() {
+                @Override
+                public void invalidate() {
+                    throw new IllegalStateException("already invalidated");
+                }
+            };
+            alreadyInvalidating.setAttribute("user", "999998");
+            alreadyInvalidating.setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, LIVE_SECURITY_CODE);
+            request.setSession(alreadyInvalidating);
+            when(accountLivenessResolver.isLoginLive(LIVE_SECURITY_CODE)).thenReturn(false);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            filter.doFilter(request, response, chain);
+
+            assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
+            assertThat(chain.getRequest()).isNull();
+        }
+
+        @Test
+        @DisplayName("should allow logout routes through during transient liveness lookup failure instead of 503")
+        void shouldAllowLogoutRoutes_whenLivenessLookupThrows() throws ServletException, IOException {
+            MockHttpServletRequest request = request("GET", CONTEXT_PATH + "/logoutPage");
+            request.getSession(true).setAttribute("user", "999998");
+            request.getSession(false).setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, LIVE_SECURITY_CODE);
+            when(accountLivenessResolver.isLoginLive(LIVE_SECURITY_CODE))
+                    .thenThrow(new RuntimeException("FAKE-transient-db-error"));
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            filter.doFilter(request, response, chain);
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(chain.getRequest()).isSameAs(request);
+        }
+
+        @Test
+        @DisplayName("should allow SecurityTokenManager token-authenticated sessions via provider liveness")
+        void shouldVerifyProviderLiveness_forSecurityTokenAuthenticatedSessions() throws Exception {
+            SecurityTokenManager acceptingStm = new SecurityTokenManager() {
+                @Override
+                public void requestToken(jakarta.servlet.http.HttpServletRequest req,
+                        jakarta.servlet.http.HttpServletResponse resp, jakarta.servlet.FilterChain ch) {
+                }
+
+                @Override
+                public boolean handleToken(jakarta.servlet.http.HttpServletRequest req,
+                        jakarta.servlet.http.HttpServletResponse resp, jakarta.servlet.FilterChain ch) {
+                    req.getSession(true).setAttribute("user", "999998");
+                    return true;
+                }
+            };
+            when(accountLivenessResolver.isProviderLive("999998")).thenReturn(true);
+            try (MockedStatic<SecurityTokenManager> stmStatic = mockStatic(SecurityTokenManager.class)) {
+                stmStatic.when(SecurityTokenManager::getInstance).thenReturn(acceptingStm);
+
+                MockHttpServletRequest request = request("GET", CONTEXT_PATH + "/provider/providercontrol");
+                request.setParameter("token", "FAKE-API-TOKEN");
+                MockHttpServletResponse response = new MockHttpServletResponse();
+                MockFilterChain chain = new MockFilterChain();
+
+                filter.doFilter(request, response, chain);
+
+                assertThat(chain.getRequest()).isSameAs(request);
+                verify(accountLivenessResolver).isProviderLive("999998");
+
+                // Dead token-authenticated provider is rejected and invalidated
+                when(accountLivenessResolver.isProviderLive("999998")).thenReturn(false);
+                MockHttpServletRequest deadReq = request("GET", CONTEXT_PATH + "/provider/providercontrol");
+                deadReq.setParameter("token", "FAKE-API-TOKEN");
+                MockHttpServletResponse deadResp = new MockHttpServletResponse();
+                filter.doFilter(deadReq, deadResp, new MockFilterChain());
+                assertThat(deadResp.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
+
+                // Non-String user attribute on token-authenticated session fails closed
+                MockHttpServletRequest nonStringReq = request("GET", CONTEXT_PATH + "/provider/providercontrol");
+                MockHttpSession nonStringSession = (MockHttpSession) nonStringReq.getSession(true);
+                nonStringSession.setAttribute("user", Integer.valueOf(99));
+                nonStringSession.setAttribute(LoginFilter.class.getName() + ".securityTokenAuthenticated", Boolean.TRUE);
+                MockHttpServletResponse nonStringResp = new MockHttpServletResponse();
+                filter.doFilter(nonStringReq, nonStringResp, new MockFilterChain());
+                assertThat(nonStringResp.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
+
+                // handleToken returning true without creating a session does not throw
+                SecurityTokenManager sessionlessStm = new SecurityTokenManager() {
+                    @Override
+                    public void requestToken(jakarta.servlet.http.HttpServletRequest req,
+                            jakarta.servlet.http.HttpServletResponse resp, jakarta.servlet.FilterChain ch) {
+                    }
+
+                    @Override
+                    public boolean handleToken(jakarta.servlet.http.HttpServletRequest req,
+                            jakarta.servlet.http.HttpServletResponse resp, jakarta.servlet.FilterChain ch) {
+                        return true;
+                    }
+                };
+                stmStatic.when(SecurityTokenManager::getInstance).thenReturn(sessionlessStm);
+                MockHttpServletRequest sessionlessReq = request("GET", CONTEXT_PATH + "/provider/providercontrol");
+                sessionlessReq.setParameter("token", "FAKE-TOKEN");
+                MockHttpServletResponse sessionlessResp = new MockHttpServletResponse();
+                filter.doFilter(sessionlessReq, sessionlessResp, new MockFilterChain());
+                assertThat(sessionlessResp.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
+            }
+        }
+
+        @Test
+        @DisplayName("should handle concurrent IllegalStateException on session attribute access cleanly")
+        void shouldHandleIllegalStateException_whenSessionConcurrentlyInvalidated() throws ServletException, IOException {
+            // 1) Session invalidated before hasAuthenticatedUser reads "user"
+            MockHttpServletRequest req1 = request("GET", CONTEXT_PATH + "/provider/providercontrol");
+            MockHttpSession throwingOnUser = new MockHttpSession() {
+                @Override
+                public Object getAttribute(String name) {
+                    throw new IllegalStateException("session invalidated concurrently");
+                }
+            };
+            req1.setSession(throwingOnUser);
+            MockHttpServletResponse resp1 = new MockHttpServletResponse();
+            filter.doFilter(req1, resp1, new MockFilterChain());
+            assertThat(resp1.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
+
+            // 2) Session invalidated between hasAuthenticatedUser and loginStillLive
+            MockHttpServletRequest req2 = request("GET", CONTEXT_PATH + "/provider/providercontrol");
+            MockHttpSession throwingOnSecurityCode = new MockHttpSession() {
+                @Override
+                public Object getAttribute(String name) {
+                    if ("user".equals(name)) {
+                        return "999998";
+                    }
+                    throw new IllegalStateException("session invalidated concurrently");
+                }
+            };
+            req2.setSession(throwingOnSecurityCode);
+            MockHttpServletResponse resp2 = new MockHttpServletResponse();
+            filter.doFilter(req2, resp2, new MockFilterChain());
+            assertThat(resp2.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
+
+            // 3) Session invalidated right after token auth stamps marker
+            SecurityTokenManager invalidatingStm = new SecurityTokenManager() {
+                @Override
+                public void requestToken(jakarta.servlet.http.HttpServletRequest req,
+                        jakarta.servlet.http.HttpServletResponse resp, jakarta.servlet.FilterChain ch) {
+                }
+
+                @Override
+                public boolean handleToken(jakarta.servlet.http.HttpServletRequest req,
+                        jakarta.servlet.http.HttpServletResponse resp, jakarta.servlet.FilterChain ch) {
+                    return true;
+                }
+            };
+            try (MockedStatic<SecurityTokenManager> stmStatic = mockStatic(SecurityTokenManager.class)) {
+                stmStatic.when(SecurityTokenManager::getInstance).thenReturn(invalidatingStm);
+                MockHttpServletRequest req3 = request("GET", CONTEXT_PATH + "/provider/providercontrol");
+                req3.setParameter("token", "FAKE-TOKEN");
+                req3.setSession(new MockHttpSession() {
+                    @Override
+                    public void setAttribute(String name, Object value) {
+                        throw new IllegalStateException("session invalidated");
+                    }
+                });
+                MockHttpServletResponse resp3 = new MockHttpServletResponse();
+                filter.doFilter(req3, resp3, new MockFilterChain());
+                assertThat(resp3.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/logoutPage");
+            }
+        }
+
+        @Test
+        @DisplayName("should not consult AccountLivenessResolver for sessionless requests")
+        void shouldNotConsultLivenessResolver_whenRequestHasNoSession() throws ServletException, IOException {
+            MockHttpServletRequest request = request("GET", CONTEXT_PATH + "/logoutPage");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            filter.doFilter(request, response, chain);
+
+            assertThat(chain.getRequest()).isSameAs(request);
+            org.mockito.Mockito.verifyNoInteractions(accountLivenessResolver);
+        }
+    }
+
     private static MockHttpServletRequest request(String method, String uri) {
         MockHttpServletRequest request = new MockHttpServletRequest(method, uri);
         request.setContextPath(CONTEXT_PATH);
@@ -1135,24 +1762,11 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
     private static MockHttpServletRequest authenticatedRequest() {
         MockHttpServletRequest request = request("GET", CONTEXT_PATH + "/provider/providercontrol");
         request.getSession(true).setAttribute("user", "999998");
+        request.getSession(false).setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, LIVE_SECURITY_CODE);
         return request;
     }
 
     private static Stream<String> statusCodePaths() {
         return UnauthenticatedRejectionResolver.statusCodePathsForTesting();
-    }
-
-    public static final class RejectingTokenManager extends SecurityTokenManager {
-        @Override
-        public void requestToken(jakarta.servlet.http.HttpServletRequest request,
-                jakarta.servlet.http.HttpServletResponse response, jakarta.servlet.FilterChain chain) {
-            throw new UnsupportedOperationException("not used");
-        }
-
-        @Override
-        public boolean handleToken(jakarta.servlet.http.HttpServletRequest request,
-                jakarta.servlet.http.HttpServletResponse response, jakarta.servlet.FilterChain chain) {
-            return false;
-        }
     }
 }

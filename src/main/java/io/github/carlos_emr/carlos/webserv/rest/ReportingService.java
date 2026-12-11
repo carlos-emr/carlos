@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.GET;
@@ -39,6 +40,7 @@ import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -57,6 +59,7 @@ import io.github.carlos_emr.carlos.managers.EFormReportToolManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prev.reports.Report;
 import io.github.carlos_emr.carlos.prev.reports.ReportBuilder;
+import io.github.carlos_emr.carlos.report.data.AgeMonthsParser;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.web.PatientListApptBean;
@@ -124,17 +127,60 @@ public class ReportingService extends AbstractServiceImpl {
         return (response);
     }
 
+    /**
+     * Returns the rows of the named patient set that the caller may see, the name given in the
+     * path. A set whose name holds a character the path cannot carry, such as a literal {@code %}
+     * (whose {@code %25} escape {@code CanonicalRequestPathFilter} refuses) or a {@code /}, is read
+     * with {@link #getDemographicSetByQueryName(String)} instead.
+     *
+     * @param name the patient-set name
+     * @return the permitted rows and their count
+     */
     @GET
     @Path("/demographicSets/demographicSet/{name}")
     @Produces("application/json")
+    @org.springframework.transaction.annotation.Transactional(readOnly = true,
+            propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW,
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public AbstractSearchResponse<DemographicSets> getDemographicSetByName(@PathParam("name") String name) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECOBJ_REPORT, "r", null)) {
             throw new SecurityException("missing required sec object (" + SECOBJ_REPORT + ")");
         }
+        return demographicSetResponse(name);
+    }
+
+    /**
+     * Returns the rows of the named patient set that the caller may see, the name given as the
+     * {@code name} query parameter. Set names are free text, as {@link #listDemographicSets()}
+     * lists them, and the query string carries any of them: unlike the path, it is not judged by
+     * {@code CanonicalRequestPathFilter}. Same report privilege and per-patient filtering as the
+     * path form.
+     *
+     * @param name the patient-set name; missing or empty answers 400
+     * @return the permitted rows and their count
+     */
+    @GET
+    @Path("/demographicSets/demographicSet")
+    @Produces("application/json")
+    @org.springframework.transaction.annotation.Transactional(readOnly = true,
+            propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW,
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public AbstractSearchResponse<DemographicSets> getDemographicSetByQueryName(@QueryParam("name") String name) {
+        if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECOBJ_REPORT, "r", null)) {
+            throw new SecurityException("missing required sec object (" + SECOBJ_REPORT + ")");
+        }
+        if (name == null || name.isEmpty()) {
+            throw new BadRequestException("name is required");
+        }
+        return demographicSetResponse(name);
+    }
+
+    private AbstractSearchResponse<DemographicSets> demographicSetResponse(String name) {
         AbstractSearchResponse<DemographicSets> response = new AbstractSearchResponse<DemographicSets>();
 
-        response.setContent(demographicSetsManager.getByName(getLoggedInInfo(), name));
-        response.setTotal(response.getContent().size());
+        var permitted = authorizedDemographicSet(name);
+        response.setContent(permitted.rows());
+        response.setTotal(permitted.total());
 
         return (response);
     }
@@ -143,6 +189,11 @@ public class ReportingService extends AbstractServiceImpl {
     @Path("/demographicSets/patientList")
     @Produces("application/json")
     @Consumes("application/json")
+    // Name enrichment may synchronously audit a health-care-team lookup when
+    // the patient has no MRP. Keep that audit in this request's transaction.
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class,
+            propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW,
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public PatientListApptBean getAsPatientList(JsonNode json) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECOBJ_REPORT, "r", null)) {
             throw new SecurityException("missing required sec object (" + SECOBJ_REPORT + ")");
@@ -152,7 +203,7 @@ public class ReportingService extends AbstractServiceImpl {
 
         if (json.has("name") && json.get("name").asText().length() > 0) {
 
-            for (DemographicSets demographicSet : demographicSetsManager.getByName(getLoggedInInfo(), json.get("name").asText())) {
+            for (DemographicSets demographicSet : authorizedDemographicSet(json.get("name").asText()).rows()) {
                 PatientListApptItemBean item = new PatientListApptItemBean();
                 item.setDemographicNo(demographicSet.getDemographicNo());
                 item.setName(demographicManager.getDemographicFormattedName(getLoggedInInfo(), item.getDemographicNo()));
@@ -161,6 +212,13 @@ public class ReportingService extends AbstractServiceImpl {
         }
 
         return (response);
+    }
+
+    private io.github.carlos_emr.carlos.webserv.rest.util.PatientApiPages.Page<DemographicSets> authorizedDemographicSet(String name) {
+        return io.github.carlos_emr.carlos.webserv.rest.util.PatientApiPages.read(
+                getLoggedInInfo(), securityInfoManager, SECOBJ_REPORT, 0, 0,
+                (offset, limit) -> demographicSetsManager.getByNamePage(getLoggedInInfo(), name, offset, limit),
+                DemographicSets::getDemographicNo, DemographicSets::getId, "_demographic");
     }
 
     /**
@@ -266,7 +324,15 @@ public class ReportingService extends AbstractServiceImpl {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECOBJ_PREVENTION, "w", null)) {
             return RestResponse.errorResponse("Access Denied");
         }
-        //Next thing to do is to save the JSON object to the database
+        try {
+            if (preventionSearch == null) {
+                return RestResponse.errorResponse("Invalid age criterion");
+            }
+            AgeMonthsParser.requireAgeBound(preventionSearch.getAge1());
+            AgeMonthsParser.requireAgeBound(preventionSearch.getAge2());
+        } catch (IllegalArgumentException invalidAge) {
+            return RestResponse.errorResponse("Invalid age criterion");
+        }
         ObjectMapper mapper = OBJECT_MAPPER;
         try {
             String jsonStr = mapper.writeValueAsString(preventionSearch);
@@ -310,7 +376,13 @@ public class ReportingService extends AbstractServiceImpl {
      * static dependencies (resolved via {@code SpringUtils}) require a running Spring context.
      */
     protected Report buildPreventionReport(LoggedInInfo loggedInInfo, String providerNo, PreventionSearchTo1 search) {
-        return new ReportBuilder().runReport(loggedInInfo, providerNo, search);
+        try {
+            return new ReportBuilder().runReport(loggedInInfo, providerNo, search);
+        } catch (io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException review) {
+            throw new jakarta.ws.rs.WebApplicationException(jakarta.ws.rs.core.Response.status(409)
+                    .type(jakarta.ws.rs.core.MediaType.TEXT_PLAIN_TYPE)
+                    .entity("Prevention timing requires review before this report can run.").build());
+        }
     }
 
     @POST
@@ -348,13 +420,17 @@ public class ReportingService extends AbstractServiceImpl {
             if (!pr.isActive()) {
                 report.setActive(false);
             }
+        } catch (jakarta.ws.rs.WebApplicationException response) {
+            throw response;
         } catch (Exception e) {
-            logger.error("Error running prevention report id={}", id, e);
+            logger.error("Error running prevention report id={} trace={}", id,
+                    io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(e));
+            return jakarta.ws.rs.core.Response.status(500).entity("{\"Error\":\"Error building report\"}").build();
         }
 
         if (report == null) {
             logger.warn("Prevention report build returned no result id={}", id);
-            return jakarta.ws.rs.core.Response.status(268)
+            return jakarta.ws.rs.core.Response.status(500)
                     .entity("{\"Error\":\"Error building report\"}").build();
         }
         return jakarta.ws.rs.core.Response.ok(report).build();
@@ -380,7 +456,7 @@ public class ReportingService extends AbstractServiceImpl {
         String reportJson = pr.getJson();
         if (reportJson == null) {
             logger.warn("Prevention report has no JSON payload id={}", id);
-            return jakarta.ws.rs.core.Response.status(268)
+            return jakarta.ws.rs.core.Response.status(500)
                     .entity("{\"Error\":\"Error get Search Config\"}").build();
         }
         ObjectMapper mapper = OBJECT_MAPPER;
@@ -395,10 +471,11 @@ public class ReportingService extends AbstractServiceImpl {
             // non-Jackson failure here (null JSON) is guarded above, and readValue(String, Class)
             // reports parse/mapping problems as JsonProcessingException, so a broad catch would
             // only mask unrelated runtime bugs.
-            logger.error("Error parsing prevention report JSON id={}", id, e);
+            logger.error("Error parsing prevention report JSON id={} trace={}", id,
+                    io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(e));
         }
 
-        return jakarta.ws.rs.core.Response.status(268).entity("{\"Error\":\"Error get Search Config\"}").build();
+        return jakarta.ws.rs.core.Response.status(500).entity("{\"Error\":\"Error get Search Config\"}").build();
     }
 
     @POST

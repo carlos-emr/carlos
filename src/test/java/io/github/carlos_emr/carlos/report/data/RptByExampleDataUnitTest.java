@@ -23,9 +23,6 @@ package io.github.carlos_emr.carlos.report.data;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -41,11 +38,14 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
+import java.sql.SQLSyntaxErrorException;
 import java.sql.SQLTimeoutException;
 import java.sql.Types;
+import java.util.List;
 import java.util.Properties;
 
-import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -53,7 +53,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.mockito.MockedStatic;
 
-import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 
 @Tag("unit")
 @Tag("report")
@@ -72,7 +73,7 @@ class RptByExampleDataUnitTest {
         statement = mock(PreparedStatement.class);
         resultSet = mock(ResultSet.class);
         metadata = mock(ResultSetMetaData.class);
-        reportData = new RptByExampleData(() -> connection);
+        reportData = new RptByExampleData(ignored -> connection);
         properties = new Properties();
         properties.setProperty("db_name", "oscar_mcmaster?useUnicode=true");
 
@@ -91,12 +92,11 @@ class RptByExampleDataUnitTest {
     @Test
     @DisplayName("executes once using a bounded read-only JDBC statement and restores connection state")
     void shouldExecuteBoundedReadOnlyQuery_whenConnectionStartsReadOnly() throws SQLException {
-        Logger logger = mock(Logger.class);
         RptByExampleData.QueryResult result;
-        try (MockedStatic<MiscUtils> miscUtils = mockStatic(MiscUtils.class)) {
-            miscUtils.when(MiscUtils::getLogger).thenReturn(logger);
+        try (LogCapture log = LogCapture.forLogger(RptByExampleData.class)) {
             result = reportData.execute(
                     "select demographic_no from demographic", properties, "999998");
+            assertAudit(log, 1, "success");
         }
 
         assertThat(result.rowCount()).isEqualTo(1);
@@ -111,9 +111,6 @@ class RptByExampleDataUnitTest {
         order.verify(statement).close();
         order.verify(connection).setReadOnly(true);
         order.verify(connection).close();
-        verify(logger).info(
-                eq("Query-by-Example audit provider={} queryHash={} queryLength={} durationMs={} rowCount={} outcome={}"),
-                eq("999998"), anyString(), eq(38), anyLong(), eq(1), eq("success"));
     }
 
     @Test
@@ -172,22 +169,17 @@ class RptByExampleDataUnitTest {
         SQLException restoreFailure = new SQLException("restore failed");
         when(connection.isReadOnly()).thenReturn(false);
         doThrow(restoreFailure).when(connection).setReadOnly(false);
-        Logger logger = mock(Logger.class);
 
-        try (MockedStatic<MiscUtils> miscUtils = mockStatic(MiscUtils.class)) {
-            miscUtils.when(MiscUtils::getLogger).thenReturn(logger);
-
+        try (LogCapture log = LogCapture.forLogger(RptByExampleData.class)) {
             assertThatThrownBy(() -> reportData.execute(
                     "select demographic_no from demographic", properties, "999998"))
                     .isSameAs(restoreFailure);
+            assertAudit(log, 1, "failed");
         }
 
         verify(statement).executeQuery();
         verify(connection).setReadOnly(false);
         verify(connection).close();
-        verify(logger).info(
-                eq("Query-by-Example audit provider={} queryHash={} queryLength={} durationMs={} rowCount={} outcome={}"),
-                eq("999998"), anyString(), eq(38), anyLong(), eq(1), eq("failed"));
     }
 
     @Test
@@ -321,6 +313,94 @@ class RptByExampleDataUnitTest {
     }
 
     @Test
+    @DisplayName("reports a database privilege refusal as access denied and audits it as denied")
+    void shouldReportAccessDenied_whenDatabaseRefusesTable() throws SQLException {
+        SQLSyntaxErrorException refused = new SQLSyntaxErrorException(
+                "SELECT command denied to user 'carlos_report'@'localhost' for table `carlos`.`security`", "42000", 1142);
+        when(statement.executeQuery()).thenThrow(refused);
+
+        try (LogCapture log = LogCapture.forLogger(RptByExampleData.class)) {
+            assertThatThrownBy(() -> reportData.execute(
+                    "select demographic_no from demographic", properties, "999998"))
+                    .isInstanceOf(QueryByExampleAccessDeniedException.class)
+                    .hasCause(refused)
+                    .satisfies(thrown -> assertThat(thrown.getMessage()).doesNotContain("carlos_report"));
+
+            Object[] denied = logged(log, Level.WARN,
+                    "Query-by-Example refused by reporting account privileges provider={} queryHash={} errorCode={}");
+            assertThat(denied).hasSize(3);
+            assertThat(denied[0]).isEqualTo("999998");
+            assertThat(denied[1]).isInstanceOf(String.class);
+            assertThat(denied[2]).isEqualTo(1142);
+            assertAudit(log, 0, "denied");
+        }
+
+        verify(connection).close();
+    }
+
+    @Test
+    @DisplayName("recognizes column, FILE and H2 rights refusals as access denied")
+    void shouldRecognizeAccessDenied_forPrivilegeErrorCodes() {
+        assertThat(QueryByExampleAccessDeniedException.isAccessDenied(new SQLException("column", "42000", 1143))).isTrue();
+        assertThat(QueryByExampleAccessDeniedException.isAccessDenied(new SQLException("file", "42000", 1227))).isTrue();
+        assertThat(QueryByExampleAccessDeniedException.isAccessDenied(new SQLException("h2", "90096", 90096))).isTrue();
+        assertThat(QueryByExampleAccessDeniedException.isAccessDenied(
+                new SQLException("wrapped", new SQLException("table", "42000", 1142)))).isTrue();
+        assertThat(QueryByExampleAccessDeniedException.isAccessDenied(new SQLException("syntax", "42000", 1064))).isFalse();
+        assertThat(QueryByExampleAccessDeniedException.isAccessDenied(null)).isFalse();
+    }
+
+    @Test
+    @DisplayName("audits an unavailable reporting account without running the query")
+    void shouldAuditUnavailable_whenReportingAccountCannotBeUsed() throws SQLException {
+        ReportingAccountUnavailableException unavailable =
+                new ReportingAccountUnavailableException("db_reporting_username is not set");
+        RptByExampleData unprovisioned = new RptByExampleData(ignored -> {
+            throw unavailable;
+        });
+        try (LogCapture log = LogCapture.forLogger(RptByExampleData.class)) {
+            assertThatThrownBy(() -> unprovisioned.execute(
+                    "select demographic_no from demographic", properties, "999998"))
+                    .isSameAs(unavailable);
+
+            assertAudit(log, 0, "unavailable");
+            assertThat(logged(log, Level.WARN,
+                    "Query-by-Example unavailable provider={} reason={}; see docs/query-by-example-least-privilege.md"))
+                    .containsExactly("999998", "db_reporting_username is not set");
+        }
+        verify(connection, never()).prepareStatement(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @Test
+    @DisplayName("never falls back to the application account when no reporting account is configured")
+    void shouldNotUseApplicationAccount_whenReportingAccountIsNotConfigured() {
+        try (MockedStatic<LegacyJdbcQuery> legacy = mockStatic(LegacyJdbcQuery.class,
+                org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            assertThatThrownBy(() -> new RptByExampleData().execute(
+                    "select demographic_no from demographic", properties, "999998"))
+                    .isInstanceOf(ReportingAccountUnavailableException.class);
+
+            legacy.verify(LegacyJdbcQuery::getConnection, never());
+        }
+    }
+
+    @Test
+    @DisplayName("runs the query a substituted validator accepts, so the database boundary can be tested alone")
+    void shouldUseSubstitutedValidator_whenOneIsProvided() throws SQLException {
+        when(connection.prepareStatement("select * from security",
+                ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY)).thenReturn(statement);
+        RptByExampleData withoutDenylist = new RptByExampleData(ignored -> connection,
+                (sql, ignoredProperties) -> LegacyJdbcQuery.trustedSelectSql(sql));
+
+        RptByExampleData.QueryResult result = withoutDenylist.execute("select * from security", properties, "999998");
+
+        assertThat(result.rowCount()).isEqualTo(1);
+        assertThatThrownBy(() -> reportData.execute("select * from security", properties, "999998"))
+                .isInstanceOf(QueryByExampleValidationException.class);
+    }
+
+    @Test
     @DisplayName("rejects unsafe SQL before acquiring a database connection")
     void shouldRejectBeforeConnecting_whenSqlIsUnsafe() throws SQLException {
         assertThatThrownBy(() -> reportData.execute("delete from demographic", properties, "999998"))
@@ -328,5 +408,32 @@ class RptByExampleDataUnitTest {
 
         verify(connection, never()).prepareStatement(org.mockito.ArgumentMatchers.anyString(),
                 org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    // Logged lines are read with LogCapture, never by a static mock of MiscUtils: a class first loaded inside such a
+    // mock keeps the mock as its static logger for the rest of the Surefire fork, and later tests capturing that class's
+    // log then see nothing (PathValidationUtils, through ProviderSignatureImage2ActionUnitTest).
+    private static final String AUDIT =
+            "Query-by-Example audit provider={} queryHash={} queryLength={} durationMs={} rowCount={} outcome={}";
+
+    /** The parameters of the one event logged at {@code level} with exactly {@code format}. */
+    private static Object[] logged(LogCapture log, Level level, String format) {
+        List<LogEvent> matching = log.events().stream()
+                .filter(event -> event.getLevel() == level && format.equals(event.getMessage().getFormat()))
+                .toList();
+        assertThat(matching).as("%s events logged as: %s", level, format).hasSize(1);
+        return matching.get(0).getMessage().getParameters();
+    }
+
+    /** The one audit line for provider 999998 and the 38-character test query. */
+    private static void assertAudit(LogCapture log, int rowCount, String outcome) {
+        Object[] audit = logged(log, Level.INFO, AUDIT);
+        assertThat(audit).hasSize(6);
+        assertThat(audit[0]).isEqualTo("999998");
+        assertThat(audit[1]).isInstanceOf(String.class);
+        assertThat(audit[2]).isEqualTo(38);
+        assertThat(audit[3]).isInstanceOf(Long.class);
+        assertThat(audit[4]).isEqualTo(rowCount);
+        assertThat(audit[5]).isEqualTo(outcome);
     }
 }

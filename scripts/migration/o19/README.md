@@ -7,7 +7,9 @@ The importer itself is part of the `carlos-ctl` package, its own repository
 since the split ([carlos-emr/carlos-ctl](https://github.com/carlos-emr/carlos-ctl),
 `carlos_ctl/o19*.py`); this directory holds what stays beside the schema —
 the manifest generator, its curation overlays, the shipped manifests' tests
-(`tests/`) and rehearsal fixtures. The generated manifests themselves are
+(`tests/`) and rehearsal fixtures. For a verified extracted source archive, supply `--oscar-commit` with its
+full pinned SHA instead of relying on git metadata; keep the archive provenance.
+The generated manifests themselves are
 `debian/assets/o19-manifest/*.json`, installed by `carlos-emr` under
 `/usr/share/carlos-emr/o19-manifest/` and loaded by the CLI at run time.
 
@@ -38,7 +40,11 @@ fixtures/                vendored O19 demo data & stock properties
                          dataset lacks (demo-data/clinical.sql),
                          documents-tree manifest/generator + fixture rows,
                          documents/make-o19-bundle.sh (packs the inputs into
-                         every --bundle variant used by the rehearsal)
+                         every --bundle variant used by the rehearsal), and
+                         oscar15-site/: one clinic's OSCAR 15 schema (no
+                         rows) with reproduce.py, which rebuilds it in
+                         MariaDB and checks carlos-ctl's preflight and
+                         adaptation ledger against expected/
 ```
 
 ## Packing the rehearsal bundles
@@ -81,9 +87,11 @@ Use the exact source commit recorded in `fixtures/PROVENANCE.md`: the
 the shipped manifests. For verification, add `--check` to generation.
 
 Outputs (generated — never hand-edit): `debian/assets/o19-manifest/
-o19map_schema.json`, `o19map_props.json`, `o19_preflight.json` (each with
-`"format": 1`, which the CLI's loader checks) and, with `--ctl-src`, the
-marker-delimited data block in the CLI's `o19_preflight.py`. Any O19 table
+o19map_schema.json`, `o19map_props.json`, `o19_preflight.json` (schema
+`"format": 4`, properties `"format": 1`, preflight `"format": 2`, which the
+CLI's loader checks) and, with `--ctl-src`, the two
+marker-delimited blocks in the CLI's `o19_preflight.py` (the data block and
+the schema-patch block, below). Any O19 table
 the overlays don't classify is emitted as
 class `unknown`, which `test_manifest_integrity.py` refuses — classify it in
 `overrides_schema.py` and bump `SCHEMA_MAP_VERSION` (`o19map-N`; deliberately
@@ -91,7 +99,7 @@ not CalVer-shaped so it can't be misread as a CARLOS release version).
 
 `--check` regenerates in memory and exits non-zero on drift (for review);
 it covers the three JSON manifests and, with `--ctl-src`, the generated
-block in `o19_preflight.py`. The outputs carry no wall-clock stamp, only the O19
+blocks in `o19_preflight.py`. The outputs carry no wall-clock stamp, only the O19
 source commit, so an unchanged input regenerates byte-identical output.
 Credential-bearing stock defaults are never emitted (`SECRET_DEFAULT_KEYS`
 lists the keys instead; the props phase always surfaces them for review).
@@ -104,6 +112,137 @@ those so a baseline-skipped key cannot flip behaviour silently), and
 `BUNDLE_KEY_RENAMES` targets `overrides_props.BUNDLE_PREFIX_RENAMES` asks for.
 A declared bundle prefix that matches no O19 key, or that still resolves in the
 CARLOS bundle, fails generation.
+
+### The Consent ruling (one live record per patient and consent type)
+
+`VALUE_EXPRS["Consent"]` in `overrides_schema.py` makes the import keep
+one live `Consent` row per patient and consent type: an opt-out first,
+then a consent the patient confirmed directly, then the most recent,
+then the higher id. Consents deleted in OSCAR 19 stay deleted, a consent
+with no recorded decision is retired and stored as an opt-out, and no
+row is dropped. `deleted` is read from a helper table the ETL builds
+before the copy, `o19_archive.Consent__live`, which also records what
+each row held before and why it was changed. `{archive}` in an
+expression stands for the archive schema; the ETL fills it in.
+
+The shipped manifest carries these expressions, and
+`test_manifest_integrity.TestTheShippedManifestRanksConsent` fails if a
+regeneration or a merge drops them. Keep them in the overlay: the ETL
+refuses, before its first write, a manifest whose `Consent` entry does
+not carry them, because copied without the rule deleted consents would
+arrive live and undecided ones as opt-ins.
+What the operator sees (report lines, failure messages) is in
+`docs/o19-import-deb.md`.
+
+The `drugs.special` regression in `verify_sql_semantics.py` loads the synthetic
+`fixtures/drug-special.sql` into disposable schemas. Use `CARLOS_CTL_SRC` to
+select the CLI checkout being tested. The rehearsal exercises both the charset
+repair and an exact medication dump. A CLI that implements the charset repair
+but lacks digest format 4 fails the medication transfer check. For older CLIs
+that lack the charset repair itself, `--require-exact-special-repair` makes
+the missing capability a failure. [Charset repair](https://github.com/carlos-emr/carlos-ctl/pull/18),
+[exact transfer qualification](https://github.com/carlos-emr/carlos/issues/6420)
+
+### Columns from other OSCAR lines: `adaptive` and `held`
+
+A clinic on another OSCAR line (an older OSCAR, an Open-O build) can bring
+columns OSCAR 19 lacks but CARLOS has under the same name: a prevention's
+SNOMED code, a patient's residential address or pronouns. For every copy or
+merge table, `classify_unfilled_columns` rules on each CARLOS column the map
+leaves unfilled, keyed by CARLOS's spelling:
+
+- `adaptive`: `{column: {"origin": <dated script or "">, "type": <CARLOS
+  COLUMN_TYPE>, "nullable": <CARLOS's declaration; null where the server
+  decides it, a TIMESTAMP that says neither>, "primitive": true <only when
+  a CARLOS entity reads it as a Java primitive>}}`, on copy tables only.
+  carlos-ctl 1.4.0 (ETL contract 8) copies the dump's same-named column into
+  it only when every value the dump's declaration allows arrives unchanged.
+  It decides from the two declarations before reading a row. First the type
+  (`adaptive_type_refusal`):
+  - integers: one that holds the whole range (signed into unsigned never,
+    unsigned into signed only when the target is wider; ZEROFILL is
+    unsigned);
+  - text: as many characters, with CHAR only from CHAR; for a TEXT target,
+    as many bytes once in utf8mb4, counting a source in a character set
+    other than utf8 or utf8mb4 at four bytes a character;
+  - bytes: as many bytes, with BINARY only from the same BINARY;
+  - any other type: the same declaration. For an ENUM or SET that means
+    the same members in the same order, each spelled exactly: case and
+    inner spaces are part of a value. `column_base_type` writes the type
+    as the server's COLUMN_TYPE does, members included.
+
+  Then the values the copy itself would rewrite (`adaptive_value_refusal`):
+  no NULL the dump's column can hold (nullable, or not reported) into a
+  column CARLOS declares NOT NULL or reads as a primitive, where it would
+  become the type's zero; and no DATE, DATETIME or TIMESTAMP into a nullable
+  one, where a zero date would become NULL. A ruling that does not say is
+  read the way that refuses.
+
+  A copied column therefore never meets the width check's refusal, which no
+  `--accept` clears, and none of its values changes. Any other column is
+  archived as before, and the preflight asks for a ruling and gives the
+  reason. `origin` is cited in the operator's ledger.
+
+  The rule decides from the ruling, so a rehearsal plans what a packaged
+  import plans. The copy writes what the target declares, so P4 also puts
+  the target's own declaration of each column it fills through the same
+  tests (`adaptive_target_refusal`) and requires its text in utf8mb4, as
+  CARLOS declares it. A target that would change a value, or that generates
+  the column itself, is refused before the first write.
+
+  `type` and `nullable` are what a migrated CARLOS database declares, so
+  `test_manifest_integrity` holds every ruling to the physical schema
+  contract (`database/mysql/schema-contract/`), and every text ruling to a
+  utf8mb4 column of it. A guarded migration whose DDL the generator does
+  not model, such as a widening built with CONCAT, fails that test instead
+  of shipping a stale declaration, and a database the packaged migrations
+  built never meets P4's refusal.
+- `held`: `{column: reason}`, never filled this way. The reasons, first match
+  wins: a merge table (its rows are matched against the CARLOS seed); a login
+  or credential table (`ADAPTIVE_LOGIN_TABLES`, `CREDENTIAL_TABLES`); a
+  primary or unique key; a generated column; a column naming ids of a table
+  whose rows the import does not carry; a column a CARLOS forward migration
+  added (no OSCAR line has it).
+
+A column gets neither ruling when the map fills it, or when the map already
+reads the dump's column of that name under another name, or drops it. Both keys are
+additions an earlier carlos-ctl's loader passes over, so the manifest still
+loads in a release before 1.4.0, which archives these columns as before.
+`test_manifest_integrity.py`
+(`TestAdaptiveAndHeldColumns`) checks the shipped lists against the CARLOS
+columns and the overlays.
+
+### The schema-patch block
+
+With `--ctl-src`, the generator also rewrites a second block in
+`o19_preflight.py`, between `BEGIN GENERATED SCHEMA PATCHES` and its end
+marker: the dated `update-YYYY-MM-DD*.sql` scripts and, for each, the tables
+and columns it left standing. What a script left standing is read in
+statement order, so a script that drops a table no earlier script created
+and creates it again (`update-2011-04-01.sql` and `DemographicContact`) left
+the new one, and one that creates and then drops it left nothing. A script
+that drops a table an earlier script left and creates it again
+(`update-2011-03-14.sql` and `EyeformConsultationReport`) re-creates it: the
+table stays the earlier script's, since a database that skipped the
+re-creation has it too, and the re-creation is marked only by the columns
+the earlier definition lacked. The CLI's `source-fingerprint`
+finding matches a dump against it to report the dump's OSCAR line and patch
+level. The finding is informational and changes nothing in the run. The
+scripts come from the O19 checkout (`oscar`) and from CARLOS's frozen legacy set,
+`database/mysql/updates/`, dated before `CARLOS_LEGACY_PATCHES_FROM`
+(`later`: what stable lines and Open-O added after OSCAR 19 forked). A `later`
+script is never credited with an object an OSCAR 19 install creates itself,
+and a script whose objects all sit on tables only one province's install
+scripts create (the dated scripts left out, since every province's sources
+carry them) is tagged with that province, so the other province's dumps do
+not report it missing. A script with objects on such tables and on tables
+every clinic can have is marked by the latter alone. A
+carlos-ctl checkout older than the block has no markers: the generator notes
+that and leaves it alone rather than failing. CI's
+`scripts/ci/prepare-cli-manifest-test-copy.py` refreshes only the data block,
+so a carlos-ctl release carries the patch list it was committed with;
+regenerate with `--ctl-src` and commit the block in carlos-ctl when the O19
+pin or the legacy set changes.
 
 ## Verifying the DDL parse
 
@@ -238,7 +377,52 @@ bytes through the real plan/ALTER/copy path, asserts byte-identity and P7's
 agreement, and re-runs the copy with the clause stripped to show the
 truncation it guards against.
 
+## Preserve medication doses during source export
+
+**Package prerequisite.** carlos-ctl 1.3.6 rejects the supplemented dump during
+staging. Its format 3 digests can also match a rounded stock dump. Use the procedure below
+only with a released source preflight and destination importer that support the precision
+supplement and digest format 4. Keep the original source available for re-export.
+The matching package release and installed transfer rehearsal are tracked in
+[#6420](https://github.com/carlos-emr/carlos/issues/6420).
+
+MariaDB can print only six significant digits when dumping an OSCAR19 `FLOAT`. A dose
+stored as the nearest float to one-third can therefore restore as a different number.
+Once only the rounded dump remains, the original dose cannot be recovered by formatting it.
+
+Use a quiescent source and the same database identity for the dump, the precision supplement
+and the source digests. The supplement reads the original `drugs`, `favorites` and
+`DrugDispensingMapping` rows. Its SQL belongs inside the dump for the throwaway staging
+restore. Keep the database and report files private. The source-side tool ships in
+`/usr/share/carlos-emr/o19-manifest/export-medication-floats.py` and runs with Python 3.4 or later.
+
+The following example uses the local socket and an OSCAR19 database named `oscar`.
+Retain any view exclusion or version-specific flags identified by the source assessment.
+Stop all source writers before running the commands and keep them stopped until the format 4
+digests have been generated.
+
+```bash
+set -euo pipefail
+umask 077
+mysqldump --single-transaction --quick --skip-triggers oscar |
+  python3 /usr/share/carlos-emr/o19-manifest/export-medication-floats.py --complete-dump --db oscar |
+  gzip > o19.sql.gz.partial
+mv o19.sql.gz.partial o19.sql.gz
+```
+
+Use the matching standalone carlos-ctl preflight with `--digests o19-digests.json` and
+pass the resulting file with the dump to `import-o19`. See the
+[preflight command in the import runbook](../../../docs/o19-import-deb.md#1-assess-the-clinic-first-before-any-backup-is-shipped). A legacy format 3 report can match even after this
+kind of dose rounding. Re-export from the original source when the receiving verifier
+reports a medication-table difference. [carlos-ctl transfer verification](https://github.com/carlos-emr/carlos-ctl/pull/32)
+
 ## Building the rehearsal fixture
+
+`build-o19-fixture.sh` embeds the exact medication `FLOAT` supplement (`export-medication-floats.py`)
+and checks before creating the bundle that a compatible `carlos-ctl` importer (digest format 4 and
+the medication `FLOAT` supplement, tracked in [#6420](https://github.com/carlos-emr/carlos/issues/6420))
+is available in `/usr/lib/carlos-ctl`, `CARLOS_CTL_SRC`, or `--carlos-ctl-dir`. The compatibility
+check stops before creating a dump whenever the importer lacks this support.
 
 ```bash
 scripts/migration/o19/build-o19-fixture.sh \
@@ -283,11 +467,28 @@ with accented text in both the correctly-encoded and the deliberately
 double-encoded form so the charset scan, the per-row repair and the
 `charset-repair` sign-off are actually exercised, plus the province's own
 `demo-data/clinical-<province>.sql`) and emits the
-three turnkey inputs:
-`o19-fixture.sql.gz`, `o19-documents.tar.gz` (generated placeholder tree —
-includes one deliberate missing-file row and one orphan file so the
-documents-phase reconciliation gate is exercised), and `oscar.properties`
-(the synthetic clinic-example file covering every props disposition).
+three turnkey inputs. The dump is `o19-fixture.sql.gz`, the documents
+archive is `o19-documents.tar.gz`, and the synthetic clinic example is
+`oscar.properties`. The documents archive carries the stock letter
+eForm's `eform/images/editControl.js` from the same OSCAR 19 checkout.
+The standalone `fixtures/documents/make-documents-tar.sh <output-dir>`
+command generates the five original synthetic document and image files.
+To include the stock editor when running the helper directly, pass
+`<oscar-src>/src/main/webapp/share/javascript/eforms/editControl.js`
+as the second argument.
+The fixture still includes an orphan file and a chart row for
+`demo_missing_scan.pdf` whose attachment is deliberately absent.
+
+On a disposable CARLOS install for the fixture's province, pack the
+inputs with [make-o19-bundle.sh](fixtures/documents/make-o19-bundle.sh)
+after dropping the LDAP settings from the copy of `oscar.properties`
+being packed. Run `carlos-ctl o19-preflight --bundle` with the bundle and
+its SHA-256. In `/var/lib/carlos-emr/o19-import/preflight.json`, check
+that `required_accepts` includes `missing-source-documents` and the
+findings have neither `B5-ldap` nor `source-document-problems`. The
+private `preflight-documents-details.txt` should list
+`demo_missing_scan.pdf` as the single attachment needing a decision.
+
 `--with-olis` additionally loads `olis/olisinit.sql` to exercise the
 OLIS-dropped path. `--with-updates` applies the O19 `updates/*.sql` patch
 history best-effort before the demo data (real dumps carry ~280 privilege

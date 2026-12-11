@@ -30,16 +30,16 @@
 --%>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
 %>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin.reporting,_admin" rights="r"
+<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.billing,_billing" rights="r"
                    reverse="<%=true%>">
     <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin.reporting&type=_admin");%>
+    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin.billing&type=_billing");%>
 </security:oscarSec>
 <%
     if (!authed) {
@@ -62,12 +62,26 @@
 <%@page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
 <%@ page import="io.github.carlos_emr.SxmlMisc" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTeleplanGroupReport2Action" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
 <%
     ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
     BillActivityDao billActivityDao = SpringUtils.getBean(BillActivityDao.class);
+    BcTeleplanAccessValidator.Scope teleplanScope =
+            (BcTeleplanAccessValidator.Scope) request.getAttribute(ViewBillingTeleplanGroupReport2Action.SCOPE_ATTRIBUTE);
+    if (teleplanScope == null) {
+        teleplanScope = new BcTeleplanAccessValidator.Scope(false, java.util.Set.of(), java.util.Set.of());
+    }
+    BcTeleplanAccessValidator.Scope generateScope =
+            (BcTeleplanAccessValidator.Scope) request.getAttribute(ViewBillingTeleplanGroupReport2Action.GENERATE_SCOPE_ATTRIBUTE);
+    if (generateScope == null) {
+        generateScope = new BcTeleplanAccessValidator.Scope(false, java.util.Set.of(), java.util.Set.of());
+    }
+    boolean canGenerateAll = Boolean.TRUE.equals(
+            request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE));
 %>
 <%
     GregorianCalendar now = new GregorianCalendar();
@@ -105,9 +119,6 @@
     if (curMonth == 10) monthCode = "J";
     if (curMonth == 11) monthCode = "K";
     if (curMonth == 12) monthCode = "L";
-    String ohipdownload = oscarVariables.getProperty("HOME_DIR");
-    ;
-    session.setAttribute("ohipdownload", ohipdownload);
 %>
 <html>
 <head>
@@ -208,7 +219,9 @@
                                      size="2" color="#003366">Select provider </font></b></td>
             <td width="254"><b><font face="Arial, Helvetica, sans-serif"
                                      size="2" color="#003366"> <select name="providers">
+                <% if (canGenerateAll) { %>
                 <option value="all">All Providers</option>
+                <% } %>
                 <%
                     String proFirst = "";
                     String proLast = "";
@@ -217,7 +230,9 @@
                     String billinggroup_no;
                     int Count = 0;
                     for (Provider p : providerDao.getActiveProviders()) {
-                        if (p.getOhipNo() != null && !p.getOhipNo().isEmpty()) {
+                        // Offer only practitioner numbers the generator accepts for this caller.
+                        if (p.getOhipNo() != null && !p.getOhipNo().isEmpty()
+                                && generateScope.permitsOhipNo(p.getOhipNo())) {
                             proFirst = p.getFirstName();
                             proLast = p.getLastName();
                             proOHIP = p.getOhipNo();
@@ -230,7 +245,6 @@
 
                         }
                     }
-//
                 %>
             </select> </font></b></td>
             <td width="181"><b><!--<font face="Arial, Helvetica, sans-serif" size="2">Select
@@ -283,14 +297,27 @@
 
 
         List<BillActivity> bas = billActivityDao.findCurrentByDateRange(ConversionUtils.fromDateString(thisyear + "-01-01 00:00:00"), ConversionUtils.fromDateString(thisyear + "-12-31 23:59:59"));
+        // Each link uses the download action's own decision; a shared MSP file is looked up once.
+        Map<String, List<BillActivity>> currentByFilename = new HashMap<String, List<BillActivity>>();
+        java.util.function.Function<String, List<BillActivity>> currentBatches =
+                name -> currentByFilename.computeIfAbsent(name, billActivityDao::findCurrentByFilename);
 
         for (BillActivity ba : bas) {
+            oFile = ba.getOhipFilename();
+            hFile = ba.getHtmlFilename();
+            // Decide each file independently: in a multi-provider batch the shared MSP file can be out
+            // of scope while this provider's own HTML report is still downloadable.
+            boolean mspPermitted = BcTeleplanAccessValidator.permitsListedDownload(
+                    oFile, BcTeleplanAccessValidator.ReportType.MSP, currentBatches, teleplanScope);
+            boolean htmlPermitted = BcTeleplanAccessValidator.permitsListedDownload(
+                    hFile, BcTeleplanAccessValidator.ReportType.HTML, currentBatches, teleplanScope);
+            if (!mspPermitted && !htmlPermitted) {
+                continue;
+            }
             pro_ohip = ba.getProviderOhipNo();
             pro_group = ba.getGroupNo();
             updatedate = ConversionUtils.toTimestampString(ba.getUpdateDateTime());
             cr = ba.getClaimRecord();
-            oFile = ba.getOhipFilename();
-            hFile = ba.getHtmlFilename();
     %>
 
     <tr
@@ -310,15 +337,15 @@
         </font><font
                 face="Arial, Helvetica, sans-serif" size="2" color="#003366"></font></td>
         <td><font face="Arial, Helvetica, sans-serif" size="2"
-                  color="#003366"><a
-                href="<%= request.getContextPath() %>/servlet/OscarDownload?homepath=ohipdownload&filename=<carlos:encode value='<%= oFile %>' context="uriComponent"/>"
+                  color="#003366"><% if (mspPermitted) { %><a
+                href="<%= request.getContextPath() %>/billing/CA/BC/DownloadBilling?filename=<carlos:encode value='<%= oFile %>' context="uriComponent"/>&amp;type=msp"
                 target="_blank"><carlos:encode value='<%= oFile %>' context="html"/>
-        </a></font></td>
+        </a><% } else { %><span title="Shared claim file outside your billing scope">&mdash;</span><% } %></font></td>
         <td><font face="Arial, Helvetica, sans-serif" size="2"
-                  color="#003366"><a
-                href="<%= request.getContextPath() %>/servlet/OscarDownload?homepath=ohipdownload&filename=<carlos:encode value='<%= hFile %>' context="uriComponent"/>"
+                  color="#003366"><% if (htmlPermitted) { %><a
+                href="<%= request.getContextPath() %>/billing/CA/BC/DownloadBilling?filename=<carlos:encode value='<%= hFile %>' context="uriComponent"/>&amp;type=html"
                 target="_blank"><carlos:encode value='<%= hFile %>' context="html"/>
-        </a></font></td>
+        </a><% } else { %><span title="Report outside your billing scope">&mdash;</span><% } %></font></td>
     </tr>
     <%
         }

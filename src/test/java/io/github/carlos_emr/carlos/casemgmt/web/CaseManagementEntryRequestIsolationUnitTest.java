@@ -3,24 +3,40 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementCPP;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
+import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
+import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.util.LabelValueBean;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +49,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.context.WebApplicationContext;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -44,6 +61,7 @@ import static org.mockito.Mockito.*;
 class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
     private MockHttpSession session;
     private CaseManagementManager manager;
+    private CasemgmtNoteLockDao locks;
     private OscarAppointmentDao appointments;
     private DemographicManager demographics;
     private SecurityInfoManager security;
@@ -55,7 +73,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         manager = createAndRegisterMock(CaseManagementManager.class);
-        createAndRegisterMock(CasemgmtNoteLockDao.class);
+        locks = createAndRegisterMock(CasemgmtNoteLockDao.class);
         appointments = createAndRegisterMock(OscarAppointmentDao.class);
         demographics = createAndRegisterMock(DemographicManager.class);
         security = createAndRegisterMock(SecurityInfoManager.class);
@@ -65,6 +83,8 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         for (String patient : List.of("101", "202")) {
             when(security.hasPrivilege(login, "_demographic", "r", patient)).thenReturn(true);
             when(security.hasPrivilege(login, "_casemgmt.issues", "w", patient)).thenReturn(true);
+            when(security.hasPrivilege(login, "_eChart", "w", patient)).thenReturn(true);
+            when(security.hasPrivilege(login, "_casemgmt.notes", "w", patient)).thenReturn(true);
             when(security.isAllowedAccessToPatientRecord(login, Integer.valueOf(patient))).thenReturn(true);
         }
         session = new MockHttpSession();
@@ -73,6 +93,12 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         session.setAttribute("case_program_id", "7");
         session.setAttribute("casemgmt_oscar_baseurl", "https://clinic.example");
         LoggedInInfo.setLoggedInInfoIntoSession(session, login);
+        EctProgramManager defaults = mock(EctProgramManager.class);
+        when(defaults.getProgramBeans("999998", null)).thenReturn(List.of(new LabelValueBean("Default", "7")));
+        when(defaults.getDefaultProgramId("999998")).thenReturn(7);
+        WebApplicationContext context = mock(WebApplicationContext.class);
+        when(context.getBean("ectProgramManager")).thenReturn(defaults);
+        session.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
         forms = new HashMap<>();
         properties = mock(CarlosProperties.class);
         when(properties.getProperty(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
@@ -105,7 +131,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
             assertThat(note.getEncounter_type()).isEqualTo(patient.equals("101") ? "telephone" : "office");
             Map<String, String> billing = billingParameters(edited.request());
             assertThat(billing).containsEntry("demographic_no", patient)
-                    .containsEntry("demographic_name", patient.equals("101") ? "Adams,Alice" : "Brown,Bob")
+                    .doesNotContainKey("demographic_name")
                     .containsEntry("appointment_no", patient.equals("101") ? "9001" : "9002")
                     .containsEntry("appointment_date", patient.equals("101") ? "2026-10-15" : "2025-02-20");
             assertThat(session.getAttribute("billing_url")).isNull();
@@ -115,7 +141,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
             assertThat(opened.get(i).request().getAttribute("billing_url")).isEqualTo(originalUrls.get(i));
             assertThat(billingParameters(opened.get(i).request()))
                     .containsEntry("demographic_no", i == 1 ? "202" : "101")
-                    .containsEntry("demographic_name", i == 1 ? "Brown,Bob" : "Adams,Alice")
+                    .doesNotContainKey("demographic_name")
                     .containsEntry("appointment_no", i == 1 ? "9002" : "9001");
         }
         assertThat(forms).containsKeys("caseManagementEntryForm101", "caseManagementEntryForm202");
@@ -147,7 +173,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(note.getDemographic_no()).isEqualTo("303");
         assertThat(note.getEncounter_type()).isEmpty();
         assertThat(billingParameters(edited.request())).containsEntry("demographic_no", "303")
-                .containsEntry("demographic_name", "Clark,Carol").containsEntry("appointment_no", "0");
+                .doesNotContainKey("demographic_name").containsEntry("appointment_no", "0");
         assertThat(EncounterPatientContext.findEncounter(request("303"), "303")).isNull();
         assertThat(EncounterPatientContext.findEncounter(request("202"), "202").patientFirstName).isEqualTo("Bob");
     }
@@ -171,7 +197,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         EditedNote edited = edit("101", true, null, requestedAppointment);
         String after = java.time.LocalDate.now().toString();
         Map<String, String> billing = billingParameters(edited.request());
-        assertThat(billing).containsEntry("demographic_no", "101").containsEntry("demographic_name", "Adams,Alice")
+        assertThat(billing).containsEntry("demographic_no", "101").doesNotContainKey("demographic_name")
                 .containsEntry("appointment_no", expectedAppointment);
         if (expectedDate.equals("TODAY")) {
             assertThat(billing.get("appointment_date")).isIn(before, after);
@@ -198,6 +224,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             for (String patient : new String[]{"101", "202"}) {
+                ChartProgramContext.remember(request(patient), "7");
                 MockHttpServletRequest request = request(patient);
                 request.setParameter("method", method);
                 // These handlers populate "from" before returning the full editor view.
@@ -212,15 +239,21 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
                 else verify(action).submitChangeDiagnosis();
                 verify(action, never()).edit();
                 assertThat(billingParameters(request)).containsEntry("demographic_no", patient)
-                        .containsEntry("demographic_name", patient.equals("101") ? "Adams,Alice" : "Brown,Bob")
+                        .doesNotContainKey("demographic_name")
                         .containsEntry("appointment_no", patient.equals("101") ? "9001" : "9002");
                 assertThat(session.getAttribute("billing_url")).isNull();
                 completedRequests.add(request);
             }
         }
         assertThat(billingParameters(completedRequests.get(0))).containsEntry("demographic_no", "101")
-                .containsEntry("demographic_name", "Adams,Alice").containsEntry("appointment_no", "9001");
-        verifyNoInteractions(manager);
+                .doesNotContainKey("demographic_name").containsEntry("appointment_no", "9001");
+        if (method.equals("save")) {
+            verify(manager).hasAccessRight("note-read-only", "access", "999998", "101", "7");
+            verify(manager).hasAccessRight("note-read-only", "access", "999998", "202", "7");
+            verifyNoMoreInteractions(manager);
+        } else {
+            verifyNoInteractions(manager);
+        }
     }
 
     @Test
@@ -341,7 +374,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("filter_providers", "200");
         request.setParameter("issues", "73");
         try (var props = mockStatic(CarlosProperties.class);
-             var views = mockConstruction(CaseManagementView2Action.class)) {
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action(request).edit()).isEqualTo("view");
         }
@@ -370,8 +403,798 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
 
     private record EditedNote(CaseManagementNote note, MockHttpServletRequest request) { }
 
+    @Test
+    void shouldRetainEachProgramsUnsavedForm_whenTheSamePatientOpensInTwoPrograms() throws Exception {
+        MockHttpServletRequest first = request("101");
+        io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.remember(first, "11");
+        first.setParameter("note_edit", "new");
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(first).edit()).isEqualTo("view");
+        }
+        String firstKey = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.formKey(first, "101");
+        CaseManagementEntryFormBean firstForm = (CaseManagementEntryFormBean) forms.get(firstKey);
+        firstForm.getCaseNote().setNote("Unsaved first-program draft");
+
+        MockHttpServletRequest second = request("101");
+        io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.remember(second, "22");
+        second.setParameter("note_edit", "new");
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(second).edit()).isEqualTo("view");
+        }
+        String secondKey = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.formKey(second, "101");
+        CaseManagementEntryFormBean secondForm = (CaseManagementEntryFormBean) forms.get(secondKey);
+        secondForm.getCaseNote().setNote("Unsaved second-program draft");
+
+        assertThat(secondKey).isNotEqualTo(firstKey);
+        assertThat(firstForm).isNotSameAs(secondForm);
+        assertThat(firstForm.getCaseNote().getNote()).isEqualTo("Unsaved first-program draft");
+        assertThat(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.resolve(first)).isEqualTo("11");
+        assertThat(secondForm.getCaseNote().getNote()).isEqualTo("Unsaved second-program draft");
+        assertThat(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.resolve(second)).isEqualTo("22");
+        assertThat(forms.get(firstKey)).isSameAs(firstForm);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRestorePopulatedChartDraftsWithoutLosingTheirDataOrMixingWindowState_afterSessionSerialization(
+            boolean samePatient) throws Exception {
+        var linkDao = createAndRegisterMock(CaseManagementNoteLinkDAO.class);
+        MockHttpServletRequest firstRequest = request("101");
+        MockHttpServletRequest secondRequest = request(samePatient ? "101" : "202");
+        ChartProgramContext.remember(firstRequest, "11");
+        ChartProgramContext.remember(secondRequest, "22");
+        String firstKey = ChartProgramContext.formKey(firstRequest, "101");
+        String secondKey = ChartProgramContext.formKey(secondRequest, samePatient ? "101" : "202");
+        CaseManagementEntryFormBean first = populatedSessionForm("101", "11", 501L, linkDao);
+        CaseManagementEntryFormBean second = populatedSessionForm(samePatient ? "101" : "202", "22", 602L, linkDao);
+        Map<String, CaseManagementEntryFormBean> windows = new LinkedHashMap<>();
+        windows.put(firstKey, first);
+        windows.put(secondKey, second);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ObjectOutputStream output = new ObjectOutputStream(bytes)) {
+            output.writeObject(windows);
+        }
+
+        Map<?, ?> restored;
+        try (ObjectInputStream input = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+            restored = (Map<?, ?>) input.readObject();
+        }
+
+        assertThat(restored.keySet()).isEqualTo(windows.keySet());
+        CaseManagementEntryFormBean restoredFirst = (CaseManagementEntryFormBean) restored.get(firstKey);
+        CaseManagementEntryFormBean restoredSecond = (CaseManagementEntryFormBean) restored.get(secondKey);
+        assertRestoredSessionForm(restoredFirst, first);
+        assertRestoredSessionForm(restoredSecond, second);
+        assertThat(restoredFirst).isNotSameAs(restoredSecond);
+        restoredFirst.getCaseNote().setNote("Changed only in the restored first window");
+        restoredFirst.getCpp().setReminders("Changed first-window reminder");
+        restoredFirst.getGroupNoteClientIds()[0] = "303";
+        restoredFirst.getIssueCheckList().getFirst().getIssueDisplay().certain = "uncertain";
+        assertThat(restoredSecond).usingRecursiveComparison()
+                .ignoringFieldsMatchingRegexes("(^|.*\\.)caseManagementNoteLinkDao$").isEqualTo(second);
+        assertThat(first.getCaseNote().getNote()).contains("11").contains("\r\n").endsWith("  ");
+        assertThat(first.getCpp().getReminders()).isEqualTo("Reminder 11");
+        assertThat(first.getGroupNoteClientIds()).containsExactly("101", "202");
+        verify(linkDao).getLastLinkByNote(501L);
+        verify(linkDao).getLastLinkByNote(602L);
+        verifyNoMoreInteractions(linkDao);
+    }
+
+    private CaseManagementEntryFormBean populatedSessionForm(String patient, String program, long noteId,
+                                                              CaseManagementNoteLinkDAO linkDao) {
+        String raw = "  FAKE unsaved " + patient + "/" + program + "\r\n<literal>& Ω  ";
+        CaseManagementNote note = new CaseManagementNote();
+        note.setId(noteId);
+        note.setUuid("session-" + patient + "-" + program);
+        note.setDemographic_no(patient);
+        note.setProviderNo("999998");
+        note.setProgram_no(program);
+        note.setNote(raw);
+        note.setHistory("Saved history " + program);
+        note.setObservation_date(new Date(1_700_000_000_000L + noteId));
+        note.setUpdate_date(new Date(1_700_000_001_000L + noteId));
+        note.setCreate_date(new Date(1_699_999_000_000L + noteId));
+        note.setRevision("2");
+        note.setReporter_caisi_role("701");
+        note.setReporter_program_team("73");
+        note.setBilling_code("A001");
+        note.setIncludeissue(false);
+        note.setPosition(3);
+        note.setEncounter_type("telephone");
+        note.setAppointmentNo((int) noteId + 9000);
+        note.setHourOfEncounterTime(2);
+        note.setMinuteOfEncounterTime(17);
+        note.setHourOfEncTransportationTime(null);
+        note.setMinuteOfEncTransportationTime(29);
+        Provider provider = new Provider("999998", "Session", "doctor", "F", "GP", "Fixture");
+        note.setProvider(provider);
+        note.setEditors(new ArrayList<>(List.of(provider)));
+        Issue catalog = new Issue();
+        catalog.setId(noteId + 100);
+        catalog.setCode("SESSION" + program);
+        catalog.setDescription("Existing issue " + program);
+        catalog.setRole("doctor");
+        CaseManagementIssue existing = new CaseManagementIssue();
+        existing.setId(noteId + 200);
+        existing.setDemographic_no(Integer.valueOf(patient));
+        existing.setIssue_id(catalog.getId());
+        existing.setIssue(catalog);
+        existing.setProgram_id(Integer.valueOf(program));
+        existing.setCertain(true);
+        existing.setMajor(true);
+        note.getIssues().add(existing);
+        existing.getNotes().add(note);
+        CheckBoxBean selected = new CheckBoxBean();
+        selected.setIssue(existing);
+        selected.setChecked("on");
+        selected.setUsed(true);
+        var display = selected.getIssueDisplay();
+        display.codeType = "system";
+        display.code = catalog.getCode();
+        display.description = catalog.getDescription();
+        display.location = "local";
+        display.acute = "chronic";
+        display.certain = "certain";
+        display.major = "major";
+        display.resolved = "unresolved";
+        display.role = "doctor";
+        display.priority = "high";
+        display.sortOrderId = 3;
+        display.setWriteAccess(false);
+        Issue pendingCatalog = new Issue();
+        pendingCatalog.setId(noteId + 300);
+        pendingCatalog.setCode("PENDING" + program);
+        pendingCatalog.setDescription("New issue " + program);
+        CheckIssueBoxBean pending = new CheckIssueBoxBean();
+        pending.setIssue(pendingCatalog);
+        pending.setChecked(true);
+        pending.setCommunity(true);
+        CaseManagementNoteExt extension = new CaseManagementNoteExt();
+        extension.setId(noteId + 400);
+        extension.setNoteId(noteId);
+        extension.setKeyVal(CaseManagementNoteExt.TREATMENT);
+        extension.setValue("Treatment <literal> " + program);
+        extension.setDateValue(new Date(1_700_000_000_000L));
+        note.getExtend().add(extension);
+        CaseManagementNoteLink link = new CaseManagementNoteLink(CaseManagementNoteLink.DOCUMENT, noteId + 500, noteId);
+        link.setId(noteId + 600);
+        link.setOtherId("Document " + program);
+        when(linkDao.getLastLinkByNote(noteId)).thenReturn(link);
+        assertThat(note.isDocumentNote()).isTrue(); // Populate the real nontransient link cache before passivation.
+        CaseManagementCPP cpp = new CaseManagementCPP();
+        cpp.setId(noteId + 700);
+        cpp.setDemographic_no(patient);
+        cpp.setProviderNo("999998");
+        cpp.setSocialHistory("Social " + program);
+        cpp.setFamilyHistory("Family " + program);
+        cpp.setMedicalHistory("Medical " + program);
+        cpp.setOngoingConcerns("Concern " + program);
+        cpp.setReminders("Reminder " + program);
+        cpp.setRiskFactors("Risk " + program);
+        cpp.setOtherSupportSystems("Support " + program);
+        cpp.setPrimaryPhysician("Physician " + program);
+        cpp.setPrimaryCounsellor("Counsellor " + program);
+        cpp.setPastMedications("Medication " + program);
+        cpp.setOtherFileNumber("File " + program);
+        cpp.setUpdate_date(new Date(1_700_000_000_000L));
+        CaseManagementEntryFormBean form = new CaseManagementEntryFormBean();
+        form.setCaseNote(note);
+        form.setCaseNote_note(raw);
+        form.setCaseNote_history(note.getHistory());
+        form.setCpp(cpp);
+        form.setIssueCheckList(new ArrayList<>(List.of(selected)));
+        form.setNewIssueCheckList(new CheckIssueBoxBean[]{pending});
+        form.setNewIssueList(new ArrayList<>(List.of(pendingCatalog)));
+        form.setDemoNo(patient);
+        form.setDemographicNo(patient);
+        form.setDemoName("FAKE patient " + patient);
+        form.setProviderNo("999998");
+        form.setProgramNo(program);
+        form.setNoteId(Long.toString(noteId));
+        form.setObservation_date("14-Oct-2026 10:00");
+        form.setAppointmentNo(Integer.toString(note.getAppointmentNo()));
+        form.setAppointmentDate("2026-10-14");
+        form.setStart_time("10:00");
+        form.setApptProvider("999998");
+        form.setProviderview("999998");
+        form.setBillRegion("ON");
+        form.setGroupNote(true);
+        form.setGroupNoteClientIds(new String[]{"101", "202"});
+        form.setGroupNoteTotalAnonymous(3);
+        form.setHourOfEncounterTime(2);
+        form.setMinuteOfEncounterTime(17);
+        form.setHourOfEncTransportationTime(null);
+        form.setMinuteOfEncTransportationTime(29);
+        form.setSign("persist");
+        form.setIncludeIssue("on");
+        form.setMethod("save");
+        form.setChain("list");
+        form.setShowList("all");
+        form.setSearString("Issue search " + program);
+        form.setDeleteId("1");
+        form.setLineId("0");
+        return form;
+    }
+
+    private void assertRestoredSessionForm(CaseManagementEntryFormBean restored, CaseManagementEntryFormBean original) {
+        assertThat(restored).isNotSameAs(original).usingRecursiveComparison()
+                .ignoringFieldsMatchingRegexes("(^|.*\\.)caseManagementNoteLinkDao$").isEqualTo(original);
+        CaseManagementNote note = restored.getCaseNote();
+        CaseManagementIssue issue = restored.getIssueCheckList().getFirst().getIssue();
+        assertThat(note.getIssues()).singleElement().isSameAs(issue);
+        assertThat(issue.getNotes()).singleElement().isSameAs(note);
+        assertThat(note.getEditors()).singleElement().isSameAs(note.getProvider());
+        assertThat(restored.getNewIssueList()).singleElement().isSameAs(restored.getNewIssueCheckList()[0].getIssue());
+        assertThat(note.getExtend()).singleElement().satisfies(extension -> {
+            assertThat(extension.getNoteId()).isEqualTo(note.getId());
+            assertThat(extension.getValue()).contains(restored.getProgramNo());
+        });
+        assertThat(note.isDocumentNote()).isTrue(); // A restored cache must not call the transient DAO again.
+        assertThat(ReflectionTestUtils.getField(note, "caseManagementNoteLinkDao")).isNull();
+        assertThat(restored.getHourOfEncTransportationTime()).isNull();
+        assertThat(note.getHourOfEncTransportationTime()).isNull();
+    }
+
     private EditedNote edit(String patient, boolean explicitNew, String encounterType) throws Exception {
         return edit(patient, explicitNew, encounterType, null);
+    }
+
+    @Test
+    void shouldNotAuditANote_whenTheChartOpensOnANewUnsavedNote() throws Exception {
+        MockHttpServletRequest request = request("202");
+        request.setParameter("note_edit", "new");
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+
+        // Nothing was read or changed: there is no note yet. The row used to be written as
+        // edit/CME note with the text "null" as its note id and the generated note text as data.
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLog(
+                org.mockito.ArgumentMatchers.nullable(String.class), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.eq(io.github.carlos_emr.carlos.log.LogConst.CON_CME_NOTE),
+                org.mockito.ArgumentMatchers.nullable(String.class), org.mockito.ArgumentMatchers.nullable(String.class),
+                org.mockito.ArgumentMatchers.nullable(String.class), org.mockito.ArgumentMatchers.nullable(String.class)),
+                never());
+    }
+
+    @Test
+    void shouldAuditOpeningASavedNoteForEditingWithoutItsText_whenTheChartLoadsTheLastUnsignedNote() throws Exception {
+        MockHttpServletRequest request = request("101");
+        request.setRemoteAddr("192.0.2.7");
+        CaseManagementNote original = new CaseManagementNote();
+        original.setId(501L);
+        original.setUuid("0b4c6f6e-7f1d-4c58-9a0e-2f1f5f2a9d11");
+        original.setDemographic_no("101");
+        original.setProgram_no("7");
+        original.setNote("Existing unsigned clinical note");
+        original.setHistory("Existing clinical history");
+        when(manager.getLastSaved(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("101"),
+                org.mockito.ArgumentMatchers.eq("999998"))).thenReturn(original);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_casemgmt.notes", "r", "101")).thenReturn(true);
+        when(manager.filterNotes(org.mockito.ArgumentMatchers.eq(login), org.mockito.ArgumentMatchers.eq("999998"),
+                org.mockito.ArgumentMatchers.eq(List.of(original)), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(List.of(original));
+
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+
+        // The saved note that was loaded into the editor, its patient and the client address.
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLog("999998",
+                io.github.carlos_emr.carlos.log.LogConst.EDIT, io.github.carlos_emr.carlos.log.LogConst.CON_CME_NOTE,
+                "501", "192.0.2.7", "101", "uuid=0b4c6f6e-7f1d-4c58-9a0e-2f1f5f2a9d11; signed=false; issues=0"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSelectTheCorrectUnsignedNoteWithoutRestoringUncapturedDrafts_whenTheEditorHasNoExplicitNote(
+            boolean captured) throws Exception {
+        MockHttpServletRequest request = request("101");
+        String expectedProgram = captured ? "22" : "11";
+        if (captured) ChartProgramContext.remember(request, "22");
+        String formKey = ChartProgramContext.formKey(request, "101");
+        request.setParameter("programId", "7");
+        request.setParameter("providerNo", "888888");
+        EctProgramManager programs = mock(EctProgramManager.class);
+        when(programs.getProgramBeans("999998", null)).thenReturn(List.of(
+                new LabelValueBean("Authenticated default", "11"), new LabelValueBean("Captured program", "22")));
+        when(programs.getDefaultProgramId("999998")).thenReturn(11);
+        WebApplicationContext context = mock(WebApplicationContext.class);
+        when(context.getBean("ectProgramManager")).thenReturn(programs);
+        session.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
+        CaseManagementNote original = new CaseManagementNote();
+        original.setId(501L);
+        original.setDemographic_no("101");
+        original.setProgram_no(expectedProgram);
+        original.setNote("Existing unsigned clinical note");
+        original.setHistory("Existing clinical history");
+        when(manager.getLastSaved(expectedProgram, "101", "999998")).thenReturn(original);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_casemgmt.notes", "r", "101")).thenReturn(true);
+        when(manager.filterNotes(login, "999998", List.of(original), expectedProgram)).thenReturn(List.of(original));
+
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+
+        verify(manager).getLastSaved(expectedProgram, "101", "999998");
+        assertThat(ChartProgramContext.formKey(request, "101")).isEqualTo(formKey);
+        CaseManagementEntryFormBean rendered = (CaseManagementEntryFormBean) forms.get(formKey);
+        assertThat(rendered.getCaseNote().getId()).isEqualTo(501L);
+        assertThat(rendered.getCaseNote().getProgram_no()).isEqualTo(expectedProgram);
+        assertThat(request.getAttribute("noteId")).isEqualTo("501");
+        if (captured) {
+            verifyNoInteractions(programs);
+        } else {
+            assertThat(ChartProgramContext.resolve(request)).isNull();
+            verify(manager).restoreTmpSave("999998", "101", null);
+            verify(manager, never()).restoreTmpSave("999998", "101", "11");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false,false", "true,false,false", "false,true,false", "true,true,false",
+            "false,false,true", "true,false,true", "false,true,true", "true,true,true"})
+    void shouldPublishFinalEditorNoteIdentity_whenSelectingUnsignedFallbackOrReplacingALockedNote(
+            boolean explicit, boolean locked, boolean refresh) throws Exception {
+        MockHttpServletRequest request = request("101");
+        io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.remember(request, "11");
+        if (explicit) request.setParameter("noteId", "501");
+        if (refresh) request.setParameter("previousNoteId", "501");
+        CaseManagementNote original = new CaseManagementNote();
+        original.setId(501L);
+        original.setDemographic_no("101");
+        original.setProgram_no("11");
+        original.setNote("Existing unsigned clinical note");
+        original.setHistory("Existing history");
+        when(manager.getNote("501")).thenReturn(original);
+        when(manager.getLastSaved("11", "101", "999998")).thenReturn(original);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_casemgmt.notes", "r", "101")).thenReturn(true);
+        when(manager.filterNotes(login, "999998", List.of(original), "11")).thenReturn(List.of(original));
+        if (locked) {
+            io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock otherLock =
+                    new io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock();
+            otherLock.setId(55L);
+            otherLock.setNoteId(501L);
+            otherLock.setProviderNo("888888");
+            otherLock.setSessionId("another-session");
+            // The other provider's editor is open: it renewed its lock a moment ago.
+            otherLock.setLockAcquired(new java.util.Date());
+            when(locks.findByNoteDemo(101, 501L)).thenReturn(otherLock);
+        }
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            var entry = action(request);
+            assertThat(entry.edit()).isEqualTo(refresh && locked ? "none" : "view");
+            if (refresh && locked) assertThat(entry.response.getStatus()).isEqualTo(409);
+        }
+        if (refresh && locked) {
+            verify(locks, never()).removeForSession(any(), any(), any(), any());
+            assertThat(forms).isEmpty();
+            return;
+        }
+        CaseManagementEntryFormBean rendered = (CaseManagementEntryFormBean) forms.get(
+                io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.formKey(request, "101"));
+        String expected = locked ? "0" : "501";
+        assertThat(request.getAttribute("noteId")).isEqualTo(expected);
+        assertThat(rendered.getCaseNote().getId()).isEqualTo(locked ? null : 501L);
+        if (!explicit) assertThat(request.getParameter("noteId")).isNull();
+        verify(locks, never()).removeForSession(any(), any(), any(), any());
+        var cached = (io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock) session.getAttribute("casemgmtNoteLock101");
+        String marker = io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys.noteLockedElsewhere("101");
+        if (locked) {
+            // The new note opened in its place is this provider's own editor, with its own lock
+            // (#6992): the other provider's lock is neither cached nor changed.
+            assertThat(cached.getNoteId()).isZero();
+            assertThat(cached.getProviderNo()).isEqualTo("999998");
+            assertThat(cached.getSessionId()).isEqualTo(session.getId());
+            assertThat(cached.isLocked()).isFalse();
+            verify(locks).persist(cached);
+            verify(locks, never()).claimIdle(any(), any(), any(), any(), any(), any(), any(), any());
+            assertThat(session.getAttribute(marker)).isEqualTo(Boolean.TRUE);
+        } else {
+            assertThat(cached.getNoteId()).isEqualTo(501L);
+            assertThat(session.getAttribute(marker)).isNull();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldOpenTheChartOnTheRestoredDraft_whenItsNoteIsFreeOrBeingEditedElsewhere(boolean locked) throws Exception {
+        MockHttpServletRequest request = request("101");
+        ChartProgramContext.remember(request, "11");
+        CaseManagementNote original = new CaseManagementNote();
+        original.setId(501L);
+        original.setDemographic_no("101");
+        original.setProgram_no("11");
+        original.setNote("Saved text of the note");
+        original.setHistory("Existing history");
+        // This provider closed the chart with an unsaved edit of note 501.
+        io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave draft =
+                new io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave();
+        draft.setNoteId(501);
+        draft.setNote("Unsaved edit of the note");
+        when(manager.restoreTmpSave("999998", "101", "11")).thenReturn(draft);
+        when(manager.getNote("501")).thenReturn(original);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_casemgmt.notes", "r", "101")).thenReturn(true);
+        when(manager.filterNotes(login, "999998", List.of(original), "11")).thenReturn(List.of(original));
+        if (locked) {
+            io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock otherLock =
+                    new io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock();
+            otherLock.setId(55L);
+            otherLock.setNoteId(501L);
+            otherLock.setProviderNo("888888");
+            otherLock.setSessionId("another-session");
+            otherLock.setLockAcquired(new java.util.Date());
+            when(locks.findByNoteDemo(101, 501L)).thenReturn(otherLock);
+        }
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+
+        CaseManagementEntryFormBean rendered = (CaseManagementEntryFormBean) forms.get(
+                ChartProgramContext.formKey(request, "101"));
+        // Either way the typed text is in the editor. With the note being edited elsewhere it is
+        // carried into the new note opened in its place: a blank one would have its first
+        // autosave replace the stored draft (#6992).
+        assertThat(rendered.getCaseNote().getNote()).isEqualTo("Unsaved edit of the note");
+        assertThat(rendered.getCaseNote().getId()).isEqualTo(locked ? null : 501L);
+        assertThat(request.getAttribute("noteId")).isEqualTo(locked ? "0" : "501");
+        assertThat(original.getNote()).as("the stored note is not edited in place").isEqualTo("Saved text of the note");
+        var cached = (io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock) session.getAttribute("casemgmtNoteLock101");
+        assertThat(cached.getNoteId()).isEqualTo(locked ? 0L : 501L);
+        assertThat(cached.getProviderNo()).isEqualTo("999998");
+        assertThat(session.getAttribute(ChartSessionKeys.noteLockedElsewhere("101")))
+                .isEqualTo(locked ? Boolean.TRUE : null);
+        verify(manager, never()).getLastSaved(any(), any(), any());
+    }
+
+    /**
+     * The new note opened in place of a note another provider is editing can be saved (#6992), so
+     * it must not carry that note's ticked issues or its include-issues setting, and the page has
+     * to be told it is a new note. The form is filled from the requested note before the lock is
+     * checked; everything that described that note has to be replaced.
+     */
+    @ParameterizedTest
+    @CsvSource({"true,true", "true,false", "false,true", "false,false"})
+    void shouldTickTheIssuesOfTheNoteInTheEditor_whenTheRequestedNoteIsFreeOrBeingEditedElsewhere(
+            boolean locked, boolean currentChart) throws Exception {
+        MockHttpServletRequest request = request("101");
+        ChartProgramContext.remember(request, "11");
+        request.setParameter("noteId", "501");
+        session.setAttribute("newCaseManagement", String.valueOf(currentChart));
+        Issue hypertension = new Issue();
+        hypertension.setId(9L);
+        hypertension.setCode("HTN");
+        CaseManagementIssue patientIssue = new CaseManagementIssue();
+        patientIssue.setId(7L);
+        patientIssue.setIssue(hypertension);
+        CaseManagementNote original = new CaseManagementNote();
+        original.setId(501L);
+        original.setDemographic_no("101");
+        original.setProgram_no("11");
+        original.setNote("Existing unsigned clinical note");
+        original.setHistory("Existing history");
+        original.setIncludeissue(true);
+        original.getIssues().add(patientIssue);
+        when(manager.getNote("501")).thenReturn(original);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_casemgmt.notes", "r", "101")).thenReturn(true);
+        when(manager.filterNotes(login, "999998", List.of(original), "11")).thenReturn(List.of(original));
+        if (locked) {
+            io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock otherLock =
+                    new io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock();
+            otherLock.setId(55L);
+            otherLock.setNoteId(501L);
+            otherLock.setProviderNo("888888");
+            otherLock.setSessionId("another-session");
+            otherLock.setLockAcquired(new java.util.Date());
+            when(locks.findByNoteDemo(101, 501L)).thenReturn(otherLock);
+        }
+        // The patient's issue list, as the chart's issue query answers it: one check box per
+        // issue, none ticked, a new list on every call.
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class, (view, context) -> doAnswer(call -> {
+                 ArrayList<CheckBoxBean> issues = call.getArgument(1);
+                 CheckBoxBean box = new CheckBoxBean();
+                 box.setIssue(patientIssue);
+                 box.getIssueDisplay().code = "HTN";
+                 issues.add(box);
+                 return null;
+             }).when(view).addLocalIssues(any(), any(), any(), anyBoolean(), any()))) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+
+        CaseManagementEntryFormBean rendered = (CaseManagementEntryFormBean) forms.get(
+                ChartProgramContext.formKey(request, "101"));
+        assertThat(rendered.getIssueCheckList()).singleElement()
+                .satisfies(box -> assertThat(box.getChecked()).isEqualTo(locked ? "off" : "on"));
+        assertThat(rendered.getCaseNote().getIssues()).hasSize(locked ? 0 : 1);
+        // A new note includes its issues by default; nothing of the locked note decides this.
+        assertThat(rendered.getIncludeIssue()).isEqualTo("on");
+        assertThat(request.getAttribute("newNote")).isEqualTo(locked ? "true" : "false");
+        if (locked) {
+            assertThat(request.getAttribute("issueStatusChanged")).isEqualTo("false");
+            assertThat(request.getAttribute("noteId")).isEqualTo("0");
+            // The new note lists its author as the normal new-note path does.
+            verify(manager).getEditors(rendered.getCaseNote());
+        }
+        assertThat(original.getIssues()).as("the note being edited elsewhere keeps its issues").containsExactly(patientIssue);
+    }
+
+    /** The include-issues setting of the locked note does not follow into the new note. */
+    @Test
+    void shouldResetIncludeIssues_whenANewNoteReplacesANoteBeingEditedElsewhere() throws Exception {
+        MockHttpServletRequest request = request("101");
+        ChartProgramContext.remember(request, "11");
+        request.setParameter("noteId", "501");
+        CaseManagementNote original = new CaseManagementNote();
+        original.setId(501L);
+        original.setDemographic_no("101");
+        original.setProgram_no("11");
+        original.setNote("Existing unsigned clinical note");
+        original.setHistory("Existing history");
+        original.setIncludeissue(false);
+        when(manager.getNote("501")).thenReturn(original);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_casemgmt.notes", "r", "101")).thenReturn(true);
+        when(manager.filterNotes(login, "999998", List.of(original), "11")).thenReturn(List.of(original));
+        io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock otherLock =
+                new io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock();
+        otherLock.setId(55L);
+        otherLock.setNoteId(501L);
+        otherLock.setProviderNo("888888");
+        otherLock.setSessionId("another-session");
+        otherLock.setLockAcquired(new java.util.Date());
+        when(locks.findByNoteDemo(101, 501L)).thenReturn(otherLock);
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+
+        CaseManagementEntryFormBean rendered = (CaseManagementEntryFormBean) forms.get(
+                ChartProgramContext.formKey(request, "101"));
+        assertThat(rendered.getCaseNote().getId()).isNull();
+        assertThat(rendered.getIncludeIssue()).isEqualTo("on");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"foreign", "missing", "module", "hidden"})
+    void shouldRefuseExplicitNoteBeforeInitializingItsHistory_whenItIsOutsideTheChartReadBoundary(String boundary) throws Exception {
+        MockHttpServletRequest request = request("101");
+        request.setParameter("noteId", "501");
+        request.setParameter("forceNote", "true");
+        io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.remember(request, "11");
+        CaseManagementNote original = new CaseManagementNote();
+        original.setId(501L);
+        original.setDemographic_no("foreign".equals(boundary) ? "202" : "101");
+        original.setProgram_no("22");
+        original.setNote("Original clinical text");
+        when(manager.getNote("501")).thenReturn("missing".equals(boundary) ? null : original);
+        when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_casemgmt.notes", "r", "101")).thenReturn(!"module".equals(boundary));
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        when(manager.filterNotes(login, "999998", List.of(original), "11"))
+                .thenReturn("hidden".equals(boundary) ? List.of() : List.of(original));
+        CaseManagementEntry2Action entry = action(request);
+
+        try (var props = mockStatic(CarlosProperties.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(entry.edit()).isEqualTo("none");
+        }
+
+        assertThat(entry.response.getStatus()).isEqualTo("missing".equals(boundary) ? 404 : 403);
+        assertThat(original.getHistory()).isNull();
+        assertThat(original.getNote()).isEqualTo("Original clinical text");
+        verify(manager, never()).saveNoteSimple(any());
+        verify(manager, never()).addNewNoteLink(anyLong());
+        assertThat(forms).isEmpty();
+    }
+
+    @Test
+    void shouldRetainExplicitCrossProgramEditing_whenTheSourceNoteIsVisibleAndOwnedByThisPatient() throws Exception {
+        MockHttpServletRequest request = request("101");
+        request.setParameter("noteId", "501");
+        request.setParameter("forceNote", "true");
+        io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.remember(request, "11");
+        CaseManagementNote original = new CaseManagementNote();
+        original.setId(501L);
+        original.setDemographic_no("101");
+        original.setProgram_no("22");
+        original.setHistory("Existing clinical history");
+        original.setNote("Existing clinical text");
+        when(manager.getNote("501")).thenReturn(original);
+        when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_casemgmt.notes", "r", "101")).thenReturn(true);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        when(manager.filterNotes(login, "999998", List.of(original), "11")).thenReturn(List.of(original));
+
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+
+        CaseManagementEntryFormBean form = (CaseManagementEntryFormBean) forms.get(
+                io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.formKey(request, "101"));
+        assertThat(form.getCaseNote().getId()).isEqualTo(501L);
+        assertThat(form.getCaseNote().getProgram_no()).isEqualTo("22");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldPreserveDraftOnlyForCurrentEditorReconciliation_whenRefreshingNewNoteIssues(boolean preserve) throws Exception {
+        var request = request("101");
+        request.setParameter("note_edit", "new");
+        request.setParameter("preserveIssueEditor", Boolean.toString(preserve));
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+        if (preserve) verify(manager, never()).deleteTmpSave(any(), any(), any());
+        else verify(manager).deleteTmpSave(eq("999998"), eq("101"), any());
+    }
+
+    @Test
+    void shouldRetireOnlyThePreviousSessionOwnedLock_whenChartRefreshOpensAnotherEditor() throws Exception {
+        var request = request("101");
+        request.setParameter("previousNoteId", "501");
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+        var order = inOrder(locks);
+        order.verify(locks).persist(isA(io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock.class));
+        order.verify(locks).removeForSession("999998", 101, 501L, session.getId());
+        assertThat(request.getAttribute("noteId")).isEqualTo("0");
+        var current = (io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock) session.getAttribute("casemgmtNoteLock101");
+        assertThat(current.getNoteId()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "absent"})
+    void shouldKeepCurrentLock_whenTheChartRefreshKeepsItsEditorOrDoesNotRequestARelease(String previous) throws Exception {
+        var request = request("101");
+        if (!"absent".equals(previous)) request.setParameter("previousNoteId", previous);
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+        verify(locks, never()).removeForSession(any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldRetainPreviousEditor_whenAnotherSessionOfTheSameProviderOwnsTheReplacementLock() throws Exception {
+        var request = request("101");
+        request.setParameter("previousNoteId", "501");
+        var other = new io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock();
+        other.setId(55L);
+        other.setNoteId(0L);
+        other.setProviderNo("999998");
+        other.setSessionId("another-session");
+        // That other window is open: it renewed its lock a moment ago.
+        other.setLockAcquired(new java.util.Date());
+        when(locks.findNewNoteLocks(101, "999998")).thenReturn(List.of(other));
+        var entry = action(request);
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(entry.edit()).isEqualTo("none");
+        }
+        assertThat(entry.response.getStatus()).isEqualTo(409);
+        verify(locks, never()).persist(any());
+        verify(locks, never()).claimIdle(any(), any(), any(), any(), any(), any(), any(), any());
+        verify(locks, never()).removeForSession(any(), any(), any(), any());
+        assertThat(forms).isEmpty();
+    }
+
+    @Test
+    void shouldTakeOverItsOwnNewNoteLock_whenTheOtherSessionStoppedRenewingIt() throws Exception {
+        var request = request("101");
+        request.setParameter("previousNoteId", "501");
+        var abandoned = new io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock();
+        abandoned.setId(55L);
+        abandoned.setNoteId(0L);
+        abandoned.setDemographicNo(101);
+        abandoned.setProviderNo("999998");
+        abandoned.setSessionId("a-session-whose-window-is-gone");
+        abandoned.setLockAcquired(new java.util.Date(System.currentTimeMillis() - 3_600_000L));
+        when(locks.findNewNoteLocks(101, "999998")).thenReturn(List.of(abandoned));
+        when(locks.claimIdle(eq(55L), any(), any(), any(), eq("999998"), any(), eq(session.getId()), any())).thenReturn(1);
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+        // No second row and no "continue in this window?": the lock simply becomes this window's.
+        verify(locks, never()).persist(any());
+        assertThat(abandoned.getSessionId()).isEqualTo(session.getId());
+        assertThat(abandoned.isLockedBySameUser()).isFalse();
+        assertThat(session.getAttribute("casemgmtNoteLock101")).isSameAs(abandoned);
+        verify(locks).removeForSession("999998", 101, 501L, session.getId());
+    }
+
+    @Test
+    void shouldPreserveOtherProvidersNewNoteLock_whenOpeningAnIndependentNewNote() throws Exception {
+        var request = request("101");
+        request.setParameter("previousNoteId", "501");
+        var other = new io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock();
+        other.setId(55L);
+        other.setNoteId(0L);
+        other.setProviderNo("888888");
+        other.setSessionId("another-session");
+        other.setLockAcquired(new java.util.Date());
+        // A lookup by patient and note 0 alone used to return whichever provider's row came
+        // first. New-note locks are now read per provider, so this one is never consulted.
+        when(locks.findByNoteDemo(101, 0L)).thenReturn(other);
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+        verify(locks).findNewNoteLocks(101, "999998");
+        verify(locks, never()).findByNoteDemo(101, 0L);
+        verify(locks).persist(argThat((io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock lock) ->
+                lock.getNoteId() == 0L && "999998".equals(lock.getProviderNo()) && session.getId().equals(lock.getSessionId())));
+        verify(locks).removeForSession("999998", 101, 501L, session.getId());
+        verify(locks, times(1)).removeForSession(any(), any(), any(), any());
+        assertThat(other.getProviderNo()).isEqualTo("888888");
+        assertThat(other.getSessionId()).isEqualTo("another-session");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-1", "bad", "", "9223372036854775808"})
+    void shouldRefuseMalformedPreviousEditorIdentity_beforeAnyLockOrNoteMutation(String previous) throws Exception {
+        var request = request("101");
+        request.setParameter("previousNoteId", previous);
+        var entry = action(request);
+        assertThat(entry.edit()).isEqualTo("none");
+        assertThat(entry.response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(locks, manager);
+        assertThat(forms).isEmpty();
+    }
+
+    @Test
+    void shouldSurfaceLockRetirementFailure_insteadOfAcknowledgingTheChartReplacement() {
+        var request = request("101");
+        request.setParameter("previousNoteId", "501");
+        when(locks.removeForSession("999998", 101, 501L, session.getId()))
+                .thenThrow(new IllegalStateException("lock database unavailable"));
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            var entry = action(request);
+            assertThatThrownBy(entry::edit)
+                    .isInstanceOf(IllegalStateException.class).hasMessage("lock database unavailable");
+        }
+        assertThat(forms).isEmpty();
     }
 
     private EditedNote edit(String patient, boolean explicitNew, String encounterType, String appointment) throws Exception {
@@ -380,7 +1203,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         if (encounterType != null) request.setParameter("encType", encounterType);
         if (appointment != null) request.setParameter("appointmentNo", appointment);
         try (var props = mockStatic(CarlosProperties.class);
-             var views = mockConstruction(CaseManagementView2Action.class)) {
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action(request).edit()).isEqualTo("view");
         }
@@ -393,6 +1216,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         action.request = request;
         action.response = new MockHttpServletResponse();
         action.caseManagementMgr = manager;
+        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", locks);
         ReflectionTestUtils.setField(action, "securityInfoManager", security);
         action.withSession(forms);
         doReturn("Patient " + request.getParameter("demographicNo")).when(action).getDemoName(anyString());

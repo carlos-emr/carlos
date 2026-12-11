@@ -29,18 +29,19 @@
 
 --%>
 
+<%@ taglib prefix="source" tagdir="/WEB-INF/tags" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %><%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
 <%@page import="io.github.carlos_emr.carlos.utility.WebUtils" %>
 <%@page import="io.github.carlos_emr.carlos.utility.WebUtils" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
-<%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
+
+
 <%@ page language="java" import="io.github.carlos_emr.CarlosProperties" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <%@page import="java.util.List" %>
@@ -48,7 +49,9 @@
 <%@page import="org.owasp.encoder.Encode" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.PartialDateDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.PartialDate" %>
-<%@ page import="io.github.carlos_emr.carlos.services.security.SecurityManager" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPatientData" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.AllergyAtcClass" %>
@@ -97,7 +100,18 @@
 <%
     RxPatientData.Patient patient = RxSessionBeanResolver.resolvePatient(request);
     request.setAttribute("patient", patient);
-    SecurityManager securityManager = new SecurityManager();
+    LoggedInInfo allergyLoggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    // Inactivate, Reactivate and Modify post to RxDeleteAllergy2Action, which requires _allergy
+    // update for this patient; the buttons follow that rule. The legacy _allergies object can
+    // still withhold them: only when a row names this login's role or provider number does it
+    // need delete, as the former SecurityManager.hasDeleteAccess check required.
+    SecurityInfoManager allergySecurity = SpringUtils.getBean(SecurityInfoManager.class);
+    boolean canChangeAllergyStatus = patient != null && allergyLoggedInInfo != null
+            && allergySecurity.hasPrivilege(allergyLoggedInInfo, "_allergy", SecurityInfoManager.UPDATE,
+                    patient.getDemographicNo())
+            && (OscarRoleObjectPrivilege.rowsAppliedToCaller(OscarRoleObjectPrivilege.getPrivilegeRows("_allergies"),
+                    OscarRoleObjectPrivilege.resolveCallerTokens(allergySecurity, allergyLoggedInInfo)).isEmpty()
+                || allergySecurity.hasPrivilege(allergyLoggedInInfo, "_allergies", SecurityInfoManager.DELETE, null));
 %>
 <html>
     <head>
@@ -107,7 +121,8 @@
         <script type="text/javascript" src="<%=request.getContextPath()%>/library/jquery/jquery-3.7.1.min.js"></script>
         <script src="<%=request.getContextPath()%>/library/jquery/jquery-compat.js"></script>
         <%-- Tags every Rx request from this page with its patient (per-patient Rx state, #3875). --%>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/rx-patient-context.js" data-demographic-no="<%= patient == null ? "" : String.valueOf(patient.getDemographicNo()) %>"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/rx-patient-context.js" data-demographic-no="<%= patient == null ? "" : String.valueOf(patient.getDemographicNo()) %>"
+                data-chart-context="<carlos:encode value='<%= io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) %>' context="htmlAttribute"/>"></script>
         <%-- Shows failed dialogue requests and saves in the page, keeping the entered values (#3355, #3488). --%>
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/rx-allergy-dialog.js"></script>
         <%@ include file="allergyDialog.jspf" %>
@@ -248,8 +263,10 @@
                             });
 
                         json.submit = 'Search';
-                        // servlet looks for "jsonData" request parameter
-                        param = "jsonData=" + JSON.stringify(json);
+                        // servlet looks for "jsonData" request parameter. The typed search text is
+                        // inside it, so it is encoded: a bare "%", "&" or "+" would otherwise change
+                        // or break the request (#6991).
+                        param = "jsonData=" + encodeURIComponent(JSON.stringify(json));
 
                         // thinking action
                         $('#searchString').addClass('ajax-loader');
@@ -327,8 +344,8 @@
                 if (raw.indexOf(paramNKDA) >= 0) {
                     return true;
                 }
-                // Only decode when the payload actually looks URL-encoded; other requests
-                // (e.g., jsonData=...) may legitimately contain a literal '%'.
+                // Only decode when the payload actually looks URL-encoded; a payload written
+                // without escapes is matched as it stands.
                 if (!/%[0-9A-Fa-f]{2}|\+/.test(raw)) {
                     return false;
                 }
@@ -510,6 +527,7 @@
 
     </head>
     <body>
+    <div><source:cdsSourceFields demographicNo="${pageScope.RxSessionBean.demographicNo}" category="AllergiesAndAdverseReactions"/></div>
     <%=WebUtils.popErrorAndInfoMessagesAsHtml(session)%>
 
     <table id="AutoNumber1">
@@ -672,7 +690,10 @@
                                                     }
 
                                                     strSOR = allergy.getSeverityOfReaction();
-                                                    intSOR = Integer.parseInt(strSOR);
+                                                    // An allergy entered or imported elsewhere can carry no severity, a letter or a
+                                                    // number outside 1-5. It is shown as Unknown, as its description already reads,
+                                                    // instead of failing the whole allergy page (#6915).
+                                                    intSOR = strSOR != null && strSOR.matches("[1-5]") ? Integer.parseInt(strSOR) : 4;
                                                     String sevColour;
 
                                                     if (intArchived == 1) {
@@ -725,7 +746,7 @@
                                                 </td>
                                                 <td>
                                                     <%
-                                                        if (securityManager.hasDeleteAccess("_allergies", roleName$)) {
+                                                        if (canChangeAllergyStatus) {
                                                     %>
                                                     <%-- Inactivate for an active row, Reactivate (action=activate) for an inactive
                                                          one. Reactivate must not be the amendment dialogue: an amendment of an

@@ -31,11 +31,11 @@
 <!DOCTYPE html>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ page import="java.util.*" %>
+<%@ page import="org.springframework.util.StringUtils" %>
 <%@ page import="java.util.ResourceBundle" %>
 <%@ page import="java.text.MessageFormat" %>
 <%@ page import="io.github.carlos_emr.*" %>
 <%@ page import="io.github.carlos_emr.carlos.log.*" %>
-<%@ page import="org.springframework.util.StringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.model.Program" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao" %>
@@ -49,18 +49,17 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ProviderData" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.RecycleBinDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderDataDao" %>
-<%@ page import="org.owasp.encoder.Encode" %>
-<%@ page import="org.springframework.web.context.WebApplicationContext" %>
-<%@ page import="org.springframework.web.context.support.WebApplicationContextUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.service.ProgramProviderService" %>
 <%@ page import="io.github.carlos_emr.carlos.log.LogAction" %>
 <%@ page import="io.github.carlos_emr.carlos.log.LogConst" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="io.github.carlos_emr.carlos.admin.support.AssignableRoles" %>
+<%@ page import="com.fasterxml.jackson.databind.ObjectMapper" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.ProviderRoleUpdateService" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.web.OneIdProviderChangeInterceptor" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
@@ -72,13 +71,13 @@
     RecycleBinDao recycleBinDao = SpringUtils.getBean(RecycleBinDao.class);
     ProgramProviderDAO programProviderDao = (ProgramProviderDAO) SpringUtils.getBean(ProgramProviderDAO.class);
 
-    WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(application);
-    ProgramProviderService programProviderService = (ProgramProviderService) ctx.getBean("programProviderService");
+    UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
+    ProviderRoleUpdateService roleUpdates = SpringUtils.getBean(ProviderRoleUpdateService.class);
+    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     String curUser_no = (String) session.getAttribute("user");
 
-    boolean isSiteAccessPrivacy = false;
     boolean authed = true;
 %>
 
@@ -92,8 +91,6 @@
     }
 %>
 
-<security:oscarSec objectName="_site_access_privacy" roleName="<%=roleName$%>" rights="r" reverse="false"><%isSiteAccessPrivacy=true; %></security:oscarSec>
-
 <%!
     ProgramDao programDao = SpringUtils.getBean(ProgramDao.class);
     SecRoleDao secRoleDao = SpringUtils.getBean(SecRoleDao.class);
@@ -102,6 +99,9 @@
     SecuserroleDao secUserRoleDao = SpringUtils.getBean(SecuserroleDao.class);
     RecycleBinDao recycleBinDao = SpringUtils.getBean(RecycleBinDao.class);
     ProgramProviderDAO programProviderDao = SpringUtils.getBean(ProgramProviderDAO.class);
+
+    // ObjectMapper is thread-safe once configured, so one instance serves every request.
+    static final ObjectMapper HELD_ROLES_MAPPER = new ObjectMapper();
 %>
 <%
     //check to see if new case management is request
@@ -125,64 +125,97 @@
         Program p = programDao.getProgramByName("OSCAR");
         if (p != null) {
             caisiProgram = String.valueOf(p.getId());
+        } else {
+            newCaseManagement = false;
         }
     }
 
-// get role from database
-    Vector vecRoleName = new Vector();
-
-    List<String> allRoleNames = new ArrayList<String>();
-    for (SecRole secRole : secRoleDao.findAllOrderByRole()) {
-        allRoleNames.add(secRole.getName());
-    }
-
-    // Withholding the multisite super-root role is a multisite concern only. The seeded
-    // `admin` role itself holds `_site_access_privacy`, so without the multisites gate a
-    // standalone install drops `admin` from this dropdown and the last administrator can
-    // never hand the role over before being deactivated.
-    vecRoleName.addAll(AssignableRoles.filter(
-            allRoleNames,
-            isSiteAccessPrivacy,
-            IsPropertiesOn.isMultisitesEnable(),
-            CarlosProperties.getInstance().getProperty("multioffice.admin.role.name", "")));
+// get role from database (enforcing both multisite super-root and delegated privilege ceiling)
+    List<String> vecRoleName = new ArrayList<String>();
+    vecRoleName.addAll(targetValidator.assignableRoleNames(loggedInInfo));
 
     java.util.ResourceBundle oscarRec = ResourceBundle.getBundle("oscarResources", request.getLocale());
-//set the primary role
-    if (request.getParameter("buttonSetPrimaryRole") != null && request.getParameter("buttonSetPrimaryRole").length() > 0) {
+    String add = oscarRec.getString("global.btnAdd");
+    String delete = oscarRec.getString("global.btnDelete");
+    final boolean syncProgram = newCaseManagement && caisiProgram != null;
+    final String program = caisiProgram;
+//set the primary role (mutually exclusive mutation blocks with defense-in-depth target re-validation)
+    if (request.getParameter("buttonSetPrimaryRole") != null && request.getParameter("buttonSetPrimaryRole").trim().length() > 0) {
         String providerNo = request.getParameter("primaryRoleProvider");
         String roleName = request.getParameter("primaryRoleRole");
-        SecRole secRole = secRoleDao.findByName(roleName);
-        Long roleId = secRole.getId().longValue();
+        ProviderData provider = StringUtils.hasText(providerNo) ? providerDao.findByProviderNo(providerNo) : null;
 
-        ProgramProvider pp = programProviderDao.getProgramProvider(providerNo, Long.valueOf(caisiProgram));
-        if (pp != null) {
-            pp.setRoleId(roleId);
-            programProviderDao.saveProgramProvider(pp);
-        } else {
-            pp = new ProgramProvider();
-            pp.setProgramId(Long.valueOf(caisiProgram));
-            pp.setProviderNo(providerNo);
-            pp.setRoleId(roleId);
-            programProviderDao.saveProgramProvider(pp);
+        /* The primary role designates which of the provider's own roles leads; it is not a way
+         * to grant a new one (use Add in the table above for that). The selector only offers
+         * roles the provider holds, and the server re-checks it here because a POST can carry
+         * anything. A primary role outside secUserRole would also be unmarkable in the
+         * "Primary EMR Role" column and would grant note access for a role they do not hold.
+         */
+        boolean providerHoldsRole = false;
+        if (provider != null && StringUtils.hasText(roleName)) {
+            // Active assignments only — an inactive or legacy-NULL row grants no authority, so it
+            // must not become the primary role that drives note access.
+            List assignedRoles = secUserRoleDao.findActiveByProviderNo(providerNo);
+            if (assignedRoles != null) {
+                for (Object assignedRole : assignedRoles) {
+                    if (roleName.equals(((Secuserrole) assignedRole).getRoleName())) {
+                        providerHoldsRole = true;
+                        break;
+                    }
+                }
+            }
         }
-    }
+        SecRole secRole = providerHoldsRole ? secRoleDao.findByName(roleName) : null;
 
+        if (provider != null && "1".equals(provider.getStatus()) && secRole != null && caisiProgram != null) {
+            final Long roleId = secRole.getId().longValue();
+            final Long programId = Long.valueOf(caisiProgram);
+            // changeStaffRole takes the role-administration lock, re-reads the actor's authority and
+            // re-checks target and role scope inside the same transaction as the membership write.
+            msg = targetValidator.changeStaffRole(loggedInInfo, providerNo, roleName, null, formerRole -> {
+                ProgramProvider pp = programProviderDao.getProgramProvider(providerNo, programId);
+                if (pp == null) {
+                    pp = new ProgramProvider();
+                    pp.setProgramId(programId);
+                    pp.setProviderNo(providerNo);
+                }
+                pp.setRoleId(roleId);
+                programProviderDao.saveProgramProvider(pp);
 
+                /* The primary role drives clinical-note access rights through
+                 * CaseManagementManagerImpl#getAccessType (program_provider.role_id ->
+                 * DefaultRoleAccess), so this write is a privilege change and must be
+                 * audited like the add/update/delete role mutations below; addLogStrict joins
+                 * this transaction, so the audit and the membership change commit together.
+                 */
+                LogAction.addLogStrict(curUser_no, LogConst.UPDATE, LogConst.CON_ROLE, providerNo + "|primaryRole>" + roleName, ip, null, null);
+                return MessageFormat.format(oscarRec.getString("admin.providerrole.msgUpdated"),
+                        SafeEncode.forHtmlContent(roleName), SafeEncode.forHtmlContent(providerNo));
+            });
+        } else {
+            // Refused before anything was written: ProviderRole2Action's ONE ID notice is not sent.
+            OneIdProviderChangeInterceptor.withdraw(request);
+            msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotUpdated"),
+                    SafeEncode.forHtmlContent(roleName), SafeEncode.forHtmlContent(providerNo));
+        }
+    } else if (request.getParameter("buttonUpdate") != null && request.getParameter("buttonUpdate").trim().length() > 0) {
 // update the role
-    if (request.getParameter("buttonUpdate") != null && request.getParameter("buttonUpdate").length() > 0) {
-    String number = request.getParameter("providerId") != null ? request.getParameter("providerId") : "";
+        String number = request.getParameter("providerId") != null ? request.getParameter("providerId") : "";
         String roleId = request.getParameter("roleId");
         String roleOld = request.getParameter("roleOld");
         String roleNew = request.getParameter("roleNew");
         String encodedRoleNew = SafeEncode.forHtml(roleNew);
 
         if (!"-".equals(roleNew)) {
-            Secuserrole secUserRole = secUserRoleDao.findById(Integer.parseInt(roleId));
-            if (secUserRole != null) {
-                secUserRole.setRoleName(roleNew);
-                secUserRoleDao.updateRoleName(Integer.parseInt(roleId), roleNew);
-                msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgUpdated"), encodedRoleNew, SafeEncode.forHtml(number));
-
+            // One transaction under the role-administration lock: the role row, its recycle-bin copy,
+            // the program membership and the audit row are written together or not at all. The audits
+            // in these callbacks use addLogStrict, which joins this transaction, so no audit survives
+            // a rolled-back change and no committed change goes unaudited.
+            msg = targetValidator.changeStaffRole(loggedInInfo, number, roleNew, null, formerRole -> {
+                if (!roleUpdates.replace(loggedInInfo, number, Integer.parseInt(roleId.trim()), roleOld, roleNew)) {
+                    OneIdProviderChangeInterceptor.withdraw(request);
+                    return MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotUpdated"), encodedRoleNew, SafeEncode.forHtml(number));
+                }
                 RecycleBin recycleBin = new RecycleBin();
                 recycleBin.setProviderNo(curUser_no);
                 recycleBin.setUpdateDateTime(new java.util.Date());
@@ -191,78 +224,60 @@
                 recycleBin.setTableContent("<provider_no>" + number + "</provider_no>" + "<role_name>" + roleOld + "</role_name>" + "<role_id>" + roleId + "</role_id>");
                 recycleBinDao.persist(recycleBin);
 
-                LogAction.addLog(curUser_no, LogConst.UPDATE, LogConst.CON_ROLE, number + "|" + roleOld + ">" + roleNew, ip);
+                LogAction.addLogStrict(curUser_no, LogConst.UPDATE, LogConst.CON_ROLE, number + "|" + roleOld + ">" + roleNew, ip, null, null);
 
-			if( newCaseManagement && caisiProgram != null) {
-                    ProgramProvider programProvider = programProviderDao.getProgramProvider(number, Long.valueOf(caisiProgram));
+                if (syncProgram) {
+                    ProgramProvider programProvider = programProviderDao.getProgramProvider(number, Long.valueOf(program));
                     if (programProvider == null) {
                         programProvider = new ProgramProvider();
                     }
 
-                    programProvider.setProgramId(Long.valueOf(caisiProgram));
+                    programProvider.setProgramId(Long.valueOf(program));
                     programProvider.setProviderNo(number);
                     programProvider.setRoleId(Long.valueOf(secRoleDao.findByName(roleNew).getId()));
                     programProviderDao.saveProgramProvider(programProvider);
                 }
-
-            } else {
-                msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotUpdated"), encodedRoleNew, SafeEncode.forHtml(number));
-            }
+                return MessageFormat.format(oscarRec.getString("admin.providerrole.msgUpdated"), encodedRoleNew, SafeEncode.forHtml(number));
+            });
+        } else {
+            OneIdProviderChangeInterceptor.withdraw(request);
         }
-
-    }
-
+    } else if (request.getParameter("submit") != null && request.getParameter("submit").equals(add)) {
 // add the role
-    String add = oscarRec.getString("global.btnAdd");
-    if (request.getParameter("submit") != null && request.getParameter("submit").equals(add)) {
         String number = request.getParameter("providerId") != null ? request.getParameter("providerId") : "";
         String roleNew = request.getParameter("roleNew");
         String encodedRoleNew = SafeEncode.forHtml(roleNew);
         if (!"-".equals(roleNew)) {
-            Secuserrole secUserRole = new Secuserrole();
-            secUserRole.setProviderNo(number);
-            secUserRole.setRoleName(roleNew);
-            secUserRole.setActiveyn(1);
-            secUserRoleDao.save(secUserRole);
-            msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgAdded"), encodedRoleNew, SafeEncode.forHtml(number));
-            LogAction.addLog(curUser_no, LogConst.ADD, LogConst.CON_ROLE, number + "|" + roleNew, ip);
-	    if( newCaseManagement && caisiProgram != null) {
-                ProgramProvider programProvider = programProviderDao.getProgramProvider(number, Long.valueOf(caisiProgram));
-                if (programProvider == null) {
-                    programProvider = new ProgramProvider();
+            msg = targetValidator.changeStaffRole(loggedInInfo, number, roleNew, null, formerRole -> {
+                roleUpdates.add(loggedInInfo, number, roleNew);
+                LogAction.addLogStrict(curUser_no, LogConst.ADD, LogConst.CON_ROLE, number + "|" + roleNew, ip, null, null);
+                if (syncProgram) {
+                    ProgramProvider programProvider = programProviderDao.getProgramProvider(number, Long.valueOf(program));
+                    if (programProvider == null) {
+                        programProvider = new ProgramProvider();
+                    }
+                    programProvider.setProgramId(Long.valueOf(program));
+                    programProvider.setProviderNo(number);
+                    programProvider.setRoleId(Long.valueOf(secRoleDao.findByName(roleNew).getId()));
+                    programProviderDao.saveProgramProvider(programProvider);
                 }
-                programProvider.setProgramId(Long.valueOf(caisiProgram));
-                programProvider.setProviderNo(number);
-                programProvider.setRoleId(Long.valueOf(secRoleDao.findByName(roleNew).getId()));
-                programProviderDao.saveProgramProvider(programProvider);
-            }
+                return MessageFormat.format(oscarRec.getString("admin.providerrole.msgAdded"), encodedRoleNew, SafeEncode.forHtml(number));
+            });
         } else {
+            OneIdProviderChangeInterceptor.withdraw(request);
             msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotAdded"), encodedRoleNew, SafeEncode.forHtml(number));
         }
-
-    }
-
-// delete the role
-    String delete = oscarRec.getString("global.btnDelete");
-    if (request.getParameter("submit") != null && request.getParameter("submit").equals(delete)) {
-    String number = request.getParameter("providerId") != null ? request.getParameter("providerId") : "";
+    } else if (request.getParameter("submit") != null && request.getParameter("submit").equals(delete)) {
+        String number = request.getParameter("providerId") != null ? request.getParameter("providerId") : "";
         String roleId = request.getParameter("roleId");
         String roleOld = request.getParameter("roleOld");
-        String roleNew = request.getParameter("roleNew");
         String encodedRoleOld = SafeEncode.forHtml(roleOld);
 
-	List secUserRoles = secUserRoleDao.findByProviderNo(number);
-
-    if(secUserRoles != null) {
-		Iterator listIterator = secUserRoles.iterator();
-		while(listIterator.hasNext()) {
-            Secuserrole secUserRole = (Secuserrole) listIterator.next();
-            if(secUserRole.getId() == Integer.parseInt(roleId)) {
-
-            secUserRoleDao.deleteById(secUserRole.getId());
-            msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgDeleted"), encodedRoleOld, SafeEncode.forHtml(number));
-                listIterator.remove();
-
+        msg = targetValidator.changeStaffRole(loggedInInfo, number, null, null, formerRole -> {
+            if (!roleUpdates.delete(loggedInInfo, number, Integer.parseInt(roleId.trim()), roleOld)) {
+                OneIdProviderChangeInterceptor.withdraw(request);
+                return MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotDeleted"), encodedRoleOld, SafeEncode.forHtml(number));
+            }
             RecycleBin recycleBin = new RecycleBin();
             recycleBin.setProviderNo(curUser_no);
             recycleBin.setUpdateDateTime(new java.util.Date());
@@ -271,47 +286,30 @@
             recycleBin.setTableContent("<provider_no>" + number + "</provider_no>" + "<role_name>" + roleOld + "</role_name>");
             recycleBinDao.persist(recycleBin);
 
-            LogAction.addLog(curUser_no, LogConst.DELETE, LogConst.CON_ROLE, number + "|" + roleOld, ip);
+            LogAction.addLogStrict(curUser_no, LogConst.DELETE, LogConst.CON_ROLE, number + "|" + roleOld, ip, null, null);
 
-                if( newCaseManagement && caisiProgram != null) {
-
-                    // get the role identifier
-                    String roleName = secUserRole.getRoleName();
-                    Long roleIdentifier = Long.valueOf(secRoleDao.findByName(roleName).getId());
-                    ProgramProvider programProvider = programProviderDao.getProgramProvider(number, Long.valueOf(caisiProgram), roleIdentifier);
-
-                    /* Try to assign a new primary role in programProvider if the role being deleted is a primary role
-                     * AND a single role remains after deletion.
-                     */
-                    if(programProvider != null && ! secUserRoles.isEmpty()) {
-						// select the next user role in the list to set as primary
-                        secUserRole = (Secuserrole) secUserRoles.get(0);
-                        roleName = secUserRole.getRoleName();
-                        roleIdentifier = Long.valueOf(secRoleDao.findByName(roleName).getId());
-						programProvider.setRoleId(roleIdentifier);
-                        programProviderDao.saveProgramProvider(programProvider);
+            // A super-administrator may remove a legacy role that is no longer configured; such a
+            // role cannot be the membership's role, and an unconfigured remaining role is skipped.
+            SecRole deletedRole = syncProgram ? secRoleDao.findByName(roleOld) : null;
+            ProgramProvider programProvider = deletedRole == null ? null
+                    : programProviderDao.getProgramProvider(number, Long.valueOf(program), Long.valueOf(deletedRole.getId()));
+            if (programProvider != null) {
+                SecRole nextRole = null;
+                for (Secuserrole remaining : (List<Secuserrole>) secUserRoleDao.findByProviderNo(number)) {
+                    nextRole = secRoleDao.findByName(remaining.getRoleName());
+                    if (nextRole != null) {
+                        break;
                     }
-
-					/* delete the primary role only, then let the primary role
-                     * detector prompt the user for a new primary role if there
-                     * are multiple roles remaining.
-                     */
-                    else if(programProvider != null) {
-                        programProviderDao.deleteProgramProvider(programProvider.getId());
                 }
-
-					else {
-						// do nothing
-                    }
+                if (nextRole == null) {
+                    programProviderDao.deleteProgramProvider(programProvider.getId());
+                } else {
+                    programProvider.setRoleId(Long.valueOf(nextRole.getId()));
+                    programProviderDao.saveProgramProvider(programProvider);
+                }
             }
-
-            }
-        }
-
-        } else {
-            msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotDeleted"), encodedRoleOld, SafeEncode.forHtml(number));
-        }
-
+            return MessageFormat.format(oscarRec.getString("admin.providerrole.msgDeleted"), encodedRoleOld, SafeEncode.forHtml(number));
+        });
     }
 
     String keyword = request.getParameter("keyword") != null ? request.getParameter("keyword") : "";
@@ -331,6 +329,16 @@
     List<Object[]> providerList = null;
     providerList = providerDao.findProviderSecUserRoles(lastName, firstName);
 
+    boolean filterTargets = !targetValidator.isSuperAdmin(loggedInInfo);
+    Set<String> allowedProviderNos = null;
+    if (filterTargets && providerList != null) {
+        List<String> candidateNos = new ArrayList<String>(providerList.size());
+        for (Object[] row : providerList) {
+            String rawNo = String.valueOf(row[2]);
+            candidateNos.add("null".equals(rawNo) ? "" : rawNo);
+        }
+        allowedProviderNos = targetValidator.filterAdministrableProviderNos(loggedInInfo, candidateNos);
+    }
     Vector<Properties> vec = new Vector<Properties>();
     for (Object[] providerSecUser : providerList) {
 
@@ -339,14 +347,47 @@
         String provider_no = String.valueOf(providerSecUser[2]);
         String first_name = String.valueOf(providerSecUser[3]);
         String last_name = String.valueOf(providerSecUser[4]);
+        String normalizedProviderNo = "null".equals(provider_no) ? "" : provider_no;
+        if (filterTargets && (allowedProviderNos == null || !allowedProviderNos.contains(normalizedProviderNo))) {
+            continue;
+        }
 
         Properties prop = new Properties();
-        prop.setProperty("provider_no", provider_no == "null" ? "" : provider_no);
+        prop.setProperty("provider_no", normalizedProviderNo);
         prop.setProperty("first_name", first_name);
         prop.setProperty("last_name", last_name);
-        prop.setProperty("role_id", id != "null" ? id : "");
-        prop.setProperty("role_name", role_name != "null" ? role_name : "");
+        prop.setProperty("role_id", !"null".equals(id) ? id : "");
+        prop.setProperty("role_name", !"null".equals(role_name) ? role_name : "");
+        // Legacy rows carry a NULL activeyn and, like an explicit 0, must not count as active.
+        prop.setProperty("activeyn", "1".equals(String.valueOf(providerSecUser[5])) ? "1" : "");
         vec.add(prop);
+    }
+
+    /* Roles each listed provider already holds. The primary-role selector is scoped to these
+     * because the primary role designates which of a provider's own roles leads; granting a
+     * new role is the Add action in the table above.
+     *
+     * Only active assignments qualify. An inactive role is ignored by authorization
+     * (SecurityInfoManagerImpl reads findActiveByProviderNo), but program_provider.role_id
+     * still feeds CaseManagementManagerImpl#getAccessType, so making a disabled role primary
+     * would grant note access that the security layer does not recognise.
+     */
+    Map<String, List<String>> heldRolesByProvider = new LinkedHashMap<String, List<String>>();
+    for (Properties prop : vec) {
+        String heldProviderNo = prop.getProperty("provider_no", "");
+        String heldRoleName = prop.getProperty("role_name", "");
+        if (heldProviderNo.isEmpty() || heldRoleName.isEmpty()
+                || !"1".equals(prop.getProperty("activeyn", ""))) {
+            continue;
+        }
+        List<String> held = heldRolesByProvider.get(heldProviderNo);
+        if (held == null) {
+            held = new ArrayList<String>();
+            heldRolesByProvider.put(heldProviderNo, held);
+        }
+        if (!held.contains(heldRoleName)) {
+            held.add(heldRoleName);
+        }
     }
 
     List<Boolean> primaries = new ArrayList<Boolean>();
@@ -367,16 +408,17 @@
         }
 
         // check if the primary is set for each user role
-        if(! activeUsers.isEmpty()) {
-            for(String user : activeUsers) {
+        for(String user : activeUsers) {
+            if (filterTargets && !targetValidator.mayAdministerProvider(loggedInInfo, user)) {
+                continue;
+            }
 
-                List programProvider = programProviderDao.getProgramProvidersByProvider(user);
+            List programProvider = programProviderDao.getProgramProvidersByProvider(user);
 
-				if(programProvider == null || programProvider.isEmpty()) {
-                    ProviderData provider = providerDao.findByProviderNo(user);
-                    if (provider != null) {
-                        msg += String.format("</br><span style='color:red;'>WARNING: Provider %s requires a primary role assignment.</span>", SafeEncode.forHtml(provider.getFirstName() + " " + provider.getLastName()));
-                    }
+            if(programProvider == null || programProvider.isEmpty()) {
+                ProviderData provider = providerDao.findByProviderNo(user);
+                if (provider != null) {
+                    msg += String.format("</br><span style='color:red;'>WARNING: Provider %s requires a primary role assignment.</span>", SafeEncode.forHtml(provider.getFirstName() + " " + provider.getLastName()));
                 }
             }
         }
@@ -386,7 +428,7 @@
             String providerNo = prop.getProperty("provider_no");
             String secUserRoleId = prop.getProperty("role_id");
             String roleName = prop.getProperty("role_name");
-            if (!roleName.equals("")) {
+            if (!roleName.equals("") && "1".equals(prop.getProperty("activeyn", ""))) {
                 SecRole secRole = secRoleDao.findByName(roleName);
                 if (secRole != null) {
                     ProgramProvider pp = programProviderDao.getProgramProvider(providerNo, Long.valueOf(caisiProgram), secRole.getId().longValue());
@@ -423,34 +465,43 @@
             form.submit();
         }
 
-
-        var items = new Array();
-        <%
-                for(Properties prop:vec) {
-                        %>
-        item = {
-            providerNo: "<%=prop.get("provider_no")%>",
-            role_id: "<%=prop.get("role_id")%>",
-            roleName: "<carlos:encode value='<%= (String)prop.get("role_name") %>' context="javaScriptBlock"/>"
-        };
-        items.push(item);
-        <%
-}
-%>
+        /*
+         * The primary role designates which of a provider's own roles leads, so the selector
+         * only exposes roles that provider holds. Each provider option carries its held roles
+         * as encoded JSON in data-roles; picking a provider rebuilds the role options from that
+         * JSON. The roles themselves are never assigned here — that is Add in the table.
+         */
+        function primaryRoleChooseProvider() {
+            const providerSelect = document.getElementById('primaryRoleProvider');
+            const roleSelect = document.getElementById('primaryRoleRole');
+            if (!providerSelect || !roleSelect) {
+                return;
+            }
+            // Rebuild rather than hide: one option per provider/role pair would repeat the same
+            // value many times, leaving selection by value ambiguous.
+            while (roleSelect.options.length > 1) {
+                roleSelect.remove(1);
+            }
+            roleSelect.value = "";
+            const selectedProvider = providerSelect.selectedOptions[0];
+            if (!selectedProvider || !selectedProvider.dataset.roles) {
+                return;
+            }
+            JSON.parse(selectedProvider.dataset.roles).forEach(function (heldRole) {
+                const option = document.createElement('option');
+                option.value = heldRole;
+                option.textContent = heldRole;
+                roleSelect.appendChild(option);
+            });
+        }
 
         document.addEventListener('DOMContentLoaded', function () {
-            document.getElementById('primaryRoleProvider').value = "";
-        });
-
-        function primaryRoleChooseProvider() {
-            $("#primaryRoleRole").find('option').remove();
-            var provider = document.getElementById('primaryRoleProvider').value;
-            for (var i = 0; i < items.length; i++) {
-                    if(items[i].providerNo === provider && items[i].role_id !== "") {
-                    $("#primaryRoleRole").append('<option value="' + items[i].roleName + '">' + items[i].roleName + '</option>');
-                }
+            const primaryRoleProvider = document.getElementById('primaryRoleProvider');
+            if (primaryRoleProvider) {
+                primaryRoleProvider.value = "";
             }
-        }
+            primaryRoleChooseProvider();
+        });
 
         function setPrimaryRole() {
             var providerNo = document.getElementById('primaryRoleProvider').value;
@@ -540,6 +591,8 @@
         for (int i = 0; i < vec.size(); i++) {
             Properties item = vec.get(i);
             String providerNo = item.getProperty("provider_no", "");
+            String roleId = item.getProperty("role_id");
+            boolean hasRoleId = roleId != null && !roleId.isBlank();
     %>
       <form name="myform" class="myform myform-<carlos:encode value='<%= providerNo %>' context="htmlAttribute"/>" action="${pageContext.request.contextPath}/admin/ProviderRole" method="POST" onSubmit="this.scrollPosition.value=window.scrollY">
         <tr>
@@ -551,9 +604,23 @@
               <%-- One role select per row, so each needs its own id to be labelled. The label is
                    visually hidden because the column header already carries the visible text. --%>
               <label class="visually-hidden" for="roleNew-<%= i %>"><fmt:message key="role"/></label>
-              <select id="roleNew-<%= i %>" name="roleNew" onchange="enableAddRoleButton(this)" data-org="<%= item.getProperty("role_name", "") %>">
+              <select id="roleNew-<%= i %>" name="roleNew" onchange="enableAddRoleButton(this)" data-org="<carlos:encode value='<%= item.getProperty("role_name", "") %>' context="htmlAttribute"/>">
                     <option value="-">-</option>
                     <%
+                        /* A role withheld by the multioffice guard is still listed on the row that
+                         * already holds it. Without this the select has no matching option and
+                         * silently falls back to "-", misrepresenting the stored assignment — the
+                         * row then reads as blank while "Primary EMR Role" says Yes. It is added
+                         * only to its own row, so the guard still prevents conferring it on anyone.
+                         */
+                        String currentRoleName = item.getProperty("role_name", "");
+                        if (!currentRoleName.isEmpty() && !vecRoleName.contains(currentRoleName)) {
+                    %>
+                      <option value="<carlos:encode value='<%= currentRoleName %>' context="htmlAttribute"/>" selected>
+                        <carlos:encode value='<%= currentRoleName %>' context="html"/>
+                    </option>
+                    <%
+                        }
                         for (int j = 0; j < vecRoleName.size(); j++) {
                     %>
                       <option value="<carlos:encode value='<%= String.valueOf(vecRoleName.get(j)) %>' context="htmlAttribute"/>"
@@ -581,16 +648,16 @@
                 <input type="hidden" name="scrollPosition" class="scrollPosition" />
                 <input type="hidden" name="keyword" value="<carlos:encode value='<%= keyword %>' context="htmlAttribute"/>"/>
               <input type="hidden" name="providerId" value="<carlos:encode value='<%= providerNo %>' context="htmlAttribute"/>">
-                <input type="hidden" name="roleId" value="<%= item.getProperty("role_id", "")%>">
+                <input type="hidden" name="roleId" value="<carlos:encode value='<%= item.getProperty("role_id", "") %>' context="htmlAttribute"/>">
                 <input type="hidden" name="roleOld"
                        value="<carlos:encode value='<%= item.getProperty("role_name", "") %>' context="htmlAttribute"/>">
                 <div class="button-group">
                     <input type="submit" name="submit" class="btn btn-primary"
                            value="<fmt:message key="global.btnAdd"/>" disabled="disabled">
                     <input type="submit" name="buttonUpdate" class="btn btn-info"
-                           value="<fmt:message key="global.update"/>" <%= StringUtils.hasText(item.getProperty("role_id"))?"":"disabled"%>>
+                           value="<fmt:message key="global.update"/>" <%= hasRoleId ? "" : "disabled"%>>
                     <input type="submit" name="submit" class="btn btn-link" style="color:red;"
-                           value="<fmt:message key="global.btnDelete"/>" <%= StringUtils.hasText(item.getProperty("role_id"))?"":"disabled"%>>
+                           value="<fmt:message key="global.btnDelete"/>" <%= hasRoleId ? "" : "disabled"%>>
                 </div>
             </td>
         </tr>
@@ -612,15 +679,25 @@
             <tr>
                 <td>
                     <label class="form-label" for="primaryRoleProvider"><fmt:message key="admin.admin.provider"/>:</label>
-                    <select id="primaryRoleProvider" name="primaryRoleProvider" onChange="primaryRoleChooseProvider()">
+                    <select id="primaryRoleProvider" name="primaryRoleProvider" onchange="primaryRoleChooseProvider()">
                         <option value=""><fmt:message key="admin.providerupdateprovider.selectBelow"/></option>
                         <%
                             List<String> temp1 = new ArrayList<String>();
                             for (Properties prop : vec) {
                                 String providerNo = prop.getProperty("provider_no");
                                 if (!temp1.contains(providerNo)) {
+                                    /* Held roles travel with the provider option as JSON so the role
+                                     * selector can be rebuilt client-side without a round trip.
+                                     * Jackson is used rather than hand-escaping: a role name holding
+                                     * a control character would otherwise emit invalid JSON, and the
+                                     * JSON.parse below would fail silently, leaving an empty selector.
+                                     */
+                                    List<String> heldRoles = heldRolesByProvider.get(providerNo);
+                                    String heldRolesJson = HELD_ROLES_MAPPER.writeValueAsString(
+                                            heldRoles != null ? heldRoles : Collections.emptyList());
                         %>
-                        <option value="<carlos:encode value='<%= providerNo %>' context="htmlAttribute"/>"><carlos:encode value='<%= prop.getProperty("last_name") + "," + prop.getProperty("first_name") %>' context="html"/>
+                        <option value="<carlos:encode value='<%= providerNo %>' context="htmlAttribute"/>"
+                                data-roles="<carlos:encode value='<%= heldRolesJson %>' context="htmlAttribute"/>"><carlos:encode value='<%= prop.getProperty("last_name") + "," + prop.getProperty("first_name") %>' context="html"/>
                         </option>
                         <%
                                     temp1.add(providerNo);
@@ -634,7 +711,10 @@
             <tr>
                 <td>
                     <label class="form-label" for="primaryRoleRole"><fmt:message key="role"/>:</label>
+                    <%-- Options are populated by primaryRoleChooseProvider() from the selected
+                         provider's data-roles, so only roles that provider holds are offered. --%>
                     <select id="primaryRoleRole" name="primaryRoleRole">
+                        <option value=""><fmt:message key="admin.providerupdateprovider.selectBelow"/></option>
                     </select>
                 </td>
             </tr>

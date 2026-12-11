@@ -18,6 +18,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -36,10 +37,30 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
 
     private static Logger logger = MiscUtils.getLogger();
     private static final String cmd = "HRM";
-    private OscarLogDao oscarLogDao = (OscarLogDao) SpringUtils.getBean(OscarLogDao.class);
+    private final transient OscarLogDao oscarLogDao;
+
+    /**
+     * Constructs an {@code EctDisplayHRM2Action} resolving collaborators via {@link SpringUtils}.
+     */
+    public EctDisplayHRM2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(OscarLogDao.class));
+    }
+
+    /**
+     * Constructs an {@code EctDisplayHRM2Action} with explicit collaborator dependencies.
+     *
+     * @param securityInfoManager SecurityInfoManager for patient and privilege checks
+     * @param oscarLogDao OscarLogDao for audit log lookups
+     */
+    public EctDisplayHRM2Action(SecurityInfoManager securityInfoManager,
+            OscarLogDao oscarLogDao) {
+        super(securityInfoManager);
+        this.oscarLogDao = oscarLogDao;
+    }
 
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = getLoggedInInfo(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)) {
             return true; //Prevention link won't show up on new CME screen.
@@ -60,6 +81,8 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
             Date date;
 
             ArrayList<HashMap<String, ? extends Object>> allHRMDocuments = HRMUtil.listHRMDocuments(loggedInInfo, "report_date", false, bean.demographicNo, true);
+            String chartPatientParameter = bean.demographicNo != null && bean.demographicNo.matches("\\d+")
+                    ? "&demographicNo=" + bean.demographicNo : "";
             for (HashMap<String, ? extends Object> hrmDocument : allHRMDocuments) {
                 String hrmDocumentId = String.valueOf(hrmDocument.get("id"));
                 String displayHRMName = (String) hrmDocument.get("name");
@@ -78,11 +101,15 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
                     date = null;
                 }
 
-                String user = (String) request.getSession().getAttribute("user");
+                String user = getProviderNo(request);
                 item.setDate(date);
                 hash = Math.abs(winName.hashCode());
 
-                url = "popupPage(700,800,'" + hash + "', '" + request.getContextPath() + "/hospitalReportManager/Display?id=" + hrmDocumentId + "&segmentID=" + hrmDocumentId + "');";
+                String versionsParameter = earlierVersionsParameter(hrmDocument.get("duplicateLabIds"));
+                // The chart's patient, so a report linked to more than one patient acts for this one (#5060).
+                // 900 wide: the report page needs about 870 px, so 800 scrolled sideways (#3711).
+                url = "popupPage(700,900,'" + hash + "', '" + request.getContextPath() + "/hospitalReportManager/Display?id=" + hrmDocumentId
+                        + "&segmentID=" + hrmDocumentId + chartPatientParameter + versionsParameter + "');";
 
                 String labRead = "";
                 if (!oscarLogDao.hasRead(user, "hrm", hrmDocumentId)) {
@@ -104,6 +131,22 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
 
             return true;
         }
+    }
+
+    /**
+     * The earlier versions of a report, so the viewer lists its history as it did in OSCAR 19 and as
+     * the Inbox's link does. HRMUtil joins their numeric ids with commas; the viewer checks each
+     * against the displayed report before showing it.
+     *
+     * @param earlierVersions the report's {@code duplicateLabIds} entry from HRMUtil
+     * @return the URL parameter, or an empty string when there is no well-formed id list
+     */
+    static String earlierVersionsParameter(Object earlierVersions) {
+        // Possessive quantifiers: a long id list is matched without backtracking.
+        if (earlierVersions instanceof String ids && ids.matches("\\d++(?:,\\d++)*+")) {
+            return "&duplicateLabIds=" + ids;
+        }
+        return "";
     }
 
     @Override

@@ -30,12 +30,12 @@
 --%>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ page import="java.util.List, org.apache.commons.lang3.StringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.web.Contact2Action" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
+
+
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicContact" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
@@ -74,7 +74,7 @@
     <%-- DETACHED VIEW ENABLED  --%>
     <c:if test="${ param.view eq 'detached' }">
 
-        <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 
         <!DOCTYPE html>
@@ -126,7 +126,7 @@
 
         </head>
 
-        <body id="${ param.view }View" >
+        <body id="${carlos:forHtmlAttribute(param.view)}View" >
         <table class="MainTable" >
         <tr class="MainTableTopRow">
             <td class="MainTableTopRowLeftColumn" width="20%">&nbsp;<fmt:message key="demographic.manageHealthCareTeam.heading"/></td>
@@ -218,8 +218,10 @@
                         <td class="alignLeft alignTop smallText">${carlos:forHtml(not empty dContact.details.fax ? dContact.details.fax : unknown)}</td>
                     </tr>
                     <tr>
-                        <td class="alignRight alignTop smallText">CPSO:</td>
-                        <td><c:catch var="exception">${ dContact.details.cpso }</c:catch></td>
+                        <%-- The cpso field holds any college, MSP or billing number, not only a CPSO
+                             number (issue #6202); share the contact form's province-neutral label. --%>
+                        <td class="alignRight alignTop smallText"><fmt:message key="demographic.contactForm.cpso"/>:</td>
+                        <td class="alignLeft alignTop smallText"><c:catch var="exception">${carlos:forHtml(dContact.details.cpso)}</c:catch></td>
                     </tr>
                 </table>
 

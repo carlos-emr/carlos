@@ -112,6 +112,7 @@ public class InboxResultsDaoIntegrationTest extends CarlosTestBase {
 
     private Integer createDemographic() {
         Demographic demo = new Demographic();
+            demo.setPrefName("");
         demo.setFirstName("Test");
         demo.setLastName("Patient");
         demo.setHin("1234567890");
@@ -144,9 +145,16 @@ public class InboxResultsDaoIntegrationTest extends CarlosTestBase {
      * Creates a Document entity.
      */
     private Document createDocument(String doctype, String creator, char status) {
+        return createDocument(doctype, "Test document", creator, status);
+    }
+
+    /**
+     * Creates a Document entity with the given description.
+     */
+    private Document createDocument(String doctype, String docdesc, String creator, char status) {
         Document doc = new Document();
         doc.setDoctype(doctype);
-        doc.setDocdesc("Test document");
+        doc.setDocdesc(docdesc);
         doc.setDocfilename("test.pdf");
         doc.setDoccreator(creator);
         doc.setResponsible(creator);
@@ -403,6 +411,58 @@ public class InboxResultsDaoIntegrationTest extends CarlosTestBase {
             LabResultData lrd = result.get(0);
             assertThat(lrd.labType).isEqualTo(LabResultData.DOCUMENT);
             assertThat(lrd.segmentID).isEqualTo(String.valueOf(doc.getDocumentNo()));
+        }
+
+        @Test
+        @DisplayName("should leave a deleted document out without reporting an incomplete page")
+        void shouldSkipDeletedDocument_withoutReportingIncompletePage() {
+            // Given: a document still routed, unread, to the provider, and one deleted afterwards;
+            // deleting keeps the routing so that the document can be restored.
+            Document kept = createDocument("lab", PROVIDER_NO, 'A');
+            createCtlDocument("demographic", demoId, kept.getDocumentNo());
+            createProviderLabRouting(PROVIDER_NO, kept.getDocumentNo(), "DOC", "N");
+            Document deleted = createDocument("lab", PROVIDER_NO, 'D');
+            createCtlDocument("demographic", demoId, deleted.getDocumentNo());
+            createProviderLabRouting(PROVIDER_NO, deleted.getDocumentNo(), "DOC", "N");
+
+            // When
+            InboxDocumentResults result = inboxResultsDao.readDocumentResults(
+                    PROVIDER_NO, String.valueOf(demoId), "", "", "", "N",
+                    false, null, null, false, null, null, null, null);
+
+            // Then
+            assertThat(result.items()).extracting(row -> row.segmentID)
+                    .containsExactly(String.valueOf(kept.getDocumentNo()));
+            assertThat(result.omittedRows()).isZero();
+        }
+
+        /**
+         * CodeRabbit on #7019: deleted documents were dropped after LIMIT, so a page that held only deleted
+         * documents came back empty and the Inbox stopped paging before the active documents after it. Each query
+         * shape now leaves them out before LIMIT: with one document per page, page 0 is the active one.
+         */
+        @ParameterizedTest(name = "mixLabsAndDocs={0}, onePatient={1}")
+        @CsvSource({"false, true", "true, true", "false, false", "true, false"})
+        @DisplayName("should page past deleted documents to the active one")
+        void shouldPagePastDeletedDocuments_toTheActiveOne(boolean mixLabsAndDocs, boolean onePatient) {
+            // Given: an active document, then a deleted one that sorts first (same dates, higher number).
+            Document kept = createDocument("lab", PROVIDER_NO, 'A');
+            createCtlDocument("demographic", demoId, kept.getDocumentNo());
+            createProviderLabRouting(PROVIDER_NO, kept.getDocumentNo(), "DOC", "N");
+            Document deleted = createDocument("lab", PROVIDER_NO, 'D');
+            createCtlDocument("demographic", demoId, deleted.getDocumentNo());
+            createProviderLabRouting(PROVIDER_NO, deleted.getDocumentNo(), "DOC", "N");
+            assertThat(deleted.getDocumentNo()).isGreaterThan(kept.getDocumentNo());
+
+            // When
+            InboxDocumentResults page0 = inboxResultsDao.readDocumentResults(
+                    PROVIDER_NO, onePatient ? String.valueOf(demoId) : null, "", "", "", "N",
+                    true, 0, 1, mixLabsAndDocs, null, null, null, null);
+
+            // Then
+            assertThat(page0.items()).extracting(row -> row.segmentID)
+                    .containsExactly(String.valueOf(kept.getDocumentNo()));
+            assertThat(page0.omittedRows()).isZero();
         }
 
         @Test
@@ -672,6 +732,67 @@ public class InboxResultsDaoIntegrationTest extends CarlosTestBase {
     }
 
     /**
+     * Every Inbox view shows a document's type in its Discipline column, as clinicians sort by it
+     * (#5685). The row carries the type as its discipline and the saved description
+     * ({@code document.docdesc}) as its description. Before, the column showed the type in six of
+     * the query shapes and the description in the other two, depending only on which view was
+     * open, and the discipline was the routing marker "DOC". A document with no type was worse:
+     * mapping the null type threw, and the catch-all ended the page there, dropping that row and
+     * every row after it.
+     */
+    @Nested
+    @DisplayName("populateDocumentResultsData document type and description")
+    @Tag("read")
+    class PopulateDocumentResultsDataDescription {
+
+        private int routeDocument(int moduleId, String doctype, String docdesc) {
+            Document doc = createDocument(doctype, docdesc, PROVIDER_NO, 'A');
+            createCtlDocument("demographic", moduleId, doc.getDocumentNo());
+            createProviderLabRouting(PROVIDER_NO, doc.getDocumentNo(), "DOC", "N");
+            entityManager.flush();
+            return doc.getDocumentNo();
+        }
+
+        /**
+         * The same ten shapes as the acknowledged-since bound: the provider's whole list of
+         * patient documents and of unmatched ones, one patient, a name search and the unmatched
+         * view, each with labs and documents mixed and separate. Together they reach every query
+         * the method builds. Empty and whitespace-only types and descriptions are returned as
+         * none and must not truncate the list. Nonblank text, including surrounding spaces and
+         * literal markup, must be returned unchanged.
+         */
+        @ParameterizedTest(name = "{0}, mixLabsAndDocs={1}")
+        @CsvSource({"provider,true", "provider,false", "providerUnmatched,true", "providerUnmatched,false",
+                "patient,true", "patient,false", "nameSearch,true", "nameSearch,false", "unmatched,true", "unmatched,false"})
+        @DisplayName("should list each document with its type as discipline and its saved description")
+        void shouldListDocumentTypeAndSavedDescription_inEveryInboxQueryShape(String shape, boolean mixLabsAndDocs) {
+            int moduleId = "unmatched".equals(shape) || "providerUnmatched".equals(shape) ? -1 : demoId;
+            int described = routeDocument(moduleId, "lab", "FAKE CT head report");
+            int untyped = routeDocument(moduleId, null, "FAKE referral letter");
+            int undescribed = routeDocument(moduleId, "consult", "");
+            int whitespaceDescription = routeDocument(moduleId, "consult", " \t ");
+            int literalDescription = routeDocument(moduleId, "consult", "  FAKE <report> & follow-up  ");
+            int blankType = routeDocument(moduleId, " \t ", "FAKE discharge note");
+            String demographicNo = "patient".equals(shape) ? String.valueOf(demoId) : "unmatched".equals(shape) ? "0" : null;
+            String lastName = "nameSearch".equals(shape) ? "Patient" : "";
+
+            List<LabResultData> result = inboxResultsDao.populateDocumentResultsData(
+                    PROVIDER_NO, demographicNo, "", lastName, "", "N",
+                    false, null, null, mixLabsAndDocs, null, null, null, null);
+
+            assertThat(result).extracting(row -> row.segmentID, row -> row.discipline, row -> row.description)
+                    .containsExactlyInAnyOrder(
+                            tuple(String.valueOf(described), "lab", "FAKE CT head report"),
+                            tuple(String.valueOf(untyped), null, "FAKE referral letter"),
+                            tuple(String.valueOf(undescribed), "consult", null),
+                            tuple(String.valueOf(whitespaceDescription), "consult", null),
+                            tuple(String.valueOf(literalDescription), "consult", "  FAKE <report> & follow-up  "),
+                            tuple(String.valueOf(blankType), null, "FAKE discharge note"));
+            assertThat(result).allSatisfy(row -> assertThat(row.isDocument()).isTrue());
+        }
+    }
+
+    /**
      * The Inbox patient search matched a document through {@code d.hin LIKE :patientHealthNumber},
      * which a NULL HIN never satisfies, so a patient without a health card number disappeared from
      * every name search.
@@ -683,6 +804,7 @@ public class InboxResultsDaoIntegrationTest extends CarlosTestBase {
 
         private Integer createPatientWithoutHin(String lastName) {
             Demographic demo = new Demographic();
+            demo.setPrefName("");
             demo.setFirstName("Nohin");
             demo.setLastName(lastName);
             demo.setHin(null);

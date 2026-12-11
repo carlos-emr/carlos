@@ -80,7 +80,21 @@ claims for Ontario-resident patients. It implements:
   numberless provider would produce a file the MOH rejects. Do not
   "fix" it by widening the provider query; reactivate the provider.
 - **Remittance advice import** — pull MOH RA messages, settle headers,
-  reconcile payments and rejects.
+  reconcile payments and rejects. The Ministry names an RA after the month,
+  group and a sequence, so a later RA can arrive under the name of one already
+  stored, and the RA views read a stored RA's file again by name.
+  `DocumentUploadServlet` therefore stores an upload under its own name only
+  when that name is free or already holds the same bytes (a repeated upload,
+  which the import treats as already imported); otherwise it stores it as
+  `name-2`, `name-3`, … within the 30-character `raheader.filename`, claims
+  each name with an exclusive create, and passes the import the name it used.
+  A stored RA file is never overwritten. An upload that cannot be stored
+  names no file, and the RA page shows its import-failed warning (issue #7028),
+  also when another file in the same request was stored; so does a named
+  Ministry file that cannot be found or stored, or whose name has a null byte.
+  With Ministry file management on, the upload is also copied to `ONEDT_INBOX`;
+  when that copy fails (or no inbox is set) the import still runs and the RA
+  page shows a separate warning (`raInboxCopyFailed`).
 - **Service-code admin** — manage the `billing_service` table, including the
   underscore-prefixed "private" billing codes.
 
@@ -379,10 +393,46 @@ lists use `BillingONCHeader1Dao.findActiveItems(invoiceNo)` (which queries
 `status` values you'll see in the data:
 - `null` or empty — open / unsubmitted
 - `"O"` — open / billable
+- `"B"` — billed (written to an OHIP claim file)
 - `"S"` — settled (per RA import)
 - `"D"` — soft-deleted
 - Other codes (`"N"`, `"R"`, …) appear in correction workflows; treat them
   as opaque unless the specific value is what you care about.
+
+A `B` or `S` claim was sent to the Ministry, so it is never unbilled, deleted
+or replaced: sending the service again would bill it twice.
+`BillingStatus.isSubmittedOrSettled` is the one rule, applied to the status
+*stored* on the claim and read under a row lock, never to a status the browser
+posts (issue #4538). Its three callers:
+
+- Billing History ▸ Unbill — `BillingCorrectionRecordService.unbillClaim`.
+- The schedule's "-B" link — `unbillAppointmentClaims`, which locks every claim
+  of the appointment and changes nothing if any live one is `B` or `S` (the
+  database returns an appointment's claims in no set order, so checking only
+  the last one is not enough).
+- The replace step when a corrected bill is saved
+  (`BillingDeleteWithBillNo2Action`) — `unbillClaim` on the claim the form
+  names in `billNo_old`, and only that claim. Under new Ontario billing the
+  legacy `billing` table is never searched by appointment for a claim to
+  replace: its ids are not claim ids, and appointment `0` (a bill made without
+  an appointment) matches every such legacy bill. The posted `billStatus_old`
+  is not consulted under new billing: it is only what the form was opened with.
+
+`unbillClaim` also reports a claim that is already `D` (`ALREADY_DELETED`)
+under the same lock and writes nothing, so a repeated Unbill or a replace of a
+claim unbilled since the form was opened adds no second audit row; both callers
+treat it as success.
+
+The bill save and the schedule's "-B" unbill both lock the appointment row
+(`BillingOnLookupService.lockAppointment`, `OscarAppointmentDao.findForUpdate`)
+before they touch its claims. The save takes it before it inserts the claim;
+the unbill takes it before it reads the appointment's claims, and deletes them
+and reopens the appointment in that one transaction, from the status the
+appointment has under the lock. A save and an unbill of one appointment
+therefore run one after the other: the unbill can no longer miss a claim
+being saved and reopen the appointment it bills. Lock the appointment before
+any claim header, as both do, so the two never wait on each other in opposite
+order.
 
 ### 5.4 Cross-aggregate calculations
 
@@ -398,6 +448,115 @@ public BigDecimal calculateBalanceOwing(Integer invoiceNo);
 This stays in a service because it joins two aggregates (claim + payments).
 The single-aggregate sum-of-items recompute lives on the entity as
 `recomputeTotalFromItems()`.
+
+### 5.5 Money and claim-file rules
+
+These are the rules the issue #7028 fixes settled. Each has focused tests; keep
+them when changing the code around them.
+
+- **A claim with no item to send stays out of the claim file.** The Ministry
+  rejects the whole batch when a claim header has no item record after it, so
+  `OhipClaimFileService` leaves such a claim (every item deleted or settled)
+  out of the file, reports it, and leaves it unbilled. The per-provider file
+  (real run and simulation) and the site-grouped file follow the same rule.
+- **A site that no longer exists does not stop the site-grouped file.** A
+  claim stores its site by name, and a site can be renamed afterwards. The
+  site-grouped file colours each claim's row from its site; a claim whose site
+  is blank or no longer exists gets a plain row.
+- **A changed unit count is priced from the unit fee.** The correction page
+  shows each line's stored total. When only the units change,
+  `BillingCorrectionService.lineTotalForChangedUnits` prices the line as stored
+  total ÷ stored units × new units, rounded half-up to cents. An amount the
+  user typed is taken as given.
+- **Payment totals live in the invoice-level `billing_on_ext` row of each key.** The
+  account keys (`BillingONExtDao.ACCOUNT_KEYS`: `payment`, the header's paid
+  amount, `refund`, `discount`, `credit`, `total`, `payDate`, `payMethod`) hold
+  running totals. Invoice creation (`BillingOnClaimPersister.add3rdBillExt`) links
+  its rows to the creation payment; the first later write adds an invoice-level row
+  (no `payment_id`) beside them, and later writes update it, so an invoice can hold
+  a linked and an invoice-level row of one key. `BillingONPaymentDao.createPayment`
+  writes the `billing_on_payment` row (creator, payment type, payment or refund)
+  and adjusts the header's `paid`. `BillingCorrectionService.createPaymentAndMergeHeader`
+  then updates the totals with `setExtItem`. Never add ext rows for each payment,
+  and never take the oldest row of a key, or the sum of its rows, as the invoice's
+  value.
+- **OSCAR 19 payment history is read in place.** OSCAR 19's correction page
+  recorded a payment as a zero-total `billing_on_payment` row with the amount on
+  `billing_on_ext` rows linked by `payment_id` (one set per payment), and still
+  added it to the header's `paid`; imported invoices keep that shape. So:
+  - Anything that sums an invoice's payments reads `BillingPaymentLedger`, built
+    from `find3rdPartyPaymentsByBillingNoWithExtItems`: settling, the
+    third-party-to-Ministry reversal, payment deletion, the payments list and
+    payment page, Billing History, the correction page and the payment report.
+    A zero-total row with a linked `payment` or `refund` amount counts that amount
+    when the invoice's payments, read that way, equal the header's `paid`, and no
+    zero-total row links both keys. OSCAR 19 rewrote linked amounts with running
+    totals on later saves. A correction-page save recorded a payment or a refund,
+    never both, whereas a creation payment whose `payment` and `refund` rows hold
+    running totals adds up to the header whenever the payments are twice the
+    refunds, so a row linking both is never read as amounts. When either test
+    fails the ledger lists those payments with no amount,
+    `netPaid()` falls back to the header's `paid`, and `paid()`/`refunds()` count
+    what those payments add up to, so balances stay right. Deleting such a payment
+    is then refused, since its amount is unknown; deleting another payment keeps
+    the invoice's own `refund` value less that payment's refund, never below zero
+    (`getAccountVal` refuses a negative value). The payment report
+    lists payments by date, so it cannot show those amounts; it reads every invoice
+    that needs the whole ledger in one query
+    (`find3rdPartyPaymentsByBillingNosWithExtItems`).
+  - The account-key reads (`getAccountVal`, `getClaimExtItem`) take the newest
+    invoice-level row, or the newest linked row when there is none, and never fail
+    on the repeated rows. The writes (`setExtItem`,
+    `BillingThirdPartyService.updateKeyValue`) change invoice-level rows only, adding
+    one when needed, and never rewrite a payment's linked rows. Active ext items
+    are listed with invoice-level rows last, so a map built from them shows the
+    invoice's value. Billing History's settle date
+    (`BillingOnClaimLoader.getBill`/`getBillWithSorting`) is the `payDate` row
+    `getClaimExtItem` returns.
+  - The refunds to date that a new refund is added to (the payments window, the
+    correction page's payment and the third-party-to-Ministry reversal) and that the
+    third-party invoice shows come from `BillingOnRefundTotalResolver`: the
+    invoice-level `refund` row when there is one, otherwise the ledger's `refunds()`
+    when it confirms the linked amounts (OSCAR 19 linked one `refund` row to each
+    correction-page refund, so the newest linked row is only the last refund), and
+    otherwise the newest linked row, which OSCAR 19 had rewritten with the running
+    total. Read it before recording the payment and moving the header's `paid`.
+    OSCAR 19 never linked `discount` or `credit` rows to a correction-page payment
+    (`addPaymentItems` linked `provider_no`, `payDate`, `payment`/`refund` and
+    `payMethod`), and it wrote those keys by rewriting every row with the running
+    total, so `getAccountVal` already reads them right.
+  - When the ledger cannot confirm some OSCAR 19 amounts, the payments list shows
+    those payments with no amount, takes what they add up to off the running
+    balance at the last of them, so the last row matches the page balance, and says
+    so under the list.
+  - The eForm database fields `payment_total`, `refund_total` and `balance_owing`
+    (`apconfig.xml`) take the newest invoice-level row of each key when there is
+    one, and otherwise sum the active rows, as before for OSCAR 19 invoices.
+  - A CARLOS invoice created unpaid and paid before this rule has a zero-total
+    creation payment whose linked `payment` holds the running total. The ledger
+    lists its payments with no amount and keeps the invoice totals right; deleting
+    that creation payment is refused.
+  - The third-party invoice and Edit Appointment show the header's `paid`, which
+    CARLOS keeps equal to the `payment` row and which is current on OSCAR 19
+    invoices too.
+- **A private bill saved from the review page records its typed payment.**
+  The payment is recorded when `billingAction` is `SAVE`, `SAVE_ADD_ANOTHER` or
+  `SAVE_PRINT`, or when the post carries a legacy submit label
+  (`BillingClaimSubmissionService`).
+- **The payments window records each payment once.** `BillingOnPayments2Action`
+  issues a `BILLING_ON_PAYMENT` submission token bound to the invoice and claims
+  it on save, so a repeated Save (or Save then Save & settle) of one rendering
+  writes nothing more and is answered `{"ret":0}`. The correction-page endpoint
+  `Add3rdPartyPayment`, which no page posts to yet, refuses a post without a
+  `BILLING_ON_THIRD_PARTY_PAYMENT` token. Settling an invoice from the correction
+  page records only the amount still outstanding, under the claim's row lock, so
+  a repeat finds nothing left to record. See
+  [`form-submission-guard.md`](form-submission-guard.md).
+- **A fee schedule import changes fees, not code settings.** Updating a code
+  carries its current row's percentage, SLI flag, GST flag and anaesthesia
+  settings forward. Percentage premiums (fee `.00` or blank, and a rate in the
+  percentage column, such as E409A and E410A) are never priced from the file,
+  which lists them at a $0.01 placeholder (`FeeScheduleImportService.isPercentageCode`).
 
 ## 6 — Hibernate fetch policy
 
@@ -452,6 +611,36 @@ contains nested classes `FindWithItems` and `FindByDemoNoWithItems` that
 lock in the JOIN FETCH behaviour against H2. They use
 `entityManager.clear()` after persisting test data to prove that the
 returned entity's collection survives session detachment.
+
+### 6.4 Percentage limits are read by code, never through `BillingService`
+
+`BillingService` (one dated `billingservice` fee row) maps no association.
+Until issue #5307 it carried an EAGER `billingPercLimit` collection with
+`mappedBy = "service_code"`. Because `service_code` is a plain string on
+`BillingPercLimit`, Hibernate joined `billingperclimit.service_code` to the
+fee row's numeric `billingservice_no`. Two things followed:
+
+- every list of fee rows ran one extra `billingperclimit` query per row
+  (21 statements for 20 rows; 1 now);
+- the collection never held the code's limits, so the batch-bill total in
+  `BillingOnHeaderCreationService` never applied a configured min/max.
+
+Percentage limits belong to a service code and are effective-dated. Read the
+limit in effect on the bill's service date with
+`BillingPercLimitDao.findByServiceCodeAndLatestDate(code, serviceDate)`. That
+is what `BillingOnClaimLoader` does for the interactive bill, and what the
+batch-bill total now does. A configured limit the batch cannot apply (a blank,
+non-numeric or negative bound, or a minimum above the maximum) refuses the
+batch with a `BillingValidationException` naming the code, rather than billing
+the percentage unclamped or outside its range. Write them through `ServiceCodePersister`. Do not
+re-map them onto `BillingService`: a limit row is shared by every dated fee
+row of its code, so a cascade from one fee row would be wrong in both
+directions.
+
+Tests: `BillingServiceDaoIntegrationTest$FetchPlan` (statement count, reads
+with limit rows present, detached JSON serialization),
+`BillingOnHeaderCreationServiceIntegrationTest` (clamp by code and service
+date against the real tables), and `FetchPlanMappingUnitTest`.
 
 ## 7 — Services / Loaders / Persisters reference
 
@@ -970,6 +1159,15 @@ Things this module would benefit from but which are not yet done:
   bills every billable provider when `all` is submitted. OSCAR 19 parity; the
   fix is to pass the resolved provider set from the action into
   `BillingOnDiskService`.
+
+- **RA settlement by accounting number (issue #7027).** RA import settles a
+  claim found by accounting number alone, whatever its status. On a group RA
+  that also carries another billing system's claims, or in the first months
+  after switching from another EMR, an accounting number can name a different
+  CARLOS claim. This is OSCAR 19 behaviour, kept until that issue is investigated.
+- **Payments window balance.** `BillingOnPayments2Action` works out the balance
+  without refunds, while `BillingOnInvoiceTotalsService.calculateBalanceOwing`
+  adds them back. Make the window use the service.
 
 ## 13 — Cross-references
 

@@ -60,6 +60,7 @@ public class AllergyManagerImpl implements AllergyManager {
 
     @Override
     public Allergy getAllergy(LoggedInInfo loggedInInfo, Integer id) {
+        requireAllergyReadPrivilege(loggedInInfo);
         Allergy result = allergyDao.find(id);
 
         // --- log action ---
@@ -91,8 +92,25 @@ public class AllergyManagerImpl implements AllergyManager {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public List<Allergy> getUpdatedAfterDateForSync(LoggedInInfo caller, Date after, int limit,
+            java.util.function.Function<List<Allergy>, List<Allergy>> visible) {
+        List<Allergy> results = AppointmentUpdatePages.soapFeed(after, true, limit,
+                (position, batch) -> allergyDao.findByUpdateDateAndId(new Date(position.millis()), position.id(), batch),
+                rows -> {
+                    patientConsentManager.filterProviderSpecificConsent(caller, rows);
+                    return visible.apply(rows);
+                }, Allergy::getLastUpdateDate, Allergy::getId);
+        LogAction.addLogSynchronous(caller, "AllergyManager.getUpdatedAfterDate",
+                "updatedAfterThisDateInclusive=" + after);
+        return results;
+    }
+
+    @Override
     public List<Allergy> getUpdatedAfterDate(LoggedInInfo loggedInInfo, Date updatedAfterThisDateInclusive,
                                              int itemsToReturn) {
+        requireAllergyReadPrivilege(loggedInInfo);
         List<Allergy> results = allergyDao.findByUpdateDate(updatedAfterThisDateInclusive, itemsToReturn);
         patientConsentManager.filterProviderSpecificConsent(loggedInInfo, results);
         LogAction.addLogSynchronous(loggedInInfo, "AllergyManager.getUpdatedAfterDate",
@@ -104,6 +122,7 @@ public class AllergyManagerImpl implements AllergyManager {
     @Override
     public List<Allergy> getByDemographicIdUpdatedAfterDate(LoggedInInfo loggedInInfo, Integer demographicId,
                                                             Date updatedAfterThisDate) {
+        requireAllergyReadPrivilege(loggedInInfo);
         List<Allergy> results = new ArrayList<Allergy>();
         ConsentType consentType = patientConsentManager.getProviderSpecificConsent(loggedInInfo);
         if (patientConsentManager.hasPatientConsented(demographicId, consentType)) {
@@ -122,6 +141,7 @@ public class AllergyManagerImpl implements AllergyManager {
     @Override
     public List<Allergy> getAllergiesByProgramProviderDemographicDate(LoggedInInfo loggedInInfo, Integer programId,
                                                                       String providerNo, Integer demographicId, Calendar updatedAfterThisDateInclusive, int itemsToReturn) {
+        requireAllergyReadPrivilege(loggedInInfo);
         List<Allergy> results = allergyDao.findByProviderDemographicLastUpdateDate(providerNo, demographicId,
                 updatedAfterThisDateInclusive.getTime(), itemsToReturn);
 
@@ -137,14 +157,18 @@ public class AllergyManagerImpl implements AllergyManager {
      */
     @Override
     public List<AllergyListItemDTO> getAllergyDTOs(LoggedInInfo loggedInInfo, Integer demographicNo) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_allergy", "r", null)) {
-            throw new SecurityException("missing required sec object (_allergy)");
-        }
+        requireAllergyReadPrivilege(loggedInInfo);
         List<AllergyListItemDTO> results = allergyDao.findAllergyDTOsByDemographicNo(demographicNo);
 
         LogAction.addLogSynchronous(loggedInInfo, "AllergyManager.getAllergyDTOs",
                 "demographicNo=" + demographicNo);
 
         return results;
+    }
+
+    private void requireAllergyReadPrivilege(LoggedInInfo loggedInInfo) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_allergy", SecurityInfoManager.READ, null)) {
+            throw new SecurityException("missing required sec object (_allergy)");
+        }
     }
 }

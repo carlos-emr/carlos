@@ -35,6 +35,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -63,11 +65,17 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
 
     private AutoCloseable mockitoCloseable;
     private BillingClaimSubmissionService service;
+    private io.github.carlos_emr.carlos.commn.model.Demographic patient;
 
     @BeforeEach
     void setUp() {
         mockitoCloseable = MockitoAnnotations.openMocks(this);
         service = new BillingClaimSubmissionService(mockPersister, mockLookupService, mockBillingServiceDao);
+        patient = new io.github.carlos_emr.carlos.commn.model.Demographic();
+        patient.setDemographicNo(123); patient.setLastName("Doe"); patient.setFirstName("Jane");
+        var patientManager = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
+        when(patientManager.getDemographic(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(123))).thenReturn(patient);
+        registerMock(io.github.carlos_emr.carlos.managers.DemographicManager.class, patientManager);
     }
 
     @org.junit.jupiter.api.AfterEach
@@ -164,6 +172,17 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
         var submission = service.getSubmission(request);
         assertThat(submission.header().getStatus()).isEqualTo("P");
         assertThat(submission.items()).extracting(BillingClaimItemDto::getPaid).containsExactly("0.00", "0.00");
+    }
+
+    @Test
+    void shouldLeavePaidBlank_whenNoSaveActionIsPosted() {
+        MockHttpServletRequest request = standardBillingRequest("PAT", "Next");
+        request.setParameter("total_payment", "25.00");
+        request.setParameter("totalItem", "0");
+
+        ArrayList claim = service.getBillingClaimObj(request);
+
+        assertThat(((BillingClaimHeaderDto) claim.get(0)).getPaid()).isEmpty();
     }
 
     @Test
@@ -318,7 +337,7 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
         BillingClaimHeaderDto header = (BillingClaimHeaderDto) claim.get(0);
         assertThat(header.getHin()).isEqualTo("1234567890");
         assertThat(header.getVer()).isEqualTo("AB");
-        assertThat(header.demographicName()).isEqualTo("Doe,Jane");
+        assertThat(header.demographicName()).isEqualTo("Doe, Jane");
         assertThat(header.lastName()).isEqualTo("Doe");
         assertThat(header.firstName()).isEqualTo("Jane");
         assertThat(header.getProviderNo()).isEqualTo("999998");
@@ -425,9 +444,10 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSanitizeSinglePartPatientName_whenCommaIsMissing() {
+    void shouldSanitizeAuthoritativePatientName_ignoringCallerName() {
         MockHttpServletRequest request = standardBillingRequest("HCP", "Save");
-        request.setParameter("demographic_name", "O'Neil-Jane");
+        request.setParameter("demographic_name", "Untrusted, Caller");
+        patient.setLastName("O'Neil-Jane"); patient.setFirstName("");
         request.setParameter("totalItem", "0");
 
         ArrayList claim = service.getBillingClaimObj(request);
@@ -438,7 +458,7 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldUseBlankPatientNameParts_whenDemographicNameIsMissing() {
+    void shouldResolvePatientNameParts_whenCallerNameIsMissing() {
         MockHttpServletRequest request = standardBillingRequest("HCP", "Save");
         request.removeParameter("demographic_name");
         request.setParameter("totalItem", "0");
@@ -446,8 +466,8 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
         ArrayList claim = service.getBillingClaimObj(request);
 
         BillingClaimHeaderDto header = (BillingClaimHeaderDto) claim.get(0);
-        assertThat(header.lastName()).isEmpty();
-        assertThat(header.firstName()).isEmpty();
+        assertThat(header.lastName()).isEqualTo("Doe");
+        assertThat(header.firstName()).isEqualTo("Jane");
     }
 
     @Test
@@ -467,6 +487,48 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
         assertThat(header.getStatus()).isEqualTo("S");
         assertThat(items).singleElement()
                 .satisfies(item -> assertThat(item.getStatus()).isEqualTo("P"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SAVE", "SAVE_ADD_ANOTHER", "SAVE_PRINT"})
+    void shouldRecordTheTypedPaymentOnTheHeader_whenTheReviewPageSavesAPrivateBill(String billingAction) {
+        // As the review page posts it: page 1's "Next" button echoed back as submit, the save
+        // itself in billingAction, and the payment typed on the review page in total_payment.
+        MockHttpServletRequest request = standardBillingRequest("PAT", "Next");
+        request.setParameter("billingAction", billingAction);
+        request.setParameter("total_payment", "40.00");
+        request.setParameter("totalItem", "1");
+        request.setParameter("xserviceCode_0", "_OMA_A007");
+        request.setParameter("percCodeSubtotal_0", "100.00");
+        request.setParameter("xserviceUnit_0", "1");
+
+        BillingClaimHeaderDto header = (BillingClaimHeaderDto) service.getBillingClaimObj(request).get(0);
+
+        assertThat(header.getPaid()).isEqualTo("40.00");
+        assertThat(header.getStatus()).isEqualTo("P");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Save & Print Invoice", "Settle & Print Invoice", "Save", "Save & Add Another Bill"})
+    void shouldRecordTheTypedPaymentOnTheHeader_whenALegacySaveButtonIsPosted(String submit) {
+        // Posts that name the save in "submit" and send no billingAction still count.
+        MockHttpServletRequest request = standardBillingRequest("PAT", submit);
+        request.setParameter("total_payment", "40.00");
+        request.setParameter("totalItem", "1");
+        request.setParameter("xserviceCode_0", "_OMA_A007");
+        request.setParameter("percCodeSubtotal_0", "100.00");
+        request.setParameter("xserviceUnit_0", "1");
+
+        BillingClaimHeaderDto header = (BillingClaimHeaderDto) service.getBillingClaimObj(request).get(0);
+
+        assertThat(header.getPaid()).isEqualTo("40.00");
+    }
+
+    @Test
+    void shouldLockTheAppointmentThroughTheLookupService_whenAskedToLockIt() {
+        service.lockAppointment("77");
+
+        verify(mockLookupService).lockAppointment("77");
     }
 
     @Test

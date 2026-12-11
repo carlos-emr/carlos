@@ -22,10 +22,11 @@ package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
@@ -51,13 +52,14 @@ import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMPDFCreator;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.FaxManager;
+import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -72,8 +74,6 @@ import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.util.ConcatPDF;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
-import com.sun.xml.messaging.saaj.util.ByteInputStream;
-import com.sun.xml.messaging.saaj.util.ByteOutputStream;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -103,20 +103,27 @@ import org.apache.struts2.ServletActionContext;
  * @since 2012-04-09
  */
 public class EctConsultationFormRequestPrintAction22Action extends ActionSupport {
+    private static final long serialVersionUID = 1L;
+
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
 
     private static final Logger logger = MiscUtils.getLogger();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private static final String ATTACHMENT_TYPE_DOC = "DOC";
+    private static final String ATTACHMENT_TYPE_LAB = "LAB";
+    private static final String ATTACHMENT_TYPE_HRM = "HRM";
+    private static final String MISSING_ATTACHMENT_METADATA = "missing attachment metadata";
+    private static final String UNREADABLE_ATTACHMENT_FILE = "unreadable attachment file";
+    private transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
-    private ConsultationManager consultationManager = SpringUtils.getBean(ConsultationManager.class);
+    private transient ConsultationManager consultationManager = SpringUtils.getBean(ConsultationManager.class);
 
     private static FaxManager faxManager = SpringUtils.getBean(FaxManager.class);
 
-    private final AttachmentOwnershipService attachmentOwnershipService;
+    private final transient AttachmentOwnershipService attachmentOwnershipService;
 
-    private final ConsultationRequestDao consultationRequestDao;
+    private final transient ConsultationRequestDao consultationRequestDao;
 
     public EctConsultationFormRequestPrintAction22Action() {
         // Struts creates this legacy action with a no-arg constructor.
@@ -167,14 +174,7 @@ public class EctConsultationFormRequestPrintAction22Action extends ActionSupport
         String demoNo = String.valueOf(ownerDemographicNo);
         List<EDoc> docs = retainOwned(DocumentType.DOC, ownerDemographicNo,
                 EDocUtil.listDocs(loggedInInfo, demoNo, reqId, EDocUtil.ATTACHED), EDoc::getDocId);
-        String path = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
-        if (!path.endsWith(File.separator)) {
-            path = path + File.separator;
-        }
         ArrayList<Object> alist = new ArrayList<Object>();
-        byte[] buffer;
-        ByteInputStream bis;
-        ByteOutputStream bos;
         CommonLabResultData consultLabs = new CommonLabResultData();
         ArrayList<InputStream> streams = new ArrayList<InputStream>();
 
@@ -189,19 +189,25 @@ public class EctConsultationFormRequestPrintAction22Action extends ActionSupport
         String error = "";
         Exception exception = null;
         try {
+            ArrayList<HashMap<String, ? extends Object>> attachedHRMDocuments =
+                    consultationManager.getAttachedHRMDocuments(loggedInInfo, demoNo, reqId);
+            List<EctFormData.PatientForm> forms = consultationManager.getAttachedForms(
+                    loggedInInfo, Integer.parseInt(reqId.trim()), ownerDemographicNo);
+            List<String> attachmentsNotIncluded = ConsultationAttachmentsNotIncluded.describe(consultationManager,
+                    loggedInInfo, Integer.parseInt(reqId.trim()), forms, attachedHRMDocuments, readerLocale);
 
-            bos = new ByteOutputStream();
-            ConsultationPDFCreator cpdfc = new ConsultationPDFCreator(request, bos);
-            cpdfc.printPdf(loggedInInfo);
-
-            buffer = bos.getBytes();
-            bis = new ByteInputStream(buffer, bos.getCount());
-            bos.close();
-            streams.add(bis);
-            alist.add(bis);
+            InputStream consultationPdf = renderConsultationLetter(loggedInInfo);
+            streams.add(consultationPdf);
+            alist.add(consultationPdf);
 
             if (!labsNotIncluded.isEmpty()) {
                 InputStream notice = new ByteArrayInputStream(ConsultationLabsNotIncluded.noticePage(labsNotIncluded, readerLocale));
+                streams.add(notice);
+                alist.add(notice);
+            }
+
+            if (!attachmentsNotIncluded.isEmpty()) {
+                InputStream notice = new ByteArrayInputStream(ConsultationAttachmentsNotIncluded.noticePage(attachmentsNotIncluded, readerLocale));
                 streams.add(notice);
                 alist.add(notice);
             }
@@ -233,78 +239,15 @@ public class EctConsultationFormRequestPrintAction22Action extends ActionSupport
             }
 
             //attached docs
-            for (int i = 0; i < docs.size(); i++) {
-                EDoc doc = docs.get(i);
-                if (doc.isPrintable()) {
-                    if (doc.isImage()) {
-                        bos = new ByteOutputStream();
-                        request.setAttribute("imagePath", path + doc.getFileName());
-                        request.setAttribute("imageTitle", doc.getDescription());
-                        ImagePDFCreator ipdfc = new ImagePDFCreator(request, bos);
-                        ipdfc.printPdf();
-
-                        buffer = bos.getBytes();
-                        bis = new ByteInputStream(buffer, bos.getCount());
-                        bos.close();
-                        streams.add(bis);
-                        alist.add(bis);
-
-                    } else if (doc.isPDF()) {
-                        alist.add(path + doc.getFileName());
-                    } else {
-                        logger.error("EctConsultationFormRequestPrintAction: {} is marked as printable but no means have been established to print it.", LogSafe.sanitize(doc.getType()));
-                    }
-                }
-            }
+            appendDocumentAttachments(alist, streams, docs);
 
             // Iterating over requested labs.
-            for (int i = 0; labs != null && i < labs.size(); i++) {
-                File tempLabPDF = File.createTempFile("lab" + labs.get(i).segmentID, "pdf");
-
-                // Defense-in-depth: verify temp file is in an allowed temp directory
-                if (!PathValidationUtils.isInAllowedTempDirectory(tempLabPDF)) {
-                    logger.error("Temp file not in allowed temp directory: {}", LogSafe.sanitize(tempLabPDF.getAbsolutePath()));
-                    tempLabPDF.delete();
-                    throw new SecurityException("Temp file created outside allowed temp directory");
-                }
-
-                // Storing the lab in PDF format inside a byte stream.
-                try (
-                        // tempLabPDF comes from File.createTempFile and passes the allowed-temp check.
-                        // nosemgrep: carlos.httpservlet-path-traversal
-                        FileOutputStream fileOutputStream = new FileOutputStream(tempLabPDF);
-                        ByteOutputStream byteOutputStream = new ByteOutputStream();
-                ) {
-                    request.setAttribute("segmentID", labs.get(i).segmentID);
-                    LabPDFCreator labPDFCreator = new LabPDFCreator(request, fileOutputStream);
-                    labPDFCreator.printPdf();
-                    labPDFCreator.addEmbeddedDocuments(tempLabPDF, byteOutputStream);
-
-                    // Transferring PDF to an input stream to be concatenated with
-                    // the rest of the documents.
-                    buffer = byteOutputStream.getBytes();
-                    bis = new ByteInputStream(buffer, byteOutputStream.getCount());
-                    streams.add(bis);
-                    alist.add(bis);
-                }
-                tempLabPDF.delete();
-            }
+            appendLabAttachments(alist, streams, labs);
 
             // attached HRMs
-            ArrayList<HashMap<String, ? extends Object>> attachedHRMDocuments = consultationManager.getAttachedHRMDocuments(loggedInInfo, demoNo, reqId);
-            for (HashMap<String, ? extends Object> attachedHRMDocument : attachedHRMDocuments) {
-                bos = new ByteOutputStream();
-                HRMPDFCreator hrmPdf = new HRMPDFCreator(bos, (Integer) attachedHRMDocument.get("id"), loggedInInfo);
-                hrmPdf.printPdf();
-                buffer = bos.getBytes();
-                bis = new ByteInputStream(buffer, bos.getCount());
-                bos.close();
-                streams.add(bis);
-                alist.add(bis);
-            }
+            appendHRMAttachments(loggedInInfo, alist, streams, attachedHRMDocuments);
 
             // attached forms
-            List<EctFormData.PatientForm> forms = consultationManager.getAttachedForms(loggedInInfo, Integer.parseInt(reqId.trim()), ownerDemographicNo);
 
             for (EctFormData.PatientForm formItem : forms) {
                 InputStream attachedFormStream = renderFormAttachment(
@@ -314,24 +257,7 @@ public class EctConsultationFormRequestPrintAction22Action extends ActionSupport
             }
 
             if (alist.size() > 0) {
-
-                bos = new ByteOutputStream();
-                int skipped = ConcatPDF.concat(alist, bos);
-                if (skipped > 0) {
-                    // A document PDFBox could not parse was dropped — do not stream a consultation
-                    // packet silently missing content; surface it via the error path below.
-                    throw new IOException(skipped + " document(s) could not be included in the combined consultation PDF.");
-                }
-                if (response.isCommitted()) {
-                    throw new IOException("Consultation print response committed before PDF output");
-                }
-                response.setContentType("application/pdf"); // octet-stream
-                response.setHeader(
-                        "Content-Disposition",
-                        "inline; filename=\"combinedPDF-"
-                                + UtilDateUtilities.getToday("yyyy-mm-dd.hh.mm.ss")
-                                + ".pdf\"");
-                response.getOutputStream().write(bos.getBytes(), 0, bos.getCount());
+                writeCombinedPacket(alist);
             }
 
         } catch (DocumentException de) {
@@ -374,6 +300,253 @@ public class EctConsultationFormRequestPrintAction22Action extends ActionSupport
         // result or bare null) stops Struts from resolving a view into the binary response.
         return NONE;
 
+    }
+
+    private InputStream renderConsultationLetter(LoggedInInfo loggedInInfo) throws DocumentException, IOException {
+        try (PdfBuffer output = new PdfBuffer()) {
+            new ConsultationPDFCreator(request, output).printPdf(loggedInInfo);
+            return output.openInputStream();
+        }
+    }
+
+    private InputStream renderImageAttachment(File documentFile, EDoc document) throws IOException, DocumentException {
+        try (PdfBuffer output = new PdfBuffer()) {
+            request.setAttribute("imagePath", documentFile.getPath());
+            request.setAttribute("imageTitle", document.getDescription());
+            new ImagePDFCreator(request, output).printPdf();
+            return output.openInputStream();
+        }
+    }
+
+    /** Keeps PHI-bearing lab files inside an application-owned private directory and removes them on failure too. */
+    private InputStream renderLabAttachment(LabResultData lab) throws IOException, DocumentException {
+        Path temporary = SpringUtils.getBean(NioFileManager.class)
+                .saveTempFile("consultationLab", new ByteArrayOutputStream());
+        Path labPdf = PathValidationUtils.validateApplicationTempPath(temporary.toFile()).toPath();
+        try (OutputStream output = Files.newOutputStream(labPdf);
+             PdfBuffer embedded = new PdfBuffer()) {
+            request.setAttribute("segmentID", lab.segmentID);
+            LabPDFCreator creator = new LabPDFCreator(request, output);
+            creator.printPdf();
+            creator.addEmbeddedDocuments(labPdf.toFile(), embedded);
+            return embedded.openInputStream();
+        } finally {
+            cleanupLabPdf(labPdf);
+        }
+    }
+
+    /** A bounded, non-copying view; each writer finishes before its buffer is published. */
+    private static final class PdfBuffer extends ByteArrayOutputStream {
+        ByteArrayInputStream openInputStream() {
+            return new ByteArrayInputStream(buf, 0, count);
+        }
+    }
+
+    /**
+     * The stored-document directory of one print (issue #6345), read from {@code DOCUMENT_DIR} the
+     * first time a printable stored document needs it and reused for the rest of the packet. A
+     * missing or blank setting is an {@link IOException}, which the action reports through its
+     * print-error result like any other attachment it cannot read; a blank value is never turned
+     * into a root- or working-directory-relative path.
+     */
+    private static final class StoredDocumentDirectory {
+        private String resolved;
+
+        /** DOCUMENT_DIR with a trailing separator, as stored file names are appended to it. */
+        String path() throws IOException {
+            if (resolved == null) {
+                String configured = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+                if (configured == null || configured.isBlank()) {
+                    throw new IOException("DOCUMENT_DIR is not configured; stored consultation documents cannot be printed");
+                }
+                resolved = configured.endsWith(File.separator) ? configured : configured + File.separator;
+            }
+            return resolved;
+        }
+    }
+
+    /** Cleanup is independent of the print result; saveTempFile owns a fresh directory per lab. */
+    @SuppressWarnings("java:S1166") // Exception messages and stack traces can contain patient paths.
+    private void cleanupLabPdf(Path labPdf) {
+        for (Path artifact : List.of(labPdf, labPdf.getParent())) {
+            try {
+                Files.deleteIfExists(artifact);
+            } catch (IOException | SecurityException cleanupFailure) {
+                if (logger.isWarnEnabled()) {
+                    logger.warn("Failed to remove consultation lab temporary {} ({})",
+                            artifact.equals(labPdf) ? "file" : "directory", cleanupFailure.getClass().getSimpleName());
+                }
+            }
+        }
+    }
+
+    private InputStream renderHrmAttachment(LoggedInInfo loggedInInfo, HashMap<String, ? extends Object> report)
+            throws IOException, PDFGenerationException {
+        try (PdfBuffer output = new PdfBuffer()) {
+            new HRMPDFCreator(output, (Integer) report.get("id"), loggedInInfo).printPdf();
+            return output.openInputStream();
+        }
+    }
+
+    private void writeCombinedPacket(List<Object> parts) throws IOException {
+        try (PdfBuffer output = new PdfBuffer()) {
+            int skipped = ConcatPDF.concat(parts, output);
+            if (skipped > 0) {
+                throw new IOException(skipped + " document(s) could not be included in the combined consultation PDF.");
+            }
+            if (response.isCommitted()) {
+                throw new IOException("Consultation print response committed before PDF output");
+            }
+            response.setContentType("application/pdf");
+            response.setHeader("Content-Disposition", "inline; filename=\"combinedPDF-"
+                    + UtilDateUtilities.getToday("yyyy-mm-dd.hh.mm.ss") + ".pdf\"");
+            output.writeTo(response.getOutputStream());
+        }
+    }
+
+    /**
+     * Adds each attached document, lab and HRM report to the packet. These helpers fail closed: a
+     * printed consult must never be silently missing an attachment, so one that cannot be read or
+     * rendered fails the whole print through {@code execute()}'s error path, as it did before the
+     * helpers were extracted.
+     */
+    private void appendDocumentAttachments(ArrayList<Object> alist, ArrayList<InputStream> streams, List<EDoc> docs)
+            throws IOException, PDFGenerationException {
+        var directory = new StoredDocumentDirectory();
+        for (EDoc doc : emptyIfNull(docs)) {
+            if (doc == null) {
+                throw unavailableAttachment(ATTACHMENT_TYPE_DOC, null, MISSING_ATTACHMENT_METADATA);
+            }
+            if (!doc.isPrintable()) {
+                continue;
+            }
+            boolean image = doc.isImage();
+            if (!image && !doc.isPDF()) {
+                logger.error("EctConsultationFormRequestPrintAction: {} is marked as printable but no means have been established to print it.",
+                        LogSafe.sanitize(doc.getType()));
+                continue;
+            }
+            String documentDirectory = directory.path();
+            try {
+                File file = resolveReadableDocumentAttachmentFile(documentDirectory, doc);
+                if (image) {
+                    InputStream rendered = renderImageAttachment(file, doc);
+                    streams.add(rendered);
+                    alist.add(rendered);
+                } else {
+                    alist.add(file.getPath());
+                }
+            } catch (SecurityException e) {
+                throw e;
+            } catch (DocumentException e) {
+                throw unavailableAttachment(ATTACHMENT_TYPE_DOC, documentId(doc), "document PDF conversion failed", e);
+            } catch (IOException | RuntimeException e) {
+                throw unavailableAttachment(ATTACHMENT_TYPE_DOC, documentId(doc), e);
+            }
+        }
+    }
+
+    // FindSecBugs PATH_TRAVERSAL_IN: the stored name is accepted only as one validated path component, and the
+    // canonical target built from that value is confined to the document directory before it is returned.
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "stored name accepted only as one validated path component; canonical target confined to the document directory")
+    static String consultationPdfPath(File documentDirectory, String storedName) throws IOException {
+        if (!documentDirectory.isDirectory()) {
+            throw new IOException("DOCUMENT_DIR is not an existing directory; rejecting file access");
+        }
+        try {
+            String storedFileName = PathValidationUtils.validatePathComponent(storedName, "consultation PDF attachment");
+            File source = new File(documentDirectory, storedFileName).getCanonicalFile();
+            return PathValidationUtils.validateExistingPath(source, documentDirectory).getPath();
+        } catch (IOException | SecurityException _) {
+            // No cause: its message can carry the stored file name, and execute() logs this exception.
+            throw new IOException("Invalid consultation PDF attachment");
+        }
+    }
+
+    // FindSecBugs PATH_TRAVERSAL_IN: constructed path is immediately validated for
+    // directory containment before readability check or use.
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN",
+            justification = "path is validated for directory containment before readability check or use")
+    private File resolveReadableDocumentAttachmentFile(String documentDirectory, EDoc doc) throws IOException, PDFGenerationException {
+        File validatedFile = new File(consultationPdfPath(new File(documentDirectory), doc.getFileName()));
+        if (!Files.isReadable(validatedFile.toPath())) {
+            throw unavailableAttachment(ATTACHMENT_TYPE_DOC, documentId(doc), UNREADABLE_ATTACHMENT_FILE);
+        }
+        return validatedFile;
+    }
+
+    private void appendLabAttachments(ArrayList<Object> alist, ArrayList<InputStream> streams, List<LabResultData> labs)
+            throws PDFGenerationException {
+        for (LabResultData lab : emptyIfNull(labs)) {
+            if (lab == null) {
+                throw unavailableAttachment(ATTACHMENT_TYPE_LAB, null, MISSING_ATTACHMENT_METADATA);
+            }
+            if (lab.isAttachmentUnavailable()) {
+                // Listed on the consult form for the user to select again; print refuses it until then.
+                throw unavailableAttachment(ATTACHMENT_TYPE_LAB, lab.segmentID, "lab attachment is unavailable or has an unresolved source");
+            }
+            appendLabAttachment(alist, streams, lab);
+        }
+    }
+
+    private void appendLabAttachment(ArrayList<Object> alist, ArrayList<InputStream> streams, LabResultData lab)
+            throws PDFGenerationException {
+        try {
+            InputStream rendered = renderLabAttachment(lab);
+            streams.add(rendered);
+            alist.add(rendered);
+        } catch (SecurityException e) {
+            throw e;
+        } catch (IOException | RuntimeException e) {
+            throw unavailableAttachment(ATTACHMENT_TYPE_LAB, lab.segmentID, e);
+        }
+    }
+
+    private void appendHRMAttachments(LoggedInInfo loggedInInfo, ArrayList<Object> alist, ArrayList<InputStream> streams, List<HashMap<String, ? extends Object>> attachedHRMDocuments)
+            throws PDFGenerationException {
+        for (HashMap<String, ? extends Object> attachedHRMDocument : emptyIfNull(attachedHRMDocuments)) {
+            Object hrmDocumentId = attachedHRMDocument == null ? null : attachedHRMDocument.get("id");
+            if (!(hrmDocumentId instanceof Integer)) {
+                throw unavailableAttachment(ATTACHMENT_TYPE_HRM, hrmDocumentId, MISSING_ATTACHMENT_METADATA);
+            }
+            try {
+                InputStream rendered = renderHrmAttachment(loggedInInfo, attachedHRMDocument);
+                streams.add(rendered);
+                alist.add(rendered);
+            } catch (SecurityException e) {
+                throw e;
+            } catch (IOException | PDFGenerationException | RuntimeException e) {
+                throw unavailableAttachment(ATTACHMENT_TYPE_HRM, hrmDocumentId, e);
+            }
+        }
+    }
+
+
+    private String documentId(EDoc doc) {
+        return String.valueOf(doc.getDocId());
+    }
+
+    private PDFGenerationException unavailableAttachment(String attachmentType, Object attachmentId, Throwable cause) {
+        return unavailableAttachment(attachmentType, attachmentId, cause == null ? "unknown error" : cause.getClass().getSimpleName());
+    }
+
+    private PDFGenerationException unavailableAttachment(String attachmentType, Object attachmentId, String reason, Throwable cause) {
+        return unavailableAttachment(attachmentType, attachmentId,
+                cause == null ? reason : reason + " (" + cause.getClass().getSimpleName() + ")");
+    }
+
+    /**
+     * The failure for an attachment that cannot go into the packet. It names the attachment by
+     * type and id and gives the exception class only, with no cause attached: renderer messages
+     * and causes can carry clinical text and paths, and {@code execute()} logs this exception.
+     */
+    private PDFGenerationException unavailableAttachment(String attachmentType, Object attachmentId, String reason) {
+        return new PDFGenerationException("Attached " + attachmentType + " " + LogSafe.sanitize(String.valueOf(attachmentId))
+                + " could not be included in the consultation print: " + reason);
+    }
+
+    private <T> List<T> emptyIfNull(List<T> source) {
+        return source == null ? List.of() : source;
     }
 
     /**

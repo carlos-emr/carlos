@@ -102,6 +102,18 @@ class ReportObjectGenericUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should reject a submitted report when a required parameter is absent")
+    void shouldReject_whenRequiredParameterIsAbsent() {
+        ReportObjectGeneric report = new ReportObjectGeneric();
+
+        ParameterizedSql sql = report.parameterizeTemplateSql(
+                "select provider_no from provider where provider_no in ({providers})", Map.of());
+
+        assertThat(sql.getSql()).isEmpty();
+        assertThat(sql.getParams()).isEmpty();
+    }
+
+    @Test
     @DisplayName("should split sequenced SQL only on semicolons outside literals")
     void shouldSplit_sequencedSqlOnlyOutsideLiterals() {
         assertThat(ReportObjectGeneric.splitSequencedSql(
@@ -117,4 +129,31 @@ class ReportObjectGenericUnitTest extends CarlosUnitTestBase {
         assertThat(ReportObjectGeneric.splitSequencedSql("select * from provider;\n  \t"))
                 .containsExactly("select * from provider");
     }
+    @Test
+    void shouldPreserveLegacyJoinedValues_withNullElementsAndNullText() {
+        try (var construction = org.mockito.Mockito.mockConstruction(ReportManager.class,
+                (manager, context) -> org.mockito.Mockito.when(manager.getSQL("test"))
+                        .thenReturn("select '{values}';select {values}"))) {
+            ReportObjectGeneric report = new ReportObjectGeneric("test", "test");
+            Map<String, String[]> params = Map.of("values", new String[] {"one", null, "null"});
+            assertThat(report.getPreparedSQL(params))
+                    .isEqualTo("select 'one','null','null';select one,null,null");
+            assertThat(report.getPreparedSQL(0, params)).isEqualTo("select 'one','null','null'");
+            assertThat(report.getPreparedSQL(1, params)).isEqualTo("select one,null,null");
+        }
+    }
+
+    @Test
+    void shouldPreserveEmptyLegacySelections_withNoJoinedElements() {
+        try (var construction = org.mockito.Mockito.mockConstruction(ReportManager.class,
+                (manager, context) -> org.mockito.Mockito.when(manager.getSQL("test"))
+                        .thenReturn("select '{values}';select {values}"))) {
+            ReportObjectGeneric report = new ReportObjectGeneric("test", "test");
+            Map<String, String[]> params = Map.of("values", new String[0]);
+            assertThat(report.getPreparedSQL(params)).isEqualTo("select '';select ");
+            assertThat(report.getPreparedSQL(0, params)).isEqualTo("select ''");
+            assertThat(report.getPreparedSQL(1, params)).isEqualTo("select ");
+        }
+    }
+
 }

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentUpdatePages.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.82539682539682,
+    "instructions": 93.36492890995261,
+    "branches": 87.87878787878788,
+    "sourceBlob": "59f6e0d4eb2d14fec4642d5590d59b2d99cec8e2"
+  },
+  "evidenceSha256": "24dbe7f7200a384911a8e2096e535f89ffda2925d524170a1c28cb4a98c911e4"
+}

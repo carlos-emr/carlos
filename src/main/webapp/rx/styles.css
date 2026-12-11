@@ -31,10 +31,25 @@
 		#000000 = black
 		#FF8C00 = darkorange
 */
+.rx-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+html {
+    overscroll-behavior: none;
+}
+
 * {
 	font-family: Arial, "Helvetica Neue", Helvetica, sans-serif !important;
 	font-size: 12px;
-	overscroll-behavior: none;
 	-webkit-font-smoothing: antialiased;
 	-moz-osx-font-smoothing: grayscale;
 }

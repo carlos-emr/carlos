@@ -1,4 +1,5 @@
 /**
+ * Modifications by CARLOS Contributors, 2026.
  * Copyright (c) 2026 CARLOS EMR Contributors. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
@@ -29,6 +30,7 @@ import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.model.security.Secobjprivilege;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.junit.jupiter.api.*;
@@ -167,6 +169,13 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
         priv.setPrivilege(privilege);
         priv.setPriority(priority);
         return priv;
+    }
+
+    private void stubRows(SecObjPrivilege... rows) {
+        doAnswer(invocation -> {
+            java.util.Collection<String> names = invocation.getArgument(0);
+            return java.util.Arrays.stream(rows).filter(row -> names.contains(row.getId().getObjectName())).toList();
+        }).when(mockSecObjPrivilegeDao).findByObjectNames(any());
     }
 
     /**
@@ -347,6 +356,18 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
     // =========================================================================
     // hasPrivilege (String demographicNo)
     // =========================================================================
+
+    @Test
+    void shouldPreserveAnIndependentAdminGrant_whenAnotherSectionIsDenied() {
+        when(mockSecuserroleDao.findActiveByProviderNo(TEST_PROVIDER_NO)).thenReturn(List.of(
+                createRole(TEST_PROVIDER_NO, ROLE_DOCTOR), createRole(TEST_PROVIDER_NO, ROLE_ADMIN)));
+        stubRows(createPrivilege(ROLE_ADMIN, "_admin", "x", 0),
+                createPrivilege(ROLE_ADMIN, "_admin.reporting", "x", 0),
+                createPrivilege(ROLE_DOCTOR, "_admin.reporting", "o", 0));
+
+        assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin.reporting", "w", null)).isFalse();
+        assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin.reporting, _admin", "w", null)).isTrue();
+    }
 
     /** Tests for {@link SecurityInfoManagerImpl#hasPrivilege(LoggedInInfo, String, String, String)}. */
     @Nested
@@ -821,6 +842,62 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
             }
         }
 
+        @Test
+        void shouldRefuseANoRightsRequestWithoutRequiringASession() {
+            String patient = TEST_DEMOGRAPHIC_NO.toString();
+            setUpPrivilegeForObject(TEST_OBJECT_NAME + "$" + patient, ROLE_DOCTOR, SecurityInfoManager.NORIGHTS);
+            when(mockLoggedInInfo.getSession()).thenReturn(null);
+
+            assertThat(securityInfoManager.hasPrivilegeOrThrow(mockLoggedInInfo, TEST_OBJECT_NAME,
+                    SecurityInfoManager.READ, patient)).isFalse();
+
+            verify(mockSecObjPrivilegeDao, times(1)).findByObjectNames(any());
+            verify(mockLoggedInInfo, never()).setSession(any());
+        }
+
+        @Test
+        void shouldRecordTheLockForASessionBackedNoRightsRequest() {
+            String patient = TEST_DEMOGRAPHIC_NO.toString();
+            setUpPrivilegeForObject(TEST_OBJECT_NAME + "$" + patient, ROLE_DOCTOR, SecurityInfoManager.NORIGHTS);
+
+            assertThat(securityInfoManager.hasPrivilegeOrThrow(mockLoggedInInfo, TEST_OBJECT_NAME,
+                    SecurityInfoManager.READ, patient)).isFalse();
+
+            verify(mockLoggedInInfo, times(1)).getSession();
+            verify(mockSession).setAttribute("accountLocked", true);
+        }
+
+        @Test
+        void shouldDelegateStrictPrivilegeForAnAlternateManagerImplementation() {
+            SecurityInfoManager alternate = mock(SecurityInfoManager.class, CALLS_REAL_METHODS);
+            String patient = TEST_DEMOGRAPHIC_NO.toString();
+            when(alternate.hasPrivilege(mockLoggedInInfo, TEST_OBJECT_NAME, SecurityInfoManager.READ, patient))
+                    .thenReturn(true);
+
+            assertThat(alternate.hasPrivilegeOrThrow(mockLoggedInInfo, TEST_OBJECT_NAME,
+                    SecurityInfoManager.READ, patient)).isTrue();
+        }
+
+        @Test
+        void shouldGrantStrictReadOnlyAccess_forAnActiveRoleWithTheScopedRight() {
+            String patient = TEST_DEMOGRAPHIC_NO.toString();
+            setUpPrivilegeForObject(TEST_OBJECT_NAME + "$" + patient, ROLE_DOCTOR, SecurityInfoManager.READ);
+
+            assertThat(securityInfoManager.hasPrivilegeReadOnlyOrThrow(mockLoggedInInfo, TEST_OBJECT_NAME,
+                    SecurityInfoManager.READ, patient)).isTrue();
+
+            verify(mockLoggedInInfo, never()).getSession();
+        }
+
+        @Test
+        void shouldPropagateFailedPrivilegeStorageInStrictMode() {
+            var unavailable = new IllegalStateException("policy unavailable");
+            when(mockSecObjPrivilegeDao.findByObjectNames(any())).thenThrow(unavailable);
+
+            assertThatThrownBy(() -> securityInfoManager.hasPrivilegeOrThrow(mockLoggedInInfo, TEST_OBJECT_NAME,
+                    SecurityInfoManager.READ, TEST_DEMOGRAPHIC_NO.toString())).isSameAs(unavailable);
+        }
+
         /** Verifies error handling behavior in privilege checking. */
         @Nested
         @DisplayName("Error Handling")
@@ -1005,6 +1082,398 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
                 (LoggedInInfo) null, TEST_OBJECT_NAME, SecurityInfoManager.READ, 123);
 
             assertThat(result).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Bulk demographic read privileges")
+    class BulkDemographicReadPrivileges {
+        private void privileges(List<SecObjPrivilege> rows) {
+            when(mockSecObjPrivilegeDao.findByObjectNames(any())).thenAnswer(invocation -> {
+                Collection<String> names = invocation.getArgument(0);
+                return rows.stream().filter(row -> names.stream().anyMatch(name -> name.equalsIgnoreCase(row.getId().getObjectName().stripTrailing())))
+                        .sorted(Comparator.comparingInt(SecObjPrivilege::getPriority).reversed()).toList();
+            });
+        }
+
+        @Test
+        void shouldPreserveReadonlyPolicy_withLegacySecurityImplementations() {
+            var extension = mock(SecurityInfoManager.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+            when(extension.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", SecurityInfoManager.READ, "1"))
+                    .thenReturn(true);
+            assertThat(extension.getReadableDemographicIds(mockLoggedInInfo, List.of(1, 2)))
+                    .containsExactly(1);
+        }
+
+        @Test
+        void shouldFilterLockedPatients_withoutChangingSessionLockState() {
+            privileges(List.of(createPrivilege(ROLE_DOCTOR, "_demographic", "r", 0),
+                    createPrivilege(ROLE_DOCTOR, "_demographic$2", "o", 5)));
+            assertThat(securityInfoManager.getReadableDemographicIds(mockLoggedInInfo, List.of(1, 2, 3)))
+                    .containsExactly(1, 3);
+            verify(mockSession, never()).setAttribute(eq("accountLocked"), any());
+            verify(mockSecuserroleDao).findActiveByProviderNo(TEST_PROVIDER_NO);
+            verify(mockSecObjPrivilegeDao).findByObjectNames(any());
+        }
+
+        @Test
+        void shouldReadRolesAndPrivilegesOnce_forManyPatients() {
+            privileges(List.of(createPrivilege(ROLE_DOCTOR, "_demographic", "r", 0)));
+            List<Integer> patients = java.util.stream.IntStream.rangeClosed(1, 100).boxed().toList();
+            assertThat(securityInfoManager.hasDemographicReadPrivileges(mockLoggedInInfo, patients)).isTrue();
+            verify(mockSecuserroleDao).findActiveByProviderNo(TEST_PROVIDER_NO);
+            verify(mockSecObjPrivilegeDao).findByObjectNames(any());
+            verifyNoMoreInteractions(mockSecuserroleDao, mockSecObjPrivilegeDao);
+        }
+
+        @Test
+        void shouldMatchSinglePatientPolicy_forOverridesAndPriority() {
+            privileges(List.of(
+                    createPrivilege(ROLE_DOCTOR, "_demographic", "x", 0),
+                    createPrivilege(ROLE_DOCTOR, "_demographic$1", "or", 5),
+                    createPrivilege(ROLE_DOCTOR, "_demographic$2", "d", 5),
+                    createPrivilege(ROLE_ADMIN, "_demographic$3", "o", 5),
+                    createPrivilege(TEST_PROVIDER_NO, "_demographic$4", "w", 5),
+                    createPrivilege(ROLE_DOCTOR, "_demographic$5", "0", 5)));
+            for (int patient : List.of(1, 2, 3, 4, 5, 6)) {
+                boolean expected = securityInfoManager.hasPrivilege(mockLoggedInInfo, "_demographic", SecurityInfoManager.READ, patient);
+                assertThat(securityInfoManager.hasDemographicReadPrivileges(mockLoggedInInfo, List.of(patient)))
+                        .as("patient %s", patient).isEqualTo(expected);
+            }
+        }
+
+        @Test
+        void shouldHonorStoredObjectCase_forCaseInsensitiveDatabaseNames() {
+            privileges(List.of(createPrivilege(ROLE_DOCTOR, "_DEMOGRAPHIC", "r", 0)));
+            assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_demographic", SecurityInfoManager.READ, 1)).isTrue();
+            assertThat(securityInfoManager.hasDemographicReadPrivileges(mockLoggedInInfo, List.of(1, 2))).isTrue();
+        }
+
+        @Test
+        void shouldLockAndDeny_whenPatientHasNoRights() {
+            privileges(List.of(createPrivilege(ROLE_DOCTOR, "_demographic", "x", 0),
+                    createPrivilege(ROLE_DOCTOR, "_demographic$2", "o", 5)));
+            assertThat(securityInfoManager.hasDemographicReadPrivileges(mockLoggedInInfo, List.of(1, 2, 3))).isFalse();
+            verify(mockSession).setAttribute("accountLocked", true);
+            verify(mockLoggedInInfo).setSession(mockSession);
+        }
+
+        @Test
+        void shouldBoundQueriesAndDiscardSnapshots_betweenOperations() {
+            privileges(List.of(createPrivilege(ROLE_DOCTOR, "_demographic", "r", 0)));
+            List<Integer> patients = java.util.stream.IntStream.rangeClosed(1, 501).boxed().toList();
+            assertThat(securityInfoManager.hasDemographicReadPrivileges(mockLoggedInInfo, patients)).isTrue();
+            var names = org.mockito.ArgumentCaptor.forClass(Collection.class);
+            verify(mockSecObjPrivilegeDao, times(2)).findByObjectNames(names.capture());
+            assertThat(names.getAllValues()).allSatisfy(batch -> assertThat(batch).hasSizeLessThanOrEqualTo(500));
+            when(mockSecuserroleDao.findActiveByProviderNo(TEST_PROVIDER_NO)).thenReturn(List.of());
+            assertThat(securityInfoManager.hasDemographicReadPrivileges(mockLoggedInInfo, patients)).isFalse();
+            verify(mockSecuserroleDao, times(2)).findActiveByProviderNo(TEST_PROVIDER_NO);
+        }
+
+        @Test
+        void shouldDenyBulkRead_whenUserContextIsMissing() {
+            assertThat(securityInfoManager.hasDemographicReadPrivileges(null, List.of(1))).isFalse();
+            verifyNoInteractions(mockSecuserroleDao, mockSecObjPrivilegeDao);
+        }
+
+        @Test
+        void shouldSkipAllReads_forEmptyPatientList() {
+            assertThat(securityInfoManager.hasDemographicReadPrivileges(mockLoggedInInfo, List.of())).isTrue();
+            assertThat(securityInfoManager.getReadableDemographicIds(mockLoggedInInfo, List.of())).isEmpty();
+            verifyNoInteractions(mockSecuserroleDao, mockSecObjPrivilegeDao);
+        }
+
+        @Test
+        void shouldFailClosed_whenBulkPrivilegeReadFails() {
+            when(mockSecObjPrivilegeDao.findByObjectNames(any())).thenThrow(new IllegalStateException("unavailable"));
+            assertThat(securityInfoManager.hasDemographicReadPrivileges(mockLoggedInInfo, List.of(1))).isFalse();
+        }
+
+        @Test
+        void shouldPropagatePolicyStoreFailure_forSyncPrivilegeChecks() {
+            var unavailable = new IllegalStateException("Policy store unavailable");
+            when(mockSecObjPrivilegeDao.findByObjectNames(any())).thenThrow(unavailable);
+
+            assertThatThrownBy(() -> securityInfoManager.hasPrivilegeReadOnlyOrThrow(
+                    mockLoggedInInfo, "_demographic", SecurityInfoManager.READ, "1")).isSameAs(unavailable);
+        }
+
+        @Test
+        void shouldPropagatePatientDirective_whenBulkPrivilegeReadThrowsDirective() {
+            var directive = new PatientDirectiveException("restricted");
+            when(mockSecObjPrivilegeDao.findByObjectNames(any())).thenThrow(directive);
+            assertThatThrownBy(() -> securityInfoManager.hasDemographicReadPrivileges(mockLoggedInInfo, List.of(1)))
+                    .isSameAs(directive);
+        }
+    }
+
+    /**
+     * Issue #5890: Merge Records leaves a merged-away chart readable but not writable through an
+     * {@code _all / _eChart$<chart> / |or|} row, which the modern chart's {@code _eChart} checks now honour.
+     */
+    @Nested
+    @DisplayName("Merged-away chart read-only row")
+    class MergedChartReadOnly {
+
+
+
+        @Test
+        void shouldRefuseChartWrite_whenEveryoneIsReadOnlyOnThatChart() {
+            stubRows(createPrivilege(ROLE_DOCTOR, "_eChart", "x", 0), createPrivilege("_all", "_eChart$42", "|or|", 0));
+
+            assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_eChart", "w", "42")).isFalse();
+            assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_eChart", "u", "42")).isFalse();
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_eChart", "w", "42")).isFalse();
+        }
+
+        @Test
+        void shouldKeepChartReadable_whenEveryoneIsReadOnlyOnThatChart() {
+            stubRows(createPrivilege(ROLE_DOCTOR, "_eChart", "x", 0), createPrivilege("_all", "_eChart$42", "|or|", 0));
+
+            assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_eChart", "r", "42")).isTrue();
+        }
+
+        @Test
+        void shouldLeaveOtherChartsWritable_whenOneChartIsReadOnly() {
+            stubRows(createPrivilege(ROLE_DOCTOR, "_eChart", "x", 0), createPrivilege("_all", "_eChart$42", "|or|", 0));
+
+            assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_eChart", "w", "43")).isTrue();
+            assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_eChart", "w", null)).isTrue();
+        }
+
+        @Test
+        void shouldNotGrantAnything_whenEveryoneRowAllowsWrite() {
+            stubRows(createPrivilege(ROLE_DOCTOR, "_eChart", "r", 0), createPrivilege("_all", "_eChart$42", "|w|", 0));
+
+            assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_eChart", "w", "42")).isFalse();
+        }
+
+        @Test
+        void shouldPreserveRolePermission_whenEveryoneHasReadAndDelete() {
+            var everyone = createPrivilege("_all", "_eChart$42", "|r|d|", 0);
+            stubRows(createPrivilege(ROLE_DOCTOR, "_eChart", "x", 0), everyone);
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_eChart", "w", "42")).isTrue();
+            assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_eChart", "d", "42")).isTrue();
+
+            stubRows(createPrivilege(ROLE_DOCTOR, "_eChart", "r", 0), everyone);
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_eChart", "d", "42")).isFalse();
+        }
+
+        @Test
+        void shouldKeepExistingAccess_whenEveryoneHasAdditionalRights() {
+            stubRows(createPrivilege(ROLE_DOCTOR, "_eChart", "x", 0), createPrivilege("_all", "_eChart$42", "|ow|", 0));
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_eChart", "w", "42")).isTrue();
+
+            stubRows(createPrivilege(ROLE_DOCTOR, "_eChart", "x", 0), createPrivilege("_all", "_eChart$42", "|ou|", 0));
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_eChart", "u", "42")).isTrue();
+
+            stubRows(createPrivilege(ROLE_DOCTOR, "_eChart", "x", 0), createPrivilege("_all", "_eChart$42", "|d|", 0));
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_eChart", "w", "42")).isTrue();
+        }
+
+        @Test
+        void shouldDenyChartMutation_whenThePatientPrivilegeReaderReturnsIncompleteRows() {
+            try (var policy = mockStatic(OscarRoleObjectPrivilege.class)) {
+                policy.when(() -> OscarRoleObjectPrivilege.getPrivilegeProp("_eChart$42"))
+                        .thenReturn(null)
+                        .thenReturn(new Vector<>());
+
+                assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_eChart", "w", "42")).isFalse();
+                assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_eChart", "u", "42")).isFalse();
+                policy.verify(() -> OscarRoleObjectPrivilege.getPrivilegeProp("_eChart"), never());
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("NORIGHTS precedence, canonical patient IDs, and role normalization")
+    class HardenedPrecedenceAndNormalizationTests {
+
+        private void stubRows(SecObjPrivilege... rows) {
+            doAnswer(invocation -> {
+                Collection<String> names = invocation.getArgument(0);
+                return Arrays.stream(rows)
+                        .filter(row -> names.stream().anyMatch(n -> n.equalsIgnoreCase(row.getId().getObjectName().stripTrailing())))
+                        .toList();
+            }).when(mockSecObjPrivilegeDao).findByObjectNames(any());
+        }
+
+        @Test
+        @DisplayName("should enforce general per-provider NORIGHTS at default priority 0 without locking session")
+        void shouldDenyGeneralAccess_whenProviderHasDefaultPriorityZeroNoRights() {
+            stubRows(
+                    createPrivilege(ROLE_DOCTOR, TEST_OBJECT_NAME, "x", 0),
+                    createPrivilege(TEST_PROVIDER_NO, TEST_OBJECT_NAME, "o", 0));
+
+            assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, TEST_OBJECT_NAME, "r", (String) null)).isFalse();
+            assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, TEST_OBJECT_NAME, "w", (String) null)).isFalse();
+            verify(mockSession, never()).setAttribute("accountLocked", true);
+        }
+
+        @Test
+        @DisplayName("should enforce priority-0 per-provider patient lockout over priority-1 role grant")
+        void shouldDenyPatientAccess_whenProviderPriorityZeroLockoutConflictsWithPriorityOneRole() {
+            String demoObj = "_demographic$42";
+            stubRows(
+                    createPrivilege(ROLE_DOCTOR, "_demographic", "x", 0),
+                    createPrivilege(ROLE_DOCTOR, demoObj, "x", 1),
+                    createPrivilege(TEST_PROVIDER_NO, demoObj, "o", 0));
+
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", "r", "42")).isFalse();
+            assertThat(securityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).isFalse();
+            assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_demographic", "r", "42")).isFalse();
+            verify(mockSession).setAttribute("accountLocked", true);
+        }
+
+        @Test
+        @DisplayName("should deterministically deny equal positive-priority role tie regardless of DB row order")
+        void shouldDenyDeterministically_whenEqualPositivePriorityRolesConflict() {
+            when(mockSecuserroleDao.findActiveByProviderNo(TEST_PROVIDER_NO))
+                    .thenReturn(List.of(createRole(TEST_PROVIDER_NO, ROLE_DOCTOR), createRole(TEST_PROVIDER_NO, "restricted")));
+
+            stubRows(
+                    createPrivilege(ROLE_DOCTOR, TEST_OBJECT_NAME, "x", 1),
+                    createPrivilege("restricted", TEST_OBJECT_NAME, "o", 1));
+            assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, TEST_OBJECT_NAME, "r", (String) null)).isFalse();
+
+            stubRows(
+                    createPrivilege("restricted", TEST_OBJECT_NAME, "o", 1),
+                    createPrivilege(ROLE_DOCTOR, TEST_OBJECT_NAME, "x", 1));
+            assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, TEST_OBJECT_NAME, "r", (String) null)).isFalse();
+        }
+
+        @Test
+        @DisplayName("should enforce _all NORIGHTS in both evaluatePrivilege and isAllowedAccessToPatientRecord")
+        void shouldEnforceAllNoRights_inEvaluatePrivilegeAndPatientRecordAccess() {
+            stubRows(
+                    createPrivilege(ROLE_DOCTOR, TEST_OBJECT_NAME, "x", 0),
+                    createPrivilege("_all", TEST_OBJECT_NAME, "o", 0),
+                    createPrivilege(ROLE_DOCTOR, "_demographic", "x", 0),
+                    createPrivilege(ROLE_DOCTOR, "_eChart$42", "x", 0),
+                    createPrivilege("_all", "_demographic$42", "o", 0));
+
+            assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, TEST_OBJECT_NAME, "r", (String) null)).isFalse();
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", "r", "42")).isFalse();
+            assertThat(securityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).isFalse();
+            // Ordinary chart with zero _demographic$N and zero _eChart$N rows must remain ALLOWED when general grant exists.
+            assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_demographic", "r", "999")).isTrue();
+            assertThat(securityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 999)).isTrue();
+        }
+
+        @Test
+        @DisplayName("should refuse the section but keep _admin for a clinician-admin when doctor holds o and admin holds x at priority 0")
+        void shouldRefuseSectionButKeepAdmin_whenDoctorOAndAdminXAtZero() {
+            when(mockSecuserroleDao.findActiveByProviderNo(TEST_PROVIDER_NO))
+                    .thenReturn(List.of(createRole(TEST_PROVIDER_NO, ROLE_DOCTOR), createRole(TEST_PROVIDER_NO, ROLE_ADMIN)));
+            stubRows(
+                    createPrivilege(ROLE_ADMIN, "_admin", "x", 0),
+                    createPrivilege(ROLE_ADMIN, "_admin.reporting", "x", 0),
+                    createPrivilege(ROLE_DOCTOR, "_admin.reporting", "o", 0));
+
+            // The seeded ON/BC rows: at equal priority the doctor's "o" wins on the section object
+            // (#6955); the gate's _admin alternative still admits this login, and a refusal on a
+            // general object never marks the session locked.
+            assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin.reporting", "w", (String) null)).isFalse();
+            assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin,_admin.reporting", "w", (String) null)).isTrue();
+            verify(mockSession, never()).setAttribute("accountLocked", true);
+        }
+
+        @Test
+        @DisplayName("should fail closed on non-canonical demographicNo aliases and comma-injected values")
+        void shouldFailClosed_forNonCanonicalDemographicNoAliasesAndCommas() {
+            stubRows(
+                    createPrivilege(ROLE_DOCTOR, "_demographic", "x", 0),
+                    createPrivilege(ROLE_DOCTOR, "_demographic$123", "o", 0));
+
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", "r", "00123")).isFalse();
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", "r", "+123")).isFalse();
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", "r", " 123")).isFalse();
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", "r", "123 ")).isFalse();
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", "r", "0")).isFalse();
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", "r", "-1")).isFalse();
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", "r", "123,_demographic")).isFalse();
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", "r", "123")).isFalse();
+        }
+
+        @Test
+        @DisplayName("should enforce patient lockouts when stored roleUserGroup has mixed case or padding")
+        void shouldEnforcePatientLockouts_whenStoredRoleUserGroupIsMixedCaseOrPadded() {
+            stubRows(
+                    createPrivilege(ROLE_DOCTOR, "_demographic", "x", 0),
+                    createPrivilege("  Doctor  ", "_demographic$42", "o", 0),
+                    createPrivilege("DOCTOR", "_eChart$43", "o", 0));
+
+            assertThat(securityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).isFalse();
+            assertThat(securityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 43)).isFalse();
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", "r", "42")).isFalse();
+        }
+
+        @Test
+        @DisplayName("should fail closed on blank object or privilege, NORIGHTS queries, and invalid patient IDs")
+        void shouldFailClosed_forBlankInputsNoRightsQueriesAndInvalidPatientIds() {
+            stubRows(
+                    createPrivilege(ROLE_DOCTOR, "_objA", "o", 0),
+                    createPrivilege(ROLE_DOCTOR, "_objB", "x", 0),
+                    createPrivilege(ROLE_DOCTOR, "_objB$42", "x", 0),
+                    createPrivilege(ROLE_DOCTOR, "_objC", "x", 0));
+
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "", "r", null)).isFalse();
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_objB", "", null)).isFalse();
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_objB", "o", "42")).isFalse();
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_objB", "o", null)).isFalse();
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_objB", "r", "")).isTrue();
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_objA, ,_objB", "r", "42")).isTrue();
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_objA,_missing", "r", "42")).isFalse();
+            assertThat(securityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, null)).isFalse();
+            assertThat(securityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 0)).isFalse();
+            assertThat(securityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, -5)).isFalse();
+        }
+
+        @Test
+        @DisplayName("should fail closed when general or patient privilege vectors are null or incomplete")
+        void shouldFailClosed_whenPrivilegeVectorsAreNullOrIncomplete() {
+            when(mockSecuserroleDao.findActiveByProviderNo(TEST_PROVIDER_NO))
+                    .thenReturn(List.of(createRole(TEST_PROVIDER_NO, "   "), createRole(TEST_PROVIDER_NO, ROLE_DOCTOR)));
+            try (var policy = mockStatic(OscarRoleObjectPrivilege.class)) {
+                policy.when(() -> OscarRoleObjectPrivilege.asciiLowerCase(any())).thenCallRealMethod();
+                policy.when(() -> OscarRoleObjectPrivilege.normalizeRole(any())).thenCallRealMethod();
+                policy.when(() -> OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(any())).thenCallRealMethod();
+                policy.when(() -> OscarRoleObjectPrivilege.getPrivilegeProp("_demographic")).thenReturn(null).thenReturn(new Vector<>());
+                policy.when(() -> OscarRoleObjectPrivilege.getPrivilegeProp("_demographic$99"))
+                        .thenReturn(null).thenReturn(new Vector<>())
+                        .thenReturn(null).thenReturn(new Vector<>());
+
+                assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", "r", null)).isFalse();
+                assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", "r", null)).isFalse();
+                assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", "r", "99")).isFalse();
+                assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_demographic", "r", "99")).isFalse();
+                assertThat(securityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 99)).isFalse();
+                assertThat(securityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 99)).isFalse();
+            }
+        }
+
+        @Test
+        @DisplayName("should lock session when locked-out provider attempts write on merged read-only chart")
+        void shouldLockSession_whenLockedOutProviderWritesToMergedReadOnlyChart() {
+            stubRows(
+                    createPrivilege(ROLE_DOCTOR, "_eChart", "x", 0),
+                    createPrivilege("_all", "_eChart$44", "|or|", 0),
+                    createPrivilege(TEST_PROVIDER_NO, "_eChart$44", "o", 0));
+
+            assertThat(securityInfoManager.hasPrivilege(mockLoggedInInfo, "_eChart", "w", "44")).isFalse();
+            verify(mockSession).setAttribute("accountLocked", true);
+        }
+
+        @Test
+        @DisplayName("should trim objectName before patient suffix lookup so whitespace-padded object names enforce lockouts")
+        void shouldEnforcePatientLockout_whenObjectNameHasSurroundingWhitespace() {
+            stubRows(
+                    createPrivilege(ROLE_DOCTOR, "_demographic", "x", 0),
+                    createPrivilege(ROLE_DOCTOR, "_demographic$42", "o", 0));
+
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, " _demographic ", "r", "42")).isFalse();
+            assertThat(securityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, " _demographic ", "r", "999")).isTrue();
         }
     }
 }

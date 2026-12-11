@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
@@ -51,7 +52,7 @@ import java.util.List;
 
 /**
  * Backs the Appointment Types list and editor reached from
- * <em>Administration &gt; Appointment Types</em>. Requires {@code _appointment} write rights.
+ * <em>Administration &gt; Appointment Types</em>. Requires {@code _admin.schedule} or {@code _admin} write rights.
  *
  * <p>A single {@code oper} request parameter selects the operation, and the same value drives
  * both the HTTP method guard and the dispatch below it, so a duplicated or case-shifted
@@ -96,7 +97,23 @@ public class AppointmentType2Action extends ActionSupport {
     private static final String FLASH_MESSAGE_KEY =
             AppointmentType2Action.class.getName() + ".flashMessage";
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public AppointmentType2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public AppointmentType2Action(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
     private List<Site> activeSites;
 
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -105,8 +122,9 @@ public class AppointmentType2Action extends ActionSupport {
     @Override
     public String execute() throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "w", null)) {
-            throw new SecurityException("missing required sec object (_appointment)");
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.schedule", "w", null)
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
+            throw new SecurityException("missing required sec object (_admin.schedule or _admin)");
         }
 
         String sOper = request.getParameter("oper");
@@ -227,13 +245,16 @@ public class AppointmentType2Action extends ActionSupport {
     }
 
     private void setFlashMessage(String messageKey) {
-        request.getSession().setAttribute(FLASH_MESSAGE_KEY, messageKey);
+        HttpSession session = request.getSession();
+        if (session != null) {
+            session.setAttribute(FLASH_MESSAGE_KEY, messageKey);
+        }
     }
 
     private void restoreFlashMessage() {
-        Object pending = request.getSession().getAttribute(FLASH_MESSAGE_KEY);
-        if (pending instanceof String messageKey) {
-            request.getSession().removeAttribute(FLASH_MESSAGE_KEY);
+        HttpSession session = request.getSession(false);
+        if (session != null && session.getAttribute(FLASH_MESSAGE_KEY) instanceof String messageKey) {
+            session.removeAttribute(FLASH_MESSAGE_KEY);
             addActionMessage(getText(messageKey));
         }
     }

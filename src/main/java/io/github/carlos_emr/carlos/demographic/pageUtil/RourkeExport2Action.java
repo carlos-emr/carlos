@@ -30,8 +30,10 @@
 
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import io.github.carlos_emr.carlos.utility.LegacyXmlBeans;
 import cdsrourke.PatientDocument;
 import cdsrourke.PatientDocument.Patient;
+import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ServletActionContext;
@@ -58,9 +60,17 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigInteger;
+import java.nio.channels.Channels;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.util.*;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -71,28 +81,55 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * and are restricted to the configured document directory.
  */
 public class RourkeExport2Action extends ActionSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private static final String AUDIENCE_SUFFIX = ".patients";
 
+    private final transient SecurityInfoManager securityInfoManager;
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-    private ClinicDAO clinicDAO = SpringUtils.getBean(ClinicDAO.class);
-    private DataExportDao dataExportDAO = SpringUtils.getBean(DataExportDao.class);
-    private DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
-    private Rourke2009DAO frmRourke2009DAO = SpringUtils.getBean(Rourke2009DAO.class);
+    private final transient ClinicDAO clinicDAO;
+    private final transient DataExportDao dataExportDAO;
+    private final transient DemographicDao demographicDao;
+    private final transient Rourke2009DAO frmRourke2009DAO;
+
+    /**
+     * Creates the Rourke export action with dependencies supplied by Struts Spring constructor injection.
+     * This replaces the legacy {@link SpringUtils} field lookups while preserving this action's
+     * existing path-validation hardening.
+     *
+     * @param securityInfoManager manager used to authorize demographic export access
+     * @param clinicDAO DAO used to load clinic metadata for the export
+     * @param dataExportDAO DAO used to persist export audit records
+     * @param demographicDao DAO used to load demographic records for export
+     * @param frmRourke2009DAO DAO used to load Rourke 2009 form data
+     * @since 2026-06-01
+     */
+    public RourkeExport2Action(
+            SecurityInfoManager securityInfoManager,
+            ClinicDAO clinicDAO,
+            DataExportDao dataExportDAO,
+            DemographicDao demographicDao,
+            Rourke2009DAO frmRourke2009DAO) {
+        this.securityInfoManager = securityInfoManager;
+        this.clinicDAO = clinicDAO;
+        this.dataExportDAO = dataExportDAO;
+        this.demographicDao = demographicDao;
+        this.frmRourke2009DAO = frmRourke2009DAO;
+    }
+
+    /**
+     * Legacy no-arg entry point used by Struts; delegates to the injected constructor
+     * via {@link SpringUtils} so the action remains instantiable under the default
+     * Struts Spring autowire strategy.
+     */
+    public RourkeExport2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(ClinicDAO.class), SpringUtils.getBean(DataExportDao.class), SpringUtils.getBean(DemographicDao.class), SpringUtils.getBean(Rourke2009DAO.class));
+    }
 
     private Logger log = MiscUtils.getLogger();
 
     public Rourke2009DAO getFrmRourke2009DAO() {
         return frmRourke2009DAO;
-    }
-
-    public void setFrmRourke2009DAO(Rourke2009DAO frmRourke2009DAO) {
-        this.frmRourke2009DAO = frmRourke2009DAO;
-    }
-
-    public void setDemographicDao(DemographicDao demographicDao) {
-        this.demographicDao = demographicDao;
     }
 
     public DemographicDao getDemographicDao() {
@@ -103,16 +140,8 @@ public class RourkeExport2Action extends ActionSupport {
         return dataExportDAO;
     }
 
-    public void setDataExportDAO(DataExportDao dataExportDAO) {
-        this.dataExportDAO = dataExportDAO;
-    }
-
     public ClinicDAO getClinicDAO() {
         return clinicDAO;
-    }
-
-    public void setClinicDAO(ClinicDAO clinicDAO) {
-        this.clinicDAO = clinicDAO;
     }
 
     /**
@@ -123,7 +152,7 @@ public class RourkeExport2Action extends ActionSupport {
      */
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "The recorded export filename must equal a strict basename allowlist input, and PathValidationUtils enforces canonical containment including symlinks under the configured document root")
     public String getFile() throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
@@ -132,7 +161,10 @@ public class RourkeExport2Action extends ActionSupport {
         }
         String zipName = request.getParameter("zipFile");
         // Export names are generated by this action; never accept a path from the request.
-        if (zipName == null || !zipName.matches("rourke2009_export-[0-9.\\-]+\\.zip")) {
+        // Names are "rourke2009_export-<yyyy-MM-dd.HH.mm.ss>[-<suffix>].zip": legacy runs carry only the
+        // timestamp; newer runs append a random numeric suffix (see makeFiles), and earlier develop
+        // snapshots a lowercase UUID; no path separators.
+        if (zipName == null || !zipName.matches("rourke2009_export-[0-9a-f.\\-]+\\.zip")) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
@@ -148,9 +180,9 @@ public class RourkeExport2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             return NONE;
         }
+        File directory = new File(documentDir);
         File file;
         try {
-            File directory = new File(documentDir);
             // Resolve the recorded export's filename, after matching the validated request basename.
             file = PathValidationUtils.validateExistingPath(new File(directory, storedFilename), directory);
         } catch (SecurityException | IllegalArgumentException e) {
@@ -161,11 +193,26 @@ public class RourkeExport2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        try (java.io.InputStream input = java.nio.file.Files.newInputStream(file.toPath())) {
+        try (var archive = Files.newByteChannel(file.toPath());
+                var archiveStream = Channels.newInputStream(archive)) {
+            Path audienceFile = PathValidationUtils.validateGeneratedChildPath(storedFilename + AUDIENCE_SUFFIX, directory).toPath();
+            Set<Integer> audience = readAudience(audienceFile, archiveStream);
+            if (audience == null) {
+                response.sendError(HttpServletResponse.SC_CONFLICT, "Regenerate this Rourke export to download it");
+                return NONE;
+            }
+            if (audience.stream().anyMatch(patient -> !isPatientPermittedForExport(loggedInInfo, patient))) {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                return NONE;
+            }
             response.setContentType("application/zip");
-            response.setHeader("Content-Disposition", "attachment; filename=\"" + zipName + "\"");
+            response.setHeader("X-Content-Type-Options", "nosniff");
+            // The recorded name (equal to the validated request value), so no request text reaches a header.
+            response.setHeader("Content-Disposition", ContentDispositionHeader.attachment(storedFilename, "rourke2009_export.zip"));
             response.setHeader("Cache-Control", "no-store");
-            input.transferTo(response.getOutputStream());
+            LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.READ, LogConst.CON_DOCUMENT, storedFilename, request.getRemoteAddr());
+            archive.position(0);
+            archiveStream.transferTo(response.getOutputStream());
         } catch (IOException e) {
             if (response.isCommitted()) {
                 throw e;
@@ -176,12 +223,43 @@ public class RourkeExport2Action extends ActionSupport {
         return NONE;
     }
 
+    /** Reads the patient list only if it describes the exact archive opened for download. */
+    private static Set<Integer> readAudience(Path audienceFile, InputStream archive)
+            throws IOException {
+        if (!Files.isRegularFile(audienceFile, LinkOption.NOFOLLOW_LINKS)) {
+            return null;
+        }
+        try (var manifest = Files.newBufferedReader(audienceFile)) {
+            String archiveHash = manifest.readLine();
+            int expectedCount = Integer.parseInt(manifest.readLine());
+            Set<Integer> patients = new LinkedHashSet<>();
+            for (int i = 0; i < expectedCount; i++) {
+                int patient = Integer.parseInt(manifest.readLine());
+                if (patient <= 0 || !patients.add(patient)) {
+                    return null;
+                }
+            }
+            // Any line after the declared patients means the manifest does not describe this archive.
+            String trailingLine = manifest.readLine();
+            if (expectedCount < 0 || trailingLine != null
+                    || !DigestUtils.sha256Hex(archive).equals(archiveHash)) {
+                return null;
+            }
+            return patients;
+        } catch (NumberFormatException invalidAudience) {
+            return null;
+        }
+    }
+
     @SuppressWarnings("rawtypes")
     @Override
     public String execute() throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
+        }
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
+            throw new SecurityException("missing required sec object (_admin)");
         }
 
         if ("getFile".equals(request.getParameter("method"))) {
@@ -239,7 +317,7 @@ public class RourkeExport2Action extends ActionSupport {
         log.info("Exporting Rourke 2009 " + patientList.size() + " patients");
 
         //make all xml files, zip them and save to document directory
-        String filename = this.make(patientList, tmpDir);
+        String filename = this.make(loggedInInfo, patientList, tmpDir);
 
         //we got this far so save entry to db
         DataExport dataExport = new DataExport();
@@ -252,7 +330,8 @@ public class RourkeExport2Action extends ActionSupport {
         Timestamp runDate = new Timestamp(Calendar.getInstance().getTimeInMillis());
         dataExport.setDaterun(runDate);
         dataExport.setFile(filename);
-        dataExportDAO.persist(dataExport);
+        registerExport(dataExport);
+        LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.EXPORT, LogConst.CON_DEMOGRAPHIC, filename, request.getRemoteAddr());
 
         dataExportList.add(dataExport);
         request.setAttribute("dataExportList", dataExportList);
@@ -261,12 +340,66 @@ public class RourkeExport2Action extends ActionSupport {
         return "display";
     }
 
+    /**
+     * Records a published archive in {@code DataExport}. Downloads require that row, so an archive
+     * whose registration fails could never be served; it and its patient manifest are removed
+     * rather than left on disk outside the export lifecycle.
+     *
+     * @param dataExport DataExport the row naming the published archive
+     * @throws RuntimeException the persistence failure, with any cleanup failure suppressed on it
+     */
+    void registerExport(DataExport dataExport) {
+        try {
+            dataExportDAO.persist(dataExport);
+        } catch (RuntimeException failure) {
+            try {
+                File destDir = PathValidationUtils.resolveConfiguredDirectory(
+                        CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"), "DOCUMENT_DIR");
+                String zipName = dataExport.getFile();
+                deleteAfterFailure(PathValidationUtils.validateGeneratedChildPath(zipName, destDir).toPath(), failure);
+                deleteAfterFailure(PathValidationUtils.validateGeneratedChildPath(zipName + AUDIENCE_SUFFIX, destDir).toPath(), failure);
+            } catch (RuntimeException cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
+        }
+    }
+
+    /** Removes one file a failed export left behind; each file is attempted even when another cannot be. */
+    private static void deleteAfterFailure(Path leftover, Throwable failure) {
+        try {
+            Files.deleteIfExists(leftover);
+        } catch (IOException | RuntimeException cleanup) {
+            failure.addSuppressed(cleanup);
+        }
+    }
+
+    /**
+     * Checks whether the current user is permitted to export this patient's Rourke records under
+     * patient-level privacy lockouts and demographic read privileges (evaluated read-only so bulk
+     * iteration does not mutate session state).
+     *
+     * @param loggedInInfo LoggedInInfo the authenticated user
+     * @param demographicNo Integer the candidate patient's demographic number
+     * @return boolean true when the patient record may be included in the export
+     */
+    boolean isPatientPermittedForExport(LoggedInInfo loggedInInfo, Integer demographicNo) {
+        if (loggedInInfo == null || demographicNo == null || demographicNo <= 0) {
+            return false;
+        }
+        return securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)
+                && securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_demographic", SecurityInfoManager.READ,
+                        String.valueOf(demographicNo));
+    }
+
     @SuppressWarnings({"rawtypes", "unchecked"})
-    private String make(List patientList, String tmpDir) throws Exception {
+    String make(LoggedInInfo loggedInInfo, List patientList, String tmpDir) throws Exception {
         String demoNo;
         Demographic demo;
+        int skippedRestricted = 0;
+        Set<Integer> includedPatients = new LinkedHashSet<>();
 
-        PatientDocument patientDocument = PatientDocument.Factory.newInstance();
+        PatientDocument patientDocument = LegacyXmlBeans.newInstance(PatientDocument.class, PatientDocument.type);
         Patient patient;
 
         for (int idx = 0; idx < patientList.size(); ++idx) {
@@ -283,6 +416,10 @@ public class RourkeExport2Action extends ActionSupport {
             if (demo == null) {
                 continue;
             }
+            if (!isPatientPermittedForExport(loggedInInfo, demo.getDemographicNo())) {
+                skippedRestricted++;
+                continue;
+            }
 
             List<FormRourke2009> listRourkes = frmRourke2009DAO.findAllDistinctForms(demo.getDemographicNo());
             Iterator<FormRourke2009> iterator = listRourkes.iterator();
@@ -293,10 +430,14 @@ public class RourkeExport2Action extends ActionSupport {
                 patient = patientDocument.addNewPatient();
                 this.buildPatientDemographic(demo, patient);
                 this.buildRourkeForm(patient, frmRourke2009);
+                includedPatients.add(demo.getDemographicNo());
             }
         }
+        if (skippedRestricted > 0) {
+            log.info("Skipped {} privacy-restricted patient record(s) during Rourke 2009 export", skippedRestricted);
+        }
 
-        return this.makeFiles(patientDocument, tmpDir);
+        return this.makeFiles(patientDocument, includedPatients, tmpDir);
     }
 
     private void buildRourkeForm(Patient patient, FormRourke2009 frmRourke2009) {
@@ -3833,44 +3974,91 @@ public class RourkeExport2Action extends ActionSupport {
  *
  */
 
-    private String makeFiles(PatientDocument patientDocument, String tmpDir) throws Exception {
-        XmlOptions options = new XmlOptions();
-        options.put(XmlOptions.SAVE_PRETTY_PRINT);
-        options.put(XmlOptions.SAVE_PRETTY_PRINT_INDENT, 3);
-        options.put(XmlOptions.SAVE_AGGRESSIVE_NAMESPACES);
+    private static final java.security.SecureRandom EXPORT_NAME_RANDOM = new java.security.SecureRandom();
+    private static final int MAX_EXPORT_NAME_ATTEMPTS = 32;
 
+    private String makeFiles(PatientDocument patientDocument, Set<Integer> includedPatients, String tmpDir) throws Exception {
+        XmlOptions options = new XmlOptions();
+        options.setSavePrettyPrint();
+        options.setSavePrettyPrintIndent(3);
+        options.setSaveAggressiveNamespaces();
         options.setSaveOuter();
 
-        String fileName = "Rourke2009Export.xml";
         File tmpDirectory = PathValidationUtils.resolveConfiguredDirectory(tmpDir, "Rourke export temp directory");
-        File xmlFile = PathValidationUtils.validateGeneratedChildPath(fileName, tmpDirectory);
+        java.nio.file.Path stagingDir = java.nio.file.Files.createTempDirectory(tmpDirectory.toPath(), "rourke-export-");
         try {
-            patientDocument.save(xmlFile, options);
-        } catch (IOException e) {
-            MiscUtils.getLogger().error("Cannot write .xml file(s) to export directory " + tmpDir + ".\nPlease check directory permissions.", e);
+            File xmlFile = PathValidationUtils.validateGeneratedChildPath("Rourke2009Export.xml", stagingDir.toFile());
+            try {
+                patientDocument.save(xmlFile, options);
+            } catch (IOException e) {
+                MiscUtils.getLogger().error("Cannot write Rourke 2009 export XML; aborting export", e);
+                throw e;
+            }
+
+            ArrayList<File> files = new ArrayList<File>();
+            files.add(xmlFile);
+
+            CarlosProperties properties = CarlosProperties.getInstance();
+            // Require DOCUMENT_DIR to be an existing directory: fail fast on misconfiguration
+            // rather than publishing the archive and its patient manifest to an unintended location.
+            File destDir = PathValidationUtils.validateConfiguredDirectory(properties.getProperty("DOCUMENT_DIR"), "DOCUMENT_DIR");
+
+            String timestamp = UtilDateUtilities.getToday("yyyy-MM-dd.HH.mm.ss");
+            String stagingDirPath = Util.fixDirName(stagingDir.toString());
+            for (int attempt = 0; attempt < MAX_EXPORT_NAME_ATTEMPTS; attempt++) {
+                String suffix = String.format("%06d", EXPORT_NAME_RANDOM.nextInt(1_000_000));
+                String zipName = "rourke2009_export-" + timestamp + "-" + suffix + ".zip";
+                File destFile = PathValidationUtils.validateGeneratedChildPath(zipName, destDir);
+                Path audienceFile = PathValidationUtils.validateGeneratedChildPath(zipName + AUDIENCE_SUFFIX, destDir).toPath();
+                if (destFile.exists() || Files.exists(audienceFile, LinkOption.NOFOLLOW_LINKS)) {
+                    continue;
+                }
+                if (!Util.zipFiles(files, zipName, stagingDirPath)) {
+                    MiscUtils.getLogger().error("Error! Failed zipping export files");
+                    throw new IOException("Failed to zip Rourke export files; aborting export");
+                }
+                File stagedZip = PathValidationUtils.validateGeneratedChildPath(zipName, stagingDir.toFile());
+                try {
+                    Files.copy(stagedZip.toPath(), destFile.toPath());
+                } catch (java.nio.file.FileAlreadyExistsException collision) {
+                    Files.deleteIfExists(stagedZip.toPath());
+                    continue;
+                }
+                List<String> audience = new ArrayList<>();
+                try (var archive = Files.newInputStream(stagedZip.toPath())) {
+                    audience.add(DigestUtils.sha256Hex(archive));
+                } catch (IOException failure) {
+                    deleteAfterFailure(destFile.toPath(), failure);
+                    throw failure;
+                }
+                audience.add(Integer.toString(includedPatients.size()));
+                includedPatients.forEach(patient -> audience.add(patient.toString()));
+                java.io.BufferedWriter manifest;
+                try {
+                    // CREATE_NEW: a manifest this call did not create (it already existed) is never removed below.
+                    manifest = Files.newBufferedWriter(audienceFile, java.nio.charset.StandardCharsets.UTF_8,
+                            java.nio.file.StandardOpenOption.CREATE_NEW);
+                } catch (IOException failure) {
+                    deleteAfterFailure(destFile.toPath(), failure);
+                    throw failure;
+                }
+                // From here the manifest is this export's own, so a failure must remove it too.
+                try (manifest) {
+                    for (String line : audience) {
+                        manifest.write(line);
+                        manifest.newLine();
+                    }
+                } catch (IOException failure) {
+                    deleteAfterFailure(destFile.toPath(), failure);
+                    deleteAfterFailure(audienceFile, failure);
+                    throw failure;
+                }
+                return zipName;
+            }
+            throw new IOException("Could not allocate a unique Rourke export archive name");
+        } finally {
+            org.apache.commons.io.FileUtils.deleteQuietly(stagingDir.toFile());
         }
-
-        ArrayList<File> files = new ArrayList<File>();
-        files.add(xmlFile);
-        //Zip export files
-        String zipName = "rourke2009_export-" + UtilDateUtilities.getToday("yyyy-MM-dd.HH.mm.ss") + ".zip";
-        if (!Util.zipFiles(files, zipName, tmpDir)) {
-            // Abort rather than copying a missing/partial zip into DOCUMENT_DIR below.
-            MiscUtils.getLogger().error("Error! Failed zipping export files");
-            throw new Exception("Failed to zip Rourke export files; aborting export");
-        }
-
-        //copy zip to document directory
-        File zipFile = PathValidationUtils.validateGeneratedChildPath(zipName, tmpDirectory);
-        CarlosProperties properties = CarlosProperties.getInstance();
-        File destDir = PathValidationUtils.resolveConfiguredDirectory(properties.getProperty("DOCUMENT_DIR"), "DOCUMENT_DIR");
-        org.apache.commons.io.FileUtils.copyFileToDirectory(zipFile, destDir);
-
-        //Remove zip & export files from temp dir
-        Util.cleanFile(zipName, tmpDir);
-        Util.cleanFiles(files);
-
-        return zipName;
     }
 
     private String patientSet;

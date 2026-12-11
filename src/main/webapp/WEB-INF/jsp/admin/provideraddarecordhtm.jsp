@@ -41,6 +41,7 @@
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <%@ page import="java.util.*,io.github.carlos_emr.carlos.providers.data.*" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="org.springframework.web.context.support.WebApplicationContextUtils" %>
@@ -222,7 +223,7 @@
                             for (int i = 0; i < sites.size(); i++) {
                         %>
                         <input type="checkbox" name="sites"
-                               value="<%=sites.get(i).getSiteId()%>"><%=sites.get(i).getName()%><br/>
+                               value="<%=sites.get(i).getSiteId()%>"><carlos:encode value='<%= sites.get(i).getName() %>'/><br/>
                         <%
                             }
                         %>
@@ -261,7 +262,7 @@
                                     <%
                     for( ProviderData p : providerL ) {
                     %>
-                            <option value="<%=p.getId()%>"><%=p.getLastName() + ", " + p.getFirstName()%>
+                            <option value="<carlos:encode value='<%= p.getId() %>' context="htmlAttribute"/>"><carlos:encode value='<%= p.getLastName() + ", " + p.getFirstName() %>'/>
                             </option>
 
                                     <%
@@ -384,8 +385,9 @@
                                     LookupList ll = lookupListManager.findLookupListByName(LoggedInInfo.getLoggedInInfoFromSession(request), "practitionerNoType");
                                     if (ll != null) {
                                         for (LookupListItem llItem : ll.getItems()) {
+                                            if (!Boolean.TRUE.equals(llItem.isActive())) continue;
                                 %>
-                                <option value="<%=llItem.getValue()%>"><%=llItem.getLabel()%>
+                                <option value="<carlos:encode value='<%= llItem.getValue() == null ? "" : llItem.getValue() %>' context="htmlAttribute"/>"><carlos:encode value='<%= llItem.getLabel() == null ? "" : llItem.getLabel() %>' context="html"/>
                                 </option>
                                 <%
                                         }

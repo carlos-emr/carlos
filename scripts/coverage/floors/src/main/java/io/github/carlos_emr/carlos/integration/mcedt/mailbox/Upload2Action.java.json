@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Upload2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 89.23076923076923,
+    "instructions": 88.70056497175142,
+    "branches": 100.0,
+    "sourceBlob": "8242bcf80b36e2e6d126e60a052791ae225c7811"
+  },
+  "evidenceSha256": "ea24273f198e5c97ba7db11095772188d8003aa37a87b1919f3b537943a3d8e3"
+}

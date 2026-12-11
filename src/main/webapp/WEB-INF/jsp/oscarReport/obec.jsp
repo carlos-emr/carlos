@@ -31,7 +31,7 @@
 
 <%@ taglib uri="/struts-tags" prefix="s" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -59,7 +59,7 @@
 <body>
 
 <%@ page
-        import="java.math.*, java.util.*, java.sql.*, io.github.carlos_emr.*, io.github.carlos_emr.carlos.util.DateUtils, java.net.*" %>
+        import="java.util.*, java.sql.*, io.github.carlos_emr.carlos.util.DateUtils" %>
 <%
     if (session.getAttribute("user") == null)
         response.sendRedirect(request.getContextPath() + "/logoutPage");
@@ -80,9 +80,6 @@
     DateUtils dateUtils = new DateUtils();
     String tomorrowDate = dateUtils.NextDay(curDay, curMonth, curYear);
     String clinic = "";
-    Properties proppies = io.github.carlos_emr.CarlosProperties.getInstance();
-    String homepath = proppies.getProperty("DOCUMENT_DIR");
-    session.setAttribute("obecdownload", homepath);
 %>
 <%
     int flag = 0, rowCount = 0;
@@ -117,7 +114,7 @@
 </div>
 </s:if>
 
-<form action="${ctx}/oscarReport/obec" class="card card-body bg-body-tertiary"
+<form action="${ctx}/oscarReport/obec" method="post" class="card card-body bg-body-tertiary"
       id="obecForm">
     <fieldset>
         <h4>
@@ -160,8 +157,8 @@
 <div class="alert alert-success">
     <h4>Success!</h4>
     <a
-            href="${ctx}/servlet/OscarDownload?homepath=obecdownload&filename=<%=obectxt%>">File
-        Created <%=obectxt%>
+            href="${ctx}/servlet/OscarDownload?homepath=obecdownload&filename=<carlos:encode value='<%= obectxt %>' context="uriComponent"/>">File
+        Created <carlos:encode value='<%= obectxt %>' context="html"/>
     </a>
 </div>
 <%

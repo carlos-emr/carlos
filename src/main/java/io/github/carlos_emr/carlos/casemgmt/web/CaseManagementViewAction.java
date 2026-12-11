@@ -28,8 +28,6 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
-import org.apache.commons.lang3.builder.ReflectionToStringBuilder;
-import org.owasp.encoder.Encode;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.casemgmt.common.Colour;
@@ -73,7 +71,9 @@ public class CaseManagementViewAction {
     private TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
 
 
-    public static class IssueDisplay {
+    public static class IssueDisplay implements java.io.Serializable {
+        private static final long serialVersionUID = 1L;
+
         public boolean writeAccess = true;
         public String codeType = null;
         public String code = null;
@@ -184,7 +184,7 @@ public class CaseManagementViewAction {
         }
 
         public String toString() {
-            return (ReflectionToStringBuilder.toString(this));
+            return getClass().getSimpleName() + "[protected]";
         }
     }
 
@@ -261,10 +261,10 @@ public class CaseManagementViewAction {
     }
 
 
-    @SuppressWarnings({"rawtypes", "unchecked"})
     public boolean hasPrivilege(String objectName, String roleName) {
-        Vector v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-        return OscarRoleObjectPrivilege.checkPrivilege(roleName, (Properties) v.get(0), (Vector) v.get(1));
+        Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
+        return OscarRoleObjectPrivilege.checkPrivilege(roleName, v,
+                io.github.carlos_emr.carlos.managers.SecurityInfoManager.READ);
     }
 
     public static String getNoteColour(NoteDisplay noteDisplay) {
@@ -466,7 +466,8 @@ public class CaseManagementViewAction {
                 if (key.contains(" Date")) {
                     val = UtilDateUtilities.DateToString(cme.getDateValue(), "yyyy-MM-dd");
                 } else {
-                    val = Encode.forJavaScript(cme.getValue());
+                    // The caller HTML-encodes the complete note; keep its metadata as text.
+                    val = cme.getValue();
                 }
                 return val;
             }

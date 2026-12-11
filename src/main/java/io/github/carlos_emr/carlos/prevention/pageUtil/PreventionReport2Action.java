@@ -45,8 +45,12 @@ import java.util.Hashtable;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -71,9 +75,22 @@ public class PreventionReport2Action extends ActionSupport {
 
     private static Logger log = MiscUtils.getLogger();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
 
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
     public PreventionReport2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public PreventionReport2Action(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
     }
 
     public String execute() {
@@ -121,8 +138,10 @@ public class PreventionReport2Action extends ActionSupport {
         log.debug("set size " + list.size());
 
         if (asDate == null) {
-            Calendar today = Calendar.getInstance();
-            asDate = today.getTime();
+            // An empty as-of field means today, as a calendar date like a typed one. The reports derive
+            // their due and cutoff days from it and compare them with prevention dates read at midnight,
+            // so this moment's time of day would turn a test on the cutoff day into "Overdue".
+            asDate = DateUtils.truncate(new Date(), Calendar.DAY_OF_MONTH);
         }
         request.setAttribute("asDate", asDate);
 
@@ -130,12 +149,47 @@ public class PreventionReport2Action extends ActionSupport {
             request.setAttribute("ReportType", prevention);
         }
 
-        Hashtable h = report.runReport(loggedInInfo, list, asDate);
+        Hashtable h;
+        try {
+            h = report.runReport(loggedInInfo, list, asDate);
+        } catch (io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException review) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            request.setAttribute("preventionDateReview", true);
+            return SUCCESS;
+        }
         request.setAttribute("up2date", h.get("up2date"));
         request.setAttribute("percent", h.get("percent"));
         request.setAttribute("percentWithGrace", h.get("percentWithGrace"));
         request.setAttribute("returnReport", h.get("returnReport"));
         request.setAttribute("inEligible", h.get("inEligible"));
+        // The page lists each row with its patient's record. The records are looked up here, once
+        // per row as the page did, so that a row whose patient record is not found can be counted
+        // before the page writes its notice: the page used to skip such a row with a log line.
+        java.util.Map<Integer, Demographic> reportDemographics = new java.util.HashMap<>();
+        int unreadablePatients = parseCount(h.get(PreventionReport.UNREADABLE_COUNT));
+        Object returnReport = h.get("returnReport");
+        if (returnReport instanceof java.util.List<?> rows) {
+            DemographicData demographicData = new DemographicData();
+            for (Object row : rows) {
+                if (!(row instanceof PreventionReportDisplay display) || display.demographicNo == null) {
+                    continue;
+                }
+                Demographic demographic = demographicData.getDemographic(loggedInInfo, display.demographicNo.toString());
+                if (demographic != null) {
+                    reportDemographics.put(display.demographicNo, demographic);
+                } else {
+                    log.warn("Prevention report: no patient record for demographicNo={}",
+                            LogSafe.sanitize(display.demographicNo.toString()));
+                    if (!display.isUnreadable()) {
+                        unreadablePatients++;
+                    }
+                }
+            }
+        }
+        request.setAttribute("reportDemographics", reportDemographics);
+        // Above zero when some charts could not be read: the page then says, above the totals,
+        // that the report is incomplete and for how many patients.
+        request.setAttribute("unreadablePatients", String.valueOf(unreadablePatients));
         request.setAttribute("eformSearch", h.get("eformSearch"));
         request.setAttribute("followUpType", h.get("followUpType"));
         request.setAttribute("BillCode", h.get("BillCode"));
@@ -144,9 +198,17 @@ public class PreventionReport2Action extends ActionSupport {
         request.setAttribute("patientSet", patientSet);
         request.setAttribute("prevention", prevention);
 
-        log.debug("setting prevention type to " + prevention);
+        log.debug("setting prevention type to {}", LogSafe.sanitize(prevention));
 
         return SUCCESS;
+    }
+
+    private static int parseCount(Object count) {
+        try {
+            return count == null ? 0 : Integer.parseInt(count.toString());
+        } catch (NumberFormatException _) {
+            return 0;
+        }
     }
 
     private static boolean hasValidPatientSet(String patientSet) {

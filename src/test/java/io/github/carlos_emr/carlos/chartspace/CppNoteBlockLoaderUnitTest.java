@@ -1,0 +1,236 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.chartspace;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.Issue;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/**
+ * Unit tests for {@link CppNoteBlockLoader} and the beans of {@link ChartSpaceCppBlocks} (#4349):
+ * the history boxes read what the legacy CPP boxes read, with the same checks.
+ *
+ * @since 2026-12-03
+ */
+@Tag("unit")
+@DisplayName("ChartSpace history boxes")
+class CppNoteBlockLoaderUnitTest {
+
+    private static final String ROLES = "doctor,999998";
+
+    private LoggedInInfo info;
+    private SecurityInfoManager security;
+    private CaseManagementManager notes;
+    private ChartSpaceRoleChecks roles;
+    private CppNoteBlockLoader loader;
+
+    @BeforeEach
+    void setUp() {
+        info = mock(LoggedInInfo.class);
+        when(info.getLoggedInProviderNo()).thenReturn("999998");
+        security = mock(SecurityInfoManager.class);
+        notes = mock(CaseManagementManager.class);
+        roles = mock(ChartSpaceRoleChecks.class);
+        when(roles.canReadIssue(info, "RiskFactors", "2")).thenReturn(true);
+        Issue issue = new Issue();
+        issue.setId(7L);
+        when(notes.getIssueInfoByCode(eq("999998"), any(String[].class))).thenReturn(List.of(issue));
+        loader = new CppNoteBlockLoader("riskFactors", "RiskFactors", notes, roles, providerNo -> null);
+    }
+
+    private static CaseManagementNote note(String text) {
+        CaseManagementNote note = new CaseManagementNote();
+        note.setNote(text);
+        return note;
+    }
+
+    private RowBlockDto load(String program) {
+        return loader.load(new ChartSpaceBlockContext(info, 2, ROLES, program));
+    }
+
+    @Test
+    @DisplayName("should list the issue's active notes, first line as the row and the whole note as its tooltip")
+    void shouldListActiveNotes_firstLineAsRow() {
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(
+                note("Smoker, 20 pack-years\nQuit 2015"), note("  "), note("Family history of premature CAD")));
+
+        RowBlockDto dto = load(null);
+
+        assertThat(dto.status()).isEqualTo(BlockStatus.OK);
+        assertThat(dto.items()).extracting(RowBlockDto.Row::title)
+                .containsExactly("Smoker, 20 pack-years …", "Family history of premature CAD");
+        assertThat(dto.items().get(0).hint()).isEqualTo("Smoker, 20 pack-years\nQuit 2015");
+        assertThat(dto.items()).allSatisfy(row -> {
+            assertThat(row.path()).as("read-only: no link").isEmpty();
+            assertThat(row.date()).isEmpty();
+        });
+    }
+
+    @Test
+    @DisplayName("should add the dates the provider's CPP preferences choose, as the legacy box does")
+    void shouldAddPreferenceDetails_whenPreferencesOn() {
+        io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean prefs =
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean.class);
+        when(prefs.getEnable()).thenReturn("on");
+        when(prefs.getRiskFactorsStartDate()).thenReturn("on");
+        when(prefs.getRiskFactorsResDate()).thenReturn("");
+        CaseManagementNote smoker = note("Smoker");
+        smoker.setId(41L);
+        io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt start =
+                new io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt();
+        start.setNoteId(41L);
+        start.setKeyVal("Start Date");
+        start.setDateValue(java.sql.Date.valueOf("2015-06-01"));
+        when(notes.getExtByNote(41L)).thenReturn(List.of(start));
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(smoker));
+        CppNoteBlockLoader withPrefs = new CppNoteBlockLoader("riskFactors", "RiskFactors", notes, roles, providerNo -> prefs);
+
+        RowBlockDto dto = withPrefs.load(new ChartSpaceBlockContext(info, 2, ROLES, null));
+
+        assertThat(dto.items().get(0).title()).isEqualTo("Smoker (Start Date:2015-06-01)");
+    }
+
+    @Test
+    @DisplayName("should read no note extensions when the provider's CPP preferences are off")
+    void shouldReadNoExtensions_whenPreferencesOff() {
+        CaseManagementNote smoker = note("Smoker");
+        smoker.setId(41L);
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(smoker));
+        CppNoteBlockLoader withoutPrefs = new CppNoteBlockLoader("riskFactors", "RiskFactors", notes, roles, providerNo -> null);
+
+        assertThat(withoutPrefs.load(new ChartSpaceBlockContext(info, 2, ROLES, null)).items().get(0).title()).isEqualTo("Smoker");
+        verify(notes, never()).getExtByNote(any());
+    }
+
+    @Test
+    @DisplayName("should cap a very long note's tooltip")
+    void shouldCapTooltip_whenLong() {
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(note("x".repeat(5000))));
+
+        assertThat(load(null).items().get(0).hint()).hasSize(CppNoteBlockLoader.MAX_HINT_LENGTH + 1).endsWith("…");
+    }
+
+    @Test
+    @DisplayName("should filter by the chart's program when there is one")
+    void shouldFilterByProgram_whenThereIsOne() {
+        List<CaseManagementNote> all = List.of(note("kept"), note("filtered out"));
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(all);
+        when(notes.filterNotes(info, "999998", all, "10016")).thenReturn(List.of(all.get(0)));
+
+        assertThat(load("10016").items()).extracting(RowBlockDto.Row::title).containsExactly("kept");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"0", " "})
+    @DisplayName("should not filter by program without one, as the legacy box")
+    void shouldNotFilter_withoutProgram(String program) {
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(note("a")));
+
+        assertThat(load(program).items()).hasSize(1);
+        verify(notes, never()).filterNotes(any(), anyString(), any(), anyString());
+    }
+
+    @Test
+    @DisplayName("should answer no access when the legacy chart's check refuses the section, reading nothing")
+    void shouldAnswerNoAccess_whenLegacyIssueCheckRefuses() {
+        when(roles.canReadIssue(info, "RiskFactors", "2")).thenReturn(false);
+
+        assertThat(load(null).status()).isEqualTo(BlockStatus.NO_ACCESS);
+        verify(notes, never()).getIssueInfoByCode(anyString(), any(String[].class));
+        verify(notes, never()).getActiveNotes(any(LoggedInInfo.class), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("should ask the legacy check for the patient even without the request's details")
+    void shouldAskLegacyCheck_withoutRequestDetails() {
+        when(roles.canReadIssue(info, "RiskFactors", "2")).thenReturn(false);
+
+        assertThat(loader.load(info, 2).status()).isEqualTo(BlockStatus.NO_ACCESS);
+        verify(roles).canReadIssue(info, "RiskFactors", "2");
+    }
+
+    @Test
+    @DisplayName("should be empty when the issue does not exist or has no notes")
+    void shouldBeEmpty_whenNoIssueOrNoNotes() {
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of());
+        assertThat(load(null).status()).isEqualTo(BlockStatus.EMPTY);
+
+        when(notes.getIssueInfoByCode(eq("999998"), any(String[].class))).thenReturn(List.of());
+        assertThat(load(null).status()).isEqualTo(BlockStatus.EMPTY);
+    }
+
+    @Test
+    @DisplayName("should ask the endpoint for the chart's program")
+    void shouldNeedProgram_forCppBoxes() {
+        assertThat(loader.needsProgram()).isTrue();
+    }
+
+    @Test
+    @DisplayName("should register one box per CPP issue, by its legacy issue code")
+    void shouldRegisterOneBoxPerIssue_withLegacyPrivileges() {
+        ChartSpaceCppBlocks config = new ChartSpaceCppBlocks();
+        Map<String, CppNoteBlockLoader> boxes = Stream.of(
+                        config.socialHistoryBlock(security, notes), config.medicalHistoryBlock(security, notes),
+                        config.concernsBlock(security, notes), config.remindersBlock(security, notes),
+                        config.familyHistoryBlock(security, notes), config.otherMedsBlock(security, notes),
+                        config.riskFactorsBlock(security, notes))
+                .map(CppNoteBlockLoader.class::cast)
+                .collect(Collectors.toMap(CppNoteBlockLoader::blockId, Function.identity()));
+
+        assertThat(boxes).hasSize(7);
+        assertThat(boxes.get("socialHistory").issueCode()).isEqualTo("SocHistory");
+        assertThat(boxes.get("medicalHistory").issueCode()).isEqualTo("MedHistory");
+        assertThat(boxes.get("concerns").issueCode()).isEqualTo("Concerns");
+        assertThat(boxes.get("reminders").issueCode()).isEqualTo("Reminders");
+        assertThat(boxes.get("familyHistory").issueCode()).isEqualTo("FamHistory");
+        assertThat(boxes.get("otherMeds").issueCode()).isEqualTo("OMeds");
+        assertThat(boxes.get("riskFactors").issueCode()).isEqualTo("RiskFactors");
+        // Every id is a valid block id, so the resolver accepts them all together.
+        assertThat(new ChartSpaceBlockResolver(List.copyOf(boxes.values())).blockIds()).hasSize(7);
+    }
+}

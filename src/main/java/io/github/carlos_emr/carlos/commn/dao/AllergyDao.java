@@ -37,7 +37,7 @@ import java.util.List;
 import io.github.carlos_emr.carlos.allergy.dto.AllergyListItemDTO;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 
-public interface AllergyDao extends AbstractDao<Allergy> {
+public interface AllergyDao extends AbstractDao<Allergy>, CdsExportPatientTableReadDao {
 
     public List<Allergy> findAllergies(Integer demographic_no);
 
@@ -50,6 +50,9 @@ public interface AllergyDao extends AbstractDao<Allergy> {
     public List<Integer> findDemographicIdsUpdatedAfterDate(Date updatedAfterThisDate);
 
     public List<Allergy> findByUpdateDate(Date updatedAfterThisDateInclusive, int itemsToReturn);
+
+    /** Reads a batch strictly after a timestamp and unique row ID, in that order. */
+    List<Allergy> findByUpdateDateAndId(Date after, int afterId, int limit);
 
     public List<Allergy> findByProviderDemographicLastUpdateDate(String providerNo, Integer demographicId,
                                                                  Date updatedAfterThisDateExclusive, int itemsToReturn);

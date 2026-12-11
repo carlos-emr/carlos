@@ -66,10 +66,6 @@
             }
         }
 
-        function onViewPayment(id) {
-            popupPage(500, 500, "${pageContext.request.contextPath}/billing/CA/ON/billingON3rdPayments?method=viewPayment_ext&billPaymentId=" + id);
-        }
-
         function clickSaveAndSettle() {
             var validInput = true;
 
@@ -199,6 +195,9 @@
     <form name="editPayment" id="editPayment" method="POST" action="${pageContext.request.contextPath}/billing/CA/ON/billingON3rdPayments">
         <input type="hidden" name="method" value="savePayment"/>
         <input type="hidden" name="billingNo" value="<carlos:encode value='${paymentsViewModel.billingNo}' context='htmlAttribute'/>"/>
+        <%-- One save per rendering (issue #4225): the action issues this token, and the window
+             reloads after every answer, so each save is sent with a fresh one. --%>
+        <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value='${formSubmissionToken}' context='htmlAttribute'/>"/>
         <input type="hidden" name="id" id="paymentId" value=""/>
         <table border=0 cellspacing=0 cellpadding=0 width="100%">
             <tr bgcolor="#CCCCFF">
@@ -317,7 +316,7 @@
                 <td><carlos:encode value='${payRow.totalRefund}' context='html'/></td>
                 <td><carlos:encode value='${payRow.balanceDisplay}' context='html'/></td>
                 <td>
-                    <a href="javascript:onViewPayment('<carlos:encode value="${payRow.id}" context="javaScript"/>')" >view</a>
+                    <a href="${pageContext.request.contextPath}/billing/CA/ON/billingON3rdPayments?method=viewPayment_ext&amp;billPaymentId=<carlos:encode value="${payRow.id}" context="uriComponent"/>" onclick="popupPage(500, 500, this.href); return false;">view</a>
                 </td>
             </tr>
         </c:forEach>
@@ -336,6 +335,11 @@
         </tbody>
     </table>
 </table>
+
+<c:if test="${paymentsViewModel.amountsUnconfirmed}">
+    <p>Some payments recorded before this invoice was imported show no amount, because their
+        amounts cannot be confirmed from the stored records. The balances include them.</p>
+</c:if>
 
 <c:forEach var="errMsg" items="${paymentsViewModel.errors}">
     Error: <carlos:encode value='${errMsg}' context='html'/><br>

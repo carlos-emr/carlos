@@ -33,9 +33,12 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -50,7 +53,28 @@ public final class EctSetupDisplayHistory2Action extends ActionSupport {
 
     private EctMeasurementsDataBeanHandler measurementsData;
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient MeasurementTypeDao measurementTypeDao;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public EctSetupDisplayHistory2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(MeasurementTypeDao.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected security manager
+     * @param measurementTypeDao MeasurementTypeDao the injected measurement type DAO
+     */
+    public EctSetupDisplayHistory2Action(
+            SecurityInfoManager securityInfoManager,
+            MeasurementTypeDao measurementTypeDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.measurementTypeDao = measurementTypeDao;
+    }
 
     public String execute()
             throws Exception {
@@ -62,15 +86,18 @@ public final class EctSetupDisplayHistory2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, invalidPatient.getMessage());
             return NONE;
         }
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_measurement", "r", demographicNo)) {
-            throw new SecurityException("missing required sec object (_measurement)");
-        }
+        PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
+                demographicNo, "_measurement", "r");
 
         String type = request.getParameter("type");
-        MiscUtils.getLogger().debug("Type: " + type);
+        MiscUtils.getLogger().debug("Type: {}", LogSafe.sanitize(type));
         Integer demo = Integer.valueOf(demographicNo);
         request.setAttribute("demographicNo", demo);
         if (type != null) {
+            if (type.isBlank() || measurementTypeDao.findByType(type).isEmpty()) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid measurement type");
+                return NONE;
+            }
             measurementsData = new EctMeasurementsDataBeanHandler(demo, type);
             request.setAttribute("type", type);
         }

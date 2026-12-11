@@ -55,7 +55,23 @@ public final class MsgViewCreateMessage2Action extends ActionSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public MsgViewCreateMessage2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public MsgViewCreateMessage2Action(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /**
      * Validates the current user's {@code _msg} read privilege before forwarding
@@ -84,11 +100,13 @@ public final class MsgViewCreateMessage2Action extends ActionSupport {
         // a new message.
         String forwardMessage = request.getParameter(FORWARD_MESSAGE_PARAMETER);
         String attachmentKey = request.getParameter(MsgAttachmentStaging.KEY_PARAMETER);
-        if (forwardMessage != null && forwardMessage.matches("[1-9][0-9]{0,8}")) {
-            request.setAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE,
-                    MsgAttachmentStaging.composeKey(request.getSession(), Integer.parseInt(forwardMessage)));
-        } else if (MsgAttachmentStaging.isKey(attachmentKey)) {
+        if (MsgAttachmentStaging.isKey(attachmentKey)) {
             request.setAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE, attachmentKey);
+        } else if (forwardMessage != null && forwardMessage.matches("[1-9][0-9]*")
+                && io.github.carlos_emr.carlos.util.ConversionUtils.fromIntString(forwardMessage) > 0) {
+            request.setAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE,
+                    MsgAttachmentStaging.composeKey(request.getSession(),
+                            io.github.carlos_emr.carlos.util.ConversionUtils.fromIntString(forwardMessage)));
         }
 
         return SUCCESS;

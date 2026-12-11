@@ -23,6 +23,7 @@
  * snapshotted and restored through the UI and again by cleanup SQL; cleanup deletes only
  * rows carrying the group name and asserts they are gone.
  */
+const { authenticatedProbe } = require('./lib/authenticated-probe');
 const h = require('./lib/playwright-harness');
 const {clickAndAwaitReload, clickOpensPopupOrNavigates} = require('./lib/playwright-ui');
 const {revealAuditLink} = require('./lib/playwright-link-audit');
@@ -152,11 +153,9 @@ async function workflow(s) {
     await frameNavigation(admin, frame, () => frame.locator('a[href$="/admin/ViewAdminDisplayMyGroup"]').click());
     const row = frame.locator(`tr:has(input[name="${groupName}${provider}"][value="${groupName}"])`);
     h.assert(await row.count() === 1 && (await row.innerText()).includes(groupName), 'The group list does not show the saved membership');
-    // admindisplaymygroup.jsp lists only the signed-in provider's own rows for a user
-    // holding _site_access_privacy (MyGroupDao.getProviderGroups), so the other member
-    // is visible here only without that privilege. Reported, not asserted either way.
-    if (await frame.locator(`input[name="${groupName}${demo1}"]`).count() === 0) {
-      console.log('  Search/Edit/Delete Groups hides the other member (signed-in provider holds _site_access_privacy)');
+    if (await s.schedule.locator('select#site').count() === 0) {
+      h.assert(await frame.locator(`input[name="${groupName}${demo1}"]`).count() === 1,
+        'Single-site schedule administration does not show the other group member');
     }
   });
   let originalOption = '.default';
@@ -200,9 +199,9 @@ async function workflow(s) {
     // left a blank page. It now posts to provider/SaveMyGroup and redirects to the list.
     await assertOnProviderGroupList(groups, 'Save');
     h.assert(await groups.locator(`input[name="${groupName}${demo2}"]`).count() === 1, 'The group list does not show the new member');
-    const rejected = await s.context.request.get(h.appUrl(s.config.baseUrl, '/provider/SaveMyGroup'), {maxRedirects: 0});
+    const rejected = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/provider/SaveMyGroup'), {maxRedirects: 0});
     h.assert(rejected.status() === 405, 'GET on provider/SaveMyGroup was not rejected');
-    const rejectedDelete = await s.context.request.get(h.appUrl(s.config.baseUrl, '/provider/DeleteMyGroupMembers'),
+    const rejectedDelete = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/provider/DeleteMyGroupMembers'),
       {params: {[`${groupName}${demo2}`]: groupName}, maxRedirects: 0});
     h.assert(rejectedDelete.status() === 405, 'GET on provider/DeleteMyGroupMembers was not rejected');
     h.assert(groupRows() === '3', 'A rejected GET delete changed group rows');
@@ -231,9 +230,9 @@ async function workflow(s) {
     h.assert(await s.schedule.locator('#mygroup_no').inputValue() === originalOption, 'The day sheet did not return to the previous selection');
   });
   await s.step('GET cannot delete or save a group; Search/Edit/Delete Groups ▸ Delete removes the ticked members', async () => {
-    const getSave = await s.context.request.get(h.appUrl(s.config.baseUrl, '/admin/AdminSaveMyGroup'), {maxRedirects: 0});
+    const getSave = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/admin/AdminSaveMyGroup'), {maxRedirects: 0});
     h.assert(getSave.status() === 405, 'GET on admin/AdminSaveMyGroup was not rejected');
-    const getDelete = await s.context.request.get(h.appUrl(s.config.baseUrl, '/admin/AdminNewGroup'),
+    const getDelete = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/admin/AdminNewGroup'),
       {params: {submit: 'Delete', [`${groupName}${provider}`]: groupName}, maxRedirects: 0});
     h.assert(getDelete.status() === 405, 'GET on the AdminNewGroup delete branch was not rejected');
     h.assert(groupRows() === '2', 'A rejected GET changed group rows');
@@ -243,7 +242,7 @@ async function workflow(s) {
     // regression check for it.
     const list = await openAdminSection(admin, '/admin/ViewAdminDisplayMyGroup', `input[name="${groupName}${provider}"]`);
     const memberBox = member => list.locator(`input[name="${groupName}${member}"][value="${groupName}"]`);
-    // A user holding _site_access_privacy is shown only their own rows (see the list step).
+    // A site-restricted multisite operator can remove only memberships shown in this list.
     const listed = [];
     for (const member of [provider, demo1]) {
       if (await memberBox(member).count() === 1) listed.push(member);

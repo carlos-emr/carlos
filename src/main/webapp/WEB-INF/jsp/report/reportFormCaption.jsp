@@ -15,15 +15,17 @@
 
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp"
          import="java.util.*, io.github.carlos_emr.carlos.report.data.*" %>
-<%@ page import="io.github.carlos_emr.carlos.login.*" %>
-<%@ page import="org.apache.commons.lang3.*" %>
+
+
 <%@ page import="io.github.carlos_emr.carlos.report.data.RptReportItem" %>
 <%@ page import="io.github.carlos_emr.carlos.report.data.RptTableFieldNameCaption" %>
-<%@ page import="org.owasp.encoder.Encode" %>
+
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
     String reportId = request.getParameter("id") != null ? request.getParameter("id") : "0";
     ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
+    String submitAdd = bundle.getString("global.btnAdd");
+    String submitUpdate = bundle.getString("report.reportFormCaption.button.update");
     String tableName = request.getParameter("tableName") != null ? request.getParameter("tableName") : "";
     String formTableName = request.getParameter("formTableName") != null ? request.getParameter("formTableName") : tableName;
     String configTableName = request.getParameter("configTableName") != null ? request.getParameter("configTableName") : formTableName;
@@ -34,33 +36,14 @@
 // get form parameters
     RptTableFieldNameCaption tableObj = new RptTableFieldNameCaption();
 
-// add/delete action 
-    String submitAdd = bundle.getString("global.btnAdd");
-    String submitUpdate = bundle.getString("report.reportFormCaption.button.update");
-
-    if (request.getParameter("submit") != null && request.getParameter("submit").equals(submitAdd)) {
-        String strName = request.getParameter("name") != null ? request.getParameter("name") : "";
-        String strCaption = request.getParameter("caption") != null ? request.getParameter("caption") : "";
-        tableObj.setTable_name(tableName);
-        tableObj.setName(strName);
-        tableObj.setCaption(strCaption);
-        tableObj.insertRecord();
-    }
-    if (request.getParameter("submit") != null && request.getParameter("submit").equals(submitUpdate)) {
-        String strName = request.getParameter("name") != null ? request.getParameter("name") : "";
-        String strCaption = request.getParameter("caption") != null ? request.getParameter("caption") : "";
-        tableObj.setTable_name(tableName);
-        tableObj.setName(strName);
-        tableObj.setCaption(strCaption);
-        tableObj.updateRecord();
-    }
+    // Writes are handled exclusively in POST-only ReportFormCaption2Action (#6628).
 
 // get display data
     Vector vecTableField = new Vector();
     vecTableField = tableObj.getTableNameCaption(tableName);
 %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <fmt:setBundle basename="oscarResources"/>

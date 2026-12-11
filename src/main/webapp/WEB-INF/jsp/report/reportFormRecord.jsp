@@ -14,60 +14,26 @@
 %>
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp"
          import="java.util.*, io.github.carlos_emr.carlos.report.data.*" %>
-<%@ page import="io.github.carlos_emr.carlos.login.*" %>
+
 
 <%@ page import="io.github.carlos_emr.carlos.report.data.RptReportItem" %>
 <%@ page import="java.util.ResourceBundle" %>
 <%
-    boolean bDeletedList = false;
+    // Writes are handled exclusively in POST-only ReportFormRecord2Action (#6628).
+    boolean bDeletedList = "true".equals(request.getParameter("undelete"));
     ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
-    String submitDelete = bundle.getString("report.reportList.btnDelete");
-    String submitRestore = bundle.getString("report.reportList.btnRestore");
-    String submitAdd = bundle.getString("report.reportList.btnAdd");
-    String msg = bundle.getString("report.reportList.title");
+    Object rawActionMsg = request.getAttribute("reportFormRecordMsg");
+    String actionMsg = rawActionMsg instanceof String ? (String) rawActionMsg : "";
+    String msg = actionMsg.isEmpty() ? bundle.getString("report.reportList.title") : actionMsg;
     Properties prop = new Properties();
     RptReportItem reportItem = new RptReportItem();
 
-// delete/undelete list
-    if (request.getParameter("undelete") != null && "true".equals(request.getParameter("undelete"))) {
-        bDeletedList = true;
-    }
-// delete action
-    if (request.getParameter("submit") != null && request.getParameter("submit").equals(submitDelete)) {
-        // check the input data
-        String id = request.getParameter("id");
-        int nId = id != null ? Integer.parseInt(id) : 0;
-        if (!reportItem.deleteRecord(nId)) {
-            msg = bundle.getString("report.reportList.msgReportNotDeleted");
-        }
-    }
-// undelete action
-    if (request.getParameter("submit") != null && request.getParameter("submit").equals(submitRestore)) {
-        // check the input data
-        String id = request.getParameter("id");
-        int nId = id != null ? Integer.parseInt(id) : 0;
-        if (!reportItem.unDeleteRecord(nId)) {
-            msg = bundle.getString("report.reportList.msgReportNotUndeleted");
-        }
-    }
-// add action
-    if (request.getParameter("submit") != null && request.getParameter("submit").equals(submitAdd)) {
-        // check the input data
-        String report_name = request.getParameter("name");
-        reportItem.setReport_name(report_name);
-        if (!reportItem.insertRecord()) {
-            msg = bundle.getString("report.reportList.msgReportNotAdded");
-        }
-    }
-
-// search the list
+    // search the list
     int n = bDeletedList ? 0 : 1;
-    String link = bDeletedList
-            ? "<a href='" + request.getContextPath() + "/report/ViewReportFormRecord'>" + bundle.getString("report.reportList.linkReportList") + "</a>"
-            : "<a href='" + request.getContextPath() + "/report/ViewReportFormRecord?undelete=true'>" + bundle.getString("report.reportList.linkDeletedReportList") + "</a>";
     Vector vec = reportItem.getNameList(n);
 %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
 <html>
@@ -122,14 +88,14 @@
     <center>
         <table BORDER="1" CELLPADDING="0" CELLSPACING="0" WIDTH="80%">
             <tr BGCOLOR="#CCFFFF">
-                <th><%=msg%>
+                <th><carlos:encode value='<%= msg %>' context="html"/>
                 </th>
             </tr>
         </table>
     </center>
     <table BORDER="0" CELLPADDING="0" CELLSPACING="0" WIDTH="100%">
         <tr BGCOLOR="#CCCCFF">
-            <td align="right"><%=link%>
+            <td align="right"><% if (bDeletedList) { %><a href="<%= request.getContextPath() %>/report/ViewReportFormRecord"><fmt:message key="report.reportList.linkReportList"/></a><% } else { %><a href="<%= request.getContextPath() %>/report/ViewReportFormRecord?undelete=true"><fmt:message key="report.reportList.linkDeletedReportList"/></a><% } %>
             </td>
         </tr>
     </table>
@@ -138,6 +104,7 @@
             String color = i % 2 == 0 ? "#EEEEFF" : "";
             prop = (Properties) vec.get(i);
             String itemId = prop.getProperty("id");
+            String reportLabel = prop.getProperty(itemId);
         %>
         <form method="post" name="baseurl<%=i+1%>"
               action="<%= request.getContextPath() %>/report/ViewReportFormRecord">
@@ -147,10 +114,10 @@
                 <td
                         onMouseOver="this.style.cursor='hand';this.style.backgroundColor='pink';"
                         onMouseout="this.style.backgroundColor='<%=color%>';"
-                        onClick="goPage(<%=itemId%>)"><%=prop.getProperty(itemId)%>
+                        onClick="goPage('<carlos:encode value='<%= itemId %>' context="javaScriptAttribute"/>')"><carlos:encode value='<%= reportLabel %>' context="html"/>
                 </td>
                 <td width="5%" align="right"><input type="hidden" name="id"
-                                                    value="<%=itemId%>"> <% if (!bDeletedList) { %> <input
+                                                    value="<carlos:encode value='<%= itemId %>' context="htmlAttribute"/>"> <% if (!bDeletedList) { %> <input
                         type="submit" name="submit" value="<fmt:message key='report.reportList.btnDelete'/>"
                         onclick="javascript:return onDelete();"> <% } else { %> <input
                         type="submit" name="submit" value="<fmt:message key='report.reportList.btnRestore'/>"

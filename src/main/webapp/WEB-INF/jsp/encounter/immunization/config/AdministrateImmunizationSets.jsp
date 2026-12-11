@@ -68,7 +68,7 @@
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
         <title><fmt:message key="encounter.immunization.config.administrativeImmunizationSets.title"/>
         </title>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
 
         <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
     </head>
@@ -135,7 +135,7 @@
                         <td width="3%"><input type="checkbox" name="chkSetId"
                                               value="<%=id%>"/></td>
                         <td width="70%"><a
-                                href="javascript:popupImmunizationSet(768,1024,'encounter/immunization/config/ImmunizationSetDisplay?setId=<%=id%>')">
+                                href="encounter/immunization/config/ImmunizationSetDisplay?setId=<%=io.github.carlos_emr.carlos.utility.SafeEncode.forUriComponent(id)%>" onclick="popupImmunizationSet(768,1024,this.href); return false;">
                             <carlos:encode value='<%= name %>' context="html"/>
                         </a></td>
                         <td align="center"><%=createDate%>

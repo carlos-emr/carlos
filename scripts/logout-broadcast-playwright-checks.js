@@ -14,45 +14,11 @@
  *   ALLOW_NON_LOCAL_BASE_URL=true only when intentionally targeting a non-local test app
  */
 
-const { chromium } = require('playwright');
-const { shouldIgnoreHttpsErrors } = require('./lib/playwright-harness');
 
-function requireEnv(name) {
-  const value = process.env[name];
-  if (typeof value !== 'string' || value.trim() === '') {
-    throw new Error(`${name} must be provided via environment variable`);
-  }
-  return value;
-}
+const { sqlString, validateBaseUrl } = require('./lib/playwright-harness');
+const { runWorkflow } = require('./lib/workflow-session');
 
 const baseUrl = validateBaseUrl(process.env.BASE_URL || 'http://127.0.0.1:8080/carlos');
-const chromePath = process.env.CHROME_PATH || '';
-const testUser = requireEnv('TEST_USER');
-const testPassword = requireEnv('TEST_PASSWORD');
-const testPin = requireEnv('TEST_PIN');
-
-function validateBaseUrl(rawBaseUrl) {
-  const parsed = new URL(rawBaseUrl);
-  if (parsed.username || parsed.password) {
-    throw new Error('BASE_URL must not embed a username or password');
-  }
-  if (!['http:', 'https:'].includes(parsed.protocol)) {
-    throw new Error(`BASE_URL must use http or https, got ${parsed.protocol}`);
-  }
-
-  const host = parsed.hostname.toLowerCase();
-  const localHosts = new Set(['localhost', '127.0.0.1', '::1', '0.0.0.0', 'host.docker.internal', 'carlos']);
-  const octets = host.split('.');
-  const isIpv4 = octets.length === 4 && octets.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255);
-  const privateIpv4 = isIpv4 && (Number(octets[0]) === 10
-    || (Number(octets[0]) === 192 && Number(octets[1]) === 168)
-    || (Number(octets[0]) === 172 && Number(octets[1]) >= 16 && Number(octets[1]) <= 31));
-  if (!localHosts.has(host) && !privateIpv4 && process.env.ALLOW_NON_LOCAL_BASE_URL !== 'true') {
-    throw new Error(`Refusing non-local BASE_URL host ${host}; set ALLOW_NON_LOCAL_BASE_URL=true for an intentional test target`);
-  }
-  parsed.pathname = parsed.pathname.replace(/\/$/, '');
-  return parsed;
-}
 
 function appUrl(appPath) {
   if (!appPath.startsWith('/') || appPath.startsWith('//')) {
@@ -78,21 +44,6 @@ async function assertNotBlank(page, label, minHtml = 100) {
   const bodyText = (await page.locator('body').innerText({ timeout: 10000 })).trim();
   const bodyHtml = (await page.locator('body').innerHTML({ timeout: 10000 })).trim();
   await assert(bodyText.length > 0 || bodyHtml.length >= minHtml, `${label} rendered blank content`);
-}
-
-async function login(page) {
-  await safeGoto(page, '/', { waitUntil: 'domcontentloaded' });
-  await page.locator('#username').waitFor({ timeout: 10000 });
-  await assertNotBlank(page, 'login page');
-  await page.locator('#username').fill(testUser);
-  await page.locator('#password').fill(testPassword);
-  await page.locator('#pin').fill(testPin);
-  await Promise.all([
-    page.waitForLoadState('domcontentloaded').catch(() => {}),
-    page.locator('input[type="submit"], button[type="submit"]').first().click(),
-  ]);
-  await page.waitForURL(/provider\/(providercontrol|ViewAppointmentAdminDay)/, { timeout: 20000 });
-  await assertAuthenticatedPage(page, 'post-login page');
 }
 
 async function assertAuthenticatedPage(page, label) {
@@ -149,24 +100,91 @@ async function waitForClosedOrLoginRedirect(page, label, timeoutMs = 5000) {
   throw new Error(`${label} did not close or redirect after logout; final URL: ${page.url()}`);
 }
 
-(async () => {
-  const launchOptions = {
-    headless: true,
-    args: ['--no-sandbox', '--disable-dev-shm-usage'],
-  };
-  if (chromePath) {
-    launchOptions.executablePath = chromePath;
+async function openStoredDocumentPopup(s) {
+  const { sql, provider, patient, marker } = s;
+  const documentNo = sql.value(`INSERT INTO document
+    (doctype,docClass,docdesc,docfilename,doccreator,source,program_id,updatedatetime,status,contenttype,
+     contentdatetime,public1,observationdate,number_of_pages,restrictToProgram,docxml)
+    VALUES ('others','',${sqlString(marker)},${sqlString(marker + '.html')},${sqlString(provider)},'',0,NOW(),'A',
+      'text/html; charset=UTF-8',NOW(),0,CURDATE(),1,0,${sqlString('<p id="document-body">' + marker + '</p>'
+        + '<script>document.body.setAttribute("data-script-ran", "yes")</script>'
+        + '<div id="document-tail" style="height:3000px"></div>')});
+    SELECT LAST_INSERT_ID()`);
+  await assert(/^[1-9]\d*$/.test(documentNo), 'HTML document fixture was not created');
+  s.cleanup(() => {
+    sql.execute(`DELETE FROM log WHERE action='read' AND content='document' AND contentId=${sqlString(documentNo)}
+      AND demographic_no=${patient};
+      DELETE FROM ctl_document WHERE module='demographic' AND module_id=${patient} AND document_no=${documentNo};
+      DELETE FROM document WHERE document_no=${documentNo} AND docdesc=${sqlString(marker)}`);
+    assertFixtureRemoved(sql, documentNo);
+  });
+  sql.execute(`INSERT INTO ctl_document (module,module_id,document_no,status)
+    VALUES ('demographic',${patient},${documentNo},'A')`);
+
+  const report = new URL(appUrl('/documentManager/ViewDocumentReport'));
+  report.searchParams.set('function', 'demographic');
+  report.searchParams.set('functionid', patient);
+  const documentList = await s.context.newPage();
+  await documentList.goto(report.toString(), { waitUntil: 'domcontentloaded' }); // nosemgrep // appUrl restricts the origin and path.
+  const [popup] = await Promise.all([
+    documentList.waitForEvent('popup', { timeout: 20000 }),
+    documentList.getByRole('link', { name: marker, exact: true }).click(),
+  ]);
+  await popup.waitForURL(url => url.pathname.endsWith('/documentManager/ManageDocument')
+    && url.searchParams.get('doc_no') === documentNo, { timeout: 20000 });
+  await popup.waitForLoadState('domcontentloaded');
+  await assertAuthenticatedPage(popup, 'standalone HTML document viewer');
+  const iframe = popup.locator('iframe[sandbox]');
+  // allow-same-origin only lets the viewer size the frame for printing; scripts stay disabled.
+  await assert(await iframe.getAttribute('sandbox') === 'allow-same-origin',
+    'Stored document iframe grants sandbox permissions beyond allow-same-origin');
+  const frame = iframe.contentFrame();
+  const body = frame.locator('#document-body');
+  await body.waitFor({ state: 'visible' });
+  await assert(await body.innerText() === marker, 'Stored HTML body was not rendered in the popup');
+  await assert(await frame.locator('body').getAttribute('data-script-ran') === null,
+    'A script in the stored HTML document ran inside the viewer');
+  await consumeBlockedFixtureScript(s.recorder);
+  // A viewport-sized frame prints one clipped page; the viewer grows it to the document.
+  await popup.waitForFunction(() => {
+    const viewer = document.getElementById('storedDocument');
+    return viewer && viewer.getBoundingClientRect().height >= 3000;
+  }, null, { timeout: 10000 });
+  return popup;
+}
+
+/**
+ * The fixture's script is meant to be refused, and Chromium reports that refusal as a console
+ * error. Require exactly one such report from the sandboxed viewer, which proves the browser
+ * blocked it, and remove only that entry so every other console problem still fails the check.
+ */
+async function consumeBlockedFixtureScript(recorder) {
+  const blocked = entry => entry.type === 'error'
+    && entry.text.startsWith("Blocked script execution in 'about:srcdoc' because the document's frame is sandboxed")
+    && entry.text.includes("'allow-scripts' permission is not set");
+  const started = Date.now();
+  while (!recorder.consoleIssues.some(blocked) && Date.now() - started < 5000) {
+    await new Promise(resolve => setTimeout(resolve, 100));
   }
+  const reports = recorder.consoleIssues.filter(blocked);
+  await assert(reports.length === 1,
+    `Expected the sandbox to report one blocked fixture script, saw ${reports.length}`);
+  recorder.consoleIssues = recorder.consoleIssues.filter(entry => !reports.includes(entry));
+}
 
-  const browser = await chromium.launch(launchOptions);
-  const context = await browser.newContext({ ignoreHTTPSErrors: shouldIgnoreHttpsErrors() });
+function assertFixtureRemoved(sql, documentNo) {
+  if (sql.value(`SELECT COUNT(*) FROM document WHERE document_no=${documentNo}`) !== '0') {
+    throw new Error('HTML document fixture was not removed');
+  }
+}
 
-  try {
-    const primary = await context.newPage();
-    await login(primary);
-
+if (require.main === module) {
+  runWorkflow('logout-broadcast', async s => {
+    const { context, schedule: primary } = s;
+    await assertAuthenticatedPage(primary, 'post-login page');
     const popup = await openScriptOwnedAppWindow(primary, 'script-owned popup');
     const secondPopup = await openScriptOwnedAppWindow(primary, 'second script-owned popup');
+    const htmlDocument = await openStoredDocumentPopup(s);
 
     const tab = await context.newPage();
     await safeGoto(tab, '/provider/providercontrol', { waitUntil: 'domcontentloaded' });
@@ -177,16 +195,10 @@ async function waitForClosedOrLoginRedirect(page, label, timeoutMs = 5000) {
     await Promise.all([
       waitForClosed(popup, 'script-owned popup'),
       waitForClosed(secondPopup, 'second script-owned popup'),
+      waitForClosed(htmlDocument, 'standalone HTML document'),
     ]);
     const tabResult = await waitForClosedOrLoginRedirect(tab, 'same-session tab');
     await primary.waitForURL(/\/index|\/logout|login/i, { timeout: 10000 }).catch(() => {});
-
     console.log(`PASS logout broadcast closed script-owned windows and ${tabResult} same-session tab`);
-  } finally {
-    await context.close().catch(() => {});
-    await browser.close().catch(() => {});
-  }
-})().catch((error) => {
-  console.error(error && error.stack ? error.stack : error);
-  process.exit(1);
-});
+  }, { openMaster: false });
+}

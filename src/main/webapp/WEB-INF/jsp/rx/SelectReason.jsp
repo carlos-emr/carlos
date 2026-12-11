@@ -48,16 +48,16 @@
 
     @since 2026-08-04
 --%>
-<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
+
 <%@ page
-        import="io.github.carlos_emr.carlos.rx.data.*,java.util.*,io.github.carlos_emr.carlos.commn.dao.DrugReasonDao,io.github.carlos_emr.carlos.commn.model.DrugReason" %>
+        import="java.util.*, io.github.carlos_emr.carlos.commn.dao.DrugReasonDao, io.github.carlos_emr.carlos.commn.model.DrugReason" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils,io.github.carlos_emr.carlos.util.StringUtils" %>
 <%@ page
-        import="io.github.carlos_emr.carlos.commn.dao.DxresearchDAO,io.github.carlos_emr.carlos.commn.model.Dxresearch,io.github.carlos_emr.carlos.commn.dao.Icd9Dao,io.github.carlos_emr.carlos.commn.model.Icd9" %>
+        import="io.github.carlos_emr.carlos.commn.dao.DxresearchDAO, io.github.carlos_emr.carlos.commn.model.Dxresearch, io.github.carlos_emr.carlos.commn.dao.Icd9Dao" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@page import="io.github.carlos_emr.carlos.managers.CodingSystemManager" %>
@@ -65,7 +65,7 @@
     CodingSystemManager codingSystemManager = SpringUtils.getBean(CodingSystemManager.class);
 %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -94,7 +94,7 @@
         <script type="text/javascript" src="${ oscar_context_path }/library/jquery/jquery-ui-1.14.2.min.js"></script>
         <script type="text/javascript">var ctx = '${ oscar_context_path }';</script>
         <title>Drug Reason</title>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
 
 
         <%
@@ -215,8 +215,8 @@
                                 <a href="javascript:void(0);"
                                    onclick="assignPatientDxLink('<carlos:encode value='<%= dx.getDxresearchCode() %>' context="javaScriptAttribute"/>', '<carlos:encode value='<%= idc9Desc %>' context="javaScriptAttribute"/>')"
                                    title="<carlos:encode value='<%= dx.getDxresearchCode() %>' context="htmlAttribute"/> - <carlos:encode value='<%= idc9Desc %>' context="htmlAttribute"/>">
-                                    <%=dx.getDxresearchCode()%>
-                                    - <%=StringUtils.maxLenString(idc9Desc, 10, 6, StringUtils.ELLIPSIS)%>
+                                    <carlos:encode value='<%= dx.getDxresearchCode() %>' context="html"/>
+                                    - <carlos:encode value='<%= StringUtils.maxLenString(idc9Desc, 10, 6, StringUtils.ELLIPSIS) %>' context="html"/>
                                 </a>
                             </td>
                         </tr>
@@ -248,7 +248,7 @@
             <td style="border-left: 2px solid #A9A9A9;">
 
                 <%if (request.getAttribute("message") != null) { %>
-                <span style="color:red;"><%=request.getAttribute("message") %></span>
+                <span style="color:red;"><carlos:encode value='<%= String.valueOf(request.getAttribute("message")) %>' context="html"/></span>
                 <%} %>
 
                 <form action="${pageContext.request.contextPath}/rx/RxReason" method="post" id="rxReasonForm">
@@ -316,9 +316,9 @@
 
                                     <%for (DrugReason drugReason : drugReasons) { %>
                                     <tr>
-                                        <td><%=drugReason.getCodingSystem() %>
+                                        <td><carlos:encode value='<%= drugReason.getCodingSystem() %>' context="html"/>
                                         </td>
-                                        <td><%=drugReason.getCode() %>
+                                        <td><carlos:encode value='<%= drugReason.getCode() %>' context="html"/>
                                         </td>
                                         <td>
                                             <%
@@ -334,9 +334,9 @@
                                             True
                                             <%}%>
                                         </td>
-                                        <td><%=drugReason.getProviderNo() %>
+                                        <td><carlos:encode value='<%= drugReason.getProviderNo() %>' context="html"/>
                                         </td>
-                                        <td><%=drugReason.getDateCoded() %>
+                                        <td><carlos:encode value='<%= String.valueOf(drugReason.getDateCoded()) %>' context="html"/>
                                         </td>
                                         <td>
                                             <a onclick="toggleArchiveMenu('archive<%=drugReason.getId()%>')"
@@ -350,12 +350,12 @@
                                                 <form action="${pageContext.request.contextPath}/rx/RxReason" method="post">
                                                     <fieldset>
                                                         <legend>Archive Coding
-                                                            System: <%=drugReason.getCodingSystem() %>
-                                                            Code: <%=drugReason.getCode() %>
+                                                            System: <carlos:encode value='<%= drugReason.getCodingSystem() %>' context="html"/>
+                                                            Code: <carlos:encode value='<%= drugReason.getCode() %>' context="html"/>
                                                         </legend>
                                                         <input type="hidden" name="method" value="archiveReason"/>
                                                         <input type="hidden" name="reasonId"
-                                                               value="<%=drugReason.getId()%>"/>
+                                                               value="<carlos:encode value='<%= String.valueOf(drugReason.getId()) %>' context="htmlAttribute"/>"/>
                                                         Reason: <input type="text" name="archiveReason"/>
                                                         <input type="submit" value="Archive"/>
                                                     </fieldset>

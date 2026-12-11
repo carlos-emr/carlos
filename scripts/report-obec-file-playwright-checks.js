@@ -60,8 +60,9 @@ function addDays(iso, days) {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
-/** The OBECE file names in `dir`. */
+/** The OBECE file names in `dir` (empty if the subdirectory has not been created yet). */
 function obecFiles(dir) {
+  if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir).filter(name => OBEC_NAME.test(name)).sort();
 }
 
@@ -79,6 +80,7 @@ async function workflow(s) {
   const documentUsable = D.usableDirectory(process.env.DOCUMENT_DIR || D.propertyValue(propertiesText, 'DOCUMENT_DIR'), 'DOCUMENT_DIR');
   if (!documentUsable.ok) throw new h.SkipCheck(documentUsable.reason);
   const documentDir = fs.realpathSync(documentUsable.dir);
+  const obecDir = path.join(documentDir, 'obec');
   const outboxUsable = D.usableDirectory(process.env.ONEDT_OUTBOX || D.propertyValue(propertiesText, 'ONEDT_OUTBOX'), 'ONEDT_OUTBOX');
   if (!outboxUsable.ok) throw new h.SkipCheck(outboxUsable.reason);
   const outbox = fs.realpathSync(outboxUsable.dir);
@@ -113,7 +115,7 @@ async function workflow(s) {
   ];
   const owned = [];
   const files = { names: [], bytes: new Map() };
-  const documentsBefore = obecFiles(documentDir);
+  const documentsBefore = obecFiles(obecDir);
   const ledger = L.createOutboxLedger({ outbox });
   let appointmentsSeeded = false;
   const ownedIds = () => owned.map(p => p.id).join(',') || '0';
@@ -135,8 +137,8 @@ async function workflow(s) {
     // A run that failed between Create Report and reading the link never learned the file's name: a new OBECE file
     // whose every record is one of this run's FAKE health numbers is the run's own, and goes too (with its outbox copy).
     const ownHins = new Set(owned.filter(p => p.hin).map(p => p.hin));
-    for (const name of obecFiles(documentDir).filter(entry => !documentsBefore.includes(entry) && !files.names.includes(entry))) {
-      const bytes = fs.readFileSync(path.join(documentDir, name));
+    for (const name of obecFiles(obecDir).filter(entry => !documentsBefore.includes(entry) && !files.names.includes(entry))) {
+      const bytes = fs.readFileSync(path.join(obecDir, name));
       const records = bytes.toString('latin1').split(/\r\n?|\n/).filter(Boolean);
       if (records.length && records.every(record => ownHins.has(record.slice(6, 16).trim()))) {
         files.names.push(name);
@@ -145,13 +147,13 @@ async function workflow(s) {
       }
     }
     for (const name of files.names) {
-      const file = path.join(documentDir, name);
+      const file = path.join(obecDir, name);
       if (!fs.existsSync(file)) continue;
       if (fs.readFileSync(file).equals(files.bytes.get(name))) fs.unlinkSync(file);
-      else problems.push(`${name} in DOCUMENT_DIR holds other bytes and was left in place`);
+      else problems.push(`${name} in DOCUMENT_DIR/obec holds other bytes and was left in place`);
     }
-    const left = obecFiles(documentDir).filter(name => !documentsBefore.includes(name));
-    if (left.length) problems.push(`${left.length} OBECE file(s) the run caused are still in DOCUMENT_DIR: ${left.join(', ')}`);
+    const left = obecFiles(obecDir).filter(name => !documentsBefore.includes(name));
+    if (left.length) problems.push(`${left.length} OBECE file(s) the run caused are still in DOCUMENT_DIR/obec: ${left.join(', ')}`);
     h.assert(problems.length === 0, problems.join('; '));
   });
 
@@ -222,7 +224,9 @@ async function workflow(s) {
     }
     h.assert(answers.length === 1, `Create Report for ${begin} + ${NUM_DAYS} days got ${answers.length} answers from oscarReport/obec`);
     const response = answers[0];
-    const sent = new URL(response.url()).searchParams;
+    // Create Report writes the OBEC file, so the page posts its form: Begin Date and Days are in the request body.
+    h.assert(response.request().method() === 'POST', `Create Report sent ${response.request().method()}, not the form's POST`);
+    const sent = new URLSearchParams(response.request().postData() || '');
     h.assert(sent.get('xml_vdate') === begin && sent.get('numDays') === String(NUM_DAYS),
       `Create Report sent Begin Date ${sent.get('xml_vdate')} and Days ${sent.get('numDays')}, not ${begin} and ${NUM_DAYS}`);
     h.assert(response.status() === 200, `Create Report for ${begin} + ${NUM_DAYS} days answered HTTP ${response.status()}`);
@@ -252,6 +256,23 @@ async function workflow(s) {
     files.bytes.set(name, download.bytes);
     ledger.expect(name, download.bytes);
     h.assert(download.bytes.length > 0 && !D.startsLikeHtml(download.bytes), 'The download is empty or an HTML page');
+
+    // Negative probes while session["obecdownload"] is genuinely armed to DOCUMENT_DIR/obec (#6604):
+    // both an unissued OBECE*.TXT filename and a flat DOCUMENT_DIR filename must be refused HTTP 403.
+    for (const [label, probeName] of [
+      ['unissued OBEC filename', 'OBECE0000000000000.TXT'],
+      ['non-OBEC filename', `unissued-${hex}.txt`],
+    ]) {
+      const probeUrl = new URL(href.toString());
+      probeUrl.searchParams.set('filename', probeName);
+      const probeResp = await s.context.request.get(probeUrl.toString());
+      try {
+        h.assert(probeResp.status() === 403,
+          `Armed OBEC session served ${label} (${probeName}) with HTTP ${probeResp.status()} instead of 403`);
+      } finally {
+        await probeResp.dispose();
+      }
+    }
   });
 
   await s.step(STEP.records, async () => {
@@ -275,21 +296,22 @@ async function workflow(s) {
   });
 
   await s.step(STEP.stored, async () => {
-    const stored = path.join(documentDir, download.name);
-    h.assert(fs.existsSync(stored) && fs.readFileSync(stored).equals(download.bytes), 'DOCUMENT_DIR does not hold the downloaded file byte for byte');
+    const stored = path.join(obecDir, download.name);
+    h.assert(fs.existsSync(stored) && fs.readFileSync(stored).equals(download.bytes), 'DOCUMENT_DIR/obec does not hold the downloaded file byte for byte');
+    h.assert(!fs.existsSync(path.join(documentDir, download.name)), 'OBEC file must be staged under DOCUMENT_DIR/obec, not flat DOCUMENT_DIR');
     const staged = path.join(outbox, download.name);
     h.assert(fs.existsSync(staged) && fs.readFileSync(staged).equals(download.bytes), 'ONEDT_OUTBOX does not hold the downloaded file byte for byte');
-    h.assert(obecFiles(documentDir).filter(name => !documentsBefore.includes(name)).length === 1, 'The report wrote more than one OBECE file to DOCUMENT_DIR');
+    h.assert(obecFiles(obecDir).filter(name => !documentsBefore.includes(name)).length === 1, 'The report wrote more than one OBECE file to DOCUMENT_DIR/obec');
   });
 
   await s.step(STEP.empty, async () => {
-    const before = obecFiles(documentDir);
+    const before = obecFiles(obecDir);
     const outboxBefore = obecFiles(outbox);
     const report = await createReport(admin, emptyStart);
     const body = (await report.innerText()).replace(/\s+/g, ' ');
     h.assert(await report.locator('.alert-success a[href*="/servlet/OscarDownload"]').count() === 0, 'An empty window linked a created file');
     h.assert(/Warning!\s*File not created!/.test(body), `An empty window did not say that no file was created: ${body.slice(0, 200)}`);
-    h.assert(JSON.stringify(obecFiles(documentDir)) === JSON.stringify(before), 'An empty window wrote an OBECE file to DOCUMENT_DIR');
+    h.assert(JSON.stringify(obecFiles(obecDir)) === JSON.stringify(before), 'An empty window wrote an OBECE file to DOCUMENT_DIR/obec');
     h.assert(JSON.stringify(obecFiles(outbox)) === JSON.stringify(outboxBefore), 'An empty window staged an OBECE file in ONEDT_OUTBOX');
   });
 
@@ -301,7 +323,7 @@ async function workflow(s) {
     h.assert(await created.count() === 1, 'The report did not link a created file for a window whose one patient has no version code');
     const name = /File\s+Created\s+(\S+)/.exec(await created.innerText())?.[1] || '';
     h.assert(OBEC_NAME.test(name), `The created file is not named like an OBEC file: ${name}`);
-    const bytes = fs.readFileSync(path.join(documentDir, name));
+    const bytes = fs.readFileSync(path.join(obecDir, name));
     files.names.push(name);
     files.bytes.set(name, bytes);
     ledger.expect(name, bytes);

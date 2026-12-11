@@ -1,4 +1,5 @@
 /**
+ * Modifications by CARLOS Contributors, 2026.
  * Copyright (c) 2024. Magenta Health. All Rights Reserved.
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
@@ -41,6 +42,7 @@ import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.commn.model.Demographic.PatientStatus;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DemographicExtKey;
 import io.github.carlos_emr.carlos.demographic.dto.DemographicHeaderDTO;
+import io.github.carlos_emr.carlos.commn.dao.projection.DemographicName;
 import io.github.carlos_emr.carlos.demographic.dto.DemographicListItemDTO;
 import io.github.carlos_emr.carlos.utility.DemographicContactCreator;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -50,6 +52,7 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchReques
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchResult;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.util.StringUtils;
 
@@ -187,6 +190,50 @@ public class DemographicManagerImpl implements DemographicManager {
     }
 
     @Override
+    public Map<Integer, String> getDemographicFormattedNames(LoggedInInfo loggedInInfo,
+                                                            Collection<Integer> demographicIds) {
+        Set<Integer> ids = new LinkedHashSet<>(demographicIds);
+        ids.remove(null);
+        ids.remove(0);
+        // Check every patient before reading any names. Keep the patient-specific
+        // privilege path (including directives/session effects), rather than a global check.
+        if (!ids.isEmpty() && !securityInfoManager.hasDemographicReadPrivileges(loggedInInfo, ids)) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
+        Map<Integer, String> names = new HashMap<>();
+        if (!ids.isEmpty()) {
+            for (DemographicName patient : demographicDao.getDemographicNames(ids)) {
+                names.put(patient.demographicNo(), patient.formattedName());
+            }
+        }
+        return names;
+    }
+
+    @Override
+    public Map<Integer, String> getReadableDemographicFormattedNames(LoggedInInfo loggedInInfo,
+                                                                    Collection<Integer> demographicIds) {
+        Set<Integer> ids = new LinkedHashSet<>(demographicIds);
+        ids.remove(null);
+        ids.remove(0);
+        Map<Integer, String> names = new HashMap<>();
+        if (ids.isEmpty()) {
+            return names;
+        }
+        // The patient-specific decision for each ID. Only the readable ones reach the name query.
+        Set<Integer> readable = securityInfoManager.getReadableDemographicIds(loggedInInfo, ids);
+        for (Integer id : readable) {
+            // Readable but possibly without a demographic row: present, with no name.
+            names.put(id, "");
+        }
+        if (!readable.isEmpty()) {
+            for (DemographicName patient : demographicDao.getDemographicNames(readable)) {
+                names.put(patient.demographicNo(), patient.formattedName());
+            }
+        }
+        return names;
+    }
+
+    @Override
     public String getDemographicEmail(LoggedInInfo loggedInInfo, Integer demographicId) {
         Demographic result = getDemographic(loggedInInfo, demographicId);
         String email = null;
@@ -202,11 +249,12 @@ public class DemographicManagerImpl implements DemographicManager {
                                                      int itemsToReturn) {
         checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
 
-        List<Demographic> results = demographicDao.searchDemographicByNameString(searchString, startIndex,
-                itemsToReturn);
+        List<Demographic> results = readableSearchPage(loggedInInfo, startIndex, itemsToReturn,
+                (offset, size) -> demographicDao.searchDemographicByNameString(searchString, offset, size),
+                Demographic::getDemographicNo);
 
         if (logger.isDebugEnabled()) {
-            logger.debug("searchDemographicByName, searchString=" + searchString + ", result.size=" + results.size());
+            logger.debug("Demographic name search returned {} permitted rows", results.size());
         }
 
         // --- log action ---
@@ -223,6 +271,19 @@ public class DemographicManagerImpl implements DemographicManager {
         // lastDate format: yyyy-MM-dd HH:mm:ss
         checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
         List<Demographic> results = demographicDao.getActiveDemographicAfter(afterDateExclusive);
+        if (results != null) {
+            List<Demographic> permitted = new ArrayList<>();
+            for (int start = 0; start < results.size(); start += DemographicDao.MAX_SEARCH_RESULT_SIZE) {
+                List<Demographic> batch = results.subList(start,
+                        Math.min(results.size(), start + DemographicDao.MAX_SEARCH_RESULT_SIZE));
+                Set<Integer> readable = securityInfoManager.getReadableDemographicIds(loggedInInfo,
+                        batch.stream().map(Demographic::getDemographicNo).toList());
+                for (Demographic patient : batch) {
+                    if (readable.contains(patient.getDemographicNo())) permitted.add(patient);
+                }
+            }
+            results = permitted;
+        }
 
         // --- log action ---
         if (results != null) {
@@ -281,18 +342,39 @@ public class DemographicManagerImpl implements DemographicManager {
         return result;
     }
 
+    /**
+     * Saves a patient's custom fields (alert, notes, nurse, resident, midwife) and, when they differ
+     * from the stored ones, archives the stored ones first. The archive row, the saved row and the
+     * audit row are one transaction: a failure leaves none of them. Called from a transaction that
+     * is already open, such as the REST demographic update, it joins that one.
+     *
+     * <p>{@code demoCust} must be the caller's own copy of the fields. Inside a transaction the row
+     * returned by {@link #getDemographicCust} is the stored row itself, and changing it in place
+     * leaves no previous values to compare or archive; such a call is refused.</p>
+     *
+     * @param loggedInInfo {@link LoggedInInfo} the acting provider; must hold write access to the demographic security object
+     * @param demoCust {@link DemographicCust} the custom fields to save, keyed by the patient's demographic number
+     * @throws IllegalArgumentException if {@code demoCust} is the stored row itself, changed in place
+     */
     @Override
+    @Transactional
     public void createUpdateDemographicCust(LoggedInInfo loggedInInfo, DemographicCust demoCust) {
         checkPrivilege(loggedInInfo, SecurityInfoManager.WRITE);
         if (demoCust != null) {
+            if (demographicCustDao.contains(demoCust)) {
+                // Fail loudly: a managed row is the very object the lookup below returns, so comparing
+                // it with itself always finds it unchanged and the previous values would be
+                // overwritten without an archive row and without an error.
+                throw new IllegalArgumentException("Custom fields must be saved from a copy, not from the stored row.");
+            }
             // Archive previous demoCust
             DemographicCust prevCust = demographicCustDao.find(demoCust.getId());
             if (prevCust != null) {
-                if (!(StringUtils.nullSafeEquals(prevCust.getAlert(), demoCust.getAlert())
-                        && StringUtils.nullSafeEquals(prevCust.getMidwife(), demoCust.getMidwife())
-                        && StringUtils.nullSafeEquals(prevCust.getNurse(), demoCust.getNurse())
-                        && StringUtils.nullSafeEquals(prevCust.getResident(), demoCust.getResident())
-                        && StringUtils.nullSafeEquals(prevCust.getNotes(), demoCust.getNotes()))) {
+                if (!(Objects.equals(prevCust.getAlert(), demoCust.getAlert())
+                        && Objects.equals(prevCust.getMidwife(), demoCust.getMidwife())
+                        && Objects.equals(prevCust.getNurse(), demoCust.getNurse())
+                        && Objects.equals(prevCust.getResident(), demoCust.getResident())
+                        && Objects.equals(prevCust.getNotes(), demoCust.getNotes()))) {
                     demographicCustArchiveDao.archiveDemographicCust(prevCust);
                 }
             }
@@ -420,23 +502,36 @@ public class DemographicManagerImpl implements DemographicManager {
                 }
             }
         }
-        return demographicFilterList;
+        return readableItems(loggedInInfo, demographicFilterList, Demographic::getDemographicNo);
     }
 
     @Override
     public List<Demographic> getDemographicsByProvider(LoggedInInfo loggedInInfo, Provider provider) {
         checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
-        return demographicDao.getDemographicByProvider(provider.getProviderNo(), true);
+        return readableItems(loggedInInfo, demographicDao.getDemographicByProvider(provider.getProviderNo(), true), Demographic::getDemographicNo);
     }
 
+    /**
+     * Creates the patient, its program admission and its extensions in one transaction: if any
+     * write fails (for example an extension that collides on the per-patient key), nothing is kept.
+     * Each extension is linked to the new patient's demographic number, replacing any number the
+     * caller supplied, and any extension {@code id} the caller supplied is discarded, so a create
+     * request can neither orphan an extension nor re-point an existing extension row.
+     *
+     * @param loggedInInfo {@link LoggedInInfo} the acting provider; must hold write access to the demographic security object
+     * @param demographic {@link Demographic} the new patient, with optional extras; its demographic number is assigned on save
+     * @param admissionProgramId {@link Integer} the program the patient is admitted to
+     * @throws IllegalArgumentException if the birth date on the demographic cannot be parsed
+     */
     @Override
+    @Transactional
     public void createDemographic(LoggedInInfo loggedInInfo, Demographic demographic, Integer admissionProgramId) {
         checkPrivilege(loggedInInfo, SecurityInfoManager.WRITE);
         try {
             demographic.getBirthDay();
         } catch (Exception e) {
-            throw new IllegalArgumentException("Birth date was specified for " + demographic.getFullName() + ": "
-                    + demographic.getBirthDayAsString());
+            // Callers may log this exception: neither the message nor a cause may contain patient data.
+            throw new IllegalArgumentException("Invalid birth date.");
         }
 
         demographic.setPatientStatus(PatientStatus.AC.name());
@@ -456,6 +551,9 @@ public class DemographicManagerImpl implements DemographicManager {
 
         if (demographic.getExtras() != null) {
             for (DemographicExt ext : demographic.getExtras()) {
+                // Create-only: a client-supplied id would make saveEntity merge (update) an existing row.
+                ext.setId(null);
+                ext.setDemographicNo(demographic.getDemographicNo());
                 createExtension(loggedInInfo, ext);
             }
         }
@@ -466,18 +564,49 @@ public class DemographicManagerImpl implements DemographicManager {
 
     }
 
+    /**
+     * Updates a patient as one transaction: the archive copy of the stored row, the patient row,
+     * each extension with its own archive copy, and the audit rows are saved all together or not
+     * at all (issue #5298). A caller that already has a transaction open, such as the REST update
+     * with its custom fields and waiting-list entry, has these writes join it.
+     *
+     * <p>The stored merge links are kept whatever the caller supplied, and the row is attributed
+     * to the signed-in provider. The audit rows are written in the same transaction, so a failed
+     * update leaves no record claiming that it happened.</p>
+     *
+     * <p>The extensions are written in the order given. A change to a stored extension is executed
+     * as it is saved, as the insert of a new one is, so a refusal by the database (for example a key
+     * the patient already holds) is thrown by this call and not by the caller's commit, and a later
+     * extension may take a key an earlier one gave up.</p>
+     *
+     * <p>Pass a copy of the patient, not the stored row changed in place: a caller already inside
+     * a transaction holds the stored row itself, and the archive would then record the new values
+     * (see {@code DemographicProviderReassignmentService}).</p>
+     *
+     * <p>Every extension is saved under this patient, whatever patient number it carries, and a
+     * stored extension (one with an id) must already be this patient's. The check runs before the
+     * first write: the caller holds update access to this patient only, and an id or a patient
+     * number taken from a request must not reach into another chart.</p>
+     *
+     * @param loggedInInfo {@link LoggedInInfo} the acting provider; must hold update access to the demographic security object
+     * @param demographic {@link Demographic} the patient's new values, with optional extras; must name an existing patient
+     * @throws IllegalArgumentException if the birth date cannot be parsed or the patient does not exist
+     * @throws DemographicExtensionNotFoundException if an extension names a stored row that is not this patient's
+     */
     @Override
+    @Transactional
     public void updateDemographic(LoggedInInfo loggedInInfo, Demographic demographic) {
         checkPrivilege(loggedInInfo, SecurityInfoManager.UPDATE);
         try {
             demographic.getBirthDay();
         } catch (Exception e) {
-            throw new IllegalArgumentException("Birth date was specified for " + demographic.getFullName() + ": "
-                    + demographic.getBirthDayAsString());
+            throw new IllegalArgumentException("Invalid birth date.");
         }
 
         // Archive previous demo
         Demographic prevDemo = demographicDao.getDemographicById(demographic.getDemographicNo());
+        // Before the first write, so an update that is refused here has changed neither chart.
+        bindExtensionsToPatient(demographic);
         demographicArchiveDao.archiveRecord(prevDemo);
 
         // retain merge info
@@ -489,9 +618,20 @@ public class DemographicManagerImpl implements DemographicManager {
 
         if (demographic.getExtras() != null) {
             for (DemographicExt ext : demographic.getExtras()) {
-                LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.updateDemographic ext",
-                        "id=" + ext.getId() + "(" + ext.toString() + ")");
+                boolean storedExtension = ext.isPersistent();
                 updateExtension(loggedInInfo, ext);
+                if (storedExtension) {
+                    // A new extension row is inserted as it is saved, but the UPDATE of a stored one
+                    // waits for the next flush, which would otherwise be the commit of whichever
+                    // transaction this command joined. The database can refuse it (a key the patient
+                    // already holds violates uk_demo_ext_single_value), and a refusal at the commit
+                    // reaches the caller after its own code has finished: the REST update then answers
+                    // 500 instead of the conflict it documents. Executing it here also keeps the writes
+                    // in the order given, so a later extension can take the key this one gave up.
+                    demographicExtDao.flush();
+                }
+                LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.updateDemographic ext",
+                        extensionAuditData(ext));
             }
         }
 
@@ -499,6 +639,32 @@ public class DemographicManagerImpl implements DemographicManager {
         LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.updateDemographic",
                 "demographicNo=" + demographic.getDemographicNo());
 
+    }
+
+    /**
+     * Ties every submitted extension to the patient being updated.
+     *
+     * <p>An extension carries its own patient number and, for a stored row, an id, and both come
+     * from the caller: the REST converter keeps what the client sent. Trusted as they are, the id
+     * would let an update of one patient re-point and overwrite another patient's row, and the
+     * number would create a row in another patient's chart.</p>
+     */
+    private void bindExtensionsToPatient(Demographic demographic) {
+        if (demographic.getExtras() == null) {
+            return;
+        }
+        Integer patient = demographic.getDemographicNo();
+        for (DemographicExt ext : demographic.getExtras()) {
+            if (ext.isPersistent()) {
+                DemographicExt stored = demographicExtDao.find(ext.getId());
+                // One answer for a row that is gone and for another patient's row: the refusal must
+                // not tell a caller which ids exist elsewhere.
+                if (stored == null || !Objects.equals(patient, stored.getDemographicNo())) {
+                    throw new DemographicExtensionNotFoundException();
+                }
+            }
+            ext.setDemographicNo(patient);
+        }
     }
 
     /**
@@ -555,8 +721,7 @@ public class DemographicManagerImpl implements DemographicManager {
         try {
             demographic.getBirthDay();
         } catch (Exception e) {
-            throw new IllegalArgumentException("Birth date was specified for " + demographic.getFullName() + ": "
-                    + demographic.getBirthDayAsString());
+            throw new IllegalArgumentException("Invalid birth date.");
         }
 
         // save current demo
@@ -565,9 +730,9 @@ public class DemographicManagerImpl implements DemographicManager {
 
         if (demographic.getExtras() != null) {
             for (DemographicExt ext : demographic.getExtras()) {
-                LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.addDemographic ext",
-                        "id=" + ext.getId() + "(" + ext.toString() + ")");
                 updateExtension(loggedInInfo, ext);
+                LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.addDemographic ext",
+                        extensionAuditData(ext));
             }
         }
 
@@ -583,7 +748,7 @@ public class DemographicManagerImpl implements DemographicManager {
         demographicExtDao.saveEntity(ext);
 
         // --- log action ---
-        LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.createExtension", "id=" + ext.getId());
+        LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.createExtension", extensionAuditData(ext));
     }
 
     @Override
@@ -593,7 +758,12 @@ public class DemographicManagerImpl implements DemographicManager {
         demographicExtDao.saveEntity(ext);
 
         // --- log action ---
-        LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.updateExtension", "id=" + ext.getId());
+        LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.updateExtension", extensionAuditData(ext));
+    }
+
+    /** Identifies the extension field and saved row without recording its clinical value. */
+    private static String extensionAuditData(DemographicExt ext) {
+        return "id=" + ext.getId() + ";key=" + io.github.carlos_emr.carlos.utility.LogSafe.sanitize(ext.getKey());
     }
 
     @Override
@@ -629,7 +799,7 @@ public class DemographicManagerImpl implements DemographicManager {
 
         for (DemographicExt ext : getDemographicExts(loggedInInfo, demographic.getDemographicNo())) {
             LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.deleteDemographic ext",
-                    "id=" + ext.getId() + "(" + ext.toString() + ")");
+                    extensionAuditData(ext));
             deleteExtension(loggedInInfo, ext);
         }
 
@@ -645,64 +815,135 @@ public class DemographicManagerImpl implements DemographicManager {
         demographicExtDao.removeDemographicExt(ext.getId());
 
         // --- log action ---
-        LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.removeDemographicExt", "id=" + ext.getId());
+        LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.removeDemographicExt", extensionAuditData(ext));
     }
 
     @Override
+    @Transactional
     public void mergeDemographics(LoggedInInfo loggedInInfo, Integer parentId, List<Integer> children) {
+        authorizeMergeParticipants(loggedInInfo, parentId, children);
+        lockMergeParticipants(parentId, children);
+        children = new ArrayList<>(new LinkedHashSet<>(children));
+        // Reject before the first write: merging a record into itself, or involving a record that is already
+        // merged into another, can close a loop in demographic_merged that getHead cannot resolve.
+        if (parentId == null || !demographicMergedDao.findCurrentByDemographicNo(parentId).isEmpty()) {
+            throw new IllegalArgumentException("Merge target must be an existing head record");
+        }
+        for (Integer child : children) {
+            if (child == null || child.equals(parentId)
+                    || !demographicMergedDao.findCurrentByDemographicNo(child).isEmpty()) {
+                throw new IllegalArgumentException("Merge source must be a head record other than the target");
+            }
+            // Clinical lists and source-chart links display immediate children. Do not
+            // put a patient's existing source charts another level below the target.
+            if (!demographicMergedDao.findCurrentByMergedTo(child).isEmpty()) {
+                throw new IllegalArgumentException("A source with existing merged charts must remain a head record");
+            }
+        }
         for (Integer child : children) {
             DemographicMerged dm = new DemographicMerged();
             dm.setDemographicNo(child);
             dm.setMergedTo(parentId);
+            dm.setLastUpdateUser(loggedInInfo.getLoggedInProviderNo());
+            dm.setLastUpdateDate(new Date());
             demographicMergedDao.persist(dm);
 
             // --- log action ---
-            LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.mergeDemographics", "id=" + dm.getId());
+            LogAction.addLogStrict(loggedInInfo, "DemographicManager.mergeDemographics", null, null, Integer.toString(dm.getDemographicNo()), "id=" + dm.getId());
         }
 
     }
 
     @Override
+    @Transactional
     public void unmergeDemographics(LoggedInInfo loggedInInfo, Integer parentId, List<Integer> children) {
-        for (Integer childId : children) {
-            List<DemographicMerged> dms = demographicMergedDao.findByParentAndChildIds(parentId, childId);
-            if (dms.isEmpty()) {
-                throw new IllegalArgumentException(
-                        "Unable to find merge record for parent " + parentId + " and child " + childId);
-            }
-            for (DemographicMerged dm : demographicMergedDao.findByParentAndChildIds(parentId, childId)) {
-                dm.setDeleted(1);
-                demographicMergedDao.merge(dm);
+        authorizeMergeParticipants(loggedInInfo, parentId, children);
+        lockMergeParticipants(parentId, children);
+        // Inspect every unique pair before the first write: a stale pair cannot partially change a batch.
+        List<DemographicMerged> active = new ArrayList<>();
+        for (Integer childId : new LinkedHashSet<>(children)) {
+            List<DemographicMerged> links = demographicMergedDao.findActiveByParentAndChildIds(parentId, childId);
+            if (links.isEmpty()) throw new DemographicMergeConflictException();
+            active.addAll(links);
+        }
+        Date now = new Date();
+        for (DemographicMerged dm : active) {
+            dm.setDeleted(1);
+            dm.setLastUpdateUser(loggedInInfo.getLoggedInProviderNo());
+            dm.setLastUpdateDate(now);
+            demographicMergedDao.merge(dm);
+            LogAction.addLogStrict(loggedInInfo, "DemographicManager.unmergeDemographics", null, null,
+                    Integer.toString(dm.getDemographicNo()), "id=" + dm.getId());
+        }
+    }
 
-                // --- log action ---
-                LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.unmergeDemographics", "id=" + dm.getId());
+    private void authorizeMergeParticipants(LoggedInInfo loggedInInfo, Integer parentId, List<Integer> children) {
+        if (parentId == null || children == null || children.stream().anyMatch(Objects::isNull)) {
+            throw new IllegalArgumentException("Merge participants must be patient records");
+        }
+        checkPrivilege(loggedInInfo, SecurityInfoManager.WRITE);
+        var ids = new TreeSet<Integer>(children);
+        ids.add(parentId);
+        for (Integer id : ids) checkPrivilege(loggedInInfo, SecurityInfoManager.WRITE, id);
+    }
+
+    /** Lock the same patients in the same order before inspecting merge heads. */
+    private void lockMergeParticipants(Integer parentId, List<Integer> children) {
+        if (parentId == null || children == null || children.stream().anyMatch(Objects::isNull)) {
+            throw new IllegalArgumentException("Merge participants must be patient records");
+        }
+        var ids = new TreeSet<Integer>(children);
+        ids.add(parentId);
+        for (Integer id : ids) {
+            if (!demographicDao.lockForMerge(id)) {
+                throw new IllegalArgumentException("Merge participant does not exist");
             }
         }
     }
 
     @Override
     public Long getActiveDemographicCount(LoggedInInfo loggedInInfo) {
-        Long count = demographicDao.getActiveDemographicCount();
-
-        // --- log action ---
+        checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
+        long count = 0;
+        int offset = 0;
+        while (true) {
+            List<Integer> ids = demographicDao.getActiveDemographicIds(offset, DemographicDao.MAX_SEARCH_RESULT_SIZE);
+            count += securityInfoManager.getReadableDemographicIds(loggedInInfo, ids).size();
+            if (ids.size() < DemographicDao.MAX_SEARCH_RESULT_SIZE) break;
+            offset = Math.addExact(offset, ids.size());
+        }
         LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.getActiveDemographicCount", "");
-
         return count;
     }
 
     @Override
     public List<Demographic> getActiveDemographics(LoggedInInfo loggedInInfo, int offset, int limit) {
         checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
-        List<Demographic> result = demographicDao.getActiveDemographics(offset, limit);
-
-        if (result != null) {
-            for (Demographic d : result) {
-                // --- log action ---
-                LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.getActiveDemographics result",
-                        "demographicNo=" + d.getDemographicNo());
-            }
+        if (offset < 0 || limit < 0 || limit > DemographicDao.MAX_SEARCH_RESULT_SIZE) {
+            throw new IllegalArgumentException("Invalid demographic list pagination");
         }
-
+        int requested = limit == 0 ? DemographicDao.MAX_SEARCH_RESULT_SIZE : limit;
+        List<Demographic> result = new ArrayList<>();
+        int scanOffset = 0;
+        long accessibleIndex = 0;
+        while (result.size() < requested) {
+            List<Demographic> batch = demographicDao.getActiveDemographics(scanOffset,
+                    DemographicDao.MAX_SEARCH_RESULT_SIZE);
+            Set<Integer> readable = securityInfoManager.getReadableDemographicIds(loggedInInfo,
+                    batch.stream().map(Demographic::getDemographicNo).toList());
+            for (Demographic patient : batch) {
+                if (readable.contains(patient.getDemographicNo()) && accessibleIndex++ >= offset) {
+                    result.add(patient);
+                    if (result.size() == requested) break;
+                }
+            }
+            if (batch.size() < DemographicDao.MAX_SEARCH_RESULT_SIZE) break;
+            scanOffset = Math.addExact(scanOffset, batch.size());
+        }
+        for (Demographic patient : result) {
+            LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.getActiveDemographics result",
+                    "demographicNo=" + patient.getDemographicNo());
+        }
         return result;
     }
 
@@ -767,8 +1008,9 @@ public class DemographicManagerImpl implements DemographicManager {
                                                             String lastName, Gender gender, Calendar dateOfBirth, String city, String province, String phone,
                                                             String email, String alias, int startIndex, int itemsToReturn) {
         checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
-        List<Demographic> results = demographicDao.findByAttributes(hin, firstName, lastName, gender, dateOfBirth, city,
-                province, phone, email, alias, startIndex, itemsToReturn);
+        List<Demographic> results = readableSearchPage(loggedInInfo, startIndex, itemsToReturn,
+                (offset, size) -> demographicDao.findByAttributes(hin, firstName, lastName, gender, dateOfBirth, city,
+                        province, phone, email, alias, offset, size), Demographic::getDemographicNo);
 
         // log all items read
         for (Demographic d : results) {
@@ -777,6 +1019,34 @@ public class DemographicManagerImpl implements DemographicManager {
         }
 
         return (results);
+    }
+
+    /** Applies the public offset to permitted rows and continues past wholly blocked raw pages. */
+    private <T> List<T> readableSearchPage(LoggedInInfo actor, int offset, int limit,
+            java.util.function.BiFunction<Integer, Integer, List<T>> fetch,
+            java.util.function.Function<T, Integer> patientId) {
+        if (offset < 0 || limit < 0) {
+            throw new IllegalArgumentException("Invalid demographic search pagination");
+        }
+        if (limit == 0) return List.of(); // Existing search operations return an empty zero-size page.
+        int batchSize = Math.min(limit, DemographicDao.MAX_SEARCH_RESULT_SIZE);
+        List<T> results = new ArrayList<>();
+        long accessible = 0;
+        int rawOffset = 0;
+        while (results.size() < limit) {
+            List<T> page = fetch.apply(rawOffset, batchSize);
+            Set<Integer> readable = securityInfoManager.getReadableDemographicIds(actor,
+                    page.stream().map(patientId).toList());
+            for (T row : page) {
+                if (readable.contains(patientId.apply(row)) && accessible++ >= offset) {
+                    results.add(row);
+                    if (results.size() == limit) break;
+                }
+            }
+            if (page.size() < batchSize) break;
+            rawOffset = Math.addExact(rawOffset, page.size());
+        }
+        return results;
     }
 
     @Override
@@ -792,9 +1062,16 @@ public class DemographicManagerImpl implements DemographicManager {
     @Override
     public List<DemographicSearchResult> searchPatients(LoggedInInfo loggedInInfo,
                                                         DemographicSearchRequest searchRequest, int startIndex, int itemsToReturn) {
-        List<DemographicSearchResult> results = demographicDao.searchPatients(loggedInInfo, searchRequest, startIndex,
-                itemsToReturn);
+        checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
+        if (itemsToReturn > DemographicDao.MAX_SEARCH_RESULT_SIZE) {
+            throw new IllegalArgumentException("Requested demographic search page is too large");
+        }
+        List<DemographicSearchResult> results = readableSearchPage(loggedInInfo, startIndex, itemsToReturn,
+                (offset, size) -> demographicDao.searchPatients(loggedInInfo, searchRequest, offset, size),
+                DemographicSearchResult::getDemographicNo);
 
+        // Rows keep their health card number: search clients confirm a patient by it. Patients the
+        // caller may not read were already left out above.
         for (DemographicSearchResult demographic : results) {
             LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.searchPatients result",
                     "demographicId=" + demographic.getDemographicNo());
@@ -805,7 +1082,20 @@ public class DemographicManagerImpl implements DemographicManager {
 
     @Override
     public int searchPatientsCount(LoggedInInfo loggedInInfo, DemographicSearchRequest searchRequest) {
-        return demographicDao.searchPatientCount(loggedInInfo, searchRequest);
+        checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
+        int count = 0;
+        int offset = 0;
+        while (true) {
+            List<DemographicSearchResult> page = demographicDao.searchPatients(loggedInInfo, searchRequest,
+                    offset, DemographicDao.MAX_SEARCH_RESULT_SIZE);
+            Set<Integer> readable = securityInfoManager.getReadableDemographicIds(loggedInInfo,
+                    page.stream().map(DemographicSearchResult::getDemographicNo).toList());
+            for (DemographicSearchResult row : page) {
+                if (readable.contains(row.getDemographicNo())) count = Math.addExact(count, 1);
+            }
+            if (page.size() < DemographicDao.MAX_SEARCH_RESULT_SIZE) return count;
+            offset = Math.addExact(offset, page.size());
+        }
     }
 
     /**
@@ -814,6 +1104,7 @@ public class DemographicManagerImpl implements DemographicManager {
     @Override
     public List<Integer> getAdmittedDemographicIdsByProgramAndProvider(LoggedInInfo loggedInInfo, Integer programId,
                                                                        String providerNo) {
+        checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
         if (loggedInInfo == null)
             throw (new SecurityException("user not logged in?"));
 
@@ -822,7 +1113,7 @@ public class DemographicManagerImpl implements DemographicManager {
         LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.getAdmittedDemographicIdsByProgramAndProvider",
                 "programId=" + programId + ", providerNo=" + providerNo);
 
-        return (demographicIds);
+        return readableItems(loggedInInfo, demographicIds, java.util.function.Function.identity());
     }
 
 
@@ -833,6 +1124,9 @@ public class DemographicManagerImpl implements DemographicManager {
         if (loggedInInfo == null)
             throw (new SecurityException("user not logged in?"));
 
+        if (!securityInfoManager.hasDemographicReadPrivileges(loggedInInfo, demographicIds)) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
         List<Demographic> demographics = demographicDao.getDemographics(demographicIds);
 
         LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.getDemographics",
@@ -851,7 +1145,7 @@ public class DemographicManagerImpl implements DemographicManager {
 
         LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.searchDemographic", "searchStr=" + searchStr);
 
-        return (demographics);
+        return readableItems(loggedInInfo, demographics, Demographic::getDemographicNo);
     }
 
     @Override
@@ -865,7 +1159,7 @@ public class DemographicManagerImpl implements DemographicManager {
         LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.getActiveDemosByHealthCardNo",
                 "hcn=" + hcn + ", hcnType=" + hcnType);
 
-        return (demographics);
+        return readableItems(loggedInInfo, demographics, Demographic::getDemographicNo);
     }
 
     @Override
@@ -875,8 +1169,8 @@ public class DemographicManagerImpl implements DemographicManager {
 
         List<Integer> ids = demographicDao.getMergedDemographics(demographicNo);
 
-        LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.getMergedDemographics",
-                "demographicNo=" + demographicNo);
+        LogAction.addLogStrict(loggedInInfo, "DemographicManager.getMergedDemographics", null, null,
+                demographicNo == null ? null : demographicNo.toString(), "demographicNo=" + demographicNo);
 
         return ids;
     }
@@ -891,7 +1185,7 @@ public class DemographicManagerImpl implements DemographicManager {
 
         LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.getActiveDemosByChartNo", "chartNo=" + chartNo);
 
-        return (demographics);
+        return readableItems(loggedInInfo, demographics, Demographic::getDemographicNo);
     }
 
     @Override
@@ -904,7 +1198,7 @@ public class DemographicManagerImpl implements DemographicManager {
 
         LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.searchByHealthCard", "hin=" + hin);
 
-        return (demographics);
+        return readableItems(loggedInInfo, demographics, Demographic::getDemographicNo);
     }
 
     @Override
@@ -937,7 +1231,7 @@ public class DemographicManagerImpl implements DemographicManager {
 
         LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.getDemographicWithLastFirstDOB", "");
 
-        return (results);
+        return readableItems(loggedInInfo, results, Demographic::getDemographicNo);
     }
 
     @Override
@@ -946,10 +1240,10 @@ public class DemographicManagerImpl implements DemographicManager {
             final String midwifeNumber,
             final String lastNameRegex) {
         checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
-        return demographicExtDao.getDemographicNumbersByDemographicExtKeyAndProviderNumberAndDemographicLastNameRegex(
+        return readableItems(loggedInInfo, demographicExtDao.getDemographicNumbersByDemographicExtKeyAndProviderNumberAndDemographicLastNameRegex(
                 DemographicExtKey.MIDWIFE,
                 midwifeNumber,
-                lastNameRegex);
+                lastNameRegex), java.util.function.Function.identity());
     }
 
     @Override
@@ -958,10 +1252,10 @@ public class DemographicManagerImpl implements DemographicManager {
             final String nurseNumber,
             final String lastNameRegex) {
         checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
-        return demographicExtDao.getDemographicNumbersByDemographicExtKeyAndProviderNumberAndDemographicLastNameRegex(
+        return readableItems(loggedInInfo, demographicExtDao.getDemographicNumbersByDemographicExtKeyAndProviderNumberAndDemographicLastNameRegex(
                 DemographicExtKey.NURSE,
                 nurseNumber,
-                lastNameRegex);
+                lastNameRegex), java.util.function.Function.identity());
     }
 
     @Override
@@ -970,10 +1264,10 @@ public class DemographicManagerImpl implements DemographicManager {
             final String residentNumber,
             final String lastNameRegex) {
         checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
-        return demographicExtDao.getDemographicNumbersByDemographicExtKeyAndProviderNumberAndDemographicLastNameRegex(
+        return readableItems(loggedInInfo, demographicExtDao.getDemographicNumbersByDemographicExtKeyAndProviderNumberAndDemographicLastNameRegex(
                 DemographicExtKey.RESIDENT,
                 residentNumber,
-                lastNameRegex);
+                lastNameRegex), java.util.function.Function.identity());
     }
 
     @Override
@@ -1056,14 +1350,27 @@ public class DemographicManagerImpl implements DemographicManager {
     @Override
     public void checkPrivilege(LoggedInInfo loggedInInfo, String privilege) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", privilege, null)) {
-            throw new RuntimeException("missing required sec object (_demographic)");
+            throw new SecurityException("missing required sec object (_demographic)");
         }
     }
 
+    /**
+     * Checks {@code _demographic} for one patient.
+     *
+     * <p>A number of zero or below names no patient: it is the legacy "no patient" sentinel of
+     * template previews, unlinked documents and new records, and no patient row can carry it.
+     * Such a call is checked against the general {@code _demographic} object, as it was before
+     * {@link SecurityInfoManager} began refusing non-positive patient numbers outright; a positive
+     * number keeps its patient-specific check.</p>
+     */
     @Override
     public void checkPrivilege(LoggedInInfo loggedInInfo, String privilege, int demographicNo) {
+        if (demographicNo <= 0) {
+            checkPrivilege(loggedInInfo, privilege);
+            return;
+        }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", privilege, demographicNo)) {
-            throw new RuntimeException("missing required sec object (_demographic)");
+            throw new SecurityException("missing required sec object (_demographic)");
         }
     }
 
@@ -1339,6 +1646,23 @@ public class DemographicManagerImpl implements DemographicManager {
         }
 
         return results;
+    }
+
+    /** Apply the same readonly chart policy to nonpaged patient/ID discovery paths. */
+    private <T> List<T> readableItems(LoggedInInfo actor, List<T> rows,
+            java.util.function.Function<T, Integer> patientId) {
+        if (rows == null) throw new IllegalStateException("Patient discovery returned no collection");
+        List<T> result = new ArrayList<>();
+        for (int start = 0; start < rows.size();) {
+            int end = start + Math.min(DemographicDao.MAX_SEARCH_RESULT_SIZE, rows.size() - start);
+            List<T> batch = rows.subList(start, end);
+            List<Integer> ids = batch.stream().map(patientId).toList();
+            if (ids.contains(null)) throw new IllegalStateException("Patient discovery returned a row without an ID");
+            Set<Integer> readable = securityInfoManager.getReadableDemographicIds(actor, ids);
+            for (T row : batch) if (readable.contains(patientId.apply(row))) result.add(row);
+            start = end;
+        }
+        return result;
     }
 
 }

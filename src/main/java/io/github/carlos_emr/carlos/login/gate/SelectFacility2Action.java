@@ -13,17 +13,27 @@
 package io.github.carlos_emr.carlos.login.gate;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
+import io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao;
 import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.ServiceRequestToken;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
+import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.login.Login2Action;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LoggedInUserFilter;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.webserv.oauth.OAuthAuthorizationSessionState;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -41,7 +51,16 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * validated the request token, keeping facility changes out of CSRF-exempt login handling. Retryable
  * form mistakes stay on this endpoint; authorization or data-integrity failures end the staged
  * login session so {@link io.github.carlos_emr.carlos.sec.LoginFilter}'s pending-facility gate
- * cannot loop indefinitely.</p>
+ * cannot loop indefinitely. When the authenticated session carries a Direct ONE ID primary grant
+ * handle ({@link SessionConstants#ONEID_PRIMARY_GRANT_HANDLE}), this action enforces
+ * {@code _oneid.use (r)} and lazily promotes the durable grant from {@code PENDING_FACILITY} to
+ * {@code ACTIVE} without querying any {@code oneid_*} tables for native password sessions.</p>
+ *
+ * <p>A login from the OAuth consent page ({@code 3rdpartyLogin.jsp}) reaches this picker in the
+ * background. That page posts the choice with {@code ajaxResponse=true} and receives the same JSON
+ * the login action answers ({@code success}, {@code providerName}, {@code providerNo}); the OAuth
+ * request token the login carried is bound to the provider here, once a permitted facility is
+ * chosen, so the original consent form can be approved.</p>
  *
  * @since 2026-05-17
  */
@@ -50,17 +69,57 @@ public final class SelectFacility2Action extends BaseLoginPageView2Action {
     private static final Set<String> ALLOWED_NEXT_RESULTS =
             Set.of("provider", "caisiPMM", "programLocation", "failure");
 
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     private final ProviderDao providerDao;
     private final FacilityDao facilityDao;
+    private final ServiceRequestTokenDao serviceRequestTokenDao;
+    private final PrimarySessionCompletionService oneIdCompletionService;
+    private final SecurityInfoManager securityInfoManager;
 
     public SelectFacility2Action() {
         this((ProviderDao) SpringUtils.getBean(ProviderDao.class),
-                (FacilityDao) SpringUtils.getBean(FacilityDao.class));
+                (FacilityDao) SpringUtils.getBean(FacilityDao.class),
+                SpringUtils.getBean(ServiceRequestTokenDao.class),
+                null,
+                null);
     }
 
-    SelectFacility2Action(ProviderDao providerDao, FacilityDao facilityDao) {
+    SelectFacility2Action(ProviderDao providerDao, FacilityDao facilityDao,
+                          ServiceRequestTokenDao serviceRequestTokenDao) {
+        this(providerDao, facilityDao, serviceRequestTokenDao, null, null);
+    }
+
+    SelectFacility2Action(
+            ProviderDao providerDao,
+            FacilityDao facilityDao,
+            PrimarySessionCompletionService oneIdCompletionService) {
+        this(providerDao, facilityDao, null, oneIdCompletionService, null);
+    }
+
+    SelectFacility2Action(
+            ProviderDao providerDao,
+            FacilityDao facilityDao,
+            PrimarySessionCompletionService oneIdCompletionService,
+            SecurityInfoManager securityInfoManager) {
+        this(providerDao, facilityDao, null, oneIdCompletionService, securityInfoManager);
+    }
+
+    /**
+     * Full constructor. A {@code null} request-token DAO, ONE ID completion service or security
+     * manager is resolved from Spring on first use, so the narrower test constructors stay usable.
+     */
+    SelectFacility2Action(
+            ProviderDao providerDao,
+            FacilityDao facilityDao,
+            ServiceRequestTokenDao serviceRequestTokenDao,
+            PrimarySessionCompletionService oneIdCompletionService,
+            SecurityInfoManager securityInfoManager) {
         this.providerDao = providerDao;
         this.facilityDao = facilityDao;
+        this.serviceRequestTokenDao = serviceRequestTokenDao;
+        this.oneIdCompletionService = oneIdCompletionService;
+        this.securityInfoManager = securityInfoManager;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -92,7 +151,7 @@ public final class SelectFacility2Action extends BaseLoginPageView2Action {
         if (session == null || session.getAttribute("user") == null) {
             LOGGER.info("Rejected /select_facility: missing authenticated session, remote={}",
                     LogSafe.sanitize(request.getRemoteAddr()));
-            response.sendRedirect(request.getContextPath() + "/logoutPage");
+            response.sendRedirect(ContainerRequestPath.localPath(request, "/logoutPage"));
             return NONE;
         }
 
@@ -111,7 +170,7 @@ public final class SelectFacility2Action extends BaseLoginPageView2Action {
                 String safeProviderNo = LogSafe.sanitize(providerNo);
                 String safeNextResult = LogSafe.sanitize(nextResult);
                 String safeRemoteAddr = LogSafe.sanitize(request.getRemoteAddr());
-                LOGGER.warn("Rejected /select_facility nextPage before facility mutation: provider={}, nextPage={}, remote={}",
+                LOGGER.warn("Rejected /select_facility nextPage before facility mutation: provider={}, nextPage={}, remote={}", // NOSONAR javasecurity:S5145 (SonarCloud alert #26206) — all user-controlled args sanitized with LogSafe
                         safeProviderNo, safeNextResult, safeRemoteAddr);
             }
             return redirectToFacilitySelection(request, response);
@@ -124,7 +183,7 @@ public final class SelectFacility2Action extends BaseLoginPageView2Action {
             // nosemgrep: carlos.crlf-injection-logs
             LOGGER.warn("Rejected /select_facility: unauthorized facility provider={}, facilityId={}, remote={}",
                     LogSafe.sanitize(providerNo), facilityId, LogSafe.sanitize(request.getRemoteAddr()));
-            return redirectToLogoutAfterInvalidating(session, request, response);
+            return redirectToLogoutAfterInvalidating(session, request, response, "UNAUTHORIZED_FACILITY");
         }
 
         Facility facility = facilityDao.find(facilityId);
@@ -133,7 +192,28 @@ public final class SelectFacility2Action extends BaseLoginPageView2Action {
             // nosemgrep: carlos.crlf-injection-logs
             LOGGER.warn("Rejected /select_facility: missing facility provider={}, facilityId={}, remote={}",
                     LogSafe.sanitize(providerNo), facilityId, LogSafe.sanitize(request.getRemoteAddr()));
-            return redirectToLogoutAfterInvalidating(session, request, response);
+            return redirectToLogoutAfterInvalidating(session, request, response, "MISSING_FACILITY");
+        }
+
+        String oneIdGrantHandle = resolveOneIdGrantHandle(session);
+        if (oneIdGrantHandle != null) {
+            LoggedInInfo currentLoggedIn = LoggedInInfo.getLoggedInInfoFromSession(session);
+            if (currentLoggedIn == null) {
+                currentLoggedIn = LoggedInUserFilter.generateLoggedInInfoFromSession(request);
+            }
+            SecurityInfoManager secMgr = resolveSecurityInfoManager();
+            if (secMgr == null || !secMgr.hasPrivilege(currentLoggedIn, OneIdPrivileges.USE, "r", null)) {
+                LOGGER.warn("Rejected /select_facility: missing required sec object (_oneid.use) for provider={}, remote={}",
+                        LogSafe.sanitize(providerNo), LogSafe.sanitize(request.getRemoteAddr()));
+                return redirectToLogoutAfterInvalidating(session, request, response, "ONEID_PRIVILEGE_REVOKED");
+            }
+            PrimarySessionCompletionService service = resolveOneIdCompletionService();
+            if (service == null || !service.promotePendingFacilityGrant(
+                    oneIdGrantHandle, providerNo, facilityId, request.getRemoteAddr())) {
+                LOGGER.warn("Rejected /select_facility: ONE ID grant promotion failed for provider={}, remote={}",
+                        LogSafe.sanitize(providerNo), LogSafe.sanitize(request.getRemoteAddr()));
+                return redirectToLogoutAfterInvalidating(session, request, response, "GRANT_PROMOTION_FAILED");
+            }
         }
 
         session.setAttribute(SessionConstants.CURRENT_FACILITY, facility); // nosemgrep: tainted-session-from-http-request -- facility entity is DAO-loaded after provider/facility authorization
@@ -143,10 +223,51 @@ public final class SelectFacility2Action extends BaseLoginPageView2Action {
         LogAction.addLog(providerNo, LogConst.LOGIN, LogConst.CON_LOGIN,
                 "facilityId=" + facilityId, LogSafe.sanitize(request.getRemoteAddr()));
 
+        String heldOauthToken = OAuthAuthorizationSessionState.takeTokenHeldForFacilitySelection(session);
+        if (heldOauthToken != null) {
+            bindRequestToken(heldOauthToken, providerNo);
+        }
+        if (Boolean.parseBoolean(request.getParameter("ajaxResponse"))) {
+            writeAjaxResponse(session, response, providerNo);
+            return NONE;
+        }
+
         if (nextResult == null || nextResult.isEmpty()) {
             return "provider";
         }
         return nextResult;
+    }
+
+    /** Binds the consent-page login's request token to the provider, as Login2Action does. */
+    private void bindRequestToken(String tokenId, String providerNo) {
+        ServiceRequestTokenDao tokenDao = resolveServiceRequestTokenDao();
+        ServiceRequestToken requestToken = tokenDao.findByTokenId(tokenId);
+        if (requestToken != null) {
+            requestToken.setProviderNo(providerNo);
+            tokenDao.merge(requestToken);
+        }
+    }
+
+    private ServiceRequestTokenDao resolveServiceRequestTokenDao() {
+        if (this.serviceRequestTokenDao != null) {
+            return this.serviceRequestTokenDao;
+        }
+        return SpringUtils.getBean(ServiceRequestTokenDao.class);
+    }
+
+    // FindSecBugs XSS_SERVLET: Jackson writes the JSON; the consent page renders the name with textContent.
+    @SuppressFBWarnings(value = "XSS_SERVLET",
+            justification = "Jackson writes the JSON; the consent page renders the name with textContent")
+    private static void writeAjaxResponse(HttpSession session, HttpServletResponse response, String providerNo)
+            throws IOException {
+        ObjectNode json = JSON.createObjectNode();
+        json.put("success", true);
+        Object provider = session.getAttribute("provider");
+        json.put("providerName", provider instanceof Provider p ? p.getFormattedName() : "");
+        json.put("providerNo", providerNo);
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        response.getWriter().write(json.toString());
     }
 
     @Override
@@ -154,20 +275,62 @@ public final class SelectFacility2Action extends BaseLoginPageView2Action {
         return "user";
     }
 
+    private static String resolveOneIdGrantHandle(HttpSession session) {
+        Object attr = session.getAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE);
+        if (attr instanceof String handle && !handle.isBlank()) {
+            return handle;
+        }
+        return null;
+    }
+
+    private PrimarySessionCompletionService resolveOneIdCompletionService() {
+        if (this.oneIdCompletionService != null) {
+            return this.oneIdCompletionService;
+        }
+        return SpringUtils.getBean(PrimarySessionCompletionService.class);
+    }
+
+    private SecurityInfoManager resolveSecurityInfoManager() {
+        if (this.securityInfoManager != null) {
+            return this.securityInfoManager;
+        }
+        return SpringUtils.getBean(SecurityInfoManager.class);
+    }
+
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     private String redirectToFacilitySelection(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        response.sendRedirect(request.getContextPath() + "/select_facility");
+        response.sendRedirect(ContainerRequestPath.localPath(request, "/select_facility"));
         return NONE;
     }
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    private String redirectToLogoutAfterInvalidating(HttpSession session, HttpServletRequest request,
-                                                     HttpServletResponse response) throws IOException {
+    private String redirectToLogoutAfterInvalidating(
+            HttpSession session,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            String reasonCode) throws IOException {
+        String oneIdGrantHandle = resolveOneIdGrantHandle(session);
+        if (oneIdGrantHandle != null) {
+            try {
+                PrimarySessionCompletionService service = resolveOneIdCompletionService();
+                if (service != null) {
+                    service.revokePendingFacilityGrantOnFailure(
+                            oneIdGrantHandle, reasonCode, request.getRemoteAddr());
+                }
+            } catch (RuntimeException revokeFailure) {
+                // Keep PENDING_FACILITY_SELECTION enforced and preserve the retryable grant handle
+                // so transient store failures never silently orphan an unrevoked staged grant.
+                LOGGER.error("Unable to revoke staged ONE ID grant on facility selection failure; keeping pending-facility gate closed", revokeFailure);
+                session.setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
+                response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                return NONE;
+            }
+        }
         session.invalidate();
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
+        response.sendRedirect(ContainerRequestPath.localPath(request, "/logoutPage"));
         return NONE;
     }
 }

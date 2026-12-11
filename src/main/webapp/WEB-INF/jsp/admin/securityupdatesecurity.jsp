@@ -30,8 +30,9 @@
 --%>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%
+    response.setHeader("Cache-Control", "no-store");
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
 %>
@@ -49,8 +50,25 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages the script shows in alert() and confirm() boxes. Each is captured here (var= writes
+     nothing) and encoded for the JavaScript string it is used in, never written raw into one: a
+     translation may contain a quote (French "Nom d'utilisateur"), which ended the string and
+     stopped the whole script from parsing, so every check on the page was silently skipped in
+     that language. --%>
+<fmt:message key="admin.securityrecord.formUserName" var="userNameLabel"/>
+<fmt:message key="admin.securityrecord.msgIsRequired" var="isRequiredMessage"/>
+<fmt:message key="admin.securityrecord.msgAtMost" var="atMostMessage"/>
+<fmt:message key="admin.securityrecord.msgAlphaNumeric" var="alphaNumericMessage"/>
+<fmt:message key="admin.securityrecord.formPassword" var="passwordLabel"/>
+<fmt:message key="admin.securityupdate.msgPasswordEncodingTooLong" var="passwordEncodingTooLongMessage"/>
+<fmt:message key="admin.securityrecord.msgPasswordNotConfirmed" var="passwordNotConfirmedMessage"/>
+<fmt:message key="admin.securityrecord.formDate" var="dateLabel"/>
+<fmt:message key="admin.securityrecord.formPIN" var="pinLabel"/>
+<fmt:message key="admin.securityrecord.msgPinNotConfirmed" var="pinNotConfirmedMessage"/>
+<fmt:message key="admin.securityAddRecord.mfa.reset.confirm" var="mfaResetConfirmMessage"/>
+<fmt:message key="admin.securityupdate.msgPasswordTooLong" var="passwordTooLongMessage"><fmt:param value="<%=SecurityUpdatePasswordValidator.MAX_PASSWORD_LENGTH%>"/></fmt:message>
 
-<%@ page import="java.lang.*, java.util.*, java.text.*,java.sql.*, io.github.carlos_emr.*" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ page import="java.lang.*, java.util.*, io.github.carlos_emr.*" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Security" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.SecurityDao" %>
@@ -58,6 +76,7 @@
 <%@ page import="io.github.carlos_emr.carlos.managers.MfaManager" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.www.admin.SecurityUpdatePasswordValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.web.SecurityEditVersion" %>
 
 
 <%!
@@ -97,28 +116,28 @@
 
             function onsub() {
                 if (document.updatearecord.user_name.value == "") {
-                    alert('<fmt:message key="admin.securityrecord.formUserName"/> <fmt:message key="admin.securityrecord.msgIsRequired"/>');
+                    alert('${carlos:forJavaScript(userNameLabel)} ${carlos:forJavaScript(isRequiredMessage)}');
                     setfocus('user_name');
                     return false;
                 }
                 if (document.updatearecord.user_name.value.length > 30) {
-                    alert('<fmt:message key="admin.securityrecord.formUserName"/>: <fmt:message key="admin.securityrecord.msgAtMost"/> 30 <fmt:message key="admin.securityrecord.msgAlphaNumeric"/>');
+                    alert('${carlos:forJavaScript(userNameLabel)}: ${carlos:forJavaScript(atMostMessage)} 30 ${carlos:forJavaScript(alphaNumericMessage)}');
                     setfocus('user_name');
                     return false;
                 }
                 if (document.updatearecord.password.value == "") {
-                    alert('<fmt:message key="admin.securityrecord.formPassword"/> <fmt:message key="admin.securityrecord.msgIsRequired"/>');
+                    alert('${carlos:forJavaScript(passwordLabel)} ${carlos:forJavaScript(isRequiredMessage)}');
                     setfocus('password');
                     return false;
                 }
                 // Keep the full entered value; report the limit instead of silently truncating it.
                 if (document.updatearecord.password.value.length > <%=SecurityUpdatePasswordValidator.MAX_PASSWORD_LENGTH%>) {
-                    alert('<fmt:message key="admin.securityupdate.msgPasswordTooLong"><fmt:param value="<%=SecurityUpdatePasswordValidator.MAX_PASSWORD_LENGTH%>"/></fmt:message>');
+                    alert('${carlos:forJavaScript(passwordTooLongMessage)}');
                     setfocus('password');
                     return false;
                 }
                 if (new TextEncoder().encode(document.updatearecord.password.value).length > <%=SecurityUpdatePasswordValidator.MAX_PASSWORD_BYTES%>) {
-                    alert('<fmt:message key="admin.securityupdate.msgPasswordEncodingTooLong"/>');
+                    alert('${carlos:forJavaScript(passwordEncodingTooLongMessage)}');
                     setfocus('password');
                     return false;
                 }
@@ -127,7 +146,7 @@
                     return false;
                 }
                 if (document.forms[0].password.value != document.forms[0].conPassword.value) {
-                    alert('<fmt:message key="admin.securityrecord.msgPasswordNotConfirmed"/>');
+                    alert('${carlos:forJavaScript(passwordNotConfirmedMessage)}');
                     setfocus('conPassword');
                     return false;
                 }
@@ -135,13 +154,14 @@
                     return false;
                 }
                 if (document.forms[0].b_ExpireSet.checked && document.forms[0].date_ExpireDate.value.length < 10) {
-                    alert('<fmt:message key="admin.securityrecord.formDate"/> <fmt:message key="admin.securityrecord.msgIsRequired"/>');
+                    alert('${carlos:forJavaScript(dateLabel)} ${carlos:forJavaScript(isRequiredMessage)}');
                     setfocus('date_ExpireDate');
                     return false;
                 }
+                <% if (MfaManager.isOscarLegacyPinEnabled()) { %>
                 if (document.forms[0].b_RemoteLockSet.checked || document.forms[0].b_LocalLockSet.checked) {
                     if (document.forms[0].pin.value == "") {
-                        alert('<fmt:message key="admin.securityrecord.formPIN"/> <fmt:message key="admin.securityrecord.msgIsRequired"/>');
+                        alert('${carlos:forJavaScript(pinLabel)} ${carlos:forJavaScript(isRequiredMessage)}');
                         setfocus('pin');
                         return false;
                     }
@@ -151,10 +171,11 @@
                     return false;
                 }
                 if (document.forms[0].pin.value != document.forms[0].conPin.value) {
-                    alert('<fmt:message key="admin.securityrecord.msgPinNotConfirmed"/>');
+                    alert('${carlos:forJavaScript(pinNotConfirmedMessage)}');
                     setfocus('conPin');
                     return false;
                 }
+                <% } %>
                 return true;
             }
 
@@ -197,13 +218,16 @@
 			mfaNote.style.display = showMfaNote ? 'inline' : 'none';
 	}
 
+	<fmt:message key="admin.securityAddRecord.mfa.reset.failed" var="mfaResetFailedText"/>
+	var mfaResetFailedMessage = "${carlos:forJavaScript(mfaResetFailedText)}";
+
 	/**
 	 * Handles the reset MFA action for a given sec ID.
 	 *
 	 * @param {number} securityId - The ID of the sec record.
 	 */
 	function handleResetMfa(securityId) {
-		if (confirm("<fmt:message key="admin.securityAddRecord.mfa.reset.confirm"/>")) {
+		if (confirm("${carlos:forJavaScript(mfaResetConfirmMessage)}")) {
 			var url = "${pageContext.request.contextPath}/securityRecord/mfa";
 			var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
 			var csrfToken = csrfEl ? csrfEl.value : '';
@@ -221,10 +245,12 @@
 				if (response.ok) {
 					updateMfaElementsVisibility(true, false);
 				} else {
-					console.log("error resetting MFA");
+					// 409: the login changed after this page loaded; any other status: the reset
+					// and its grant revocation rolled back together. Either way nothing changed.
+					alert(mfaResetFailedMessage);
 				}
 			}).catch(function() {
-				console.log("error resetting MFA");
+				alert(mfaResetFailedMessage);
 			});
 		}
 	}
@@ -245,8 +271,15 @@
             <form method="post" action="${pageContext.request.contextPath}/admin/SecurityUpdate" name="updatearecord" onsubmit="return onsub()">
                 <%
                     SecurityDao securityDao = SpringUtils.getBean(SecurityDao.class);
-                    Integer securityId = Integer.valueOf(request.getParameter("keyword"));
-                    Security security = securityDao.find(securityId);
+                    boolean isDraft = request.getAttribute("securityEditDraft") instanceof Security;
+                    Security draft = isDraft ? (Security) request.getAttribute("securityEditDraft") : null;
+                    // The page never reads the raw "keyword" parameter. The gate action
+                    // (ViewSecurityUpdateSecurity2Action) parses it, checks the login is within this
+                    // administrator's scope and publishes it as securityEditId; a refused edit
+                    // re-renders its own draft, whose id the update action validated the same way.
+                    Integer editId = isDraft ? draft.getId() : (Integer) request.getAttribute("securityEditId");
+                    int securityId = editId != null ? editId : -1;
+                    Security security = isDraft ? draft : (securityId > 0 ? securityDao.find(securityId) : null);
 
                     if (security == null) {
                 %>
@@ -256,16 +289,25 @@
                 <%
                 } else {
                 %>
+                <% if (isDraft) { %>
+                <tr><td colspan="2">
+                    <h1 id="security-edit-refused" role="alert"><fmt:message key="${securityEditErrorKey}"><fmt:param value="<%=SecurityUpdatePasswordValidator.MAX_PASSWORD_LENGTH%>"/></fmt:message></h1>
+                    <% if (Boolean.TRUE.equals(request.getAttribute("securityReviewAvailable"))) { %>
+                    <a id="reviewCurrentSecurity" target="_blank" rel="noopener"
+                       href="${pageContext.request.contextPath}/admin/ViewSecurityUpdateSecurity?keyword=<%=securityId%>"><fmt:message key="admin.securityupdate.linkReviewCurrent"/></a>
+                    <% } %>
+                </td></tr>
+                <% } %>
                 <tr>
-                    <td width="50%" align="right"><fmt:message key="admin.securityrecord.formUserName"/>:
+                    <td width="50%" align="right"><label for="securityUserName"><fmt:message key="admin.securityrecord.formUserName"/>:</label>
                     </td>
-                    <td><input type="text" name="user_name" maxlength="30"
+                    <td><input type="text" id="securityUserName" name="user_name" maxlength="30"
                                value="<carlos:encode value='<%= security.getUserName() %>' context="htmlAttribute"/>"></td>
                 </tr>
                 <tr>
                     <td align="right" nowrap><label for="password"><fmt:message key="admin.securityrecord.formPassword"/>:</label>
                     </td>
-                    <td><input type="password" id="password" name="password" value="*********" autocomplete="new-password" aria-describedby="passwordLengthHelp"> <span
+                    <td><input type="password" id="password" name="password" value="<carlos:encode value='<%= isDraft ? java.util.Objects.toString(request.getParameter("password"), "") : "*********" %>' context="htmlAttribute"/>" autocomplete="new-password" aria-describedby="passwordLengthHelp"> <span
                             style="font-size: x-small">(<fmt:message key="admin.securityrecord.msgAtLeast"/>
                         <%=org.owasp.encoder.Encode.forHtml(op.getProperty("password_min_length"))%> <fmt:message key="admin.securityrecord.msgSymbols"/>)</span>
                         <div id="passwordLengthHelp"><fmt:message key="admin.securityupdate.msgMaximumCharacters"><fmt:param value="<%=SecurityUpdatePasswordValidator.MAX_PASSWORD_LENGTH%>"/></fmt:message></div></td>
@@ -273,7 +315,7 @@
                 <tr>
                     <td align="right"><label for="conPassword"><fmt:message key="admin.securityrecord.formConfirm"/>:</label>
                     </td>
-                    <td><input type="password" id="conPassword" name="conPassword" value="*********" autocomplete="new-password" aria-describedby="passwordLengthHelp"></td>
+                    <td><input type="password" id="conPassword" name="conPassword" value="<carlos:encode value='<%= isDraft ? java.util.Objects.toString(request.getParameter("conPassword"), "") : "*********" %>' context="htmlAttribute"/>" autocomplete="new-password" aria-describedby="passwordLengthHelp"></td>
                 </tr>
                 <tr>
                     <td>
@@ -286,12 +328,12 @@
                 </tr>
                 <!-- new sec -->
                 <tr>
-                    <td align="right" nowrap><fmt:message key="admin.securityrecord.formExpiryDate"/>:
+                    <td align="right" nowrap><label for="securityExpireSet"><fmt:message key="admin.securityrecord.formExpiryDate"/>:</label>
                     </td>
-                    <td><input type="checkbox" name="b_ExpireSet" value="1"
-                            <%= security.getBExpireset()==0?"":"checked" %>> <fmt:message key="admin.securityrecord.formDate"/>: <input
+                    <td><input type="checkbox" id="securityExpireSet" name="b_ExpireSet" value="1"
+                            <%= security.getBExpireset()==0?"":"checked" %>> <label for="date_ExpireDate"><fmt:message key="admin.securityrecord.formDate"/>:</label> <input
                             type="text" name="date_ExpireDate" id="date_ExpireDate"
-                            value="<%=  security.getDateExpiredate() ==null?"": security.getDateExpiredate()  %>"
+                            value="<carlos:encode value='<%= isDraft ? java.util.Objects.toString(request.getParameter("date_ExpireDate"), "") : java.util.Objects.toString(security.getDateExpiredate(), "") %>' context="htmlAttribute"/>"
                             size="10" readonly/> <img src="<%= request.getContextPath() %>/images/cal.gif"
                                                       id="date_ExpireDate_cal"/></td>
                 </tr>
@@ -321,18 +363,19 @@
                     </td>
                 </tr>
                 <!-- new sec -->
+                <%-- A disabled PIN control (MFA on) is not submitted, and an absent PIN means "unchanged",
+                     so a refused draft shows the unchanged sentinel; an explicitly blank PIN stays blank. --%>
                 <tr>
-                    <td align="right" nowrap><fmt:message key="admin.securityrecord.formPIN"/>:
+                    <td align="right" nowrap><label for="securityPin"><fmt:message key="admin.securityrecord.formPIN"/>:</label>
                     </td>
-                    <td><input type="password" name="pin" value="****" <%=security.isUsingMfa() ? "disabled" : ""%> size="6" maxlength="6"> <font
-                            size="-2">(<fmt:message key="admin.securityrecord.msgAtLeast"/>
-                        <%=op.getProperty("password_pin_min_length")%> <fmt:message key="admin.securityrecord.msgDigits"/>)</font>
+                    <td><input type="password" id="securityPin" name="pin" value="<carlos:encode value='<%= isDraft ? java.util.Objects.toString(request.getParameter("pin"), "****") : "****" %>' context="htmlAttribute"/>" <%=security.isUsingMfa() ? "disabled" : ""%> size="6" maxlength="6"> <small>(<fmt:message key="admin.securityrecord.msgAtLeast"/>
+                        <%=op.getProperty("password_pin_min_length")%> <fmt:message key="admin.securityrecord.msgDigits"/>)</small>
                     </td>
                 </tr>
                 <tr>
-                    <td align="right"><fmt:message key="admin.securityrecord.formConfirm"/>:
+                    <td align="right"><label for="securityPinConfirmation"><fmt:message key="admin.securityrecord.formConfirm"/>:</label>
                     </td>
-                    <td><input type="password" name="conPin" value="****" <%=security.isUsingMfa() ? "disabled" : ""%> size="6" maxlength="6" /></td>
+                    <td><input type="password" id="securityPinConfirmation" name="conPin" value="<carlos:encode value='<%= isDraft ? java.util.Objects.toString(request.getParameter("conPin"), "****") : "****" %>' context="htmlAttribute"/>" <%=security.isUsingMfa() ? "disabled" : ""%> size="6" maxlength="6" /></td>
                 </tr>
 
 		<% } %>
@@ -341,10 +384,10 @@
                     if (!CarlosProperties.getInstance().getBooleanProperty("mandatory_password_reset", "false")) {
                 %>
                 <tr>
-                    <td align="right"><fmt:message key="admin.provider.forcePasswordReset"/>:
+                    <td align="right"><label for="forcePasswordReset"><fmt:message key="admin.provider.forcePasswordReset"/>:</label>
                     </td>
                     <td>
-                        <select name="forcePasswordReset">
+                        <select id="forcePasswordReset" name="forcePasswordReset">
                             <option value="1" <% if (security != null && security.isForcePasswordReset() != null && security.isForcePasswordReset()) { %>
                                     SELECTED <%}%>>true
                             </option>
@@ -392,11 +435,19 @@
 
                 <tr>
                     <td colspan="2" align="center">
+                        <%-- The version of the login this form was first rendered from (SecurityEditVersion):
+                             a save from a form opened before another save changed the login is refused instead
+                             of undoing it. A re-shown draft carries the posted version, not the current one.
+                             Exactly one field may carry it: the browser checks read it with a strict locator. --%>
+                        <input type="hidden" name="<%= SecurityEditVersion.PARAMETER %>"
+                               value="<carlos:encode value='<%= isDraft ? java.util.Objects.toString(request.getParameter(SecurityEditVersion.PARAMETER), "") : SecurityEditVersion.of(security) %>' context="htmlAttribute"/>">
                         <input type="hidden" name="security_no" value="<carlos:encode value='<%= String.valueOf(security.getSecurityNo()) %>' context="htmlAttribute"/>">
                         <input type="submit" name="subbutton"
                                value='<fmt:message key="admin.securityupdatesecurity.btnSubmit"/>'>
+                        <% if (!isDraft) { %>
                         <input type="button" value="<fmt:message key="admin.securityupdatesecurity.btnDelete"/>"
                                onclick="document.getElementById('deleteSecurityForm').submit()">
+                        <% } %>
                     </td>
                 </tr>
                 <%
@@ -404,7 +455,7 @@
                 %>
             </form>
             <%
-                if (security != null) {
+                if (security != null && !isDraft) {
             %>
             <form id="deleteSecurityForm" method="post" action="${pageContext.request.contextPath}/admin/SecurityDelete" style="display:none">
                 <input type="hidden" name="keyword" value="<carlos:encode value='<%= String.valueOf(security.getSecurityNo()) %>' context="htmlAttribute"/>">

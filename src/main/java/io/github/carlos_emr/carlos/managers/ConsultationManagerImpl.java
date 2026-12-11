@@ -35,6 +35,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
@@ -101,6 +104,7 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.ConsultationResponseSea
 import io.github.carlos_emr.carlos.webserv.rest.to.model.OtnEconsult;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
@@ -167,10 +171,16 @@ public class ConsultationManagerImpl implements ConsultationManager {
     DocumentManager documentManager;
     @Autowired
     private DocumentAttachmentManager documentAttachmentManager;
-    @Autowired
     private AttachmentOwnershipService attachmentOwnershipService;
 
     private final Logger logger = MiscUtils.getLogger();
+
+    // Setter-injected: the older collaborators above are still field-injected, and the tests
+    // build this class through its no-arg constructor.
+    @Autowired
+    public void setAttachmentOwnershipService(AttachmentOwnershipService attachmentOwnershipService) {
+        this.attachmentOwnershipService = attachmentOwnershipService;
+    }
 
     public final String CON_REQUEST_ENABLED = "consultRequestEnabled";
     public final String CON_RESPONSE_ENABLED = "consultResponseEnabled";
@@ -186,7 +196,7 @@ public class ConsultationManagerImpl implements ConsultationManager {
         for (Object[] items : result) {
             ConsultationRequest consultRequest = (ConsultationRequest) items[0];
             LogAction.addLogSynchronous(loggedInInfo, "ConsultationManager.searchRequest", "id=" + consultRequest.getId());
-            r.add(convertToRequestSearchResult(items));
+            r.add(convertToRequestSearchResult(loggedInInfo, items));
         }
         return r;
     }
@@ -201,7 +211,7 @@ public class ConsultationManagerImpl implements ConsultationManager {
         for (Object[] items : result) {
             ConsultationResponse consultResponse = (ConsultationResponse) items[0];
             LogAction.addLogSynchronous(loggedInInfo, "ConsultationManager.searchResponse", "id=" + consultResponse.getId());
-            r.add(convertToResponseSearchResult(items));
+            r.add(convertToResponseSearchResult(loggedInInfo, items));
         }
         return r;
     }
@@ -218,6 +228,19 @@ public class ConsultationManagerImpl implements ConsultationManager {
 
     @Override
     public boolean hasOutstandingConsultations(LoggedInInfo loggedInInfo, Integer demographicNo) {
+        return hasOutstandingConsultations(loggedInInfo, demographicNo, new Date());
+    }
+
+    /**
+     * Checks whether a patient has incomplete consultation requests strictly older than one
+     * calendar month relative to the supplied {@code referenceDate}.
+     *
+     * @param loggedInInfo LoggedInInfo the current user's session info
+     * @param demographicNo Integer the patient demographic number
+     * @param referenceDate Date the reference timestamp used for threshold comparison
+     * @return boolean {@code true} if at least one incomplete consultation referral exceeds one month
+     */
+    boolean hasOutstandingConsultations(LoggedInInfo loggedInInfo, Integer demographicNo, Date referenceDate) {
         //Outstanding consultations = Incomplete consultation requests > 1 month
         ConsultationRequestSearchFilter filter = new ConsultationRequestSearchFilter();
         filter.setDemographicNo(demographicNo);
@@ -227,37 +250,81 @@ public class ConsultationManagerImpl implements ConsultationManager {
         List<ConsultationRequestSearchResult> results = search(loggedInInfo, filter);
         boolean outstanding = false;
         for (ConsultationRequestSearchResult result : results) {
-            if (result.getReferralDate() != null) {
-                Calendar cal = Calendar.getInstance();
-                cal.setTime(result.getReferralDate());
-                cal.roll(Calendar.MONTH, true);
-                if (new Date().after(cal.getTime())) {
-                    outstanding = true;
-                    break;
-                }
+            if (isReferralOlderThanOneMonth(result.getReferralDate(), referenceDate)) {
+                outstanding = true;
+                break;
             }
         }
         return outstanding;
     }
 
+    /**
+     * Checks whether a consultation referral date is strictly more than one calendar month
+     * earlier than the supplied reference date at calendar-date precision, advancing across
+     * year boundaries (for example, December into the following January) without treating a
+     * midnight-stored {@code TemporalType.DATE} referral as overdue on the threshold date itself.
+     *
+     * @param referralDate Date the consultation referral date to evaluate; may be {@code null}
+     * @param referenceDate Date the comparison timestamp (typically current time); may be {@code null}
+     * @return boolean {@code true} if both dates are non-null and {@code referenceDate}'s calendar date
+     *         is strictly after {@code referralDate} plus one calendar month; {@code false} otherwise
+     */
+    static boolean isReferralOlderThanOneMonth(Date referralDate, Date referenceDate) {
+        if (referralDate == null || referenceDate == null) {
+            return false;
+        }
+        LocalDate referralLocalDate = toLocalDate(referralDate);
+        LocalDate referenceLocalDate = toLocalDate(referenceDate);
+        return referenceLocalDate.isAfter(referralLocalDate.plusMonths(1));
+    }
+
+    private static LocalDate toLocalDate(Date date) {
+        if (date instanceof java.sql.Date sqlDate) {
+            return sqlDate.toLocalDate();
+        }
+        return Instant.ofEpochMilli(date.getTime()).atZone(ZoneId.systemDefault()).toLocalDate();
+    }
+
+    /**
+     * Loads a request with associations initialized for detached detail rendering.
+     * Audits the read only when the request exists.
+     *
+     * @param loggedInInfo authenticated caller whose consultation read privilege is checked
+     * @param id consultation request identifier
+     * @return the populated request, or {@code null} when absent
+     * @throws SecurityException if the caller lacks consultation read privilege
+     */
     @Override
     public ConsultationRequest getRequest(LoggedInInfo loggedInInfo, Integer id) {
         checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
 
-        ConsultationRequest request = consultationRequestDao.find(id);
-        // Log the requested id, not request.getId(): an unknown id returns null to the caller.
-        LogAction.addLogSynchronous(loggedInInfo, "ConsultationManager.getRequest", "id=" + id);
+        ConsultationRequest request = consultationRequestDao.findWithAssociations(id);
+        // An unknown id returns null to the caller; it is not audited as a successful read.
+        if (request != null) {
+            LogAction.addLogSynchronous(loggedInInfo, "ConsultationManager.getRequest", "id=" + request.getId());
+        }
 
         return request;
     }
 
+    /**
+     * Retrieves a consultation response and audits the read when the response exists.
+     *
+     * @param loggedInInfo current authenticated session information
+     * @param id consultation response identifier
+     * @return the consultation response, or {@code null} when it does not exist; missing responses
+     * are not recorded as successful reads
+     * @since 2026-01-24
+     */
     @Override
     public ConsultationResponse getResponse(LoggedInInfo loggedInInfo, Integer id) {
         checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
 
         ConsultationResponse response = consultationResponseDao.find(id);
-        // Log the requested id, not response.getId(): an unknown id returns null to the caller.
-        LogAction.addLogSynchronous(loggedInInfo, "ConsultationManager.getResponse", "id=" + id);
+        // An unknown id returns null to the caller; it is not audited as a successful read.
+        if (response != null) {
+            LogAction.addLogSynchronous(loggedInInfo, "ConsultationManager.getResponse", "id=" + response.getId());
+        }
 
         return response;
     }
@@ -286,6 +353,7 @@ public class ConsultationManagerImpl implements ConsultationManager {
     }
 
     @Override
+    @Transactional
     public void saveConsultationRequest(LoggedInInfo loggedInInfo, ConsultationRequest request) {
         if (request.getId() == null) { //new consultation request
             checkPrivilege(loggedInInfo, SecurityInfoManager.WRITE);
@@ -466,6 +534,8 @@ public class ConsultationManagerImpl implements ConsultationManager {
         Calendar calendar = Calendar.getInstance();
         calendar.add(Calendar.HOUR_OF_DAY, -1);
         EReferAttachment eReferAttachment = eReferAttachmentDao.getRecentByDemographic(demographicNo, calendar.getTime());
+        LogAction.addLogSynchronous(loggedInInfo, "ConsultationManager.getEReferAttachments",
+                "demographicNo=" + demographicNo);
         if (eReferAttachment == null) {
             return Collections.emptyList();
         }
@@ -582,7 +652,7 @@ public class ConsultationManagerImpl implements ConsultationManager {
      * @param items Object[] the JPA projection row
      * @return ConsultationRequestSearchResult the populated DTO
      */
-    private ConsultationRequestSearchResult convertToRequestSearchResult(Object[] items) {
+    private ConsultationRequestSearchResult convertToRequestSearchResult(LoggedInInfo loggedInInfo, Object[] items) {
         ConsultationRequestSearchResult result = new ConsultationRequestSearchResult();
 
         ConsultationRequest consultRequest = (ConsultationRequest) items[0];
@@ -593,13 +663,13 @@ public class ConsultationManagerImpl implements ConsultationManager {
 
 
         result.setAppointmentDate(joinDateAndTime(consultRequest.getAppointmentDate(), consultRequest.getAppointmentTime()));
-        result.setConsultant(professionalSpecialist);
-        result.setDemographic(demographic);
+        result.setConsultantSnapshot(io.github.carlos_emr.carlos.webserv.rest.conversion.EmbeddedRecordSnapshots.professionalSpecialist(loggedInInfo, professionalSpecialist));
+        result.setDemographicSnapshot(io.github.carlos_emr.carlos.webserv.rest.conversion.EmbeddedRecordSnapshots.demographic(loggedInInfo, demographic));
         result.setId(consultRequest.getId());
         result.setLastFollowUp(consultRequest.getFollowUpDate());
-        result.setMrp(provider);
+        result.setMrpSnapshot(io.github.carlos_emr.carlos.webserv.rest.conversion.EmbeddedRecordSnapshots.provider(loggedInInfo, provider));
         result.setReferralDate(consultRequest.getReferralDate());
-        result.setServiceName(consultationServices.getServiceDesc());
+        result.setServiceName(consultationServices == null ? null : consultationServices.getServiceDesc());
         result.setStatus(consultRequest.getStatus());
         result.setUrgency(consultRequest.getUrgency());
 
@@ -618,7 +688,7 @@ public class ConsultationManagerImpl implements ConsultationManager {
      * @param items Object[] the JPA projection row
      * @return ConsultationResponseSearchResult the populated DTO
      */
-    private ConsultationResponseSearchResult convertToResponseSearchResult(Object[] items) {
+    private ConsultationResponseSearchResult convertToResponseSearchResult(LoggedInInfo loggedInInfo, Object[] items) {
         ConsultationResponseSearchResult result = new ConsultationResponseSearchResult();
 
         ConsultationResponse consultResponse = (ConsultationResponse) items[0];
@@ -628,11 +698,11 @@ public class ConsultationManagerImpl implements ConsultationManager {
 
 
         result.setAppointmentDate(joinDateAndTime(consultResponse.getAppointmentDate(), consultResponse.getAppointmentTime()));
-        result.setReferringDoctor(professionalSpecialist);
-        result.setDemographic(demographic);
+        result.setReferringDoctorSnapshot(io.github.carlos_emr.carlos.webserv.rest.conversion.EmbeddedRecordSnapshots.professionalSpecialist(loggedInInfo, professionalSpecialist));
+        result.setDemographicSnapshot(io.github.carlos_emr.carlos.webserv.rest.conversion.EmbeddedRecordSnapshots.demographic(loggedInInfo, demographic));
         result.setId(consultResponse.getId());
         result.setLastFollowUp(consultResponse.getFollowUpDate());
-        result.setProvider(provider);
+        result.setProviderSnapshot(io.github.carlos_emr.carlos.webserv.rest.conversion.EmbeddedRecordSnapshots.provider(loggedInInfo, provider));
         result.setReferralDate(consultResponse.getReferralDate());
         result.setResponseDate(consultResponse.getResponseDate());
         result.setStatus(consultResponse.getStatus());
@@ -729,7 +799,32 @@ public class ConsultationManagerImpl implements ConsultationManager {
 
     @Override
     public List<EctFormData.PatientForm> getAttachedForms(LoggedInInfo loggedInInfo, int consultRequestId, int demographicNo) {
-        List<ConsultDocs> attachedForms = getAttachedDocumentsByType(loggedInInfo, consultRequestId, ConsultDocs.DOCTYPE_FORM);
+        // Consultation readers may not be allowed to read clinical forms. All consultation
+        // screens and packet builders use this filtered list; the omission notice compares it
+        // with the stored relationships without exposing or rendering those forms.
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_form", SecurityInfoManager.READ,
+                Integer.toString(demographicNo))) {
+            return Collections.emptyList();
+        }
+        return filterAttachedForms(loggedInInfo, demographicNo,
+                getAttachedDocumentsByType(loggedInInfo, consultRequestId, ConsultDocs.DOCTYPE_FORM));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<EctFormData.PatientForm> getAttachedForms(LoggedInInfo loggedInInfo, int consultRequestId,
+            int demographicNo, List<ConsultDocs> attachedForms) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_form", SecurityInfoManager.READ,
+                Integer.toString(demographicNo))) {
+            return Collections.emptyList();
+        }
+        return filterAttachedForms(loggedInInfo, demographicNo, attachedForms);
+    }
+
+    private List<EctFormData.PatientForm> filterAttachedForms(LoggedInInfo loggedInInfo, int demographicNo,
+            List<ConsultDocs> attachedForms) {
         List<EctFormData.PatientForm> filteredForms = new ArrayList<>(attachedForms.size());
         /*
          * Sure wish we didn't have to do this.  It's the only option without having to refactor a
@@ -758,7 +853,22 @@ public class ConsultationManagerImpl implements ConsultationManager {
 
     @Override
     public ArrayList<HashMap<String, ? extends Object>> getAttachedHRMDocuments(LoggedInInfo loggedInInfo, String demographicNo, String requestId) {
-        List<ConsultDocs> attachedHRMDocuments = getAttachedDocumentsByType(loggedInInfo, Integer.parseInt(requestId), ConsultDocs.DOCTYPE_HRM);
+        return getAttachedHRMDocuments(loggedInInfo, demographicNo, requestId,
+                getAttachedDocumentsByType(loggedInInfo, Integer.parseInt(requestId), ConsultDocs.DOCTYPE_HRM));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public ArrayList<HashMap<String, ? extends Object>> getAttachedHRMDocuments(LoggedInInfo loggedInInfo,
+            String demographicNo, String requestId, List<ConsultDocs> attachedHRMDocuments) {
+        // An optional attachment lookup is not an attempted direct HRM access. Match HRMUtil's
+        // global gate without generating a false denial audit during an ordinary consult view.
+        if (attachedHRMDocuments.isEmpty()
+                || !securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.READ, (String) null)) {
+            return new ArrayList<>();
+        }
         //TODO: refactor HRMUtil so that it's possible to call a function, pass in a particular HRM ID, and return the same information for that HRM that listHRMDocuments does
         //		once this is done, would be possible to simply iterate over attachedHRMDocuments
         //		In the absence of the above refactoring, the following gets the full listHRMDocuments and then filters for only the items that are actually attached to the consult
@@ -810,8 +920,9 @@ public class ConsultationManagerImpl implements ConsultationManager {
     }
 
     @Override
+    @Transactional
     public void archiveConsultationRequest(Integer requestId) {
-        ConsultationRequest c = consultationRequestDao.find(requestId);
+        ConsultationRequest c = consultationRequestDao.findWithAssociations(requestId);
         if (c != null) {
             List<ConsultationRequestExt> exts = consultationRequestExtDao.getConsultationRequestExts(requestId);
 

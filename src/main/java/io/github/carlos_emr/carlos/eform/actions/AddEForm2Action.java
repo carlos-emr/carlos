@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.email.core.EmailAttachmentSettings;
 import io.github.carlos_emr.carlos.email.core.EmailComposeStaging;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
+import io.github.carlos_emr.carlos.eform.util.EFormRenderMessage;
 import io.github.carlos_emr.carlos.eform.util.EFormSavedRenderResponse;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
 import io.github.carlos_emr.carlos.managers.EmailManager;
@@ -58,6 +59,7 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.eform.EFormOpenerLinks;
+import io.github.carlos_emr.carlos.eform.EFormDataUriCarrier;
 import io.github.carlos_emr.carlos.eform.EFormSubmissionGuard;
 import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
@@ -91,12 +93,6 @@ public class AddEForm2Action extends ActionSupport {
     private static final Logger logger = MiscUtils.getLogger();
     private static final String INVALID_FILENAME_MESSAGE_KEY = "dms.error.invalidFilename";
     private static final String ERROR_ATTRIBUTE = "error";
-    private static final String PDF_DOWNLOAD_FAILURE_MESSAGE = "This eForm (and attachments, if applicable) could not be downloaded.";
-    private static final String PDF_EDOC_FAILURE_MESSAGE =
-            "This eForm (and attachments, if applicable) could not be added to this patient’s documents.";
-    private static final String PDF_DOWNLOAD_MISSING_CONTENT_MESSAGE =
-            "Some content of this eForm could not be rendered. Review the omissions below before downloading it.";
-    private static final String PDF_PREVIEW_WARNING_MESSAGE = "This eForm was saved, but its PDF preview could not be generated.";
     private static final String ERROR_MESSAGE_ATTRIBUTE = "errorMessage";
     private static final String WARNING_MESSAGE_ATTRIBUTE = "warningMessage";
     private static final String PDF_PREVIEW_FALLBACK_SUFFIX = "_eform.pdf";
@@ -173,7 +169,10 @@ public class AddEForm2Action extends ActionSupport {
             return NONE;
         }
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_eform", "w", null)) {
+        // Read the signed-in user once: the privilege check and every save step below act for
+        // the same user, and a request without one is refused here rather than failing midway.
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)) {
             throw new SecurityException("missing required sec object (_eform)");
         }
 
@@ -186,7 +185,7 @@ public class AddEForm2Action extends ActionSupport {
         }
         try (claim) {
             try {
-                return executeSubmission(claim);
+                return executeSubmission(claim, loggedInInfo);
             } catch (RuntimeException e) {
                 if (claim.canRetry()) throw e;
                 // A commit acknowledgement or later clinical side effect failed. The token stays
@@ -224,10 +223,14 @@ public class AddEForm2Action extends ActionSupport {
                 new String[] {getText(followOnStep.labelKey)}));
     }
 
+    private String answerConflict(String message) {
+        return answerPlainText(HttpServletResponse.SC_CONFLICT, message);
+    }
+
     // FindSecBugs XSS_SERVLET: only fixed resource-bundle messages, served as non-sniffable plain text.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "Only constant-key localized messages; UTF-8 text/plain and nosniff; no request values are written")
-    private String answerConflict(String message) {
-        response.setStatus(HttpServletResponse.SC_CONFLICT);
+    private String answerPlainText(int status, String message) {
+        response.setStatus(status);
         response.setContentType("text/plain;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Content-Type-Options", "nosniff");
@@ -245,11 +248,10 @@ public class AddEForm2Action extends ActionSupport {
     // This method contains the existing save workflow with its clinical side effects.
     // Refactoring that workflow belongs in a separate change.
     @SuppressWarnings("java:S3776")
-    private String executeSubmission(EFormSubmissionGuard.Claim claim) {
+    private String executeSubmission(EFormSubmissionGuard.Claim claim, LoggedInInfo loggedInInfo) {
         logger.debug("==================SAVING ==============");
         HttpSession se = request.getSession();
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         boolean fax = "true".equals(request.getParameter("faxEForm"));
@@ -283,6 +285,7 @@ public class AddEForm2Action extends ActionSupport {
         //for each name="fieldname" value="myval"
         ArrayList<String> paramNames = new ArrayList<String>();  //holds "fieldname, ...."
         ArrayList<String> paramValues = new ArrayList<String>(); //holds "myval, ...."
+        Map<String, List<String>> submittedValues = new HashMap<>(); //every value of a field submitted more than once
         String fid = request.getParameter("efmfid");
         String demographic_no = request.getParameter("efmdemographic_no");
         String eform_link = validateEformLink(request.getParameter("eform_link"));
@@ -293,7 +296,14 @@ public class AddEForm2Action extends ActionSupport {
          * Part 2 of "counter hack for a hack" initialized in Javascript file
          * eform_floating_toolbar.js
          */
-        String[] imagePathPlaceHolders = request.getParameterValues("openosp-image-link");
+        String[] imagePathPlaceHolders = request.getParameterValues("carlos-image-link");
+
+        /*
+         * Signature and drawing data URIs the page moved out of the form's own fields so the WAF can
+         * exclude one known argument instead of the whole save (#3552); restored below.
+         */
+        String[] carriedDataUris = request.getParameterValues(EFormDataUriCarrier.PARAMETER);
+        String carriedDataUriNonce = request.getParameter(EFormDataUriCarrier.NONCE_PARAMETER);
 
         /*
          * An eform developer may add these to the eForm in order to auto
@@ -307,8 +317,11 @@ public class AddEForm2Action extends ActionSupport {
         String curField = "";
         while (paramNamesE.hasMoreElements()) {
             curField = paramNamesE.nextElement();
+            // CSRFGuard adds its session token to the posted form. It is not a field of the eForm,
+            // and every save stored it as a value row in the patient's record (#6909).
             if (curField.equalsIgnoreCase(PARENT_AJAX_ID)
-                    || curField.equals(EFormSubmissionGuard.PARAMETER)) {
+                    || curField.equals(EFormSubmissionGuard.PARAMETER)
+                    || curField.equals("CSRF-TOKEN")) {
                 continue;
             }
 
@@ -316,15 +329,37 @@ public class AddEForm2Action extends ActionSupport {
              * Remove these parameters from the request after the imagePathPlaceHolders variable is set.
              * These values do not need to be saved into the eform_values table.
              */
-            if (curField.equalsIgnoreCase("openosp-image-link")) {
+            if (curField.equalsIgnoreCase("carlos-image-link")
+                    || curField.equals(EFormDataUriCarrier.PARAMETER)
+                    || curField.equals(EFormDataUriCarrier.NONCE_PARAMETER)) {
                 continue;
             }
 
-            if (request.getParameter(curField) != null && (!request.getParameter(curField).trim().equals(""))) {
+            // Explicitly submitted empty values clear template defaults; absence remains distinct.
+            if (request.getParameter(curField) != null) {
                 paramNames.add(curField);
                 paramValues.add(request.getParameter(curField));
+                // paramValues holds one value per field, which is what the value rows and the
+                // chart templates use. A <select multiple> submits one value per chosen option
+                // under the same name; keep them all for the rendered form only.
+                String[] submitted = request.getParameterValues(curField);
+                if (submitted != null && submitted.length > 1) {
+                    submittedValues.put(curField, List.of(submitted));
+                }
             }
 
+        }
+
+        // Before anything reads paramValues: the stored values, the rendered form and the template's
+        // chart writes must all see the signature itself, never the reference the page left behind.
+        try {
+            EFormDataUriCarrier.restore(paramValues, carriedDataUris, carriedDataUriNonce);
+        } catch (EFormDataUriCarrier.InvalidCarriedValueException e) {
+            // Nothing is stored yet, so the claim stays retryable. The reason names the failed rule
+            // only; the value is a signature and is never logged. Answered directly, not through the
+            // error result: efmshowform_data.jsp renders a SAVED eForm and fails without an fdid.
+            logger.warn("Rejected eForm submission: {}", e.getMessage());
+            return answerPlainText(HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitDataUriRefused"));
         }
 
         EForm curForm = new EForm(fid, demographic_no, providerNo);
@@ -363,7 +398,15 @@ public class AddEForm2Action extends ActionSupport {
         //----names parsed
         //ActionMessages errors = curForm.setMeasurements(paramNames, paramValues);
         curForm.setFormSubject(subject);
-        curForm.setValues(paramNames, paramValues);
+        curForm.setValues(paramNames, paramValues, submittedValues);
+        // Rendering must see explicit clears, while value rows and chart-template substitutions
+        // retain the historical nonblank-only contract used by existing eForm consumers.
+        for (int i = paramValues.size() - 1; i >= 0; i--) {
+            if (paramValues.get(i).trim().isEmpty()) {
+                paramNames.remove(i);
+                paramValues.remove(i);
+            }
+        }
         if (!openerNames.isEmpty()) curForm.setOpenerValues(openerNames, openerValues);
         if (eform_link != null) curForm.setEformLink(eform_link);
         curForm.setAction();
@@ -462,7 +505,7 @@ public class AddEForm2Action extends ActionSupport {
             path = path.substring(0, path.indexOf(uri));
             path += request.getContextPath();
 
-            EFormUtil.writeEformTemplate(LoggedInInfo.getLoggedInInfoFromSession(request), paramNames, paramValues, curForm, fdid, program_no, path);
+            EFormUtil.writeEformTemplate(loggedInInfo, paramNames, paramValues, curForm, fdid, program_no, path);
             followOnStep = FollowOnStep.FOLLOW_ON;
         }
 
@@ -481,7 +524,7 @@ public class AddEForm2Action extends ActionSupport {
                     return offerSavedRenderCapacity(loggedInInfo, (String) request.getAttribute("fdid"),
                             demographic_no, EFormRenderApprovalService.Operation.EDOC, true);
                 }
-                setPdfError(PDF_EDOC_FAILURE_MESSAGE, e);
+                setPdfError(EFormRenderMessage.EDOC_FAILURE.text(request), e);
                 return "error";
             }
             followOnStep = FollowOnStep.FOLLOW_ON;
@@ -517,7 +560,7 @@ public class AddEForm2Action extends ActionSupport {
                     return offerSavedRenderCapacity(loggedInInfo, fdid, demographic_no,
                             EFormRenderApprovalService.Operation.DOWNLOAD, submitAndPdf);
                 }
-                setPdfError(PDF_DOWNLOAD_FAILURE_MESSAGE, e);
+                setPdfError(EFormRenderMessage.DOWNLOAD_FAILURE.text(request), e);
                 return "error";
             }
 
@@ -645,7 +688,7 @@ public class AddEForm2Action extends ActionSupport {
             }
             pdfBase64 = documentAttachmentManager.convertPDFToBase64(eFormPdfPath);
         } catch (Exception e) {
-            setPdfWarning(PDF_PREVIEW_WARNING_MESSAGE, e);
+            setPdfWarning(EFormRenderMessage.PREVIEW_NOT_GENERATED.text(request), e);
         }
 
         request.setAttribute("eFormPDF", pdfBase64);
@@ -700,7 +743,7 @@ public class AddEForm2Action extends ActionSupport {
     private String offerDownloadApproval(LoggedInInfo loggedInInfo, EformContentUnavailableException e,
             String fdid, String demographicNo, boolean autoClose) {
         String result = offerRenderApproval(loggedInInfo, e, fdid, demographicNo,
-                EFormRenderApprovalService.Operation.DOWNLOAD, PDF_DOWNLOAD_MISSING_CONTENT_MESSAGE,
+                EFormRenderApprovalService.Operation.DOWNLOAD, EFormRenderMessage.NOT_DOWNLOADED.text(request),
                 "eform/downloadEFormPdf", "eform.renderMissingContent.btnApproveAndDownload");
         if (autoClose && "missingContent".equals(result)) {
             request.setAttribute("approvalAutoClose", "true");
@@ -735,9 +778,9 @@ public class AddEForm2Action extends ActionSupport {
             // told a clinician who had clicked "Add to documents" that the eForm "could not be
             // downloaded" -- naming an action they never took and leaving them unsure whether the
             // document had been filed.
-            setPdfError(operation == EFormRenderApprovalService.Operation.EDOC
-                    ? PDF_EDOC_FAILURE_MESSAGE
-                    : PDF_DOWNLOAD_FAILURE_MESSAGE, e);
+            setPdfError((operation == EFormRenderApprovalService.Operation.EDOC
+                    ? EFormRenderMessage.EDOC_FAILURE
+                    : EFormRenderMessage.DOWNLOAD_FAILURE).text(request), e);
             return "error";
         }
         // efmfid: the template this submission was made from (read the same way the save path reads it).
@@ -758,12 +801,12 @@ public class AddEForm2Action extends ActionSupport {
             String fdid, String demographicNo) {
         String result = offerRenderApproval(loggedInInfo, e, fdid, demographicNo,
                 EFormRenderApprovalService.Operation.EDOC,
-                "This eForm could not be fully rendered, so it was not added to the patient's documents."
-                        + " Review the omissions below before archiving it.",
+                EFormRenderMessage.NOT_ADDED_TO_DOCUMENTS.text(request),
                 "eform/saveEFormAsEDoc", "eform.renderMissingContent.btnApproveAndAddToDocuments");
         return result;
     }
 
+    /** The eForm page shows the message in an alert; callers pass bundle text in the page's language (#6162). */
     private void setPdfError(String message, Exception e) {
         logger.error("eForm PDF preparation failed ({})", e.getClass().getSimpleName());
         request.setAttribute(ERROR_ATTRIBUTE, "true");
@@ -825,13 +868,12 @@ public class AddEForm2Action extends ActionSupport {
         request.setAttribute("attachedLabs", settings.attachedLabs());
         request.setAttribute("attachedHRMDocuments", settings.attachedHRMDocuments());
         request.setAttribute("attachedForms", settings.attachedForms());
-        request.setAttribute("emailPDFPassword", settings.emailPDFPassword());
-        request.setAttribute("emailPDFPasswordClue", settings.emailPDFPasswordClue());
         request.setAttribute("senderEmail", settings.senderEmail());
         request.setAttribute("subjectEmail", settings.subjectEmail());
         request.setAttribute("bodyEmail", settings.bodyEmail());
         request.setAttribute("encryptedMessageEmail", settings.encryptedMessageEmail());
         request.setAttribute("emailPatientChartOption", settings.emailPatientChartOption());
+        request.setAttribute("footerEmail", settings.footerEmail());
     }
 
     private void attachToEForm(LoggedInInfo loggedInInfo, String[] attachedEForms, String[] attachedDocuments, String[] attachedLabs, String[] attachedHRMDocuments, String[] attachedForms, String fdid, String demographic_no, String providerNo) {

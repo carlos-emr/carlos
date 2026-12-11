@@ -62,12 +62,23 @@ const SCAN = path.join(__dirname, 'deb-server-log-phi-scan.sh');
 const STATUSES = [400, 403, 404, 405];
 const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
 
+/**
+ * Where a tokened POST probe carries its CSRF token. CSRFGuard reads a classic form POST's token from the
+ * body, so the Struts probes send it there. The REST surface reads it only from the CSRF-TOKEN header
+ * (RestCsrfRequestFilter): a form-encoded POST whose token is in the body is what a cross-site form can
+ * send, so the filter refuses it 403 before any resource is matched, and the 405 probe would never reach
+ * the container's method check.
+ */
+function csrfTokenCarrier(probePath) {
+  return probePath.startsWith('ws/rs/') ? 'header' : 'form';
+}
+
 /*
  * Each probe: { status, as, method?, path, query?, form?, token? }.
  *   as     'full' (the test login), 'clerk' (no sec objects) or 'locked' (doctor locked out of the patient)
  *   query  / form  parameters; the placeholders {N} {HIN} {LAST} {FIRST} are filled with the fixture
  *   token  a POST sends the session's CSRF token (so CSRFGuard lets it reach the action); without it
- *          CSRFGuard answers 403 itself
+ *          CSRFGuard answers 403 itself. csrfTokenCarrier says where the token travels
  * Every probe carries the patient in more than one place so an error page that echoes any of them shows.
  * Routes were chosen by reading the Struts maps and the actions' sendError calls, then confirmed live.
  */
@@ -76,8 +87,9 @@ const FAMILIES = [
   {
     name: 'demographic',
     probes: [
-      // The label action rejects an identifier it cannot read; the HIN is the bad identifier.
-      { status: 400, path: 'demographic/printDemoLabelAction', query: { ...PATIENT, demographic_no: '{HIN}', demographicNo: '{N}' } },
+      // A 10-digit HIN can fit in a Java int and reach PDF generation. The suffix
+      // makes validation fail for every HIN while still carrying it to the error page.
+      { status: 400, path: 'demographic/printDemoLabelAction', query: { ...PATIENT, demographic_no: '{HIN}x', demographicNo: '{N}' } },
       { status: 403, as: 'locked', path: 'demographic/DemographicEdit', query: PATIENT },
       { status: 403, as: 'clerk', path: 'demographic/DemographicEdit', query: PATIENT },
       { status: 404, path: 'demographic/NoSuchDemographicAction', query: PATIENT },
@@ -168,7 +180,8 @@ const FAMILIES = [
   {
     name: 'admin',
     probes: [
-      { status: 400, path: 'admin/DemographicMergeRecord', query: { limit1: '{HIN}', keyword: '{LAST}', search_mode: 'search_name', demographic_no: '{N}' } },
+      // As with the label identifier, a numeric HIN can be a valid int offset.
+      { status: 400, path: 'admin/DemographicMergeRecord', query: { limit1: '{HIN}x', keyword: '{LAST}', search_mode: 'search_name', demographic_no: '{N}' } },
       { status: 403, as: 'clerk', path: 'admin/SecuritySearchResults', query: { keyword: '{LAST}', hin: '{HIN}', demographic_no: '{N}' } },
       { status: 404, path: 'admin/NoSuchAdminAction', query: PATIENT },
       { status: 405, path: 'admin/SecurityDelete', query: PATIENT },
@@ -310,9 +323,10 @@ async function workflow(s) {
     };
     if (method === 'POST') {
       const form = new URLSearchParams(Object.entries(probe.form || {}).map(([key, value]) => [key, fill(value)]));
-      if (probe.token) form.set('CSRF-TOKEN', token);
-      options.data = form.toString();
       options.headers = { ...options.headers, ...FORM };
+      if (probe.token && csrfTokenCarrier(probe.path) === 'header') options.headers['CSRF-TOKEN'] = token;
+      else if (probe.token) form.set('CSRF-TOKEN', token);
+      options.data = form.toString();
     }
     const row = {
       family, status: probe.status, as: probe.as || 'full', method, route: describeRoute(probe.path),
@@ -353,7 +367,9 @@ async function workflow(s) {
     h.assert(sql.value(`SELECT COUNT(*) FROM demographic WHERE demographic_no=${patient} AND hin=${h.sqlString(hin)}`) === '1',
       'The patient fixture did not take its health number');
     h.assert(fixture.roleHoldsNothing('er_clerk'), 'er_clerk is expected to hold no sec object');
-    clerk = await signIn(s, fixture.addLogin('er_clerk'));
+    // This role has no appointment read privilege either. Verify its schedule
+    // landing is an authenticated application 403 before probing other routes.
+    clerk = await signIn(s, fixture.addLogin('er_clerk'), { allowForbiddenSchedule: true });
     const login = fixture.addLogin('doctor');
     h.assert(fixture.lockPatient(login, patient).length === 2, 'The patient lock rows were not written');
     doctor = await signIn(s, login);
@@ -463,4 +479,4 @@ async function workflow(s) {
 }
 
 if (require.main === module) runWorkflow('phi-in-error-pages', workflow, { openMaster: false });
-module.exports = { workflow, detector, maskedContext, originOf, readAnswer, describeRoute, FAMILIES };
+module.exports = { workflow, detector, maskedContext, originOf, readAnswer, describeRoute, csrfTokenCarrier, FAMILIES };

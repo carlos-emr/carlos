@@ -56,11 +56,15 @@
 
 %>
 <%@ page
-        import="java.util.*, java.sql.*, io.github.carlos_emr.*, java.text.*, java.lang.*"
+        import="java.util.*, io.github.carlos_emr.*, java.lang.*"
         errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "vos données d'entrée"),
+     which ended the string, so the script failed to parse in that language. --%>
+<fmt:message key="schedule.scheduleholidaysetting.msgCheckInput" var="checkInputMessage"/>
 
 
 <jsp:useBean id="scheduleHolidayBean" class="java.util.Hashtable" scope="session"/>
@@ -68,7 +72,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ScheduleHoliday" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleHolidayDao" %>
 <%@ page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
+
 <%
     ScheduleHolidayDao scheduleHolidayDao = SpringUtils.getBean(ScheduleHolidayDao.class);
     ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
@@ -158,7 +162,7 @@
 
             function checkInput() {
                 if (document.schedule.holiday_name.value == "") {
-                    alert('<fmt:message key="schedule.scheduleholidaysetting.msgCheckInput"/>');
+                    alert('${carlos:forJavaScript(checkInputMessage)}');
                     return false;
                 } else {
                     return true;

@@ -54,10 +54,10 @@
 
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 
-<%@ page import="io.github.carlos_emr.carlos.billing.ca.bc.data.*,io.github.carlos_emr.carlos.billing.ca.bc.pageUtil.*" %>
+
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.BillingreferralDao" %>
 <%@ page import="java.util.ArrayList" %>
@@ -470,14 +470,14 @@
                                             BillingBillingManager.BillingItem bi = (BillingBillingManager.BillingItem) billItem.get(i);
                                         %>
                                         <tr>
-                                            <td><%=bi.getServiceCode()%>
+                                            <td><carlos:encode value='<%= bi.getServiceCode() %>'/>
                                             </td>
-                                            <td><%=bi.getDescription()%>
+                                            <td><carlos:encode value='<%= bi.getDescription() %>'/>
                                             </td>
                                             <td><%=bi.getUnit()%>
                                             </td>
                                             <td><input type="text" class="form-control"
-                                                       name="dispPrice+<%=bi.getServiceCode()%>"
+                                                       name="dispPrice+<carlos:encode value='<%= bi.getServiceCode() %>' context="htmlAttribute"/>"
                                                        value="<%=bi.getDispPrice()%>"/></td>
                                             <td><%=bi.getDispLineTotal()%>
                                             </td>
@@ -577,7 +577,9 @@
             <div class="container-fluid ">
                 <div class="float-end button-bar">
                     <%if ("pri".equalsIgnoreCase(bean.getBillingType())) {%>
-                    <input class="btn btn-primary" type="submit" name="submit" value="Save & Print Receipt"/>
+                    <button class="btn btn-primary" type="submit" name="submit" value="saveAndPrintReceipt">
+                        Save and Print Receipt
+                    </button>
                     <%}%>
                     <% if (request.getAttribute("GOBACKWCB") != null && request.getAttribute("GOBACKWCB").equals("true")) {%>
                     <input class="btn btn-warning" type="button" name="Submit3" value="Go Back"

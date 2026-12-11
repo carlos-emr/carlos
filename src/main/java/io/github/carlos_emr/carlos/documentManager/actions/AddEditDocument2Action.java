@@ -41,9 +41,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Date;
-import java.util.Hashtable;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.ResourceBundle;
 
@@ -58,12 +59,12 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
-import io.github.carlos_emr.carlos.commn.dao.DocumentExtraReviewerDao;
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentStorageDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
-import io.github.carlos_emr.carlos.commn.model.DocumentExtraReviewer;
+import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.DocumentStorage;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.SecRole;
@@ -125,6 +126,8 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
     private static final String ERROR_NO_WRITE_KEY = "dms.addDocument.errorNoWrite";
     private static final String ERROR_ZERO_SIZE_KEY = "dms.addDocument.errorZeroSize";
     private static final String ERROR_DUPLICATE_KEY = "dms.addDocument.errorDuplicate";
+    private static final String ERROR_DESCRIPTION_TOO_LONG = "desctoolong";
+    private static final String ERROR_DESCRIPTION_TOO_LONG_KEY = "dms.error.descriptionTooLong";
     private static final String PARAM_FUNCTION = "function";
     private static final String PARAM_FUNCTION_ID = "functionid";
     private static final String PARAM_CUR_USER = "curUser";
@@ -135,7 +138,23 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
     HttpServletResponse response = ServletActionContext.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public AddEditDocument2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public AddEditDocument2Action(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /**
      * Handles HTML5 multi-file document uploads. Validates file size, saves the file
@@ -147,11 +166,11 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
      * @throws SecurityException if the user lacks _edoc write privilege
      */
     public String html5MultiUpload() throws Exception {
-        ResourceBundle props = ResourceBundle.getBundle("oscarResources");
-
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "w", null)) {
             throw new SecurityException("missing required sec object (_edoc)");
         }
+        if (rejectNonPost()) return NONE;
+        ResourceBundle props = ResourceBundle.getBundle("oscarResources");
 
         File uploadedDocFile = this.getDocFile();
         if (uploadedDocFile == null) {
@@ -336,13 +355,14 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = {"UNVALIDATED_REDIRECT", "IMPROPER_UNICODE"}, justification = "Redirects are same-origin application paths; Locale.ROOT module folding uses a closed ASCII allowlist and rejects all non-matching tokens")
     public String execute2() {
+        if (rejectNonPost()) return NONE;
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "w", null)) {
             throw new SecurityException("missing required sec object (_edoc)");
         }
 
         if (this.getMode().equals("") && this.getFunction().equals("") && this.getFunctionId().equals("")) {
             // file size exceeds the upload limit
-            Hashtable errors = new Hashtable();
+            Map<String, String> errors = new HashMap<>();
             errors.put("uploaderror", "dms.error.uploadError");
             request.setAttribute("docerrors", errors);
             request.setAttribute("editDocumentNo", "");
@@ -359,7 +379,7 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
                 IncomingDocumentCapacityResponse.requirePatientDocumentWriteAccess(securityInfoManager,
                         LoggedInInfo.getLoggedInInfoFromSession(request), this.getFunctionId() == null ? null : this.getFunctionId().trim());
             }
-            // if add/edit success then send redirect, if failed send a forward (need the formdata and errors hashtables while trying to avoid POSTDATA messages)
+            // if add/edit success then send redirect, if failed send a forward (need the formdata and errors maps while trying to avoid POSTDATA messages)
             if (addDocument(request)) { // if success
                 try {
                     response.sendRedirect(buildAddSuccessRedirect());
@@ -421,11 +441,18 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private boolean addDocument(HttpServletRequest request) {
+        if (rejectOverlongDescription()) {
+            return false;
+        }
 
-        Hashtable errors = new Hashtable();
+        Map<String, String> errors = new HashMap<>();
         try {
             if ((this.getDocDesc().length() == 0) || (this.getDocDesc().equals("Enter Title"))) {
                 errors.put("descmissing", "dms.error.descriptionInvalid");
+                throw new Exception();
+            }
+            if (!descriptionFits()) {
+                errors.put(ERROR_DESCRIPTION_TOO_LONG, ERROR_DESCRIPTION_TOO_LONG_KEY);
                 throw new Exception();
             }
             if (this.getDocType().length() == 0) {
@@ -518,15 +545,23 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
 
             // ---
             String doc_no = EDocUtil.addDocumentSQL(newDoc);
-            LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_DOCUMENT, doc_no, request.getRemoteAddr());
             // add note if document is added under a patient
             String module = this.getFunction().trim();
             String moduleId = this.getFunctionId().trim();
+            if (module.equals("demographic")) {
+                // Filed onto a chart: the audit row names the patient, so the upload can be found from it.
+                LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_DOCUMENT, doc_no, request.getRemoteAddr(), moduleId);
+            } else {
+                LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_DOCUMENT, doc_no, request.getRemoteAddr());
+            }
             if (module.equals("demographic")) {// doc is uploaded under a patient, moduleId become demo no.
 
                 Date now = EDocUtil.getDmsDateTimeAsDate();
 
-                String docDesc = EDocUtil.getLastDocumentDesc();
+                // The note names and links the document saved above, not the clinic's newest one:
+                // the newest belongs to whoever uploaded last, so two uploads at once put each
+                // note on the other patient's document (#6927).
+                String savedDescription = newDoc.getDescription();
 
                 CaseManagementNote cmn = new CaseManagementNote();
                 cmn.setUpdate_date(now);
@@ -548,7 +583,7 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
                     provLastName = provider.getLastName();
                 }
 
-                String strNote = "Document" + " " + docDesc + " " + "created at " + now + " by " + provFirstName + " " + provLastName + ".";
+                String strNote = "Document" + " " + savedDescription + " " + "created at " + now + " by " + provFirstName + " " + provLastName + ".";
 
                 cmn.setNote(strNote);
                 cmn.setSigned(true);
@@ -569,7 +604,7 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
                 // Add a noteLink to casemgmt_note_link
                 CaseManagementNoteLink cmnl = new CaseManagementNoteLink();
                 cmnl.setTableName(CaseManagementNoteLink.DOCUMENT);
-                cmnl.setTableId(Long.parseLong(EDocUtil.getLastDocumentNo()));
+                cmnl.setTableId(Long.parseLong(doc_no));
                 cmnl.setNoteId(note_id);
 
                 EDocUtil.addCaseMgmtNoteLink(cmnl);
@@ -589,6 +624,16 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
     }
 
     /**
+     * Whether the posted description fits {@code document.docdesc} as it is stored ({@link EDoc}
+     * trims it). The packaged database cuts a longer one off without an error, so add and edit
+     * refuse it with a {@code docerrors} message before anything is written; the page's
+     * {@code maxlength} and its submit check are only the visible half.
+     */
+    private boolean descriptionFits() {
+        return Document.descriptionFits(this.getDocDesc().trim());
+    }
+
+    /**
      * Edits an existing document's metadata and optionally replaces its file content.
      * Handles reviewer assignment, extra reviewer tracking, and document type updates.
      *
@@ -598,7 +643,11 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private String editDocument(HttpServletRequest request) {
-        Hashtable errors = new Hashtable();
+        Map<String, String> errors = new HashMap<>();
+        io.github.carlos_emr.carlos.documentManager.IncomingDocumentMutationLock.Lease sourceLease = null;
+        File publishedReplacement = null;
+        boolean attemptedSave = false;
+        boolean rollbackConfirmed = false;
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "w", null)) {
             throw new SecurityException("missing required sec object (_edoc)");
@@ -607,10 +656,18 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
         // JSP or reach content, reviewer, audit or metadata mutations.
         IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(securityInfoManager,
                 LoggedInInfo.getLoggedInInfoFromSession(request), this.getMode());
+        if (rejectOverlongDescription()) {
+            request.setAttribute("editDocumentNo", this.getMode());
+            return "failEdit";
+        }
 
         try {
             if (this.getDocDesc().length() == 0) {
                 errors.put("descmissing", "dms.error.descriptionInvalid");
+                throw new Exception();
+            }
+            if (!descriptionFits()) {
+                errors.put(ERROR_DESCRIPTION_TOO_LONG, ERROR_DESCRIPTION_TOO_LONG_KEY);
                 throw new Exception();
             }
             if (this.getDocType().length() == 0) {
@@ -620,6 +677,12 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
             String fileName = "";
             boolean updateFileContent = false;
             File validatedDocFile = null;
+            // Refuse a document that is gone before any replacement content is written. The
+            // locked save below checks again, because the row can still vanish after this read.
+            var storedBeforeUpload = SpringUtils.getBean(DocumentDao.class).find(Integer.parseInt(this.getMode()));
+            if (storedBeforeUpload == null || storedBeforeUpload.getStatus() == 'D') {
+                throw new io.github.carlos_emr.carlos.documentManager.DocumentReviewService.MissingDocument();
+            }
 
             if (CarlosProperties.getInstance().getBooleanProperty("ALLOW_UPDATE_DOCUMENT_CONTENT", "true"))
             {
@@ -640,21 +703,38 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
                 }
             }
 
+            if (updateFileContent && validatedDocFile.length() == 0) {
+                errors.put("uploaderror", "dms.error.uploadError");
+                throw new FileNotFoundException("Uploaded document is empty");
+            }
+            boolean reviewIntent = this.getReviewDoc() || this.isExtraReviewDoc();
+            if (reviewIntent || updateFileContent) {
+                if (!io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision.valid(request.getParameter("contentRevision"))) {
+                    throw new io.github.carlos_emr.carlos.documentManager.DocumentReviewService.Conflict();
+                }
+                if (storedBeforeUpload.getStatus() != 'H') {
+                    try {
+                        File directory = PathValidationUtils.validateConfiguredDirectory(
+                                CarlosProperties.getInstance().getDocumentDirectory(), "DOCUMENT_DIR");
+                        sourceLease = io.github.carlos_emr.carlos.documentManager.IncomingDocumentMutationLock.acquire(
+                                io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision.resolveStoredChild(
+                                        directory, storedBeforeUpload.getDocfilename()), directory);
+                    } catch (IOException | SecurityException unavailable) {
+                        errors.put("sourceunavailable", "documentMutation.sourceUnavailable");
+                        throw new FileNotFoundException("Stored document source is unavailable");
+                    }
+                }
+                SpringUtils.getBean(io.github.carlos_emr.carlos.documentManager.DocumentReviewService.class)
+                        .requireContent(storedBeforeUpload, request.getParameter("contentRevision"));
+            }
+
+            // The posted reviewer fields describe the page as it was loaded and are never stored:
+            // saveStoredEdit sets the reviewer from the stored row and the signed-in provider.
             String reviewerId = filled(this.getReviewerId()) ? this.getReviewerId() : "";
             String reviewDateTime = filled(this.getReviewDateTime()) ? this.getReviewDateTime() : "";
-
-            if (!filled(reviewerId) && this.getReviewDoc()) {
-                LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-                reviewerId = loggedInInfo.getLoggedInProviderNo();
-                reviewDateTime = UtilDateUtilities.DateToString(new Date(), EDocUtil.REVIEW_DATETIME_FORMAT);
-                if (this.getFunction() != null && this.getFunction().equals("demographic")) {
-                    LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.REVIEWED, LogConst.CON_DOCUMENT, this.getMode(),
-request.getRemoteAddr(), this.getFunctionId());
-                } else {
-                    LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.REVIEWED, LogConst.CON_DOCUMENT, this.getMode(),
-request.getRemoteAddr());
-                }
-            }
+            // Either flag asks for a review by the signed-in provider. Whether it is the first or an
+            // additional review is decided from the stored document, not from which flag the page set.
+            boolean reviewRequested = this.getReviewDoc() || this.isExtraReviewDoc();
 
             EDoc newDoc = new EDoc(this.getDocDesc(), this.getDocType(), fileName, "", this.getDocCreator(), this.getResponsibleId(),
 this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, this.getFunction(), this.getFunctionId());
@@ -678,7 +758,8 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
                     throw new FileNotFoundException("Uploaded document is empty");
                 }
                 try {
-                    fileName = PathValidationUtils.validateGeneratedFileName(newDoc.getFileName());
+                    fileName = replacementFileName(newDoc.getFileName());
+                    newDoc.setFileName(fileName);
                 } catch (FileValidationException e) {
                     errors.put("filenameinvalid", "dms.error.invalidFilename");
                     throw e;
@@ -686,7 +767,8 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
                 // save local file
                 File writtenFile;
                 try {
-                    writtenFile = writeValidatedUpload(uploadForUpdate, fileName);
+                    writtenFile = writeValidatedUpload(uploadForUpdate, fileName, false);
+                    publishedReplacement = writtenFile;
                 } catch (IOException | RuntimeException e) {
                     // See addDocument: RuntimeException must set the error before it reaches the
                     // trailing catch(Exception), or the edit form re-renders with no message.
@@ -700,39 +782,43 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
                     addActionError(getText("dms.error.uploadError"));
                     throw new IOException("Failed to write uploaded document");
                 }
+                newDoc.setContentType(this.docFileContentType);
                 if (fileName != null && fileName.regionMatches(true, fileName.length() - 4, ".pdf", 0, 4)) {
                     newDoc.setContentType("application/pdf");
                     int numberOfPages = countNumOfPages(fileName);
                     newDoc.setNumberOfPages(numberOfPages);
                 }
             }
-            if (this.getReviewDoc()) {
-                newDoc.setReviewDateTime(UtilDateUtilities.DateToString(new Date(), EDocUtil.REVIEW_DATETIME_FORMAT));
-            }
 
-            if (this.isExtraReviewDoc()) {
-                DocumentExtraReviewer der = new DocumentExtraReviewer();
-                der.setDocumentNo(Integer.parseInt(newDoc.getDocId()));
-                der.setReviewDateTime(new Date());
-                der.setReviewerProviderNo(this.getExtraReviewerId());
+            attemptedSave = true;
+            SpringUtils.getBean(io.github.carlos_emr.carlos.documentManager.DocumentReviewService.class).edit(
+                    LoggedInInfo.getLoggedInInfoFromSession(request), newDoc, reviewRequested, updateFileContent, false,
+                    request.getParameter("contentRevision"), request.getParameter("metadataRevision"));
+            publishedReplacement = null; // Now owned by the committed document.
 
-                DocumentExtraReviewerDao derDao = SpringUtils.getBean(DocumentExtraReviewerDao.class);
-                derDao.persist(der);
-
-                //don't lose the initial review
-                this.setReviewDoc(true);
-                newDoc.setReviewDateTime(this.getReviewDateTime());
-            }
-
-            EDocUtil.editDocumentSQL(newDoc, this.getReviewDoc());
-
-            if (this.getFunction() != null && this.getFunction().equals("demographic")) {
-                LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.UPDATE, LogConst.CON_DOCUMENT, this.getMode(), request.getRemoteAddr(), this.getFunctionId());
-            } else {
-                LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.UPDATE, LogConst.CON_DOCUMENT, this.getMode(), request.getRemoteAddr());
-
-            }
-
+        } catch (io.github.carlos_emr.carlos.documentManager.DocumentReviewService.SaveFailure failure) {
+            rollbackConfirmed = failure.rollbackConfirmed();
+            Throwable cause = failure.getCause();
+            if (cause instanceof SecurityException denied) throw denied;
+            errors.put(cause instanceof io.github.carlos_emr.carlos.documentManager.DocumentReviewService.MissingDocument
+                    ? "documentmissing" : "savefailure", cause instanceof io.github.carlos_emr.carlos.documentManager.DocumentReviewService.MissingDocument
+                    ? "dms.error.documentMissing" : cause instanceof io.github.carlos_emr.carlos.documentManager.DocumentReviewService.Conflict
+                    ? "dms.error.documentChanged" : rollbackConfirmed ? "dms.error.saveFailed" : "dms.error.saveUnconfirmed");
+            MiscUtils.getLogger().error("Document save failed ({})", cause.getClass().getSimpleName());
+            request.setAttribute("docerrors", errors);
+            request.setAttribute("editDocumentNo", this.getMode());
+            return "failEdit";
+        } catch (io.github.carlos_emr.carlos.documentManager.DocumentReviewService.Conflict _) {
+            errors.put("sourcechanged", "dms.error.documentChanged");
+            request.setAttribute("docerrors", errors);
+            request.setAttribute("editDocumentNo", this.getMode());
+            return "failEdit";
+        } catch (io.github.carlos_emr.carlos.documentManager.DocumentReviewService.MissingDocument _) {
+            // The document was removed by someone else; say so rather than re-render a silent form.
+            errors.put("documentmissing", "dms.error.documentMissing");
+            request.setAttribute("docerrors", errors);
+            request.setAttribute("editDocumentNo", this.getMode());
+            return "failEdit";
         } catch (FileValidationException e) {
             request.setAttribute("docerrors", errors);
             request.setAttribute("editDocumentNo", this.getMode());
@@ -741,13 +827,47 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
             request.setAttribute("docerrors", errors);
             request.setAttribute("editDocumentNo", this.getMode());
             return "failEdit";
+        } catch (SecurityException denied) {
+            throw denied;
         } catch (Exception e) {
+            if (errors.isEmpty()) errors.put("savefailure", "dms.error.saveFailed");
             request.setAttribute("docerrors", errors);
             request.setAttribute("editDocumentNo", this.getMode());
             MiscUtils.getLogger().error("Failed to edit document ({})", e.getClass().getSimpleName());
             return "failEdit";
+        } finally {
+            if (publishedReplacement != null && (!attemptedSave || rollbackConfirmed)) {
+                deleteIncompleteWrittenUpload(publishedReplacement);
+            }
+            if (sourceLease != null) sourceLease.close();
         }
         return "successEdit";
+    }
+
+    private boolean rejectNonPost() {
+        if ("POST".equals(request.getMethod())) return false;
+        response.setHeader("Allow", "POST");
+        response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        return true;
+    }
+
+    /** ASCII upload names must fit both the filesystem component and docfilename VARCHAR(255). */
+    static String replacementFileName(String original) {
+        String name = PathValidationUtils.validateGeneratedFileName(original);
+        // Refile readers remove the historic fourteen-digit upload timestamp.
+        // Keep it first, with the unique component in the retained portion.
+        String datePrefix = name.matches("[0-9]{14}.+") ? name.substring(0, 14) : "";
+        if (!datePrefix.isEmpty()) name = name.substring(14);
+        String prefix = datePrefix + java.util.UUID.randomUUID() + "-";
+        int remaining = 255 - prefix.length();
+        if (name.length() > remaining) {
+            int extensionStart = name.lastIndexOf('.');
+            String suffix = extensionStart >= 0 && extensionStart < name.length() - 1
+                    ? name.substring(extensionStart) : "";
+            if (suffix.length() >= remaining) throw new FileValidationException(PathValidationUtils.INVALID_FILENAME_MESSAGE);
+            name = name.substring(0, remaining - suffix.length()) + suffix;
+        }
+        return PathValidationUtils.validateGeneratedFileName(prefix + name);
     }
 
 
@@ -818,10 +938,23 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
     }
 
     private static void moveUploadedFile(Path tempPath, Path savePath, boolean replaceExisting) throws IOException {
-        if (!replaceExisting && Files.exists(savePath)) {
-            throw new FileAlreadyExistsException(savePath.toString());
+        if (replaceExisting) {
+            Files.move(tempPath, savePath, StandardCopyOption.ATOMIC_MOVE);
+            return;
         }
-        Files.move(tempPath, savePath, StandardCopyOption.ATOMIC_MOVE);
+        // Sibling staging and final names are on the same filesystem. Creating a link is an
+        // atomic no-clobber publication, including when another writer wins after an existence check.
+        Files.createLink(savePath, tempPath);
+        try {
+            try (var directory = java.nio.channels.FileChannel.open(savePath.getParent(), java.nio.file.StandardOpenOption.READ)) {
+                directory.force(true);
+            }
+            Files.delete(tempPath);
+        } catch (IOException failure) {
+            try { Files.delete(savePath); }
+            catch (IOException cleanup) { failure.addSuppressed(cleanup); }
+            throw failure;
+        }
     }
 
     private static void deleteTempFile(Path tempPath, Exception originalError) {
@@ -845,8 +978,9 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
         FileInputStream fin = null;
         try {
             fin = new FileInputStream(file);
-            byte fileContents[] = new byte[(int) file.length()];
-            fin.read(fileContents);
+            // One read(byte[]) may return fewer bytes than the file holds, which stored a
+            // truncated, zero-padded document (#3027); readAllBytes reads to end of file.
+            byte[] fileContents = fin.readAllBytes();
             DocumentStorage docStor = new DocumentStorage();
             docStor.setFileContents(fileContents);
             docStor.setDocumentNo(documentNo);
@@ -1137,6 +1271,20 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
     private String docType = "";
     private String docClass = "";
     private String docSubClass = "";
+    private static final int MAX_DESCRIPTION_LENGTH = 255;
+
+    /** Refuse before file, metadata, reviewer, note or audit writes; SQL VARCHAR counts code points. */
+    private boolean rejectOverlongDescription() {
+        if (docDesc == null || docDesc.codePointCount(0, docDesc.length()) <= MAX_DESCRIPTION_LENGTH) {
+            return false;
+        }
+        Map<String, String> errors = new HashMap<>();
+        errors.put("descmissing", "dms.error.descriptionTooLong");
+        request.setAttribute("docerrors", errors);
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        return true;
+    }
+
     private String docDesc = "";
     private String docCreator = "";
     private String responsibleId = "";
@@ -1442,7 +1590,7 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
 
     private String docFileFileName;
     private String docFileContentType;
-    /** Error hashtable key set when filename validation fails during bind; checked by execute methods. */
+    /** Error map key set when filename validation fails during bind; checked by execute methods. */
     private String docFileBindErrorKey;
 
     public String getDocFileFileName() {

@@ -1,0 +1,233 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/**
+ * Source tests for the two province lists of the master record edit page
+ * (WEB-INF/jsp/demographic/edit.jsp, issue #6986).
+ *
+ * With iso3166.2.enabled the lists hold ISO 3166-2 codes (CA-BC). A record can hold a bare
+ * Canadian code (BC, as OSCAR 19 and the CDS import store it), OT, US or nothing. The page
+ * started every such record on Ontario, and the save stores whatever the list shows, so saving
+ * a record for any reason turned its province into CA-ON.
+ *
+ * The page script is taken from the JSP unchanged, with the three server-written values put in,
+ * and run against a small model of the four selects and of the /demographicSupport answers.
+ *
+ * Run with:
+ *   node --test scripts/demographic-province-lists.test.js
+ */
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+const ROOT = path.join(__dirname, '..');
+const PAGE = fs.readFileSync(path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'demographic', 'edit.jsp'), 'utf8');
+const ISO = JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'main', 'resources', 'iso-3166-2.json'), 'utf8'));
+
+/** The page's start-up block and its province-list functions, with the server values filled in. */
+function pageScript({ province, residentialProvince, configuredDefault }) {
+  const startUp = PAGE.indexOf('jQuery(document).ready(function () {\n\n                jQuery("#country").on(\'change\'');
+  const startUpEnd = PAGE.indexOf('</script>', startUp);
+  const lists = PAGE.indexOf('var CANADIAN_PROVINCE_CODES');
+  const listsEnd = PAGE.indexOf('</script>', lists);
+  assert.ok(startUp > 0 && startUpEnd > startUp && lists > startUpEnd && listsEnd > lists,
+    'edit.jsp no longer has the province start-up block followed by the province-list functions');
+
+  const quoted = (value) => JSON.stringify(value).slice(1, -1);
+  let script = PAGE.slice(lists, listsEnd) + '\n' + PAGE.slice(startUp, startUpEnd);
+  const serverValues = [
+    [/<carlos:encode value='<%=demographic\.getProvince\(\)%>' context="javaScriptBlock"\/>/g, quoted(province)],
+    [/<carlos:encode value='<%=demographic\.getResidentialProvince\(\)%>' context="javaScriptBlock"\/>/g, quoted(residentialProvince)],
+    [/<carlos:encode value='<%= CarlosProperties\.getInstance\(\)\.getProperty\("demographic\.default_province",""\) %>' context="javaScriptBlock"\/>/g, quoted(configuredDefault)],
+    [/<%=request\.getContextPath\(\)%>/g, '/carlos'],
+  ];
+  for (const [pattern, value] of serverValues) {
+    assert.match(script, pattern, `edit.jsp no longer writes ${pattern}`);
+    script = script.replace(pattern, value);
+  }
+  assert.ok(!/<%|<carlos:/.test(script), 'the province script has a server expression this test does not fill in');
+  return script;
+}
+
+/** A select as jQuery's val() treats it: no matching option leaves nothing selected. */
+function select() {
+  return { options: [], selected: null, handlers: {} };
+}
+
+/**
+ * Opens the page for a record and runs its start-up.
+ *
+ * @param record the stored province values and the configured default
+ * @param failing which /demographicSupport requests fail: 'countries', 'provinces' or neither
+ */
+function openPage(record, failing = '') {
+  const fields = {
+    '#country': select(), '#province': select(),
+    '#residentialCountry': select(), '#residentialProvince': select(),
+  };
+  const postal = { dataset: {} };
+  const ready = [];
+
+  const jQuery = (target) => {
+    if (target === '<option>') {
+      const option = { label: '', value: '' };
+      return { option, text(label) { option.label = label; return this; }, attr(name, value) { option[name] = value; return this; } };
+    }
+    if (typeof target !== 'string') {
+      return { ready(callback) { ready.push(callback); } };
+    }
+    const field = fields[target];
+    assert.ok(field, `the page script used ${target}, which this test does not model`);
+    return {
+      on(event, handler) { field.handlers[event] = handler; return this; },
+      empty() { field.options = []; field.selected = null; return this; },
+      append(built) {
+        field.options.push(built.option);
+        // A browser shows the first option of a list that has no selected one.
+        if (field.options.length === 1) { field.selected = built.option.value; }
+        return this;
+      },
+      val(value) {
+        if (value === undefined) { return field.selected; }
+        field.selected = field.options.some((option) => option.value === value) ? value : null;
+        return this;
+      },
+    };
+  };
+  jQuery.each = (items, callback) => items.forEach((item, index) => callback(index, item));
+  jQuery.ajax = (request) => {
+    assert.equal(request.url, '/carlos/demographicSupport');
+    assert.equal(request.data.method, 'getCountryAndProvinceCodes');
+    const country = request.data.country;
+    if ((country === undefined && failing === 'countries') || (country !== undefined && failing === 'provinces')) {
+      request.error({}, 'error', 'Service Unavailable');
+      return;
+    }
+    if (country === undefined) {
+      request.success(Object.keys(ISO).map((code) => ({ value: code, label: ISO[code].name })));
+      return;
+    }
+    // The server answers an unknown country with an error page.
+    if (!ISO[country]) { request.error({}, 'error', 'Internal Server Error'); return; }
+    const divisions = ISO[country].divisions;
+    request.success(Object.keys(divisions).map((code) => ({ value: code, label: divisions[code] })));
+  };
+
+  const context = {
+    jQuery, document: { updatedelete: { postal } },
+    console: { log() {}, error() {} },
+  };
+  vm.createContext(context);
+  vm.runInContext(pageScript(record), context);
+  ready.forEach((callback) => callback());
+
+  /** What a save would post for a select: the value of its selected option. */
+  const posted = (selector) => fields[selector].selected;
+  return { fields, postal, context, posted };
+}
+
+const record = (province, residentialProvince = '', configuredDefault = '') =>
+  ({ province, residentialProvince, configuredDefault });
+
+for (const [stored, expected] of [['BC', 'CA-BC'], ['AB', 'CA-AB'], ['QC', 'CA-QC'], ['ON', 'CA-ON'], ['bc', 'CA-BC'], ['YT', 'CA-YT']]) {
+  test(`shouldStartOnTheSameProvince_whenTheRecordHoldsTheBareCode ${stored}`, () => {
+    const page = openPage(record(stored, stored));
+
+    assert.equal(page.posted('#country'), 'CA');
+    assert.equal(page.posted('#province'), expected);
+    assert.equal(page.posted('#residentialCountry'), 'CA');
+    assert.equal(page.posted('#residentialProvince'), expected);
+    assert.equal(page.postal.dataset.originalProvince, expected);
+  });
+}
+
+for (const stored of ['CA-BC', 'CA-NL', 'US-NY', 'GB-ENG']) {
+  test(`shouldStartOnTheStoredCode_whenTheRecordHoldsTheIsoCode ${stored}`, () => {
+    const page = openPage(record(stored, stored));
+
+    assert.equal(page.posted('#country'), stored.split('-')[0]);
+    assert.equal(page.posted('#province'), stored);
+    assert.equal(page.posted('#residentialProvince'), stored);
+  });
+}
+
+for (const stored of ['OT', 'US', 'PQ', 'Other', 'US-CZ', 'XX-YY']) {
+  test(`shouldKeepTheStoredValue_whenNoListHasIt ${stored}`, () => {
+    // OT and US come from the older list, PQ and US-CZ from older data, XX-YY names no country.
+    const page = openPage(record(stored, stored));
+
+    assert.equal(page.posted('#province'), stored);
+    assert.equal(page.posted('#residentialProvince'), stored);
+    assert.equal(page.postal.dataset.originalProvince, stored);
+  });
+}
+
+test('shouldLeaveTheProvinceBlank_whenTheRecordHoldsNoneAndNoDefaultIsConfigured', () => {
+  const page = openPage(record('', ''));
+
+  // A blank option, so the save posts an empty province and not a missing one.
+  assert.equal(page.posted('#province'), '');
+  assert.equal(page.posted('#residentialProvince'), '');
+  assert.equal(page.posted('#country'), '');
+  assert.equal(page.postal.dataset.originalProvince, '');
+});
+
+test('shouldUseTheConfiguredDefault_whenTheRecordHoldsNoProvince', () => {
+  const page = openPage(record('', '', 'BC'));
+
+  assert.equal(page.posted('#province'), 'CA-BC');
+  assert.equal(page.posted('#residentialProvince'), 'CA-BC');
+});
+
+test('shouldPreferTheStoredProvince_whenADefaultIsConfigured', () => {
+  const page = openPage(record('AB', 'US-WA', 'CA-ON'));
+
+  assert.equal(page.posted('#province'), 'CA-AB');
+  assert.equal(page.posted('#residentialProvince'), 'US-WA');
+});
+
+test('shouldStartEachListOnItsOwnValue_whenMailingAndResidentialProvincesDiffer', () => {
+  const page = openPage(record('BC', 'OT'));
+
+  assert.equal(page.posted('#province'), 'CA-BC');
+  assert.equal(page.posted('#residentialProvince'), 'OT');
+  assert.equal(page.posted('#residentialCountry'), '');
+});
+
+for (const failing of ['countries', 'provinces']) {
+  test(`shouldKeepTheStoredProvince_whenThe ${failing} requestFails`, () => {
+    const page = openPage(record('BC', 'US-NY'), failing);
+
+    // The value a save posts still means British Columbia and New York.
+    assert.match(page.posted('#province'), /^(BC|CA-BC)$/);
+    assert.equal(page.posted('#residentialProvince'), 'US-NY');
+    assert.equal(page.postal.dataset.originalProvince, page.posted('#province'));
+  });
+}
+
+test('shouldOfferTheNewCountrysProvinces_whenTheUserChoosesAnotherCountry', () => {
+  const page = openPage(record('BC'));
+
+  page.fields['#country'].selected = 'US';
+  page.fields['#country'].handlers.change();
+
+  const offered = page.fields['#province'].options.map((option) => option.value);
+  assert.ok(offered.includes('US-NY') && !offered.includes('CA-BC') && !offered.includes('BC'));
+  // The starting value stays remembered, so the postal code is checked against the new choice.
+  assert.equal(page.postal.dataset.originalProvince, 'CA-BC');
+});
+
+test('shouldNeverNameOntario_inThePageScript', () => {
+  // The defect was a literal fallback. Ontario may only come from the record or the configuration.
+  const script = pageScript(record('', ''));
+  assert.doesNotMatch(script, /['"]CA-ON['"]/);
+  assert.doesNotMatch(PAGE, /=\s*'CA-ON'/);
+});
+
+test('shouldListEveryCanadianDivision_asABareCodeThePageMaps', () => {
+  const page = openPage(record(''));
+  const mapped = [...page.context.CANADIAN_PROVINCE_CODES].sort();
+  const iso = Object.keys(ISO.CA.divisions).map((code) => code.slice(3)).sort();
+  assert.deepEqual(mapped, iso);
+});

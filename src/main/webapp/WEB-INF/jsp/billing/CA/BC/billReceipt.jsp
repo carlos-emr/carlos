@@ -50,13 +50,13 @@
         response.sendRedirect(request.getContextPath() + "/logoutPage");
 %>
 <%@page import="java.util.*, io.github.carlos_emr.carlos.demographic.data.*" %>
-<%@page import="io.github.carlos_emr.carlos.billing.ca.bc.data.*,io.github.carlos_emr.carlos.billing.ca.bc.pageUtil.*,io.github.carlos_emr.*,io.github.carlos_emr.oscarClinic.*" %>
+<%@page import="io.github.carlos_emr.*" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.PropertyDao" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.SystemPreferences" %>
-<%@ page import="org.owasp.encoder.Encode" %>
+
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Property" %>
 <%@ page import="io.github.carlos_emr.carlos.entities.BillHistory" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager" %>
@@ -69,7 +69,7 @@
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -370,7 +370,8 @@
                                                                     <strong>Name:</strong></td>
                                                                 <td>
                                                                     <input type="text" class="billTo" maxlength="100"
-                                                                               name="recipientName" size="50"/>
+                                                                               name="recipientName" size="50"
+                                                                               value="${carlos:forHtmlAttribute(billingViewForm.recipientName)}"/>
                                                                 </td>
                                                             </tr>
                                                             <tr>
@@ -378,7 +379,8 @@
                                                                     <strong>Address:</strong></td>
                                                                 <td>
                                                                     <input type="text" class="billTo" maxlength="100"
-                                                                               name="recipientAddress" size="50"/>
+                                                                               name="recipientAddress" size="50"
+                                                                               value="${carlos:forHtmlAttribute(billingViewForm.recipientAddress)}"/>
                                                                 </td>
                                                             </tr>
                                                             <tr>
@@ -386,7 +388,8 @@
                                                                     <strong>City:</strong></td>
                                                                 <td>
                                                                     <input type="text" class="billTo" maxlength="100"
-                                                                               name="recipientCity" size="50"/>
+                                                                               name="recipientCity" size="50"
+                                                                               value="${carlos:forHtmlAttribute(billingViewForm.recipientCity)}"/>
                                                                 </td>
                                                             </tr>
                                                             <tr>
@@ -394,7 +397,8 @@
                                                                     <strong>Province:</strong></td>
                                                                 <td>
                                                                     <input type="text" class="billTo" maxlength="100"
-                                                                               name="recipientProvince" size="50"/>
+                                                                               name="recipientProvince" size="50"
+                                                                               value="${carlos:forHtmlAttribute(billingViewForm.recipientProvince)}"/>
                                                                 </td>
                                                             </tr>
                                                             <tr>
@@ -402,7 +406,8 @@
                                                                     <strong>Postal:</strong></td>
                                                                 <td>
                                                                     <input type="text" class="billTo" maxlength="6"
-                                                                               name="recipientPostal" size="50"/>
+                                                                               name="recipientPostal" size="50"
+                                                                               value="${carlos:forHtmlAttribute(billingViewForm.recipientPostal)}"/>
                                                                 </td>
                                                             </tr>
                                                         </table>
@@ -428,13 +433,13 @@
                                                         <div style="padding-left: 5px;">
                                                             <carlos:encode value='<%= demo.getAddress() %>' context="html"/><br>
                                                             <carlos:encode value='<%= demo.getCity() %>' context="html"/>,
-                                                            <%=demo.getProvince()%><br>
+                                                            <carlos:encode value='<%= demo.getProvince() %>' context="html"/><br>
                                                             <carlos:encode value='<%= demo.getPostal() %>' context="html"/>
                                                         </div>
                                                         <strong>Gender:</strong>
-                                                        <%=demo.getSex()%>                              <br>
+                                                        <carlos:encode value='<%= demo.getSex() %>' context="html"/><br>
                                                         <strong>Birth Date :</strong>
-                                                        <%=DemographicData.getDob(demo, "-")%>
+                                                        <carlos:encode value='<%= DemographicData.getDob(demo, "-") %>' context="html"/>
                                                     </td>
                                                 </tr>
                                             </table>
@@ -494,7 +499,10 @@
                                                 <tr align="center">
                                                     <td>
                                                             <span class="rcvPayment">
-                                                                                                           <c:set var="__enc_1"><carlos:encode value='<%= StringUtils.noNull(bean.getBillingNo()) %>' context="uriComponent"/></c:set>
+                                                                                                           <%-- Each line's own bill: a private receipt combines one bill per service line, and
+                                                                 Receive Payment refuses a line that is not on the bill it is given
+                                                                 (issue #6938, W2B-D14-01). --%>
+                                                            <c:set var="__enc_1"><carlos:encode value='<%= StringUtils.noNull(bi.getBillingNo() != null ? bi.getBillingNo() : bean.getBillingNo()) %>' context="uriComponent"/></c:set>
                 <a href="#"
                                                                onClick="popupPage(300,450,'viewReceivePaymentAction?lineNo=<carlos:encode value='<%= String.valueOf(bi.getLineNo()) %>' context="javaScriptAttribute"/>&amp;billNo=<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>')">Receive Payment</a>
                                                             </span>
@@ -654,7 +662,7 @@
                                                     <td rowspan="2">
                                                         <textarea cols="60" style="width:100%;" class="notes"
                                                                        rows="5"
-                                                                       name="messageNotes">&nbsp;</textarea>
+                                                                       name="messageNotes"><carlos:encode value="${billingViewForm.messageNotes}"/></textarea>
                                                     </td>
                                                 </tr>
 
@@ -670,10 +678,13 @@
 
                                                             <tr>
                                                                 <td colspan="2" align="left" valign="bottom">
+                                                                    <%-- Only Update Invoice submits this form. The other buttons are type="button":
+                                                                         a button with no type submits its form, so Print posted the update and
+                                                                         reloaded the receipt before it could print (issue #5068). --%>
                                                                     <input type="submit" name="submit" class="header" value="Update Invoice" />
                                                                     <button type="button" class="header" value="Edit Invoice"
-                                                                        onclick="editInvoice('<carlos:encode value='<%= StringUtils.noNull(bean.getBillingMasterNo()) %>' context="javaScript"/>')">
-                                                                           Edit Invoice
+                                                                            onclick="editInvoice('<carlos:encode value='<%= StringUtils.noNull(bean.getBillingMasterNo()) %>' context="javaScriptAttribute"/>')">
+                                                                        Edit Invoice
                                                                     </button>
                                                                     <button type="button" class="header" onclick="printInvoiceWithoutNotes()">Print</button>
                                                                     <button type="button" class="header" onclick="printInvoiceWithNotes()">Print With Notes</button>

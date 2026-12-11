@@ -22,15 +22,16 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
+import io.github.carlos_emr.carlos.utility.LogSafe;
+
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Date;
 import java.text.SimpleDateFormat;
-import java.util.Arrays;
+import java.util.List;
 
 import io.github.carlos_emr.SxmlMisc;
 import org.apache.logging.log4j.Logger;
@@ -367,6 +368,18 @@ public class OhipClaimExtractService implements Serializable {
      * {@code eFlag} is {@code "1"}.
      */
     public void dbQuery() {
+        loadClaims(null);
+    }
+
+    /** A restricted batch must not pick up another provider's claims under a reused OHIP number. */
+    public void dbQueryForProvider(String billingProviderNo) {
+        if (billingProviderNo == null || billingProviderNo.isBlank()) {
+            throw new IllegalArgumentException("Missing internal billing provider");
+        }
+        loadClaims(billingProviderNo);
+    }
+
+    private void loadClaims(String billingProviderNo) {
         try {
             batchOrder = 4 - batchCount.length();
             // check length
@@ -376,7 +389,11 @@ public class OhipClaimExtractService implements Serializable {
             // Initialize the fixed-width file body with the batch header.
             value = batchHeader;
 
-            for (Billing b : billingDao.findByProviderStatusAndDates(providerNo, Arrays.asList(new String[]{"O", "W"}), dateRange)) {
+            List<String> statuses = List.of("O", "W");
+            List<Billing> claims = billingProviderNo == null
+                    ? billingDao.findByProviderStatusAndDates(providerNo, statuses, dateRange)
+                    : billingDao.findByProviderStatusAndDates(providerNo, billingProviderNo, statuses, dateRange);
+            for (Billing b : claims) {
                 patientCount++;
                 invNo = "" + b.getId();
                 //   ohipVer = b.getorganization_spec_code");
@@ -445,7 +462,7 @@ public class OhipClaimExtractService implements Serializable {
             // misdirecting to "disk full / file write" via the file-write
             // type. The per-provider tx in OhipReportGenerationService
             // catches RuntimeException and rolls back this provider only.
-            logger.error("OHIP claim extraction failed", e);
+            logger.error("OHIP claim extraction failed: {}", LogSafe.exceptionTrace(e));
             throw new BillingDataLoadException(
                     "OHIP claim extraction failed", e,
                     BillingDataLoadException.Phase.CLAIM_EXTRACT,
@@ -575,7 +592,7 @@ public class OhipClaimExtractService implements Serializable {
             File homeDir = PathValidationUtils.validateConfiguredDirectory(home_dir, "HOME_DIR");
             safeFile = PathValidationUtils.validatePath(ohipFilename, homeDir);
         } catch (SecurityException e) {
-            logger.error("Path traversal attempt detected for OHIP file: {}", ohipFilename, e);
+            logger.error("Path traversal attempt detected for OHIP file: {}", LogSafe.exceptionTrace(e));
             throw new BillingFileWriteException(
                     "Refused to write OHIP claim file due to path-traversal: " + ohipFilename, e);
         }
@@ -583,13 +600,14 @@ public class OhipClaimExtractService implements Serializable {
         // flush() and swallows the resulting IOException, missing the
         // canonical disk-full-on-close failure mode. BufferedWriter close()
         // throws IOException so try-with-resources surfaces it.
-        try (FileOutputStream out = new FileOutputStream(safeFile);
+        try (var out = java.nio.file.Files.newOutputStream(safeFile.toPath(),
+                     java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE);
              java.io.OutputStreamWriter osw = new java.io.OutputStreamWriter(out, java.nio.charset.StandardCharsets.US_ASCII);
              java.io.BufferedWriter bw = new java.io.BufferedWriter(osw)) {
             bw.write(value1);
             bw.newLine();
         } catch (IOException e) {
-            logger.error("Write OHIP File Error: filename={}", ohipFilename, e);
+            logger.error("Write OHIP File Error: filename=: {}", LogSafe.exceptionTrace(e));
             throw new BillingFileWriteException(
                     "Failed to write OHIP claim file: " + ohipFilename, e);
         }
@@ -605,17 +623,18 @@ public class OhipClaimExtractService implements Serializable {
             File homeDir = PathValidationUtils.validateConfiguredDirectory(home_dir1, "HOME_DIR");
             safeFile = PathValidationUtils.validatePath(htmlFilename, homeDir);
         } catch (SecurityException e) {
-            logger.error("Path traversal attempt detected for HTML file: {}", htmlFilename, e);
+            logger.error("Path traversal attempt detected for HTML file: {}", LogSafe.exceptionTrace(e));
             throw new BillingFileWriteException(
                     "Refused to write OHIP HTML companion file due to path-traversal: " + htmlFilename, e);
         }
-        try (FileOutputStream out1 = new FileOutputStream(safeFile);
+        try (var out1 = java.nio.file.Files.newOutputStream(safeFile.toPath(),
+                     java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE);
              java.io.OutputStreamWriter osw = new java.io.OutputStreamWriter(out1, java.nio.charset.StandardCharsets.UTF_8);
              java.io.BufferedWriter bw = new java.io.BufferedWriter(osw)) {
             bw.write(htmlvalue1);
             bw.newLine();
         } catch (IOException e) {
-            logger.error("Write HTML File Error: filename={}", htmlFilename, e);
+            logger.error("Write HTML File Error: filename=: {}", LogSafe.exceptionTrace(e));
             throw new BillingFileWriteException(
                     "Failed to write OHIP HTML companion file: " + htmlFilename, e);
         }

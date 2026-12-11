@@ -187,7 +187,7 @@ and before `<!DOCTYPE html>`. Do **not** repeat it inline before each `fmt:messa
 <%-- Taglib declarations --%>
 <%@ taglib uri="jakarta.tags.fmt"   prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.core"  prefix="c" %>
-<%@ taglib uri="owasp.encoder.jakarta" prefix="e" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 
 <%-- i18n bundle — SINGLE declaration, placed here, before DOCTYPE --%>
 <fmt:setBundle basename="oscarResources"/>
@@ -245,13 +245,13 @@ For text inside HTML attributes, use `fmt:message` with `var` to capture then en
 ```jsp
 <%-- Capture the message into a variable first --%>
 <fmt:message key="admin.configureFax.tooltipHelp" var="tooltipText"/>
-<button title="${e:forHtmlAttribute(tooltipText)}">?</button>
+<button title="${carlos:forHtmlAttribute(tooltipText)}">?</button>
 ```
 
 Alternatively, use the scriptlet form only when inside a scriptlet-heavy legacy block:
 
 ```jsp
-<input placeholder="<%= Encode.forHtmlAttribute(oscarResources.getString("admin.configureFax.placeholder")) %>">
+<input placeholder="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("admin.configureFax.placeholder")) %>">
 ```
 
 ### In JavaScript Strings — DO NOT use fmt:message
@@ -290,7 +290,7 @@ tickler.ticklerList.msgFoundCount=Found {0} ticklers for {1}.
 ```jsp
 <fmt:message key="tickler.ticklerList.msgFoundCount">
     <fmt:param value="${ticklerCount}"/>
-    <fmt:param value="${e:forHtml(providerName)}"/>
+    <fmt:param value="${carlos:forHtml(providerName)}"/>
 </fmt:message>
 ```
 
@@ -310,7 +310,7 @@ object. This keeps all translations in one place and avoids scattered inline scr
 
 ```jsp
 <%@ page import="java.util.ResourceBundle" %>
-<%@ page import="org.owasp.encoder.Encode" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%
     // Load the locale-appropriate resource bundle once
@@ -320,12 +320,12 @@ object. This keeps all translations in one place and avoids scattered inline scr
 
 <script>
     // Pre-computed i18n strings, safely encoded for JavaScript embedding.
-    // Encode.forJavaScript() prevents XSS and broken JS string literals.
+    // SafeEncode.forJavaScript() prevents XSS and broken JS string literals.
     var i18n = {
-        msgSaveSuccess:    '<%= Encode.forJavaScript(oscarResources.getString("admin.configureFax.msgSaveSuccess")) %>',
-        msgTestFailed:     '<%= Encode.forJavaScript(oscarResources.getString("admin.configureFax.msgTestFailed")) %>',
-        btnCancel:         '<%= Encode.forJavaScript(oscarResources.getString("global.btnCancel")) %>',
-        msgConfirmDelete:  '<%= Encode.forJavaScript(oscarResources.getString("admin.configureFax.msgConfirmDelete")) %>'
+        msgSaveSuccess:    '<%= SafeEncode.forJavaScript(oscarResources.getString("admin.configureFax.msgSaveSuccess")) %>',
+        msgTestFailed:     '<%= SafeEncode.forJavaScript(oscarResources.getString("admin.configureFax.msgTestFailed")) %>',
+        btnCancel:         '<%= SafeEncode.forJavaScript(oscarResources.getString("global.btnCancel")) %>',
+        msgConfirmDelete:  '<%= SafeEncode.forJavaScript(oscarResources.getString("admin.configureFax.msgConfirmDelete")) %>'
     };
 </script>
 ```
@@ -342,7 +342,7 @@ When a file needs only one or two translated strings:
 
 ```jsp
 <%@ page import="java.util.ResourceBundle" %>
-<%@ page import="org.owasp.encoder.Encode" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%
     java.util.ResourceBundle oscarBundle =
@@ -350,20 +350,20 @@ When a file needs only one or two translated strings:
 %>
 
 <script>
-    const i18nSaveError = '<%= Encode.forJavaScript(oscarBundle.getString("tickler.ticklerAdd.errorSaveFailed")) %>';
-    const i18nNetworkError = '<%= Encode.forJavaScript(oscarBundle.getString("tickler.ticklerAdd.errorNetworkFailed")) %>';
+    const i18nSaveError = '<%= SafeEncode.forJavaScript(oscarBundle.getString("tickler.ticklerAdd.errorSaveFailed")) %>';
+    const i18nNetworkError = '<%= SafeEncode.forJavaScript(oscarBundle.getString("tickler.ticklerAdd.errorNetworkFailed")) %>';
 </script>
 ```
 
 ### Security Requirement
 
-**Always** use `Encode.forJavaScript()` (from `org.owasp.encoder.Encode`) when embedding
+**Always** use `SafeEncode.forJavaScript()` (from `io.github.carlos_emr.carlos.utility.SafeEncode`, the null-safe wrapper over OWASP `Encode`) when embedding
 strings into JavaScript. Never use `${someVar}` directly inside `<script>` blocks.
 
 | Context | Correct encoding |
 |---------|-----------------|
-| JS string literal | `Encode.forJavaScript(value)` |
-| JS in HTML event attribute | `Encode.forJavaScriptAttribute(value)` |
+| JS string literal | `SafeEncode.forJavaScript(value)` |
+| JS in HTML event attribute | `SafeEncode.forJavaScriptAttribute(value)` |
 
 ### Reference Implementations
 
@@ -374,35 +374,50 @@ strings into JavaScript. Never use `${someVar}` directly inside `<script>` block
 
 ## UTF-8 Encoding Requirements (Java 25)
 
-Since Java 9, `ResourceBundle.getBundle()` — the primary mechanism used by JSP
-`<fmt:message>` tags — reads `.properties` files as **UTF-8** by default. CARLOS
-runs on Java 25, so all `oscarResources_*.properties` files must be saved as UTF-8.
-The old `Properties.load()` ISO 8859-1 default no longer applies to
-`ResourceBundle`-based loading.
+Since Java 9, `ResourceBundle.getBundle()` (the mechanism behind JSP `<fmt:message>`
+tags) reads `.properties` files as UTF-8, while `Properties.load(InputStream)` still
+reads them as ISO 8859-1. CARLOS keeps every `oscarResources_*.properties` file
+**ASCII only**, so both readers see exactly the same text. ASCII is a subset of UTF-8,
+so the files also pass the `i18n-encoding` UTF-8 check.
 
 ### Encoding Rules
 
-1. All `oscarResources_*.properties` files must be saved with **UTF-8** encoding.
-2. Non-ASCII characters (accented letters, special symbols) may appear directly in
-   the file without `\uXXXX` escaping.
-3. Do **not** use ISO 8859-1 or ASCII-only encoding — doing so will cause
-   `ResourceBundle` to misread multi-byte characters on Java 9+.
-4. `\uXXXX` escape sequences remain valid and will continue to work, but they are no
-   longer required for non-ASCII content.
+1. `oscarResources_*.properties` files contain **ASCII only**: no byte above `0x7F`.
+2. Write every accented letter, typographic quote or other non-ASCII character as a
+   lowercase `\uXXXX` escape: `\u00e9`, not `é`. A character outside the Basic
+   Multilingual Plane (an emoji, for example) takes two escapes, its UTF-16 surrogate
+   pair: 😀 is `\ud83d\ude00`.
+3. The bundle-parse test's `shouldKeepPropertiesSourceFiles_asciiOnly`
+   (`src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParse*Test.java`)
+   enforces this for the five locale files (`en`, `es`, `fr`, `pl`, `pt_BR`): a raw
+   non-ASCII character in any of them fails the build. A new locale must be added to
+   that test's `LOCALES` list along with its bundle.
+4. Escapes are hard to proofread, so a PR that adds or changes translations includes
+   its back-translation table with the text written out normally. That table is where
+   reviewers read the translation.
 
-### UTF-8 Character Examples
+### Escape Examples
 
-| Character | Direct UTF-8 | `\uXXXX` equivalent (still valid) |
-|-----------|-------------|-----------------------------------|
-| é (e acute) | `é` | `\u00e9` |
-| à (a grave) | `à` | `\u00e0` |
-| ç (c cedilla) | `ç` | `\u00e7` |
-| ó (o acute) | `ó` | `\u00f3` |
-| ñ (n tilde) | `ñ` | `\u00f1` |
-| ł (l with stroke) | `ł` | `\u0142` |
+| Character | Write it as |
+|-----------|-------------|
+| é (e acute) | `\u00e9` |
+| à (a grave) | `\u00e0` |
+| ç (c cedilla) | `\u00e7` |
+| ó (o acute) | `\u00f3` |
+| ñ (n tilde) | `\u00f1` |
+| ł (l with stroke) | `\u0142` |
+| ’ (right single quote) | `\u2019` |
+| non-breaking space (French, before `:` `;` `!` `?`) | `\u00a0` |
+| 😀 (outside the BMP: a surrogate pair) | `\ud83d\ude00` |
 
-**Preferred**: use direct UTF-8 characters in new translations for readability.
-**Acceptable**: `\uXXXX` escapes in existing files (no migration required).
+To check the files before committing (no output means they are ASCII only; works with
+GNU and BSD/macOS `grep`):
+
+```bash
+LC_ALL=C grep -n '[^[:print:][:space:]]' src/main/resources/oscarResources_*.properties
+```
+
+`./scripts/check-i18n-properties.sh` runs the same check in its encoding section.
 
 ### Validation
 
@@ -412,8 +427,9 @@ Run the encoding check script before committing any properties file changes:
 ./scripts/check-i18n-properties.sh
 ```
 
-The `UTF-8 Encoding Compliance` section of the report flags files with encoding issues.
-All current locale files are valid UTF-8 as of April 2026 (baseline).
+The `UTF-8 Encoding Compliance` section of the report flags files that are not valid
+UTF-8 or that hold a raw non-ASCII character. In CI, the bundle-parse test enforces the
+ASCII-only rule.
 
 ---
 

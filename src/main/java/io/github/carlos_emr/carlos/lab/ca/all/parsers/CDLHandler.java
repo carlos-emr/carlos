@@ -145,16 +145,7 @@ public class CDLHandler implements MessageHandler {
     }
 
     public boolean isOBXAbnormal(int i, int j) {
-        try {
-            if (getOBXAbnormalFlag(i, j).equals("A")) {
-                return (true);
-            } else {
-                return (false);
-            }
-
-        } catch (Exception e) {
-            return (false);
-        }
+        return MessageHandler.isAbnormalFlag(getOBXAbnormalFlag(i, j));
     }
 
     public String getOBXAbnormalFlag(int i, int j) {
@@ -373,11 +364,11 @@ public class CDLHandler implements MessageHandler {
     }
 
     public String getFirstName() {
-        return (getString(msg.getRESPONSE().getPATIENT().getPID().getPatientName().getGivenName().getValue()));
+        return (getString(msg.getRESPONSE().getPATIENT().getPID().getPatientName(0).getGivenName().getValue()));
     }
 
     public String getLastName() {
-        return (getString(msg.getRESPONSE().getPATIENT().getPID().getPatientName().getFamilyName().getValue()));
+        return (getString(msg.getRESPONSE().getPATIENT().getPID().getPatientName(0).getFamilyName().getValue()));
     }
 
     public String getDOB() {

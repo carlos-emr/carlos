@@ -38,7 +38,23 @@ import org.apache.struts2.ServletActionContext;
  */
 public final class ViewUpdateForm2Action extends ActionSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public ViewUpdateForm2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public ViewUpdateForm2Action(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /**
      * Loads and authorises the drug, applies a POSTed form change, and renders the editor.
@@ -79,12 +95,39 @@ public final class ViewUpdateForm2Action extends ActionSupport {
                 "_rx", update ? "w" : "r");
 
         if (update) {
-            drug.setDrugForm(request.getParameter("drugForm"));
-            drugDao.merge(drug);
+            String form = request.getParameter("drugForm");
+            if (request.getParameter("originalVersion") == null) {
+                // Older callers retain their existing contract; current editors always submit a version.
+                drug.setDrugForm(form);
+                drugDao.merge(drug);
+            } else {
+                try {
+                    Long original = io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.originalVersion(request.getParameter("originalVersion"));
+                    if (form == null || form.length() > 50) throw new IllegalArgumentException();
+                    long version = SpringUtils.getBean(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class)
+                            .updateForm(loggedInInfo.getLoggedInProviderNo(), drug.getDemographicId(), drug.getId(), original, form);
+                    drug.setDrugForm(form);
+                    drug.setRowVersion(version);
+                } catch (io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict conflict) {
+                    response.setStatus(HttpServletResponse.SC_CONFLICT);
+                    request.setAttribute("drugFormConflict", Boolean.TRUE);
+                    request.setAttribute("drugId", drug.getId());
+                    var current = SpringUtils.getBean(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class)
+                            .currentForm(drug.getDemographicId(), drug.getId());
+                    if (current == null) { response.sendError(HttpServletResponse.SC_NOT_FOUND); return NONE; }
+                    request.setAttribute("rejectedDrugForm", form);
+                    request.setAttribute("drugForm", current.form());
+                    request.setAttribute("drugFormVersion", current.version());
+                    return SUCCESS;
+                } catch (IllegalArgumentException invalid) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST); return NONE;
+                }
+            }
             request.setAttribute("drugFormUpdated", Boolean.TRUE);
         }
         request.setAttribute("drugId", drug.getId());
         request.setAttribute("drugForm", drug.getDrugForm());
+        request.setAttribute("drugFormVersion", drug.getRowVersion());
         return SUCCESS;
     }
 }

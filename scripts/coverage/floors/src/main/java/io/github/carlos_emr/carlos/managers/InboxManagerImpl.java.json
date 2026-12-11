@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/InboxManagerImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "e24cd19bb9daef6faf4f9410a388da7baf903b4b"
+  },
+  "evidenceSha256": "5f10ce72a1d6e0090a95222f58a1ea3123d90478f78760a24c539f2eed2d1fb7"
+}

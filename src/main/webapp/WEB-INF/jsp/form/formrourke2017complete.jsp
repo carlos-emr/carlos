@@ -34,7 +34,7 @@
     Parameters: demographic_no and formId select the patient and form; provNo and appointmentNo supply context.
     @since 2026-07-07
 --%>
-<%@ taglib uri="http://displaytag.sf.net" prefix="display" %>
+
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
@@ -52,12 +52,17 @@
 %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "dates d'observation"),
+     which ended the string, so the form script failed to parse in that language. --%>
+<fmt:message key="encounter.formRourke2006.frmError" var="rourkeMeasurementError"/>
 
 
 <%@ page import="io.github.carlos_emr.carlos.form.*" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="org.owasp.encoder.Encode" %>
+
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
@@ -282,7 +287,7 @@
             if (checkMeasures()) {
                 popPage(url, name);
             } else {
-                alert('<fmt:message key='encounter.formRourke2006.frmError'/>');
+                alert('${carlos:forJavaScript(rourkeMeasurementError)}');
             }
         }
 
@@ -359,7 +364,7 @@
 
         function wtEnglish2Metric(obj) {
 //if(isNumber(document.forms[0].c_ppWt) ) {
-//	weight = document.forms[0].c_ppWt.value;
+//  weight = document.forms[0].c_ppWt.value;
             if (isNumber(obj)) {
                 weight = obj.value;
                 weightM = Math.round(weight * 10 * 0.4536) / 10;
@@ -775,7 +780,7 @@
                 document.forms["frmP1"].submit();
             }
         } else {
-            alert('<fmt:message key='encounter.formRourke2006.frmError'/>');
+            alert('${carlos:forJavaScript(rourkeMeasurementError)}');
         }
         return false;
     }
@@ -789,7 +794,7 @@
                 document.forms["frmP1"].submit();
             }
         } else {
-            alert('<fmt:message key='encounter.formRourke2006.frmError'/>');
+            alert('${carlos:forJavaScript(rourkeMeasurementError)}');
         }
         return false;
     }

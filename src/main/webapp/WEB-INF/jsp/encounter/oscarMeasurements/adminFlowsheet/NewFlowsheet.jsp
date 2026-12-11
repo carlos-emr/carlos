@@ -30,8 +30,11 @@
 --%>
 
 <%@page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
-<%@page import="java.util.*,io.github.carlos_emr.carlos.demographic.data.*,java.util.*,io.github.carlos_emr.carlos.prevention.*,io.github.carlos_emr.carlos.encounter.oscarMeasurements.*,io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.*,java.net.*" %>
-<%@page import="org.jdom2.Element,io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.*,org.jdom2.output.Format,org.jdom2.output.XMLOutputter,io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.*" %>
+<%@taglib uri="jakarta.tags.core" prefix="c" %>
+<%@taglib uri="carlos" prefix="carlos" %>
+<%@page import="java.util.*, java.util.*" %>
+<%@page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.*" %>
+<%@page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao,io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated,io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%
     FlowSheetUserCreatedDao flowSheetUserCreatedDao = (FlowSheetUserCreatedDao) SpringUtils.getBean(FlowSheetUserCreatedDao.class);
@@ -79,8 +82,18 @@
     <div class="navbar" id="demoHeader"><div class="container-fluid">
         <a class="navbar-brand" href="javascript:void(0)">New Flowsheet</a>
     </div></div>
+<c:choose>
+<c:when test="${not empty createdFlowsheetName}">
+    <p class="alert alert-success" role="status">Created flowsheet ${carlos:forHtml(createdFlowsheetName)}.</p>
+</c:when>
+<c:otherwise>
+    <c:if test="${not empty errorMessage}">
+        <p class="alert alert-danger" role="alert">${carlos:forHtml(errorMessage)}</p>
+    </c:if>
 <form action="FlowSheetCustomAction" method="post" onsubmit="return checkForm()">
     <input type="hidden" name="method" value="createNewFlowSheet"/>
+    <input type="hidden" name="<carlos:encode value='<%= FormSubmissionGuard.PARAMETER %>' context="htmlAttribute"/>"
+           value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.FLOWSHEET_CREATE, null) %>' context="htmlAttribute"/>"/>
     <table border="0">
 <tr>
     <td><label for="displayName">Name: </label></td>
@@ -102,5 +115,7 @@
     </table>
     <input type="submit" name="Submit" value="Create"/>
 </form>
+</c:otherwise>
+</c:choose>
 </body>
 </html>

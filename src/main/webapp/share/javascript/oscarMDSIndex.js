@@ -904,8 +904,45 @@ function bulkInboxAction(url, filelabs) {
 
                 jQuery("#dialog").dialog("close");
             }
+        },
+        error: function (xhr) {
+            // Nothing left the list. Say so: a refused File or Forward used to look like a
+            // click that did nothing (issue #6990).
+            alert(bulkInboxFailureMessage(url, xhr));
         }
     });
+}
+
+// What to tell the user when a bulk File or Forward was refused or failed. The filing route
+// answers "accepted" when part of the selection may already be filed; that must not be retried
+// without looking at the list again.
+//
+// "Were not filed" is only said when the application said so: in its own JSON answer, or with a
+// 4xx, which it gives before it writes anything. No answer at all (a dropped connection, a
+// timeout) and an error page from the server or something in front of it say nothing about
+// whether the work was done, so the user is sent to look at the inbox first.
+function bulkInboxFailureMessage(url, xhr) {
+    const done = url.includes("FileLabs") ? "filed" : "forwarded";
+    const reply = xhr && xhr.responseJSON ? xhr.responseJSON : null;
+    if (reply && reply.accepted === true) {
+        return "Some of the selected items may have been " + done + ". Refresh the inbox before trying again.";
+    }
+    // Only the action's own JSON answer says the account lacks access. A bare 403 comes from
+    // before the action: a stale CSRF token, or a filter or proxy in front of the application.
+    if (xhr && xhr.status === 403 && reply !== null) {
+        return "The selected items were not " + done + ". Your account does not have access to one or more of them."
+            + " Hospital reports need HRM write access.";
+    }
+    if (xhr && xhr.status === 403) {
+        return "The selected items were not " + done + ". The request was blocked."
+            + " Refresh the inbox before trying again.";
+    }
+    const refused = reply !== null || (xhr && xhr.status >= 400 && xhr.status < 500);
+    if (!refused) {
+        return "It could not be confirmed whether the selected items were " + done
+            + ". Refresh the inbox before trying again.";
+    }
+    return "The selected items were not " + done + ". Please try again.";
 }
 
 function isRowShown(rowid) {
@@ -959,7 +996,10 @@ function showDocLab(childId, docNo, providerNo, searchProviderNo, status, demoNa
 
     docNo = docNo.replace('d', '');
     //oscarLog('url='+url);
-    const data = "segmentID=" + docNo + "&providerNo=" + providerNo + "&searchProviderNo=" + searchProviderNo + "&status=" + status + "&demoName=" + demoName;
+    // A patient name may hold "&", "%" or "#": unencoded, the rest of the address is lost or refused.
+    const data = "segmentID=" + encodeURIComponent(docNo) + "&providerNo=" + encodeURIComponent(providerNo)
+        + "&searchProviderNo=" + encodeURIComponent(searchProviderNo) + "&status=" + encodeURIComponent(status)
+        + "&demoName=" + encodeURIComponent(demoName == null ? "" : demoName);
     //oscarLog('url='+url+'+-+ \n data='+data);
 
     fetchGet(url + '?' + data)
@@ -2137,23 +2177,33 @@ function checkObservationDate(formid) {
  * @param {number} clearedCount routing rows the acknowledgement cleared; omit for items with
  *                 no version chain (documents, HRM reports), which always clear one
  */
-function notifyInboxhubAcknowledged(doclabid, labType, clearedCount) {
+function notifyInboxhubAcknowledged(doclabid, labType, clearedCount, chain) {
     try {
         const bc = new BroadcastChannel('inboxhub-refresh');
         bc.postMessage({
             action: 'refresh',
             segmentID: String(doclabid),
             labType: labType,
-            clearedCount: clearedCount
+            clearedCount: clearedCount,
+            retainedVersionIds: chain ? [] : undefined
         });
         bc.close();
     } catch (e) {
-        // BroadcastChannel unsupported — user must manually refresh the inbox
+        try {
+        const inbox = self.opener || (window.parent !== window ? window.parent : null);
+        if (inbox && typeof inbox.dropAcknowledgedInboxhubItem === 'function') {
+            const handled = inbox.dropAcknowledgedInboxhubItem(String(doclabid), labType, clearedCount,
+                chain ? [] : undefined);
+            if (!handled && typeof inbox.fetchInboxhubData === 'function') inbox.fetchInboxhubData();
+        } else if (inbox && typeof inbox.refreshView === 'function') inbox.refreshView();
+        } catch (unreachableInbox) {
+            if (!unreachableInbox || unreachableInbox.name !== 'SecurityError') throw unreachableInbox;
+        }
     }
 }
 
 /**
- * The lab versions an acknowledgement of doclabid files away: itself and everything older.
+ * Legacy non-CML fallback when the server does not provide the affected version IDs.
  *
  * Used for ROW REMOVAL ONLY. The count comes from the server, because this chain is the one
  * the page was rendered with: the server ignores it for HL7 and re-derives the chain from the
@@ -2161,7 +2211,7 @@ function notifyInboxhubAcknowledged(doclabid, labType, clearedCount) {
  * and it says nothing about which of those versions were still NEW. Removing a row that is
  * already gone is a no-op; counting from a stale chain is a wrong badge.
  *
- * Mirrors the server's selection rule for the ids it does report, including the case where
+ * Never use this fallback to infer CML coverage from a posted chain. For legacy sources,
  * doclabid is absent from the chain — then only doclabid itself is affected, rather than the
  * whole chain. Non-numeric tokens are dropped, as LabVersionChain.parse drops them.
  *
@@ -2219,7 +2269,26 @@ function serverClearedCount(responseBody) {
     }
 }
 
-function updateStatus(formid) {//acknowledge
+/** Use only the server-confirmed filing set, never the form's stale multiID. */
+function serverAcknowledgedVersions(responseBody) {
+    try {
+        const parsed = typeof responseBody === 'string' ? JSON.parse(responseBody) : responseBody;
+        const valid = ids => Array.isArray(ids) && ids.every(id => /^[1-9]\d*$/.test(String(id)) && Number(id) <= 2147483647);
+        return parsed && valid(parsed.affectedVersionIds)
+            ? {affectedVersionIds: parsed.affectedVersionIds.map(String)} : null;
+    } catch (error) { return null; }
+}
+
+function confirmedLabAcknowledgement(responseBody) {
+    try {
+        const parsed = typeof responseBody === 'string' ? JSON.parse(responseBody) : responseBody;
+        return !!parsed && Number.isInteger(parsed.clearedCount) && parsed.clearedCount >= 0;
+    } catch (error) {
+        return false;
+    }
+}
+
+function updateStatus(formid, requireConfirmation) {//acknowledge
     const num = formid.split("_");
     const doclabid = num[1];
     if (doclabid) {
@@ -2253,13 +2322,14 @@ function updateStatus(formid) {//acknowledge
 				// or a body that is not JSON — means "fall back to one", which is what the
 				// inbox assumes when no count travels with the message.
 				const clearedCount = serverClearedCount(responseBody);
+                const chain = serverAcknowledgedVersions(responseBody);
 				if (window.frameElement) {
 					// Hide the parent <div> of the iframe only for new inbox previews loaded in an iframe
 					jQuery(window.frameElement).closest('.document-card.card').slideUp();
 					// The card is hidden, but the surrounding inbox still counts this item in its
 					// Documents/Labs/HRMs totals until it is told the item is gone — and it
 					// counts one row per lab version, not one per card.
-					notifyInboxhubAcknowledged(doclabid, data.labType, clearedCount);
+					notifyInboxhubAcknowledged(doclabid, data.labType, clearedCount, chain);
 				} else if (typeof _in_window !== 'undefined' && _in_window) {
 					/**
 					 * Acknowledging any lab version also files away the versions older than it,
@@ -2268,19 +2338,29 @@ function updateStatus(formid) {//acknowledge
 					 * not there is a no-op, and this covers a view that did render one.
 					 * Removal only: the broadcast below carries the count.
 					 */
-					for (const id of acknowledgedVersionIds(data.multiID, doclabid)) {
+					for (const id of (chain ? chain.affectedVersionIds : data.labType === 'HL7' ? [String(doclabid)] : acknowledgedVersionIds(data.multiID, doclabid))) {
 						removeOpenerInboxRow(id, data.labType);
 					}
-                    notifyInboxhubAcknowledged(doclabid, data.labType, clearedCount);
+                    notifyInboxhubAcknowledged(doclabid, data.labType, clearedCount, chain);
                     window.close();
                 } else {
                     //Hide document
                     labDocumentRows(doclabid, data.labType).slideUp();
-                    updateGlobalDataAndSideNav(doclabid, null);
+                    if (data.labType === 'HL7' && !chain) refreshView();
+                    else updateGlobalDataAndSideNav(doclabid, null);
                 }
             }
-            if (data.labType === 'DOC') window.CarlosDocumentMetadata.acknowledge(formid, acknowledged);
-            else jQuery.post(url, data).done(acknowledged);
+            if (data.labType === 'DOC') return window.CarlosDocumentMetadata.acknowledge(formid, acknowledged);
+            return jQuery.post(url, data).then(function (responseBody) {
+                // Combined filing must not advertise success for an error page or the legacy
+                // HTTP-200 failure response. Other callers retain the older count fallback.
+                if ((requireConfirmation === true && !confirmedLabAcknowledgement(responseBody))
+                        || (typeof responseBody === 'string' && responseBody.trim() === 'failure')) {
+                    throw new Error('Lab acknowledgement was not confirmed');
+                }
+                acknowledged(responseBody);
+                return true;
+            });
         }
     }
 }
@@ -2486,13 +2566,21 @@ function showPDF(docid, cp) {
     const container = document.getElementById('docDispPDF_' + docid);
     if (container) {
         container.textContent = '';
-        const pdfObject = document.createElement('object');
-        pdfObject.style.width = '100%';
-        pdfObject.style.height = '92vh';
-        pdfObject.type = 'application/pdf';
-        pdfObject.data = url;
-        pdfObject.id = 'docPDF_' + docid;
-        container.appendChild(pdfObject);
+        // A frame, not an <object>: every page's baseline Content-Security-Policy carries
+        // object-src 'none' (#6903), which refuses an <object> without telling the user and
+        // leaves the preview blank. That policy leaves frames to the same-origin rules
+        // (X-Frame-Options SAMEORIGIN), and the display route already makes framing safe: it
+        // shows stored HTML in its sandboxed viewer, sends script-capable types as downloads
+        // under a sandbox policy, and sets nosniff.
+        const pdfFrame = document.createElement('iframe');
+        pdfFrame.style.width = '100%';
+        pdfFrame.style.height = '92vh';
+        pdfFrame.style.border = '0';
+        pdfFrame.style.display = 'block';
+        pdfFrame.title = 'Document preview';
+        pdfFrame.src = url;
+        pdfFrame.id = 'docPDF_' + docid;
+        container.appendChild(pdfFrame);
     }
 }
 

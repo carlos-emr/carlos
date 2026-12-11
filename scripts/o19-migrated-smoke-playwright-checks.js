@@ -20,7 +20,7 @@
  * recent appointment, prescription and lab. A clinic with no labs (or no
  * prescriptions) skips that check and says so, instead of failing.
  *
- * WHAT IT WRITES. This script drives the forced password reset the import sets
+ * WHAT IT WRITES IN DEFAULT COMPATIBILITY MODE. This script drives the forced password reset the import sets
  * on every migrated account, so it necessarily changes passwords. It snapshots
  * `password`, `forcePasswordReset` and `passwordUpdateDate` for the two
  * accounts it touches and restores them in a finally block, exactly as
@@ -51,13 +51,25 @@
  *   O19_STATE_DIR=/var/lib/carlos-emr/o19-import
  *   O19_ADMIN_CREDENTIALS=$O19_STATE_DIR/admin-credentials.txt
  *   O19_SMOKE_SCREENSHOT_DIR=  (unset: no screenshots)
+ *   O19_NATIVE_CLINICIAN_CREDENTIALS=/private/clinician.json
+ *     Optional current-owner0600JSON {user,password,pin} for the discovered
+ *     imported clinician. This mode proves the actual legacy credential,
+ *     native forced reset, new-password login and old-password refusal. It
+ *     performs no direct credential SQL and leaves both genuine resets intact
+ *     on the disposable imported target, including failure/signal cleanup.
+ *   O19_REQUIRE_NATIVE_AUTH=true (fail closed if that native input is absent)
  *   MYSQL_DATABASE=carlos  MYSQL_USER=root  MYSQL_HOST=  MYSQL_SOCKET=
  *   O19_ARCHIVE_SCHEMA=o19_archive
  *   MYSQL_PASSWORD=       (omit for socket/root auth)
  *   ALLOW_NON_LOCAL_BASE_URL=true only when intentionally targeting a non-local test app
  */
 
+
+const { medicationSnapshot } = require('./lib/medication-snapshot');
+const legacyHarness=require('./lib/legacy-check');
 const { chromium } = require('playwright');
+const { readNativeClinicianCredentials, validateNativeImportedCredentials, proveNativeClinicianLogin, redactNativeAuthError } = require('./lib/o19-native-auth');
+const { submitLoginDocument, waitForProviderSchedule, isProviderScheduleUrl } = require('./lib/deb-login-navigation');
 const { shouldIgnoreHttpsErrors } = require('./lib/playwright-harness');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -72,10 +84,20 @@ const credentialsPath = process.env.O19_ADMIN_CREDENTIALS || path.join(stateDir,
 const screenshotDir = process.env.O19_SMOKE_SCREENSHOT_DIR || '';
 const mysqlDatabase = process.env.MYSQL_DATABASE || 'carlos';
 const mysqlUser = process.env.MYSQL_USER || 'root';
+// Intentional exception: this check has a stricter loopback-only/import preflight below.
 const mysqlHost = process.env.MYSQL_HOST || '';
 const mysqlSocket = process.env.MYSQL_SOCKET || '';
 const mysqlPassword = process.env.MYSQL_PASSWORD || '';
 const archiveSchema = process.env.O19_ARCHIVE_SCHEMA || 'o19_archive';
+const nativeCredentialsFile = process.env.O19_NATIVE_CLINICIAN_CREDENTIALS || '';
+const requireNativeAuth = process.env.O19_REQUIRE_NATIVE_AUTH === 'true';
+const pageErrors = [];
+const nativeSecrets = [];
+function reportError(error, stack = false) {
+  return nativeCredentialsFile || requireNativeAuth
+    ? redactNativeAuthError(error, nativeSecrets, stack)
+    : String(stack ? (error.stack || error.message || error) : (error.message || error));
+}
 // A scratch Tomcat on localhost serves a self-signed certificate and
 // there is nothing to validate against; anywhere else, skipping
 // validation would mean typing migrated passwords into whatever answered.
@@ -122,7 +144,7 @@ async function record(name, fn) {
     console.log(`PASS ${name}`);
   } catch (error) {
     failures.push({ name, error });
-    console.log(`FAIL ${name}: ${error.message}`);
+    console.log(`FAIL ${name}: ${reportError(error)}`);
   }
 }
 
@@ -132,35 +154,8 @@ function skip(name, reason) {
 }
 
 function validateBaseUrl(rawBaseUrl) {
-  const parsed = new URL(rawBaseUrl);
-  if (!['http:', 'https:'].includes(parsed.protocol)) {
-    throw new Error(`BASE_URL must use http or https, got ${parsed.protocol}`);
-  }
-
-  // Playwright sends a URL's userinfo as Basic Auth and repeats the whole
-  // URL in navigation diagnostics, so a credential embedded here would be
-  // both transmitted and logged.
-  if (parsed.username || parsed.password) {
-    throw new Error('BASE_URL must not contain embedded credentials');
-  }
-
-  const host = parsed.hostname.toLowerCase();
-  const octets = host.split('.');
-  const isIpv4 = octets.length === 4 && octets.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255);
-  const privateIpv4 = isIpv4 && (Number(octets[0]) === 10
-    || (Number(octets[0]) === 192 && Number(octets[1]) === 168)
-    || (Number(octets[0]) === 172 && Number(octets[1]) >= 16 && Number(octets[1]) <= 31));
-  if (!isLoopbackHost(host) && !privateIpv4 && process.env.ALLOW_NON_LOCAL_BASE_URL !== 'true') {
-    throw new Error(`Refusing non-local BASE_URL host ${host}; set ALLOW_NON_LOCAL_BASE_URL=true for an intentional test target`);
-  }
-  // Cleartext only to loopback. This script types the MIGRATED passwords
-  // of a real clinic's administrator and clinician into a login form; on
-  // anything but the local host that is a credential on the wire, and
-  // opting into a non-local target is not opting into that.
-  if (parsed.protocol === 'http:' && !isLoopbackHost(host)) {
-    throw new Error(`BASE_URL ${host} is not loopback, so it must use https: this smoke sends migrated account passwords`);
-  }
-  parsed.pathname = parsed.pathname.replace(/\/$/, '');
+  // Delegate host/protocol/credential rules; this legacy caller retains its return shape.
+  const parsed = require('./lib/playwright-harness').validateCredentialBaseUrl(rawBaseUrl);
   return parsed;
 }
 
@@ -428,6 +423,7 @@ function discoverFixtures(adminUser) {
     }
     : null;
 
+  const medicationRows = medicationSnapshot(query, patient.demographicNo);
   const drugRow = queryOne(
     'SELECT drugid, HEX(IFNULL(BN, \'\')), HEX(IFNULL(GN, \'\')) FROM drugs'
     + ` WHERE demographic_no = ${sqlInt(patient.demographicNo)} AND archived = 0`
@@ -494,7 +490,7 @@ function discoverFixtures(adminUser) {
     .map(([shadow]) => ({ shadow, table: shadow.slice(0, -'__unknown_cols'.length) }));
 
   return {
-    patient, note, provider, appointment, drug, lab, clinician,
+    patient, note, provider, appointment, drug, medicationRows, lab, clinician,
     preservedColumns, unknownShadows,
   };
 }
@@ -531,7 +527,7 @@ function installSignalHandlers() {
       try {
         restoreSecurityRows();
       } catch (error) {
-        console.error(`Restore failed: ${error.stack || error}`);
+        console.error(`Restore failed: ${reportError(error, true)}`);
       } finally {
         cleanupMysqlDefaultsFile();
       }
@@ -543,6 +539,10 @@ function installSignalHandlers() {
 }
 
 function restoreSecurityRows() {
+  if (nativeCredentialsFile || requireNativeAuth) {
+    console.log('Native authentication mode: genuine password resets remain intact; no credential SQL cleanup');
+    return;
+  }
   for (const point of restorePoints) {
     const passwordUpdateDate = point.passwordUpdateDate === 'NULL'
       ? 'NULL'
@@ -580,6 +580,7 @@ function wirePage(page, label) {
     }
   });
   page.on('pageerror', () => {
+    if (nativeCredentialsFile || requireNativeAuth) pageErrors.push(label);
     // Page-level JavaScript errors are noisy on legacy CARLOS pages and are not
     // what this smoke is asserting; HTTP status and body content are.
   });
@@ -621,10 +622,14 @@ async function submitLogin(page, user, password, pin) {
   await page.locator('#username').fill(user);
   await page.locator('#password').fill(password);
   await page.locator('#pin').fill(pin);
-  await Promise.all([
-    page.waitForLoadState('domcontentloaded').catch(() => {}),
-    page.locator('input[type="submit"], button[type="submit"]').first().click(),
-  ]);
+  if (nativeCredentialsFile) {
+    await submitLoginDocument(page, page.locator('input[type="submit"], button[type="submit"]').first(), { label: 'Native imported login' });
+  } else {
+    await Promise.all([
+      page.waitForLoadState('domcontentloaded').catch(() => {}),
+      page.locator('input[type="submit"], button[type="submit"]').first().click(),
+    ]);
+  }
 }
 
 async function completeForcedReset(page, oldPassword, newPassword) {
@@ -636,18 +641,26 @@ async function completeForcedReset(page, oldPassword, newPassword) {
   await page.locator('input[name="oldPassword"]').fill(oldPassword);
   await page.locator('input[name="newPassword"]').fill(newPassword);
   await page.locator('input[name="confirmPassword"]').fill(newPassword);
-  await Promise.all([
-    page.waitForLoadState('domcontentloaded').catch(() => {}),
-    page.locator('input[type="submit"]').first().click(),
-  ]);
+  if (nativeCredentialsFile) {
+    await submitLoginDocument(page, page.locator('input[type="submit"]').first(), { label: 'Native imported password reset' });
+  } else {
+    await Promise.all([
+      page.waitForLoadState('domcontentloaded').catch(() => {}),
+      page.locator('input[type="submit"]').first().click(),
+    ]);
+  }
 }
 
 async function expectSchedulePage(page, label) {
   // domcontentloaded, not the default 'load': the schedule pulls the
   // inbox and messenger counts and a slow one of those leaves the load
   // event pending long after the page is there and usable.
-  await page.waitForURL(/provider\/(providercontrol|ViewAppointmentAdminDay)/,
-    { timeout: 30000, waitUntil: 'domcontentloaded' });
+  if (nativeCredentialsFile) {
+    await waitForProviderSchedule(page, baseUrl);
+  } else {
+    await page.waitForURL(/provider\/(providercontrol|ViewAppointmentAdminDay)/,
+      { timeout: 30000, waitUntil: 'domcontentloaded' });
+  }
   const body = await scanBody(page, label);
   assert(body.includes('/csrfguard'), `${label} did not include the csrfguard script`);
   const text = await bodyText(page);
@@ -668,7 +681,8 @@ async function loginThroughForcedReset(context, user, password, pin, label,
 
 // --- checks ----------------------------------------------------------------
 
-(async () => {
+legacyHarness.runLegacyCheck('o19-migrated-smoke',async context=>{
+  await (async({cancellation})=>{
   // No break-glass credentials file means this deployment never ran
   // `carlos-ctl import-o19`: a fresh package install or the devcontainer.
   // There is nothing migrated to smoke, so report SKIP (exit 2, #3313) and
@@ -678,6 +692,7 @@ async function loginThroughForcedReset(context, user, password, pin, label,
   // reach (EACCES on a 0700 state directory) or one that is incomplete still
   // fails in readAdminCredentials(), because an import did happen.
   if (credentialsAbsent(credentialsPath)) {
+    assert(!requireNativeAuth && !nativeCredentialsFile, 'Native migration authentication requires actual import administrator credentials');
     console.log(`SKIP o19-migrated-smoke -- no break-glass credentials at ${credentialsPath}: `
       + 'this check needs a database produced by carlos-ctl import-o19 (see '
       + 'docs/ui-tests/deb-install-validation.md, "Checks that need their own fixture"). '
@@ -688,8 +703,17 @@ async function loginThroughForcedReset(context, user, password, pin, label,
   assertLocalDatabaseTarget();
   mysqlDefaults = createMysqlDefaultsFile();
   const credentials = readAdminCredentials();
+  if (nativeCredentialsFile || requireNativeAuth) nativeSecrets.push(credentials.password, credentials.pin, smokePassword, smokePasswordSecond);
   assertMigratedTarget(credentials.user);
   const fixtures = discoverFixtures(credentials.user);
+  assert(!requireNativeAuth || nativeCredentialsFile, 'Native migration authentication requires the explicit private clinician file');
+  let nativeState = null;
+  if (nativeCredentialsFile) {
+    const nativeCredentials = readNativeClinicianCredentials(nativeCredentialsFile, fixtures.clinician);
+    nativeSecrets.push(nativeCredentials.password, nativeCredentials.pin);
+    nativeState = { credentials: nativeCredentials, initialRow: securityRow(nativeCredentials.user), adminRow: securityRow(credentials.user) };
+    validateNativeImportedCredentials(nativeState.credentials, nativeState.initialRow, nativeState.adminRow);
+  }
 
   // `demographic_no` is a PHI-CORRELATING operational identifier, not
   // clinical content: it is here because a failed smoke is unreproducible
@@ -702,16 +726,18 @@ async function loginThroughForcedReset(context, user, password, pin, label,
   // Installed BEFORE the first row is remembered, so there is no window in
   // which a rewrite has happened and an interrupt would not undo it.
   installSignalHandlers();
-  rememberForRestore(credentials.user);
-  if (fixtures.clinician) {
-    rememberForRestore(fixtures.clinician.userName);
+  if (!nativeCredentialsFile) {
+    rememberForRestore(credentials.user);
+    if (fixtures.clinician) {
+      rememberForRestore(fixtures.clinician.userName);
+    }
   }
 
   const launchOptions = { headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] };
   if (chromePath) {
     launchOptions.executablePath = chromePath;
   }
-  const browser = await chromium.launch(launchOptions);
+  const browser = await chromium.launch({...(launchOptions),...legacyHarness.NO_PLAYWRIGHT_SIGNAL_HANDLING});
   let adminPage = null;
 
   try {
@@ -724,12 +750,46 @@ async function loginThroughForcedReset(context, user, password, pin, label,
         `the forced reset did not clear forcePasswordReset for ${credentials.user}`);
       await screenshot(adminPage, 'o19-smoke-admin-schedule');
     });
+    cancellation?.throwIfCancelled();
 
     if (!fixtures.clinician) {
       skip('a migrated clinician can log in through the forced password reset',
         'no migrated account has both a login and an unexpired, active provider');
     } else {
       await record('a migrated clinician can log in through the forced password reset', async () => {
+        if (nativeState) {
+          await proveNativeClinicianLogin({
+            ...nativeState,
+            newPassword: smokePasswordSecond,
+            reset: async (actual, replacement) => {
+              const context = await browser.newContext({ ignoreHTTPSErrors: shouldIgnoreHttpsErrors(baseUrl) });
+              try { await loginThroughForcedReset(context, actual.user, actual.password, actual.pin, 'native clinician schedule', replacement); }
+              finally { await context.close(); }
+            },
+            signIn: async (actual, replacement) => {
+              const context = await browser.newContext({ ignoreHTTPSErrors: shouldIgnoreHttpsErrors(baseUrl) });
+              try {
+                const page = await context.newPage(); wirePage(page, 'native clinician new-password login');
+                await submitLogin(page, actual.user, replacement, actual.pin);
+                await expectSchedulePage(page, 'native clinician new-password schedule');
+              } finally { await context.close(); }
+            },
+            rejectOld: async (actual) => {
+              const context = await browser.newContext({ ignoreHTTPSErrors: shouldIgnoreHttpsErrors(baseUrl) });
+              try {
+                const page = await context.newPage(); wirePage(page, 'native clinician old-password refusal');
+                await submitLogin(page, actual.user, actual.password, actual.pin);
+                await page.locator('#username').waitFor({ timeout: 20000 });
+                assert(!isProviderScheduleUrl(page.url(), baseUrl) && !page.url().includes('forcepasswordreset'),
+                  'The original imported clinician credential still signs in after its native reset');
+                await scanBody(page, 'native clinician old-password refusal');
+              } finally { await context.close(); }
+            },
+            readRow: () => securityRow(nativeState.credentials.user),
+          });
+          console.log('  Native imported legacy credential, real reset, fresh new-password login and old-password refusal passed');
+          return;
+        }
         // See the header: BCrypt hashes carry their own salt, so re-using the
         // administrator's freshly reset hash gives the clinician a password this
         // script knows without needing the clinic's original one.
@@ -750,6 +810,7 @@ async function loginThroughForcedReset(context, user, password, pin, label,
         await screenshot(page, 'o19-smoke-clinician-schedule');
         await context.close();
       });
+    cancellation?.throwIfCancelled();
     }
 
     await record('patient search finds the migrated patient by surname', async () => {
@@ -776,6 +837,7 @@ async function loginThroughForcedReset(context, user, password, pin, label,
       await screenshot(page, 'o19-smoke-search');
       await page.close();
     });
+    cancellation?.throwIfCancelled();
 
     await record('the e-chart renders the newest migrated note and its signing provider', async () => {
       assert(adminPage, 'the administrator session was not established');
@@ -805,13 +867,14 @@ async function loginThroughForcedReset(context, user, password, pin, label,
       const text = await bodyText(page);
       assert(text.includes(excerpt),
         'the e-chart did not render the newest migrated note (text withheld: PHI)');
+      await screenshot(page, 'o19-smoke-echart');
       if (fixtures.provider && fixtures.provider.lastName) {
         assert(text.toUpperCase().includes(fixtures.provider.lastName.toUpperCase()),
           "the e-chart did not name the note's signing provider (name withheld)");
       }
-      await screenshot(page, 'o19-smoke-echart');
       await page.close();
     });
+    cancellation?.throwIfCancelled();
 
     if (!fixtures.appointment) {
       skip('the migrated appointment appears in the patient\'s appointment history',
@@ -844,6 +907,7 @@ async function loginThroughForcedReset(context, user, password, pin, label,
         await screenshot(page, 'o19-smoke-appointment-history');
         await page.close();
       });
+    cancellation?.throwIfCancelled();
 
       if (fixtures.appointment.programId !== '0') {
         skip('the migrated appointment appears on its provider\'s day schedule',
@@ -866,6 +930,7 @@ async function loginThroughForcedReset(context, user, password, pin, label,
           await screenshot(page, 'o19-smoke-schedule-day');
           await page.close();
         });
+    cancellation?.throwIfCancelled();
       }
     }
 
@@ -887,9 +952,12 @@ async function loginThroughForcedReset(context, user, password, pin, label,
         assert(text.toUpperCase().includes(drugName.toUpperCase()),
           'the Rx module did not list the migrated prescription '
           + '(drug withheld: PHI)');
+        assert(medicationSnapshot(query, fixtures.patient.demographicNo) === fixtures.medicationRows,
+          'Opening the migrated chart changed a stored medication row (values withheld)');
         await screenshot(page, 'o19-smoke-rx');
         await page.close();
       });
+    cancellation?.throwIfCancelled();
     }
 
     if (!fixtures.lab) {
@@ -916,6 +984,7 @@ async function loginThroughForcedReset(context, user, password, pin, label,
         await screenshot(page, 'o19-smoke-labs');
         await page.close();
       });
+    cancellation?.throwIfCancelled();
     }
 
     await record('preserved vendor-fork data is still there, and its table still renders', async () => {
@@ -970,13 +1039,16 @@ async function loginThroughForcedReset(context, user, password, pin, label,
       console.log(`  reconciled ${fixtures.unknownShadows.length} vendor-fork shadow(s) against `
         + `${fixtures.preservedColumns.size} live table(s) carrying preserved columns`);
     });
+    cancellation?.throwIfCancelled();
 
     await record('no visited page returned an error status or rendered a stack trace', async () => {
+      assert(pageErrors.length === 0, `Native migration pages raised ${pageErrors.length} uncaught browser error(s)`);
       assert(errorPages.length === 0,
         `pages rendered failure content: ${JSON.stringify(errorPages.slice(0, 5))}`);
       assert(badResponses.length === 0,
         `requests failed: ${JSON.stringify(badResponses.slice(0, 10))}`);
     });
+    cancellation?.throwIfCancelled();
   } finally {
     await browser.close().catch(() => {});
     try {
@@ -990,19 +1062,20 @@ async function loginThroughForcedReset(context, user, password, pin, label,
     }
     if (failures.length) {
       for (const failure of failures) {
-        console.log(`FAILED ${failure.name}: ${failure.error.stack || failure.error.message}`);
+        console.log(`FAILED ${failure.name}: ${reportError(failure.error, true)}`);
       }
       process.exitCode = 1;
     }
   }
-})().catch((error) => {
-  console.error(error && error.stack ? error.stack : error);
+})(context).catch((error) => {
+  console.error(reportError(error, true));
   try {
     restoreSecurityRows();
   } catch (restoreError) {
-    console.error(`Restore failed: ${restoreError.stack || restoreError}`);
+    console.error(`Restore failed: ${reportError(restoreError, true)}`);
   } finally {
     cleanupMysqlDefaultsFile();
   }
-  process.exit(1);
+  {process.exitCode=1;return;}
+});
 });

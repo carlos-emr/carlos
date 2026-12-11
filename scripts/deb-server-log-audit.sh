@@ -28,25 +28,29 @@
 # names in the event's stack, a request path where the message logs one
 # (query string cut off and every all-digit path segment replaced by {n}, so a
 # demographic or record number never reaches the output), the error page
-# status, and a CSRF rejection's method and reason. Message text is never
+# status, a CSRF rejection's method and reason, and the fixed synthetic
+# AP-cache renderer probe marker (without its timestamp). Message text is never
 # printed unless --show-messages is given, and that is for disposable
 # demonstration hosts.
 #
 # Usage:
 #   scripts/deb-server-log-audit.sh [--since 'YYYY-MM-DD HH:MM:SS'] [--baseline FILE]
+#                                   [--fault-receipts DIR]
 #                                   [--unit carlos-emr] [--catalina-dir DIR]
-#                                   [--input FILE] [--show-messages]
+#                                   [--input FILE] [--show-messages] [--include-warn]
 #
 #   --since       start of the window (default: $CARLOS_LOG_AUDIT_SINCE, else
 #                 the current boot, for the journal and for catalina's own
 #                 log alike: the boot starts at the first journal entry of
 #                 `journalctl -b`). deb-docker-validation.sh writes
 #                 CARLOS_LOG_AUDIT_SINCE into /root/suite-env.sh.
-#   --baseline    tab-separated "regex<TAB>reason" lines; a signature matching
-#                 a regex is reported as known, not failed. Default
+#   --baseline    tab-separated regex and reason with an optional "request" column.
+#                 Request-scoped rules require a matched event when --fault-receipts is active. Default
 #                 scripts/lib/server-log-baseline.tsv. Every reason must cite
 #                 an issue (#NNNN), an app-findings-log.md finding, or a doc.
+#   --include-warn  also reject unexplained WARN signatures for release qualification.
 #   --input       read log lines from FILE instead of the journal (tests).
+#   --fault-receipts  reconcile the specific negative requests observed during this entire test window.
 #   --catalina-dir  Tomcat log directory (default /var/log/carlos-emr/tomcat);
 #                 its SEVERE lines are audited too.
 #
@@ -59,7 +63,9 @@ BASELINE="$REPO_ROOT/scripts/lib/server-log-baseline.tsv"
 UNIT=carlos-emr
 CATALINA_DIR=/var/log/carlos-emr/tomcat
 INPUT=""
+FAULT_RECEIPTS=""
 SHOW_MESSAGES=false
+INCLUDE_WARN=false
 
 usage() { sed -n '/^# Usage:/,/^# Exit status/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 usage_error() { echo "deb-server-log-audit: $1" >&2; usage >&2; exit 2; }
@@ -71,7 +77,9 @@ while [ "$#" -gt 0 ]; do
     --unit) [ -n "${2:-}" ] || usage_error "--unit needs a name"; UNIT="$2"; shift 2 ;;
     --catalina-dir) [ -n "${2:-}" ] || usage_error "--catalina-dir needs a directory"; CATALINA_DIR="$2"; shift 2 ;;
     --input) [ -n "${2:-}" ] || usage_error "--input needs a file"; INPUT="$2"; shift 2 ;;
+    --fault-receipts) [ -n "${2:-}" ] || usage_error "--fault-receipts needs a directory"; FAULT_RECEIPTS="$2"; shift 2 ;;
     --show-messages) SHOW_MESSAGES=true; shift ;;
+    --include-warn) INCLUDE_WARN=true; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "deb-server-log-audit: unknown argument '$1'" >&2; usage >&2; exit 2 ;;
   esac
@@ -89,7 +97,9 @@ trap 'rm -rf "$work"' EXIT
 boot_start_iso() {
   local first
   first="$(journalctl --no-pager -q -b -o short-unix 2>/dev/null | head -n 1 | cut -d. -f1 || true)"
-  case "$first" in ''|*[!0-9]*) return 1 ;; esac
+  case "$first" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
   date -d "@$first" '+%Y-%m-%d %H:%M:%S'
 }
 
@@ -144,14 +154,22 @@ fi
 # 2. Reduce events to signatures. An event starts at a log4j line whose level
 #    is ERROR or FATAL, or a CATALINA SEVERE line; the stack lines that follow
 #    contribute exception class names until the next timestamped line.
-awk -v show="$SHOW_MESSAGES" '
+: > "$work/verified.tsv"
+if [ -n "$FAULT_RECEIPTS" ]; then
+  node "$REPO_ROOT/scripts/lib/installed-fault-events.js" "$work/app.log" "$FAULT_RECEIPTS" > "$work/verified.tsv" || exit 2
+fi
+awk -v show="$SHOW_MESSAGES" -v include_warn="$INCLUDE_WARN" -v verified="$work/verified.tsv" '
+  BEGIN {
+    while ((getline row < verified) > 0) { split(row, pair, "\t"); owned[pair[1]] = pair[2] }
+    close(verified)
+  }
   function flush() {
     if (sig != "") {
       out = sig
       if (classes != "") out = out " :: " classes
-      print out "\t" msg
+      print out "\t" fault "\t" msg
     }
-    sig = ""; classes = ""; msg = ""; frame = ""
+    sig = ""; classes = ""; msg = ""; frame = ""; fault = ""
   }
   function add_class(c) {
     if (index(" " classes " ", " " c " ") == 0) classes = (classes == "" ? c : classes " " c)
@@ -159,8 +177,8 @@ awk -v show="$SHOW_MESSAGES" '
   /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9:,.]+ +[A-Z]+ / {
     flush()
     level = $3
-    if (level == "ERROR" || level == "FATAL") {
-      logger = $4; loc = $5
+    if (level == "ERROR" || level == "FATAL" || (include_warn == "true" && level == "WARN")) {
+      logger = $4; loc = $5; fault = owned[NR]
       sig = level " " logger " " loc
       rest = $0; cut = index(rest, ") - "); if (cut > 0) rest = substr(rest, cut + 4)
       # A request path is an operational identifier, not PHI, once the query
@@ -171,6 +189,12 @@ awk -v show="$SHOW_MESSAGES" '
         sig = sig " " u
       }
       if (logger ~ /ErrorPageLogger$/ && match(rest, /status=[0-9]+/)) sig = sig " " substr(rest, RSTART, RLENGTH)
+      # Only the exact synthetic renderer key with its 13-digit millisecond
+      # timestamp is a known negative control. Keep this portable to older awk.
+      # Do not baseline this JSP location alone: real unconfigured keys log here too.
+      if (logger ~ /efmformapconfig_005flookup_jsp$/ && rest ~ /^AP config lookup requested an unconfigured key=renderer_missing_ap_[0-9]+ fid=[0-9]+$/ && match(rest, /renderer_missing_ap_[0-9]+/) && RLENGTH == length("renderer_missing_ap_") + 13) {
+        sig = sig " apcache-key=renderer_missing_ap_{n}"
+      }
       # A CSRF rejection is ERROR by design. CSRFGuard logs no request path,
       # and the CARLOS session login is invisible to it, so every violation
       # reads "user:<anonymous>"; the method and the reason are all that tell
@@ -191,13 +215,20 @@ awk -v show="$SHOW_MESSAGES" '
   }
   sig != "" {
     line = $0
+    # The disposable #5794 servlet lives outside the production package tree.
+    # Preserve that exact frame so its intentional exception cannot allowlist
+    # an unlocated ServletException from an ordinary application request.
+    if (frame == "" && line ~ /^[ \t]+at carlostest5794\.ErrorSanitizationFaultServlet\.doGet\(/) {
+      frame = "carlostest5794.ErrorSanitizationFaultServlet.doGet"
+      sig = sig " @" frame
+    }
     # The first CARLOS frame says where the failure surfaced, so a baseline
     # entry for one deliberate 500 cannot also hide the same exception class
     # thrown anywhere else.
     # Servlet filters wrap every request, so a doFilter frame says nothing
     # about where the failure came from; take the first frame past them.
-    if (frame == "" && match(line, /^[ \t]+at io\.github\.carlos_emr\.[a-zA-Z0-9_.$]+\(/)) {
-      f = substr(line, RSTART, RLENGTH - 1); sub(/^[ \t]+at /, "", f)
+    if (frame == "" && match(line, /^[ \t]+at io\.github\.carlos_emr\.[a-zA-Z0-9_.$]+(\(|:-?[0-9]+$)/)) {
+      f = substr(line, RSTART, RLENGTH); sub(/^[ \t]+at /, "", f); sub(/(\(|:-?[0-9]+)$/, "", f)
       n = split(f, parts, ".")
       if (parts[n] != "doFilter") {
         frame = parts[n - 1] "." parts[n]
@@ -214,14 +245,19 @@ awk -v show="$SHOW_MESSAGES" '
 ' "$work/app.log" > "$work/events.tsv"
 
 # 3. Count signatures and split them into known and unexplained.
-cut -f1 "$work/events.tsv" | sort | uniq -c | sort -rn > "$work/signatures.txt"
+awk -F'\t' '$2 == "" { print $1 }' "$work/events.tsv" | sort | uniq -c | sort -rn > "$work/signatures.txt"
 grep -vE '^[[:space:]]*(#|$)' "$BASELINE" > "$work/baseline.tsv" || true
 unexplained=0
 known=0
+while read -r count role; do
+  known=$((known + 1))
+  printf 'KNOWN   %5d  owned request %s\n' "$count" "$role"
+done < <(awk -F'\t' '$2 != "" { print $2 }' "$work/events.tsv" | sort | uniq -c)
 while read -r count signature; do
   matched=""
-  while IFS=$'\t' read -r regex reason; do
+  while IFS=$'\t' read -r regex reason scope; do
     [ -n "$regex" ] || continue
+    if [ "$scope" = request ] && [ -n "$FAULT_RECEIPTS" ]; then continue; fi
     if printf '%s\n' "$signature" | grep -Eq -- "$regex"; then matched="$reason"; break; fi
   done < "$work/baseline.tsv"
   if [ -n "$matched" ]; then
@@ -231,7 +267,7 @@ while read -r count signature; do
     unexplained=$((unexplained + 1))
     printf 'UNKNOWN %5d  %s\n' "$count" "$signature"
     if [ "$SHOW_MESSAGES" = true ]; then
-      awk -F'\t' -v s="$signature" '$1 == s && $2 != "" { print "          e.g. " $2; exit }' "$work/events.tsv"
+      awk -F'\t' -v s="$signature" '$1 == s && $2 == "" && $3 != "" { print "          e.g. " $3; exit }' "$work/events.tsv"
     fi
   fi
 done < "$work/signatures.txt"

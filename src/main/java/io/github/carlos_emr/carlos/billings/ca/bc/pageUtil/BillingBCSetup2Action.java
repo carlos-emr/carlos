@@ -71,6 +71,12 @@ public final class BillingBCSetup2Action extends ActionSupport {
     private final SecurityInfoManager securityInfoManager =
             SpringUtils.getBean(SecurityInfoManager.class);
 
+    /**
+     * Request attribute holding the bill type, fee codes and diagnosis a WCB form hands to the bill
+     * form ("Save and Bill"), as a {@link BillingCreateBilling2Form}; billingBC.jsp shows them.
+     */
+    public static final String WCB_BILL_SEED = "wcbBillSeed";
+
     private BillingCreateBilling2Form form;
 
     @Override
@@ -86,7 +92,7 @@ public final class BillingBCSetup2Action extends ActionSupport {
         if (request.getParameter("demographic_no") != null
                 && request.getParameter("appointment_no") != null) {
             String demoNo = request.getParameter("demographic_no");
-            if (!demoNo.matches("\\d{1,9}")) {
+            if (!demoNo.matches("[0-9]{1,9}") || Integer.parseInt(demoNo) == 0) {
                 _log.warn("Invalid demographic_no rejected");
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
@@ -117,7 +123,11 @@ public final class BillingBCSetup2Action extends ActionSupport {
                     }
                 }
 
-                form.setXml_diagnostic_detail1("" + request.getAttribute("icd9"));
+                Object icd9 = request.getAttribute("icd9");
+                form.setXml_diagnostic_detail1(icd9 == null ? "" : icd9.toString());
+                // The bill form builds its own form and never read this action's, so the bill opened
+                // as MSP with no codes and no diagnosis (#6938). It applies this seed to the fields.
+                request.setAttribute(WCB_BILL_SEED, form);
                 request.setAttribute("WCBFormId", request.getAttribute("WCBFormId"));
                 request.setAttribute("newWCBClaim", request.getParameter("newWCBClaim"));
                 request.setAttribute("loadFromSession", "y");
@@ -129,6 +139,8 @@ public final class BillingBCSetup2Action extends ActionSupport {
             // with the regex-validated values so downstream code can trust them.
             bean.setPatientNo(demoNo);
             bean.setApptNo(apptNo);
+            // The creator is an audit field: take it from the session, not the request.
+            bean.setCreator(loggedInInfo.getLoggedInProviderNo());
             if (request.getAttribute("serviceDate") != null) {
                 MiscUtils.getLogger().debug("service Date set to the appointment Date"
                         + (String) request.getAttribute("serviceDate"));
@@ -196,11 +208,10 @@ public final class BillingBCSetup2Action extends ActionSupport {
 
     private void fillBean(HttpServletRequest request, BillingSessionBean bean) {
         bean.setApptProviderNo(request.getParameter("apptProvider_no"));
-        bean.setPatientName(request.getParameter("demographic_name"));
+        bean.setPatientName(io.github.carlos_emr.carlos.billing.CA.BillingPatientContext.name(request));
         bean.setProviderView(request.getParameter("providerview"));
         bean.setBillRegion(request.getParameter("billRegion"));
         bean.setBillForm(request.getParameter("billForm"));
-        bean.setCreator(request.getParameter("user_no"));
         bean.setPatientNo(request.getParameter("demographic_no"));
         bean.setApptNo(request.getParameter("appointment_no"));
         bean.setApptDate(request.getParameter("appointment_date"));

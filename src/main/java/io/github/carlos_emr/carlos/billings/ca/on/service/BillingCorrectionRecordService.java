@@ -28,6 +28,7 @@ import java.sql.Timestamp;
 import java.text.ParseException;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 import java.util.Map;
 import java.util.Properties;
 import java.util.ArrayList;
@@ -54,7 +55,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingProviderDto;
-import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 /**
@@ -594,7 +594,7 @@ public class BillingCorrectionRecordService {
                         request.getParameter("provider_no")))
                 || (existObj.getLocation() != null && !existObj.getLocation()
                 .equals(request.getParameter("xml_slicode")))
-                || !StringUtils.nullSafeEquals(existObj.getClinic(),
+                || !Objects.equals(existObj.getClinic(),
                 request.getParameter("site"))
                 || (existObj.getProvince() != null && !existObj.getProvince()
                 .equals(request.getParameter("hc_type")))) {
@@ -815,6 +815,8 @@ public class BillingCorrectionRecordService {
         DELETED,
         /** The stored claim is billed (B) or settled (S); nothing was changed. */
         REFUSED_BILLED_OR_SETTLED,
+        /** The stored claim was already deleted (D); nothing was changed. */
+        ALREADY_DELETED,
         /** No claim has that id, or it could not be updated; nothing was deleted. */
         NOT_FOUND
     }
@@ -830,7 +832,8 @@ public class BillingCorrectionRecordService {
      * Callers must not pass a browser-supplied status in: the Billing History page posts one,
      * but a hand-built request can post any value, so it can only ever be a hint (issue #4538).
      * Billed and settled claims are the ones the history page does not offer Unbill for
-     * ({@link BillingStatus#isSubmittedOrSettled(String)}).</p>
+     * ({@link BillingStatus#isSubmittedOrSettled(String)}). A claim already deleted is also
+     * seen under the lock and left alone, so a repeated request writes no second audit row.</p>
      *
      * @param headerId   {@code billing_on_cheader1.id} of the claim
      * @param providerNo provider recorded in the billing audit rows
@@ -840,6 +843,9 @@ public class BillingCorrectionRecordService {
         BillingONCHeader1 header = cheader1Dao.findForUpdate(headerId);
         if (header == null) {
             return UnbillOutcome.NOT_FOUND;
+        }
+        if (BillingONCHeader1.DELETED.equals(header.getStatus())) {
+            return UnbillOutcome.ALREADY_DELETED;
         }
         if (BillingStatus.isSubmittedOrSettled(header.getStatus())) {
             if (_logger.isWarnEnabled()) {
@@ -851,6 +857,55 @@ public class BillingCorrectionRecordService {
         return deleteBilling(String.valueOf(headerId), BillingONCHeader1.DELETED, providerNo)
                 ? UnbillOutcome.DELETED
                 : UnbillOutcome.NOT_FOUND;
+    }
+
+    /**
+     * Unbills (soft-deletes) every live claim recorded against one appointment, the schedule's
+     * "-B" link, unless any of them is already billed or settled.
+     *
+     * <p>All the appointment's claim headers are read with a row lock, in one statement, before
+     * anything is written. If any claim that is not already deleted is billed (B) or settled (S)
+     * ({@link BillingStatus#isSubmittedOrSettled(String)}, the rule Billing History ▸ Unbill
+     * uses), nothing is changed: the claim was sent to the Ministry, and reopening the
+     * appointment would let it be billed and sent a second time. Every claim is checked, not
+     * only the last one returned, because an appointment can carry several claims and the
+     * database returns them in no set order.</p>
+     *
+     * @param appointmentNo the appointment whose claims are unbilled
+     * @param providerNo    provider recorded in the billing audit rows
+     * @return {@link UnbillOutcome#DELETED} when at least one claim was deleted;
+     *         {@link UnbillOutcome#REFUSED_BILLED_OR_SETTLED} when nothing was changed because a
+     *         claim is billed or settled; {@link UnbillOutcome#NOT_FOUND} when the appointment has
+     *         no claim that is not already deleted
+     */
+    public UnbillOutcome unbillAppointmentClaims(int appointmentNo, String providerNo) {
+        List<BillingONCHeader1> live = new ArrayList<>();
+        for (BillingONCHeader1 header : cheader1Dao.findForUpdateByAppointmentNo(appointmentNo)) {
+            if (BillingONCHeader1.DELETED.equals(header.getStatus())) {
+                continue;
+            }
+            if (BillingStatus.isSubmittedOrSettled(header.getStatus())) {
+                if (_logger.isWarnEnabled()) {
+                    _logger.warn("Refused to unbill the claims of appointment {}: claim {} has stored status {}",
+                            LogSafe.sanitize(String.valueOf(appointmentNo)),
+                            LogSafe.sanitize(String.valueOf(header.getId())),
+                            LogSafe.sanitize(header.getStatus()));
+                }
+                return UnbillOutcome.REFUSED_BILLED_OR_SETTLED;
+            }
+            live.add(header);
+        }
+        if (live.isEmpty()) {
+            return UnbillOutcome.NOT_FOUND;
+        }
+        for (BillingONCHeader1 header : live) {
+            if (!deleteBilling(String.valueOf(header.getId()), BillingONCHeader1.DELETED, providerNo)) {
+                // The row is locked by this transaction, so this is unexpected; throw so the
+                // claims already deleted above roll back with it and the appointment stays billed.
+                throw new IllegalStateException("Could not unbill a claim of the appointment");
+            }
+        }
+        return UnbillOutcome.DELETED;
     }
 
     // for appt unbill;

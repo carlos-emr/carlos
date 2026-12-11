@@ -30,6 +30,7 @@ import java.util.Vector;
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.MyDateFormat;
+import io.github.carlos_emr.carlos.commn.SiteChoice;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
@@ -60,9 +61,9 @@ import org.apache.struts2.ServletActionContext;
  * </ul>
  *
  * <p>The {@code content} parameter is sanitised via an allowlist: only the
- * literal values {@code "login"} and {@code "admin"} are passed through; all
- * other values default to the wildcard {@code "%"} so that the query matches
- * all content types.</p>
+ * literal value {@code "login"} is passed through. Every other value, the
+ * page's {@code "admin"} choice included, becomes the wildcard {@code "%"}, so
+ * the query matches all content types, as OSCAR 19 read the Admin choice.</p>
  *
  * <p>Request attributes set for the JSP:
  * <ul>
@@ -83,9 +84,33 @@ import org.apache.struts2.ServletActionContext;
  */
 public class LogReport2Action extends ActionSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private ProviderDataDao providerDataDao = SpringUtils.getBean(ProviderDataDao.class);
-    private OscarLogDao oscarLogDao = SpringUtils.getBean(OscarLogDao.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient ProviderDataDao providerDataDao;
+    private final transient OscarLogDao oscarLogDao;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public LogReport2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(ProviderDataDao.class),
+                SpringUtils.getBean(OscarLogDao.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param providerDataDao ProviderDataDao the injected collaborator
+     * @param oscarLogDao OscarLogDao the injected collaborator
+     */
+    public LogReport2Action(SecurityInfoManager securityInfoManager,
+            ProviderDataDao providerDataDao,
+            OscarLogDao oscarLogDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.providerDataDao = providerDataDao;
+        this.oscarLogDao = oscarLogDao;
+    }
 
     @Override
     public String execute() throws Exception {
@@ -100,8 +125,7 @@ public class LogReport2Action extends ActionSupport {
         String curUser_no = (String) request.getSession().getAttribute("user");
 
         // Determine whether the current user is constrained to their own site's providers.
-        boolean isSiteAccessPrivacy = securityInfoManager.hasPrivilege(
-                loggedInInfo, "_site_access_privacy", "r", null);
+        boolean isSiteAccessPrivacy = SiteChoice.isSiteAccessRestricted(securityInfoManager, loggedInInfo);
 
         Properties propName = new Properties();
         Vector<Properties> vecProvider = new Vector<>();
@@ -115,8 +139,8 @@ public class LogReport2Action extends ActionSupport {
             }
 
             providers.sort(Comparator
-                    .comparing(ProviderData::getFirstName, Comparator.nullsFirst(Comparator.naturalOrder()))
-                    .thenComparing(ProviderData::getLastName, Comparator.nullsFirst(Comparator.naturalOrder())));
+                    .comparing(ProviderData::getFirstName, Comparator.nullsFirst(String.CASE_INSENSITIVE_ORDER))
+                    .thenComparing(ProviderData::getLastName, Comparator.nullsFirst(String.CASE_INSENSITIVE_ORDER)));
 
             for (ProviderData provider : providers) {
                 String pNo = StringUtils.defaultString(provider.getId());
@@ -144,11 +168,12 @@ public class LogReport2Action extends ActionSupport {
             String providerNo = request.getParameter("providerNo");
             boolean bAll = "*".equals(providerNo);
 
-            // Allowlist the content parameter — only known values pass through literally;
-            // everything else becomes a wildcard.
+            // Allowlist the content parameter: only "login" passes through literally.
+            // The page's "Admin" choice means every content type, as OSCAR 19 read it;
+            // no log row has the content "admin", so matching it literally listed nothing.
             String contentParam = request.getParameter("content");
             String content;
-            if ("login".equals(contentParam) || "admin".equals(contentParam)) {
+            if ("login".equals(contentParam)) {
                 content = contentParam;
             } else {
                 content = "%";

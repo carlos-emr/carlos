@@ -35,16 +35,21 @@ import java.util.Calendar;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Hashtable;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Vector;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementTypes;
@@ -63,6 +68,11 @@ public class EctMeasurementsDataBeanHandler {
         init(demo, type);
     }
 
+    /** A flowsheet defers provenance loading until it has collected readings from all its types. */
+    public EctMeasurementsDataBeanHandler(Integer demo, String type, boolean loadSourceLabs) {
+        init(demo, type, loadSourceLabs);
+    }
+
     public boolean init(Integer demo) {
         MeasurementDao dao = SpringUtils.getBean(MeasurementDao.class);
         for (MeasurementType mt : dao.findMeasurementsTypes(demo)) {
@@ -78,62 +88,92 @@ public class EctMeasurementsDataBeanHandler {
         return true;
     }
 
+    public boolean init(Integer demo, String type) {
+        return init(demo, type, true);
+    }
+
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public boolean init(Integer demo, String type) {
+    private boolean init(Integer demo, String type, boolean loadSourceLabs) {
         MeasurementTypes mt = MeasurementTypes.getInstance();
         EctMeasurementTypesBean mBean = mt.getByType(type);
         if (mBean != null) {
             ValidationsDao dao = SpringUtils.getBean(ValidationsDao.class);
             ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-            Provider provider = null;
 
             for (Object[] o : dao.findValidationsBy(demo, type, ConversionUtils.fromIntString(mBean.getValidation()))) {
-                Validations v = (Validations) o[0];
-                Measurement m = (Measurement) o[1];
-                provider = providerDao.getProvider(m.getProviderNo());
-
-                String canPlot = null;
-                String firstName = null;
-                String lastName = null;
-
-                boolean isNumeric = v.isNumeric() != null && v.isNumeric();
-                if (isNumeric || v.getName().equalsIgnoreCase("Blood Pressure"))
-                    canPlot = "true";
-                else
-                    canPlot = null;
-
-                if (provider != null) {
-                    firstName = provider.getFirstName();
-                    lastName = provider.getLastName();
-                }
-
-                if (firstName == null && lastName == null) {
-                    firstName = "Automatic";
-                    lastName = "";
-                }
-                //log.debug("canPlot value: " + canPlot);
-                EctMeasurementsDataBean data = new EctMeasurementsDataBean(
-                        m.getId().intValue(),
-                        m.getType(),
-                        mBean.getTypeDisplayName(),
-                        mBean.getTypeDesc(),
-                        "" + m.getDemographicId(),
-                        firstName, lastName,
-                        m.getDataField(),
-                        m.getMeasuringInstruction(),
-                        m.getComments(),
-                        ConversionUtils.toDateString(m.getDateObserved()),
-                        ConversionUtils.toDateString(m.getCreateDate()),
-                        canPlot,
-                        m.getDateObserved(),
-                        m.getCreateDate());
-
+                EctMeasurementsDataBean data = toBean((Validations) o[0], (Measurement) o[1], mBean, providerDao);
                 measurementsDataVector.add(data);
 
             }
+            if (loadSourceLabs) {
+                populateSourceLabs(measurementsDataVector);
+            }
         }
         return true;
+    }
+
+    /**
+     * The newest reading of one type, as the first bean {@link #init(Integer, String)} lists, read
+     * alone (ChartSpace's boxes show only the newest, #4349); without source labs.
+     *
+     * @param demo the patient
+     * @param type the measurement type
+     * @return the newest reading, or empty when the type is unknown or the patient has none
+     */
+    public static java.util.Optional<EctMeasurementsDataBean> newest(Integer demo, String type) {
+        EctMeasurementTypesBean mBean = MeasurementTypes.getInstance().getByType(type);
+        if (mBean == null) {
+            return java.util.Optional.empty();
+        }
+        Object[] row = SpringUtils.getBean(ValidationsDao.class).findLatestValidationBy(demo, type,
+                ConversionUtils.fromIntString(mBean.getValidation()));
+        return row == null ? java.util.Optional.empty() : java.util.Optional.of(
+                toBean((Validations) row[0], (Measurement) row[1], mBean, SpringUtils.getBean(ProviderDao.class)));
+    }
+
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private static EctMeasurementsDataBean toBean(Validations v, Measurement m, EctMeasurementTypesBean mBean,
+                                                  ProviderDao providerDao) {
+        Provider provider = providerDao.getProvider(m.getProviderNo());
+
+        String canPlot = null;
+        String firstName = null;
+        String lastName = null;
+
+        boolean isNumeric = v.isNumeric() != null && v.isNumeric();
+        if (isNumeric || v.getName().equalsIgnoreCase("Blood Pressure"))
+            canPlot = "true";
+        else
+            canPlot = null;
+
+        if (provider != null) {
+            firstName = provider.getFirstName();
+            lastName = provider.getLastName();
+        }
+
+        if (firstName == null && lastName == null) {
+            firstName = "Automatic";
+            lastName = "";
+        }
+        //log.debug("canPlot value: " + canPlot);
+        EctMeasurementsDataBean data = new EctMeasurementsDataBean(
+                m.getId().intValue(),
+                m.getType(),
+                mBean.getTypeDisplayName(),
+                mBean.getTypeDesc(),
+                "" + m.getDemographicId(),
+                firstName, lastName,
+                m.getDataField(),
+                m.getMeasuringInstruction(),
+                m.getComments(),
+                ConversionUtils.toDateString(m.getDateObserved()),
+                ConversionUtils.toDateString(m.getCreateDate()),
+                canPlot,
+                m.getDateObserved(),
+                m.getCreateDate());
+        return data;
     }
 
     public Collection<EctMeasurementsDataBean> getMeasurementsDataVector() {
@@ -176,7 +216,29 @@ public class EctMeasurementsDataBeanHandler {
             measurements.add(measurement);
         }
 
+        populateSourceLabs(measurements);
         return measurements;
+    }
+
+    /** Load provenance once per history, rather than querying extensions for each rendered reading. */
+    public static void populateSourceLabs(Collection<EctMeasurementsDataBean> measurements) {
+        if (measurements.isEmpty()) {
+            return;
+        }
+        Map<Integer, Integer> sourceLabs = new HashMap<>();
+        for (EctMeasurementsDataBean measurement : measurements) {
+            sourceLabs.put(measurement.getId(), null);
+        }
+        MeasurementsExtDao extensions = SpringUtils.getBean(MeasurementsExtDao.class);
+        for (MeasurementsExt extension : extensions.findByMeasurementIdsAndKey(new ArrayList<>(sourceLabs.keySet()), "lab_no")) {
+            if (sourceLabs.containsKey(extension.getMeasurementId()) && "lab_no".equals(extension.getKeyVal())) {
+                // Never put an unchecked extension string into a URL or JavaScript context.
+                sourceLabs.put(extension.getMeasurementId(), LabPatientAccess.positiveIdentity(extension.getVal()));
+            }
+        }
+        for (EctMeasurementsDataBean measurement : measurements) {
+            measurement.setSourceLabNo(sourceLabs.get(measurement.getId()));
+        }
     }
 
     public static Hashtable<String, Object> getLast(String demo, String type) {

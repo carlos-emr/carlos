@@ -25,10 +25,13 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications made by CARLOS Contributors in 2026: preflight imported medication reconciliation.
  */
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException;
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import java.io.IOException;
@@ -75,9 +78,9 @@ public final class RxRePrescribe2Action extends ActionSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     /**
-     * Dispatches on {@code method}: reprints read the named patient's Rx; every re-prescribe method stages
-     * copies into the explicitly named patient's stash and needs {@code _rx} write for that patient;
-     * {@code saveDigitalSignature} is POST-only.
+     * Dispatches on {@code method}: reprints update the named patient's print audit trail, while
+     * re-prescribe methods stage copies into that patient's stash. Both require POST and
+     * {@code _rx} write for the explicitly named patient, as does {@code saveDigitalSignature}.
      *
      * @return the dispatched method's result
      */
@@ -100,7 +103,8 @@ public final class RxRePrescribe2Action extends ActionSupport {
     }
 
     /**
-     * Loads a saved script for reprinting, for the explicitly named patient ({@code _rx} read).
+     * Loads a saved script for reprinting and records the print for the explicitly named patient
+     * ({@code _rx} write).
      *
      * @return the reprint result, or {@code NONE} after an error response
      */
@@ -117,12 +121,12 @@ public final class RxRePrescribe2Action extends ActionSupport {
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        checkPrivilege(loggedInInfo, PRIVILEGE_READ);
+        checkPrivilege(loggedInInfo, PRIVILEGE_WRITE);
 
-        RxSessionBean sessionBeanRX = RxRequestedPatientAccess.resolveForRead(securityInfoManager, request, "_rx", "r");
-        // Printing updates persisted print history, so even this read-privileged operation
-        // must name its patient instead of using another window's active-patient fallback.
-        if (!RxSessionBeanResolver.isRequestForBeanPatient(request, sessionBeanRX)) {
+        // Print() persists audit history: require write on the explicitly named patient (#3585).
+        RxSessionBean sessionBeanRX =
+                RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", PRIVILEGE_WRITE);
+        if (sessionBeanRX == null) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
@@ -144,13 +148,15 @@ public final class RxRePrescribe2Action extends ActionSupport {
             return NONE;
         }
         RxPrescriptionData.Prescription p = null;
-        StringBuilder auditStr = new StringBuilder();
+        // The reprint is audited by the script and its medication row ids; the drug names and
+        // instructions it prints are clinical text and are not copied into the audit log.
+        StringBuilder auditStr = new StringBuilder("drugIds=");
         for (int idx = 0; idx < list.size(); ++idx) {
             p = list.get(idx);
             // Preserve every persisted line, including the same drug with different instructions.
             beanRX.getStashList().add(p);
             beanRX.setStashIndex(beanRX.getStashSize() - 1);
-            auditStr.append(p.getAuditString() + "\n");
+            auditStr.append(idx == 0 ? "" : ",").append(p.getDrugId());
         }
 
         // save print date/time to prescription table
@@ -174,7 +180,7 @@ public final class RxRePrescribe2Action extends ActionSupport {
 
     /**
      * Loads a saved script of the explicitly named patient into that patient's {@link RxReprintWorkspace}
-     * entry; the script is looked up for that patient only ({@code _rx} read).
+     * entry and records the print; the script is looked up for that patient only ({@code _rx} write).
      *
      * @return {@code null} when ViewScript2 can render the reprint, or {@code NONE} after an error response
      */
@@ -186,11 +192,12 @@ public final class RxRePrescribe2Action extends ActionSupport {
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        checkPrivilege(loggedInInfo, PRIVILEGE_READ);
+        checkPrivilege(loggedInInfo, PRIVILEGE_WRITE);
 
-        RxSessionBean sessionBeanRX = RxRequestedPatientAccess.resolveForRead(securityInfoManager, request, "_rx", "r");
-        // Print-history updates must use the explicitly named patient, never the fallback.
-        if (!RxSessionBeanResolver.isRequestForBeanPatient(request, sessionBeanRX)) {
+        // Print() persists audit history: require write on the explicitly named patient (#3585).
+        RxSessionBean sessionBeanRX =
+                RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", PRIVILEGE_WRITE);
+        if (sessionBeanRX == null) {
             // An AJAX caller follows a redirect to a 200 error page and would treat it as staged:
             // answer 409 instead (#3908).
             response.sendError(HttpServletResponse.SC_CONFLICT);
@@ -222,13 +229,15 @@ public final class RxRePrescribe2Action extends ActionSupport {
             return NONE;
         }
         RxPrescriptionData.Prescription p = null;
-        StringBuilder auditStr = new StringBuilder();
+        // The reprint is audited by the script and its medication row ids; the drug names and
+        // instructions it prints are clinical text and are not copied into the audit log.
+        StringBuilder auditStr = new StringBuilder("drugIds=");
         for (int idx = 0; idx < list.size(); ++idx) {
             p = list.get(idx);
             // Preserve every persisted line, including the same drug with different instructions.
             beanRX.getStashList().add(p);
             beanRX.setStashIndex(beanRX.getStashSize() - 1);
-            auditStr.append(p.getAuditString() + "\n");
+            auditStr.append(idx == 0 ? "" : ",").append(p.getDrugId());
         }
         // p("auditStr "+auditStr.toString());
         // save print date/time
@@ -280,21 +289,34 @@ public final class RxRePrescribe2Action extends ActionSupport {
         try {
             RxPrescriptionData rxData = new RxPrescriptionData();
 
+            List<Integer> requestedIds = new ArrayList<>();
             for (String rawDrugId : drugList.split(",")) {
                 int drugId = parseLegacyDrugId(rawDrugId);
                 if (drugId < 0) {
                     break;
                 }
-                // get original drug
-                RxPrescriptionData.Prescription oldRx = rxData.getPrescription(drugId);
+                requestedIds.add(drugId);
+            }
+            var selection = rxData.getRenewalSelection(beanRX.getDemographicNo(), requestedIds);
+            List<Prescription> reviewedSources = new ArrayList<>();
+            for (int drugId : requestedIds) {
+                Prescription oldRx = selection.get(drugId);
                 if (isOwnedByBeanPatient(oldRx, beanRX)) {
-                    auditStr.append(stageLegacyCopy(loggedInInfo, beanRX, rxData, drugId, oldRx));
+                    oldRx.requireSafeImportedRenewal();
+                    reviewedSources.add(oldRx);
                 } else {
                     logger.warn("Skipped re-prescribe of a drug that does not belong to the Rx window's patient");
                 }
             }
+            for (Prescription source : reviewedSources) {
+                auditStr.append(stageLegacyCopy(loggedInInfo, beanRX, rxData, source.getDrugId(), source));
+            }
+        } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
+            return refuseRenewalForReview(review);
         } catch (Exception e) {
             logger.error("Unexpected error occurred. ({})", e.getClass().getSimpleName());
+            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return NONE;
         }
 
         return SUCCESS;
@@ -308,7 +330,8 @@ public final class RxRePrescribe2Action extends ActionSupport {
                 : caseManagementManager.getCurrentPrescriptions(demoNo);
         List<Integer> listLongTermMed = new ArrayList<>();
         for (Drug prescriptDrug : prescriptDrugs) {
-            if (prescriptDrug.isLongTerm()) {
+            if (prescriptDrug.isLongTerm() && !prescriptDrug.isArchived()
+                    && (prescriptDrug.getCdsCurrentness() == null || prescriptDrug.isCurrent())) {
                 listLongTermMed.add(prescriptDrug.getId());
             }
         }
@@ -330,6 +353,7 @@ public final class RxRePrescribe2Action extends ActionSupport {
                                    int drugId, RxPrescriptionData.Prescription oldRx) {
         // create copy of Prescription
         RxPrescriptionData.Prescription rx = rxData.newPrescription(beanRX.getProviderNo(), beanRX.getDemographicNo(), oldRx);
+        RxUtil.normalizeCarriedQuantity(rx, rx.getQuantity(), rx.getUnitName());
         stageReRxCopy(loggedInInfo, beanRX, rx, drugId, null);
         request.setAttribute("BoxNoFillFirstLoad", "true");
         return rx.getAuditString() + "\n";
@@ -562,11 +586,7 @@ public String saveDigitalSignature() throws IOException {
             rx.setRandomId(rand);
 
             request.setAttribute("BoxNoFillFirstLoad", "true");
-            String qText = rx.getQuantity();
-            if (qText == null || !RxUtil.isStringToNumber(qText)) {
-                rx.setQuantity(RxUtil.getQuantityFromQuantityText(qText));
-                rx.setUnitName(RxUtil.getUnitNameFromQuantityText(qText));
-            }
+            RxUtil.normalizeCarriedQuantity(rx, rx.getQuantity(), rx.getUnitName());
             // trim Special
             String spec = RxUtil.trimSpecial(rx);
             rx.setSpecial(spec);
@@ -574,6 +594,8 @@ public String saveDigitalSignature() throws IOException {
             rx.setDiscontinuedLatest(RxUtil.checkDiscontinuedBefore(rx));
             stageReRxCopy(loggedInInfo, bean, rx, drugId, new ArrayList<>());
 
+        } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
+            return refuseRenewalForReview(review);
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error staging prescription ({})", e.getClass().getSimpleName());
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -637,11 +659,7 @@ public String saveDigitalSignature() throws IOException {
             rx.setRandomId(rand);
 
             request.setAttribute("BoxNoFillFirstLoad", "true");
-            String qText = rx.getQuantity();
-            if (qText == null || !RxUtil.isStringToNumber(qText)) {
-                rx.setQuantity(RxUtil.getQuantityFromQuantityText(qText));
-                rx.setUnitName(RxUtil.getUnitNameFromQuantityText(qText));
-            }
+            RxUtil.normalizeCarriedQuantity(rx, rx.getQuantity(), rx.getUnitName());
             // trim Special
             String spec = RxUtil.trimSpecial(rx);
             rx.setSpecial(spec);
@@ -654,6 +672,8 @@ public String saveDigitalSignature() throws IOException {
 
             // RxUtil.printStashContent(beanRX);
             request.setAttribute("listRxDrugs", listReRx);
+        } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
+            return refuseRenewalForReview(review);
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error staging prescription ({})", e.getClass().getSimpleName());
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -711,16 +731,31 @@ public String saveDigitalSignature() throws IOException {
         List<Integer> listLongTermMed = longTermDrugIds(caseManagementManager, loggedInInfo, demoNo, showall);
 
 
+        RxPrescriptionData rxData = new RxPrescriptionData();
+        List<Prescription> reviewedLongTermSources = new ArrayList<>();
+        try {
+            var selection = rxData.getRenewalSelection(beanRX.getDemographicNo(), listLongTermMed);
+            for (Integer sourceId : listLongTermMed) {
+                Prescription source = selection.get(sourceId);
+                if (!isOwnedByBeanPatient(source, beanRX)) {
+                    response.sendError(HttpServletResponse.SC_FORBIDDEN);
+                    return NONE;
+                }
+                source.requireSafeImportedRenewal();
+                reviewedLongTermSources.add(source);
+            }
+        } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
+            return refuseRenewalForReview(review);
+        }
         List<RxPrescriptionData.Prescription> listLongTerm = new ArrayList<Prescription>();
-        for (int i = 0; i < listLongTermMed.size(); i++) {
+        for (int i = 0; i < reviewedLongTermSources.size(); i++) {
             Long rand = RxStashIds.nextUnique(beanRX, RxStashIds.DEFAULT_BOUND);
 
             // loop this
             int drugId = listLongTermMed.get(i);
 
             // get original drug
-            RxPrescriptionData rxData = new RxPrescriptionData();
-            RxPrescriptionData.Prescription oldRx = rxData.getPrescription(drugId);
+            RxPrescriptionData.Prescription oldRx = reviewedLongTermSources.get(i);
 
             // create copy of Prescription
             RxPrescriptionData.Prescription rx = rxData.newPrescription(beanRX.getProviderNo(), beanRX.getDemographicNo(), oldRx);
@@ -729,11 +764,7 @@ public String saveDigitalSignature() throws IOException {
 
             // give prescript a random id.
             rx.setRandomId(rand);
-            String qText = rx.getQuantity();
-            if (qText == null || !RxUtil.isStringToNumber(qText)) {
-                rx.setQuantity(RxUtil.getQuantityFromQuantityText(qText));
-                rx.setUnitName(RxUtil.getUnitNameFromQuantityText(qText));
-            }
+            RxUtil.normalizeCarriedQuantity(rx, rx.getQuantity(), rx.getUnitName());
             String spec = RxUtil.trimSpecial(rx);
             rx.setSpecial(spec);
 
@@ -815,14 +846,19 @@ public String saveDigitalSignature() throws IOException {
         RxPrescriptionData rxData = new RxPrescriptionData();
         List<Prescription> sources = new ArrayList<>();
         try {
-            for (String drugId : reRxDrugList) {
-                Prescription source = rxData.getPrescriptionIfPresent(Integer.parseInt(drugId));
+            var requestedIds = reRxDrugList.stream().map(Integer::valueOf).toList();
+            var selection = rxData.getRenewalSelection(bean.getDemographicNo(), requestedIds);
+            for (int drugId : requestedIds) {
+                Prescription source = selection.get(drugId);
                 if (isOwnedByBeanPatient(source, bean)) {
+                    source.requireSafeImportedRenewal();
                     sources.add(source);
                 } else {
                     logger.warn("Skipped re-prescribe of a missing drug or one not owned by the Rx window's patient");
                 }
             }
+        } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
+            return refuseRenewalForReview(review);
         } catch (RuntimeException e) {
             logger.error("Unable to load the re-prescribe selection ({})", e.getClass().getSimpleName());
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -836,11 +872,7 @@ public String saveDigitalSignature() throws IOException {
             Long rand = RxStashIds.nextUnique(bean, RxStashIds.DEFAULT_BOUND);
             RxPrescriptionData.Prescription rx = rxData.newPrescription(bean.getProviderNo(), bean.getDemographicNo(), oldRx);
             rx.setRandomId(rand);
-            String qText = rx.getQuantity();
-            if (qText == null || !RxUtil.isStringToNumber(qText)) {
-                rx.setQuantity(RxUtil.getQuantityFromQuantityText(qText));
-                rx.setUnitName(RxUtil.getUnitNameFromQuantityText(qText));
-            }
+            RxUtil.normalizeCarriedQuantity(rx, rx.getQuantity(), rx.getUnitName());
             String spec = RxUtil.trimSpecial(rx);
             rx.setSpecial(spec);
             stageReRxCopy(loggedInInfo, bean, rx, oldRx.getDrugId(), listReRxDrug);
@@ -868,13 +900,18 @@ public String saveDigitalSignature() throws IOException {
                              RxPrescriptionData.Prescription rx, int sourceDrugId,
                              List<RxPrescriptionData.Prescription> renderedCards) {
         synchronized (bean) {
-            if (renderedCards != null && RxUtil.isRxUniqueInStash(bean, rx)) {
-                renderedCards.add(rx);
-            }
             // addStashItem preloads interactions after inserting. Keep the source recorded even
             // if that preload fails; archival still requires a successfully saved replacement.
             recordReRxSource(bean, sourceDrugId);
+            int stagedBefore = bean.getStashSize();
             bean.setStashIndex(bean.addStashItem(loggedInInfo, rx));
+            // A card is drawn exactly when the stash gained this copy. addStashItem decides what
+            // counts as the same card (two saved drugs of one brand are two cards); asking a second,
+            // different rule drew no card for the second drug while its copy was still staged, and
+            // Save then refused the window's cards as stale (#6915).
+            if (renderedCards != null && bean.getStashSize() > stagedBefore) {
+                renderedCards.add(rx);
+            }
         }
     }
 
@@ -908,6 +945,26 @@ public String saveDigitalSignature() throws IOException {
         response.setHeader("Allow", "POST");
         response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
         return true;
+    }
+
+    /**
+     * Preserves the reason a renewal needs clinical review for the prescribing page.
+     *
+     * @param review the source validation failure
+     * @return the action result after sending the refusal
+     * @throws IOException when the response cannot be sent
+     */
+    private String refuseRenewalForReview(RuntimeException review) throws IOException {
+        if (review instanceof ConflictingInstructionsException) {
+            response.setHeader("X-Carlos-Rx-Review", "dispensing");
+        } else if (review instanceof Drug.InvalidDoseRangeException) {
+            response.setHeader("X-Carlos-Rx-Review", "dose-range");
+        }
+        if (review instanceof CdsMedicationCompatibilityException) {
+            response.setHeader("X-Carlos-Rx-Review", "cds-reconciliation");
+        }
+        response.sendError(HttpServletResponse.SC_CONFLICT, review.getMessage());
+        return NONE;
     }
 
     /**

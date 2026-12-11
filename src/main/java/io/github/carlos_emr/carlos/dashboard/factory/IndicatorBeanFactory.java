@@ -91,27 +91,17 @@ public class IndicatorBeanFactory {
     }
 
     private void setIndicatorQuery(final String indicatorQuery) {
-
-        String queryString = new String(indicatorQuery);
-
-        queryString = getIndicatorQueryHandler().filterQueryString(queryString);
-
-        if (parameters != null) {
-            queryString = getIndicatorQueryHandler().addParameters(parameters, queryString);
-        }
-
-        if (ranges != null) {
-            queryString = getIndicatorQueryHandler().addRanges(ranges, queryString);
-        }
-
-        this.indicatorQuery = queryString;
+        getIndicatorQueryHandler().setParameters(this.parameters);
+        getIndicatorQueryHandler().setRanges(this.ranges);
+        getIndicatorQueryHandler().setQuery(indicatorQuery);
+        this.indicatorQuery = getIndicatorQueryHandler().getQuery();
     }
 
     private void setIndicatorBean(IndicatorBean indicatorBean) {
 
         copyToBean(indicatorBean, getIndicatorTemplateXML());
 
-        List<?> queryResultList = getIndicatorQueryHandler().execute(this.indicatorQuery);
+        List<?> queryResultList = getIndicatorQueryHandler().execute();
 
         if (queryResultList != null) {
 
@@ -129,7 +119,7 @@ public class IndicatorBeanFactory {
             indicatorBean.setStringArrayPlots(IndicatorQueryHandler.plotsToStringArray(graphPlots));
             indicatorBean.setStringArrayTooltips(IndicatorQueryHandler.plotsToTooltipsStringArray(graphPlots));
 
-            logger.debug("Indicator Bean: " + indicatorBean.toString());
+            logger.debug("Indicator query results prepared");
 
         } else {
             logger.warn(" The query results and-or the Indicator Query handler were null for Indicator ID: "

@@ -53,6 +53,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.ClientAbort;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.DeferredContentLength;
 import io.github.carlos_emr.carlos.utility.RequestNegotiation;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -126,6 +127,9 @@ public class LogoutBroadcastFilter implements Filter {
 
     private Set<String> exclusions = Collections.synchronizedSet(new HashSet<String>());
 
+    /** Configured context path captured from {@link jakarta.servlet.ServletContext} on init, if available. */
+    private volatile String configuredContextPath;
+
     /**
      * Initializes the filter, reading exclusion list from init-param.
      *
@@ -136,10 +140,13 @@ public class LogoutBroadcastFilter implements Filter {
     public void init(FilterConfig filterConfig) throws ServletException {
         logger.info("Starting Filter : " + getClass().getSimpleName());
 
-        String exclusionsParam = filterConfig.getInitParameter("exclusions");
-        if (exclusionsParam != null && !exclusionsParam.trim().isEmpty()) {
-            for (String ex : exclusionsParam.split(",")) {
-                exclusions.add(ex.toLowerCase().trim());
+        if (filterConfig != null) {
+            configuredContextPath = ContainerRequestPath.configuredContextPath(filterConfig.getServletContext());
+            String exclusionsParam = filterConfig.getInitParameter("exclusions");
+            if (exclusionsParam != null && !exclusionsParam.trim().isEmpty()) {
+                for (String ex : exclusionsParam.split(",")) {
+                    exclusions.add(ex.toLowerCase().trim());
+                }
             }
         }
     }
@@ -225,6 +232,15 @@ public class LogoutBroadcastFilter implements Filter {
             delegatingResponse.completeWithoutInjection();
             return;
         }
+        if ("HEAD".equals(httpRequest.getMethod())
+                && !delegatingResponse.isResponseWriterObtained()
+                && !delegatingResponse.isResponseOutputStreamObtained()) {
+            // DefaultServlet supplies metadata without a GET body for HEAD. Creating
+            // a body here makes an outer capture advertise only this script's length.
+            // A decorated GET length is unknown, so omit it without opening a channel.
+            delegatingResponse.setHeader("Content-Length", null);
+            return;
+        }
         if (delegatingResponse.isHtmlInjectionBufferUnavailable()) {
             logger.warn("Skipping logout broadcast script injection because the HTML response buffer "
                     + "could not be enlarged before body content was written: uri={}",
@@ -243,7 +259,8 @@ public class LogoutBroadcastFilter implements Filter {
 
         try {
             delegatingResponse.discardDeferredContentLength();
-            appendScript(delegatingResponse, httpRequest, httpRequest.getContextPath(), httpRequest.getLocale());
+            appendScript(delegatingResponse, httpRequest,
+                    ContainerRequestPath.contextPath(configuredContextPath, httpRequest), httpRequest.getLocale());
             httpRequest.setAttribute(SCRIPT_INJECTED_REQUEST_ATTRIBUTE, Boolean.TRUE);
         } catch (IOException e) {
             if (ClientAbort.isClientAbort(e)) {
@@ -352,6 +369,10 @@ public class LogoutBroadcastFilter implements Filter {
             return false;
         }
 
+        if (matchesExcludedPath(servletPath, "/oneid/logoutreturn")
+                || matchesExcludedPath(servletPath, "/web-inf/jsp/login/oneidlogoutreturn.jsp")) {
+            return true;
+        }
         for (String ex : exclusions) {
             if (matchesExcludedPath(servletPath, ex)) {
                 return true;
@@ -389,13 +410,14 @@ public class LogoutBroadcastFilter implements Filter {
      * @return normalized path beginning with {@code /}, or null when no path is available
      */
     private String getNormalizedRequestPath(HttpServletRequest request) {
+        String contextPath = ContainerRequestPath.contextPath(configuredContextPath, request);
         String path = (String) request.getAttribute(RequestDispatcher.FORWARD_REQUEST_URI);
         if (path != null && !path.trim().isEmpty()) {
-            path = stripContextPath(path, request.getContextPath());
+            path = stripContextPath(path, contextPath);
         } else {
             path = request.getServletPath();
             if (path == null || path.trim().isEmpty()) {
-                path = stripContextPath(request.getRequestURI(), request.getContextPath());
+                path = stripContextPath(request.getRequestURI(), contextPath);
             }
         }
 
@@ -409,19 +431,19 @@ public class LogoutBroadcastFilter implements Filter {
     }
 
     /**
-     * Removes the leading context path from an absolute request URI so it can be matched against the
-     * context-relative routes configured in the exclusion list.
+     * Removes the leading context path from an absolute request URI at a segment boundary so it can
+     * be matched against the context-relative routes configured in the exclusion list.
      *
      * @param uri absolute request URI (may be null)
      * @param contextPath servlet context path (may be null or empty for the root context)
      * @return the context-relative path, or the original URI when no context path prefix applies
      */
     private String stripContextPath(String uri, String contextPath) {
-        if (uri != null && contextPath != null && !contextPath.isEmpty()
-                && uri.startsWith(contextPath)) {
-            return uri.substring(contextPath.length());
+        if (uri == null || contextPath == null || contextPath.isEmpty()) {
+            return uri;
         }
-        return uri;
+        String stripped = ContainerRequestPath.stripContextPathAtSegmentBoundary(uri, contextPath);
+        return stripped != null ? stripped : uri;
     }
 
     /**
@@ -611,11 +633,23 @@ public class LogoutBroadcastFilter implements Filter {
                 "if(e.key==='carlos_logout_signal')hL()" +
                 "});" +
 
+                // A restored document needs a new lifetime. Pending callbacks retain the
+                // lifetime that issued their poll, including on browsers without AbortController.
+                "function heartbeatLifetime(){return {retired:false," +
+                "controller:typeof AbortController==='function'?new AbortController():null}}" +
+                "var heartbeatPage=heartbeatLifetime();" +
+                "window.addEventListener('pagehide',function(){heartbeatPage.retired=true;" +
+                "if(heartbeatPage.controller)heartbeatPage.controller.abort()});" +
+                "window.addEventListener('pageshow',function(){" +
+                "if(heartbeatPage.retired)heartbeatPage=heartbeatLifetime()" +
+                "});" +
+
                 // Session heartbeat — poll every 60s
                 "setInterval(function(){" +
-                "if(done)return;" +
+                "var owner=heartbeatPage,signal=owner.controller&&owner.controller.signal;" +
+                "if(done||owner.retired)return;" +
                 "if(Date.now()-lastOk>ilMs){bL();return}" +
-                "fetch(cp+'/status/SessionHeartbeat?autoRefresh=true')" +
+                "fetch(cp+'/status/SessionHeartbeat?autoRefresh=true',signal?{signal:signal}:{})" +
                 ".then(function(r){" +
                 "if(r.ok)return r.json();" +
                 "if(r.status===401||r.status===403){bL();return null}" +
@@ -627,6 +661,7 @@ public class LogoutBroadcastFilter implements Filter {
                 "if(d.valid===false)bL()" +
                 "})" +
                 ".catch(function(err){" +
+                "if(owner.retired&&err&&(err.name==='AbortError'||(!signal&&err.name==='TypeError')))return;" +
                 "if(typeof console!=='undefined'&&console.warn)" +
                 "console.warn('CARLOS session heartbeat error:',err)" +
                 "})" +
@@ -731,18 +766,20 @@ public class LogoutBroadcastFilter implements Filter {
      * content after the filter chain has written its output.
      *
      * <p>Tracks whether {@code getWriter()} or {@code getOutputStream()} was called
-     * so the filter knows which output method to use for appending. Content-Length is deferred
-     * while wrapped because an injected script changes the final byte count; if no script is
-     * appended, {@link #applyDeferredContentLength()} restores the downstream value.
+     * so the filter knows which output method to use for appending. Streams and known non-HTML
+     * writers publish Content-Length as soon as the channel and length are available. Only
+     * HTML or unknown-type writer lengths wait for the append decision, because an injected
+     * script changes the byte count; if no script is appended,
+     * {@link #applyDeferredContentLength()} restores the downstream value.
      */
     private static class DelegatingServletResponse extends HttpServletResponseWrapper {
 
         private boolean responseWriterObtained;
         private boolean responseOutputStreamObtained;
-        private boolean contentLengthDeferred;
-        private int deferredContentLength;
-        private long deferredContentLengthLong;
-        private boolean deferredContentLengthIsLong;
+        /** The shared defer/publish/retract rules; its two delegate calls are its only access to the response. */
+        private final DeferredContentLength contentLength = new DeferredContentLength(
+                this::publishContentLength,
+                () -> super.setHeader(DeferredContentLength.HEADER, null));
         private boolean htmlInjectionBufferConfigured;
         private boolean htmlInjectionBufferUnavailable;
         private boolean chainComplete;
@@ -802,6 +839,9 @@ public class LogoutBroadcastFilter implements Filter {
         public PrintWriter getWriter() throws IOException {
             responseWriterObtained = true;
             configureWriterInjectionBufferIfNeeded();
+            if (isKnownNonHtml()) {
+                applyDeferredContentLength();
+            }
             if (writer == null) {
                 writer = new DelegatingWriter(super.getWriter());
             }
@@ -821,8 +861,19 @@ public class LogoutBroadcastFilter implements Filter {
         public void setContentType(String type) {
             super.setContentType(type);
             if (RequestNegotiation.isHtmlContentType(type)) {
+                if (responseWriterObtained && !isCommitted()) {
+                    // A published length may now be decorated away; keep it pending instead.
+                    contentLength.retractToPending();
+                }
                 configureWriterInjectionBufferIfNeeded();
+            } else if ((responseWriterObtained || responseOutputStreamObtained) && isKnownNonHtml()) {
+                applyDeferredContentLength();
             }
+        }
+
+        private boolean isKnownNonHtml() {
+            String type = getContentType();
+            return type != null && !RequestNegotiation.isHtmlContentType(type);
         }
 
         /**
@@ -879,40 +930,49 @@ public class LogoutBroadcastFilter implements Filter {
          */
         @Override
         public void reset() {
-            clearDeferredContentLength();
+            // A rejected reset must leave both the delegate and our cached state intact.
+            super.reset();
+            contentLength.onReset();
+            writer = null;
+            responseWriterObtained = false;
+            responseOutputStreamObtained = false;
             htmlInjectionBufferConfigured = false;
             htmlInjectionBufferUnavailable = false;
-            super.reset();
         }
 
         /**
-         * Resets only the body buffer and clears deferred Content-Length state.
+         * Resets only the body buffer and clears the Content-Length state this wrapper owns.
          *
-         * <p>The servlet response keeps its headers across {@code resetBuffer()}, but the body length
-         * no longer matches any prior downstream Content-Length. Clearing the deferred value avoids
-         * replaying an obsolete length after an error path swaps the response body. The HTML buffer
-         * configured flag is intentionally left intact because servlet containers keep the buffer
-         * size across {@code resetBuffer()} just as they keep headers.</p>
+         * <p>Every CARLOS wrapper applies one rule to an accepted {@code resetBuffer()}: a length that
+         * predates the reset, pending or published, described the discarded body and is dropped. A
+         * forward always replaces the body, so a pre-forward length is stale by definition; replaying
+         * it would frame (and truncate) the replacement. This is stricter than the bare container,
+         * which keeps the header. The HTML buffer configured flag is intentionally left intact because
+         * servlet containers keep the buffer size across {@code resetBuffer()} just as they keep
+         * headers. A rejected reset (the response is already committed) leaves all of this state
+         * as it was.</p>
          */
         @Override
         public void resetBuffer() {
-            clearDeferredContentLength();
-            htmlInjectionBufferUnavailable = false;
             super.resetBuffer();
+            contentLength.onBufferReset();
+            htmlInjectionBufferUnavailable = false;
         }
 
         @Override
         public void setContentLength(int len) {
-            contentLengthDeferred = true;
-            deferredContentLength = len;
-            deferredContentLengthIsLong = false;
+            setContentLengthLong(len);
         }
 
         @Override
         public void setContentLengthLong(long len) {
-            contentLengthDeferred = true;
-            deferredContentLengthLong = len;
-            deferredContentLengthIsLong = true;
+            contentLength.defer(len);
+            // This filter never appends to a stream, so a stream's length is published as soon
+            // as it is known, whatever the type, exactly as getOutputStream() does for a length
+            // declared earlier. A writer's length waits for a known non-HTML type.
+            if (responseOutputStreamObtained || (responseWriterObtained && isKnownNonHtml())) {
+                applyDeferredContentLength();
+            }
         }
 
         @Override
@@ -921,7 +981,7 @@ public class LogoutBroadcastFilter implements Filter {
                 setContentType(value);
                 return;
             }
-            if (isContentLengthHeader(name)) {
+            if (DeferredContentLength.isContentLengthHeader(name)) {
                 deferContentLengthHeader(value);
                 return;
             }
@@ -934,7 +994,10 @@ public class LogoutBroadcastFilter implements Filter {
                 setContentType(value);
                 return;
             }
-            if (isContentLengthHeader(name)) {
+            if (DeferredContentLength.isContentLengthHeader(name)) {
+                if (value == null) {
+                    return;
+                }
                 deferContentLengthHeader(value);
                 return;
             }
@@ -943,7 +1006,7 @@ public class LogoutBroadcastFilter implements Filter {
 
         @Override
         public void setIntHeader(String name, int value) {
-            if (isContentLengthHeader(name)) {
+            if (DeferredContentLength.isContentLengthHeader(name)) {
                 setContentLength(value);
                 return;
             }
@@ -952,7 +1015,7 @@ public class LogoutBroadcastFilter implements Filter {
 
         @Override
         public void addIntHeader(String name, int value) {
-            if (isContentLengthHeader(name)) {
+            if (DeferredContentLength.isContentLengthHeader(name)) {
                 setContentLength(value);
                 return;
             }
@@ -969,19 +1032,17 @@ public class LogoutBroadcastFilter implements Filter {
          * same length twice.</p>
          */
         void applyDeferredContentLength() {
-            if (!contentLengthDeferred || isCommitted()) {
+            if (isCommitted()) {
                 return;
             }
-            if (deferredContentLengthIsLong) {
-                logger.debug("Replaying deferred Content-Length for non-injected response: uri={}, length={}",
-                        requestUriForLog, deferredContentLengthLong);
-                super.setContentLengthLong(deferredContentLengthLong);
-            } else {
-                logger.debug("Replaying deferred Content-Length for non-injected response: uri={}, length={}",
-                        requestUriForLog, deferredContentLength);
-                super.setContentLength(deferredContentLength);
-            }
-            clearDeferredContentLength();
+            contentLength.publishPending();
+        }
+
+        /** The publisher handed to {@link DeferredContentLength}: the delegate call plus the audit line. */
+        private void publishContentLength(long length) {
+            logger.debug("Replaying deferred Content-Length for non-injected response: uri={}, length={}",
+                    requestUriForLog, length);
+            super.setContentLengthLong(length);
         }
 
         /**
@@ -1004,7 +1065,7 @@ public class LogoutBroadcastFilter implements Filter {
          * replaying it can truncate the client response on success or failure.</p>
          */
         void discardDeferredContentLength() {
-            clearDeferredContentLength();
+            contentLength.discardPending();
         }
 
         void flushDelegatingWriter() throws IOException {
@@ -1032,33 +1093,24 @@ public class LogoutBroadcastFilter implements Filter {
         }
 
         /**
-         * Caches string Content-Length header values until the final append decision is known.
+         * Parses string Content-Length values using the shared defer/publish rules.
+         * Streams and known non-HTML writers publish immediately once the channel exists;
+         * HTML or unknown-type writers defer the value until the append decision.
          *
          * @param value raw Content-Length header value from downstream code
          */
         private void deferContentLengthHeader(String value) {
-            try {
-                setContentLengthLong(Long.parseLong(value));
-            } catch (NumberFormatException e) {
-                logger.warn("Ignoring malformed Content-Length header value from downstream response: {}",
-                        LogSafe.sanitize(value), e);
+            if (value == null) {
+                contentLength.remove();
+                return;
             }
-        }
-
-        /**
-         * Clears all deferred Content-Length state after reset or replacement response paths.
-         */
-        private void clearDeferredContentLength() {
-            contentLengthDeferred = false;
-            deferredContentLength = 0;
-            deferredContentLengthLong = 0L;
-            deferredContentLengthIsLong = false;
-        }
-
-        // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-        @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-        private boolean isContentLengthHeader(String name) {
-            return "Content-Length".equalsIgnoreCase(name);
+            java.util.OptionalLong parsed = DeferredContentLength.parse(value);
+            if (parsed.isPresent()) {
+                setContentLengthLong(parsed.getAsLong());
+            } else if (logger.isWarnEnabled()) {
+                logger.warn("Ignoring malformed Content-Length header value from downstream response: {}",
+                        LogSafe.sanitize(value));
+            }
         }
 
         // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

@@ -53,6 +53,7 @@ import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.report.data.AgeMonthsParser;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -76,9 +77,9 @@ public class ReportBuilder {
 
 
     public Report runReport(LoggedInInfo loggedInInfo, String providerNo, PreventionSearchTo1 preventionSearchTo1) {
-        //Does it need anything else?
-        //First get Denominator of patients that the report wants to look at.
         PreventionSearchTo1 searchConfig = preventionSearchTo1;
+        AgeMonthsParser.requireAgeBound(searchConfig.getAge1());
+        AgeMonthsParser.requireAgeBound(searchConfig.getAge2());
         if (searchConfig.getAgeAsOf() == null) {
             searchConfig.setAgeAsOf(new Date());
         }
@@ -87,7 +88,8 @@ public class ReportBuilder {
         searchConfig.setProviderName(providerDao.getProviderName(providerNo));
         List<Integer> demographicList = getDemographicDenominator(loggedInInfo, searchConfig, providerNo);
 
-        logger.error("remove but " + demographicList.size());
+        demographicList = PreventionReportAccess.readableCandidates(loggedInInfo,
+                SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), demographicList);
 
         Report report = new Report();
         report.setSearchConfig(searchConfig);
@@ -149,7 +151,7 @@ public class ReportBuilder {
     }
 
     private List<Prevention> getPreventionData(LoggedInInfo loggedInInfo, PreventionSearchConfigTo1 preventionSearchConfig, Integer demographicNo) {
-        List<Prevention> prevs = PreventionData.getPrevention(loggedInInfo, preventionSearchConfig.getName(), demographicNo);
+        List<Prevention> prevs = PreventionData.getExactPrevention(loggedInInfo, preventionSearchConfig.getName(), demographicNo);
         return prevs;
     }
 
@@ -487,11 +489,12 @@ public class ReportBuilder {
     private final String LETTER2 = "L2";
     private final String PHONE1 = "P1";
 
+    /** Updates the suggested recall contact from prior contact measurements; source-lab links are not report inputs. */
     private String letterProcessing(ReportItem item, String measurementType, Date asofDate) {
         if (item != null) {
             if (item.getState().equals("No Info") || item.getState().equals("due") || item.getState().equals("Overdue")) {
                 // Get LAST contact method
-                EctMeasurementsDataBeanHandler measurementDataHandler = new EctMeasurementsDataBeanHandler(item.getDemographicNo(), measurementType);
+                EctMeasurementsDataBeanHandler measurementDataHandler = new EctMeasurementsDataBeanHandler(item.getDemographicNo(), measurementType, false);
                 logger.debug("getting followup data for " + item.getDemographicNo());
 
                 Collection<EctMeasurementsDataBean> followupData = measurementDataHandler.getMeasurementsDataCollection();
@@ -572,7 +575,7 @@ public class ReportBuilder {
 
             } else if (item.getState().equals("Refused")) {  //Not sure what to do about refused
                 //prd.lastDate = "-----";
-                EctMeasurementsDataBeanHandler measurementDataHandler = new EctMeasurementsDataBeanHandler(item.getDemographicNo(), measurementType);
+                EctMeasurementsDataBeanHandler measurementDataHandler = new EctMeasurementsDataBeanHandler(item.getDemographicNo(), measurementType, false);
                 logger.debug("getting followup data for " + item.getDemographicNo());
                 Collection followupData = measurementDataHandler.getMeasurementsDataCollection();
                 if (followupData.size() > 0) {
@@ -587,7 +590,7 @@ public class ReportBuilder {
                 item.setNextSuggestedProcedure("----");
             } else if (item.getState().equals("Up to date")) {
                 //Do nothing
-                EctMeasurementsDataBeanHandler measurementDataHandler = new EctMeasurementsDataBeanHandler(item.getDemographicNo(), measurementType);
+                EctMeasurementsDataBeanHandler measurementDataHandler = new EctMeasurementsDataBeanHandler(item.getDemographicNo(), measurementType, false);
                 logger.debug("getting followup data for " + item.getDemographicNo());
                 Collection followupData = measurementDataHandler.getMeasurementsDataCollection();
 
@@ -607,7 +610,7 @@ public class ReportBuilder {
     private List<Integer> getDemographicDenominator(LoggedInInfo loggedInInfo, PreventionSearchTo1 frm, String provider) {
         List<Integer> list = new ArrayList<Integer>();
 
-        logger.debug("in buildQuery " + frm);
+        logger.debug("Building prevention report patient criteria");
 
         // Initialize parameters map for parameterized query
         Map<String, Object> params = new HashMap<>();
@@ -700,13 +703,13 @@ public class ReportBuilder {
                     MiscUtils.getLogger().debug("age style " + ageStyle);
                     if (yearStyle != null && !yearStyle.equals("2")) {
                         // stringBuffer.append(" ( ( YEAR("+asofDateSql+") -YEAR (DATE_FORMAT(CONCAT((year_of_birth), '-', (month_of_birth),'-',(date_of_birth)),'%Y-%m-%d'))) - (RIGHT("+asofDateSql+",5)<RIGHT(DATE_FORMAT(CONCAT((year_of_birth),'-',(month_of_birth),'-',(date_of_birth)),'%Y-%m-%d'),5)) >  "+startYear+" and ( YEAR("+asofDateSql+") -YEAR (DATE_FORMAT(CONCAT((year_of_birth), '-', (month_of_birth),'-',(date_of_birth)),'%Y-%m-%d'))) - (RIGHT("+asofDateSql+",5)<RIGHT(DATE_FORMAT(CONCAT((year_of_birth),'-',(month_of_birth),'-',(date_of_birth)),'%Y-%m-%d'),5)) <  "+endYear+"  ) ");
-                        MiscUtils.getLogger().debug("VERIFYING INT" + startYear);
+
                         //check to see if its a number
                         if (verifyInt(startYear)) {
                             params.put("startYear4", startYear);
                             stringBuffer.append(" ( ( YEAR(" + asofDateSql + ") -YEAR (DATE_FORMAT(CONCAT((d.year_of_birth), '-', (d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'))) - (RIGHT(" + asofDateSql + ",5)<RIGHT(DATE_FORMAT(CONCAT((d.year_of_birth),'-',(d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'),5)) >=  :startYear4 ) ");
                         } else {
-                            // Note: MySQL INTERVAL syntax cannot be parameterized, but getInterval() validates the input
+                            // The interval quantity is a parsed integer.
                             String interval = getInterval(startYear);
                             stringBuffer.append(" ( date_sub(" + asofDateSql + ",interval " + interval + ") >= DATE_FORMAT(CONCAT((d.year_of_birth),'-',(d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d')   ) ");
                         }
@@ -715,7 +718,7 @@ public class ReportBuilder {
                             params.put("endYear4", endYear);
                             stringBuffer.append(" ( ( YEAR(" + asofDateSql + ") -YEAR (DATE_FORMAT(CONCAT((d.year_of_birth), '-', (d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'))) - (RIGHT(" + asofDateSql + ",5)<RIGHT(DATE_FORMAT(CONCAT((d.year_of_birth),'-',(d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d'),5)) <=  :endYear4  ) ");
                         } else {
-                            // Note: MySQL INTERVAL syntax cannot be parameterized, but getInterval() validates the input
+                            // The interval quantity is a parsed integer.
                             String interval = getInterval(endYear);
                             stringBuffer.append(" ( date_sub(" + asofDateSql + ",interval " + interval + ") < DATE_FORMAT(CONCAT((d.year_of_birth),'-',(d.month_of_birth),'-',(d.date_of_birth)),'%Y-%m-%d')   ) ");
                         }
@@ -870,14 +873,8 @@ public class ReportBuilder {
         return verify;
     }
 
-    String getInterval(String startYear) {
-        MiscUtils.getLogger().debug("in getInterval startYear " + startYear);
-        String str = "";
-        if (startYear.charAt(startYear.length() - 1) == 'm') {
-            str = startYear.substring(0, (startYear.length() - 1)) + " month";
-        }
-        MiscUtils.getLogger().debug(str);
-        return str;
+    String getInterval(String value) {
+        return AgeMonthsParser.parseMonths(value) + " month";
     }
 
 }

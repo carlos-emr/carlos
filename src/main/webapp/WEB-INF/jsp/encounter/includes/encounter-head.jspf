@@ -1,5 +1,6 @@
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
@@ -8,8 +9,7 @@
 
         <title><fmt:setBundle basename="oscarResources"/><fmt:message key="encounter.Index.title"/> - <oscar:nameage
                 demographicNo="${bean.demographicNo}"/></title>
-        <%-- S5131: getServerName() returns the Host header — safe when deployed behind a reverse proxy that validates the Host header (required for production) --%>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>"> <%-- NOSONAR --%>
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
 
         <link rel="stylesheet" type="text/css" media="all" href="${ctx}/share/css/extractedFromPages.css"/>
         <link rel="stylesheet" type="text/css" href="${ctx}/encounter/encounterStyles.css">
@@ -28,6 +28,7 @@
             var encounterConfig = {
                 ctx: "${carlos:forJavaScript(ctx)}",
                 demographicNo: "<carlos:encode value='${bean.demographicNo}' context="javaScript"/>",
+                chartContext: "<%= io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>",
                 appointmentNo: "<carlos:encode value='${bean.appointmentNo}' context="javaScript"/>",
                 patientSex: "<carlos:encode value='${bean.patientSex}' context="javaScript"/>",
                 pAge: "<carlos:encode value='${pAge}' context="javaScript"/>",
@@ -86,4 +87,6 @@
             };
         </script>
         <script type="text/javascript" src="${ctx}/encounter/js/encounter.js"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-ui-1.14.2.min.js"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/formOpenGuard.js"></script>
     </head>

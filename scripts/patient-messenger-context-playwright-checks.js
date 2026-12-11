@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
  * Copyright (c) 2026 CARLOS Contributors.
+ * Modifications by CARLOS Contributors, 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * Search -> Master Record -> E-Chart -> Messenger tab (not the + composer).
@@ -13,10 +14,17 @@ const { closeBrowserWithChartCleanup, releaseChartLocks } = require('./lib/chart
 const { randomUUID } = require('crypto');
 const {
   SkipCheck, assert, assertNotErrorPage, assertStrictPage, createRecorder, createSqlRunner,
-  launchBrowser, login, newContext, readConfig, runCheck, wireStrictPage,
+  launchBrowser, login, markFailedStep, newContext, readConfig, runCheck, wireStrictPage,
 } = require('./lib/playwright-harness');
 const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
 const { openChart, waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
+
+async function waitForPatientInbox(page, timeout = 45000) {
+  await page.waitForLoadState('domcontentloaded');
+  // A newly opened window can finish its initial about:blank document before
+  // the inbox destination arrives. Its own heading is the readiness boundary.
+  await page.locator('h2').waitFor({state: 'visible', timeout});
+}
 
 async function main() {
   const config = readConfig();
@@ -58,7 +66,7 @@ async function main() {
         chart.locator('#leftNavBar a,#rightNavBar a').filter({ hasText: /^\s*Messenger\s*$/ }).first().click(),
       ]);
       wireStrictPage(inbox, `patient-inbox-${index}`, recorder);
-      await inbox.waitForLoadState('domcontentloaded');
+      await waitForPatientInbox(inbox);
       async function assertPatientContext() {
         await assertNotErrorPage(inbox, 'patient Messenger inbox');
         const heading = await inbox.locator('h2').innerText();
@@ -70,14 +78,17 @@ async function main() {
       await assertPatientContext();
       for (const field of ['subject', 'date']) {
         for (let direction = 0; direction < 2; direction++) {
-          const [response] = await Promise.all([
-            inbox.waitForResponse((r) => r.request().isNavigationRequest() && r.frame() === inbox.mainFrame()),
-            inbox.waitForEvent('domcontentloaded', { timeout: 45000 }),
-            inbox.locator(`a[href*="orderby=${field}"]`).first().click(),
-          ]);
-          assert(response.status() === 200, `patient message sort returned HTTP ${response.status()}`);
-          await inbox.waitForLoadState('domcontentloaded');
-          await assertPatientContext();
+          const label = `patient ${index + 1}: Messenger ${field} sort ${direction + 1} retains patient context`;
+          try {
+            const [response] = await Promise.all([
+              inbox.waitForResponse((r) => r.request().isNavigationRequest() && r.frame() === inbox.mainFrame()),
+              inbox.waitForEvent('domcontentloaded', { timeout: 45000 }),
+              inbox.locator(`a[href*="orderby=${field}"], a[href*="orderby=!${field}"]`).first().click(),
+            ]);
+            assert(response.status() === 200, `patient message sort returned HTTP ${response.status()}`);
+            await waitForPatientInbox(inbox);
+            await assertPatientContext();
+          } catch (error) { throw markFailedStep(error, label); }
         }
       }
       // Close the named Search window too, so the next iteration can observe
@@ -98,4 +109,4 @@ async function main() {
   }
 }
 if (require.main === module) runCheck({ name: 'patient-messenger-context', run: main });
-module.exports = { main };
+module.exports = { main, waitForPatientInbox };

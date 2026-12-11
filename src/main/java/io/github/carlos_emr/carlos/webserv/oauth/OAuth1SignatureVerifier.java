@@ -10,18 +10,20 @@
  *   • Verify an incoming request’s signature against the consumer key/secret
  *     and (if present) token secret.
  *   • Enforce anti-replay protections via timestamp/nonce validation.
- *   • Throw OAuth1Exception with HTTP-like codes on invalid or expired requests.
+ *   • Refuse a request whose signature, method, timestamp, nonce or token is
+ *     missing, unsupported, stale or does not verify with
+ *     IllegalArgumentException (its message is for server-side logs only), and
+ *     a replayed nonce or unusable protocol value with OAuth1Exception, as the
+ *     verifySignature contract below states.
  *   • Provide a lookup from access token → providerNo for downstream use.
  *
  * Context / Why Added:
- *   Defines the SPI for OAuth verification, allowing multiple strategies
- *   (e.g., HMAC-SHA1, PLAINTEXT) to be implemented and injected as needed.
- *   Part of the CXF → ScribeJava migration to make verification explicit
- *   and testable.
+ *   Defines the SPI for OAuth verification. Part of the CXF → ScribeJava
+ *   migration to make verification explicit and testable.
  *
  * Notes:
  *   • Implementations must use constant-time comparison to prevent timing leaks.
- *   • Crypto details are delegated to HmacSha1SignatureVerifier (or similar).
+ *   • Only HMAC-SHA1 and HMAC-SHA256 are accepted; PLAINTEXT and RSA-SHA1 are refused.
  *   • ProviderNo resolution is implementation-specific via token storage.
  */
 
@@ -31,6 +33,25 @@ import jakarta.servlet.http.HttpServletRequest;
 import io.github.carlos_emr.carlos.login.AppOAuth1Config;
 
 public interface OAuth1SignatureVerifier {
-    String verifySignature(HttpServletRequest req, AppOAuth1Config cfg);
+
+    /**
+     * Verifies the request's OAuth 1.0a signature for the given leg of the flow and consumes its nonce.
+     *
+     * <p>The leg comes from the endpoint the caller serves, never from the request: it selects the token
+     * secret in the signing key. {@link OAuth1Leg#INITIATE} signs with the consumer secret alone;
+     * {@link OAuth1Leg#ACCESS_TOKEN} requires an unexpired request token issued to {@code cfg}'s consumer;
+     * {@link OAuth1Leg#RESOURCE} requires an unexpired access token issued to {@code cfg}'s consumer.
+     *
+     * @param req the incoming request
+     * @param cfg the registered consumer's key and secret (looked up from the request's consumer key)
+     * @param leg the step of the flow the calling endpoint serves; never {@code null}
+     * @return the request's {@code oauth_token} ({@code null} or ignored for {@link OAuth1Leg#INITIATE})
+     * @throws IllegalArgumentException when the signature, its method, the timestamp, the nonce or the
+     *         token is missing, unsupported or does not verify; the message names the reason for
+     *         server-side logs and must not be returned to the client
+     * @throws OAuth1Exception when the nonce is replayed or a protocol value is unusable
+     */
+    String verifySignature(HttpServletRequest req, AppOAuth1Config cfg, OAuth1Leg leg);
+
     String getProviderNo(String token);
 }

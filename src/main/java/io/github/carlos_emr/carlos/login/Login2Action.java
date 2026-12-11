@@ -25,11 +25,12 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications by CARLOS Contributors, 2026.
  */
 
 package io.github.carlos_emr.carlos.login;
 
-import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.utility.*;
@@ -38,23 +39,25 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ServletActionContext;
-import com.eatthepath.otp.TimeBasedOneTimePasswordGenerator;
 import org.apache.commons.codec.binary.Base32;
 import javax.crypto.spec.SecretKeySpec;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
-import io.github.carlos_emr.carlos.PMmodule.web.utils.UserRoleUtils;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
+import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
+import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import org.springframework.context.ApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.PasswordPolicy;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.util.AlertTimer;
+import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionOutcome;
+import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionRequest;
+import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuthAuthorizationSessionState;
 
 import jakarta.servlet.ServletException;
@@ -66,17 +69,13 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.MessageDigest;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Calendar;
 import java.util.Date;
-import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.MissingResourceException;
 import java.util.Objects;
-import java.util.Properties;
 import java.util.ResourceBundle;
 import java.util.regex.Pattern;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -166,8 +165,24 @@ public final class Login2Action extends ActionSupport {
      * and runbooks are migrated at the same time.</p>
      */
     private static final String LOG_PRE = "Login!@#$: ";
+    /**
+     * Audit reason for login attempts that failed because the authentication provider itself threw.
+     *
+     * <p>Deliberately distinct from a credential verdict: no password check completed, so an
+     * authentication or database outage must not be reported to auditors as bad-password traffic.</p>
+     */
+    private static final String AUDIT_REASON_AUTH_PROVIDER_ERROR = "auth_provider_error";
     private static final Pattern OAUTH_TOKEN_ID_PATTERN =
             Pattern.compile("[A-Za-z0-9._~\\-]{1,200}");
+
+    /**
+     * A PIN that login passes on to the credential check: digits only, four to six of them.
+     *
+     * <p>The administration screens let a PIN be up to six digits long, and OSCAR 19 accounts
+     * arrive with five and six digit PINs. Login used to pass on a PIN of exactly four digits
+     * and blank every other one, so those accounts could never match their stored PIN (#6993).</p>
+     */
+    private static final Pattern LOGIN_PIN_PATTERN = Pattern.compile("[0-9]{4,6}");
 
     /**
      * Session attribute name holding an opaque random token that references credential
@@ -199,6 +214,9 @@ public final class Login2Action extends ActionSupport {
      */
     public static final String PENDING_MFA_AUTH_ATTR = PendingMfaChallenges.AUTH_ATTR;
 
+    /** The only route that accepts an MFA code; see {@code struts-login.xml}. */
+    private static final String MFA_SUBMIT_PATH = "/mfa/loginMfa";
+
     /** Session key for counting retryable MFA code failures inside one pending challenge. */
     private static final String PENDING_MFA_ATTEMPTS_ATTR = PendingMfaChallenges.ATTEMPTS_ATTR;
 
@@ -223,37 +241,97 @@ public final class Login2Action extends ActionSupport {
     private static final String PENDING_MFA_TOKEN_ATTR = PendingMfaChallenges.TOKEN_ATTR;
 
     /** Spring-managed service for provider data access and management */
-    private final ProviderManager providerManager = SpringUtils.getBean(ProviderManager.class);
+    private final transient ProviderManager providerManager;
 
     /** DAO for facility data access */
-    private final FacilityDao facilityDao = SpringUtils.getBean(FacilityDao.class);
+    private final transient FacilityDao facilityDao;
 
     /** DAO for provider preference data access */
-    private final ProviderPreferenceDao providerPreferenceDao = SpringUtils.getBean(ProviderPreferenceDao.class);
+    private final transient ProviderPreferenceDao providerPreferenceDao;
 
     /** DAO for provider data access */
-    private final ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
+    private final transient ProviderDao providerDao;
 
     /** DAO for user property data access */
-    private final UserPropertyDAO propDao = SpringUtils.getBean(UserPropertyDAO.class);
+    private final transient UserPropertyDAO propDao;
 
     /** DAO for OAuth service request token management */
-    private final ServiceRequestTokenDao serviceRequestTokenDao = SpringUtils.getBean(ServiceRequestTokenDao.class);
+    private final transient ServiceRequestTokenDao serviceRequestTokenDao;
 
     /** Security manager for password encoding and validation */
-    private final SecurityManager securityManager = SpringUtils.getBean(SecurityManager.class);
+    private final transient SecurityManager securityManager;
 
     /** DAO for security data access (user accounts and credentials) */
-    private final SecurityDao securityDao = SpringUtils.getBean(SecurityDao.class);
+    private final transient SecurityDao securityDao;
 
     /** Session manager for tracking active user sessions */
-    private final UserSessionManager userSessionManager = SpringUtils.getBean(UserSessionManager.class);
+    private final transient UserSessionManager userSessionManager;
 
     /** MFA manager for multi-factor authentication operations */
-    private final MfaManager mfaManager = SpringUtils.getBean(MfaManager.class);
+    private final transient MfaManager mfaManager;
+
+    /** Service coordinating session, SOAP token, and OAuth revocation on credential events */
+    private final transient AccountAccessRevocationService accountAccessRevocationService;
 
     /** Jackson ObjectMapper for JSON response serialization */
     private ObjectMapper objectMapper = new ObjectMapper();
+
+    /**
+     * Constructs a {@code Login2Action} resolving collaborators via {@link SpringUtils}.
+     */
+    public Login2Action() {
+        this(SpringUtils.getBean(ProviderManager.class),
+                SpringUtils.getBean(FacilityDao.class),
+                SpringUtils.getBean(ProviderPreferenceDao.class),
+                SpringUtils.getBean(ProviderDao.class),
+                SpringUtils.getBean(UserPropertyDAO.class),
+                SpringUtils.getBean(ServiceRequestTokenDao.class),
+                SpringUtils.getBean(SecurityManager.class),
+                SpringUtils.getBean(SecurityDao.class),
+                SpringUtils.getBean(UserSessionManager.class),
+                SpringUtils.getBean(MfaManager.class),
+                SpringUtils.getBean(AccountAccessRevocationService.class));
+    }
+
+    /**
+     * Constructs a {@code Login2Action} with explicit collaborator dependencies.
+     *
+     * @param providerManager ProviderManager service for provider management
+     * @param facilityDao FacilityDao for facility lookups
+     * @param providerPreferenceDao ProviderPreferenceDao for provider preferences
+     * @param providerDao ProviderDao for provider records
+     * @param propDao UserPropertyDAO for user properties
+     * @param serviceRequestTokenDao ServiceRequestTokenDao for OAuth request tokens
+     * @param securityManager SecurityManager for authentication and encoding
+     * @param securityDao SecurityDao for user credentials and security records
+     * @param userSessionManager UserSessionManager for active session tracking
+     * @param mfaManager MfaManager for multi-factor authentication checks
+     * @param accountAccessRevocationService AccountAccessRevocationService for revoking access on password changes
+     */
+    @SuppressWarnings("java:S107")
+    public Login2Action(ProviderManager providerManager,
+            FacilityDao facilityDao,
+            ProviderPreferenceDao providerPreferenceDao,
+            ProviderDao providerDao,
+            UserPropertyDAO propDao,
+            ServiceRequestTokenDao serviceRequestTokenDao,
+            SecurityManager securityManager,
+            SecurityDao securityDao,
+            UserSessionManager userSessionManager,
+            MfaManager mfaManager,
+            AccountAccessRevocationService accountAccessRevocationService) {
+        this.providerManager = providerManager;
+        this.facilityDao = facilityDao;
+        this.providerPreferenceDao = providerPreferenceDao;
+        this.providerDao = providerDao;
+        this.propDao = propDao;
+        this.serviceRequestTokenDao = serviceRequestTokenDao;
+        this.securityManager = securityManager;
+        this.securityDao = securityDao;
+        this.userSessionManager = userSessionManager;
+        this.mfaManager = mfaManager;
+        this.accountAccessRevocationService = accountAccessRevocationService;
+    }
 
     /**
      * Main execution method that handles user authentication and login flow.
@@ -301,7 +379,6 @@ public final class Login2Action extends ActionSupport {
      *   <li>"provider" - Standard provider interface</li>
      *   <li>"caisiPMM" - CAISI program management module interface</li>
      *   <li>"programLocation" - Program location selection interface</li>
-     *   <li>"patientIntake" - Patient intake role interface</li>
      *   <li>"mfaHandler" - MFA validation/registration interface</li>
      *   <li>"error" - Authentication cannot continue safely and a login failure page should render</li>
      *   <li>NONE - Processing complete (redirect already sent)</li>
@@ -350,14 +427,7 @@ public final class Login2Action extends ActionSupport {
             isMobileOptimized = false;
         }
 
-        LoginCheckLogin cl;
-
-        cl = new LoginCheckLogin();
-        String userName = "";
-        String password = "";
-        String pin = "";
-        String nextPage = "";
-        boolean forcedpasswordchange = true;
+        LoginCheckLogin cl = new LoginCheckLogin();
         boolean forcedPasswordChangeRequest = request.getParameter("forcedpasswordchange") != null
                 && request.getParameter("forcedpasswordchange").equalsIgnoreCase("true")
                 && (this.oldPassword != null || this.newPassword != null || this.confirmPassword != null);
@@ -370,198 +440,239 @@ public final class Login2Action extends ActionSupport {
             return NONE;
         }
 
-        if (!forcedPasswordChangeRequest && this.code != null && !this.code.isEmpty()) {
+        // Bind each credential kind to its own route. /login is CSRF-exempt (there is no session
+        // yet to hold a token), so it must not also accept the MFA code, which belongs to the
+        // CSRF-protected /mfa/loginMfa; and /mfa/loginMfa must not run a primary
+        // username/password login, which belongs to /login and its rate-limit zone. A forced
+        // reset is already bound to its own route above and ignores a stray code.
+        boolean hasMfaCode = this.code != null && !this.code.isEmpty();
+        boolean mfaRoute = MFA_SUBMIT_PATH.equals(containerRoute(request));
+        if (!forcedPasswordChangeRequest && hasMfaCode != mfaRoute) {
+            String reason = hasMfaCode ? "mfa_code_wrong_route" : "mfa_route_without_code";
+            logger.warn("Rejected login submission on the wrong route: reason={}, uri={}, remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    reason, LogSafe.sanitizeUri(request.getRequestURI()), LogSafe.sanitize(ip));
+            LogAction.addLog("", LogConst.LOGIN, LogConst.CON_LOGIN, reason, ip);
+            response.sendRedirect(loginFailedRedirectUrl(message("login.errorUnableToProcess")));
+            return NONE;
+        }
+
+        if (!forcedPasswordChangeRequest && hasMfaCode) {
             return validateMfaAndCompleteLogin(ip, isMobileOptimized, submitType, ajaxResponse);
         }
 
-        // Forced password reset submit path.
+        LoginClient client = new LoginClient(ip, isMobileOptimized, submitType, ajaxResponse);
         if (forcedPasswordChangeRequest) {
-            // Credentials remain server-side; the session carries only the opaque cache token.
-            HttpSession pendingResetSession = request.getSession(false);
-            Object credsTokenAttr = pendingResetSession == null
-                    ? null
-                    : pendingResetSession.getAttribute(LOGIN_CREDENTIALS_TOKEN_ATTR);
-            String credsToken = credsTokenAttr instanceof String ? (String) credsTokenAttr : null;
-            LoginCredentialCache.LoginCredentials cached = LoginCredentialCache.getInstance().peek(credsToken);
-            if (cached == null) {
-                // Expired, missing, or consumed token means no staged credentials remain.
-                logger.info("Forced password reset submitted without valid credential-cache token; redirecting to login");
-                removeAttributesFromSession(request);
-                response.sendRedirect(loginFailedRedirectUrl(message("provider.providerchangepassword.errorSessionExpired")));
-                return NONE;
-            }
+            return completeForcedPasswordReset(cl, client);
+        }
+        return loginWithPassword(cl, client);
+    }
 
-            userName = cached.getUserName();
+    private record LoginClient(String ip, boolean isMobileOptimized, String submitType, boolean ajaxResponse) {}
 
-            // Username is only letters and numbers; 30 matches security.user_name varchar(30)
-            if (userName == null || !Pattern.matches("[a-zA-Z0-9]{1,30}", userName)) {
-                userName = "Invalid Username";
-            }
-
-            password = cached.getEncodedPassword();
-
-            pin = cached.getPin();
-
-            // pins are integers only
-            if (pin == null || !Pattern.matches("[0-9]{4}", pin)) {
-                pin = "";
-            }
-            nextPage = cached.getNextPage();
-            // Validate cached nextPage as defense in depth against open redirects.
-            if (!RedirectValidationUtils.isValidRelativeRedirect(nextPage)) {
-                if (nextPage != null) {
-                    logger.warn("Rejected invalid nextPage from credential cache: {}", LogSafe.sanitize(nextPage)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                }
-                nextPage = null;
-            }
-
-            String newPassword = this.getNewPassword();
-            String confirmPassword = this.getConfirmPassword();
-            String oldPassword = this.getOldPassword();
-
-            boolean oldPasswordMatched = oldPasswordMatches(oldPassword, password);
-            if (!oldPasswordMatched) {
-                int failedAttempts = incrementForcedResetOldPasswordAttempts();
-                if (failedAttempts >= MAX_FORCE_PASSWORD_RESET_OLD_PASSWORD_ATTEMPTS) {
-                    auditForcedPasswordResetFailure(userName, "old_password_mismatch_limit");
-                    LoginCredentialCache.getInstance().invalidate(credsToken);
-                    removeAttributesFromSession(request);
-                    response.sendRedirect(loginFailedRedirectUrl(message(
-                            "provider.providerchangepassword.errorSessionExpired")));
-                    return NONE;
-                }
-            } else {
-                clearForcedResetOldPasswordAttempts();
-            }
-
-            String errorStr = errorHandling(userName, newPassword, confirmPassword, oldPassword,
-                    oldPasswordMatched);
-
-            // Retryable validation failures keep the token; terminal submits consume it.
-            if (errorStr != null && !errorStr.isEmpty()) {
-                return redirectForcePasswordResetRetry(errorStr);
-            }
-
-            LoginCredentialCache.LoginCredentials terminalCredentials =
-                    LoginCredentialCache.getInstance().consume(credsToken);
-            if (terminalCredentials == null) {
-                logger.info("Forced password reset credential-cache token was replayed or expired before persistence");
-                removeAttributesFromSession(request);
-                response.sendRedirect(loginFailedRedirectUrl(message("provider.providerchangepassword.errorSessionExpired")));
-                return NONE;
-            }
-            userName = terminalCredentials.getUserName();
-
-            try {
-                persistNewPassword(userName, newPassword);
-            } catch (RuntimeException e) {
-                logger.error("Forced password reset failed before password persistence completed", e);
-                try {
-                    auditForcedPasswordResetFailure(userName, "persistence_failure");
-                    removeAttributesFromSession(request);
-                } catch (RuntimeException secondary) {
-                    logger.error("Unable to cleanly report forced password reset persistence failure: user={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                            LogSafe.sanitize(userName), secondary);
-                }
-                response.sendRedirect(loginFailedRedirectUrl(message("login.errorResetPersistence")));
-                return NONE;
-            }
-
-            password = newPassword;
-
-            try {
-                removeAttributesFromSession(request);
-            } catch (IllegalStateException | UnsupportedOperationException cleanupFailure) {
-                logger.warn("Forced password reset persisted, but session cleanup failed with {}; ending current login flow",
-                        cleanupFailure.getClass().getName(), cleanupFailure);
-                // The password is already changed; re-authenticating in a damaged session can mislead
-                // users into retrying the old password and tripping lockout counters.
-                try {
-                    auditForcedPasswordResetCompletion(userName, "cleanup_failure_relogin");
-                } catch (RuntimeException auditFailure) {
-                    logger.error("Unable to audit forced password reset cleanup failure: user={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                            LogSafe.sanitize(userName), auditFailure);
-                }
-                HttpSession session = request.getSession(false);
-                if (session != null) {
-                    session.invalidate();
-                }
-                response.sendRedirect(loginFailedRedirectUrl(message("login.passwordUpdatedLoginAgain")));
-                return NONE;
-            }
-
-            // make sure this checking doesn't happen again
-            forcedpasswordchange = false;
-            // Re-authentication below intentionally uses the cached username/PIN plus the new
-            // password; the reset form never accepts fresh username/PIN request parameters.
-
-        } else {
-            // Standard login attempt.
-            userName = this.getUsername();
-
-            // Username is only letters and numbers; 30 matches security.user_name varchar(30)
-            if (userName == null || !Pattern.matches("[a-zA-Z0-9]{1,30}", userName)) {
-                userName = "Invalid Username";
-            }
-            password = this.getPassword();
-            pin = this.getPin();
-
-            // pins are integers only
-            if (pin == null || !Pattern.matches("[0-9]{4}", pin)) {
-                pin = "";
-            }
-            nextPage = request.getParameter("nextPage");
-
-            logger.debug("nextPage: {}", LogSafe.sanitize(nextPage)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-            // Empty hidden nextPage fields are absent; facility choices post to /select_facility.
-            if (nextPage != null && !nextPage.isEmpty()) {
-                logger.warn("Rejected facility selection on CSRF-exempt login route: user={}, nextPage={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                        LogSafe.sanitize(userName), LogSafe.sanitize(nextPage));
-                LogAction.addLog(userName, LogConst.LOGIN, LogConst.CON_LOGIN,
-                        "facility_selection_on_login_rejected", ip);
-                response.sendRedirect(loginFailedRedirectUrl(message("login.errorUnableToProcess")));
-                return NONE;
-            }
-
-            if (cl.isBlock(ip, userName)) {
-                logger.info("{} Blocked: {}", LOG_PRE, LogSafe.sanitize(userName)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                String lockedMessage = message("login.errorAccountLocked");
-                String newURL = loginFailedRedirectUrl(lockedMessage);
-
-                if (ajaxResponse) {
-                    ObjectNode json = objectMapper.createObjectNode();
-                    json.put("success", false);
-                    json.put("error", lockedMessage);
-                    response.setContentType("application/json");
-                    response.getWriter().write(json.toString());
-                    return null;
-                }
-
-                response.sendRedirect(newURL);
-                return NONE;
-            }
-
-            logger.debug("ip was not blocked: {}", LogSafe.sanitize(ip)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect targets are same-origin application paths")
+    private String completeForcedPasswordReset(LoginCheckLogin cl, LoginClient client) throws ServletException, IOException {
+        // Credentials remain server-side; the session carries only the opaque cache token.
+        HttpSession pendingResetSession = request.getSession(false);
+        Object credsTokenAttr = pendingResetSession == null
+                ? null
+                : pendingResetSession.getAttribute(LOGIN_CREDENTIALS_TOKEN_ATTR);
+        String credsToken = credsTokenAttr instanceof String ? (String) credsTokenAttr : null;
+        LoginCredentialCache.LoginCredentials cached = LoginCredentialCache.getInstance().peek(credsToken);
+        if (cached == null) {
+            // Expired, missing, or consumed token means no staged credentials remain.
+            logger.info("Forced password reset submitted without valid credential-cache token; redirecting to login");
+            removeAttributesFromSession(request);
+            response.sendRedirect(loginFailedRedirectUrl(message("provider.providerchangepassword.errorSessionExpired")));
+            return NONE;
         }
 
-        // Credential provider authentication boundary.
+        String userName = cached.getUserName();
+
+        // Username is only letters and numbers; 30 matches security.user_name varchar(30)
+        if (userName == null || !Pattern.matches("[a-zA-Z0-9]{1,30}", userName)) {
+            userName = "Invalid Username";
+        }
+
+        String password = cached.getEncodedPassword();
+
+        String pin = loginPinOrBlank(cached.getPin());
+        String nextPage = cached.getNextPage();
+        // Validate cached nextPage as defense in depth against open redirects.
+        if (!RedirectValidationUtils.isValidRelativeRedirect(nextPage)) {
+            if (nextPage != null) {
+                logger.warn("Rejected invalid nextPage from credential cache: {}", LogSafe.sanitize(nextPage)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+            }
+            nextPage = null;
+        }
+
+        String newPassword = this.getNewPassword();
+        String confirmPassword = this.getConfirmPassword();
+        String oldPassword = this.getOldPassword();
+
+        boolean oldPasswordMatched = oldPasswordMatches(oldPassword, password);
+        if (!oldPasswordMatched) {
+            int failedAttempts = incrementForcedResetOldPasswordAttempts();
+            if (failedAttempts >= MAX_FORCE_PASSWORD_RESET_OLD_PASSWORD_ATTEMPTS) {
+                auditForcedPasswordResetFailure(userName, "old_password_mismatch_limit");
+                LoginCredentialCache.getInstance().invalidate(credsToken);
+                removeAttributesFromSession(request);
+                response.sendRedirect(loginFailedRedirectUrl(message(
+                        "provider.providerchangepassword.errorSessionExpired")));
+                return NONE;
+            }
+        } else {
+            clearForcedResetOldPasswordAttempts();
+        }
+
+        String errorStr = errorHandling(userName, newPassword, confirmPassword, oldPassword,
+                oldPasswordMatched);
+
+        // Retryable validation failures keep the token; terminal submits consume it.
+        if (errorStr != null && !errorStr.isEmpty()) {
+            return redirectForcePasswordResetRetry(errorStr);
+        }
+
+        LoginCredentialCache.LoginCredentials terminalCredentials =
+                LoginCredentialCache.getInstance().consume(credsToken);
+        if (terminalCredentials == null) {
+            logger.info("Forced password reset credential-cache token was replayed or expired before persistence");
+            removeAttributesFromSession(request);
+            response.sendRedirect(loginFailedRedirectUrl(message("provider.providerchangepassword.errorSessionExpired")));
+            return NONE;
+        }
+        userName = terminalCredentials.getUserName();
+
+        try {
+            if (!persistNewPassword(terminalCredentials, newPassword)) {
+                // The login row changed after the reset was staged, so the staged verification no
+                // longer describes the stored account and nothing was written.
+                auditForcedPasswordResetFailure(userName, "stale_credential_version");
+                removeAttributesFromSession(request);
+                response.sendRedirect(loginFailedRedirectUrl(message("provider.providerchangepassword.errorSessionExpired")));
+                return NONE;
+            }
+        } catch (RuntimeException e) {
+            logger.error("Forced password reset failed before password persistence completed", e);
+            try {
+                auditForcedPasswordResetFailure(userName, "persistence_failure");
+                removeAttributesFromSession(request);
+            } catch (RuntimeException secondary) {
+                logger.error("Unable to cleanly report forced password reset persistence failure: user={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                        LogSafe.sanitize(userName), secondary);
+            }
+            response.sendRedirect(loginFailedRedirectUrl(message("login.errorResetPersistence")));
+            return NONE;
+        }
+
+        try {
+            removeAttributesFromSession(request);
+        } catch (IllegalStateException | UnsupportedOperationException cleanupFailure) {
+            logger.warn("Forced password reset persisted, but session cleanup failed with {}; ending current login flow",
+                    cleanupFailure.getClass().getName(), cleanupFailure);
+            // The password is already changed; re-authenticating in a damaged session can mislead
+            // users into retrying the old password and tripping lockout counters.
+            try {
+                auditForcedPasswordResetCompletion(userName, "cleanup_failure_relogin");
+            } catch (RuntimeException auditFailure) {
+                logger.error("Unable to audit forced password reset cleanup failure: user={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                        LogSafe.sanitize(userName), auditFailure);
+            }
+            HttpSession session = request.getSession(false);
+            if (session != null) {
+                session.invalidate();
+            }
+            response.sendRedirect(loginFailedRedirectUrl(message("login.passwordUpdatedLoginAgain")));
+            return NONE;
+        }
+
+        // Reauthenticate with the cached username and PIN and the newly persisted password.
+        return authenticatePassword(cl, userName, newPassword, pin, nextPage, false, client);
+    }
+
+    @SuppressFBWarnings(value = {"XSS_SERVLET", "UNVALIDATED_REDIRECT"},
+            justification = "response is JSON or a redirect to a same-origin application path")
+    private String loginWithPassword(LoginCheckLogin cl, LoginClient client) throws ServletException, IOException {
+        // Standard login attempt.
+        String userName = this.getUsername();
+
+        // Username is only letters and numbers; 30 matches security.user_name varchar(30)
+        if (userName == null || !Pattern.matches("[a-zA-Z0-9]{1,30}", userName)) {
+            userName = "Invalid Username";
+        }
+        String password = this.getPassword();
+        String pin = loginPinOrBlank(this.getPin());
+        String nextPage = request.getParameter("nextPage");
+
+        logger.debug("nextPage: {}", LogSafe.sanitize(nextPage)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+        // Empty hidden nextPage fields are absent; facility choices post to /select_facility.
+        if (nextPage != null && !nextPage.isEmpty()) {
+            logger.warn("Rejected facility selection on CSRF-exempt login route: user={}, nextPage={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    LogSafe.sanitize(userName), LogSafe.sanitize(nextPage));
+            LogAction.addLog(userName, LogConst.LOGIN, LogConst.CON_LOGIN,
+                    "facility_selection_on_login_rejected", client.ip());
+            response.sendRedirect(loginFailedRedirectUrl(message("login.errorUnableToProcess")));
+            return NONE;
+        }
+
+        // Reserve this attempt's lockout slot before the BCrypt check so a parallel burst cannot
+        // pass the lockout test before the first failure is recorded (#6861). The reservation is
+        // committed by updateLoginList on failure and released in the finally block below.
+        if (cl.isBlockAndReserve(client.ip(), userName)) {
+            // A busy refusal counted nothing: other sign-ins from this address were still
+            // being checked when the wait ran out, so the user is asked to try again rather
+            // than told the account is locked.
+            boolean busy = cl.wasRefusedAsBusy();
+            logger.info("{} {}: {}", LOG_PRE, busy ? "Busy" : "Blocked", LogSafe.sanitize(userName)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+            String lockedMessage = message(busy ? "login.errorSignInBusy" : "login.errorAccountLocked");
+            String newURL = loginFailedRedirectUrl(lockedMessage);
+
+            if (client.ajaxResponse()) {
+                ObjectNode json = objectMapper.createObjectNode();
+                json.put("success", false);
+                json.put("error", lockedMessage);
+                response.setContentType("application/json");
+                response.getWriter().write(json.toString());
+                return NONE;
+            }
+
+            response.sendRedirect(newURL);
+            return NONE;
+        }
+
+        logger.debug("ip was not blocked: {}", LogSafe.sanitize(client.ip())); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+
+        try {
+            return authenticatePassword(cl, userName, password, pin, nextPage, true, client);
+        } finally {
+            cl.releaseReservedAttempt();
+        }
+    }
+
+    @SuppressFBWarnings(value = {"XSS_SERVLET", "UNVALIDATED_REDIRECT"},
+            justification = "response is JSON or a redirect to a same-origin application path")
+    private String authenticatePassword(LoginCheckLogin cl, String userName, String password, String pin, String nextPage,
+            boolean requirePasswordReset, LoginClient client) throws ServletException, IOException {
+        // Credential provider authentication boundary. The revocation epoch is captured before the
+        // password check so a revocation that races this sign-in is detected once the session is
+        // registered (see rejectRevokedDuringLogin).
+        long authStartEpoch = accountAccessRevocationService.currentRevocationEpoch();
         String[] strAuth;
         try {
-            strAuth = cl.auth(userName, password, pin, ip);
+            strAuth = cl.auth(userName, password, pin, client.ip());
         } catch (Exception e) {
-            logger.error("Authentication provider failed during login: user={}, remote={}, ajax={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    LogSafe.sanitize(userName), LogSafe.sanitize(ip), ajaxResponse, e);
-            recordAuthenticationExceptionFailure(cl, ip, userName);
+            logger.error("Authentication provider failed during login: user={}, remote={}, ajax={}, failure={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    LogSafe.sanitize(userName), LogSafe.sanitize(client.ip()), LogSafe.sanitizeObject(client.ajaxResponse()), LogSafe.exceptionTrace(e));
+            recordAuthenticationExceptionFailure(cl, client.ip(), userName);
             String unableToProcessMessage = message("login.errorUnableToProcess");
             String newURL = loginFailedRedirectUrl(unableToProcessMessage);
 
-            if (ajaxResponse) {
+            if (client.ajaxResponse()) {
                 ObjectNode json = objectMapper.createObjectNode();
                 json.put("success", false);
                 json.put("error", unableToProcessMessage);
                 response.setContentType("application/json");
                 response.getWriter().write(json.toString());
-                return null;
+                return NONE;
             }
 
             response.sendRedirect(newURL);
@@ -594,16 +705,24 @@ public final class Login2Action extends ActionSupport {
                 response.sendRedirect(loginFailedRedirectUrl(message("login.errorSecurityRecordMissing")));
                 return NONE;
             }
+            String verifiedHash = cl.getVerifiedStoredPassword();
+            if (verifiedHash != null && !verifiedHash.equals(security.getPassword())) {
+                logger.warn("Rejected login because password changed concurrently after verification: user={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                        LogSafe.sanitize(userName));
+                response.sendRedirect(loginFailedRedirectUrl(message("provider.providerchangepassword.errorSessionExpired")));
+                return NONE;
+            }
+
             // Default mandatory password-reset enforcement to enabled. Older deployments that did
             // not define the property still need server-side forced-reset handling when the
             // Security row is flagged, otherwise a missing config key silently bypasses a security
             // control.
             if (isMandatoryPasswordResetEnabled() &&
                     security.isForcePasswordReset() != null && security.isForcePasswordReset()
-                    && forcedpasswordchange) {
+                    && requirePasswordReset) {
 
                 try {
-                    setUserInfoToSession(request, userName, password, pin, nextPage);
+                    setUserInfoToSession(request, userName, password, pin, nextPage, security);
                 } catch (Exception e) {
                     logger.error("Unable to stage forced password reset credentials", e);
                     String newURL = loginFailedRedirectUrl(message("login.errorResetStaging"));
@@ -612,33 +731,52 @@ public final class Login2Action extends ActionSupport {
                     return NONE;
                 }
 
-                response.sendRedirect(request.getContextPath() + "/forcepasswordreset");
+                response.sendRedirect(ContainerRequestPath.localPath(request, "/forcepasswordreset"));
                 return NONE;
             }
 
             if (MfaManager.isOscarMfaEnabled() && security.isUsingMfa()) {
-                return beginPendingMfaChallenge(strAuth, security, ip);
+                String pendingExpectedHash = null;
+                String pendingNewHash = null;
+                if (cl.isPasswordHashUpgradeNeeded() && verifiedHash != null) {
+                    pendingExpectedHash = verifiedHash;
+                    pendingNewHash = securityManager.encodePassword(password);
+                }
+                return beginPendingMfaChallenge(strAuth, security, client.ip(), verifiedHash,
+                        pendingExpectedHash, pendingNewHash, authStartEpoch);
             }
 
-            return completeAuthenticatedLogin(security, strAuth, ip, isMobileOptimized, submitType, ajaxResponse);
+            // Upgrade legacy/lower-cost hashes only AFTER active provider, forced reset,
+            // and MFA eligibility checks succeed (#6779), using the exact hash verified by cl.auth().
+            if (cl.isPasswordHashUpgradeNeeded()
+                    && !securityManager.upgradeSavePasswordHash(password, security, verifiedHash)) {
+                logger.warn("Skipped or failed password hash upgrade for securityId={}", security.getId());
+            }
+
+            return completeAuthenticatedLogin(security, strAuth, client.ip(), client.isMobileOptimized(),
+                    client.submitType(), client.ajaxResponse(), authStartEpoch, cl::upgradeValidatedPinIfNeeded);
 
         }
         // Authentication failure handling.
         // expired password
         else if (strAuth != null && strAuth.length == 1 && strAuth[0].equals("expired")) {
             logger.warn("Expired password: user={}, remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    LogSafe.sanitize(userName), LogSafe.sanitize(ip));
-            cl.updateLoginList(ip, userName);
+                    LogSafe.sanitize(userName), LogSafe.sanitize(client.ip()));
+            cl.updateLoginList(client.ip(), userName);
+            // No audit row is written here: LoginCheckLoginBean.cleanNullObjExpire() has already
+            // persisted the durable "expired" login row synchronously before auth() returned the
+            // ["expired"] marker. Adding a second row here would double-count the attempt and
+            // misreport an expiry as a credential failure.
             String expiredMessage = message("login.errorAccountExpired");
             String newURL = loginFailedRedirectUrl(expiredMessage);
 
-            if (ajaxResponse) {
+            if (client.ajaxResponse()) {
                 ObjectNode json = objectMapper.createObjectNode();
                 json.put("success", false);
                 json.put("error", expiredMessage);
                 response.setContentType("application/json");
                 response.getWriter().write(json.toString());
-                return null;
+                return NONE;
             }
 
             response.sendRedirect(newURL);
@@ -646,19 +784,23 @@ public final class Login2Action extends ActionSupport {
         } else {
             logger.debug("go to normal directory");
 
-            cl.updateLoginList(ip, userName);
+            cl.updateLoginList(client.ip(), userName);
+            // No audit row is written here: every credential verdict that lands in this branch
+            // (bad password, bad/missing PIN, unknown user) already passed through
+            // LoginCheckLoginBean.cleanNullObj(), which persists the durable "failed" login row
+            // synchronously. A second row here would inflate failed-attempt audit counts.
 
-            if (ajaxResponse) {
+            if (client.ajaxResponse()) {
                 ObjectNode json = objectMapper.createObjectNode();
                 json.put("success", false);
                 response.setContentType("application/json");
                 json.put("error", message("login.errorInvalidCredentials"));
                 response.getWriter().write(json.toString());
-                return null;
+                return NONE;
             }
 
             String oneIdKey = request.getParameter("nameId");
-            String newURL = request.getContextPath() + "/index?login=failed";
+            String newURL = ContainerRequestPath.localPath(request, "/index?login=failed");
             if (oneIdKey != null && !oneIdKey.equals("")) {
                 newURL += "&nameId=" + SafeEncode.forUriComponent(oneIdKey);
             }
@@ -671,22 +813,36 @@ public final class Login2Action extends ActionSupport {
     /**
      * Starts an MFA challenge without granting an authenticated application session.
      *
-     * <p>The HTTP session receives only a marker, provider number, retry counter, and opaque cache
-     * token. The canonical {@code user} session attribute is set by
-     * {@link #completeAuthenticatedLogin} after the OTP validates.</p>
+     * <p>The HTTP session receives only a marker, provider number, retry counter, opaque cache
+     * token, and any staged OAuth authorization nonces preserved across the session rotation so
+     * MFA-enabled users can complete inline OAuth consent. The canonical {@code user} session
+     * attribute is set by {@link #completeAuthenticatedLogin} after the OTP validates.</p>
      *
      * @param strAuth authentication result fields returned by {@link LoginCheckLogin#auth}
      * @param security security row for the authenticated provider
      * @param ip remote address used for audit logging
+     * @param verifiedPasswordHash stored password hash verified by the primary credential check
+     * @param pendingUpgradeExpectedHash optional prior stored password hash for post-MFA conditional upgrade
+     * @param pendingUpgradeNewHash optional pre-computed BCrypt hash for post-MFA conditional upgrade
+     * @param authStartEpoch revocation epoch captured before password verification
      * @return {@code mfaHandler} when the challenge view is ready, or {@code error} when
      *         registration setup cannot safely continue
      */
-    private String beginPendingMfaChallenge(String[] strAuth, Security security, String ip) {
+    private String beginPendingMfaChallenge(String[] strAuth, Security security, String ip,
+                                            String verifiedPasswordHash,
+                                            String pendingUpgradeExpectedHash, String pendingUpgradeNewHash,
+                                            long authStartEpoch) {
         HttpSession session = request.getSession(false);
+        Map<String, String> oauthAuthorizationNonces =
+                OAuthAuthorizationSessionState.snapshotNonces(session);
         if (session != null) {
             session.invalidate();
         }
         session = request.getSession();
+        if (session == null) {
+            throw new IllegalStateException("Could not create an MFA session");
+        }
+        OAuthAuthorizationSessionState.restoreNonces(session, oauthAuthorizationNonces);
         session.setMaxInactiveInterval(300);
         String registrationSecret = null;
         try {
@@ -708,7 +864,8 @@ public final class Login2Action extends ActionSupport {
 
         PendingMfaChallengeCache.PendingMfaChallenge challenge =
                 new PendingMfaChallengeCache.PendingMfaChallenge(
-                        security.getSecurityNo(), security.getProviderNo(), strAuth, registrationSecret);
+                        security.getSecurityNo(), security.getProviderNo(), strAuth, registrationSecret,
+                        verifiedPasswordHash, pendingUpgradeExpectedHash, pendingUpgradeNewHash, authStartEpoch);
         String challengeToken = PendingMfaChallengeCache.getInstance().store(challenge);
         PendingMfaChallenges.stage(session, security.getProviderNo(), challengeToken, 0);
         request.setAttribute("securityId", String.valueOf(security.getSecurityNo()));
@@ -780,6 +937,16 @@ public final class Login2Action extends ActionSupport {
             response.sendRedirect(loginFailedRedirectUrl(message("login.errorSecurityRecordMissing")));
             return NONE;
         }
+        if (!isPendingMfaAccountEligible(security, challenge)) {
+            logger.warn("Rejected MFA verification because account state or credentials changed during challenge: providerNo={}, securityId={}, remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    LogSafe.sanitize(challenge.providerNo()),
+                    LogSafe.sanitize(String.valueOf(challenge.securityNo())),
+                    LogSafe.sanitize(ip));
+            PendingMfaChallengeCache.getInstance().invalidate(challengeToken);
+            clearPendingMfaSession(session);
+            response.sendRedirect(loginFailedRedirectUrl(message("login.errorAccountInactive")));
+            return NONE;
+        }
 
         boolean registrationChallenge = challenge.registrationSecret() != null;
         String mfaSecret;
@@ -810,7 +977,7 @@ public final class Login2Action extends ActionSupport {
 
         boolean validCode;
         try {
-            validCode = isValidTotpCode(mfaSecret, this.code);
+            validCode = isValidTotpCode(mfaSecret, this.code, security.getSecurityNo());
         } catch (InvalidKeyException e) {
             logger.error("Unable to validate MFA code: providerNo={}, securityId={}, remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     LogSafe.sanitize(security.getProviderNo()),
@@ -858,6 +1025,27 @@ public final class Login2Action extends ActionSupport {
             mfaSecret = terminalChallenge.registrationSecret();
         }
 
+        if (terminalChallenge.pendingUpgradeExpectedHash() != null
+                && terminalChallenge.pendingUpgradeNewHash() != null) {
+            // The persisted credential version uses the database's whole-second timestamp.
+            Date upgradedAt = Date.from(java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+            int updated = securityDao.upgradePasswordHashIfUnchanged(
+                    security.getId(),
+                    terminalChallenge.pendingUpgradeExpectedHash(),
+                    terminalChallenge.pendingUpgradeNewHash(),
+                    upgradedAt);
+            if (updated != 1) {
+                logger.warn("Aborted MFA completion because password changed concurrently before upgrade: securityId={}",
+                        security.getId());
+                clearPendingMfaSession(session);
+                response.sendRedirect(loginFailedRedirectUrl(message("provider.providerchangepassword.errorSessionExpired")));
+                return NONE;
+            }
+            // Every column the upgrade wrote, lastUpdateDate included: the first MFA enrolment
+            // below compares this copy's credential version with the locked row.
+            security.recordPasswordHashUpgrade(terminalChallenge.pendingUpgradeNewHash(), upgradedAt);
+        }
+
         if (registrationChallenge) {
             try {
                 this.mfaManager.saveMfaSecret(buildLoggedInInfoForPendingMfa(session, strAuth, security), security, mfaSecret);
@@ -876,7 +1064,31 @@ public final class Login2Action extends ActionSupport {
         // Success audit follows registration persistence so operators do not see a false success row
         // when the OTP was correct but the new secret could not be stored.
         LogAction.addLog(security.getProviderNo(), "login", "mfa_success", "mfa", ip);
-        return completeAuthenticatedLogin(security, strAuth, ip, isMobileOptimized, submitType, ajaxResponse);
+        return completeAuthenticatedLogin(security, strAuth, ip, isMobileOptimized, submitType, ajaxResponse,
+                terminalChallenge.authStartEpoch(), null);
+    }
+
+    /**
+     * Re-verifies persisted login, provider, MFA, and password continuity state before completing
+     * a pending MFA challenge.
+     */
+    private boolean isPendingMfaAccountEligible(Security security,
+                                                PendingMfaChallengeCache.PendingMfaChallenge challenge) {
+        if (!AccountLivenessResolver.isSecurityLive(security)) {
+            return false;
+        }
+        if (!challenge.providerNo().equals(security.getProviderNo())) {
+            return false;
+        }
+        if (!security.isUsingMfa()) {
+            return false;
+        }
+        if (challenge.verifiedPasswordHash() != null
+                && !challenge.verifiedPasswordHash().equals(security.getPassword())) {
+            return false;
+        }
+        Provider provider = providerDao.getProvider(security.getProviderNo());
+        return provider != null && !"0".equals(provider.getStatus());
     }
 
     /**
@@ -900,19 +1112,28 @@ public final class Login2Action extends ActionSupport {
     /**
      * Validates an RFC 6238 TOTP code with one time-step of clock skew tolerance.
      *
-     * <p>Authenticator apps and server clocks can differ briefly. Accepting the current, previous,
-     * or next time step preserves the usual +/- one-step tolerance without accepting an unbounded
-     * replay window.</p>
+     * <p>Authenticator apps and server clocks can differ briefly. Accepting the steps within
+     * {@link TotpWindow#STEP_TOLERANCE} of the current one preserves the usual +/- one-step
+     * tolerance without accepting an unbounded replay window.</p>
+     *
+     * <p>An accepted code is recorded in {@link MfaUsedCodeCache} for {@link TotpWindow#ACCEPTANCE},
+     * the same span this method accepts it over. A code that has already authenticated within that
+     * window is rejected (RFC 6238 §5.2), preventing a code observed for one pending-MFA session
+     * from being replayed against another.</p>
      *
      * @param mfaSecret Base32-encoded MFA secret
      * @param submittedCode user-submitted TOTP code; length validation is performed by the TOTP
      *        comparison rather than this helper
-     * @return true when the submitted code matches the current, previous, or next time step
+     * @param securityNo security record id the code is being validated for; used to scope used-code
+     *        tracking so a code accepted for one account does not block others
+     * @return true when the submitted code matches an accepted time step and has not already been
+     *         accepted within the validity window
      * @throws InvalidKeyException when the Base32 secret is null, empty, malformed, or cannot
      *         create a valid TOTP key
      */
-    private boolean isValidTotpCode(String mfaSecret, String submittedCode) throws InvalidKeyException {
-        TimeBasedOneTimePasswordGenerator totpGenerator = new TimeBasedOneTimePasswordGenerator();
+    private boolean isValidTotpCode(String mfaSecret, String submittedCode, Integer securityNo)
+            throws InvalidKeyException {
+        TotpGenerator totpGenerator = new TotpGenerator();
         SecretKeySpec key;
         try {
             byte[] decodedKey = new Base32().decode(mfaSecret);
@@ -926,9 +1147,22 @@ public final class Login2Action extends ActionSupport {
         java.time.Instant now = java.time.Instant.now();
         java.time.Duration timeStep = totpGenerator.getTimeStep();
 
-        return constantTimeEquals(totpGenerator.generateOneTimePasswordString(key, now), submittedCode)
-                || constantTimeEquals(totpGenerator.generateOneTimePasswordString(key, now.minus(timeStep)), submittedCode)
-                || constantTimeEquals(totpGenerator.generateOneTimePasswordString(key, now.plus(timeStep)), submittedCode);
+        // Every tolerated step is compared even after a match so the number of comparisons does not
+        // reveal which step matched. TotpWindow also sizes the replay cache's TTL from this
+        // tolerance, keeping "still accepted" and "still remembered" the same span.
+        boolean matchesTimeStep = false;
+        for (int step = -TotpWindow.STEP_TOLERANCE; step <= TotpWindow.STEP_TOLERANCE; step++) {
+            java.time.Instant candidateInstant = now.plus(timeStep.multipliedBy(step));
+            if (constantTimeEquals(totpGenerator.generateOneTimePasswordString(key, candidateInstant), submittedCode)) {
+                matchesTimeStep = true;
+            }
+        }
+        if (!matchesTimeStep) {
+            return false;
+        }
+        // Reject a code that already authenticated within its validity window so an observed code
+        // cannot be replayed against a separate pending-MFA session (RFC 6238 §5.2).
+        return MfaUsedCodeCache.getInstance().recordIfUnused(securityNo, submittedCode);
     }
 
     private static boolean constantTimeEquals(String expected, String actual) {
@@ -992,84 +1226,17 @@ public final class Login2Action extends ActionSupport {
         return loggedInInfo;
     }
 
-    /**
-     * Returns the servlet-context CAISI user list, tolerating a missing startup attribute.
-     *
-     * <p>Older startup paths are expected to seed {@code CaseMgmtUsers}, but login must not fail if
-     * that context attribute is absent after a partial startup or test container bootstrap. Mixed
-     * legacy lists are copied defensively: only provider-number {@link String} entries are retained,
-     * and only the class name for non-String entries is logged at WARN, never the value itself.
-     * A non-list context value is logged at WARN because it means shared CAISI state was seeded with
-     * an incompatible type and will be rebuilt.</p>
-     *
-     * @return mutable provider-number list safe to store back into servlet context/session
-     */
-    private List<String> caseManagementUsers() {
-        Object caseMgmtUsersAttr = request.getSession().getServletContext().getAttribute("CaseMgmtUsers");
-        List<String> caseMgmtUsers = new ArrayList<String>();
-        if (caseMgmtUsersAttr instanceof List<?>) {
-            for (Object providerNo : (List<?>) caseMgmtUsersAttr) {
-                if (providerNo instanceof String) {
-                    caseMgmtUsers.add((String) providerNo);
-                } else {
-                    logger.warn("Ignoring non-String CaseMgmtUsers entry during login session setup: type={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                            providerNo == null ? "null" : LogSafe.sanitize(providerNo.getClass().getName()));
-                }
-            }
-        } else if (caseMgmtUsersAttr != null) {
-            logger.warn("CaseMgmtUsers context attribute is not a List: type={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    LogSafe.sanitize(caseMgmtUsersAttr.getClass().getName()));
-        }
-        return caseMgmtUsers;
-    }
+    /** Whether this request has written the "log in" audit row of its accepted sign-in. */
+    private boolean signInAudited;
 
     /**
-     * Starts the BC alert timer when configured without blocking successful login.
+     * Completes an accepted sign-in and keeps it on the audit trail when completing it fails.
      *
-     * <p>BC alert polling is a post-login convenience subsystem. Malformed polling frequency or
-     * missing alert-code configuration should be operator-visible in logs, but should not prevent
-     * a user who has already authenticated from reaching the application.</p>
-     *
-     * @param properties CARLOS runtime properties
-     */
-    private void startBcAlertTimerIfConfigured(Properties properties) {
-        if (!"BC".equals(properties.getProperty("billregion"))) {
-            return;
-        }
-
-        String alertFreq = properties.getProperty("ALERT_POLL_FREQUENCY");
-        if (alertFreq == null || alertFreq.trim().isEmpty()) {
-            logger.info("Skipping BC alert timer setup because ALERT_POLL_FREQUENCY is not configured");
-            return;
-        }
-
-        String configuredAlerts = CarlosProperties.getInstance().getProperty("CDM_ALERTS");
-        if (configuredAlerts == null || configuredAlerts.trim().isEmpty()) {
-            logger.warn("Skipping BC alert timer setup because CDM_ALERTS is not configured");
-            return;
-        }
-
-        try {
-            Long longFreq = Long.valueOf(alertFreq);
-            AlertTimer.getInstance(configuredAlerts.split(","), longFreq.longValue());
-        } catch (NumberFormatException e) {
-            logger.warn("Skipping BC alert timer setup because ALERT_POLL_FREQUENCY is invalid: value={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    LogSafe.sanitize(alertFreq), e);
-        } catch (RuntimeException e) {
-            // The alert timer is post-login convenience work; startup defects must be visible but
-            // cannot strand an otherwise authenticated BC user at the login boundary.
-            logger.warn("Skipping BC alert timer setup because AlertTimer startup failed", e);
-        }
-    }
-
-    /**
-     * Completes session setup after password/PIN authentication and any required MFA have succeeded.
-     *
-     * <p>This is the only path that creates the canonical authenticated session marker
-     * ({@code user}). Callers must complete forced password reset and MFA checks before invoking it,
-     * because {@link io.github.carlos_emr.carlos.sec.LoginFilter} treats that marker as logged-in
-     * state. If the provider row cannot be loaded after authentication, the new session is
-     * invalidated and the method returns {@code error} rather than leaving a partial session.</p>
+     * <p>The one "log in" row is written when the facility is known, so that it can name it.
+     * Pre-load and facility lookups run before {@code HttpSession} rotation and
+     * {@link UserSessionManager} registration inside {@link PrimarySessionCompletionService}; any
+     * pre-activation failure cleans up the failed session while preserving the accepted-credential
+     * audit row and suppressed-exception semantics here.</p>
      *
      * @param security authenticated security row
      * @param strAuth authentication result fields returned by {@link LoginCheckLogin#auth}
@@ -1077,172 +1244,184 @@ public final class Login2Action extends ActionSupport {
      * @param isMobileOptimized whether mobile session flags should be applied
      * @param submitType mobile/full-site submit mode
      * @param ajaxResponse whether to write the final provider JSON response directly
+     * @param authStartEpoch revocation epoch captured before password verification
+     * @param deferredPinUpgrade PIN hash upgrade to run once the session is established, or null
+     * @return the result of {@link #populateAuthenticatedSession}
+     * @throws IOException if redirecting or writing the response fails
+     */
+    @SuppressWarnings("java:S107")
+    private String completeAuthenticatedLogin(Security security, String[] strAuth, String ip,
+                                              boolean isMobileOptimized, String submitType,
+                                              boolean ajaxResponse, long authStartEpoch,
+                                              Runnable deferredPinUpgrade) throws IOException {
+        try {
+            return populateAuthenticatedSession(security, strAuth, ip, isMobileOptimized, submitType, ajaxResponse,
+                    authStartEpoch, deferredPinUpgrade);
+        } catch (RuntimeException | IOException failure) {
+            if (!signInAudited) {
+                try {
+                    auditSignIn(strAuth[0], "", ip);
+                } catch (RuntimeException auditFailure) {
+                    failure.addSuppressed(auditFailure);
+                }
+            }
+            throw failure;
+        }
+    }
+
+    /**
+     * Writes the "log in" audit row of an accepted sign-in and remembers that it was written.
+     *
+     * @param providerNo the provider who signed in
+     * @param data the facility the session starts in ({@code facilityId=N}), or empty
+     * @param ip remote address of the sign-in
+     */
+    private void auditSignIn(String providerNo, String data, String ip) {
+        LogAction.addLog(providerNo, LogConst.LOGIN, LogConst.CON_LOGIN, data, ip);
+        signInAudited = true;
+    }
+
+    /**
+     * Completes session setup after password/PIN authentication and any required MFA have succeeded
+     * via the guarded shared {@link PrimarySessionCompletionService}.
+     *
+     * @param security authenticated security row
+     * @param strAuth authentication result fields returned by {@link LoginCheckLogin#auth}
+     * @param ip remote address used for audit logging
+     * @param isMobileOptimized whether mobile session flags should be applied
+     * @param submitType mobile/full-site submit mode
+     * @param ajaxResponse whether to write the final provider JSON response directly
+     * @param authStartEpoch revocation epoch captured before password verification
+     * @param deferredPinUpgrade PIN hash upgrade to run once the session is established, or null
      * @return Struts result name, {@link #NONE} after redirect, {@code error}, or null for AJAX
      * @throws IOException if redirecting or writing the response fails
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    private String completeAuthenticatedLogin(Security security, String[] strAuth, String ip,
-                                              boolean isMobileOptimized, String submitType,
-                                              boolean ajaxResponse) throws IOException {
-        HttpSession session = request.getSession(false);
-        Map<String, String> oauthAuthorizationNonces =
-                OAuthAuthorizationSessionState.snapshotNonces(session);
-        if (session != null) {
-            session.invalidate();
-        }
-        session = request.getSession();
-        OAuthAuthorizationSessionState.restoreNonces(session, oauthAuthorizationNonces);
-        session.setMaxInactiveInterval(7200);
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
+    @SuppressWarnings("java:S107")
+    private String populateAuthenticatedSession(Security security, String[] strAuth, String ip,
+                                                boolean isMobileOptimized, String submitType,
+                                                boolean ajaxResponse, long authStartEpoch,
+                                                Runnable deferredPinUpgrade) throws IOException {
+        PrimarySessionCompletionService completionService = new PrimarySessionCompletionService(
+                providerManager,
+                facilityDao,
+                providerPreferenceDao,
+                providerDao,
+                propDao,
+                userSessionManager);
 
-        if (security != null) {
-            this.userSessionManager.registerUserSession(security.getSecurityNo(), session);
-        }
+        PrimarySessionCompletionRequest completionRequest = PrimarySessionCompletionRequest
+                .builder(request, response, security, strAuth)
+                .remoteIp(ip)
+                .mobileOptimized(isMobileOptimized)
+                .submitType(submitType)
+                .ajaxResponse(ajaxResponse)
+                .nativeAuditRecorder(data -> auditSignIn(strAuth[0], data, ip))
+                .revokedSinceAuthentication(() -> security != null && accountAccessRevocationService.wasRevokedSince(
+                        security.getSecurityNo(), security.getProviderNo(), authStartEpoch))
+                .diagnosticLogger(logger)
+                .build();
 
-        logger.debug("Assigned new session for: {} : {} : {}", LogSafe.sanitize(strAuth[0]), LogSafe.sanitize(strAuth[3]), LogSafe.sanitize(strAuth[4])); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-        LogAction.addLog(strAuth[0], LogConst.LOGIN, LogConst.CON_LOGIN, "", ip);
-
-        Properties pvar = CarlosProperties.getInstance();
-
-        String providerNo = strAuth[0] != null ? strAuth[0].trim() : "";
-        // Session values stay as raw domain data. JSP, JSON, and redirect sinks must apply the
-        // correct context-specific encoding when these values are rendered.
-        session.setAttribute("user", providerNo); // nosemgrep: tainted-session-from-http-request -- provider number is the authenticated LoginCheckLogin result
-        session.setAttribute("userfirstname", strAuth[1] != null ? strAuth[1].trim() : ""); // nosemgrep: tainted-session-from-http-request -- display name comes from authenticated LoginCheckLogin result
-        session.setAttribute("userlastname", strAuth[2] != null ? strAuth[2].trim() : ""); // nosemgrep: tainted-session-from-http-request -- display name comes from authenticated LoginCheckLogin result
-        session.setAttribute("userrole", strAuth[4] != null ? strAuth[4].trim() : ""); // nosemgrep: tainted-session-from-http-request -- role comes from authenticated LoginCheckLogin result
-        session.setAttribute("oscar_context_path", request.getContextPath()); // nosemgrep: tainted-session-from-http-request -- servlet context path is container-provided routing state
-        session.setAttribute("expired_days", strAuth[5] != null ? strAuth[5].trim() : ""); // nosemgrep: tainted-session-from-http-request -- password-expiry metadata comes from authenticated LoginCheckLogin result
-        if (isMobileOptimized) {
-            if ("Full".equalsIgnoreCase(submitType)) {
-                session.setAttribute("fullSite", "true"); // nosemgrep: tainted-session-from-http-request -- constant session mode marker selected by validated mobile flow
-            } else {
-                session.setAttribute("mobileOptimized", "true"); // nosemgrep: tainted-session-from-http-request -- constant session mode marker selected by validated mobile flow
-            }
-        }
-
-        String default_pmm = null;
-        ProviderPreference providerPreference = providerPreferenceDao.find(providerNo);
-
-        if (providerPreference == null) {
-            providerPreference = new ProviderPreference();
-        }
-
-        session.setAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE, providerPreference); // nosemgrep: tainted-session-from-http-request -- provider preferences are DAO-loaded server-side state
-
-        if (IsPropertiesOn.isCaisiEnable()) {
-            String tklerProviderNo;
-            UserProperty prop = propDao.getProp(providerNo, UserProperty.PROVIDER_FOR_TICKLER_WARNING);
-            if (prop == null) {
-                tklerProviderNo = providerNo;
-            } else {
-                tklerProviderNo = prop.getValue();
-            }
-            session.setAttribute("tklerProviderNo", tklerProviderNo); // nosemgrep: tainted-session-from-http-request -- tickler provider comes from DAO-loaded provider preference
-
-            session.setAttribute("newticklerwarningwindow", providerPreference.getNewTicklerWarningWindow()); // nosemgrep: tainted-session-from-http-request -- CAISI value comes from DAO-loaded provider preference
-            session.setAttribute("default_pmm", providerPreference.getDefaultCaisiPmm()); // nosemgrep: tainted-session-from-http-request -- CAISI value comes from DAO-loaded provider preference
-            session.setAttribute("caisiBillingPreferenceNotDelete", // nosemgrep: tainted-session-from-http-request -- CAISI billing preference is DAO-loaded server-side state
-                    String.valueOf(providerPreference.getDefaultDoNotDeleteBilling()));
-
-            default_pmm = providerPreference.getDefaultCaisiPmm();
-            if ("enabled".equals(providerPreference.getDefaultNewOscarCme())) {
-                List<String> sessionCaseMgmtUsers;
-                // CaseMgmtUsers is servlet-context state shared by every CAISI session. Hold the
-                // context lock across read-modify-write so concurrent first logins do not lose a
-                // provider number, then store a session snapshot so later context changes cannot
-                // mutate this user's view.
-                synchronized (request.getSession().getServletContext()) {
-                    List<String> contextCaseMgmtUsers = caseManagementUsers();
-                    if (!contextCaseMgmtUsers.contains(providerNo)) {
-                        contextCaseMgmtUsers.add(providerNo);
-                    }
-                    List<String> contextSnapshot = new ArrayList<String>(contextCaseMgmtUsers);
-                    request.getSession().getServletContext().setAttribute("CaseMgmtUsers", contextSnapshot); // nosemgrep: tainted-session-from-http-request -- context snapshot contains DAO/auth-derived provider numbers, not raw request values
-                    sessionCaseMgmtUsers = new ArrayList<String>(contextSnapshot);
-                }
-                session.setAttribute("CaseMgmtUsers", sessionCaseMgmtUsers); // nosemgrep: tainted-session-from-http-request -- defensive copy of servlet-context provider-number list
-            }
-        }
-        session.setAttribute("starthour", providerPreference.getStartHour().toString()); // nosemgrep: tainted-session-from-http-request -- schedule preference is DAO-loaded server-side state
-        session.setAttribute("endhour", providerPreference.getEndHour().toString()); // nosemgrep: tainted-session-from-http-request -- schedule preference is DAO-loaded server-side state
-        session.setAttribute("everymin", providerPreference.getEveryMin().toString()); // nosemgrep: tainted-session-from-http-request -- schedule preference is DAO-loaded server-side state
-        session.setAttribute("groupno", providerPreference.getMyGroupNo()); // nosemgrep: tainted-session-from-http-request -- group preference is DAO-loaded server-side state
-
-        String where = "provider";
-
-        if (where.equals("provider") && default_pmm != null && "enabled".equals(default_pmm)) {
-            where = "caisiPMM";
-        }
-
-        if (where.equals("provider")
-                && CarlosProperties.getInstance().getProperty("useProgramLocation", "false").equals("true")) {
-            where = "programLocation";
-        }
-
-        startBcAlertTimerIfConfigured(pvar);
-
-        Provider provider = providerManager.getProvider(providerNo);
-        if (provider == null) {
-            logger.error("Authenticated login could not load provider record: providerNo={}, remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    LogSafe.sanitize(providerNo), LogSafe.sanitize(ip));
-            session.invalidate();
+        PrimarySessionCompletionOutcome outcome = completionService.completePrimarySession(completionRequest);
+        if (outcome.getStatus() == PrimarySessionCompletionOutcome.Status.MISSING_PROVIDER) {
             return loginFailureResult(message("login.errorUnableToProcess"));
         }
-        session.setAttribute("provider", provider); // nosemgrep: tainted-session-from-http-request -- provider entity is DAO-loaded after successful authentication
-        session.setAttribute(SessionConstants.LOGGED_IN_PROVIDER, provider); // nosemgrep: tainted-session-from-http-request -- provider entity is DAO-loaded after successful authentication
-        session.setAttribute(SessionConstants.LOGGED_IN_SECURITY, security); // nosemgrep: tainted-session-from-http-request -- security entity is DAO-loaded after successful authentication
-
-        List<Integer> facilityIds = providerDao.getFacilityIds(provider.getProviderNo());
-        if (facilityIds.size() > 1) {
-            session.setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
-            String facilityPath = "/select_facility?nextPage=";
-            String newURL = request.getContextPath() + facilityPath + SafeEncode.forUriComponent(where);
-
-            response.sendRedirect(newURL);
-            return NONE;
-        } else if (facilityIds.size() == 1) {
-            Facility facility = facilityDao.find(facilityIds.get(0));
-            request.getSession().setAttribute("currentFacility", facility); // nosemgrep: tainted-session-from-http-request -- facility entity is DAO-loaded by authorized facility id
-            session.removeAttribute(SessionConstants.PENDING_FACILITY_SELECTION);
-            LogAction.addLog(strAuth[0], LogConst.LOGIN, LogConst.CON_LOGIN, "facilityId=" + facilityIds.get(0),
-                    ip);
-        } else {
-            List<Facility> facilities = facilityDao.findAll(true);
-            if (facilities != null && facilities.size() >= 1) {
-                Facility fac = facilities.get(0);
-                int first_id = fac.getId();
-                providerDao.addProviderToFacility(providerNo, first_id);
-                Facility facility = facilityDao.find(first_id);
-                request.getSession().setAttribute("currentFacility", facility); // nosemgrep: tainted-session-from-http-request -- fallback facility entity is DAO-loaded from active facility list
-                session.removeAttribute(SessionConstants.PENDING_FACILITY_SELECTION);
-                LogAction.addLog(strAuth[0], LogConst.LOGIN, LogConst.CON_LOGIN, "facilityId=" + first_id, ip);
-            }
+        if (outcome.getStatus() == PrimarySessionCompletionOutcome.Status.REVOKED) {
+            return rejectRevokedDuringLogin(security, ajaxResponse);
         }
 
-        LoggedInInfo loggedInInfo = LoggedInUserFilter.generateLoggedInInfoFromSession(request);
-        LoggedInInfo.setLoggedInInfoIntoSession(session, loggedInInfo);
+        String where = outcome.getLandingTarget();
+        if (outcome.getStatus() == PrimarySessionCompletionOutcome.Status.PENDING_FACILITY) {
+            // A consent-page login binds its OAuth request token only after a facility is chosen;
+            // SelectFacility2Action completes the binding so the consent form can resume.
+            String pendingOauthToken = request.getParameter("oauth_token");
+            HttpSession pendingSession = outcome.getSession() != null
+                    ? outcome.getSession() : request.getSession(false);
+            if (pendingSession != null && isValidOauthTokenId(pendingOauthToken)) {
+                OAuthAuthorizationSessionState.holdTokenForFacilitySelection(pendingSession, pendingOauthToken);
+            }
+            String newURL = ContainerRequestPath.localPath(request, "/select_facility?nextPage="
+                    + SafeEncode.forUriComponent(where));
+            completionService.deliverPostCommitRedirect(response, newURL, logger);
+            runDeferredPinUpgrade(deferredPinUpgrade);
+            return NONE;
+        }
 
-        String oauthBindingResult = bindOauthTokenForAuthenticatedSession(provider, ajaxResponse, where, providerNo, ip);
+        Provider provider = outcome.getProvider();
+        String providerNo = strAuth[0] != null ? strAuth[0].trim() : "";
+
+        String oauthBindingResult = bindOauthTokenForAuthenticatedSession(provider, ajaxResponse, where, providerNo, ip,
+                deferredPinUpgrade);
         if (oauthBindingResult != null) {
             return oauthBindingResult;
         }
 
-        if (UserRoleUtils.hasRole(request, "Patient Intake")) {
-            return "patientIntake";
-        }
-
-        if ("provider".equals(where)) {
-            response.sendRedirect(buildDefaultProviderSchedulePath());
+        // An AJAX sign-in is answered with JSON below; only a browser navigation is redirected.
+        if ("provider".equals(where) && !ajaxResponse) {
+            completionService.deliverPostCommitRedirect(
+                    response, PrimarySessionCompletionService.buildDefaultProviderSchedulePath(request), logger);
+            runDeferredPinUpgrade(deferredPinUpgrade);
             return NONE;
         }
 
-        return buildPostAuthenticationResponse(provider, ajaxResponse, where);
+        String postAuthenticationResult = buildPostAuthenticationResponse(provider, ajaxResponse, where);
+        runDeferredPinUpgrade(deferredPinUpgrade);
+        return postAuthenticationResult;
     }
 
+    /**
+     * Answers a sign-in whose login or provider was revoked after its password check began.
+     *
+     * <p>{@link PrimarySessionCompletionService} registers the new session with
+     * {@link UserSessionManager} and then asks the revocation epoch captured before the password
+     * check, so a revocation after registration expires the session through that registry and one
+     * that landed between the password check and registration is caught before the sign-in is
+     * audited or a facility assigned (#6861). The service has already unregistered and invalidated
+     * the new session. An AJAX sign-in is answered with the same JSON error as the other login
+     * failures; a browser is sent to the login-failure page. No deferred credential upgrade runs.</p>
+     *
+     * @param security authenticated security row
+     * @param ajaxResponse whether the sign-in expects a JSON answer rather than a redirect
+     * @return {@link #NONE}, after either answer has been written
+     * @throws IOException if writing the answer or redirecting fails
+     */
+    // FindSecBugs XSS_SERVLET/UNVALIDATED_REDIRECT: the answer is Jackson-serialized JSON holding a
+    // message-bundle string, or a redirect to a same-origin application path; neither carries request input.
+    @SuppressFBWarnings(value = {"XSS_SERVLET", "UNVALIDATED_REDIRECT"},
+            justification = "response is Jackson JSON with a bundle message, or a redirect to a same-origin application path")
+    private String rejectRevokedDuringLogin(Security security, boolean ajaxResponse) throws IOException {
+        logger.warn("Rejected in-flight login invalidated by concurrent revocation: securityId={}",
+                security != null ? security.getSecurityNo() : null);
+        String inactiveMessage = message("login.errorAccountInactive");
+        if (ajaxResponse) {
+            ObjectNode json = objectMapper.createObjectNode();
+            json.put("success", false);
+            json.put("error", inactiveMessage);
+            response.setContentType("application/json");
+            response.getWriter().write(json.toString());
+            return NONE;
+        }
+        response.sendRedirect(loginFailedRedirectUrl(inactiveMessage));
+        return NONE;
+    }
+
+    private void runDeferredPinUpgrade(Runnable deferredPinUpgrade) {
+        if (deferredPinUpgrade != null) {
+            deferredPinUpgrade.run();
+        }
+    }
+
+    /**
+     * Binds the request's OAuth request token to the provider who has just signed in.
+     *
+     * <p>{@code null} means the caller goes on to answer the sign-in. Any other value is the
+     * finished answer, already written for an AJAX sign-in, so it must never be {@code null}:
+     * the caller would answer a second time.</p>
+     */
     private String bindOauthTokenForAuthenticatedSession(Provider provider, boolean ajaxResponse,
-                                                        String where, String providerNo, String ip)
+                                                        String where, String providerNo, String ip,
+                                                        Runnable deferredPinUpgrade)
             throws IOException {
         String oauthToken = request.getParameter("oauth_token");
         if (oauthToken == null) {
@@ -1252,7 +1431,9 @@ public final class Login2Action extends ActionSupport {
             logger.warn("Rejected malformed oauth_token during login completion: providerNo={}, remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     LogSafe.sanitize(providerNo), LogSafe.sanitize(ip));
             LogAction.addLog(providerNo, LogConst.LOGIN, LogConst.CON_LOGIN, "invalid_oauth_token", ip);
-            return buildPostAuthenticationResponse(provider, ajaxResponse, where);
+            String postAuthenticationResult = buildPostAuthenticationResponse(provider, ajaxResponse, where);
+            runDeferredPinUpgrade(deferredPinUpgrade);
+            return postAuthenticationResult;
         }
         logger.debug("checking oauth_token");
         ServiceRequestToken srt = serviceRequestTokenDao.findByTokenId(oauthToken);
@@ -1272,11 +1453,12 @@ public final class Login2Action extends ActionSupport {
             logger.debug("rendering ajax response");
             ObjectNode json = objectMapper.createObjectNode();
             json.put("success", true);
-            json.put("providerName", SafeEncode.forJavaScript(provider.getFormattedName()));
+            // Jackson owns JSON escaping; the AJAX page renders this value with textContent.
+            json.put("providerName", provider.getFormattedName());
             json.put("providerNo", provider.getProviderNo());
             response.setContentType("application/json");
             response.getWriter().write(json.toString());
-            return null;
+            return NONE;
         }
 
         logger.debug("rendering standard response : {}", where);
@@ -1288,41 +1470,21 @@ public final class Login2Action extends ActionSupport {
     }
 
     /**
-     * Builds the canonical post-login schedule landing path.
-     *
-     * <p>This sends authenticated users to the provider-control router with
-     * today's day-view parameters. Provider-control performs the active
-     * in-page schedule checks before including the day-view JSP.</p>
-     *
-     * @return internal application path for the default provider schedule view
-     */
-    private String buildDefaultProviderSchedulePath() {
-        GregorianCalendar now = new GregorianCalendar();
-        String viewAll = "1";
-        if (CarlosProperties.getInstance().getProperty("default_schedule_viewall", "").startsWith("false")) {
-            viewAll = "0";
-        }
-
-        return request.getContextPath()
-                + "/provider/providercontrol?year=" + now.get(Calendar.YEAR)
-                + "&month=" + (now.get(Calendar.MONTH) + 1)
-                + "&day=" + now.get(Calendar.DAY_OF_MONTH)
-                + "&view=0&displaymode=day&dboperation=searchappointmentday&viewall=" + viewAll;
-    }
-
-    /**
      * Returns whether flagged accounts must be routed through forced password reset.
      *
      * <p>This setting is a security control, so an omitted key is treated as enabled. The shared
      * {@code getBooleanProperty(key, "true")} helper only checks whether the configured value is
      * active and therefore returns false for missing positive-valued keys.</p>
      *
+     * <p>SOAP authentication ({@code WsUtils}) applies the same switch, so a flagged account is
+     * refused there exactly when it would be sent through the reset here.</p>
+     *
      * @return true when {@code mandatory_password_reset} is missing, set to true/yes/on/1, or
      *         contains an unrecognized value; false only for explicit false/no/off/0
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private boolean isMandatoryPasswordResetEnabled() {
+    public static boolean isMandatoryPasswordResetEnabled() {
         String value = CarlosProperties.getInstance().getProperty("mandatory_password_reset", "true");
         if (value == null || value.trim().isEmpty()) {
             return true;
@@ -1359,7 +1521,7 @@ public final class Login2Action extends ActionSupport {
         if (session != null) {
             session.setAttribute(FORCE_PASSWORD_RESET_ERROR_ATTR, errorMessage);
         }
-        response.sendRedirect(request.getContextPath() + "/forcepasswordreset");
+        response.sendRedirect(ContainerRequestPath.localPath(request, "/forcepasswordreset"));
         return NONE;
     }
 
@@ -1372,8 +1534,8 @@ public final class Login2Action extends ActionSupport {
      * @return context-relative login failure URL including an encoded errormsg parameter
      */
     public static String loginFailedRedirectUrl(HttpServletRequest request, String errorMessage) {
-        return request.getContextPath() + "/loginfailed?errormsg="
-                + URLEncoder.encode(errorMessage, StandardCharsets.UTF_8);
+        return ContainerRequestPath.localPath(request, "/loginfailed?errormsg="
+                + URLEncoder.encode(errorMessage, StandardCharsets.UTF_8));
     }
 
     /**
@@ -1505,15 +1667,16 @@ public final class Login2Action extends ActionSupport {
      * @param request HttpServletRequest to access the session
      * @param userName String the username (must match [a-zA-Z0-9]{1,30} pattern)
      * @param password String the plain-text password (will be encoded before caching)
-     * @param pin String the 4-digit PIN (must match [0-9]{4} pattern)
+     * @param pin String the PIN, four to six digits (see {@link #loginPinOrBlank})
      * @param nextPage String the relative URL to redirect to after password reset (validated before caching)
+     * @param security Security the verified login snapshot
      * @see SecurityManager#encodePassword for password encoding algorithm
      * @see #removeAttributesFromSession for cleanup after password reset
      * @see RedirectValidationUtils#isValidRelativeRedirect for redirect URL validation logic
      * @see LoginCredentialCache for the server-side credential store
      */
     private void setUserInfoToSession(HttpServletRequest request, String userName, String password, String pin,
-                                      String nextPage) {
+                                      String nextPage, Security security) {
         // Validate nextPage before caching to prevent open redirect (CWE-601 defense in depth)
         String validatedNextPage = nextPage;
         if (!RedirectValidationUtils.isValidRelativeRedirect(validatedNextPage)) {
@@ -1530,7 +1693,8 @@ public final class Login2Action extends ActionSupport {
         // server-side cache keyed by a cryptographically random opaque token, and store
         // only the opaque token in the session. See LoginCredentialCache for details.
         LoginCredentialCache.LoginCredentials credentials = new LoginCredentialCache.LoginCredentials(
-                userName, securityManager.encodePassword(password), pin, validatedNextPage);
+                userName, securityManager.encodePassword(password), pin, validatedNextPage, security.getId(),
+                io.github.carlos_emr.carlos.www.admin.SecurityEditVersion.forPasswordReset(security));
 
         // Invalidate any previously issued token on this session before minting a new one,
         // so that stale cache entries do not outlive the current login attempt.
@@ -1623,15 +1787,15 @@ public final class Login2Action extends ActionSupport {
     }
 
     private static boolean isForcedPasswordResetSubmitPath(HttpServletRequest request) {
-        String uri = request.getRequestURI();
-        if (uri == null) {
-            return false;
-        }
-        String contextPath = request.getContextPath();
-        String path = contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)
-                ? uri.substring(contextPath.length())
-                : uri;
-        return "/forcepasswordresetSubmit".equals(path);
+        return "/forcepasswordresetSubmit".equals(containerRoute(request));
+    }
+
+    /**
+     * The route Struts dispatched this request to: the container-decoded path, not the raw URI,
+     * so that {@code /login;x} or {@code /mfa/%6coginMfa} are judged as the action they run.
+     */
+    private static String containerRoute(HttpServletRequest request) {
+        return ContainerRequestPath.of(request);
     }
 
     private int incrementForcedResetOldPasswordAttempts() {
@@ -1690,6 +1854,15 @@ public final class Login2Action extends ActionSupport {
     /**
      * Counts authentication-provider exceptions as failed attempts so exception-triggering probes do
      * not bypass the same lockout path as ordinary credential failures.
+     *
+     * <p>This path also writes the durable audit row itself. Every other failure verdict is audited
+     * inside {@link LoginCheckLoginBean}, but an exception aborts {@code auth()} before that write
+     * happens, leaving the attempt invisible to the {@code log} table. The row carries
+     * {@link #AUDIT_REASON_AUTH_PROVIDER_ERROR} rather than a credential reason.</p>
+     *
+     * @param cl login-check facade holding the in-memory rate-limiter state
+     * @param ip remote address of the failed attempt
+     * @param userName submitted login name, recorded for audit correlation
      */
     private void recordAuthenticationExceptionFailure(LoginCheckLogin cl, String ip, String userName) {
         try {
@@ -1698,6 +1871,11 @@ public final class Login2Action extends ActionSupport {
             logger.warn("Unable to update login-failure counter after authentication exception: user={}, remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     LogSafe.sanitize(userName), LogSafe.sanitize(ip), updateFailure);
         }
+        // The provider threw before reaching a credential verdict, so LoginCheckLoginBean never ran
+        // its own audit write. This is the one failed-login path with no durable record, and it is
+        // logged under a distinct reason so an authentication/database outage is not reported as a
+        // wave of bad-password attempts.
+        LogAction.addLog(userName, "login", "failed", AUDIT_REASON_AUTH_PROVIDER_ERROR, ip);
     }
 
     /**
@@ -1776,24 +1954,18 @@ public final class Login2Action extends ActionSupport {
      * policy, CSRF token, and credential-cache token. Do not call this helper directly from a new
      * endpoint without preserving those gates.
      *
-     * @param userName String the username of the account to update
+     * <p>The change is applied only while the login row still carries the credential version
+     * verified when the reset was staged, and it revokes the account's sessions and grants in the
+     * same transaction ({@link AccountAccessRevocationService#resetPasswordAndRevoke}).</p>
+     *
+     * @param credentials LoginCredentials the originally verified login and credential version
      * @param newPassword String the new plain-text password (will be encoded before storage)
-     * @throws IllegalStateException if the user's security record cannot be found
-     * @see #getSecurity for retrieving the Security record
+     * @return whether the change was applied
      * @see SecurityManager#encodePassword for password hashing
-     * @see SecurityDao#saveEntity for database persistence
      */
-    private void persistNewPassword(String userName, String newPassword) {
-
-        Security security = getSecurity(userName);
-        if (security == null) {
-            throw new IllegalStateException("Security record not found for forced password reset user.");
-        }
-        security.setPassword(securityManager.encodePassword(newPassword));
-        security.setForcePasswordReset(Boolean.FALSE);
-        security.setPasswordUpdateDate(new Date());
-        securityDao.saveEntity(security);
-
+    private boolean persistNewPassword(LoginCredentialCache.LoginCredentials credentials, String newPassword) {
+        return accountAccessRevocationService.resetPasswordAndRevoke(credentials.getSecurityNo(),
+                credentials.getCredentialVersion(), securityManager.encodePassword(newPassword));
     }
 
     /**
@@ -1883,9 +2055,24 @@ public final class Login2Action extends ActionSupport {
     }
 
     /**
+     * Returns the PIN login passes on to the credential check, or an empty string for anything
+     * that cannot be a PIN.
+     *
+     * <p>A PIN is four to six digits ({@link #LOGIN_PIN_PATTERN}). Anything else is replaced by
+     * an empty string, which the credential check never accepts where a PIN is required, so a
+     * malformed PIN fails the login the same way a wrong one does.</p>
+     *
+     * @param pin String the PIN from the login form or the forced-reset credential cache; may be null
+     * @return String the PIN unchanged when it is four to six digits, otherwise an empty string
+     */
+    static String loginPinOrBlank(String pin) {
+        return pin != null && LOGIN_PIN_PATTERN.matcher(pin).matches() ? pin : "";
+    }
+
+    /**
      * Gets the provider PIN from the login form.
      *
-     * @return String the 4-digit PIN code
+     * @return String the PIN as submitted
      */
     public String getPin() {
         return pin;
@@ -1897,7 +2084,8 @@ public final class Login2Action extends ActionSupport {
      * <p>Struts2 automatically calls this method to populate the pin field
      * from the "pin" request parameter.
      *
-     * @param pin String the 4-digit PIN submitted from the form (validated to [0-9]{4})
+     * @param pin String the PIN submitted from the form; {@link #loginPinOrBlank} decides
+     *            whether it is passed on to the credential check
      */
     @StrutsParameter
     public void setPin(String pin) {

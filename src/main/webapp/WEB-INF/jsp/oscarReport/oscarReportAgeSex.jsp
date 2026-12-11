@@ -46,18 +46,18 @@
 
 <%@ include file="/WEB-INF/jsp/admin/dbconnection.jsp" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%@page import="java.math.*, java.util.*, java.sql.*, io.github.carlos_emr.*, java.net.*" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@page import="java.math.*, java.util.*, io.github.carlos_emr.*" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.ClinicLocationDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.ClinicLocation" %>
+
 <%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.ReportAgeSexDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.ReportAgeSex" %>
+
 <%@page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
 <%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%
@@ -188,8 +188,8 @@
                                 billinggroup_no = SxmlMisc.getXmlContent(p.getComments(), "<xml_p_billinggroup_no>", "</xml_p_billinggroup_no>");
                                 specialty_code = SxmlMisc.getXmlContent(p.getComments(), "<xml_p_specialty_code>", "</xml_p_specialty_code>");
                         %>
-                        <option value="<%=proOHIP%>"
-                                <%=providerview.equals(proOHIP) ? "selected" : ""%>><%=proLast%>,<%=proFirst%>
+                        <option value="<carlos:encode value='<%= proOHIP %>' context="htmlAttribute"/>"
+                                <%=providerview.equals(proOHIP) ? "selected" : ""%>><carlos:encode value='<%= proLast %>' context="html"/>,<carlos:encode value='<%= proFirst %>' context="html"/>
                         </option>
                         <% } // -- end of providers dropdown %>
                     </select></div>
@@ -262,7 +262,7 @@
         BigDecimal LineTotal = new BigDecimal(0).setScale(0, BigDecimal.ROUND_HALF_UP);
         BigDecimal LinePerc = new BigDecimal(0).setScale(2, BigDecimal.ROUND_HALF_UP);
     %>
-    <pre><font face="Arial, Helvetica, sans-serif" size="2"> <fmt:message key="oscarReport.oscarReportAgeSex.msgDate"/>: <%=curYear%>-<%=curMonth%>-<%=curDay%> <fmt:message key="oscarReport.oscarReportAgeSex.msgUnit"/>: <%=clinic%> <fmt:message key="oscarReport.oscarReportAgeSex.msgPhysician"/>: <carlos:encode value='<%= providerview %>' context="html"/></font></pre>
+    <pre><font face="Arial, Helvetica, sans-serif" size="2"> <fmt:message key="oscarReport.oscarReportAgeSex.msgDate"/>: <%=curYear%>-<%=curMonth%>-<%=curDay%> <fmt:message key="oscarReport.oscarReportAgeSex.msgUnit"/>: <carlos:encode value='<%= clinic %>' context="html"/> <fmt:message key="oscarReport.oscarReportAgeSex.msgPhysician"/>: <carlos:encode value='<%= providerview %>' context="html"/></font></pre>
     <table width="100%" border="0" cellspacing="0" cellpadding="0">
         <tr bgcolor="#CCCCFF">
             <td>

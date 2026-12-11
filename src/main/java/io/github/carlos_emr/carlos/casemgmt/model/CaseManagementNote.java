@@ -96,8 +96,9 @@ import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
                 (select min(cmn2.update_date) from casemgmt_note cmn2 where cmn2.uuid = cmn.uuid) as create_date
                 from casemgmt_note cmn
                 join (select max(note_id) as note_id from casemgmt_note
-                where demographic_no = :demographicNo and observation_date >= :staleDate group by uuid) recent on recent.note_id = cmn.note_id
-                order by cmn.observation_date asc
+                where demographic_no = :demographicNo group by uuid) recent on recent.note_id = cmn.note_id
+                where cmn.observation_date >= :staleDate or cmn.observation_date is null
+                order by cmn.observation_date is null asc, cmn.observation_date asc, cmn.note_id asc
                 """),
         @jakarta.persistence.NamedNativeQuery(name = "mostRecentDateRange", resultSetMapping = "CaseManagementNoteNativeMapping", query = """
                 select cmn.note_id as id, cmn.update_date as update_date, cmn.observation_date as observation_date,
@@ -221,6 +222,7 @@ public class CaseManagementNote extends BaseObject {
 
     @Override
     public boolean equals(Object obj) {
+        if (this == obj) return true;
         if (null == obj) return false;
         if (!(obj instanceof CaseManagementNote)) return false;
         else {
@@ -380,7 +382,7 @@ public class CaseManagementNote extends BaseObject {
         this.update_date = update_date;
     }
     @jakarta.persistence.Temporal(jakarta.persistence.TemporalType.TIMESTAMP)
-    @org.hibernate.annotations.Formula("(select min(cmn.update_date) from casemgmt_note cmn where cmn.uuid = uuid)")
+    @org.hibernate.annotations.Formula("(select min(cmn.update_date) from casemgmt_note cmn where cmn.uuid = {alias}.uuid)")
 
     public Date getCreate_date() {
         return create_date;
@@ -435,6 +437,7 @@ public class CaseManagementNote extends BaseObject {
     /**
      * deprecated too inefficient and too many dependencies use CaseManagementIssueNotesDao
      */
+    @org.hibernate.annotations.BatchSize(size = 32)
     @jakarta.persistence.ManyToMany(fetch = jakarta.persistence.FetchType.EAGER)
     @jakarta.persistence.JoinTable(name = "casemgmt_issue_notes", joinColumns = @jakarta.persistence.JoinColumn(name = "note_id"), inverseJoinColumns = @jakarta.persistence.JoinColumn(name = "id"))
     public Set<CaseManagementIssue> getIssues() {
@@ -534,7 +537,7 @@ public class CaseManagementNote extends BaseObject {
     public void setRevision(String rev) {
         this.revision = rev;
     }
-    @org.hibernate.annotations.Formula("(select count(cmn.uuid) from casemgmt_note cmn where cmn.uuid = uuid)")
+    @org.hibernate.annotations.Formula("(select count(cmn.uuid) from casemgmt_note cmn where cmn.uuid = {alias}.uuid)")
 
     public String getRevision() {
         return this.revision;
@@ -543,7 +546,7 @@ public class CaseManagementNote extends BaseObject {
 
     public String getProviderName() {
         if (getProvider() == null) {
-            return "DELETED";
+            return providerNo == null || providerNo.isBlank() ? "UNKNOWN" : "DELETED";
         }
         return getProvider().getFormattedName();
     }
@@ -551,7 +554,7 @@ public class CaseManagementNote extends BaseObject {
 
     public String getProviderNameFirstLast() {
         if (getProvider() == null) {
-            return "DELETED";
+            return providerNo == null || providerNo.isBlank() ? "UNKNOWN" : "DELETED";
         }
         return getProvider().getFullName();
     }
@@ -593,16 +596,15 @@ public class CaseManagementNote extends BaseObject {
 
     }
 
-    public static Comparator<CaseManagementNote> noteObservationDateComparator = new Comparator<CaseManagementNote>() {
+    public static Comparator<CaseManagementNote> noteObservationDateComparator = observationDateComparator(false);
 
-        public int compare(CaseManagementNote note1, CaseManagementNote note2) {
-            if (note1 == null || note2 == null) {
-                return 0;
-            }
-
-            return note2.getObservation_date().compareTo(note1.getObservation_date());
-        }
-    };
+    /** Source dates can be unknown; changing chronological direction must never move them first. */
+    public static Comparator<CaseManagementNote> observationDateComparator(boolean ascending) {
+        Comparator<Date> dates = ascending ? Comparator.naturalOrder() : Comparator.reverseOrder();
+        return Comparator.nullsLast(Comparator.comparing(CaseManagementNote::getObservation_date,
+                        Comparator.nullsLast(dates))
+                .thenComparing(CaseManagementNote::getId, Comparator.nullsLast(Comparator.naturalOrder())));
+    }
 
     public static Comparator<CaseManagementNote> getPositionComparator() {
         return new Comparator<CaseManagementNote>() {
@@ -627,6 +629,8 @@ public class CaseManagementNote extends BaseObject {
         return false;
     }
     @jakarta.persistence.Column(name = "locked")
+    // Legacy CHAR(1) NULL means the existing false default; retain explicit locks and write values.
+    @jakarta.persistence.Convert(converter = io.github.carlos_emr.carlos.commn.model.converter.LegacyFalseFlagConverter.class)
 
     public boolean isLocked() {
         return locked;
@@ -636,6 +640,7 @@ public class CaseManagementNote extends BaseObject {
         this.locked = locked;
     }
     @jakarta.persistence.Column(name = "archived")
+    @jakarta.persistence.Convert(converter = io.github.carlos_emr.carlos.commn.model.converter.LegacyFalseFlagConverter.class)
 
     public boolean isArchived() {
         return archived;
@@ -659,6 +664,7 @@ public class CaseManagementNote extends BaseObject {
         return status;
     }
     @jakarta.persistence.Column(name = "position")
+    @jakarta.persistence.Convert(converter = io.github.carlos_emr.carlos.commn.model.converter.LegacyZeroIntegerConverter.class)
 
     public int getPosition() {
         return position;

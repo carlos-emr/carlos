@@ -29,7 +29,7 @@
 
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
-import io.github.carlos_emr.carlos.services.security.SecurityManager;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import org.apache.struts2.ActionSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -37,6 +37,7 @@ import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.RequestNegotiation;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -47,11 +48,14 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
@@ -94,14 +98,31 @@ public class EctDisplayAction extends ActionSupport {
     private static final Set<String> RELOAD_URL_SUPPRESSED_PARAMS =
             Set.of("reloadURL", "cmd", "numToDisplay", "CSRF-TOKEN");
     private static final Set<String> RELOAD_CONTEXT_PARAMS =
-            Set.of("demographicNo", "demographic_no", "appointmentNo", "curProviderNo", "providerNo");
+            Set.of("demographicNo", "demographic_no", "appointmentNo", "curProviderNo", "providerNo",
+                    // Posted in the body by every refresh as well as carried in the URL (#5250).
+                    "chartContext");
 
     private boolean enabled;
+    private LoggedInInfo moduleLogin;
+    private String moduleRoleNames;
 
-    protected SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    protected transient SecurityInfoManager securityInfoManager;
 
+    /**
+     * Constructs an {@code EctDisplayAction} resolving {@link SecurityInfoManager} via {@link SpringUtils}.
+     */
     public EctDisplayAction() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Constructs an {@code EctDisplayAction} with an explicit {@link SecurityInfoManager}.
+     *
+     * @param securityInfoManager SecurityInfoManager used for patient and privilege checks
+     */
+    public EctDisplayAction(SecurityInfoManager securityInfoManager) {
         super();
+        this.securityInfoManager = securityInfoManager;
         if (Actions == null) {
             Actions = new HashMap<String, String>();
             Actions.put("labs", "/encounter/displayLabs");
@@ -116,7 +137,7 @@ public class EctDisplayAction extends ActionSupport {
             Actions.put("consultation", "/encounter/displayConsultation");
             Actions.put("allergies", "/encounter/displayAllergy");
             Actions.put("unresolvedIssues", "/encounter/displayIssues");
-            Actions.put("resolvedIssues", "/encounter/displayIssues");
+            Actions.put("resolvedIssues", "/encounter/displayResolvedIssues");
             Actions.put("Rx", "/encounter/displayRx");
             Actions.put("success", "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp");
             Actions.put("error", "/WEB-INF/jsp/encounter/LeftNavBarError.jsp");
@@ -126,12 +147,30 @@ public class EctDisplayAction extends ActionSupport {
                 logger.debug("Instantiated encounter display actions: " + Actions);
             }
         }
+    }
 
+    /**
+     * Package-private accessor for the chained-command-to-endpoint map, used by
+     * routing regression tests instead of reflecting into the private static field.
+     *
+     * @return unmodifiable view of the action-name-to-endpoint map, or null if no
+     *         EctDisplayAction subclass has been constructed yet
+     * @since 2026-08-14
+     */
+    static Map<String, String> getActions() {
+        return Actions == null ? null : Collections.unmodifiableMap(Actions);
     }
 
     
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
+    /**
+     * Loads a navbar module with one login identity for patient authorization and provider context.
+     *
+     * @return String the Struts result, or {@link #NONE} when the response was written directly
+     * @throws IOException if writing the response fails
+     * @throws ServletException if including the navbar view fails
+     */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute() throws IOException, ServletException {
@@ -142,16 +181,19 @@ public class EctDisplayAction extends ActionSupport {
         boolean isJsonRequest = isJsonRequest();
         request.setAttribute("isJsonRequest", isJsonRequest);
 
+        // A concurrent logout can invalidate the session after the privilege check. Keep the
+        // authorized login for this request instead of dereferencing a second session lookup.
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         EctSessionBean bean;
         try {
-            bean = prepareEncounterSessionBean();
+            bean = prepareEncounterSessionBean(login);
         } catch (IllegalArgumentException invalidPatient) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, invalidPatient.getMessage());
             return NONE;
         }
 
         String params = resolveCommandParams();
-        String forward = handleDisplayCommand(bean, cmd, params, isJsonRequest);
+        String forward = handleDisplayCommand(bean, cmd, params, isJsonRequest, login);
 
         logUnexpectedForward(forward, navName, cmd, params);
         return finalizeForward(forward);
@@ -175,22 +217,21 @@ public class EctDisplayAction extends ActionSupport {
                 && ((value.charAt(3) | 0x20) == 'e');
     }
 
-    private EctSessionBean prepareEncounterSessionBean() {
+    private EctSessionBean prepareEncounterSessionBean(LoggedInInfo login) {
         String demographicNo = EncounterPatientContext.requireDemographicNo(request);
-        ensureChartReadPrivilege(demographicNo);
-        return rebuildEncounterSessionBean(demographicNo);
+        ensureChartReadPrivilege(demographicNo, login);
+        return rebuildEncounterSessionBean(demographicNo, login);
     }
 
-    private void ensureChartReadPrivilege(String demographicNo) {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_eChart", "r", demographicNo)) {
-            throw new SecurityException("missing required sec object (_eChart)");
-        }
+    private void ensureChartReadPrivilege(String demographicNo, LoggedInInfo login) {
+        PatientRecordAccess.require(securityInfoManager, login, demographicNo, "_eChart", "r");
     }
 
-    private EctSessionBean rebuildEncounterSessionBean(String demographicNo) {
+    /** Builds request-only chart context, dropping appointments belonging to another patient. */
+    private EctSessionBean rebuildEncounterSessionBean(String demographicNo, LoggedInInfo login) {
         EctSessionBean bean = new EctSessionBean();
         bean.currentDate = resolveCurrentDate();
-        bean.providerNo = resolveProviderNo();
+        bean.providerNo = resolveProviderNo(login);
         bean.demographicNo = demographicNo;
         String appointmentNo = resolveNumericParameter("appointmentNo", "Invalid non-numeric appointmentNo");
         Appointment appointment = findOwnedAppointment(demographicNo, appointmentNo);
@@ -203,8 +244,8 @@ public class EctDisplayAction extends ActionSupport {
             appointmentNo = "0";
         }
         bean.appointmentNo = appointmentNo;
-        bean.curProviderNo = resolveCurrentProviderNo(demographicNo, appointmentNo, appointment);
-        populateEncounterRequestFields(bean);
+        bean.curProviderNo = resolveCurrentProviderNo(demographicNo, appointmentNo, appointment, login);
+        populateEncounterRequestFields(bean, login);
         exposeEncounterRequestBean(bean);
         return bean;
     }
@@ -214,14 +255,15 @@ public class EctDisplayAction extends ActionSupport {
         return currentDate == null ? new Date() : currentDate;
     }
 
-    private String resolveProviderNo() {
+    /** Uses a valid explicit provider, otherwise the provider whose login passed authorization. */
+    private String resolveProviderNo(LoggedInInfo login) {
         String providerNo = request.getParameter("providerNo");
         if (providerNo != null && !providerNo.matches("[a-zA-Z0-9]{1,6}")) {
             logger.warn("Invalid providerNo rejected at trust boundary, falling back to session user: {}", LogSafe.sanitize(providerNo)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
             providerNo = null;
         }
         if (providerNo == null) {
-            providerNo = (String) request.getSession().getAttribute("user"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): fallback to authenticated provider from own session
+            providerNo = login.getLoggedInProvider().getProviderNo();
         }
         return providerNo;
     }
@@ -241,7 +283,12 @@ public class EctDisplayAction extends ActionSupport {
                 ? appointment : null;
     }
 
-    private String resolveCurrentProviderNo(String demographicNo, String appointmentNo, Appointment ownedAppointment) {
+    /**
+     * Prefers an owned appointment, then an explicit or matching saved provider, and finally the
+     * authorized login. A concurrent logout must not turn that final fallback into a session read.
+     */
+    private String resolveCurrentProviderNo(String demographicNo, String appointmentNo, Appointment ownedAppointment,
+                                           LoggedInInfo login) {
         // Only an appointment the requested patient owns may supply the provider; an entry snapshot
         // or explicit provider must not legitimize a foreign appointment (it was dropped above).
         if (ownedAppointment != null && ownedAppointment.getProviderNo() != null
@@ -259,15 +306,15 @@ public class EctDisplayAction extends ActionSupport {
                     && saved.curProviderNo != null && saved.curProviderNo.matches("[a-zA-Z0-9]{1,6}")) {
                 return saved.curProviderNo;
             }
-            currentProviderNo = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProvider().getProviderNo();
+            currentProviderNo = login.getLoggedInProvider().getProviderNo();
         }
         return currentProviderNo;
     }
 
-    private void populateEncounterRequestFields(EctSessionBean bean) {
+    private void populateEncounterRequestFields(EctSessionBean bean, LoggedInInfo login) {
         bean.reason = resolveReason();
         bean.encType = resolveEncounterType();
-        bean.userName = resolveUserName();
+        bean.userName = resolveUserName(login);
         bean.appointmentDate = resolveDateParameter("appointmentDate", "Rejected invalid appointmentDate at trust boundary: {}");
         bean.startTime = resolveTimeParameter("startTime");
         bean.status = resolveStatusParameter("status");
@@ -295,20 +342,17 @@ public class EctDisplayAction extends ActionSupport {
         return encounterType;
     }
 
-    private String resolveUserName() {
+    /** Falls back to the authorized provider's name when the requested display name is absent or invalid. */
+    private String resolveUserName(LoggedInInfo login) {
         String userName = request.getParameter("userName");
         if (userName == null) {
-            return sessionUserName();
+            return login.getLoggedInProvider().getFullName();
         }
         if (!SAFE_TEXT.matcher(userName).matches() || userName.length() > 100) {
             logger.warn("Rejected invalid userName at trust boundary, falling back to session-derived name");
-            return sessionUserName();
+            return login.getLoggedInProvider().getFullName();
         }
         return userName;
-    }
-
-    private String sessionUserName() {
-        return ((String) request.getSession().getAttribute("userfirstname")) + " " + ((String) request.getSession().getAttribute("userlastname")); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): authenticated user's name from own session
     }
 
     private String resolveDateParameter(String parameterName, String invalidMessage) {
@@ -375,22 +419,61 @@ public class EctDisplayAction extends ActionSupport {
         return params;
     }
 
-    private String handleDisplayCommand(EctSessionBean bean, String cmd, String params, boolean isJsonRequest) throws IOException {
+    /** Checks the module's roles before loading its data and selecting its HTML or JSON response. */
+    private String handleDisplayCommand(EctSessionBean bean, String cmd, String params, boolean isJsonRequest,
+                                        LoggedInInfo login) throws IOException {
         String forward = "error";
         if (params == null || params.indexOf(cmd) <= -1) {
             return forward;
         }
 
         NavBarDisplayDAO dao = resolveDisplayDao(cmd);
-        if (!hasReadAccessForDisplayCommand(new SecurityManager(), cmd)) {
+        String roleNames = resolveRoleNames(login);
+        if (!hasReadAccessForDisplayCommand(login, cmd, bean.demographicNo)) {
             return null;
         }
-        if (!getInfo(bean, request, dao)) {
-            return forward;
+        // Module loaders must use the same identity even if logout invalidates the session
+        // while the appointment or module data is being read. Never put it back in the session.
+        moduleLogin = login;
+        moduleRoleNames = roleNames;
+        try {
+            if (!getInfo(bean, request, dao)) {
+                return forward;
+            }
+        } finally {
+            moduleLogin = null;
+            moduleRoleNames = null;
         }
 
         request.setAttribute("DAO", dao);
         return resolveForward(cmd, params, dao, isJsonRequest);
+    }
+
+    /**
+     * Returns the authorized login while a navbar module is loading. Direct callers of
+     * {@link #getInfo} retain the normal session lookup; no identity survives the module call.
+     */
+    protected LoggedInInfo getLoggedInInfo(HttpServletRequest moduleRequest) {
+        return moduleLogin != null ? moduleLogin : LoggedInInfo.getLoggedInInfoFromSession(moduleRequest);
+    }
+
+    /** Returns the authorized module's active roles and provider, resolving live active DB roles when called directly. */
+    protected String getRoleNames(HttpServletRequest moduleRequest) {
+        if (moduleRoleNames != null) {
+            return moduleRoleNames;
+        }
+        LoggedInInfo directLogin = getLoggedInInfo(moduleRequest);
+        if (directLogin != null && securityInfoManager != null && directLogin.getLoggedInProvider() != null) {
+            return resolveRoleNames(directLogin);
+        }
+        HttpSession session = LoggedInInfo.requireHttpSession(moduleRequest);
+        return session.getAttribute("userrole") + "," + session.getAttribute("user");
+    }
+
+    /** Returns the authorized module provider, preserving session lookup for direct module callers. */
+    protected String getProviderNo(HttpServletRequest moduleRequest) {
+        return moduleLogin != null ? moduleLogin.getLoggedInProvider().getProviderNo()
+                : (String) LoggedInInfo.requireHttpSession(moduleRequest).getAttribute("user");
     }
 
     private NavBarDisplayDAO resolveDisplayDao(String cmd) {
@@ -549,16 +632,52 @@ public class EctDisplayAction extends ActionSupport {
         return true;
     }
 
+    /** Builds the role identity once for the legacy module gate and the module's own role filters. */
+    private String resolveRoleNames(LoggedInInfo login) {
+        StringJoiner roles = new StringJoiner(",");
+        securityInfoManager.getRoles(login).forEach(role -> roles.add(role.getRoleName()));
+        roles.add(login.getLoggedInProvider().getProviderNo());
+        return roles.toString();
+    }
+
     /**
-     * Must be implemented by subclasses to retrieve module name
-     *
-     * @return Returns name of the module corresponding to the mapping in the {@link #Actions}
+     * Enforces module-level read access through {@link SecurityInfoManager} using live active DB roles:
+     * {@code _eChart} read was already verified by {@link #ensureChartReadPrivilege}; if a module-specific
+     * security object ({@code "_" + cmd}) has general or patient-specific privilege rows,
+     * it is enforced fail-closed.
      */
-    // FindSecBugs IMPROPER_UNICODE: case-fold in a trust path; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-fold in a trust path; locale-safe hardening tracked in #2496")
-    private boolean hasReadAccessForDisplayCommand(SecurityManager securityMgr, String cmd) {
-        return securityMgr.hasReadAccess("_" + cmd.toLowerCase(),
-                request.getSession().getAttribute("userrole") + "," + request.getSession().getAttribute("user"));
+    private boolean hasReadAccessForDisplayCommand(LoggedInInfo login, String cmd, String demographicNo) {
+        return isModuleReadable(securityInfoManager, login, cmd, demographicNo);
+    }
+
+    /**
+     * The module read check of {@link #hasReadAccessForDisplayCommand}, for another page that shows
+     * the same modules (ChartSpace's boxes, #4349) and must hide exactly what this page hides.
+     *
+     * @param securityInfoManager the privilege evaluator
+     * @param login               the caller
+     * @param cmd                 the display command; its security object is {@code "_" + cmd}, lower case
+     * @param demographicNo       the patient
+     * @return whether the caller may read the module for this patient
+     */
+    public static boolean isModuleReadable(SecurityInfoManager securityInfoManager, LoggedInInfo login, String cmd,
+                                           String demographicNo) {
+        if (cmd == null || cmd.isBlank()) {
+            return true;
+        }
+        String moduleObject = "_" + OscarRoleObjectPrivilege.asciiLowerCase(cmd);
+        if (OscarRoleObjectPrivilege.getPrivilegeRows(moduleObject).isEmpty()) {
+            // An unconfigured module is shown unless a row for this patient applies to this
+            // login. Patient rows that name only other roles or providers do not hide it, and an
+            // _all read-only cap (e.g. a merged chart's |or|) still leaves the module readable.
+            List<OscarRoleObjectPrivilege.PrivilegeRow> applicable = OscarRoleObjectPrivilege.rowsAppliedToCaller(
+                    OscarRoleObjectPrivilege.getPrivilegeRows(moduleObject + "$" + demographicNo),
+                    OscarRoleObjectPrivilege.resolveCallerTokens(securityInfoManager, login));
+            if (applicable.isEmpty() || OscarRoleObjectPrivilege.isOnlyEveryoneReadOnlyCap(applicable)) {
+                return true;
+            }
+        }
+        return securityInfoManager.hasPrivilege(login, moduleObject, SecurityInfoManager.READ, demographicNo);
     }
 
     public String getCmd() {

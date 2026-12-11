@@ -26,6 +26,29 @@ const BEFORE_CRS = path.join(WAF_DIR, 'REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.co
 const AFTER_CRS = path.join(WAF_DIR, 'RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf');
 const characters = (text) => Array.from(text).length;
 
+test('pregnancy prose exclusion covers only notes on the exact POST route', () => {
+  const rule = exemptArguments(BEFORE_CRS).get('1098');
+  assert.equal(rule.route, 'Pregnancy');
+  assert.equal(rule.shape, 'exact');
+  assert.deepEqual([...rule.methods], ['POST']);
+  assert.deepEqual([...rule.args], ['notes']);
+  assert.deepEqual([...rule.removals.get('notes')].sort(), [
+    'attack-xss', 'attack-sqli', 'attack-rce', 'attack-injection-php', 'attack-protocol', 'attack-lfi', 'attack-rfi',
+  ].sort());
+});
+
+test('filing on behalf allows clinical prose only in its exact POST comment field', () => {
+  const rules = exemptArguments(BEFORE_CRS);
+  const filing = rules.get('1145');
+  assert.ok(filing);
+  assert.equal(filing.route, 'oscarMDS/FileLabsOnBehalf');
+  assert.equal(filing.shape, 'exact');
+  assert.deepEqual([...filing.methods], ['POST']);
+  assert.deepEqual([...filing.args], ['comment']);
+  assert.deepEqual(filing.removals.get('comment'), rules.get('1120').removals.get('comment'));
+  assert.equal(filing.removals.get('comment').has('attack-xss'), false);
+});
+
 test('RTL comparison decodes exactly the two transport layers and preserves literal markup/entities', () => {
   const { rtlPlainText } = require('./waf-clinical-text-corpus-playwright-checks');
   const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -252,7 +275,7 @@ test('shouldTestEveryExclusionTheBriefNames_exceptTheBritishColumbiaOne', () => 
   const covered = new Set(Object.values(FACTS).flatMap((fact) => fact.rules));
   // Tickler add and edit, Rx write and update, allergy add, measurement, prevention, manage document, lab status,
   // messenger, appointment add and update, case-management entry, eForm add, and the billing comment routes.
-  const named = ['1104', '1105', '1108', '1109', '1113', '1116', '1117', '1118', '1120', '1123', '1125', '1126', '1010', '1030', '1040', '1045', '1134', '1135', '1136'];
+  const named = ['1104', '1146', '1105', '1108', '1109', '1113', '1116', '1117', '1118', '1120', '1123', '1125', '1126', '1010', '1030', '1040', '1045', '1134', '1135', '1136'];
   for (const id of named) assert.ok(covered.has(id), `no row tests exclusion ${id}`);
   assert.ok(!covered.has('1137'), '1137 is the British Columbia reprocess route: no BC work is in scope (issue #4439)');
   assert.ok(covered.has('1141'), 'the tickler list search term is covered too (exclusion 1141 unhooks search[value], the term going out; the saved message coming back is the separate tickler-list-response row)');
@@ -755,8 +778,8 @@ test('shouldReadTheRealServerHeader_forEveryReplayedAndTypedRow', () => {
   assert.match(source, /headers: \(\) => answer\.headers/, 'the Rx rows hand back the page\'s own response headers');
 });
 
-test('shouldRunAll24RowsInTheMainEntry_withoutSkipsOrPins', () => {
-  assert.equal(ROW_ORDER.length, 24);
+test('shouldRunAll25RowsInTheMainEntry_withoutSkipsOrPins', () => {
+  assert.equal(ROW_ORDER.length, 25);
   assert.equal(main.expectedFailure, undefined);
   assert.ok(!main.envSet?.WAF_CORPUS_ONLY, 'the main entry must not narrow the row selection');
   assert.ok(!main.envSet?.WAF_CORPUS_SKIP, 'the main entry must not skip rows');

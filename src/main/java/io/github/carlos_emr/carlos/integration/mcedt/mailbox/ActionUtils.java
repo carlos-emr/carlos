@@ -28,7 +28,8 @@
  */
 package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 
-import static io.github.carlos_emr.carlos.integration.mcedt.McedtConstants.REQUEST_ATTR_KEY_RESOURCE_ID;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+
 import static io.github.carlos_emr.carlos.integration.mcedt.McedtConstants.SESSION_KEY_MCEDT_UPDATES;
 import static io.github.carlos_emr.carlos.integration.mcedt.McedtConstants.SESSION_KEY_MCEDT_UPLOADS;
 
@@ -61,7 +62,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.util.ConversionUtils;
 import ca.ontario.health.edt.Detail;
 import ca.ontario.health.edt.DetailData;
 import ca.ontario.health.edt.EDTDelegate;
@@ -144,17 +144,7 @@ public class ActionUtils {
     }
 
     static List<BigInteger> getResourceIds(HttpServletRequest request) {
-        String[] resourceIds = request.getParameterValues(REQUEST_ATTR_KEY_RESOURCE_ID);
-
-        List<BigInteger> ids = new ArrayList<BigInteger>();
-        if (resourceIds == null) {
-            return ids;
-        }
-
-        for (String i : resourceIds) {
-            ids.add(BigInteger.valueOf(ConversionUtils.fromIntString(i)));
-        }
-        return ids;
+        return io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.getResourceIds(request);
     }
 
     static TypeListResult getTypeList(HttpServletRequest request) {
@@ -288,7 +278,7 @@ public class ActionUtils {
         String suffix = filename.substring(filename.lastIndexOf(".") + 1);
         String prefix = "";
         if (filename.length() < 4) {
-            logger.warn("Checked for OBEC file, found one with too short name: " + filename);
+            logger.warn("Checked for OBEC file, found one with too short name");
         } else {
             prefix = filename.substring(0, 4);
         }
@@ -352,7 +342,7 @@ public class ActionUtils {
             };
             listed = generatedFiles.listFiles(fileFilter);
         } catch (Exception e) {
-            logger.error("Unable to copy OHIP files to outbox", e);
+            logger.error("Unable to copy OHIP files to outbox: {}", LogSafe.exceptionTrace(e));
             return startDate;
         }
         if (listed == null) {
@@ -373,7 +363,7 @@ public class ActionUtils {
                 try {
                     copyFileToDirectory(claimFile.file(), outbox, false, true);
                 } catch (Exception e) {
-                    logger.error("Unable to copy OHIP files to outbox", e);
+                    logger.error("Unable to copy OHIP files to outbox: {}", LogSafe.exceptionTrace(e));
                     return new Date(claimFile.modified() - 1);
                 }
             }
@@ -413,7 +403,7 @@ public class ActionUtils {
             }
 
         } catch (Exception e) {
-            logger.error("Unable to copy OBEC files to outbox", e);
+            logger.error("Unable to copy OBEC files to outbox: {}", LogSafe.exceptionTrace(e));
         }
     }
 
@@ -475,7 +465,7 @@ public class ActionUtils {
                     + " generated before this open are not copied to the outbox. Add any still to be sent"
                     + " from the Upload tab.");
         } catch (Exception e) {
-            logger.error("Unable to open outbox timestamp file", e);
+            logger.error("Unable to open outbox timestamp file: {}", LogSafe.exceptionTrace(e));
         }
         return new LastOpen(now, false);
     }
@@ -485,7 +475,7 @@ public class ActionUtils {
             bw.write(endDate.toInstant().toString());
             return true;
         } catch (Exception e) {
-            logger.error("Unable to open outbox timestamp file", e);
+            logger.error("Unable to open outbox timestamp file: {}", LogSafe.exceptionTrace(e));
             return false;
         }
     }
@@ -495,7 +485,7 @@ public class ActionUtils {
             Path record = outboxTimestampFile().toPath();
             return Files.isRegularFile(record) && Files.isWritable(record);
         } catch (Exception e) {
-            logger.error("Unable to open outbox timestamp file", e);
+            logger.error("Unable to open outbox timestamp file: {}", LogSafe.exceptionTrace(e));
             return false;
         }
     }
@@ -522,7 +512,7 @@ public class ActionUtils {
                 result = delegate.getTypeList();
                 setTypeList(request, result);
             } catch (Exception e) {
-                logger.error("Unable to load type list", e);
+                logger.error("Unable to load type list: {}", LogSafe.exceptionTrace(e));
 
                 //saveErrors(request, ActionUtils.addMessage("resourceAction.getTypeList.fault", McedtMessageCreator.exceptionToString(e)));
             }
@@ -634,11 +624,14 @@ public class ActionUtils {
         CarlosProperties props = CarlosProperties.getInstance();
         String id = props.getProperty("mcedt.service.id");
         String ids = props.getProperty("mcedt.service.designated.ids");
-        List<String> serviceIds = new ArrayList<String>();
-        serviceIds.addAll(Arrays.asList(ids.trim().split(",")));
-        if (serviceIds.contains(id)) serviceIds.remove(id);
-        if (!serviceIds.contains(id)) serviceIds.add(0, id);
-        return serviceIds;
+        java.util.LinkedHashSet<String> serviceIds = new java.util.LinkedHashSet<>();
+        if (id != null && !id.isBlank()) serviceIds.add(id.trim());
+        if (ids != null) {
+            for (String designated : ids.split(",")) {
+                if (!designated.isBlank()) serviceIds.add(designated.trim());
+            }
+        }
+        return new ArrayList<>(serviceIds);
     }
 
     public static String getDefaultServiceId() {

@@ -44,8 +44,8 @@
     }
 %>
 
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <%@page import="java.util.List" %>
@@ -105,7 +105,7 @@
                 <p>Please check off all the departments offered by <carlos:encode value='<%= name %>' context="html"/>.</p>
 
                 <form action="${pageContext.request.contextPath}/encounter/UpdateInstitutionDepartment" method="post">
-                    <input type="hidden" name="id" value="<%=id %>">
+                    <input type="hidden" name="id" value="<carlos:encode value='<%= id %>' context="htmlAttribute"/>">
                     <input type="submit" class="btn btn-primary mb-3" value="Update Institution Department">
 
                     <table class="table table-sm table-hover table-bordered">

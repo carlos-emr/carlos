@@ -29,7 +29,7 @@
 
 --%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
@@ -75,25 +75,25 @@
                 url += "&searchProviderNo=-1";
             }
             if ($("#lname").val().trim() != "") {
-                url += "&lname=" + $("#lname").val().trim();
+                url += "&lname=" + encodeURIComponent($("#lname").val().trim());
             }
             if ($("#fname").val().trim() != "") {
-                url += "&fname=" + $("#fname").val().trim();
+                url += "&fname=" + encodeURIComponent($("#fname").val().trim());
             }
             if ($("#hnum").val().trim() != "") {
-                url += "&hnum=" + $("#hnum").val().trim();
+                url += "&hnum=" + encodeURIComponent($("#hnum").val().trim());
             }
             if ($("#startDate").val().trim() != "") {
-                url += "&startDate=" + $("#startDate").val().trim();
+                url += "&startDate=" + encodeURIComponent($("#startDate").val().trim());
             }
             if ($("#endDate").val().trim() != "") {
-                url += "&endDate=" + $("#endDate").val().trim();
+                url += "&endDate=" + encodeURIComponent($("#endDate").val().trim());
             }
             if ($("input[name='searchProviderAll']").is(':checked')) {
-                url += "&searchProviderAll=" + $("input[name='searchProviderAll']:checked").val();
+                url += "&searchProviderAll=" + encodeURIComponent($("input[name='searchProviderAll']:checked").val());
             }
             if ($("input[name='status']").is(':checked')) {
-                url += "&status=" + $("input[name='status']:checked").val();
+                url += "&status=" + encodeURIComponent($("input[name='status']:checked").val());
             }
 
             $("#searchFrm").attr("action", url);

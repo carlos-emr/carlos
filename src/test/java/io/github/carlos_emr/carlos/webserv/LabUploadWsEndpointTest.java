@@ -81,6 +81,7 @@ class LabUploadWsEndpointTest extends CarlosSoapTestBase {
     @Override
     protected Object getServiceBean() {
         ws = new LabUploadWs();
+        injectDependency(ws, "securityInfoManager", authorizeEndpoint("w", "_lab", "_edoc"));
         return ws;
     }
 
@@ -152,6 +153,31 @@ class LabUploadWsEndpointTest extends CarlosSoapTestBase {
             String result = proxy.uploadCLS("", "content", "999");
 
             assertThat(result).contains("\"success\":0");
+        }
+    }
+
+    @Test
+    void shouldReportTheRejectedOntarioMessage_throughSoap() {
+        when(carlosProperties.isOntarioBillingRegion()).thenReturn(true);
+        handlerClassFactoryMock.when(() -> HandlerClassFactory.getHandler("ExcellerisON")).thenReturn(messageHandler);
+        fileUploadCheckMock.when(() -> FileUploadCheck.storeSavedFileIfNew(any(java.io.File.class),
+                        any(java.io.File.class), anyString(), anyString(), any(FileUploadCheck.ContentStore.class)))
+                .thenReturn(FileUploadCheck.StoreOutcome.REJECTED);
+        when(messageHandler.getRejectionReason()).thenReturn("ExcellerisON message 2 could not be imported.");
+        String result = createClient(LabUploadWs.class).uploadExcelleris("synthetic.xml", "synthetic", "999");
+        // The reason is the message itself, not merely somewhere in the reply, and there is no audit.
+        var reply = assertDoesNotThrowJson(result);
+        assertThat(reply.path("success").asInt(-1)).isZero();
+        assertThat(reply.path("message").asText()).isEqualTo("ExcellerisON message 2 could not be imported.");
+        assertThat(reply.path("audit").isTextual()).isTrue();
+        assertThat(reply.path("audit").asText()).isEmpty();
+    }
+
+    private static com.fasterxml.jackson.databind.JsonNode assertDoesNotThrowJson(String reply) {
+        try {
+            return new com.fasterxml.jackson.databind.ObjectMapper().readTree(reply);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
+            throw new AssertionError("The SOAP reply is not JSON", invalid);
         }
     }
 

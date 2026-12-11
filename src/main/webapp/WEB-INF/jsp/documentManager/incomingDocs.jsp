@@ -51,21 +51,21 @@
 <%@page import="java.io.File" %>
 <%@ page import="java.util.*" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%@ taglib uri="/WEB-INF/rewrite-tag.tld" prefix="rewrite" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <%@page import="org.springframework.web.context.support.WebApplicationContextUtils" %>
 <%@page import="org.springframework.web.context.WebApplicationContext" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao,io.github.carlos_emr.carlos.commn.dao.DemographicDao, io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
+<%@page import="io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao, io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.CtlDocClassDao,io.github.carlos_emr.carlos.commn.dao.QueueDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel" %>
+
 
 <%@page import="io.github.carlos_emr.carlos.documentManager.IncomingDocUtil" %>
 <%@ page import="io.github.carlos_emr.carlos.documentManager.EDocUtil" %>
@@ -166,10 +166,13 @@
     String errorMessage = "";
     String pdfNo = "";
     String pdfDirParam = request.getParameter("pdfDir");
-    // Validate pdfDir against whitelist to prevent path traversal (CWE-22)
-    String pdfDir = ("Fax".equals(pdfDirParam) || "Mail".equals(pdfDirParam)
-            || "File".equals(pdfDirParam) || "Refile".equals(pdfDirParam))
-            ? pdfDirParam : "Fax";
+    // Validate pdfDir against the incoming document folder allowlist to prevent path traversal
+    // (CWE-22). The allowlist is configurable, so the fallback has to come from it too --
+    // hardcoding "Fax" here made the first page load throw on any install whose configured
+    // folders do not include it.
+    List<String> allowedPdfDirs = IncomingDocUtil.getAllowedIncomingDocFolders();
+    String pdfDir = IncomingDocUtil.isAllowedIncomingDocFolder(pdfDirParam)
+            ? pdfDirParam : IncomingDocUtil.getDefaultIncomingDocFolder();
     String pdfDirectory = IncomingDocUtil.getIncomingDocumentFilePath(queueIdStr, pdfDir);
     String pdfAction = request.getParameter("pdfAction") == null ? "" : request.getParameter("pdfAction");
     String pdfPageNumber = request.getParameter("pdfPageNumber") == null ? "1" : request.getParameter("pdfPageNumber");
@@ -742,6 +745,14 @@
                 alert("<fmt:message key="dms.incomingDocs.missingDocumentDescription"/>");
                 return false;
             }
+            // document.docdesc counts code points (utf8mb4), as Array.from does, so an emoji is one
+            // character. ManageDocument2Action refuses a longer description too; that is the check that holds.
+            if (Array.from(docDescObj.value.replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '')).length > <%= io.github.carlos_emr.carlos.commn.model.Document.DESCRIPTION_MAX_LENGTH %>) {
+                <fmt:message key="dms.error.descriptionTooLong" var="msgDescriptionTooLongText"/>
+                alert('${carlos:forJavaScript(msgDescriptionTooLongText)}');
+                docDescObj.focus();
+                return false;
+            }
 
 
             if (!validDate("observationDate")) {
@@ -749,6 +760,9 @@
                 return false;
             }
 
+            // "File" is the shipped folder for documents filed straight to the chart, so the
+            // missing-recipient prompt is skipped there. A folder added through
+            // ALLOWED_INCOMING_DOC_FOLDERS is treated like the other queues and still prompts.
             if (document.PdfInfoForm.pdfDir.value != "File") {
                 var flagproviderObj = document.getElementsByName('flagproviders');
                 if (flagproviderObj.length == 0) {
@@ -914,7 +928,10 @@
                     credentials: 'same-origin',
                     body: data
                 })
-                .then(function(response) { return response.json(); })
+                .then(function(response) {
+                    if (!response.ok || response.redirected) throw new Error('Description shortcuts request failed');
+                    return response.json();
+                })
                 .then(function(json) {
                     if (json != null) {
                         for (var i = 0; i < json.documentDescriptionTemplate.length; i++) {
@@ -929,6 +946,14 @@
                             document.getElementById('docDescriptionList').appendChild(bdoc);
                         }
                     }
+                })
+                .catch(function() {
+                    // Say so instead of leaving an empty row: a refused or failed read is otherwise
+                    // indistinguishable from a type with no shortcuts (issue #5057).
+                    var note = document.createElement('span');
+                    note.className = 'text-danger small';
+                    note.textContent = '<fmt:message key="dms.incomingDocs.descriptionShortcutsUnavailable" var="descriptionShortcutsUnavailable"/><carlos:encode value="${descriptionShortcutsUnavailable}" context="javaScript"/>';
+                    document.getElementById('docDescriptionList').appendChild(note);
                 });
             }
         }
@@ -977,10 +1002,20 @@
                         <tr>
                             <td>
                                 <div class="d-flex gap-1 flex-wrap">
-                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="loadPdf('1','Fax');"><fmt:message key="dms.incomingDocs.fax"/></button>
-                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="loadPdf('1','Mail');"><fmt:message key="dms.incomingDocs.mail"/></button>
-                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="loadPdf('1','File');"><fmt:message key="dms.incomingDocs.file"/></button>
-                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="loadPdf('1','Refile');"><fmt:message key="dms.incomingDocs.refile"/></button>
+                                    <%
+                                        for (String allowedPdfDir : allowedPdfDirs) {
+                                            String pdfDirLabelKey = IncomingDocUtil.getIncomingDocFolderLabelKey(allowedPdfDir);
+                                    %>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="loadPdf('1','<carlos:encode value='<%= allowedPdfDir %>' context="javaScriptAttribute"/>');"><%
+                                        if (pdfDirLabelKey != null) {
+                                    %><fmt:message key="<%= pdfDirLabelKey %>"/><%
+                                        } else {
+                                    %><carlos:encode value='<%= allowedPdfDir %>' context="html"/><%
+                                        }
+                                    %></button>
+                                    <%
+                                        }
+                                    %>
                                 </div>
                             </td>
                         </tr>
@@ -1175,9 +1210,12 @@
                                 </td>
                             </tr>
                             <tr>
-                                <td colspan="2"><fmt:message key="dms.incomingDocs.description"/>:</td>
+                                <td colspan="2"><label for="documentDescription"><fmt:message key="dms.incomingDocs.description"/>:</label></td>
                             </tr>
                             <tr>
+                                <%-- No maxlength: a browser clips a paste to maxlength in UTF-16 units before any check
+                                     runs. checkDocument() and ManageDocument2Action refuse a description longer than
+                                     Document.DESCRIPTION_MAX_LENGTH code points. --%>
                                 <td colspan="2"><input tabIndex="<%=tabIndex++%>" type="text" style="width:100%;"
                                                        id="documentDescription" name="documentDescription" value=""
                                                        onfocus="setDescriptionIfEmpty();"/></td>

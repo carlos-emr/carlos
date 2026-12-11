@@ -31,14 +31,18 @@
 
 <!DOCTYPE HTML>
 
-<%@page import="io.github.carlos_emr.carlos.providers.data.*,java.util.*,io.github.carlos_emr.carlos.utility.SpringUtils,io.github.carlos_emr.carlos.commn.dao.QueueDao" %>
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+<%@page import="java.util.*, io.github.carlos_emr.carlos.utility.SpringUtils, io.github.carlos_emr.carlos.commn.dao.QueueDao" %>
+
+
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "Panneau d'administration"),
+     which ended the string, so the script failed to parse in that language. --%>
+<fmt:message key="admin.addQueue.documentTitle" var="addQueueDocumentTitle"/>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
@@ -116,7 +120,7 @@
 <script type="text/javascript">
 
     var pageTitle = document.title;
-    document.title = '<fmt:message key="admin.addQueue.documentTitle"/>';
+    document.title = '${carlos:forJavaScript(addQueueDocumentTitle)}';
 
     $(document).ready(function ($) {
 
@@ -136,7 +140,7 @@
             } else {
 
                 if (qn.length > 0) {
-                    var data = "method=addNewQueue&newQueueName=" + qn;
+                    var data = { method: 'addNewQueue', newQueueName: qn };
                     var url = "${ctx}/documentManager/inboxManage";
 
                     $.ajax({

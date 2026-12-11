@@ -25,8 +25,11 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications made by CARLOS Contributors in 2026: enforce CDS maintenance and disclosure compatibility.
  */
 package io.github.carlos_emr.carlos.webserv.rest;
+
+import io.github.carlos_emr.carlos.utility.LogSafe;
 
 
 import java.io.ByteArrayInputStream;
@@ -55,6 +58,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.managers.LabManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -82,16 +86,31 @@ public class LabService extends AbstractServiceImpl {
 	@Autowired
 	private SecurityInfoManager securityInfoManager;
 
+    private io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService projections;
+
+    /** Keeps the framework's public no-argument endpoint lifecycle and requires its projection guard. */
+    @Autowired
+    public void setCdsLegacyProjectionService(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService service) {
+        this.projections = java.util.Objects.requireNonNull(service);
+    }
+
     @GET
     @Path("/hl7LabsByDemographicNo")
     @Produces("application/json")
     public LabResponse getHl7LabsByDemographicNo(@QueryParam("demographicNo") int demographicNo, @QueryParam("offset") int offset, @QueryParam("limit") int limit) {
 //	public LabResponse getHl7LabsByDemographicNo() {
 
+        if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_lab", SecurityInfoManager.READ, demographicNo)) {
+            throw new AccessDeniedException("_lab", SecurityInfoManager.READ, demographicNo);
+        }
+
+        // A negative or oversized page reached the DAO and surfaced as a 500 (#6038).
+        io.github.carlos_emr.carlos.webserv.rest.util.PatientApiPages.requireValidPage(offset, limit);
         LabResponse response = new LabResponse();
 
         List<Hl7TextMessage> hl7TextMessages = labManager.getHl7Messages(getLoggedInInfo(), demographicNo, offset, limit);
 
+        projections.requireRestSupported(demographicNo, java.util.Set.of("LaboratoryResults"));
         Hl7TextMessageConverter converter = new Hl7TextMessageConverter();
         response.setMessages(converter.getAllAsTransferObjects(getLoggedInInfo(), hl7TextMessages));
 
@@ -140,7 +159,7 @@ public class LabService extends AbstractServiceImpl {
             // Use the containment-validated path for all downstream consumers (e.g. msgHandler.parse below).
             filePath = savedLabFile.getPath();
         } catch (IOException | SecurityException e) {
-            logger.error("Invalid saved lab file path", e);
+            logger.error("Invalid saved lab file path: {}", LogSafe.exceptionTrace(e));
             return Response.status(Response.Status.INTERNAL_SERVER_ERROR).entity(createResponseMap(labT.getFileName(), "Failed", "Error occurred while processing the file", null, type)).build();
         }
         MessageHandler msgHandler = HandlerClassFactory.getHandler(type);
@@ -172,7 +191,7 @@ public class LabService extends AbstractServiceImpl {
                 return Response.status(Response.Status.CONFLICT).entity(createResponseMap(labT.getFileName(), "Failed", "The lab already exists", null, type)).build();
             }
             if (outcome != FileUploadCheck.StoreOutcome.STORED) {
-                return Response.status(Response.Status.BAD_REQUEST).entity(createResponseMap(labT.getFileName(), "Failed", "File processing failed. Invalid file", null, type)).build();
+                return Response.status(Response.Status.BAD_REQUEST).entity(createResponseMap(labT.getFileName(), "Failed", java.util.Objects.requireNonNullElse(msgHandler.getRejectionReason(), "File processing failed. Invalid file"), null, type)).build();
             }
         } catch (Exception e) {
             logger.error("Lab import failed: {}", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(e));

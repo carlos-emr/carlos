@@ -44,6 +44,7 @@ import java.util.Vector;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
 
 /**
  * @author Jay Gallagher
@@ -154,6 +155,42 @@ public class Prevention {
         }
     }
 
+    /** A Date-only rule set cannot prove timing, spacing or latest status for this history. */
+    public boolean isDateReviewRequired() {
+        for (Object value : preventionTypes.values()) {
+            for (Object item : (Vector) value) {
+                if (((PreventionItem) item).requiresDateReview()) return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean isDateReviewRequired(String preventionType) {
+        Vector items = (Vector) preventionTypes.get(preventionType);
+        if (items != null) {
+            for (Object item : items) {
+                if (((PreventionItem) item).requiresDateReview()) return true;
+            }
+        }
+        return false;
+    }
+
+    private void requireExactHistory(String preventionType) {
+        if (isDateReviewRequired(preventionType)) throw new PreventionDatePrecisionException();
+    }
+
+    public void addDateReviewWarnings() {
+        for (Object key : preventionTypes.keySet()) {
+            Vector items = (Vector) preventionTypes.get(key);
+            for (Object item : items) {
+                if (((PreventionItem) item).requiresDateReview()) {
+                    addWarning((String) key, "Prevention timing is partial or unknown; review history before applying due or dose rules.");
+                    break;
+                }
+            }
+        }
+    }
+
     public int getAgeInMonths(Date DOB) {
         if (DOB != null)
             return getNumMonths(DOB, Calendar.getInstance().getTime());
@@ -193,6 +230,7 @@ public class Prevention {
     }
 
     public boolean isLastPreventionWithinRange(String preventionType, String startDate, String endDate) {
+        requireExactHistory(preventionType);
         boolean withinRange = false;
         Date lastdate = getLastPreventionDate(preventionType);
         try {
@@ -213,16 +251,18 @@ public class Prevention {
 
     ////
     public Date getLastPreventionDate(String preventionType) {
-        //Still needs to be implemented
-        Date lastDate = null;
-        Vector vec = (Vector) preventionTypes.get(preventionType);
-        if (vec != null) {
-            PreventionItem p = (PreventionItem) vec.get(vec.size() - 1);  // Get date from return object
-            lastDate = p.getDatePreformed();
-            log.debug("getting last date preformed of a " + preventionType + " :" + lastDate.toString());
+        Vector items = (Vector) preventionTypes.get(preventionType);
+        Date latest = null;
+        if (items != null) {
+            for (Object item : items) {
+                PreventionItem record = (PreventionItem) item;
+                if (!record.isPerformed()) continue;
+                if (record.requiresDateReview()) return null;
+                Date performed = record.getDatePreformed();
+                if (performed != null && (latest == null || performed.after(latest))) latest = performed;
+            }
         }
-
-        return lastDate; //
+        return latest;
     }
 
     public boolean isNextDateSet(String preventionType) {
@@ -257,6 +297,7 @@ public class Prevention {
     }
 
     public Date getNextPreventionDate(String preventionType) {
+        requireExactHistory(preventionType);
         Date nextDate = null;
         Vector vec = (Vector) preventionTypes.get(preventionType);
         if (vec != null) {
@@ -268,6 +309,7 @@ public class Prevention {
     }
 
     public boolean isPreventionNever(String preventionType) {
+        requireExactHistory(preventionType);
         boolean ispreventionnever = false;
         Vector vec = (Vector) preventionTypes.get(preventionType);
         if (vec != null) {
@@ -329,6 +371,9 @@ public class Prevention {
         int status = -1;
         Vector vec = (Vector) preventionTypes.get(preventionType);
         if (vec != null && !vec.isEmpty()) {
+            for (Object item : vec) {
+                if (((PreventionItem) item).requiresDateReview()) return -1;
+            }
             PreventionItem p = (PreventionItem) vec.get(vec.size() - 1);
             status = p.getRefusedStatus();
         }
@@ -358,6 +403,7 @@ public class Prevention {
         if (!"Smoking".equals(preventionType)) {
             return false;
         }
+        requireExactHistory(preventionType);
         return getRefusedStatus(preventionType) == 0;
     }
 
@@ -379,12 +425,14 @@ public class Prevention {
     }
 
     public int getNumberOfPreventionType(String preventionType) {
-        int retval = 0;
-        Vector vec = (Vector) preventionTypes.get(preventionType);
-        if (vec != null) {
-            retval = vec.size();
+        int count = 0;
+        Vector items = (Vector) preventionTypes.get(preventionType);
+        if (items != null) {
+            for (Object item : items) {
+                if (((PreventionItem) item).isPerformed()) count++;
+            }
         }
-        return retval;
+        return count;
     }
 
     public Vector getPreventionData(String preventionType) {

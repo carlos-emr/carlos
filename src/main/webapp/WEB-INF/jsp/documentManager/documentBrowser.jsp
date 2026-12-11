@@ -55,23 +55,23 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%@ taglib uri="/WEB-INF/rewrite-tag.tld" prefix="rewrite" %>
-<%@ taglib uri="/WEB-INF/oscarProperties-tag.tld" prefix="oscarProp" %>
+
+
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <jsp:useBean id="oscarVariables" class="java.util.Properties" scope="page"/>
 
-<%@page import="java.nio.charset.StandardCharsets" %>
-<%@page import="java.net.URLDecoder, java.net.URLEncoder,java.util.Date, java.util.List" %>
+
+<%@page import="java.net.URLDecoder, java.net.URLEncoder, java.util.List" %>
 <%@page import="io.github.carlos_emr.carlos.documentManager.EDocUtil,io.github.carlos_emr.carlos.documentManager.EDoc" %>
-<%@page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
+
 <%@page import="java.util.Hashtable" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.CtlDocClassDao,io.github.carlos_emr.carlos.commn.dao.QueueDao" %>
-<%@page import="org.springframework.web.context.WebApplicationContext" %>
-<%@page import="org.springframework.web.context.support.WebApplicationContextUtils" %>
+<%@page import="io.github.carlos_emr.carlos.commn.dao.QueueDao" %>
+
+
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -292,6 +292,16 @@ Remote documents not supported
             return myHeight;
         }
 
+        function buildPreviewIframe(src, attrs) {
+            var iframe = document.createElement('iframe');
+            iframe.src = src;
+            if (attrs.width !== undefined) iframe.width = String(attrs.width);
+            if (attrs.height !== undefined) iframe.height = String(attrs.height);
+            if (attrs.style !== undefined) iframe.setAttribute('style', attrs.style);
+            if (attrs.title !== undefined) iframe.title = attrs.title;
+            return iframe;
+        }
+
         showPageImg = function (curdocid) {
             var height = 700;
             if (getHeight() > 750) {
@@ -302,21 +312,25 @@ Remote documents not supported
             if (getWidth() > 1250) {
                 width = getWidth() - 650;
             }
+            var docdisp = document.getElementById('docdisp');
+            var docextrainfo = document.getElementById('docextrainfo');
             if (curdocid != "0") {
+                var encodedId = encodeURIComponent(curdocid);
+                var url2 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=display&doc_no=' + encodedId;
+                docdisp.replaceChildren(buildPreviewIframe(url2, {
+                    width: width,
+                    height: height,
+                    title: 'Document preview'
+                }));
 
-
-                var url2 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=display&doc_no='
-                    + curdocid;
-                document.getElementById('docdisp').innerHTML = '<iframe	src="' + url2 + '"  width="' + width + '" height="' + height + '"></iframe>';
-
-                var url4 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=viewDocumentInfo&doc_no=' + curdocid;
-                document.getElementById('docextrainfo').innerHTML = '<iframe src="' + url4 + '" style="height:250px;width:100%;border:0;" title="Document details"></iframe>';
-
-
+                var url4 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=viewDocumentInfo&doc_no=' + encodedId;
+                docextrainfo.replaceChildren(buildPreviewIframe(url4, {
+                    style: 'height:250px;width:100%;border:0;',
+                    title: 'Document details'
+                }));
             } else {
-                document.getElementById('docdisp').innerHTML = '';
-                document.getElementById('docextrainfo').innerHTML = '';
-
+                docdisp.replaceChildren();
+                docextrainfo.replaceChildren();
             }
 
         }
@@ -331,8 +345,11 @@ Remote documents not supported
                 width = getWidth() - 650;
             }
             var url2 = '<%=request.getContextPath()%>' + '/documentManager/combinePDFs?ContentDisposition=inline' + doclist;
-            document.getElementById('docdisp').innerHTML = '<iframe src="' + url2 + '" style="width:' + width + 'px;height:' + height + 'px;border:0;" title="Document preview"></iframe>';
-            document.getElementById('docextrainfo').innerHTML = '';
+            document.getElementById('docdisp').replaceChildren(buildPreviewIframe(url2, {
+                style: 'width:' + width + 'px;height:' + height + 'px;border:0;',
+                title: 'Document preview'
+            }));
+            document.getElementById('docextrainfo').replaceChildren();
 
         }
 
@@ -378,7 +395,7 @@ Remote documents not supported
                     var docno = selected[k].value.substring(0, docnoindexend);
                     var doctype = selected[k].value.substring(docnoindexend + 1, selected[k].value.length);
                     if (doctype == "text/html") combinePdf = false;
-                    docList = docList + '&docNo=' + docno;
+                    docList = docList + '&docNo=' + encodeURIComponent(docno);
                 }
 
                 if (combinePdf == true) {
@@ -535,7 +552,7 @@ Remote documents not supported
                             for (int i2 = 0; i2 < docs.size(); i2++) {
                                 EDoc cmicurdoc = docs.get(i2);
                         %>
-                        <option VALUE="<carlos:encode value='<%= cmicurdoc.getDocId() + "-" + cmicurdoc.getContentType() %>' context="htmlAttribute"/>"><carlos:encode value='<%= sortorder.equals("Content") ? UtilDateUtilities.DateToString(cmicurdoc.getContentDateTime(), "yyyy-MM-dd") : cmicurdoc.getDateTimeStamp() %>' context="html"/>&nbsp;&nbsp; <carlos:encode value='<%= cmicurdoc.getObservationDate() %>' context="html"/>
+                        <option VALUE="<carlos:encode value='<%= cmicurdoc.getDocId() + "-" + cmicurdoc.getContentType() %>' context="htmlAttribute"/>"><carlos:encode value='<%= sortorder.equals("Content") ? cmicurdoc.getContentDateTimeDisplay("yyyy-MM-dd") : cmicurdoc.getDateTimeStamp() %>' context="html"/>&nbsp;&nbsp; <carlos:encode value='<%= cmicurdoc.getObservationDate() %>' context="html"/>
                             [<carlos:encode value='<%= cmicurdoc.getType() %>' context="html"/>] <carlos:encode value='<%= cmicurdoc.getDescription() %>' context="html"/>
                         </option>
                         <%}%>

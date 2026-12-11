@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/SecurityInfoManagerImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "8f1d7558ce6fc08b03c039031cde1015ab1bf3eb"
+  },
+  "evidenceSha256": "8468cd0be7b5d206592b579702feda2a671b55d251d785decdd535bfb37903a3"
+}

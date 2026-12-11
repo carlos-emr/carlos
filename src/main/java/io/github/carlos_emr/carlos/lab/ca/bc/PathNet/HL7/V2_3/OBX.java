@@ -67,7 +67,7 @@ public class OBX extends Node {
             this.note.add(nte);
             return nte.Parse(line);
         }
-        logger.error("Error During Parsing, Unknown Line - oscar.PathNet.HL7.V2_3.OBX - Message: " + line);
+        logger.error("Unrecognized HL7 segment ({} characters)", line.length());
         return null;
     }
 
@@ -80,6 +80,7 @@ public class OBX extends Node {
         }
 
         for (Hl7Obx h : results) {
+            h.setObrId(parent);
             h.setSetId(get("set_id", ""));
             h.setValueType(get("value_type", ""));
             h.setObservationIdentifier(get("observation_identifier", ""));

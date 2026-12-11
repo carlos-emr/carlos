@@ -49,7 +49,7 @@
     }
 %>
 <%@ page
-        import="io.github.carlos_emr.carlos.form.*, java.util.*,io.github.carlos_emr.carlos.billing.ca.bc.pageUtil.*,io.github.carlos_emr.carlos.db.*,io.github.carlos_emr.carlos.billing.ca.bc.MSP.*, io.github.carlos_emr.carlos.billing.ca.bc.Teleplan.*" %>
+        import="java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WCBForm" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.WCBCodes" %>
@@ -67,7 +67,7 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
 <%@ taglib uri="/WEB-INF/rewrite-tag.tld" prefix="rewrite" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <%
@@ -107,7 +107,7 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <title>CARLOS BC Billing - WCB</title>
         <link rel="stylesheet" href="<%= request.getContextPath() %>/share/css/oscar.css">
         <link rel="stylesheet" href="<%= request.getContextPath() %>/share/css/reporting.css">
@@ -418,18 +418,11 @@
                 return true;
             }
 
-            function grabEnter(event, callb) {
-                if ((window.event && window.event.keyCode == 13) || (event && event.which == 13)) {
-                    eval(callb);
-                    return false;
-                }
-            }
-
-            var WCBFeeItemCall = "popFeeItemList('WCBForm','w_feeitem')";
-            var extraFeeItemCall = "popFeeItemList('WCBForm','w_extrafeeitem')";
-            var icd9Call = "popICD9List('WCBForm','w_icd9')";
-            var bodyPartCall = "popBodyPartList('WCBForm','w_bp')";
-            var natureOfInjuryCall = "popNOIList('WCBForm','w_noi')";
+            var WCBFeeItemCall = function() { popFeeItemList('WCBForm', 'w_feeitem'); };
+            var extraFeeItemCall = function() { popFeeItemList('WCBForm', 'w_extrafeeitem'); };
+            var icd9Call = function() { popICD9List('WCBForm', 'w_icd9'); };
+            var bodyPartCall = function() { popBodyPartList('WCBForm', 'w_bp'); };
+            var natureOfInjuryCall = function() { popNOIList('WCBForm', 'w_noi'); };
 
 
         </script>

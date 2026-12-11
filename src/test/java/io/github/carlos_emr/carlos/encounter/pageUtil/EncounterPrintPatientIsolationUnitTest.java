@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.commn.dao.EChartDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EChart;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.beans.Introspector;
@@ -48,8 +49,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verify;
 
 /**
  * The legacy encounter prints show the patient their own request names (issue #4673).
@@ -60,8 +64,8 @@ import static org.mockito.Mockito.when;
  * (a revision from the split chart, the eChart history report and the messenger's encounter
  * attachment) loaded the requested revision into that shared bean, overwriting another window's
  * entry, and failed when the login had not entered any chart. Both now load a request-owned bean
- * through {@link EctSessionBean#setUpEncounterPage(LoggedInInfo, String, String)}, which shows a
- * revision only when it belongs to the printed patient.</p>
+ * through {@link EctSessionBean#setUpEncounterPage(LoggedInInfo, String, String)}. The mandatory
+ * modern policy retires legacy writes while keeping explicit historical revisions readable and printable. Permanent migration/removal is tracked in #5599.</p>
  *
  * @since 2026-10-16
  */
@@ -75,12 +79,15 @@ class EncounterPrintPatientIsolationUnitTest extends CarlosUnitTestBase {
     private EChartDao charts;
     private DemographicManager demographics;
     private LoggedInInfo login;
+    private SecurityInfoManager security;
 
     @BeforeEach
     void registerPatientRecords() {
         charts = createAndRegisterMock(EChartDao.class);
         demographics = createAndRegisterMock(DemographicManager.class);
         login = mock(LoggedInInfo.class);
+        security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.isAllowedAccessToPatientRecord(login, Integer.valueOf(A))).thenReturn(true);
         Demographic patient = new Demographic();
         patient.setDemographicNo(Integer.valueOf(A));
         patient.setLastName("FAKE-Alpha");
@@ -98,24 +105,45 @@ class EncounterPrintPatientIsolationUnitTest extends CarlosUnitTestBase {
     class PrintBean {
 
         @Test
-        @DisplayName("should print the requested revision when it is this patient's")
-        void shouldPrintRequestedRevision_whenItBelongsToThePatient() {
-            when(charts.find((Object) 41)).thenReturn(revision(41, Integer.parseInt(A), "Alpha history"));
+        void shouldClearPriorTextAndRefuseBeforeClinicalReads_whenPrintedRecordIsExcluded() {
+            when(security.isAllowedAccessToPatientRecord(login, Integer.valueOf(A))).thenReturn(false);
+            EctSessionBean printed = new EctSessionBean();
+            printed.encounter = "FAKE stale chart text";
+            printed.oscarMsg = "FAKE stale message";
+
+            assertThatThrownBy(() -> printed.setUpEncounterPage(login, "41", A))
+                    .isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
+
+            assertThat(printed.encounter).isEmpty();
+            assertThat(printed.oscarMsg).isEmpty();
+            verifyNoInteractions(charts, demographics);
+        }
+
+        @Test
+        @DisplayName("should print the requested historical revision while the modern chart is mandatory")
+        void shouldPrintHistoricalRevision_whenModernChartIsMandatory() {
+            when(charts.find(41)).thenReturn(revision(41, Integer.parseInt(A), "Alpha history"));
 
             EctSessionBean printed = new EctSessionBean();
             printed.setUpEncounterPage(login, "41", A);
 
+            assertThat(io.github.carlos_emr.CarlosProperties.getInstance().isPropertyActive("AbandonOldChart")).isTrue();
             assertThat(printed.eChartId).isEqualTo("41");
             assertThat(printed.socialHistory).isEqualTo("Alpha history");
+            assertThat(printed.familyHistory).isEqualTo("Alpha history family");
+            assertThat(printed.medicalHistory).isEqualTo("Alpha history medical");
+            assertThat(printed.ongoingConcerns).isEqualTo("Alpha history concerns");
+            assertThat(printed.reminders).isEqualTo("Alpha history reminders");
             assertThat(printed.encounter).isEqualTo("Alpha history encounter");
             assertThat(printed.patientLastName).isEqualTo("FAKE-Alpha");
             assertThat(printed.familyDoctorNo).isEqualTo("111111");
+            verify(charts).find(41);
         }
 
         @Test
         @DisplayName("should not print another patient's revision under this patient's name")
         void shouldIgnoreRevision_whenItBelongsToAnotherPatient() {
-            when(charts.find((Object) 42)).thenReturn(revision(42, B, "Beta history"));
+            when(charts.find(42)).thenReturn(revision(42, B, "Beta history"));
 
             EctSessionBean printed = new EctSessionBean();
             printed.setUpEncounterPage(login, "42", A);
@@ -124,11 +152,12 @@ class EncounterPrintPatientIsolationUnitTest extends CarlosUnitTestBase {
             assertThat(printed.socialHistory).isEmpty();
             assertThat(printed.encounter).isEmpty();
             assertThat(printed.patientLastName).isEqualTo("FAKE-Alpha");
+            verify(charts).find(42);
         }
 
         @ParameterizedTest(name = "[{0}]")
         @NullSource
-        @ValueSource(strings = {"", "not-a-revision", "43"})
+        @ValueSource(strings = {"", "not-a-revision", "43", "9999999999", "-1", "0"})
         @DisplayName("should print only the patient's header when the revision is missing or unknown")
         void shouldPrintHeaderOnly_whenRevisionIsMissingOrUnknown(String echartId) {
             EctSessionBean printed = new EctSessionBean();
@@ -157,10 +186,10 @@ class EncounterPrintPatientIsolationUnitTest extends CarlosUnitTestBase {
             chart.setId(id);
             chart.setDemographicNo(patient);
             chart.setSocialHistory(history);
-            chart.setFamilyHistory("");
-            chart.setMedicalHistory("");
-            chart.setOngoingConcerns("");
-            chart.setReminders("");
+            chart.setFamilyHistory(history + " family");
+            chart.setMedicalHistory(history + " medical");
+            chart.setOngoingConcerns(history + " concerns");
+            chart.setReminders(history + " reminders");
             chart.setEncounter(history + " encounter");
             chart.setSubject("");
             return chart;
@@ -178,6 +207,18 @@ class EncounterPrintPatientIsolationUnitTest extends CarlosUnitTestBase {
         private String source(String page) throws IOException {
             String jsp = Files.readString(ENCOUNTER.resolve(page), StandardCharsets.UTF_8);
             return JAVA_LINE_COMMENT.matcher(JSP_COMMENT.matcher(jsp).replaceAll("")).replaceAll("");
+        }
+
+        @Test
+        @DisplayName("should not link the historical legacy chart from the modern chart header")
+        void shouldNotLinkHistoricalRecords_fromModernChartHeader() throws IOException {
+            // The header once carried a "Historical legacy chart (read only)" link. It was removed on
+            // request: the report route and its own authorization are unchanged, but the chart no
+            // longer advertises it.
+            assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterHeader.jsp")))
+                    .doesNotContain("chartHistoricalRecordsLink")
+                    .doesNotContain("ViewReportecharthistory")
+                    .doesNotContain("encounter.historicalChart.title");
         }
 
         @ParameterizedTest(name = "{0}")
@@ -223,8 +264,8 @@ class EncounterPrintPatientIsolationUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should read the window's revision through the property EL resolves on the bean")
-        void shouldUseResolvableRevisionProperty_inLegacyEditorPages() throws Exception {
+        @DisplayName("should retain the historical revision bean contract while retiring the editor")
+        void shouldRetainResolvableRevisionProperty_whenLegacyEditorIsRetired() throws Exception {
             // getEChartId() is the bean property "EChartId": JavaBeans keeps a leading pair of
             // capitals, so ${bean.eChartId} would not resolve and the editor page would fail.
             Set<String> properties = Arrays.stream(Introspector.getBeanInfo(EctSessionBean.class).getPropertyDescriptors())
@@ -232,7 +273,8 @@ class EncounterPrintPatientIsolationUnitTest extends CarlosUnitTestBase {
             assertThat(properties).contains("EChartId").doesNotContain("eChartId");
 
             assertThat(source("Index2.jsp"))
-                    .contains("<input type=\"hidden\" name=\"eChartId\" value=\"${carlos:forHtmlAttribute(bean.EChartId)}\">")
+                    .contains("response.sendRedirect(hrefurl)")
+                    .doesNotContain("name=\"eChartId\"")
                     .doesNotContain("bean.eChartId");
             assertThat(source("includes/encounter-row-three.jspf")).doesNotContain("bean.eChartId");
         }
@@ -246,13 +288,13 @@ class EncounterPrintPatientIsolationUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should post the legacy editor to its save route whatever the page's base address")
-        void shouldPostEditorToSaveRoute_despiteBaseHref() throws IOException {
-            // encounter-head.jspf sets <base href> to the context root, so the relative action
-            // "SaveEncounter2" posted to /carlos/SaveEncounter2 (404) and no editor save reached it.
-            assertThat(source("includes/encounter-head.jspf")).contains("<base href=");
+        @DisplayName("should redirect the retired editor to the modern chart without a legacy save form")
+        void shouldRedirectToModernChart_whenLegacyEditorIsRetired() throws IOException {
+            // The retained print route still handles historical revisions; entry goes to the modern chart.
             assertThat(source("Index2.jsp"))
-                    .contains("<form name=\"encForm\" action=\"${pageContext.request.contextPath}/encounter/SaveEncounter2\" method=\"POST\">")
+                    .contains("/casemgmt/ViewForward?action=view&demographicNo=")
+                    .contains("response.sendRedirect(hrefurl)")
+                    .doesNotContain("<form name=\"encForm\"")
                     .doesNotContain("action=\"SaveEncounter2\"");
         }
     }

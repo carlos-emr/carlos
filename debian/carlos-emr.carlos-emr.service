@@ -39,6 +39,9 @@ UMask=0027
 EnvironmentFile=-/etc/carlos-emr/carlos-emr.env
 Environment=LANG=C.UTF-8
 Environment=LC_ALL=C.UTF-8
+# The outbound email archive keyring (#3448): created by the application on first
+# start in the directory made writable below, and backed up with /etc/carlos-emr.
+Environment=CARLOS_OUTBOUND_EMAIL_ARCHIVE_KEYRING_FILE=/etc/carlos-emr/archive-keyring/outbound-email-archive.keyring
 # No HOME override: the JVM reads user.home from passwd, and this unit no longer
 # launches a browser (the render Chromium runs under carlos-emr-render-browser as
 # carlos-render with its own writable HOME). The old HOME=/var/lib/carlos-emr/browser
@@ -74,6 +77,11 @@ Environment=LC_ALL=C.UTF-8
 # reads is root-only, and the guard reads one file and runs python3 on it.
 # The postinst consults the same file, so the two cannot drift apart.
 ExecCondition=+/usr/lib/carlos-emr/carlos-emr-o19-guard
+# Reconcile only the root-controlled packaged file, after the import/credential
+# guards. Never take the provisioning flock: a synchronous finish-install owns
+# it while waiting for this start. The launcher verifies the effective
+# configuration as carlos, inside the same JVM that starts Tomcat.
+ExecStartPre=+/usr/lib/carlos-emr/carlos-emr-config-preflight reconcile
 ExecStart=/usr/lib/carlos-emr/carlos-emr-tomcat run
 # catalina.sh run execs the JVM, so systemd's SIGTERM reaches Java directly and
 # Tomcat performs its normal shutdown. 143 is 128+SIGTERM, which is what a JVM
@@ -92,8 +100,16 @@ TimeoutStopSec=120
 # --- sandboxing -------------------------------------------------------------
 # The application handles PHI and parses untrusted input from the internet
 # (through the WAF). Everything below narrows what a successful code-execution
-# bug can reach. The four ReadWritePaths are the only writable locations:
-# Tomcat's work/temp/logs and the document store.
+# bug can reach. ReadWritePaths below limits runtime writes strictly to
+# Tomcat's work/temp/prefs/logs, heap dumps, the document store, /run, and two
+# directories under /etc, both 0700 carlos: the outbound email archive keyring,
+# and the ONE ID keystore directory that the ONE ID administration page installs
+# signing, decryption and mTLS keystores into (set oneid.keystore.dir to it).
+# They are written there, not under /var/lib, so that a copy of the document
+# store alone never carries the keys. The nightly `files` snapshot holds these
+# directories (the restic repository is itself encrypted); README.Debian asks
+# for a separate escrowed copy of the keyring as well. Both carry "-" so a
+# system without the directory still starts.
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 AmbientCapabilities=
@@ -127,7 +143,7 @@ RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallErrorNumber=EPERM
-ReadWritePaths=/var/lib/carlos-emr /var/log/carlos-emr /run/carlos-emr
+ReadWritePaths=/var/lib/carlos-emr/catalina/work /var/lib/carlos-emr/catalina/temp /var/lib/carlos-emr/catalina/prefs /var/lib/carlos-emr/heapdumps /var/lib/carlos-emr/CarlosDocument /var/log/carlos-emr/tomcat /run/carlos-emr -/etc/carlos-emr/archive-keyring -/etc/carlos-emr/oneid-keystores
 
 # A large webapp with a 200-connection Tomcat pool and a JDBC pool opens a lot
 # of descriptors; the 1024 default is not enough and the failure looks like

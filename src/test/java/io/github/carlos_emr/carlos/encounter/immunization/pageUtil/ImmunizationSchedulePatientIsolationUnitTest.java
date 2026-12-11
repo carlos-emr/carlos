@@ -242,19 +242,162 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should save the schedule of the requested patient, by the logged-in provider")
+    @DisplayName("should save the schedule of the requested patient using server-side XML and ignore forged xmlDoc")
     void shouldSaveScheduleOfRequestedPatient_whenAnotherChartWasEnteredLast() throws Exception {
         prepareScheduleSave();
         request.setParameter("demographic_no", A);
+        // Forged client xmlDoc attempts to inject script into column/row structure; server must ignore it.
+        request.setParameter("xmlDoc", UtilMisc.encode64("<immunizations><immunizationSet name=\"Injected\">"
+                + "<columnList><column name=\"');alert(1);//\"/></columnList>"
+                + "<row name=\"Forged\"><cell index=\"0\"/></row></immunizationSet></immunizations>"));
+        Immunizations current = new Immunizations();
+        current.setId(5);
+        current.setImmunizations("<immunizations><immunizationSet name=\"Fixture set\">"
+                + "<row name=\"Fixture vaccine\"><cell index=\"0\"/></row></immunizationSet></immunizations>");
 
         try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class,
-                (data, context) -> when(data.saveImmunizations(anyString(), anyString(), anyString(), anyInt()))
-                        .thenReturn(true))) {
+                (data, context) -> {
+                    when(data.getCurrentSchedule(A)).thenReturn(current);
+                    when(data.saveImmunizations(anyString(), anyString(), anyString(), anyInt()))
+                            .thenReturn(true);
+                })) {
             assertThat(run(() -> new EctImmSaveSchedule2Action().execute())).isEqualTo("reload");
 
             EctImmImmunizationData data = schedules.constructed().getFirst();
+            verify(data).getCurrentSchedule(A);
             verify(data).saveImmunizations(eq(A), eq("999998"), contains("lot=\"FAKE-LOT\""), eq(5));
+            verify(data, never()).saveImmunizations(eq(A), anyString(), contains("alert(1)"), anyInt());
+            verify(data, never()).saveImmunizations(eq(A), anyString(), contains("Forged"), anyInt());
             verify(data, never()).saveImmunizations(eq(B), anyString(), anyString(), anyInt());
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"version mismatch", "no schedule", "null id", "null xml"})
+    @DisplayName("should return 409 conflict when server-side schedule is missing or version mismatches")
+    void shouldReturnConflict_whenServerScheduleVersionMismatches(String variant) throws Exception {
+        prepareScheduleSave();
+        request.setParameter("demographic_no", A);
+        Immunizations current;
+        switch (variant) {
+            case "no schedule" -> current = null;
+            case "null id" -> {
+                current = new Immunizations();
+                current.setId(null);
+                current.setImmunizations("<immunizations/>");
+            }
+            case "null xml" -> {
+                current = new Immunizations();
+                current.setId(5);
+                current.setImmunizations(null);
+            }
+            default -> {
+                current = new Immunizations();
+                current.setId(9);
+                current.setImmunizations("<immunizations><immunizationSet name=\"Fixture set\"/></immunizations>");
+            }
+        }
+
+        try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class,
+                (data, context) -> when(data.getCurrentSchedule(A)).thenReturn(current))) {
+            assertThat(run(() -> new EctImmSaveSchedule2Action().execute())).isEqualTo(ActionSupport.NONE);
+
+            assertThat(response.getStatus()).isEqualTo(409);
+            verify(schedules.constructed().getFirst(), never())
+                    .saveImmunizations(anyString(), anyString(), anyString(), anyInt());
+        }
+    }
+
+    @Test
+    @DisplayName("should populate blank row name, cell fields, and row comments from form parameters")
+    void shouldPopulateBlankRowName_whenSubmittedOnServerSchedule() throws Exception {
+        prepareScheduleSave();
+        request.setParameter("demographic_no", A);
+        request.setParameter("tdSet0_Row0_name_text", "Custom Vaccine");
+        request.setParameter("tdSet0_Row0_Col0_givenDate", "2026-12-01");
+        request.setParameter("tdSet0_Row0_Col0_refusedDate", "");
+        request.setParameter("tdSet0_Row0_Col0_provider", "999998");
+        request.setParameter("tdSet0_Row0_Col0_comments", "Right deltoid");
+        request.setParameter("tdSet0_Row0_comments_text", "updated");
+        request.setParameter("tdSet0_Row1_comments_text", "added");
+        Immunizations current = new Immunizations();
+        current.setId(5);
+        current.setImmunizations("<immunizations><immunizationSet name=\"Fixture set\">"
+                + "<row name=\"\"><cell index=\"0\" providers=\"legacy\"/><comments>old</comments></row>"
+                + "<row name=\"\"><cell index=\"0\"/></row>"
+                + "</immunizationSet></immunizations>");
+
+        org.mockito.ArgumentCaptor<String> savedXml = org.mockito.ArgumentCaptor.forClass(String.class);
+        try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class,
+                (data, context) -> {
+                    when(data.getCurrentSchedule(A)).thenReturn(current);
+                    when(data.saveImmunizations(anyString(), anyString(), anyString(), anyInt())).thenReturn(true);
+                })) {
+            assertThat(run(() -> new EctImmSaveSchedule2Action().execute())).isEqualTo("reload");
+
+            verify(schedules.constructed().getFirst())
+                    .saveImmunizations(eq(A), eq("999998"), savedXml.capture(), eq(5));
+            String xml = savedXml.getValue();
+            assertThat(xml).contains("name=\"Custom Vaccine\"");
+            assertThat(xml).contains("givenDate=\"2026-12-01\"");
+            assertThat(xml).contains("provider=\"999998\"");
+            assertThat(xml).doesNotContain("providers=");
+            assertThat(xml).contains("comments=\"Right deltoid\"");
+            assertThat(xml).contains("<comments>updated</comments>");
+            assertThat(xml).contains("<comments>added</comments>");
+        }
+    }
+
+    @Test
+    @DisplayName("should preserve existing cell attributes and row comments when omitted from a partial save")
+    void shouldPreserveExistingCellData_whenParametersOmittedFromPartialSave() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("scheduleVersion", "5");
+        request.setParameter("demographic_no", A);
+        // Submit only lot for cell 0; omit givenDate, refusedDate, provider, comments, and row comments.
+        request.setParameter("tdSet0_Row0_Col0_lot", "NEW-LOT");
+        Immunizations current = new Immunizations();
+        current.setId(5);
+        current.setImmunizations("<immunizations><immunizationSet name=\"Fixture set\">"
+                + "<row name=\"MMR\"><cell index=\"0\" givenDate=\"2025-01-15\" refusedDate=\"\" "
+                + "lot=\"OLD-LOT\" provider=\"999998\" comments=\"Left arm\"/><comments>Existing row note</comments></row>"
+                + "</immunizationSet></immunizations>");
+
+        org.mockito.ArgumentCaptor<String> savedXml = org.mockito.ArgumentCaptor.forClass(String.class);
+        try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class,
+                (data, context) -> {
+                    when(data.getCurrentSchedule(A)).thenReturn(current);
+                    when(data.saveImmunizations(anyString(), anyString(), anyString(), anyInt())).thenReturn(true);
+                })) {
+            assertThat(run(() -> new EctImmSaveSchedule2Action().execute())).isEqualTo("reload");
+
+            verify(schedules.constructed().getFirst())
+                    .saveImmunizations(eq(A), eq("999998"), savedXml.capture(), eq(5));
+            String xml = savedXml.getValue();
+            assertThat(xml).contains("lot=\"NEW-LOT\"");
+            assertThat(xml).contains("givenDate=\"2025-01-15\"");
+            assertThat(xml).contains("provider=\"999998\"");
+            assertThat(xml).contains("comments=\"Left arm\"");
+            assertThat(xml).contains("<comments>Existing row note</comments>");
+        }
+    }
+
+    @Test
+    @DisplayName("should return 500 when stored schedule XML cannot be parsed")
+    void shouldReturnServerError_whenStoredScheduleXmlIsMalformed() throws Exception {
+        prepareScheduleSave();
+        request.setParameter("demographic_no", A);
+        Immunizations current = new Immunizations();
+        current.setId(5);
+        current.setImmunizations("<not-valid-xml");
+
+        try (MockedConstruction<EctImmImmunizationData> schedules = mockConstruction(EctImmImmunizationData.class,
+                (data, context) -> when(data.getCurrentSchedule(A)).thenReturn(current))) {
+            assertThat(run(() -> new EctImmSaveSchedule2Action().execute())).isEqualTo(ActionSupport.NONE);
+
+            assertThat(response.getStatus()).isEqualTo(500);
+            verify(schedules.constructed().getFirst(), never())
+                    .saveImmunizations(anyString(), anyString(), anyString(), anyInt());
         }
     }
 

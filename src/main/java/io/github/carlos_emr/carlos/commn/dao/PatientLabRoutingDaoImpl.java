@@ -37,7 +37,9 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.LabPatientPhysicianInfo;
 import io.github.carlos_emr.carlos.commn.model.LabTestResults;
@@ -49,6 +51,39 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting> implements PatientLabRoutingDao {
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public java.util.List<io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column> readCdsExportReceiptColumns() {
+        return CdsExportNativeMetadataReadSupport.read(entityManager, CdsExportNativeMetadataReadSupport.Table.LABORATORY_ROUTING);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto readCdsExportSourceSchema() {
+        return CdsExportPatientTableReadSupport.schema(entityManager, CdsExportPatientTableReadSupport.Plan.LABORATORY_ROUTING);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public long countCdsExportRows(int patient) {
+        CdsExportPatientTableReadSupport.requireLocalLaboratoryAssociations(entityManager, patient);
+        return CdsExportPatientTableReadSupport.count(entityManager, CdsExportPatientTableReadSupport.Plan.LABORATORY_ROUTING, patient);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public java.util.List<io.github.carlos_emr.carlos.commn.dto.CdsExportRawRowDto> findCdsExportRowsAfter(int patient, Long afterId, int limit) {
+        CdsExportPatientTableReadSupport.requireLocalLaboratoryAssociations(entityManager, patient);
+        return CdsExportPatientTableReadSupport.page(entityManager, CdsExportPatientTableReadSupport.Plan.LABORATORY_ROUTING, patient, afterId, limit);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public byte[] readCdsExportValueChunk(int patient, long rowId, String column, long offset, int length) {
+        CdsExportPatientTableReadSupport.requireLocalLaboratoryAssociations(entityManager, patient);
+        return CdsExportPatientTableReadSupport.chunk(entityManager, CdsExportPatientTableReadSupport.Plan.LABORATORY_ROUTING, patient, rowId, column, offset, length);
+    }
+
 
 
     public PatientLabRoutingDaoImpl() {
@@ -98,6 +133,15 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
     }
 
     @Override
+    public List<PatientLabRouting> findDocRoutesByDocumentNos(Collection<Integer> documentNos) {
+        if (documentNos.isEmpty()) return List.of();
+        return entityManager.createQuery("""
+                select x from PatientLabRouting x
+                where x.labNo in :documentNos and x.labType = 'DOC'
+                """, PatientLabRouting.class).setParameter("documentNos", documentNos).getResultList();
+    }
+
+    @Override
     public PatientLabRouting findByLabNo(int labNo) {
         String query = "select x from " + this.modelClass.getName() + " x where x.labNo=?1";
         Query q = entityManager.createQuery(query);
@@ -105,16 +149,27 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
         return this.getSingleResultOrNull(q);
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public List<PatientLabRouting> findByLabNoAndLabType(int labNo, String labType) {
+        return reportRoutings(labNo, labType).getResultList();
+    }
 
-        String query = "select x from " + this.modelClass.getName() + " x where x.labNo=?1 and x.labType=?2";
-        Query q = entityManager.createQuery(query);
-        q.setParameter(1, labNo);
-        q.setParameter(2, labType);
+    @Override
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public List<PatientLabRouting> findByLabNoAndLabTypeForUpdate(int labNo, String labType) {
+        List<PatientLabRouting> rows = reportRoutings(labNo, labType)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+        for (PatientLabRouting row : rows) {
+            entityManager.refresh(row, LockModeType.PESSIMISTIC_WRITE);
+        }
+        return rows;
+    }
 
-        return q.getResultList();
+    private TypedQuery<PatientLabRouting> reportRoutings(int labNo, String labType) {
+        return entityManager.createQuery("select x from PatientLabRouting x where x.labNo=?1 and x.labType=?2",
+                        PatientLabRouting.class)
+                .setParameter(1, labNo).setParameter(2, labType);
     }
 
     /**
@@ -245,7 +300,10 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
     @SuppressWarnings("unchecked")
     @Override
     public List<Object[]> findHl7InfoForRoutingsAndTests(Integer demoNo, String labType, String testName) {
-        String sql = "SELECT p, m, pi, r, x, c FROM PatientLabRouting p, Hl7Msh m, Hl7Pid pi, Hl7Obr r, Hl7Obx x, Hl7Orc c WHERE p.labType = ?1 AND p.demographicNo = ?2 AND x.observationIdentifier like ?3 AND p.labNo = m.messageId AND pi.messageId = m.messageId AND r.pidId = pi.id AND c.pidId = pi.id AND r.id = x.id ORDER BY r.oberservationDateTime";
+        // A result belongs to the order its obr_id names. Joining the two rows' own ids, as OSCAR 19
+        // did, dropped the patient's results and showed another patient's result whose obx_id
+        // happened to equal this patient's obr_id (#6912).
+        String sql = "SELECT p, m, pi, r, x, c FROM PatientLabRouting p, Hl7Msh m, Hl7Pid pi, Hl7Obr r, Hl7Obx x, Hl7Orc c WHERE p.labType = ?1 AND p.demographicNo = ?2 AND x.observationIdentifier like ?3 AND p.labNo = m.messageId AND pi.messageId = m.messageId AND r.pidId = pi.id AND c.pidId = pi.id AND r.id = x.obrId ORDER BY r.oberservationDateTime";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, labType);
         query.setParameter(2, demoNo);
@@ -291,16 +349,17 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
     @Override
     public List<PatientLabRouting> findLabNosByDemographic(Integer demographicNo, String[] labTypes) {
 
-        StringBuilder sb = new StringBuilder();
-        for (String t : labTypes) {
-            sb.append("'" + t + "'");
+        if (demographicNo == null || demographicNo <= 0) {
+            throw new IllegalArgumentException("A positive demographic number is required");
         }
-
-        String query = "select x from " + this.modelClass.getName() + " x where x.labNo=?1 and x.labType in (" + sb.toString()
-                + ")";
-        Query q = entityManager.createQuery(query);
-
-        q.setParameter(1, demographicNo);
+        if (labTypes == null || labTypes.length == 0) return java.util.Collections.emptyList();
+        for (String type : labTypes) {
+            if (type == null || type.isBlank()) throw new IllegalArgumentException("A lab type is required");
+        }
+        Query q = entityManager.createQuery("SELECT x FROM PatientLabRouting x"
+                + " WHERE x.demographicNo = :patient AND x.labType IN :types");
+        q.setParameter("patient", demographicNo);
+        q.setParameter("types", java.util.Arrays.asList(labTypes));
 
         return q.getResultList();
     }

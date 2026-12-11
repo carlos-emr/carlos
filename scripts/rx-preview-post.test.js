@@ -87,7 +87,7 @@ for (const responseText of ['{"scriptId":"789"}', '{"scriptId":789}']) {
   test(`successful save binds the print handoff to its returned identity: ${responseText}`, () => {
     const previews = [];
     vm.runInNewContext(`${savedPreviewSource}\nopenSavedPrescriptionPreview({ responseText });`, {
-      responseText, popForm2: (...args) => previews.push(args),
+      responseText, popForm2: (...args) => previews.push(args), refreshDrugProfile() {},
       alert: () => assert.fail('valid saved identity was refused'),
     });
     assert.equal(String(previews[0][0]), '789');
@@ -96,30 +96,40 @@ for (const responseText of ['{"scriptId":"789"}', '{"scriptId":789}']) {
 }
 for (const responseText of ['<html>legacy result</html>', '{}', 'null', '{"scriptId":0}', '{"scriptId":"bad"}']) {
   test(`unidentified saved preview fails closed without retry: ${responseText}`, () => {
-    const alerts = [];
+    const refused = [];
     vm.runInNewContext(`${savedPreviewSource}\nopenSavedPrescriptionPreview({ responseText });`, {
       responseText, popForm2: () => assert.fail('missing saved identity must not select session state'),
-      jsMsg: { previewUnavailable: 'review the saved prescription' }, alert: message => alerts.push(message),
+      reportRefusedSave: transport => refused.push(transport.responseText),
+      refreshDrugProfile: () => assert.fail('an unconfirmed save must use its outcome handler'),
+      alert: () => assert.fail('an unconfirmed save must use its outcome handler'),
     });
-    assert.deepEqual(alerts, ['review the saved prescription']);
+    assert.deepEqual(refused, [responseText]);
   });
 }
 
 test('successful save refreshes only this window’s draft versions before Edit Rx', () => {
   const field = { value: 'old-version' };
+  const acknowledgement = { value: '3' };
+  const card = { _rxSequence: 3, _rxObservedSequence: 3, dataset: { calculationSequence: '3' } };
   const previews = [];
   vm.runInNewContext(`${savedPreviewSource}\nopenSavedPrescriptionPreview({ responseText });`, {
     responseText: JSON.stringify({ scriptId: '789', draftRevisions: { '123': 'new-version' } }),
     document: { getElementById: id => {
+      if (id === 'calculationAck_123') return acknowledgement;
+      if (id === 'set_123') return card;
       assert.equal(id, 'drugForm');
       return { elements: { namedItem: name => {
         assert.equal(name, 'draftRevision_123');
         return field;
       } } };
     } },
-    popForm2: (...args) => previews.push(args),
+    popForm2: (...args) => previews.push(args), refreshDrugProfile() {},
     alert: () => assert.fail('valid saved identity was refused'),
   });
   assert.equal(field.value, 'new-version');
+  assert.equal(acknowledgement.value, '0');
+  assert.equal(card._rxSequence, 0);
+  assert.equal(card._rxObservedSequence, 0);
+  assert.equal(card.dataset.calculationSequence, '0');
   assert.deepEqual(previews, [['789', true]]);
 });

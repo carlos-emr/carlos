@@ -34,13 +34,13 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%@ taglib uri="/WEB-INF/oscarProperties-tag.tld" prefix="oscarProp" %>
-<%@ page import="io.github.carlos_emr.carlos.rx.data.*" %>
+
+
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SessionConstants" %>
+
 <%@page import="java.util.List" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="java.util.ArrayList,io.github.carlos_emr.carlos.util.*,java.util.*,io.github.carlos_emr.carlos.commn.model.Drug,io.github.carlos_emr.carlos.commn.dao.*" %>
+
+<%@page import="java.util.ArrayList, java.util.*, io.github.carlos_emr.carlos.commn.model.Drug, io.github.carlos_emr.carlos.commn.dao.*" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPatientData" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPharmacyData" %>
@@ -68,7 +68,7 @@
 </c:if>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -116,7 +116,7 @@
         <title>Print Drug Profile</title>
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/rx/styles.css">
 
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
 
         <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
 
@@ -163,18 +163,18 @@
                     </tr>
                     <tr>
                         <td><!-- <b><fmt:message key="SearchDrug.nameText"/></b>-->
-                            <%=surname%>, <%=firstName%><br/>
-                            <%=address%><br/>
-                            <%=city%>, <%=province%> <%=postal%><br/><br/>
+                            <carlos:encode value='<%= surname %>' context="html"/>, <carlos:encode value='<%= firstName %>' context="html"/><br/>
+                            <carlos:encode value='<%= address %>' context="html"/><br/>
+                            <carlos:encode value='<%= city %>' context="html"/>, <carlos:encode value='<%= province %>' context="html"/> <carlos:encode value='<%= postal %>' context="html"/><br/><br/>
                         </td>
                     </tr>
                     <tr>
                         <td>
                             <b><fmt:message key="SearchDrug.ageText"/></b>
-                            ${patient.age}
-                            <b>Gender:</b> ${patient.sex}
-                            <b>HC:</b> ${patient.hin}<br/>
-                            <b>User:</b> ${userlastname}, ${userfirstname}<br/>
+                            ${carlos:forHtml(patient.age)}
+                            <b>Gender:</b> ${carlos:forHtml(patient.sex)}
+                            <b>HC:</b> ${carlos:forHtml(patient.hin)}<br/>
+                            <b>User:</b> ${carlos:forHtml(userlastname)}, ${carlos:forHtml(userfirstname)}<br/>
                         </td>
                     </tr>
                     <tr>
@@ -225,7 +225,7 @@
                                             <tr>
                                                 <td width=20% valign="top">
                                                     <a <%= styleColor%>
-                                                            href="<%= request.getContextPath() %>/rx/ViewStaticScript2?demographicNo=<carlos:encode value='<%= String.valueOf(drug.getDemographicId()) %>' context="uriComponent"/>&regionalIdentifier=<carlos:encode value='<%= drug.getRegionalIdentifier() %>' context="uriComponent"/>&cn=<carlos:encode value='<%= drug.getCustomName() %>' context="uriComponent"/>&bn=<carlos:encode value='<%= drug.getBrandName() %>' context="uriComponent"/>"><%=drug.getRxDate()%>
+                                                            href="<%= request.getContextPath() %>/rx/ViewStaticScript2?demographicNo=<carlos:encode value='<%= String.valueOf(drug.getDemographicId()) %>' context="uriComponent"/>&regionalIdentifier=<carlos:encode value='<%= drug.getRegionalIdentifier() %>' context="uriComponent"/>&cn=<carlos:encode value='<%= drug.getCustomName() %>' context="uriComponent"/>&bn=<carlos:encode value='<%= drug.getBrandName() %>' context="uriComponent"/>"><carlos:encode value='<%= String.valueOf(drug.getRxDate()) %>' context="html"/>
                                                     </a>
                                                 </td>
                                                 <td width=100%>

@@ -16,13 +16,14 @@
  * Enable flip the stored flag and the list; GET against the upload route is refused and stores nothing.
  * Refusal assertions run after the upload redirect completes and are collected at the last step,
  * so valid upload, enable/disable and method controls are exercised even if a refusal regresses.
- * Fixtures: one flowsheet definition and one measurement type, both named with the run marker's hex
- * tail; cleanup deletes only those rows and asserts they are gone. The upload loaded the flowsheet and its
+ * Fixtures: one flowsheet definition, one measurement type and one validation, each named with the
+ * run marker; cleanup deletes those rows and asserts they are gone. The upload loaded the flowsheet and its
  * measurement type into two in-memory registries (MeasurementTemplateFlowSheetConfig, MeasurementTypes), so
  * after the SQL delete the check asks the application to reload both (POST admin/Flowsheet method=reload; POST
  * DeleteMeasurementTypes with nothing ticked, which only re-reads the table) and asserts the flowsheet is no
  * longer listed; the dx trigger matches no patient so nothing else sees the rows in the meantime.
  */
+const { authenticatedProbe } = require('./lib/authenticated-probe');
 const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { revealAuditLink } = require('./lib/playwright-link-audit');
@@ -34,31 +35,37 @@ async function body(s, state) {
   const name = `pw${hex.slice(0, 12)}`;
   const type = `PW${hex.slice(0, 10).toUpperCase()}`;
   const display = `${marker} Upload Flowsheet`;
+  const validation = `${marker} Validation`;
   const nameSql = h.sqlString(name);
+  const typeSql = h.sqlString(type);
+  const validationSql = h.sqlString(validation);
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <flowsheet name="${name}" display_name="${display}" dxcode_triggers="icd9:${type}" is_universal="false" is_medical="true"
   warning_colour="#E00000" recommendation_colour="yellow">
   <indicator key="LOW" colour="#9999FF" />
   <item measurement_type="${type}" display_name="${marker} item" guideline="" graphable="no" value_name="${type}" />
   <measurement type="${type}" typeDesc="${type}" typeDisplayName="${marker} item" measuringInstrc="${marker} instruction">
-    <validationRule name="Numeric" regularExp="^[0-9]+$" />
+    <validationRule name="${validation}" regularExp="^${type}-[0-9]+$" />
   </measurement>
 </flowsheet>
 `;
-  s.cleanup(() => {
+  function removeOwnedRows() {
     // The not-a-flowsheet file carries the run marker so a row the upload wrongly accepted is removed too.
-    sql.execute(`DELETE FROM Flowsheet WHERE name=${nameSql} OR content LIKE ${h.sqlString(`%${marker}%`)};
-      DELETE FROM measurementType WHERE type=${h.sqlString(type)}`);
-    h.assert(sql.value(`SELECT (SELECT COUNT(*) FROM Flowsheet WHERE name=${nameSql} OR content LIKE ${h.sqlString(`%${marker}%`)})
-      + (SELECT COUNT(*) FROM measurementType WHERE type=${h.sqlString(type)})`) === '0', 'Owned flowsheet rows were not removed');
-  });
+    const ownedFlowsheet = `name=${nameSql} OR content LIKE ${h.sqlString(`%${marker}%`)}`;
+    sql.execute(`DELETE FROM Flowsheet WHERE ${ownedFlowsheet};
+      DELETE FROM measurementType WHERE type=${typeSql};
+      DELETE FROM validations WHERE name=${validationSql}`);
+    h.assert(sql.value(`SELECT (SELECT COUNT(*) FROM Flowsheet WHERE ${ownedFlowsheet})
+      + (SELECT COUNT(*) FROM measurementType WHERE type=${typeSql})
+      + (SELECT COUNT(*) FROM validations WHERE name=${validationSql})`) === '0', 'Owned flowsheet rows were not removed');
+  }
+  s.cleanup(removeOwnedRows);
   const flowsheetRow = () => sql.rows(`SELECT enabled,external FROM Flowsheet WHERE name=${nameSql}`)[0];
   const defects = [];
   // Delete the owned rows, then make the running application forget them (both registries are in memory). Runs from the
   // wrapper's finally, while the browser context is still open; the s.cleanup above remains the database safety net.
   state.purge = async () => {
-    sql.execute(`DELETE FROM Flowsheet WHERE name=${nameSql} OR content LIKE ${h.sqlString(`%${marker}%`)};
-      DELETE FROM measurementType WHERE type=${h.sqlString(type)}`);
+    removeOwnedRows();
     if (!state.uploaded) return;
     h.assert(state.token, 'Cannot reload the flowsheet registries without a CSRF token');
     const post = async (route, form) => {
@@ -127,8 +134,9 @@ async function body(s, state) {
     h.assert(JSON.stringify(flowsheetRow()) === JSON.stringify(['1', '0']), 'The stored flowsheet is not enabled and custom (not external)');
     h.assert(sql.value(`SELECT content FROM Flowsheet WHERE name=${nameSql}`).replace(/\s+/g, ' ').includes(`display_name="${display}"`),
       'The stored content is not the uploaded definition');
-    h.assert(sql.value(`SELECT COUNT(*) FROM measurementType WHERE type=${h.sqlString(type)}`) === '1',
-      'The flowsheet\'s measurement type was not created');
+    h.assert(sql.value(`SELECT COUNT(*) FROM measurementType JOIN validations ON validations.id=measurementType.validation
+      WHERE measurementType.type=${typeSql} AND validations.name=${validationSql}`) === '1',
+      'The flowsheet measurement type and its validation were not created');
     const row = rowFor(display);
     await row.first().waitFor();
     const cells = (await row.first().locator('td').allInnerTexts()).map(text => text.trim());
@@ -147,7 +155,7 @@ async function body(s, state) {
 
   await s.step('GET against the upload route is refused and stores nothing', async () => {
     const before = sql.value('SELECT COUNT(*) FROM Flowsheet');
-    const response = await s.context.request.get(`${s.config.baseUrl}/admin/ManageFlowsheetsUpload`, { maxRedirects: 0 });
+    const response = await authenticatedProbe(s, `${s.config.baseUrl}/admin/ManageFlowsheetsUpload`, { maxRedirects: 0 });
     h.assert(response.status() === 405, `GET answered HTTP ${response.status()}, not 405`);
     h.assert(sql.value('SELECT COUNT(*) FROM Flowsheet') === before, 'A GET changed the stored flowsheets');
   });

@@ -29,7 +29,7 @@
 "http://www.w3.org/TR/html4/loose.dtd">
 <%-- This JSP is the first page you see when you enter 'report by template' --%>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
@@ -49,7 +49,7 @@
 <fmt:setBundle basename="oscarResources"/>
 
 
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+
 <html>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -70,8 +70,10 @@
         <script type="text/javascript" language="JavaScript"
                 src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
 
+        <fmt:message key="admin.api.clients.revokeTitle" var="apiClientsRevokeTitleMsg"/>
         <script>
             const apiClientsDeleteTitle = "<fmt:message key='admin.api.clients.deleteTitle'/>";
+            const apiClientsRevokeTitle = "<carlos:encode value='${apiClientsRevokeTitleMsg}' context='javaScript'/>";
             const apiClientsAddClient = "<fmt:message key='admin.api.clients.addClient'/>";
             const apiClientsCancel = "<fmt:message key='admin.api.clients.cancel'/>";
 
@@ -124,10 +126,27 @@
                             $trow.append($('<td>').text(lifetime));
                             $trow.append($('<td>').text(issued));
                             $trow.append($('<td>').text(providerNo));
-                            $trow.append($('<td>'));
+                            var $revokeLink = $('<a>').attr('href', 'javascript:void(0);')
+                                .on('click', (function(revokeId) { return function() { revokeToken(revokeId); }; })(id))
+                                .append($('<img>').attr({border: '0', title: apiClientsRevokeTitle, src: '${carlos:forJavaScript(pageContext.request.contextPath)}/images/Delete16.gif'}));
+                            $trow.append($('<td>').append($revokeLink));
                             $('#tokenTable > tbody:last').append($trow);
                         }
                     });
+            }
+
+
+            function revokeToken(id) {
+                jQuery.post("${carlos:forJavaScript(pageContext.request.contextPath)}/admin/api/clientManage", {
+                        method: "revokeToken",
+                        id: id
+                    },
+                    function (xml) {
+                        if (xml.success)
+                            listTokens();
+                        else
+                            alert(xml.error);
+                    }, "json");
             }
 
 
@@ -137,10 +156,12 @@
                         id: id
                     },
                     function (xml) {
-                        if (xml.success)
+                        if (xml.success) {
                             listClients();
-                        else
+                            listTokens();
+                        } else {
                             alert(xml.error);
+                        }
                     }, "json");
             }
 
@@ -206,11 +227,6 @@
         <tbody></tbody>
     </table>
     <input type="button" class="btn btn-primary" value="<fmt:message key='admin.api.clients.addNew'/>" onClick="addNewClient()"/>
-    <%
-        String thisUrl = request.getRequestURL().toString();
-        String contextPath = request.getContextPath();
-        String here = thisUrl.substring(0, thisUrl.indexOf(contextPath) + contextPath.length());
-    %>
     <hr/>
     <h4><fmt:message key="admin.api.clients.tokensHeading"/></h4>
     <table id="tokenTable" name="tokenTable" class="table table-bordered table-striped table-hover table-sm">
@@ -227,18 +243,21 @@
     </table>
 
     <hr/>
+    <%-- The endpoints are shown on the origin the browser used, filled in below. Tomcat's own view of the
+         scheme, host and port is the front door's, which behind a port-forward is not the address an
+         administrator or a client uses. --%>
     <table class="table table-bordered table-striped table-hover table-sm">
         <tr>
             <td><fmt:message key="admin.api.clients.tempCredentialRequest"/></td>
-            <td><carlos:encode value='<%= here %>' context="html"/>/ws/oauth/initiate</td>
+            <td data-carlos-browser-origin><carlos:encode value='${pageContext.request.contextPath}/ws/oauth/initiate'/></td>
         </tr>
         <tr>
             <td><fmt:message key="admin.api.clients.resourceOwnerAuthorizationUri"/></td>
-            <td><carlos:encode value='<%= here %>' context="html"/>/ws/oauth/authorize</td>
+            <td data-carlos-browser-origin><carlos:encode value='${pageContext.request.contextPath}/ws/oauth/authorize'/></td>
         </tr>
         <tr>
             <td><fmt:message key="admin.api.clients.tokenRequestUri"/></td>
-            <td><carlos:encode value='<%= here %>' context="html"/>/ws/oauth/token</td>
+            <td data-carlos-browser-origin><carlos:encode value='${pageContext.request.contextPath}/ws/oauth/token'/></td>
         </tr>
     </table>
 
@@ -267,5 +286,10 @@
             </fieldset>
         </form>
     </div>
+    <script>
+        document.querySelectorAll('[data-carlos-browser-origin]').forEach(function (cell) {
+            cell.textContent = window.location.origin + cell.textContent.trim();
+        });
+    </script>
     </body>
 </html>

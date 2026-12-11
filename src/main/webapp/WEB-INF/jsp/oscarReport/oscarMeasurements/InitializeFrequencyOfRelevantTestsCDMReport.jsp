@@ -30,13 +30,13 @@
 --%>
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
 <%@ page import="io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil.*" %>
-<%@ page import="java.util.*, java.sql.*, java.text.*, java.net.*" %>
+<%@ page import="java.util.*" %>
 <%
 
     GregorianCalendar now = new GregorianCalendar();
@@ -53,7 +53,7 @@
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
         <title><fmt:message key="oscarReport.CDMReport.msgFrequencyOfRelevantTestsBeingPerformed"/>
         </title>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
     </head>
     <script language="javascript">
@@ -97,6 +97,7 @@
           onload="window.focus();">
     <%@ include file="cdmValidationErrors.jspf" %>
     <form action="${pageContext.request.contextPath}/oscarReport/oscarMeasurements/InitializeFrequencyOfRelevantTestsCDMReport" method="post">
+        <input type="hidden" name="cdmFormContext" value="${carlos:forHtmlAttribute(cdmFormContext)}" />
         <table class="MainTable" id="scrollNumber1" name="encounterTable">
             <tr class="MainTableTopRow">
                 <td class="MainTableTopRowLeftColumn"><fmt:message key="oscarReport.CDMReport.msgReport"/></td>

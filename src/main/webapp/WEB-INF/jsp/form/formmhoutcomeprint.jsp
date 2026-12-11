@@ -43,7 +43,7 @@
     }
 %>
 
-<%@ page import="io.github.carlos_emr.carlos.form.*, java.util.*" %>
+<%@ page import="java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.util.EctFileUtil" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
@@ -55,7 +55,7 @@
         <script type="text/javascript" src="<%= SafeEncode.forHtmlAttribute(request.getContextPath()) %>/js/global.js"></script>
         <fmt:setBundle basename="oscarResources"/>
         <title><fmt:message key="form.mhoutcomeprint.title"/></title>
-        <base href="<%= SafeEncode.forHtmlAttribute(request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/") %>">
+        <base href="<%= SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <link rel="stylesheet" type="text/css" media="print" href="form/print.css">
         <link rel="stylesheet" type="text/css" media="screen"
               href="form/mhStyles.css">

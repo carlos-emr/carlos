@@ -1,0 +1,398 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7e3e98f36e3c9ed49a0f5b8950d03f7daae8642e",
+  "comparisonSha256": "3c0f71961e6a1debe0e6581e01df8a15a006a4d2a816d29964d136982d35eee6",
+  "baselineCommit": "a1e905d095e6999a4a2e94091d37a1876cf475cc",
+  "baselineSourceTree": "7e3e98f36e3c9ed49a0f5b8950d03f7daae8642e",
+  "baselineReportSha256": "dc66c37f4c753dec6e2ecaca96e0ab5b25b423a1581379d395d96d18a2eaa0ad",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 1241,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.HttpMethodGuardFilterUnitTest",
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.IndicatorTemplateDaoSharedIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.ScratchPadDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.ScratchPadHistoryAndBoundsIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.ScratchPadSaveUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.admin.BulkPatientDashboard2ActionUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.admin.DashboardManager2ActionUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.admin.ExportResults2ActionUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.display.SharedDashboardProviderContextUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.DashboardBeanFactoryUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.DashboardQueryHandlerProxyContractTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.DashboardQueryHandlerScopeUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.DashboardQuerySecurityUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.IndicatorQueryHandlerUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.IndicatorTemplateHandlerUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.IndicatorTemplateXMLUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.handler.ShippedIndicatorTemplateSubstitutionUnitTest",
+    "io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboard2ActionUnitTest",
+    "io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboardUtilsUnitTest",
+    "io.github.carlos_emr.carlos.managers.DashboardManagerAdministrationUnitTest",
+    "io.github.carlos_emr.carlos.managers.DashboardManagerEncryptionUnitTest",
+    "io.github.carlos_emr.carlos.managers.DashboardProviderContextUnitTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.ClinicalReportConcurrencyAndBoundsUnitTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.ClinicalReportManagerUnknownIdUnitTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.ClinicalReportSqlJdbcUnitTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2ActionPostedValuesUnitTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2ActionUnitTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.ReportEvaluatorUnitTest",
+    "io.github.carlos_emr.carlos.report.PrintFixedDaySheetActionUnitTest",
+    "io.github.carlos_emr.carlos.report.ReportActionSecurityMigrationUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ObecDataRecordUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ObecDataWriteFileUnitTest",
+    "io.github.carlos_emr.carlos.report.data.PatientListByApptExportUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ReportCaptionReadUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolverUnitTest",
+    "io.github.carlos_emr.carlos.report.data.RptByExampleDataUnitTest",
+    "io.github.carlos_emr.carlos.report.data.RptReportConfigDataOrderUnitTest",
+    "io.github.carlos_emr.carlos.report.data.RptReportCreatorJoinPredicatesTest",
+    "io.github.carlos_emr.carlos.report.data.RptReportCreatorParameterizedTest",
+    "io.github.carlos_emr.carlos.report.data.RptReportCreatorUnitTest",
+    "io.github.carlos_emr.carlos.report.data.RptResultStructUnitTest",
+    "io.github.carlos_emr.carlos.report.gate.ReportFormMutatorActionsUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.DbReportAgeSex2ActionWritePrivilegeUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.Obec2ActionMethodGuardUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.ReportResourceBoundsUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.RptByExample2ActionAuditUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.RptFormQueryIntegrationTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.RptFormQueryTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.DepressionContinuityReporterUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportManagerReportingUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateReportingAccountIntegrationTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ThirdApptAndInrReporterSecurityUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.actions.GenerateReport2ActionUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.actions.ManageTemplates2ActionUnitTest",
+    "io.github.carlos_emr.carlos.scratch.Scratch2ActionUnitTest",
+    "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLWaitingListNoteLengthActionUnitTest",
+    "io.github.carlos_emr.carlos.web.ProviderServiceReportCsvUnitTest"
+  ],
+  "baselineTestReportsSha256": "83a1512a2c24531680f4b22ebc2f27d1348c245249c1af8090227798c1b108f4",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "lines": 100.0,
+      "sourceBlob": "9a577e9dfec3bf0a02fc05e64543e35f70b898b1",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/IndicatorTemplateDaoImpl.java": {
+      "lines": 100.0,
+      "sourceBlob": "8b2339aa0db274e5a11d06089b457191e3b175db",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ScratchPadDao.java": {
+      "lines": 100.0,
+      "sourceBlob": "2f6cc99e07e0e01c06026357aacbed4b93a36287",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ScratchPadDaoImpl.java": {
+      "lines": 98.0,
+      "sourceBlob": "cfa1f8cd10dd3a0da878ad38690544980687a71c",
+      "instructions": 95.58,
+      "branches": 81.25
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/ScratchPad.java": {
+      "lines": 100.0,
+      "sourceBlob": "4774662534b0c93da8aeb104a357dde9dbcca6c7",
+      "instructions": 100.0,
+      "branches": 75.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/admin/BulkPatientDashboard2Action.java": {
+      "lines": 96.42,
+      "sourceBlob": "5f5fc2e1387e53bf3d205dc366d2aa62e9f006ed",
+      "instructions": 98.5,
+      "branches": 93.75
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/admin/ExportResults2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "c931f84c0d67c17d95c235561e9a038b5042924c",
+      "instructions": 100.0,
+      "branches": 91.66
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/display/DisplayDashboard2Action.java": {
+      "lines": 85.71,
+      "sourceBlob": "9aa707d7e956a8de428c37cd646f09dcad339cb9",
+      "instructions": 90.54,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/display/DisplayDrilldown2Action.java": {
+      "lines": 86.95,
+      "sourceBlob": "ed96f87a6ffb1d0fd411f73313a5a44594708a04",
+      "instructions": 92.04,
+      "branches": 83.33
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/display/DisplayIndicator2Action.java": {
+      "lines": 62.5,
+      "sourceBlob": "fd18d015d7f5e0e7865486e8f6c3e716209b250d",
+      "instructions": 61.11,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/factory/IndicatorBeanFactory.java": {
+      "lines": 100.0,
+      "sourceBlob": "0b09241ebc619dc13201812394d3b15cc1119133",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/handler/AbstractQueryHandler.java": {
+      "lines": 83.11,
+      "sourceBlob": "6779af1ca5076e1b72412051cbe90c083ef2af99",
+      "instructions": 82.62,
+      "branches": 65.52
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/handler/DrilldownQueryHandler.java": {
+      "lines": 100.0,
+      "sourceBlob": "846f02b079d0b85c7766e90968d4d962572e0e62",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/handler/ExportQueryHandler.java": {
+      "lines": 87.5,
+      "sourceBlob": "7df522ec7d88acfc3780a7a8019dbfc8f0bf9135",
+      "instructions": 88.46,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/handler/IndicatorQueryHandler.java": {
+      "lines": 66.66,
+      "sourceBlob": "466171165518772ba9428ac1791854ca04953697",
+      "instructions": 76.56,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/handler/IndicatorTemplateXML.java": {
+      "lines": 81.81,
+      "sourceBlob": "bbe332ee096085ed3aa950d29bf5c8da1f3c6709",
+      "instructions": 82.92,
+      "branches": 87.5
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/dashboard/OutcomesDashboard2Action.java": {
+      "lines": 89.71,
+      "sourceBlob": "cc6a9b63dd90512bf9634189fbf56c6bc0e9f065",
+      "instructions": 87.02,
+      "branches": 67.07
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/dashboard/OutcomesDashboardUtils.java": {
+      "lines": 93.63,
+      "sourceBlob": "59f6fadcf539d202223313a852fca90ec78c640a",
+      "instructions": 96.77,
+      "branches": 72.05
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DashboardManagerImpl.java": {
+      "lines": 95.83,
+      "sourceBlob": "4090cfd3a2fff3df0b6f038dcf9d7a71b7df7415",
+      "instructions": 96.17,
+      "branches": 95.71
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/ClinicalReportManager.java": {
+      "lines": 93.75,
+      "sourceBlob": "85b0e586f140c860b59b591ea58c63504799dca1",
+      "instructions": 88.67,
+      "branches": 83.33
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReport2Action.java": {
+      "lines": 97.77,
+      "sourceBlob": "0e8c0fb84efaa9f84e025b50e13e50b4d950e2c4",
+      "instructions": 98.37,
+      "branches": 98.27
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/PatientSetDenominator.java": {
+      "lines": 100.0,
+      "sourceBlob": "7e177812389dcf2b37a209a405d10b8e45ca1356",
+      "instructions": 92.0,
+      "branches": 50.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/ReportEvaluator.java": {
+      "lines": 77.77,
+      "sourceBlob": "2ea943c3de7a39045a1e468af3858879540d650a",
+      "instructions": 71.02,
+      "branches": 50.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/SQLDenominator.java": {
+      "lines": 100.0,
+      "sourceBlob": "4196d65bf82cad42297926aa45dadb064d9f6bdc",
+      "instructions": 94.36,
+      "branches": 75.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/FixedDaySheetReportService.java": {
+      "lines": 61.03,
+      "sourceBlob": "e55b809f92995a96ca44000f1ca79ffd8301a594",
+      "instructions": 65.27,
+      "branches": 55.17
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/ObecData.java": {
+      "lines": 100.0,
+      "sourceBlob": "771814e532d40b933041083169f848be39ae1469",
+      "instructions": 100.0,
+      "branches": 64.28
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/PatientListByAppt.java": {
+      "lines": 95.23,
+      "sourceBlob": "6760e6237d72795e4296d81e7129ac834c11b6d7",
+      "instructions": 93.47,
+      "branches": 83.33
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/ReportCohortAccessResolver.java": {
+      "lines": 88.34,
+      "sourceBlob": "ff34ba7185c139b0dcf4453e03bae25452a86f8d",
+      "instructions": 90.72,
+      "branches": 75.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/RptByExampleData.java": {
+      "lines": 97.77,
+      "sourceBlob": "4b1271ed68ba56ca856e3332b24563407b41d739",
+      "instructions": 90.45,
+      "branches": 64.28
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/RptReportCreator.java": {
+      "lines": 4.0,
+      "sourceBlob": "7129355a298991c675f21ea38d6c0738768d01ba",
+      "instructions": 6.49,
+      "branches": 22.72
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/RptResultStruct.java": {
+      "lines": 86.36,
+      "sourceBlob": "f3d0298d9f7718c8a0c210f5e9b31690f09fdf7d",
+      "instructions": 94.38,
+      "branches": 81.81
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/RptTableFieldNameCaption.java": {
+      "lines": 57.89,
+      "sourceBlob": "b1ee6909ef3a43170957fb34033f9431401594a1",
+      "instructions": 48.18,
+      "branches": 64.28
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/gate/ReportFormCaption2Action.java": {
+      "lines": 92.85,
+      "sourceBlob": "d55bc32fabec36d2824dd367c9f82241496a0ffd",
+      "instructions": 91.62,
+      "branches": 73.68
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/gate/ReportFormConfig2Action.java": {
+      "lines": 87.5,
+      "sourceBlob": "e5c1123665a795c38eea6b62a0906a7ab7962532",
+      "instructions": 89.65,
+      "branches": 71.73
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/gate/ReportFormDemoConfig2Action.java": {
+      "lines": 87.5,
+      "sourceBlob": "b4b17b8d92c36107e820905b901d9a26fc72df3f",
+      "instructions": 89.65,
+      "branches": 71.73
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/gate/ReportFormOrder2Action.java": {
+      "lines": 90.24,
+      "sourceBlob": "34746b2927a31ccbadb57e76147f3647532a3983",
+      "instructions": 86.91,
+      "branches": 72.22
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/gate/ReportFormRecord2Action.java": {
+      "lines": 80.39,
+      "sourceBlob": "6c39fed6afcb170a7daffc0d4cf70ffd95929c35",
+      "instructions": 79.52,
+      "branches": 64.28
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/DbReportAgeSex2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "d5fdbb03bd9207200dd8248fe15ef4e7e4dea123",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/DemographicSetEligibility2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "55c6e0b17c48688fad95e98f22215ac18ecd884b",
+      "instructions": 100.0,
+      "branches": 83.33
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/Obec2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "6ce14924eab99cd19c9cd14ee6bb006ccbe6fda7",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptByExample2Action.java": {
+      "lines": 97.43,
+      "sourceBlob": "fd2f7307046a89c4a0d919c02ad2e2f9ae79881e",
+      "instructions": 97.11,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptCreateDemographicSet2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "82d61e192585cc1acf38081a1edb1a90bc914500",
+      "instructions": 100.0,
+      "branches": 75.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptFormQuery.java": {
+      "lines": 95.12,
+      "sourceBlob": "46c59d9a25f006427f13055c12c3bf29013d0bd6",
+      "instructions": 93.9,
+      "branches": 88.23
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/printLabDaySheet2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "96c24fef6bda01eea5866ba5a3258186bf8393c8",
+      "instructions": 95.65,
+      "branches": 62.5
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/DepressionContinuityReporter.java": {
+      "lines": 100.0,
+      "sourceBlob": "3eb01d0484d2b20a6031e1acbda5dd60f9e161df",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/INRReporter.java": {
+      "lines": 100.0,
+      "sourceBlob": "4fe64310b54ccd158f12ba3d56158bdc2a26562a",
+      "instructions": 100.0,
+      "branches": 66.66
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportManager.java": {
+      "lines": 67.78,
+      "sourceBlob": "059deae7a825ea6bee9a153254d25ea881673bcd",
+      "instructions": 67.58,
+      "branches": 54.16
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ThirdApptTimeReporter.java": {
+      "lines": 80.61,
+      "sourceBlob": "9d54dddd4dea2f7bae12568a6841fe551740b8cb",
+      "instructions": 85.13,
+      "branches": 60.46
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/GenerateReport2Action.java": {
+      "lines": 72.72,
+      "sourceBlob": "0b1d2f541493ebca933cbcda7cb3ec1346100a1e",
+      "instructions": 82.92,
+      "branches": 64.28
+    },
+    "src/main/java/io/github/carlos_emr/carlos/scratch/Scratch2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "b30b250196e0844e4d4da53e8bbcab63c23af323",
+      "instructions": 96.19,
+      "branches": 73.33
+    },
+    "src/main/java/io/github/carlos_emr/carlos/scratch/ScratchData.java": {
+      "lines": 100.0,
+      "sourceBlob": "4afd864567577a18d5b4a7999e109eb77c5be839",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLSetupDisplayWaitingList2Action.java": {
+      "lines": 85.0,
+      "sourceBlob": "496697040ef3c9a194089b2d293530d077ff1d45",
+      "instructions": 91.66,
+      "branches": 85.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/web/ProviderServiceReportUIBean.java": {
+      "lines": 92.85,
+      "sourceBlob": "56bc50109728f2429534d261285f2b552c4c1869",
+      "instructions": 95.31,
+      "branches": 87.5
+    }
+  }
+}

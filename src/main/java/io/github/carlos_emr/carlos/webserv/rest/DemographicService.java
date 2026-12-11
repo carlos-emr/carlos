@@ -32,6 +32,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Calendar;
 import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -75,11 +77,13 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.WaitingList;
 import io.github.carlos_emr.carlos.commn.model.WaitingListName;
 import io.github.carlos_emr.carlos.managers.AllergyManager;
+import io.github.carlos_emr.carlos.managers.DemographicExtensionNotFoundException;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.NoteManager;
 import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.webserv.rest.conversion.AllergyConverter;
@@ -89,6 +93,7 @@ import io.github.carlos_emr.carlos.webserv.rest.conversion.MeasurementConverter;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.ProfessionalSpecialistConverter;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.ProviderConverter;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.WaitingListNameConverter;
+import io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.AbstractSearchResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.OscarSearchResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicContactFewTo1;
@@ -102,6 +107,7 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.ProfessionalSpecialistT
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ProviderTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.StatusValueTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.WaitingListNameTo1;
+import io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteConflict;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -121,16 +127,21 @@ import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
 public class DemographicService extends AbstractServiceImpl {
 
     private enum IncludeType {
-        ALLERGIES("allergies"),
-        MEASUREMENTS("measurements"),
-        NOTES("notes"),
-        MEDICATIONS("medications"),
-        CONTACTS("contacts");
+        ALLERGIES("allergies", "_allergy", Set.of("AllergiesAndAdverseReactions")),
+        MEASUREMENTS("measurements", "_measurement", Set.of("CareElements")),
+        // This route returns CPP histories and explicitly excludes Concerns below.
+        NOTES("notes", "_casemgmt.notes", Set.of("PersonalHistory", "FamilyHistory", "PastHealth", "RiskFactors", "AlertsAndSpecialNeeds")),
+        MEDICATIONS("medications", "_rx", Set.of("MedicationsAndTreatments")),
+        CONTACTS("contacts", null, Set.of());
 
         private final String value;
+        private final String securityObject;
+        private final Set<String> sourceCategories;
 
-        IncludeType(String value) {
+        IncludeType(String value, String securityObject, Set<String> sourceCategories) {
             this.value = value;
+            this.securityObject = securityObject;
+            this.sourceCategories = sourceCategories;
         }
 
     public String getValue() {
@@ -190,6 +201,19 @@ public class DemographicService extends AbstractServiceImpl {
     @Autowired
     private SecurityInfoManager securityInfoManager;
 
+    private final CdsLegacyProjectionService projections;
+    private final DemographicDao updateRecords;
+
+    /** Retained for Java callers constructing the existing projection-aware resource. */
+    public DemographicService(CdsLegacyProjectionService projections) {
+        this(projections, null);
+    }
+
+    @Autowired
+    public DemographicService(CdsLegacyProjectionService projections, DemographicDao updateRecords) {
+        this.projections = java.util.Objects.requireNonNull(projections);
+        this.updateRecords = updateRecords;
+    }
 
     private DemographicConverter demoConverter = new DemographicConverter();
     private DemographicContactFewConverter demoContactFewConverter = new DemographicContactFewConverter();
@@ -228,15 +252,24 @@ public class DemographicService extends AbstractServiceImpl {
     /**
      * Finds all demographics.
      * <p/>
-     * In case limit or offset parameters are set to null or zero, the entire result set is returned.
+     * A null or zero offset starts at the first row; a null or zero limit uses the DAO
+     * maximum (500). Negative values and limits above the maximum are rejected with HTTP 400.
      *
-     * @param offset First record in the entire result set to be returned
-     * @param limit  Maximum total number of records that should be returned
-     * @return Returns all demographics.
+     * Rows and totals include only active patients the caller may read. Offset and limit
+     * apply to that permitted set, so restricted rows cannot create premature empty pages.
+     *
+     * @param offset First permitted active patient to return
+     * @param limit Maximum number of permitted patients to return
+     * @return Permitted active demographics with an authorized total.
+     * @throws BadRequestException if pagination is negative or the limit exceeds the DAO maximum
      */
     @GET
     public OscarSearchResponse<DemographicTo1> getAllDemographics(@QueryParam("offset") Integer offset, @QueryParam("limit") Integer limit) {
         LoggedInInfo loggedInInfo = requireDemographicPrivilege("r");
+        if ((offset != null && offset < 0)
+                || (limit != null && (limit < 0 || limit > DemographicDao.MAX_SEARCH_RESULT_SIZE))) {
+            throw new BadRequestException("Invalid demographic list pagination");
+        }
         OscarSearchResponse<DemographicTo1> result = new OscarSearchResponse<DemographicTo1>();
 
         if (offset == null) {
@@ -268,11 +301,28 @@ public class DemographicService extends AbstractServiceImpl {
     @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
     public DemographicTo1 getDemographicData(@PathParam("dataId") Integer id, @QueryParam("includes[]") List<String> include) throws PatientDirectiveException {
         LoggedInInfo loggedInInfo = requireDemographicPrivilege("r", id);
+        Set<String> categories = authorizeIncludedClinicalCategories(loggedInInfo, id, include);
         Demographic demo = demographicManager.getDemographic(loggedInInfo, id);
         if (demo == null) {
             throw new WebApplicationException(Response.status(Response.Status.NOT_FOUND).entity("Demographic record not found: " + id).build());
         }
+        if (!categories.isEmpty()) projections.requireRestSupported(id, categories);
         return buildDemographicTo1(loggedInInfo, demo, id, include);
+    }
+
+    /** Authorize every requested clinical category before any patient or provenance read. */
+    private Set<String> authorizeIncludedClinicalCategories(LoggedInInfo loggedInInfo, Integer demographicNo, List<String> includes) {
+        Set<String> categories = new LinkedHashSet<>();
+        for (IncludeType type : IncludeType.values()) {
+            if (includes.contains(type.value) && !type.sourceCategories.isEmpty()) {
+                if (!securityInfoManager.hasPrivilege(loggedInInfo, type.securityObject, "r", demographicNo.toString()))
+                    throw new SecurityException("missing required sec object (" + type.securityObject + ")");
+                categories.addAll(type.sourceCategories);
+            }
+        }
+        if (!categories.isEmpty() && !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo))
+            throw new SecurityException("Access Denied");
+        return Set.copyOf(categories);
     }
 
     private DemographicTo1 buildDemographicTo1(LoggedInInfo loggedInInfo, Demographic demo, Integer id, List<String> include) {
@@ -601,12 +651,36 @@ public class DemographicService extends AbstractServiceImpl {
             throw new WebApplicationException(Response.status(Response.Status.BAD_REQUEST).entity("Request body is required").build());
         }
         Demographic demographic = demoConverter.getAsDomainObject(loggedInInfo, data);
-        demographicManager.createDemographic(loggedInInfo, demographic, data.getAdmissionProgramId());
+        validateFieldLengths(demographic);
+        try {
+            demographicManager.createDemographic(loggedInInfo, demographic, data.getAdmissionProgramId());
+        } catch (RuntimeException failure) {
+            throw extensionWriteFailure(failure);
+        }
         return demoConverter.getAsTransferObject(loggedInInfo, demographic);
     }
 
     /**
-     * Updates demographic information.
+     * Updates demographic information as one command (issue #5298).
+     *
+     * <p>Everything this method writes is one transaction, committed together or not at all: the
+     * custom fields and their archive copy, the waiting-list entry, the archive copy of the stored
+     * patient, the patient row, each extension with its archive copy, and the audit rows the
+     * manager writes for them. The patient row is locked first, so the identifiers kept from the
+     * stored row are the committed ones. A request refused for missing privilege, an invalid
+     * field, or a failed write changes nothing.</p>
+     *
+     * <p>These refusals are answered HTTP 409 with a JSON error code, and likewise change nothing:
+     * {@code WAITING_LIST_ENTRY_NOT_FOUND} when the patient has no current entry on the waiting list the
+     * request names, {@code WAITING_LIST_CHANGED} when the database refuses a conflicting list update,
+     * {@code DEMOGRAPHIC_EXTENSION_NOT_FOUND} when an extension id is not one of
+     * this patient's stored extensions, and {@code DUPLICATE_DEMOGRAPHIC_EXTENSION_KEY} when the
+     * database refuses a second extension with a key the patient already holds. Every extension
+     * is saved under this patient, whatever patient number it carries.</p>
+     *
+     * <p>One record is deliberately outside that transaction: the web-service access log row
+     * ({@code WebServiceLoggingAdvice}), which is written after the transaction has ended so that a
+     * failed request is still recorded.</p>
      *
      * @param data Detailed demographic data to be updated
      * @return Returns the updated demographic data
@@ -614,19 +688,27 @@ public class DemographicService extends AbstractServiceImpl {
     @PUT
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
+    @org.springframework.transaction.annotation.Transactional
     public DemographicTo1 updateDemographicData(DemographicTo1 data) {
         if (data == null || data.getDemographicNo() == null) {
             requireDemographicPrivilege("u");
             throw new WebApplicationException(Response.status(Response.Status.BAD_REQUEST).entity("Request body with demographicNo is required").build());
         }
         LoggedInInfo loggedInInfo = requireDemographicPrivilege("u", data.getDemographicNo());
+        Demographic demographic = demoConverter.getAsDomainObject(loggedInInfo, data);
+        // Reject the whole request before custom fields or waiting-list entries can be changed.
+        validateFieldLengths(demographic, data);
+        applyIdentifierWritePolicy(data, demographic);
         //update demographiccust
         if (data.getNurse() != null || data.getResident() != null || data.getAlert() != null || data.getMidwife() != null || data.getNotes() != null) {
-            DemographicCust demoCust = demographicManager.getDemographicCust(loggedInInfo, data.getDemographicNo());
-            if (demoCust == null) {
-                demoCust = new DemographicCust();
-                demoCust.setId(data.getDemographicNo());
-            }
+            // The stored row used to be read here and changed in place. Inside this transaction that
+            // row is the managed one the manager compares the new values with, so the comparison
+            // found nothing changed and the previous custom fields were overwritten without being
+            // archived. The new values now go in an object of their own; the read privilege that
+            // read required is still checked.
+            demographicManager.checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
+            DemographicCust demoCust = new DemographicCust();
+            demoCust.setId(data.getDemographicNo());
             demoCust.setNurse(data.getNurse());
             demoCust.setResident(data.getResident());
             demoCust.setAlert(data.getAlert());
@@ -635,15 +717,116 @@ public class DemographicService extends AbstractServiceImpl {
             demographicManager.createUpdateDemographicCust(loggedInInfo, demoCust);
         }
 
-        //update waitingList
-        if (data.getWaitingListID() != null) {
-            WLWaitingListUtil.updateWaitingListRecord(data.getWaitingListID().toString(), data.getWaitingListNote(), data.getDemographicNo().toString(), null);
+        //update waitingList (0 is the form's "no list" value, which the helper skips)
+        if (hasSubmittedWaitingList(data) && !updateWaitingListNote(data)) {
+            // The patient has no current entry on the list this request names, typically because
+            // it was removed after the client loaded the form (a removal keeps the entry as
+            // history, which does not count). Saving the rest and answering success would drop
+            // the note silently, or put the patient back on the list; refusing rolls back the
+            // custom fields saved above.
+            throw staleRequest("WAITING_LIST_ENTRY_NOT_FOUND",
+                    "The patient has no current entry on the submitted waiting list; reload before retrying.");
         }
 
-        Demographic demographic = demoConverter.getAsDomainObject(loggedInInfo, data);
-        demographicManager.updateDemographic(loggedInInfo, demographic);
+        try {
+            demographicManager.updateDemographic(loggedInInfo, demographic);
+        } catch (RuntimeException failure) {
+            throw extensionWriteFailure(failure);
+        }
 
         return demoConverter.getAsTransferObject(loggedInInfo, demographic);
+    }
+
+    private static boolean hasSubmittedWaitingList(DemographicTo1 data) {
+        return data.getWaitingListID() != null && data.getWaitingListID() != 0;
+    }
+
+    private static boolean updateWaitingListNote(DemographicTo1 data) {
+        try {
+            return WLWaitingListUtil.updateCurrentWaitingListRecord(data.getWaitingListID().toString(),
+                    data.getWaitingListNote(), data.getDemographicNo().toString(), null);
+        } catch (RuntimeException failure) {
+            if (DemographicWriteConflict.isConflict(failure)) {
+                throw staleRequest("WAITING_LIST_CHANGED", "The waiting list changed; reload before retrying.");
+            }
+            throw failure;
+        }
+    }
+
+    private static RuntimeException extensionWriteFailure(RuntimeException failure) {
+        if (failure instanceof DemographicExtensionNotFoundException) {
+            // The manager refused before its first write, and the transaction rolls back what this
+            // method saved before calling it. The message names neither the id nor another patient.
+            return staleRequest("DEMOGRAPHIC_EXTENSION_NOT_FOUND",
+                    "A submitted extension is not a stored extension of this patient; reload before retrying.");
+        }
+        if (!DemographicWriteConflict.isDuplicateExtensionKey(failure)) {
+            return failure;
+        }
+        ErrorResponse error = ErrorResponse.of(
+                "DUPLICATE_DEMOGRAPHIC_EXTENSION_KEY", "The request would create a duplicate demographic extension key.");
+        return new WebApplicationException(failure, Response.status(Response.Status.CONFLICT)
+                .type(MediaType.APPLICATION_JSON).entity(error).build());
+    }
+
+    /** HTTP 409 with a JSON error code: the request no longer matches what is stored. Rolls the update back. */
+    private static WebApplicationException staleRequest(String code, String message) {
+        return new WebApplicationException(Response.status(Response.Status.CONFLICT)
+                .type(MediaType.APPLICATION_JSON).entity(ErrorResponse.of(code, message)).build());
+    }
+
+    /** Resolve omitted identifiers under the row lock before related records are changed. */
+    private void applyIdentifierWritePolicy(DemographicTo1 data, Demographic demographic) {
+        var profile = io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteProfile.current();
+        DemographicDao records = updateRecords != null ? updateRecords
+                : io.github.carlos_emr.carlos.utility.SpringUtils.getBean(DemographicDao.class);
+        // Hold the existing row while preserving identifiers absent from a minimized response.
+        Demographic previous;
+        try {
+            previous = profile == io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteProfile.PRESERVE_HIDDEN_IDENTIFIERS
+                    ? records.findFreshForUpdate(data.getDemographicNo()) : records.findForUpdate(data.getDemographicNo());
+        } catch (RuntimeException failure) {
+            if (io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteConflict.isConflict(failure)) {
+                throw new WebApplicationException(Response.status(Response.Status.CONFLICT)
+                        .entity("Patient record changed; reload before retrying").build());
+            }
+            throw failure;
+        }
+        if (previous == null) throw new WebApplicationException(Response.Status.NOT_FOUND);
+        if (profile == io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteProfile.PRESERVE_HIDDEN_IDENTIFIERS) {
+            if (data.getSin() == null) demographic.setSin(previous.getSin());
+            if (data.getHin() == null) demographic.setHin(previous.getHin());
+        }
+    }
+
+    private static void validateFieldLengths(Demographic demographic) {
+        refuseFieldLengthErrors(demographic.validateFieldLengths());
+    }
+
+    /**
+     * The update also writes the custom fields and, when a list is named, the waiting-list note;
+     * both are VARCHAR(255) and are checked with the patient row before anything is written (#5869).
+     */
+    private static void validateFieldLengths(Demographic demographic, DemographicTo1 data) {
+        List<String> errors = new ArrayList<>(demographic.validateFieldLengths());
+        DemographicCust posted = new DemographicCust();
+        posted.setNurse(data.getNurse());
+        posted.setResident(data.getResident());
+        posted.setAlert(data.getAlert());
+        posted.setMidwife(data.getMidwife());
+        errors.addAll(posted.validateFieldLengths());
+        if (hasSubmittedWaitingList(data)) {
+            errors.addAll(WaitingList.validateNoteLength(data.getWaitingListNote()));
+        }
+        refuseFieldLengthErrors(errors);
+    }
+
+    private static void refuseFieldLengthErrors(List<String> errors) {
+        if (!errors.isEmpty()) {
+            // The validator names fields and limits; it never includes submitted patient values.
+            throw new WebApplicationException(Response.status(Response.Status.BAD_REQUEST)
+                    .type(MediaType.TEXT_PLAIN).entity(String.join("; ", errors)).build());
+        }
     }
 
     /**

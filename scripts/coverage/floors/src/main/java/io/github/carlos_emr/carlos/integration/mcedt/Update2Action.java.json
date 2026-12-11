@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/Update2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 98.21428571428571,
+    "sourceBlob": "2b95c5f969b7753301313dcdbbdb8b0c0e8f33d3"
+  },
+  "evidenceSha256": "9ab4241b3c115bd8bb8ffffb2ac15942e1a6733463405735e8b4d4133137ad13"
+}

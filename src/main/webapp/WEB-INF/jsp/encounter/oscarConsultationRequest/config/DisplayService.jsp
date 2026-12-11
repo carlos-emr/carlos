@@ -44,9 +44,10 @@
     }
 %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConTitlebar" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -98,12 +99,13 @@
             <div class="col-md-9">
                 <p>
                     <fmt:message key="encounter.oscarConsultationRequest.config.DisplayService.msgCheckOff">
-                        <fmt:param value="${serviceDesc}" />
+                        <%-- fmt:message does not escape its parameters; serviceDesc is database-stored text. --%>
+                        <fmt:param value="<%= SafeEncode.forHtmlContent(serviceDesc) %>" />
                     </fmt:message>
                 </p>
 
                 <form action="${pageContext.request.contextPath}/encounter/UpdateServiceSpecialists" method="post">
-                    <input type="hidden" name="serviceId" value="<%=serviceId %>">
+                    <input type="hidden" name="serviceId" value="<carlos:encode value='<%= serviceId %>' context="htmlAttribute"/>">
                     <input type="submit" class="btn btn-primary mb-3"
                            value="<fmt:message key="encounter.oscarConsultationRequest.config.DisplayService.btnUpdateServices"/>">
 
@@ -131,8 +133,8 @@
                                     boolean isChecked = specialistInField.contains(specId);
                             %>
                             <tr>
-                                <td><input type="checkbox" name="specialists" value="<%=specId%>" <%=isChecked ? "checked" : ""%>></td>
-                                <td><carlos:encode value='<%= lName + " " + fName + (proLetters == null ? "" : " " + proLetters) %>' context="html"/></td>
+                                <td><input type="checkbox" id="specialist_<carlos:encode value='<%= String.valueOf(i) %>' context="htmlAttribute"/>" name="specialists" value="<carlos:encode value='<%= specId %>' context="htmlAttribute"/>" <%=isChecked ? "checked" : ""%>></td>
+                                <td><label for="specialist_<carlos:encode value='<%= String.valueOf(i) %>' context="htmlAttribute"/>" class="mb-0"><carlos:encode value='<%= lName + " " + fName + (proLetters == null ? "" : " " + proLetters) %>' context="html"/></label></td>
                                 <td><carlos:encode value='<%= address %>' context="html"/></td>
                                 <td><carlos:encode value='<%= phone %>' context="html"/></td>
                                 <td><carlos:encode value='<%= fax %>' context="html"/></td>

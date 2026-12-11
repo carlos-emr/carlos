@@ -14,8 +14,9 @@
 
 --%>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="org.apache.commons.lang3.StringUtils,io.github.carlos_emr.carlos.log.*" %>
+<%@page import="io.github.carlos_emr.carlos.log.*" %>
 <%@page import="java.text.SimpleDateFormat" %>
+<%@page import="io.github.carlos_emr.carlos.hospitalReportManager.HRMReportPatientLink" %>
 <%@page import="java.util.Objects" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -23,7 +24,7 @@
 
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -53,7 +54,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.hospitalReportManager.dao.*" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.data.EctFormData" %>
-<%@ page import="org.owasp.encoder.Encode" %>
+
 <%@ page import="io.github.carlos_emr.carlos.log.LogAction" %>
 <%@ page import="io.github.carlos_emr.carlos.log.LogConst" %>
 <%@ page import="io.github.carlos_emr.carlos.hospitalReportManager.HRMDisplayReport2Action" %>
@@ -63,6 +64,7 @@
 <%@ page import="io.github.carlos_emr.carlos.hospitalReportManager.dao.*" %>
 <%@ page import="io.github.carlos_emr.carlos.hospitalReportManager.model.HRMReportCriteria" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <!DOCTYPE html>
 
@@ -77,10 +79,28 @@
     String hrmReportTime = "";
     Integer hrmDuplicateNum = null;
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    HRMDocument document = hrmDocumentDao.findById(hrmReportId).get(0);
+
+    // Patient access is decided before the report row or its file is read: a report filed to a
+    // patient this provider is locked out of is refused as the chart is. HRMDisplayReport2Action
+    // has already refused a direct request; the check is repeated here because the inbox
+    // (oscarMDS/Page.jsp) includes this page without going through that action. An included page
+    // cannot set a status, so there the refusal is a line of text in place of the report, and
+    // nothing of the report or the patient is written either way.
+    if (!HRMReportAccess.mayReadReport(SpringUtils.getBean(SecurityInfoManager.class),
+            hrmDocumentToDemographicDao, loggedInInfo, hrmReportId)) {
+        if (request.getAttribute(RequestDispatcher.INCLUDE_REQUEST_URI) == null) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+        } else {
+%><div class="hrm-report-refused" role="alert"><fmt:message key="demographic.demographiceditdemographic.accessDenied"/></div><%
+        }
+        return;
+    }
+
+    HRMDocument document = hrmDocumentDao.find(hrmReportId.intValue());
+    if (document == null) { response.sendError(404); return; }
     HRMReport hrmReport = null;
-    Map<Integer, Date> dupReportDates = new HashMap<Integer, Date>();
-    Map<Integer, Date> dupTimeReceived = new HashMap<Integer, Date>();
+    io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.History versionHistory =
+        new io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.History(java.util.List.of(), false);
     HRMDocumentToDemographic demographicLink = null;
     List<HRMDocumentToDemographic> demographicLinkList = null;
     List<HRMCategory> hrmCategories = null;
@@ -99,11 +119,12 @@
 
         if (hrmReport != null) {
             hrmCategories = hrmCategoryDao.findAll();
-            hrmReportTime = document.getTimeReceived().toString();
+            hrmReportTime = java.util.Objects.toString(document.getTimeReceived(), "");
             hrmDuplicateNum = document.getNumDuplicatesReceived();
 
             demographicLinkList = hrmDocumentToDemographicDao.findByHrmDocumentId(document.getId());
-            demographicLink = (demographicLinkList.size() > 0 ? demographicLinkList.get(0) : null);
+            // The patient buttons act for the patient whose chart opened the report, when it is linked to them (#5060).
+            demographicLink = HRMReportPatientLink.choose(demographicLinkList, request.getParameter("demographicNo"));
 
             providerLinkList = hrmDocumentToProviderDao.findByHrmDocumentIdNoSystemUser(document.getId());
 
@@ -158,24 +179,9 @@
             documentComments = hrmDocumentCommentDao.getCommentsForDocument(hrmReportId);
 
 
-            String duplicateLabIdsString = StringUtils.trimToNull(request.getParameter("duplicateLabIds"));
+            versionHistory = SpringUtils.getBean(io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.class)
+                .history(loggedInInfo, document, hrmReport, request.getParameter("duplicateLabIds"), request.getLocale());
 
-
-            if (duplicateLabIdsString != null) {
-                String[] duplicateLabIdsStringSplit = duplicateLabIdsString.split(",");
-                for (String tempId : duplicateLabIdsStringSplit) {
-                    tempId = tempId.trim();
-                    int parsedId;
-                    try { parsedId = Integer.parseInt(tempId); } catch (NumberFormatException e) {
-                        MiscUtils.getLogger().warn("Skipping invalid HRM duplicate lab ID: {}", tempId);
-                        continue;
-                    }
-                    HRMDocument doc = hrmDocumentDao.find(parsedId);
-                    dupReportDates.put(parsedId, doc.getReportDate());
-                    dupTimeReceived.put(parsedId, doc.getTimeReceived());
-                }
-
-            }
         }
     }
 
@@ -389,17 +395,33 @@
     <script type="text/javascript">
         var contextpath = "<%=request.getContextPath()%>";
 
+        /**
+         * The patient this report is linked to now.
+         *
+         * A report can be unlinked and linked to another patient without the page reloading:
+         * hrmActions.js keeps the hidden demofind field current. The number the buttons were
+         * rendered with is then the previous patient, so the field is read first and the rendered
+         * number only stands in where a page has no such field (#7000).
+         */
+        function hrmLinkedDemographic(docId, renderedDemographicNo) {
+            var field = document.getElementById('demofind' + docId + 'hrm');
+            return field ? field.value : renderedDemographicNo;
+        }
+
         function popupPatient(height, width, url, windowName, docId, d) {
+            d = hrmLinkedDemographic(docId, d);
             if (!d) {
-                d = document.getElementById('demofind' + docId + 'hrm').value;
+                // Not linked to a patient: there is no chart, message or tickler to open.
+                return false;
             }
             urlNew = url + encodeURIComponent(d);
             return popup2(height, width, 0, 0, urlNew, windowName);
         }
 
         function popupPatientTickler(height, width, url, windowName, docId, d, n) {
+            d = hrmLinkedDemographic(docId, d);
             if (!d) {
-                d = document.getElementById('demofind' + docId + 'hrm').value;
+                return false;
             }
             urlNew = url + "method=edit&tickler.demographic_webName=" + encodeURIComponent(n) + "&tickler.demographicNo=" + encodeURIComponent(d) + "&docType=HRM&docId=" + encodeURIComponent(docId);
             return popup2(height, width, 0, 0, urlNew, windowName);
@@ -439,10 +461,12 @@
                onclick="popupPatient(700,960,'<%= request.getContextPath() %>/messenger/SendDemoMessage?demographic_no=','msg', '<%=hrmReportId%>','<%=demographicNo %>')" <%=btnDisabled %>/>
         <input type="button" id="mainTickler_<%=hrmReportId%>" value="Tickler"
                onClick="popupPatient(710, 1024,'<%= request.getContextPath() %>/tickler/ForwardDemographicTickler?docType=HRM&docId=<%=hrmReportId%>&demographic_no=', 'Tickler','<%=hrmReportId%>','<%=demographicNo %>')" <%=btnDisabled %>>
+        <%-- The handler's URL must stay on one line: a line break inside a JavaScript string stops the
+             whole handler compiling, and the button then does nothing (#3711). --%>
+        <fmt:message key="oscarMDS.segmentDisplay.labResults" var="hrmEchartReason"/>
         <input type="button" id="mainEchart_<%=hrmReportId%>"
                value=" <fmt:message key="oscarMDS.segmentDisplay.btnEChart"/> "
-               onClick="popupPatient(710, 1024,'<%= request.getContextPath() %>/encounter/IncomingEncounter?updateParent=false&reason=
-               <fmt:message key="oscarMDS.segmentDisplay.labResults"/>&curDate=<%=currentDate%>>&appointmentNo=&appointmentDate=&startTime=&status=&demographicNo=', 'encounter', '<%=hrmReportId%>','<%=demographicNo %>')" <%=btnDisabled %>>
+               onClick="popupPatient(710, 1024,'<%= request.getContextPath() %>/encounter/IncomingEncounter?updateParent=false&reason=${carlos:forUriComponent(hrmEchartReason)}&curDate=<%=currentDate%>&appointmentNo=&appointmentDate=&startTime=&status=&demographicNo=', 'encounter', '<%=hrmReportId%>','<%=demographicNo %>')" <%=btnDisabled %>>
         <input type="button" id="mainMaster_<%=hrmReportId%>"
                value=" <fmt:message key="oscarMDS.segmentDisplay.btnMaster"/>"
                onClick="popupPatient(710,1024,'<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=','master','<%=hrmReportId%>','<%=demographicNo %>')" <%=btnDisabled %>>
@@ -514,11 +538,15 @@
                     // This ensures compatibility with reports uploaded before UTF-8 encoding migration
                     String noMessageIdHash = document.getReportHash();
 
-                    if (hrmReport.getFileExtension() != null && (".gif".equals(hrmReport.getFileExtension()) || ".jpg".equals(hrmReport.getFileExtension()) || ".png".equals(hrmReport.getFileExtension()))) {
+                    String fileExtension = hrmReport.getFileExtension();
+                    String format = fileExtension == null ? "" : fileExtension.strip().toLowerCase(java.util.Locale.ROOT);
+                    boolean inlineImage = java.util.Set.of(".gif", ".jpg", ".jpeg", ".png").contains(format);
+                    boolean inlinePdf = ".pdf".equals(format);
+                    if (inlineImage) {
             %><img
                 src="<%=request.getContextPath() %>/hospitalReportManager/HRMDownloadFile?hash=<%=noMessageIdHash%>"/><br/><%
             }
-            if (hrmReport.getFileExtension() != null && ".pdf".equals(hrmReport.getFileExtension())) {
+            if (inlinePdf) {
         %>
             <%-- The packaged CSP intentionally blocks object/embed (object-src 'none').
                  A same-origin frame allows the browser's PDF viewer without weakening it. --%>
@@ -529,11 +557,11 @@
             <%
                 }
             %><a
-                href="<%=request.getContextPath() %>/hospitalReportManager/HRMDownloadFile?hash=<%=noMessageIdHash%>"><%=(hrmReport.getLegalLastName() + "-" + hrmReport.getLegalFirstName() + "-" + hrmReport.getFirstReportClass() + hrmReport.getFileExtension()).replaceAll("\\s", "_") %>
+                href="<%=request.getContextPath() %>/hospitalReportManager/HRMDownloadFile?hash=<%=noMessageIdHash%>"><%=SafeEncode.forHtml((hrmReport.getLegalLastName() + "-" + hrmReport.getLegalFirstName() + "-" + hrmReport.getFirstReportClass() + (fileExtension == null ? "" : fileExtension)).replaceAll("\\s", "_")) %>
         </a>&nbsp;&nbsp;
             <br/>
             <%
-                if (hrmReport.getFileExtension() != null && (".pdf".equals(hrmReport.getFileExtension()) || ".gif".equals(hrmReport.getFileExtension()) || ".jpg".equals(hrmReport.getFileExtension()) || ".png".equals(hrmReport.getFileExtension()))) {
+                if (inlinePdf || inlineImage) {
             %>
             <span>(Please use the link above to download the attachement.)</span>
             <%
@@ -860,8 +888,15 @@
     </div>
     <div id="descriptionBox">
 
-        Add a description:
+        <label for="descriptionField_<%=hrmReportId %>_hrm">Add a description:</label>
+        <%-- HRMDocument.description holds DESCRIPTION_MAX_LENGTH code points. No maxlength: a browser
+             clips a paste to maxlength in UTF-16 units before any check runs. hrmActions.js
+             setDescription() and HRMModifyDocument2Action refuse a longer description with the
+             message below. --%>
+        <fmt:message key="dms.error.descriptionTooLong" var="hrmDescriptionTooLongText"/>
         <input type="text" id="descriptionField_<%=hrmReportId %>_hrm" size="100"
+               data-max-code-points="<%= HRMDocument.DESCRIPTION_MAX_LENGTH %>"
+               data-too-long-message="${carlos:forHtmlAttribute(hrmDescriptionTooLongText)}"
                value="<carlos:encode value='<%= document.getDescription() %>' context="htmlAttribute"/>"/><br/>
 
         <div class="boxButton">
@@ -968,59 +1003,30 @@
     </script>
 
     <%
-        String duplicateLabIdsString = StringUtils.trimToNull(request.getParameter("duplicateLabIds"));
-        if (duplicateLabIdsString != null) {
-
-            SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd hh:mm");
-    %>
-    <div id="duplicatesMessage">
-        Duplicate Report History:<br/><br/>
-
-        <table>
-            <tr>
-                <th>ID</th>
-                <th>Report Date</th>
-                <th>Date Received</th>
-                <th></th>
-            </tr>
-            <%
-                //need datetime of report.
-                String[] duplicateLabIdsStringSplit = duplicateLabIdsString.split(",");
-                for (String tempId : duplicateLabIdsStringSplit) {
-                    tempId = tempId.trim();
-                    int parsedId;
-                    try { parsedId = Integer.parseInt(tempId); } catch (NumberFormatException e) {
-                        MiscUtils.getLogger().warn("Skipping invalid HRM duplicate lab ID in display: {}", tempId);
-                        continue;
-                    }
-            %>
-            <tr>
-                <td><carlos:encode value='<%= String.valueOf(parsedId) %>' context="html"/>
-                </td>
-                                    <c:set var="__enc_1"><carlos:encode value='<%= tempId %>' context="uriComponent"/></c:set>
-                           <c:set var="__enc_2"><carlos:encode value='<%= tempId %>' context="uriComponent"/></c:set>
-                           <c:set var="__enc_3"><carlos:encode value='<%= request.getParameter("providerNo") != null ? request.getParameter("providerNo") : "" %>' context="uriComponent"/></c:set><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
-                           <c:set var="__enc_4"><carlos:encode value='<%= request.getParameter("searchProviderNo") != null ? request.getParameter("searchProviderNo") : "" %>' context="uriComponent"/></c:set><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
-                           <c:set var="__enc_5"><carlos:encode value='<%= request.getParameter("status") != null ? request.getParameter("status") : "" %>' context="uriComponent"/></c:set><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
-                           <c:set var="__enc_6"><carlos:encode value='<%= request.getParameter("demoName") != null ? request.getParameter("demoName") : "" %>' context="uriComponent"/></c:set><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
-       <td><%=formatter.format(dupReportDates.get(parsedId)) %>
-                </td>
-                <td><%=formatter.format(dupTimeReceived.get(parsedId)) %>
-                </td>
-                <td><input type="button" value="Open Report"
-                           onclick="window.open('?id=<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>&segmentId=<carlos:encode value='${__enc_2}' context="javaScriptAttribute"/>&providerNo=<carlos:encode value='${__enc_3}' context="javaScriptAttribute"/>&searchProviderNo=<carlos:encode value='${__enc_4}' context="javaScriptAttribute"/>&status=<carlos:encode value='${__enc_5}' context="javaScriptAttribute"/>&demoName=<carlos:encode value='${__enc_6}' context="javaScriptAttribute"/>', null)"/>
-                </td>
-            </tr>
-
-            <%
-                }
-
-            %></table>
-    </div>
-    <%
+        if (versionHistory.incomplete()) {
+    %><div role="alert"><fmt:message key="hrm.version.unavailable"/></div><%
+        }
+        if (!versionHistory.versions().isEmpty()) {
+            // The patient this page shows, for the version links below; empty when the report is unlinked.
+            pageContext.setAttribute("hrmHistoryDemographicNo", demographicNo);
+    %><div id="duplicatesMessage"><table><thead><tr><th>ID</th><th><fmt:message key="hrm.version.history"/></th></tr></thead><tbody><%
+            for (io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.Version version : versionHistory.versions()) {
+    %><c:url value="/hospitalReportManager/Display" var="historyUrl">
+        <c:param name="id" value="<%=String.valueOf(version.id())%>"/>
+        <c:param name="segmentId" value="<%=String.valueOf(version.id())%>"/>
+        <c:param name="providerNo" value="${param.providerNo}"/>
+        <c:param name="searchProviderNo" value="${param.searchProviderNo}"/>
+        <c:param name="status" value="${param.status}"/>
+        <c:param name="demoName" value="${param.demoName}"/>
+        <%-- The patient this page shows: a version linked to more than one patient opens for the same one. --%>
+        <c:if test="${not empty hrmHistoryDemographicNo}"><c:param name="demographicNo" value="${hrmHistoryDemographicNo}"/></c:if>
+    </c:url><%-- Keep the existing report-window opener used by HRM refresh paths. --%>
+    <tr><td><a href="<carlos:encode value='${historyUrl}' context='htmlAttribute'/>" onclick="window.open(this.href, null); return false;"><%=version.id()%></a></td>
+    <td><carlos:encode value='<%=version.label()%>' context="html"/></td></tr><%
+            }
+    %></tbody></table></div><%
         }
     %>
-
 
 </div>
 </body>

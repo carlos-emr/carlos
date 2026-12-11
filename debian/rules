@@ -54,10 +54,10 @@ MVN        := mvn -B -Dmaven.repo.local=$(MVN_REPO)
 # -Dmaven.compiler.fork=true: the in-process javac of this single-module WAR
 # holds the Maven JVM's jars and the whole compile file set in ONE process and
 # can exhaust a 4096 file-descriptor limit part-way through. Forking splits the
-# load. -Pskip-dependency-lock: JitPack artifacts re-hash between fetches, so
-# the lock check is a false positive on a normal build; a release build that
-# wants it enforced drops the profile.
-MVN_FLAGS  := -DskipTests=true -Dcheckstyle.skip=true -Dmaven.compiler.fork=true -Pskip-dependency-lock
+# load. Keep the normal validate-phase dependency lock check enabled: formerly
+# JitPack-served artifacts are now vendored with deterministic bytes in
+# local_repo, so release builds need no integrity-check exemptions.
+MVN_FLAGS  := -DskipTests=true -Dcheckstyle.skip=true -Dmaven.compiler.fork=true
 
 PKG        := carlos-emr
 DPKG       := carlos-emr-drugref
@@ -79,6 +79,14 @@ LIBDIR     := usr/lib/carlos-emr
 TOMCAT_ETC ?= /usr/share/tomcat11/etc
 
 DRUGREF_REF ?= $(shell sed -n 's/^ref=//p' debian/drugref.pin)
+# The pinned ref is built as the DrugRef release the pin's tag= names:
+# fetch-drugref.sh checks the tag against the commit, and the built WAR's
+# Implementation-Version must equal the tag. A ref given in DRUGREF_REF, a
+# DRUGREF_SRC checkout and a DRUGREF_WAR are used as given. `override`: a
+# DRUGREF_TAG= on the make command line must not clear the release checks
+# for the pinned ref; DRUGREF_REF, DRUGREF_SRC and DRUGREF_WAR are the ways
+# to build something else.
+override DRUGREF_TAG := $(if $(filter $(shell sed -n 's/^ref=//p' debian/drugref.pin),$(DRUGREF_REF)),$(shell sed -n 's/^tag=//p' debian/drugref.pin))
 
 CHROMIUM_REV        ?= $(shell sed -n 's/^rev=//p' debian/chromium.pin)
 CHROMIUM_CHROME_SHA ?= $(shell sed -n 's/^chrome_sha256=//p' debian/chromium.pin)
@@ -123,20 +131,56 @@ override_dh_auto_build:
 	# needs no separate Flyway CLI download and the migrations it applies are
 	# byte-identical to the ones the deployed WAR validates against at boot.
 	$(CURDIR)/debian/build-flyway-runner.sh $(BUILDDIR)/carlos.war $(BUILDDIR)
+	sh $(CURDIR)/debian/build-configuration-preflight.sh $(BUILDDIR)
+	# Bind the supplied/built WAR to the committed physical schema contract.
+	python3 scripts/schema-contract.py --verify-files --verify-war $(BUILDDIR)/carlos.war
+	# Refuse a WAR that bundles an API Tomcat 11 supplies (EL, Servlet,
+	# Annotations, Tomcat's own classes) or lacks JSTL, which Tomcat does not
+	# supply (#5416). Tomcat loads those packages from its own lib/ first, so such
+	# a copy is used only for a class the container lacks; otherwise it only
+	# misleads what runs beside Tomcat, such as the Flyway runner's class path.
+	python3 scripts/check-war-container-apis.py $(BUILDDIR)/carlos.war
+	# Exactly one Commons Logging implementation in the WAR (#5413). Maven bans
+	# the known duplicates; this also covers a prebuilt CARLOS_WAR and any
+	# library that shades its own copy of org.apache.commons.logging.
+	python3 $(CURDIR)/debian/check-war-commons-logging.py $(BUILDDIR)/carlos.war
+	python3 $(CURDIR)/debian/check-war-jaxb.py $(BUILDDIR)/carlos.war
+	python3 scripts/test-o19-input-lifecycle.py
 ifeq ($(SKIP_DRUGREF),)
+	# override_dh_auto_install unpacks $(BUILDDIR)/drugref2.war, so a WAR
+	# reaches that path only once this build has accepted it: the previous
+	# build's copy goes first, and the candidate is checked before it moves.
+	# A DRUGREF_WAR is copied aside before that, since it may name either path;
+	# if it cannot be read, the outputs are still cleared.
 	set -e; \
+	prebuilt=""; \
 	if [ -n "$$DRUGREF_WAR" ]; then \
 	  echo "using prebuilt DrugRef WAR: $$DRUGREF_WAR"; \
-	  cp -f "$$DRUGREF_WAR" $(BUILDDIR)/drugref2.war; \
+	  prebuilt="$$(mktemp $(BUILDDIR)/drugref2.war.prebuilt.XXXXXX)" && \
+	    cp -f "$$DRUGREF_WAR" "$$prebuilt" || { \
+	    rm -f "$$prebuilt" $(BUILDDIR)/drugref2.war $(BUILDDIR)/drugref2.war.candidate; exit 1; }; \
+	fi; \
+	rm -f $(BUILDDIR)/drugref2.war $(BUILDDIR)/drugref2.war.candidate; \
+	release=""; \
+	if [ -n "$$prebuilt" ]; then \
+	  mv -f "$$prebuilt" $(BUILDDIR)/drugref2.war.candidate; \
 	else \
 	  src="$$DRUGREF_SRC"; \
 	  if [ -z "$$src" ]; then \
-	    $(CURDIR)/debian/fetch-drugref.sh "$(DRUGREF_REF)" $(BUILDDIR)/drugref-src; \
+	    $(CURDIR)/debian/fetch-drugref.sh "$(DRUGREF_REF)" $(BUILDDIR)/drugref-src "$(DRUGREF_TAG)"; \
 	    src=$(BUILDDIR)/drugref-src; \
+	    release="$(DRUGREF_TAG)"; \
 	  fi; \
-	  $(MVN) -f "$$src/pom.xml" $(MVN_FLAGS) -Dmaven.test.skip=true clean package; \
-	  cp -f "$$src"/target/drugref2*.war $(BUILDDIR)/drugref2.war; \
-	fi
+	  lock="$$(realpath --relative-to="$$src" "$(CURDIR)/debian/drugref-dependencies-lock.json")"; \
+	  $(MVN) -f "$$src/pom.xml" $(MVN_FLAGS) -Dmaven.test.skip=true \
+	    "-DdependencyLock.filename=$$lock" \
+	    se.vandmo:dependency-lock-maven-plugin:1.1.1:check clean package; \
+	  cp -f "$$src"/target/drugref2*.war $(BUILDDIR)/drugref2.war.candidate; \
+	fi; \
+	if [ -n "$$release" ]; then \
+	  python3 debian/check-drugref-release.py $(BUILDDIR)/drugref2.war.candidate "$$release"; \
+	fi; \
+	mv -f $(BUILDDIR)/drugref2.war.candidate $(BUILDDIR)/drugref2.war
 endif
 ifeq ($(SKIP_EFORM_RENDERER),)
 	# Chromium is fetched, never built: compiling it here would dwarf the rest
@@ -174,9 +218,12 @@ override_dh_auto_test:
 	# because a malformed one fails an import at a clinic, not a build.
 	set -e; for f in debian/assets/o19-manifest/*.json; do \
 	  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); \
-	    assert type(d.get("format")) is int and d["format"]==1 and d.get("kind")' "$$f" \
-	    || { echo "carlos-emr: OSCAR 19 manifest $$f is malformed (not format 1, or not JSON)" >&2; exit 1; }; \
+	    formats={"o19map-schema":4,"o19map-props":1,"o19-preflight":2,"o19-stock-eform-assets":1}; \
+	    sys.exit(not (type(d.get("format")) is int and d["format"]==formats.get(d.get("kind"))))' "$$f" \
+	    || { echo "carlos-emr: OSCAR 19 manifest $$f is malformed (unsupported kind/format, or not JSON)" >&2; exit 1; }; \
 	done
+	python3 -c 'import hashlib,json,pathlib; d=json.load(open("debian/assets/o19-manifest/stock-eform-assets.json")); root=pathlib.Path("src/main/webapp/WEB-INF/eform-assets"); assert all(hashlib.sha256((root/name).read_bytes()).hexdigest()==rule["sha256"] for name,rule in d["assets"].items())'
+	python3 -c 'import json; d=json.load(open("debian/assets/o19-manifest/stock-eform-assets.json")); expected={"BNK.png","LabDecisionSupport3_2024.js","LabEngine_2023.js","LocationsLab_Nov2020.js","blank.rtl","clinic_letter.rtl","consultation_letter.rtl","editControl2.js","editor_help.html","jquery-1.12.0.min.js","jquery-3.1.0.min.js","patient_letter.rtl","signature_pad.min.js"}; assert set(d["deployed"])==expected and len(d["deployed"])==len(expected)'
 
 override_dh_auto_clean:
 	rm -rf $(BUILDDIR)
@@ -185,6 +232,8 @@ override_dh_auto_install:
 	set -e; \
 	install -d $(STAGE)/$(SHAREDIR)/webapp/carlos; \
 	cd $(STAGE)/$(SHAREDIR)/webapp/carlos && $(JAVA_HOME)/bin/jar xf $(BUILDDIR)/carlos.war
+	# Configure runs this read-only check with the candidate WAR's Spring libraries.
+	test -f $(STAGE)/$(SHAREDIR)/webapp/carlos/WEB-INF/classes/io/github/carlos_emr/carlos/config/PackagedReportLeaseCheck.class
 	# Packaged JSPs change on upgrades, which restart Tomcat. Keep the shared
 	# WAR/devcontainer hot-reload defaults, and preserve application web.xml values.
 	test ! -e $(STAGE)/$(SHAREDIR)/webapp/carlos/WEB-INF/tomcat-web.xml
@@ -199,6 +248,9 @@ override_dh_auto_install:
 	# diff the SQL that carlos-ctl applies without unpacking a webapp.
 	install -d $(STAGE)/$(SHAREDIR)/schema
 	cp -a database/mysql/migration $(STAGE)/$(SHAREDIR)/schema/
+	install -d $(STAGE)/$(SHAREDIR)/schema/contracts
+	install -m 0644 database/mysql/schema-contract/*.json $(STAGE)/$(SHAREDIR)/schema/contracts/
+	install -m 0644 database/mysql/collation-policy.json $(STAGE)/$(SHAREDIR)/schema/
 	# Data-fixup scripts for IMPORTED rows: Flyway runs on the empty deploy
 	# before an import and never sees clinic data, so carlos-ctl import-o19
 	# replays the Rich Text Letter seed + 2026.3.0 scripts itself. The
@@ -269,6 +321,10 @@ override_dh_auto_install:
 	install -m 0644 debian/assets/tomcat/tomcat-users.xml $(STAGE)/etc/carlos-emr/tomcat/tomcat-users.xml
 	install -m 0644 debian/assets/tomcat/Catalina/localhost/carlos.xml \
 	    $(STAGE)/etc/carlos-emr/tomcat/Catalina/localhost/carlos.xml
+	# The lease check reads packaged classpath defaults only for the stock
+	# deployment. Keep their descriptor checksums outside operator-owned /etc.
+	(cd $(STAGE)/etc/carlos-emr/tomcat && sha256sum server.xml context.xml catalina.properties Catalina/localhost/carlos.xml) \
+	    > $(STAGE)/$(SHAREDIR)/tomcat-deployment.sha256
 	# nginx front door + ModSecurity/CRS policy
 	install -d $(STAGE)/etc/nginx/sites-available $(STAGE)/etc/nginx/snippets
 	install -m 0644 debian/assets/nginx/carlos-emr.conf $(STAGE)/etc/nginx/sites-available/carlos-emr
@@ -277,6 +333,14 @@ override_dh_auto_install:
 	install -d $(STAGE)/etc/nginx/conf.d
 	install -m 0644 debian/assets/nginx/conf.d/carlos-emr-limits.conf \
 	    $(STAGE)/etc/nginx/conf.d/carlos-emr-limits.conf
+	# Declarations added after 2026.08.0-beta10 that the site needs: a file of their
+	# own, so an operator's kept carlos-emr-limits.conf cannot leave them undeclared.
+	install -m 0644 debian/assets/nginx/conf.d/carlos-emr-site-http.conf \
+	    $(STAGE)/etc/nginx/conf.d/carlos-emr-site-http.conf
+	# The ONE ID declarations (log format and zones), added after 2026.08.0-beta11
+	# shipped carlos-emr-site-http.conf: a new file again, for the same reason.
+	install -m 0644 debian/assets/nginx/conf.d/carlos-emr-oneid-http.conf \
+	    $(STAGE)/etc/nginx/conf.d/carlos-emr-oneid-http.conf
 	install -d $(STAGE)/etc/carlos-emr/modsecurity
 	install -m 0644 debian/assets/modsecurity/main.conf $(STAGE)/etc/carlos-emr/modsecurity/main.conf
 	install -m 0644 debian/assets/modsecurity/crs-overrides.conf $(STAGE)/etc/carlos-emr/modsecurity/crs-overrides.conf
@@ -302,12 +366,20 @@ override_dh_auto_install:
 	# (/usr/lib/carlos-ctl, /usr/sbin/carlos-ctl and the carlosctl alias);
 	# through 2026.08.0~alpha15 (snapshot24) it was installed here.
 	install -d $(STAGE)/$(LIBDIR)
+	install -m 0755 debian/assets/bin/carlos-emr-mariadb-init $(STAGE)/$(LIBDIR)/
 	install -m 0755 debian/assets/bin/carlos-emr-backup $(STAGE)/$(LIBDIR)/carlos-emr-backup
 	install -m 0755 debian/assets/bin/carlos-emr-cert $(STAGE)/$(LIBDIR)/carlos-emr-cert
 	install -m 0755 debian/assets/bin/carlos-emr-tomcat $(STAGE)/$(LIBDIR)/carlos-emr-tomcat
+	install -m 0755 debian/assets/bin/carlos-emr-config-preflight $(STAGE)/$(LIBDIR)/
+	install -m 0755 debian/assets/bin/carlos-emr-report-lease-check $(STAGE)/$(LIBDIR)/
+	install -m 0644 $(BUILDDIR)/carlos-configuration-preflight.jar $(STAGE)/$(SHAREDIR)/lib/
 	# The OSCAR 19 import-in-progress predicate, consulted by the unit's
 	# ExecCondition= and by the postinst (see the file's header).
 	install -m 0755 debian/assets/bin/carlos-emr-o19-guard $(STAGE)/$(LIBDIR)/carlos-emr-o19-guard
+	# Names (and, for another packaged web server, stops) what holds the
+	# front-door ports or keeps MariaDB from answering root; the postinst runs
+	# it on configure (see the file's header).
+	install -m 0755 debian/assets/bin/carlos-emr-host-conflicts $(STAGE)/$(LIBDIR)/carlos-emr-host-conflicts
 	# The OSCAR 19 import manifests, generated from THIS tree's schema by
 	# scripts/migration/o19/generate_manifests.py and read by carlos-ctl's
 	# importer at run time (its loader checks the "format" every file
@@ -315,6 +387,9 @@ override_dh_auto_install:
 	# never needs a CLI release.
 	install -d $(STAGE)/$(SHAREDIR)/o19-manifest
 	install -m 0644 debian/assets/o19-manifest/*.json $(STAGE)/$(SHAREDIR)/o19-manifest/
+	install -m 0644 scripts/migration/o19/export-medication-floats.py $(STAGE)/$(SHAREDIR)/o19-manifest/
+	install -d $(STAGE)/$(SHAREDIR)/o19-stock-assets
+	install -m 0644 src/main/webapp/WEB-INF/eform-assets/blank.rtl src/main/webapp/WEB-INF/eform-assets/editControl2.js src/main/webapp/WEB-INF/eform-assets/editor_help.html $(STAGE)/$(SHAREDIR)/o19-stock-assets/
 	# Config skeletons the maintainer scripts instantiate (never conffiles:
 	# they carry generated credentials).
 	install -d $(STAGE)/$(SHAREDIR)/skel
@@ -333,6 +408,10 @@ override_dh_auto_install:
 	install -m 0644 debian/assets/skel/carlos-emr.env $(STAGE)/$(SHAREDIR)/skel/carlos-emr.env
 	install -m 0644 debian/assets/skel/backup.env $(STAGE)/$(SHAREDIR)/skel/backup.env
 	install -m 0644 debian/assets/nginx/proxy-params.conf $(STAGE)/$(SHAREDIR)/skel/proxy-params.conf
+	# The packaged limits defaults, outside the conffile an operator may keep:
+	# postinst declares from here any zone the site uses that a kept copy lacks.
+	install -m 0644 debian/assets/nginx/conf.d/carlos-emr-limits.conf \
+	    $(STAGE)/$(SHAREDIR)/skel/carlos-emr-limits.conf
 	# CarlosDocument skeleton. Every directory that a property SET by carlos-ctl
 	# names must be here: Startup.checkAndSetProperty only auto-creates
 	# directories for properties it derives itself (i.e. UNSET ones), so a
@@ -367,9 +446,10 @@ override_dh_auto_install:
 ifeq ($(SKIP_DRUGREF),)
 	install -d debian/$(DPKG)/$(SHAREDIR)/webapp/drugref2
 	cd debian/$(DPKG)/$(SHAREDIR)/webapp/drugref2 && $(JAVA_HOME)/bin/jar xf $(BUILDDIR)/drugref2.war
-	# Exact, validated datasource transform; preserve private db_url/credentials.
-	python3 debian/apply-drugref-jdbc-default.py \
-	    debian/$(DPKG)/$(SHAREDIR)/webapp/drugref2/WEB-INF/classes/spring_config.xml
+	# The application owns MariaDB/legacy URL compatibility. Reject old prebuilt
+	# WARs instead of reintroducing the removed MySQL-only metadata parser.
+	python3 debian/check-drugref-jdbc.py \
+	    debian/$(DPKG)/$(SHAREDIR)/webapp/drugref2
 	# Retain the explicit MariaDB dialect, independently of datasource metadata.
 	install -m 0644 debian/assets/drugref-hibernate.properties \
 	    debian/$(DPKG)/$(SHAREDIR)/webapp/drugref2/WEB-INF/classes/hibernate.properties

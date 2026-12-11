@@ -40,7 +40,9 @@ import io.github.carlos_emr.carlos.commn.model.Contact;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -51,10 +53,42 @@ public class EctDisplayContacts2Action extends EctDisplayAction {
 
     private static final String cmd = "contacts";
 
-    DemographicContactDao demographicContactDao = SpringUtils.getBean(DemographicContactDao.class);
-    ContactDao contactDao = SpringUtils.getBean(ContactDao.class);
-    ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-    ProfessionalSpecialistDao professionalSpecialistDao = SpringUtils.getBean(ProfessionalSpecialistDao.class);
+    final transient DemographicContactDao demographicContactDao;
+    final transient ContactDao contactDao;
+    final transient ProviderDao providerDao;
+    final transient ProfessionalSpecialistDao professionalSpecialistDao;
+
+    /**
+     * Constructs an {@code EctDisplayContacts2Action} resolving collaborators via {@link SpringUtils}.
+     */
+    public EctDisplayContacts2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(DemographicContactDao.class),
+                SpringUtils.getBean(ContactDao.class),
+                SpringUtils.getBean(ProviderDao.class),
+                SpringUtils.getBean(ProfessionalSpecialistDao.class));
+    }
+
+    /**
+     * Constructs an {@code EctDisplayContacts2Action} with explicit collaborator dependencies.
+     *
+     * @param securityInfoManager SecurityInfoManager for patient and privilege checks
+     * @param demographicContactDao DemographicContactDao for demographic contact lookups
+     * @param contactDao ContactDao for contact lookups
+     * @param providerDao ProviderDao for provider lookups
+     * @param professionalSpecialistDao ProfessionalSpecialistDao for specialist lookups
+     */
+    public EctDisplayContacts2Action(SecurityInfoManager securityInfoManager,
+            DemographicContactDao demographicContactDao,
+            ContactDao contactDao,
+            ProviderDao providerDao,
+            ProfessionalSpecialistDao professionalSpecialistDao) {
+        super(securityInfoManager);
+        this.demographicContactDao = demographicContactDao;
+        this.contactDao = contactDao;
+        this.providerDao = providerDao;
+        this.professionalSpecialistDao = professionalSpecialistDao;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
@@ -147,8 +181,9 @@ public class EctDisplayContacts2Action extends EctDisplayAction {
                 String itemHeader = StringUtils.maxLenString(name, 20, 17, ELLIPSES) +
                         ((specialty != null && specialty.length() > 0) ? StringUtils.maxLenString("  " + specialty, 14, 11, ELLIPSES) : "") +
                         ((workPhone != null && workPhone.length() > 0) ? StringUtils.maxLenString("  " + workPhone, 17, 14, ELLIPSES) : "");
-                item.setTitle((contact.isConsentToContact() ? "" : "*") + itemHeader);
-                String consent = contact.isConsentToContact() ? "Ok to contact" : "Do not contact";
+                item.setTitle(SafeEncode.forHtmlContent((contact.isConsentToContact() ? "" : "*") + itemHeader));
+                String consent = contact.getConsentToContact() == null ? "Consent unknown"
+                        : contact.isConsentToContact() ? "Ok to contact" : "Do not contact";
                 item.setLinkTitle(name + " " + specialty + " " + workPhone + " " + consent);
 
                 //item.setDate(contact.getUpdateDate());

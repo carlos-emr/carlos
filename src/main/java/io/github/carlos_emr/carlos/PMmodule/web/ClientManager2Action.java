@@ -74,7 +74,6 @@ import io.github.carlos_emr.carlos.PMmodule.wlservice.WaitListService;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.CdsClientFormDao;
-import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -186,7 +185,7 @@ public class ClientManager2Action extends ActionSupport {
     }
 
     public String admit() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
 
         Admission admission = this.getAdmission();
         Program program = this.getProgram();
@@ -379,7 +378,7 @@ public class ClientManager2Action extends ActionSupport {
         ClientReferral referral = this.getReferral();
 
         int clientId = Integer.parseInt(request.getParameter("id"));
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
 
         Program p1 = this.getProgram();
 
@@ -525,7 +524,7 @@ public class ClientManager2Action extends ActionSupport {
     }
 
     public String service_restrict() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
 
         ProgramClientRestriction restriction = this.getServiceRestriction();
         Integer days = this.getServiceRestrictionLength();
@@ -595,7 +594,7 @@ public class ClientManager2Action extends ActionSupport {
     public String terminate_early() {
 
         int programClientRestrictionId = Integer.parseInt(request.getParameter("restrictionId"));
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         clientRestrictionManager.terminateEarly(programClientRestrictionId, loggedInInfo.getLoggedInProviderNo());
 
         return edit();
@@ -603,7 +602,7 @@ public class ClientManager2Action extends ActionSupport {
 
     public String override_restriction() {
         ProgramClientRestriction restriction = this.getServiceRestriction();
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
 
         ClientReferral referral = this.getReferral();
 
@@ -658,7 +657,7 @@ public class ClientManager2Action extends ActionSupport {
         jadmission.setHeadClientId(headInteger);
         jadmission.setArchived(false);
         jadmission.setClientId(clientInteger);
-        jadmission.setProviderNo((String) request.getSession().getAttribute("user"));
+        jadmission.setProviderNo(LoggedInInfo.requireLoggedInInfoFromSession(request).getLoggedInProviderNo());
         jadmission.setTypeId(Integer.valueOf(type));
         clientManager.saveJointAdmission(jadmission);
         setEditAttributes(request, request.getParameter("clientId"));
@@ -709,15 +708,9 @@ public class ClientManager2Action extends ActionSupport {
         this.setReferral(referral);
         this.setClient(client);
         this.setProvider(provider);
-        OscarLogDao logDao = SpringUtils.getBean(OscarLogDao.class);
-        List<OscarLog> logs = logDao.findByActionAndData("update_referral_date", referralId);
-        if (logs.size() > 0)
-            request.setAttribute("referral_date_updates", logs);
-
-        logs = logDao.findByActionAndData("update_completion_date", referralId);
-        if (logs.size() > 0)
-            request.setAttribute("completion_date_updates", logs);
-
+        // The referral/completion date-change history (audit actions update_referral_date and
+        // update_completion_date) was removed (#6029): nothing writes those actions and no page
+        // renders the history, so the two audit-log reads only ever produced empty, unused lists.
 
         return "view_referral";
     }
@@ -733,15 +726,8 @@ public class ClientManager2Action extends ActionSupport {
         this.setAdmission(admission);
         this.setClient(client);
         this.setProvider(provider);
-        OscarLogDao logDao = SpringUtils.getBean(OscarLogDao.class);
-        List<OscarLog> logs = logDao.findByActionAndData("update_admission_date", admissionId);
-        if (logs.size() > 0)
-            request.setAttribute("admission_date_updates", logs);
-
-        logs = logDao.findByActionAndData("update_discharge_date", admissionId);
-        if (logs.size() > 0)
-            request.setAttribute("discharge_date_updates", logs);
-
+        // The admission/discharge date-change history (audit actions update_admission_date and
+        // update_discharge_date) was removed (#6029) for the same reason as view_referral's.
 
         return "view_admission";
     }
@@ -766,7 +752,7 @@ public class ClientManager2Action extends ActionSupport {
 
     /** As {@link #setEditAttributes(HttpServletRequest, String)}, with the client already loaded. */
     private void setEditAttributes(HttpServletRequest request, String demographicNo, Demographic client) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = LoggedInInfo.requireLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         Integer facilityId = loggedInInfo.getCurrentFacility().getId();
@@ -794,7 +780,6 @@ public class ClientManager2Action extends ActionSupport {
             String inProgramId = String.valueOf(admission.getProgramId());
             String inProgramType = admission.getProgramType();
             if ("service".equalsIgnoreCase(inProgramType)) {
-                se.setAttribute("performDischargeService", Boolean.valueOf(caseManagementManager.hasAccessRight("perform discharges", "access", providerNo, demographicNo, inProgramId)));
                 se.setAttribute("performAdmissionService", Boolean.valueOf(caseManagementManager.hasAccessRight("perform admissions", "access", providerNo, demographicNo, inProgramId)));
 
             }
@@ -1093,7 +1078,7 @@ public class ClientManager2Action extends ActionSupport {
 
         boolean restrict = "true".equals(CarlosProperties.getInstance().getProperty("caisi.cds.restrict_by_program_domain", "false"));
         if (restrict) {
-            domain = programManager.getProgramDomain(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
+            domain = programManager.getProgramDomain(LoggedInInfo.requireLoggedInInfoFromSession(request).getLoggedInProviderNo());
         }
 
         for (Admission admission : admissions) {

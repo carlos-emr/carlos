@@ -72,6 +72,10 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
+        var patients = createAndRegisterMock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
+        var patient = new io.github.carlos_emr.carlos.commn.model.Demographic();
+        patient.setLastName("FAKE-Canonical"); patient.setFirstName("Patient");
+        when(patients.getDemographic(any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(patient);
         SecurityInfoManager securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
@@ -95,6 +99,15 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
         guidelinesMock.close();
         loggedInInfoMock.close();
         servletActionContextMock.close();
+    }
+
+    @Test
+    void shouldRejectZeroPatient_beforeResolvingPatientOrStagingBill() throws Exception {
+        request.setParameter("demographic_no", "0");
+        request.setParameter("appointment_no", "1");
+        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).isNull();
     }
 
     @Test
@@ -193,6 +206,55 @@ class BillingBCSetup2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(reloaded.getActionErrors()).isEmpty();
         assertThat(request.getAttribute("WCBFormNeeds")).isNull();
+    }
+
+    @Test
+    @DisplayName("should hand a WCB form's bill type, fee codes and diagnosis to the bill form it opens")
+    void shouldSeedTheWcbBill_whenTheWcbFormSavesAndBills() throws Exception {
+        // WCB form ▸ Save and Bill forwards here (/billing?newWCBClaim=1) with the form's own post.
+        request.setParameter("demographic_no", "101");
+        request.setParameter("appointment_no", "0");
+        request.setParameter("newWCBClaim", "1");
+        request.setAttribute("billingcodes", List.of("19937", "19940"));
+        request.setAttribute("icd9", "780");
+
+        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        // The bill form builds its own form; it reads this seed, or the bill opened as MSP and blank (#6938).
+        BillingCreateBilling2Form seed =
+                (BillingCreateBilling2Form) request.getAttribute(BillingBCSetup2Action.WCB_BILL_SEED);
+        assertThat(seed).isNotNull();
+        assertThat(seed.getXml_billtype()).isEqualTo("WCB");
+        assertThat(seed.getXml_other1()).isEqualTo("19937");
+        assertThat(seed.getXml_other2()).isEqualTo("19940");
+        assertThat(seed.getXml_diagnostic_detail1()).isEqualTo("780");
+        assertThat(request.getAttribute("newWCBClaim")).isEqualTo("1");
+        assertThat(((BillingSessionBean) request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).getPatientNo())
+                .isEqualTo("101");
+    }
+
+    @Test
+    void shouldLeaveTheDiagnosisBlank_whenTheWcbFormHasNone() throws Exception {
+        request.setParameter("demographic_no", "101");
+        request.setParameter("appointment_no", "0");
+        request.setParameter("newWCBClaim", "1");
+        request.setAttribute("billingcodes", List.of("19937"));
+
+        assertThat(new BillingBCSetup2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        BillingCreateBilling2Form seed =
+                (BillingCreateBilling2Form) request.getAttribute(BillingBCSetup2Action.WCB_BILL_SEED);
+        assertThat(seed.getXml_other1()).isEqualTo("19937");
+        assertThat(seed.getXml_other2()).isNullOrEmpty();
+        // Not the word "null" in the diagnosis box, as the old string concatenation gave.
+        assertThat(seed.getXml_diagnostic_detail1()).isEmpty();
+    }
+
+    @Test
+    void shouldPublishNoWcbSeed_whenAnOrdinaryBillIsOpened() throws Exception {
+        openBill("101", "11");
+
+        assertThat(request.getAttribute(BillingBCSetup2Action.WCB_BILL_SEED)).isNull();
     }
 
     private String openBill(String demographicNo, String appointmentNo) throws Exception {

@@ -23,6 +23,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
+import java.util.List;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -44,7 +45,9 @@ import org.mockito.quality.Strictness;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormReportToolDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionReportDao;
+import io.github.carlos_emr.carlos.commn.model.EFormReportTool;
 import io.github.carlos_emr.carlos.commn.model.PreventionReport;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.DemographicSetsManager;
@@ -53,6 +56,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prev.reports.Report;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.webserv.rest.to.AbstractSearchResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.GenericRestResponse.ResponseStatus;
 import io.github.carlos_emr.carlos.webserv.rest.to.RestResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.EFormReportToolTo1;
@@ -91,6 +95,7 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
      * SpringUtils dependencies cannot initialize in a unit context.
      */
     private Report stubReport;
+    private RuntimeException stubReportFailure;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -119,6 +124,7 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
 
             @Override
             protected Report buildPreventionReport(LoggedInInfo info, String providerNo, PreventionSearchTo1 search) {
+                if (stubReportFailure != null) throw stubReportFailure;
                 return stubReport;
             }
         };
@@ -137,6 +143,34 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         if (carlosPropertiesMock != null) {
             carlosPropertiesMock.close();
+        }
+    }
+
+    @Nested
+    @DisplayName("eformReportToolList")
+    class EFormReportToolList {
+
+        @Test
+        @DisplayName("should return existing report with zero records")
+        void shouldReturnExistingReport_withZeroRecords() {
+            EFormReportTool reportTool = new EFormReportTool();
+            reportTool.setId(17);
+            reportTool.setName("empty_report");
+            reportTool.setEformId(23);
+
+            when(mockEFormReportToolManager.findAll(
+                    any(), eq(0), eq(EFormReportToolDao.MAX_LIST_RETURN_SIZE)))
+                    .thenReturn(List.of(reportTool));
+            when(mockEFormReportToolManager.getNumRecords(any(), eq(reportTool))).thenReturn(0);
+
+            AbstractSearchResponse<EFormReportToolTo1> response = service.eformReportToolList();
+
+            assertThat(response.getTotal()).isEqualTo(1);
+            assertThat(response.getContent()).singleElement().satisfies(result -> {
+                assertThat(result.getName()).isEqualTo("empty_report");
+                assertThat(result.getNumRecordsInTable()).isZero();
+            });
+            verify(mockEFormReportToolManager).getNumRecords(loggedInInfo, reportTool);
         }
     }
 
@@ -232,27 +266,27 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should return 268 when getPreventionReport JSON is malformed")
-        void shouldReturn268_whenReportJsonInvalid() {
+        @DisplayName("should return 500 when getPreventionReport JSON is malformed")
+        void shouldReturn500_whenReportJsonInvalid() {
             PreventionReport pr = mock(PreventionReport.class);
             when(pr.getJson()).thenReturn("{ not valid json");
             when(mockPreventionReportDao.find(Integer.valueOf(7))).thenReturn(pr);
 
             Response response = service.getPreventionReport(7, emptyJson());
 
-            assertThat(response.getStatus()).isEqualTo(268);
+            assertThat(response.getStatus()).isEqualTo(500);
         }
 
         @Test
-        @DisplayName("should return 268 when getPreventionReport JSON payload is null")
-        void shouldReturn268_whenReportJsonNull() {
+        @DisplayName("should return 500 when getPreventionReport JSON payload is null")
+        void shouldReturn500_whenReportJsonNull() {
             PreventionReport pr = mock(PreventionReport.class);
             when(pr.getJson()).thenReturn(null);
             when(mockPreventionReportDao.find(Integer.valueOf(8))).thenReturn(pr);
 
             Response response = service.getPreventionReport(8, emptyJson());
 
-            assertThat(response.getStatus()).isEqualTo(268);
+            assertThat(response.getStatus()).isEqualTo(500);
         }
 
         @Test
@@ -268,15 +302,15 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should return 268 when runPreventionReport JSON is malformed")
-        void shouldReturn268_whenRunReportJsonInvalid() {
+        @DisplayName("should return 500 when runPreventionReport JSON is malformed")
+        void shouldReturn500_whenRunReportJsonInvalid() {
             PreventionReport pr = mock(PreventionReport.class);
             when(pr.getJson()).thenReturn("{ not valid json");
             when(mockPreventionReportDao.find(Integer.valueOf(6))).thenReturn(pr);
 
             Response response = service.runPreventionReport(6, emptyJson());
 
-            assertThat(response.getStatus()).isEqualTo(268);
+            assertThat(response.getStatus()).isEqualTo(500);
         }
 
         @Test
@@ -294,19 +328,43 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should return 268 when runPreventionReport builds no result")
-        void shouldReturn268_whenRunReportBuildsNoResult() {
+        @DisplayName("should preserve an explicit clinical review conflict when building a report")
+        void shouldPreserveClinicalReviewConflict_whenBuildingReport() {
+            PreventionReport pr = mock(PreventionReport.class);
+            when(pr.getJson()).thenReturn("{}");
+            when(mockPreventionReportDao.find(Integer.valueOf(10))).thenReturn(pr);
+            stubReportFailure = new jakarta.ws.rs.WebApplicationException(Response.status(409).entity("Clinical timing requires review").build());
+            assertThatThrownBy(() -> service.runPreventionReport(10, emptyJson()))
+                    .isInstanceOfSatisfying(jakarta.ws.rs.WebApplicationException.class, error ->
+                            assertThat(error.getResponse().getStatus()).isEqualTo(409));
+        }
+
+        @Test
+        @DisplayName("should return a safe server failure when a report build fails")
+        void shouldReturnSafeServerFailure_whenReportBuildFails() {
+            PreventionReport pr = mock(PreventionReport.class);
+            when(pr.getJson()).thenReturn("{}");
+            when(mockPreventionReportDao.find(Integer.valueOf(10))).thenReturn(pr);
+            stubReportFailure = new IllegalStateException("PRIVATE_patient_report.sql");
+            Response response = service.runPreventionReport(10, emptyJson());
+            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(response.getEntity().toString()).doesNotContain("PRIVATE", "patient_report.sql");
+        }
+
+        @Test
+        @DisplayName("should return 500 when runPreventionReport builds no result")
+        void shouldReturn500_whenRunReportBuildsNoResult() {
             PreventionReport pr = mock(PreventionReport.class);
             when(pr.getJson()).thenReturn("{}");
             // isActive() stubbed true so the null build result is not dereferenced by the
-            // inactive-report branch; the assertion isolates "no result built -> 268".
+            // inactive-report branch; the assertion isolates "no result built -> 500".
             when(pr.isActive()).thenReturn(true);
             when(mockPreventionReportDao.find(Integer.valueOf(11))).thenReturn(pr);
             stubReport = null;
 
             Response response = service.runPreventionReport(11, emptyJson());
 
-            assertThat(response.getStatus()).isEqualTo(268);
+            assertThat(response.getStatus()).isEqualTo(500);
         }
     }
 
@@ -431,6 +489,31 @@ class ReportingServiceUnitTest extends CarlosUnitTestBase {
         }
 
         // --- preventionReport sub-resource: gated by _prevention (read on get/run, write on saveNew/deactivate) ---
+
+        @Test
+        void shouldRefuseSaveNew_whenAnAgeBoundIsNotYearsOrMonths() {
+            PreventionSearchTo1 search = new PreventionSearchTo1();
+            search.setAge1("18.5m");
+            search.setAge2("24m");
+
+            RestResponse<String> response = service.saveNewPreventionReport(search);
+
+            assertThat(response.getStatus()).isEqualTo(ResponseStatus.ERROR);
+            assertThat(response.getError().getMessage()).isEqualTo("Invalid age criterion");
+            verify(mockPreventionReportDao, never()).persist(any());
+        }
+
+        @Test
+        void shouldSaveNew_forYearsAndMonthsAgeBounds() {
+            PreventionSearchTo1 search = new PreventionSearchTo1();
+            search.setAge1("18m");
+            search.setAge2("65");
+
+            RestResponse<String> response = service.saveNewPreventionReport(search);
+
+            assertThat(response.getStatus()).isEqualTo(ResponseStatus.SUCCESS);
+            verify(mockPreventionReportDao).persist(any());
+        }
 
         @Test
         @DisplayName("should deny prevention saveNew when _prevention write is missing")

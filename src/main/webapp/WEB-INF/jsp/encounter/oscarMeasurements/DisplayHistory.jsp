@@ -48,7 +48,7 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="encounter.Index.oldMeasurements"/>
         </title>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
 
         <script src="<%= request.getContextPath() %>/js/global.js"></script>
 
@@ -214,7 +214,12 @@
                                     </td>
 
                                     <!-- Data Field -->
-                                    <td title="data">${carlos:forHtmlContent(data.dataField)}</td>
+                                    <td title="data">${carlos:forHtmlContent(data.dataField)}
+                                        <c:if test="${data.sourceLabNo != null}">
+                                            <a class="source-lab" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/lab/CA/ALL/ViewLabDisplay?segmentID=${carlos:forHtmlAttribute(carlos:forUriComponent(data.sourceLabNo))}"
+                                               target="_blank" rel="noopener"><fmt:message key="encounter.oscarMeasurements.sourceLab"/></a>
+                                        </c:if>
+                                    </td>
 
                                     <!-- Comments -->
                                     <td title="comments">${carlos:forHtmlContent(data.comments)}</td>
@@ -291,7 +296,7 @@
             </tr>
         </table>
         <c:if test="${not empty type}">
-            <input type="hidden" name="type" value="${type}">
+            <input type="hidden" name="type" value="${carlos:forHtmlAttribute(type)}">
         </c:if>
     </form>
     </body>

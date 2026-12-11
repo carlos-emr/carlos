@@ -209,6 +209,9 @@ public interface CaseManagementManager {
 
     public void saveCaseIssue(CaseManagementIssue issue);
 
+    /** Applies an editor operation to the locked, current issue in one transaction. */
+    <T> T updateExistingIssue(Long issueId, java.util.function.Function<CaseManagementIssue, T> change);
+
     public Issue getIssueInfo(Long l);
 
     public List getAllIssueInfo();
@@ -279,6 +282,52 @@ public interface CaseManagementManager {
 
     public void tmpSave(String providerNo, String demographicNo, String programId, String noteId, String note);
 
+    /**
+     * Atomically replaces the draft for one provider, patient and program. A failed replacement
+     * rolls back deletion of the previous draft.
+     *
+     * @param providerNo String identifying the provider who owns the draft
+     * @param demographicNo String containing the patient identifier
+     * @param programId String containing the program identifier
+     * @param noteId String containing the note identifier, or null/empty for a new note
+     * @param note String containing the draft text
+     */
+    void replaceTmpSave(String providerNo, String demographicNo, String programId, String noteId, String note);
+
+    /**
+     * Replaces a web editor's draft while holding its validated note lease.
+     *
+     * @return whether the observed lease was still owned and the draft was replaced
+     */
+    boolean replaceTmpSaveWithOwnedLock(CasemgmtNoteLock observed, String programId, String noteId, String note);
+
+    /**
+     * Runs a web editor's full save only while the editor still holds the note lock it was
+     * authorized under, inside the save's own transaction.
+     *
+     * <p>The editor's lock is checked before a save is called, but in a transaction of its own.
+     * An idle lock is handed to whoever asks for the note next
+     * ({@code CasemgmtNoteLockDao.claimIdle}), so a save that stalls for longer than the lease
+     * between that check and its commit could otherwise be stored after the note has gone to
+     * another editor. Here the lock row is read for update first: a takeover that came first
+     * refuses the save, and one that comes later waits until the save has committed. The lock is
+     * then pointed at the revision the save stored, in the same transaction, without writing any
+     * other column of it.</p>
+     *
+     * @param observed the lock as it was found for this editor: its id, patient, note, provider
+     *        and session
+     * @param save the save to run; it joins this transaction
+     * @param savedNoteId reads the stored revision's id from what {@code save} returned
+     * @param <T> what the save returns
+     * @return what {@code save} returned
+     * @throws NoteLockLostException when the lock no longer belongs to that provider and session;
+     *         the save is not run
+     * @throws Exception whatever {@code save} throws; the transaction is rolled back
+     * @since 2026-12-08
+     */
+    <T> T saveWithOwnedNoteLock(CasemgmtNoteLock observed, java.util.concurrent.Callable<T> save,
+                                java.util.function.Function<T, Long> savedNoteId) throws Exception;
+
     public void deleteTmpSave(String providerNo, String demographicNo, String programId);
 
     public CaseManagementTmpSave getTmpSave(String providerNo, String demographicNo, String programId);
@@ -330,6 +379,25 @@ public interface CaseManagementManager {
     /** Saves an edit whose history text has already been prepared by the caller. */
     CaseManagementNote saveNoteRevisionSimple(CaseManagementNote note);
 
+    /** The compact editor publishes its issue selection only after the complete save commits. */
+    record CompactSaveResult(CaseManagementNote note, List<CaseManagementIssue> issues) { }
+
+    /**
+     * Saves the compact editor's revision, issue changes and originating draft deletion atomically.
+     * Submitted carriers remain unchanged so the same editor can retry a failed transaction.
+     *
+     * @param login authenticated context whose provider must match the submitted writer
+     * @param note submitted note with its selected issue instances
+     * @param issues ordered form issues, including the selected instances from {@code note}
+     * @param originatingProgram chart program owning the draft; null leaves drafts unchanged
+     * @return persisted revision and issues in their submitted order, published after commit
+     * @throws StaleNoteRevisionException when the selected source is no longer current
+     * @throws SecurityException when the writer, issue patient or chart role is invalid
+     * @since 2026-10-24
+     */
+    CompactSaveResult saveCompactNoteRevision(LoggedInInfo login, CaseManagementNote note,
+            List<CaseManagementIssue> issues, String originatingProgram);
+
     public void saveNoteSimple(CaseManagementNote note);
 
     public Long saveNoteSimpleReturnID(CaseManagementNote note);
@@ -343,6 +411,8 @@ public interface CaseManagementManager {
     public boolean isClientInProgramDomain(List<ProgramProvider> providerPrograms, List<Admission> allAdmissions);
 
     public boolean isClientReferredInProgramDomain(String providerNo, String demographicNo);
+
+    public boolean isClientReferredInProgramDomain(List<ProgramProvider> providerPrograms, String demographicNo);
 
     public void updateIssue(String demographicNo, Long originalIssueId, Long newIssueId);
 
@@ -410,6 +480,60 @@ public interface CaseManagementManager {
                                                      List<CaseManagementIssue> issuelist, CaseManagementCPP cpp, String ongoing, boolean verify, Locale locale,
                                                      Date now, String userName, String user, String remoteAddr,
                                                      String lastSavedNoteString) throws Exception;
+
+    /**
+     * Saves a revision and clears only the draft belonging to the originating chart program.
+     * The note retains its own program when an authorized chart edits a shared note.
+     * For a positive chart origin, a writer without a role in the stored program uses
+     * their origin program's role for the revision and signature; missing both refuses the save.
+     * A null draft program leaves drafts intact. The original overload retains its
+     * note-program cleanup for integrations that do not supply a separate chart context.
+     *
+     * @param loggedInInfo LoggedInInfo the authenticated session context
+     * @param note CaseManagementNote the note revision to save
+     * @param issuelist List&lt;CaseManagementIssue&gt; issues associated with the revision
+     * @param cpp CaseManagementCPP the patient's CPP entry
+     * @param ongoing String the ongoing-concerns text
+     * @param verify boolean whether to verify the revision
+     * @param locale Locale used to format the saved note
+     * @param now Date the save timestamp
+     * @param userName String the saving user's display name
+     * @param user String the saving provider identifier
+     * @param remoteAddr String the client address used for auditing
+     * @param lastSavedNoteString String the previously saved note text
+     * @param draftProgram String the originating chart program; null preserves drafts
+     * @return CaseManagementNote the saved revision
+     * @throws Exception if any part of the transactional note, issue or CPP save fails
+     */
+    public CaseManagementNote saveCaseManagementNote(LoggedInInfo loggedInInfo, CaseManagementNote note,
+                                                     List<CaseManagementIssue> issuelist, CaseManagementCPP cpp, String ongoing, boolean verify, Locale locale,
+                                                     Date now, String userName, String user, String remoteAddr,
+                                                     String lastSavedNoteString, String draftProgram) throws Exception;
+
+    /**
+     * Removes an unused chart issue and its CPP entry in the same transaction as the required note revision.
+     *
+     * @param loggedInInfo LoggedInInfo the authenticated session context
+     * @param note CaseManagementNote the required note revision to save
+     * @param issuelist List&lt;CaseManagementIssue&gt; issues associated with the revision
+     * @param cpp CaseManagementCPP the patient's CPP entry
+     * @param ongoing String the ongoing-concerns text
+     * @param verify boolean whether to verify the revision
+     * @param locale Locale used to format the saved note
+     * @param now Date the save timestamp
+     * @param userName String the saving user's display name
+     * @param user String the saving provider identifier
+     * @param remoteAddr String the client address used for auditing
+     * @param lastSavedNoteString String the previously saved note text
+     * @param draftProgram String the originating chart program; null preserves drafts
+     * @param removedIssue CaseManagementIssue the required persisted, unused issue belonging to the note patient
+     * @return CaseManagementNote the saved revision
+     * @throws Exception if the issue is invalid or any part of the transactional note, issue or CPP update fails
+     */
+    public CaseManagementNote saveCaseManagementNote(LoggedInInfo loggedInInfo, CaseManagementNote note,
+                                                     List<CaseManagementIssue> issuelist, CaseManagementCPP cpp, String ongoing, boolean verify, Locale locale,
+                                                     Date now, String userName, String user, String remoteAddr,
+                                                     String lastSavedNoteString, String draftProgram, CaseManagementIssue removedIssue) throws Exception;
 
     public void setCPPMedicalHistory(CaseManagementCPP cpp, String providerNo, List accessRight);
 

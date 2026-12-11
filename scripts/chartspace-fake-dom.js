@@ -3,9 +3,9 @@
  * Minimal fake DOM for the ChartSpace node tests (no jsdom dependency).
  *
  * Supports only what chartspace.js and chartspace-allergies.js use:
- * createElement, getElementById (attached nodes only), className, textContent
- * (assigning replaces all children), appendChild (re-parents), removeChild,
- * firstChild, parentNode, set/get/has/removeAttribute, hidden, disabled,
+ * createElement, createTextNode, getElementById (attached nodes only), className, textContent
+ * (assigning replaces all children), appendChild and insertBefore (re-parent), removeChild,
+ * firstChild, lastChild, nextSibling, parentNode, set/get/has/removeAttribute, hidden, disabled,
  * focus() + document.activeElement, contains, addEventListener, and
  * querySelector('.modal.show') -> null. Any other selector throws so an
  * unsupported use fails loudly instead of passing by accident.
@@ -49,6 +49,15 @@ class FakeElement {
     return this.childNodes[0] || null;
   }
 
+  get lastChild() {
+    return this.childNodes[this.childNodes.length - 1] || null;
+  }
+
+  get nextSibling() {
+    const siblings = this.parentNode ? this.parentNode.childNodes : [];
+    return siblings[siblings.indexOf(this) + 1] || null;
+  }
+
   get children() {
     return this.childNodes.filter((n) => n.nodeType === 1);
   }
@@ -70,6 +79,22 @@ class FakeElement {
       child.parentNode.removeChild(child);
     }
     this.childNodes.push(child);
+    child.parentNode = this;
+    return child;
+  }
+
+  insertBefore(child, ref) {
+    if (ref === null || ref === undefined) {
+      return this.appendChild(child);
+    }
+    if (child.parentNode) {
+      child.parentNode.removeChild(child);
+    }
+    const at = this.childNodes.indexOf(ref);
+    if (at === -1) {
+      throw new Error('insertBefore: reference is not a child');
+    }
+    this.childNodes.splice(at, 0, child);
     child.parentNode = this;
     return child;
   }
@@ -146,6 +171,10 @@ class FakeDocument {
 
   createElement(tag) {
     return new FakeElement(this, tag);
+  }
+
+  createTextNode(data) {
+    return new FakeText(data);
   }
 
   getElementById(id) {

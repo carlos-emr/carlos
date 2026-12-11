@@ -26,8 +26,12 @@
 package io.github.carlos_emr.carlos.decisionSupport.prevention;
 
 import java.io.ByteArrayInputStream;
+import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.ResourceBundle;
 
 import org.apache.logging.log4j.Logger;
@@ -37,9 +41,12 @@ import org.jdom2.Element;
 import org.jdom2.input.SAXBuilder;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.IsoDates;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.DSCondition;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.DrlLiteral;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.InvalidRuleDefinitionException;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RuleBaseCreator;
 
 /**
@@ -170,7 +177,7 @@ public class DSPreventionDrools {
      *                   DRL compilation encounters syntax errors in the generated rules
      */
     public static KieBase createRuleBase(byte[] ruleSet) throws Exception {
-        logger.debug(preventionObjectClassPath);
+        logger.debug("Loading configured prevention classes");
         RuleBaseCreator rbc = new RuleBaseCreator();
         ResourceBundle oscarResource = ResourceBundle.getBundle("oscarResources");
 
@@ -188,35 +195,28 @@ public class DSPreventionDrools {
         for (Element recommendationsElements : recommendations) {
             // The "for" attribute identifies the prevention type (e.g., "DTaP", "Flu", "Td")
             String preventionType = recommendationsElements.getAttributeValue("for");
-            // Escape for DRL string literal embedding (defense-in-depth; values come from trusted XML)
-            String safePreventionType = preventionType.replace("\\", "\\\\").replace("\"", "\\\"");
+            String preventionLiteral = DrlLiteral.string(preventionType);
             List<Element> recommendation = recommendationsElements.getChildren("recommendation");
             for (Element recommendationElement : recommendation) {
                 // Rule name format: "preventionType-N" ensures uniqueness across all rules
-                String ruleNumber = safePreventionType + "-" + count++;
+                String ruleNumber = preventionType + "-" + count++;
                 // "message" and "reminder" attributes are keys into oscarResources bundle
                 String message = recommendationElement.getAttributeValue("message");
                 String reminder = recommendationElement.getAttributeValue("reminder");
                 // Parse all <condition> child elements into DSCondition objects
-                List<DSCondition> dsConditions = getConditions(recommendationElement, safePreventionType);
+                List<DSCondition> dsConditions = getConditions(recommendationElement, preventionType);
                 // Build the DRL "then" block: log + warning + reminder method calls on Prevention object
                 StringBuilder consequence = new StringBuilder();
                 if (CarlosProperties.getInstance().getBooleanProperty("DEBUG.PREVENTION", "yes")) {
-                    consequence.append("m.log(\"" + ruleNumber + "\"); ");
+                    consequence.append("m.log(").append(DrlLiteral.string(ruleNumber)).append("); ");
                 }
                 if (message != null) {
-                    // Resolve the resource bundle key to localized text, escape before replaceKeys
-                    // so $NUMMONTHS DRL expression fragments are not double-escaped
-                    message = oscarResource.getString(message).replace("\\", "\\\\").replace("\"", "\\\"");
-                    // Replace $NUMMONTHS and $PREVENTION_TYPE placeholders with DRL expressions
-                    message = replaceKeys(message, safePreventionType);
-                    // addWarning(preventionType, message) stores both the type and the message
-                    consequence.append("m.addWarning(\"" + safePreventionType + "\",\"" + message + "\"); ");
+                    consequence.append("m.addWarning(").append(preventionLiteral).append(',')
+                            .append(replaceKeys(oscarResource.getString(message), preventionType)).append("); ");
                 }
                 if (reminder != null) {
-                    reminder = oscarResource.getString(reminder).replace("\\", "\\\\").replace("\"", "\\\"");
-                    reminder = replaceKeys(reminder, safePreventionType);
-                    consequence.append("m.addReminder(\"" + reminder + "\"); ");
+                    consequence.append("m.addReminder(")
+                            .append(replaceKeys(oscarResource.getString(reminder), preventionType)).append("); ");
                 }
                 // Generate DRL rule text and add to the list for compilation
                 elementList.add(rbc.getRule(ruleNumber, DSPreventionDrools.preventionObjectClassPath, dsConditions, consequence.toString()));
@@ -247,14 +247,11 @@ public class DSPreventionDrools {
      * @return String the message text with all placeholders replaced
      */
     private static String replaceKeys(String txt, String preventionType) {
-        // Build the DRL expression fragment: closes the surrounding string literal, calls the
-        // method, then re-opens the string literal. When embedded in the consequence string
-        // "m.addWarning("DTaP","..."+m.getHowManyMonthsSinceLast("DTaP")+"...")", the result
-        // is a valid DRL string concatenation that resolves the month count at rule firing time.
-        String NUMMONTHS = "\"+m.getHowManyMonthsSinceLast(\"" + preventionType + "\")+\"";
-        txt = txt.replaceAll("\\$NUMMONTHS", NUMMONTHS);
-        txt = txt.replaceAll("\\$PREVENTION_TYPE", preventionType);
-        return txt;
+        String months = "+m.getHowManyMonthsSinceLast(" + DrlLiteral.string(preventionType) + ")+";
+        return Stream.of(txt.split(Pattern.quote("$NUMMONTHS"), -1))
+                .map(segment -> segment.replace("$PREVENTION_TYPE", preventionType))
+                .map(DrlLiteral::string)
+                .collect(Collectors.joining(months));
     }
 
 
@@ -362,10 +359,8 @@ public class DSPreventionDrools {
      *
      * <p>The {@code param} attribute specifies the prevention type to check, and the
      * {@code value} attribute contains two comma-separated dates (start and end). These are
-     * assembled into a multi-argument parameter string for
-     * {@link io.github.carlos_emr.carlos.prevention.Prevention#isLastPreventionWithinRange(String, String, String)}
-     * by inserting DRL string-literal delimiters between them:
-     * {@code param + '","' + startDate + '","' + endDate}.</p>
+     * passed as separate arguments to
+     * {@link io.github.carlos_emr.carlos.prevention.Prevention#isLastPreventionWithinRange(String, String, String)}.</p>
      *
      * <p>The resulting DSCondition uses empty comparison and value strings, which causes
      * RuleBaseCreator to generate a truthy eval (the boolean return value itself is the
@@ -376,17 +371,12 @@ public class DSPreventionDrools {
      *                  {@code value} attributes
      */
     private static void processLastPreventionIsWithinRange(List<DSCondition> dsConditions, Element condition) {
-        String param = condition.getAttributeValue("param");
-        String value = condition.getAttributeValue("value");
-
-        // Split "2024-09-01,2025-04-30" into [startDate, endDate]
-        String[] values = value.split(",");
-        // Build multi-argument param: preventionType","startDate","endDate
-        // DSCondition.getType() wraps this as: isLastPreventionWithinRange("preventionType","startDate","endDate")
-        param = param + "\",\"" + values[0] + "\",\"" + values[1];
-        param = param.replaceAll(";", "");
-        dsConditions.add(new DSCondition("isLastPreventionWithinRange", param, "", ""));
-
+        String preventionType = condition.getAttributeValue("param");
+        if (preventionType == null || preventionType.isBlank()) {
+            throw new InvalidRuleDefinitionException("Missing prevention type");
+        }
+        String[] dates = dateRange(condition);
+        dsConditions.add(DSCondition.withArguments("isLastPreventionWithinRange", List.of(preventionType, dates[0], dates[1]), "", ""));
     }
 
     /**
@@ -401,13 +391,12 @@ public class DSPreventionDrools {
      *                  {@code value} attributes
      */
     private static void processLastPreventionIsNotWithinRange(List<DSCondition> dsConditions, Element condition) {
-        String param = condition.getAttributeValue("param");
-        String value = condition.getAttributeValue("value");
-
-        String[] values = value.split(",");
-        param = param + "\",\"" + values[0] + "\",\"" + values[1];
-        param = param.replaceAll(";", "");
-        dsConditions.add(new DSCondition("isLastPreventionWithinRange", param, "==", "false"));
+        String preventionType = condition.getAttributeValue("param");
+        if (preventionType == null || preventionType.isBlank()) {
+            throw new InvalidRuleDefinitionException("Missing prevention type");
+        }
+        String[] dates = dateRange(condition);
+        dsConditions.add(DSCondition.withArguments("isLastPreventionWithinRange", List.of(preventionType, dates[0], dates[1]), "==", "false"));
     }
 
     /**
@@ -427,14 +416,8 @@ public class DSPreventionDrools {
      *                  attribute containing comma-separated start and end dates
      */
     private static void processTodayIsInDateRange(List<DSCondition> dsConditions, Element condition) {
-        String param = condition.getAttributeValue("value");
-        // Split "2024-09-01,2025-04-30" on comma into [startDate, endDate]
-        String[] params = param.split(",");
-        // Build two-argument param: startDate","endDate
-        // DSCondition.getType() wraps this as: isTodayinDateRange("startDate","endDate")
-        param = params[0] + "\",\"" + params[1];
-        param = param.replaceAll(";", "");
-        dsConditions.add(new DSCondition("isTodayinDateRange", param, "", ""));
+        String[] dates = dateRange(condition);
+        dsConditions.add(DSCondition.withArguments("isTodayinDateRange", List.of(dates[0], dates[1]), "", ""));
     }
 
     /**
@@ -452,15 +435,26 @@ public class DSPreventionDrools {
      *                  attribute containing comma-separated start and end dates
      */
     private static void processTodayIsNotInDateRange(List<DSCondition> dsConditions, Element condition) {
-        String param = condition.getAttributeValue("value");
-        // Split "2024-09-01,2025-04-30" on comma into [startDate, endDate]
-        String[] params = param.split(",");
-        // Build two-argument param: startDate","endDate
-        // DSCondition.getType() wraps this as: isTodayinDateRange("startDate","endDate")
-        param = params[0] + "\",\"" + params[1];
-        param = param.replaceAll(";", "");
-        dsConditions.add(new DSCondition("isTodayinDateRange", param, "==", "false"));
+        String[] dates = dateRange(condition);
+        dsConditions.add(DSCondition.withArguments("isTodayinDateRange", List.of(dates[0], dates[1]), "==", "false"));
     }
+
+    private static String[] dateRange(Element condition) {
+        String value = condition.getAttributeValue("value", "");
+        String[] dates = value.split(",", -1);
+        if (dates.length != 2) {
+            throw new InvalidRuleDefinitionException("Invalid prevention date range");
+        }
+        try {
+            if (!IsoDates.parseStrictDate(dates[0]).before(IsoDates.parseStrictDate(dates[1]))) {
+                throw new InvalidRuleDefinitionException("Invalid prevention date range");
+            }
+        } catch (ParseException e) {
+            throw new InvalidRuleDefinitionException("Invalid prevention date range");
+        }
+        return dates;
+    }
+
 
 
     /**

@@ -31,6 +31,8 @@
  *   2. the background image resolves through displayImage
  *   3. the downloaded PDF retains both authored pages and right-edge content
  *   4. pagination preserves percentage-positioned field coordinates
+ *   5. the admin preview (no-patient sentinel "-1") and the patient render both embed the legacy
+ *      measurement-history payload, i.e. the _measurement read check passed on both surfaces
  *
  * Requires pdftotext from poppler-utils to inspect the actual PDF content and positions.
  *
@@ -54,6 +56,10 @@
  *   ALLOW_NON_LOCAL_BASE_URL=true only when intentionally targeting a non-local test app
  */
 
+
+// EFORM_IMAGE_DIR identifies the disposable server's mounted eForm image store for owned asset verification/cleanup.
+const legacyHarness=require('./lib/legacy-check');
+const { validateBaseUrl } = require('./lib/playwright-harness');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -62,6 +68,7 @@ const { chromium } = require('playwright');
 const { shouldIgnoreHttpsErrors } = require('./lib/playwright-harness');
 const { buildArtifactPath } = require('./eform-local-playwright-utils');
 const h = require('./lib/playwright-harness');
+const {ownedUploadedImage}=require('./lib/owned-uploaded-image');
 const { createOwnedPatient, newOwnedMarker, removeOwnedPatient } = require('./lib/owned-patient');
 
 const baseUrl = validateBaseUrl(process.env.BASE_URL || 'http://127.0.0.1:8080/carlos');
@@ -71,40 +78,19 @@ const testPassword = process.env.TEST_PASSWORD || 'carlos2026';
 const testPin = process.env.TEST_PIN || '2026';
 const screenshotDir = process.env.EFORM_SCREENSHOT_DIR || '/tmp';
 
-const bgImageName = 'playwright_pdf_render_bg.png';
+const ownedMarker=newOwnedMarker();
+const bgImageName=ownedMarker+'-render-bg.png';
 const transparentPngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl5n2QAAAAASUVORK5CYII=';
 
 const badResponses = [];
 const consoleIssues = [];
 const displayImageResponses = [];
+const strictRecorder = h.createRecorder();
 
 function assert(condition, message) {
   if (!condition) {
     throw new Error(message);
   }
-}
-
-function validateBaseUrl(rawBaseUrl) {
-  const parsed = new URL(rawBaseUrl);
-  if (parsed.username || parsed.password) {
-    throw new Error('BASE_URL must not embed a username or password');
-  }
-  if (!['http:', 'https:'].includes(parsed.protocol)) {
-    throw new Error(`BASE_URL must use http or https, got ${parsed.protocol}`);
-  }
-
-  const host = parsed.hostname.toLowerCase();
-  const localHosts = new Set(['localhost', '127.0.0.1', '::1', '0.0.0.0', 'host.docker.internal', 'carlos']);
-  const octets = host.split('.');
-  const isIpv4 = octets.length === 4 && octets.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255);
-  const privateIpv4 = isIpv4 && (Number(octets[0]) === 10
-    || (Number(octets[0]) === 192 && Number(octets[1]) === 168)
-    || (Number(octets[0]) === 172 && Number(octets[1]) >= 16 && Number(octets[1]) <= 31));
-  if (!localHosts.has(host) && !privateIpv4 && process.env.ALLOW_NON_LOCAL_BASE_URL !== 'true') {
-    throw new Error(`Refusing non-local BASE_URL host ${host}; set ALLOW_NON_LOCAL_BASE_URL=true for an intentional test target`);
-  }
-  parsed.pathname = parsed.pathname.replace(/\/$/, '');
-  return parsed;
 }
 
 function appUrl(appPath) {
@@ -153,6 +139,8 @@ window.onbeforeunload = function confirmExit() {
 function formPrint() {
   window.print();
 }
+// Growth-chart forms fetch oscarMeasurements/SetupDisplayHistory; naming the route makes the
+// renderer embed the measurement payload, which the checks below look for.
 </script>
 </head>
 <body onload="">
@@ -205,10 +193,7 @@ function isSevereConsoleMessage(message) {
 }
 
 function wirePage(page, label) {
-  page.on('dialog', async (dialog) => {
-    consoleIssues.push({ label, type: 'dialog', text: dialog.message() });
-    await dialog.dismiss().catch(() => {});
-  });
+  h.wireStrictPage(page, label, strictRecorder, { baseline: [] });
   page.on('response', (response) => {
     const responseUrl = response.url();
     const status = response.status();
@@ -256,6 +241,21 @@ async function login(context) {
   return page;
 }
 
+async function submitUploadAndAwaitAdmin(page, submitButton, section) {
+  const administration = new URL(appUrl('/administration'));
+  // The upload iframe redirects the top window from its AJAX completion handler.
+  // A current URL/load state is not evidence that this new navigation finished.
+  const completed = page.waitForNavigation({
+    url: url => url.origin === administration.origin && url.pathname === administration.pathname
+      && url.searchParams.get('show') === section,
+    waitUntil: 'networkidle', timeout: 30000,
+  });
+  completed.catch(() => {});
+  await submitButton.click();
+  const response = await completed;
+  assert(response && response.status() === 200, 'The native upload did not finish on its administration page');
+}
+
 async function ensureImageUploaded(context, imagePath, imageName) {
   const page = await context.newPage();
   wirePage(page, `image:${imageName}`);
@@ -269,8 +269,7 @@ async function ensureImageUploaded(context, imagePath, imageName) {
 
     const frame = page.frameLocator('#uploadFrame');
     await frame.locator('#image').setInputFiles(imagePath);
-    await frame.locator('input.upload[type="submit"]').click();
-    await page.waitForURL(/administration\?show=ImageUpload/, { timeout: 10000 }).catch(() => {});
+    await submitUploadAndAwaitAdmin(page, frame.locator('input.upload[type="submit"]'), 'ImageUpload');
     await gotoApp(page, '/eform/efmimagemanager');
     await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
     await page.locator('#tblImage a.viewImage', { hasText: imageName }).first().waitFor({ state: 'visible', timeout: 15000 });
@@ -291,9 +290,7 @@ async function uploadEform(context, formName, formSubject, htmlPath) {
     await frame.locator('input[name="formSubject"]').fill(formSubject);
     await frame.locator('#patientIndependent').check();
     await frame.locator('#formHtml').setInputFiles(htmlPath);
-    await frame.locator('input.upload[type="submit"]').click();
-
-    await page.waitForURL(/administration\?show=Forms/, { timeout: 10000 }).catch(() => {});
+    await submitUploadAndAwaitAdmin(page, frame.locator('input.upload[type="submit"]'), 'Forms');
     await gotoApp(page, '/eform/efmformmanager');
     await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
 
@@ -337,6 +334,22 @@ async function assertNotErrorPage(page, label) {
   assert(text.trim().length > 0, `${label} rendered a blank page`);
 }
 
+/**
+ * The measurement-history payload LegacyMeasurementHistory embeds for forms that name the legacy route.
+ * Its presence proves the _measurement read check passed: on the admin preview that check is asked
+ * about the no-patient sentinel "-1", which must reach the general object rather than be refused as
+ * a malformed patient number (a refusal embeds nothing and the form would fetch the dead route).
+ */
+async function assertMeasurementPayloadEmbedded(page, label) {
+  const payload = await page.evaluate(() => {
+    const element = document.getElementById('carlos-legacy-measurement-history');
+    if (!element) return null;
+    try { return Object.keys(JSON.parse(element.textContent)).sort(); } catch (error) { return ['unparsable']; }
+  });
+  assert(payload !== null, `${label} did not embed the measurement-history payload`);
+  assert(JSON.stringify(payload) === '["HEAD","HT","WT"]', `${label} embedded an unexpected payload: ${JSON.stringify(payload)}`);
+}
+
 async function assertImageLoaded(page, selector, label) {
   const loaded = await page.locator(selector).evaluate((img) => ({
     complete: img.complete,
@@ -374,10 +387,11 @@ function assertDisplayImageFetchesSucceeded(imageName) {
   await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
 }
 
-(async () => {
+legacyHarness.runLegacyCheck('eform-render',async context=>{
+  await (async({cancellation})=>{
   const fixture = createFixtureFiles();
   const timestamp = Date.now();
-  const importedFormName = `Playwright Render Pipeline ${timestamp}`;
+  const importedFormName=ownedMarker+' Render Pipeline';
   const importedFormSubject = `Render pipeline ${timestamp}`;
   const artifactBaseName = `eform-render-pipeline-${timestamp}`;
   const renderedPdfPath = buildArtifactPath(screenshotDir, artifactBaseName, '.pdf');
@@ -386,7 +400,6 @@ function assertDisplayImageFetchesSucceeded(imageName) {
   let managerPage = null;
   // The owned patient the eForm is opened for (never a demo patient), created before anything else is written.
   const sql = h.createSqlRunner(h.readConfig().mysql);
-  const ownedMarker = newOwnedMarker();
   let patient = null;
 
   const launchOptions = {
@@ -398,50 +411,78 @@ function assertDisplayImageFetchesSucceeded(imageName) {
   }
 
   let browser = null;
+  let uploadedImage;
   try {
+    if(!process.env.EFORM_IMAGE_DIR)throw new h.SkipCheck('EFORM_IMAGE_DIR is required to remove the owned uploaded background');
+    uploadedImage=ownedUploadedImage(process.env.EFORM_IMAGE_DIR,bgImageName,Buffer.from(transparentPngBase64,'base64'));
     const provider = sql.value(`SELECT provider_no FROM security WHERE user_name=${h.sqlString(testUser)}`);
     assert(provider, 'The configured test login has no provider');
     patient = createOwnedPatient(sql, { marker: ownedMarker, provider });
-    browser = await chromium.launch(launchOptions);
+    browser = await chromium.launch({...(launchOptions),...legacyHarness.NO_PLAYWRIGHT_SIGNAL_HANDLING});
+    cancellation?.throwIfCancelled();
     const context = await browser.newContext({ acceptDownloads: true, ignoreHTTPSErrors: shouldIgnoreHttpsErrors(), viewport: { width: 1100, height: 1600 } });
+    cancellation?.throwIfCancelled();
+    context.on('page', page => h.wireStrictPage(page, 'eform-render', strictRecorder, { baseline: [] }));
     const landingPage = await login(context);
+    cancellation?.throwIfCancelled();
     await landingPage.close();
+    cancellation?.throwIfCancelled();
 
     await ensureImageUploaded(context, fixture.imagePath, bgImageName);
+    uploadedImage.verify();
+    cancellation?.throwIfCancelled();
     const uploadResult = await uploadEform(context, importedFormName, importedFormSubject, fixture.htmlPath);
+    cancellation?.throwIfCancelled();
     managerPage = uploadResult.page;
     importedFid = uploadResult.fid;
 
     const managerPreview = await openManagerPreview(context, uploadResult.row);
+    cancellation?.throwIfCancelled();
     await assertNotErrorPage(managerPreview, 'manager preview popup');
+    cancellation?.throwIfCancelled();
+    await assertMeasurementPayloadEmbedded(managerPreview, 'manager preview popup');
+    cancellation?.throwIfCancelled();
     await assertImageLoaded(managerPreview, '#BGImage1', 'manager preview background image');
+    cancellation?.throwIfCancelled();
     const managerPreviewState = await managerPreview.evaluate(() => ({
       patientLast: document.getElementById('patient_nameL') ? document.getElementById('patient_nameL').value : '',
       bgSrc: document.getElementById('BGImage1') ? document.getElementById('BGImage1').src : '',
     }));
+    cancellation?.throwIfCancelled();
     assert(managerPreviewState.patientLast === 'TemplateSeed', `Manager preview did not render template-stored field data: ${managerPreviewState.patientLast}`);
     await managerPreview.close();
+    cancellation?.throwIfCancelled();
 
     const popup = await openImportedEform(context, importedFid, patient);
+    cancellation?.throwIfCancelled();
     await assertNotErrorPage(popup, 'render-pipeline eForm popup');
+    cancellation?.throwIfCancelled();
+    await assertMeasurementPayloadEmbedded(popup, 'render-pipeline eForm popup');
+    cancellation?.throwIfCancelled();
 
     await popup.fill('#patient_nameL', 'Playwright');
+    cancellation?.throwIfCancelled();
     const popupState = await popup.evaluate(() => ({
       patientLast: document.getElementById('patient_nameL').value,
       title: document.title,
       warningMessage: document.getElementById('warningMessage') ? document.getElementById('warningMessage').value : '',
       bgSrc: document.getElementById('BGImage1') ? document.getElementById('BGImage1').src : '',
     }));
+    cancellation?.throwIfCancelled();
     assert(popupState.patientLast === 'Playwright', 'Imported render-pipeline eForm field was not editable');
     assert(!popupState.warningMessage, `Unexpected warning message on initial popup render: ${popupState.warningMessage}`);
     await assertImageLoaded(popup, '#BGImage1', 'render-pipeline background image');
+    cancellation?.throwIfCancelled();
     assertDisplayImageFetchesSucceeded(bgImageName);
 
     const downloadPromise = popup.waitForEvent('download', { timeout: 60000 });
     await popup.locator('#remoteDownloadButton').click();
+    cancellation?.throwIfCancelled();
     const download = await downloadPromise;
+    cancellation?.throwIfCancelled();
 
     await download.saveAs(renderedPdfPath);
+    cancellation?.throwIfCancelled();
     const pdfBytes = fs.readFileSync(renderedPdfPath);
     assert(pdfBytes.subarray(0, 5).toString('utf8') === '%PDF-', 'Downloaded payload was not a PDF');
     assert(pdfBytes.length > 500, `Downloaded PDF payload was unexpectedly small (${pdfBytes.length} bytes)`);
@@ -458,15 +499,18 @@ function assertDisplayImageFetchesSucceeded(imageName) {
       'PDF pagination changed the authored container width and moved its percentage-positioned field');
 
     await popup.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
+    cancellation?.throwIfCancelled();
     const postDownloadState = await popup.evaluate(() => ({
       warningMessage: document.getElementById('warningMessage') ? document.getElementById('warningMessage').value : '',
       errorMessage: document.getElementById('errorMessage') ? document.getElementById('errorMessage').value : '',
       isDownloadEForm: document.getElementById('isDownloadEForm') ? document.getElementById('isDownloadEForm').value : '',
     }));
+    cancellation?.throwIfCancelled();
     assert(!postDownloadState.warningMessage, `Unexpected warning after remote download: ${postDownloadState.warningMessage}`);
     assert(!postDownloadState.errorMessage, `Unexpected error after remote download: ${postDownloadState.errorMessage}`);
 
-    await popup.screenshot({ path: screenshotPath, fullPage: true }); // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- buildArtifactPath constrains output to a validated local artifact directory with a sanitized basename
+    await popup.screenshot({ path: screenshotPath, fullPage: true });
+    cancellation?.throwIfCancelled(); // nosemgrep: javascript.lang.security.audit.path-traversal.path-join-resolve-traversal.path-join-resolve-traversal -- buildArtifactPath constrains output to a validated local artifact directory with a sanitized basename
 
     const fatalBadResponses = badResponses.filter((response) => !(response.label === 'eform-popup' && response.url.includes('/oscar/eform/displayImage?imagefile=')));
     const fatalConsoleIssues = consoleIssues.filter((issue) => issue.type !== 'dialog' &&
@@ -481,6 +525,7 @@ function assertDisplayImageFetchesSucceeded(imageName) {
       !(issue.label === 'eform-popup' && /Failed to load resource/.test(issue.text) && /\/oscar\/eform\/displayImage\?imagefile=/.test(issue.location && issue.location.url ? issue.location.url : '')));
     assert(fatalBadResponses.length === 0, `unexpected HTTP errors: ${JSON.stringify(fatalBadResponses, null, 2)}`);
     assert(fatalConsoleIssues.length === 0, `unexpected browser console failures: ${JSON.stringify(fatalConsoleIssues, null, 2)}`);
+    h.assertStrictPage(strictRecorder);
 
     console.log(JSON.stringify({
       importedFormName,
@@ -497,17 +542,23 @@ function assertDisplayImageFetchesSucceeded(imageName) {
     console.log('PASS app-backed eForm render pipeline Playwright check');
 
     await popup.close();
+    cancellation?.throwIfCancelled();
   } finally {
     if (managerPage && !managerPage.isClosed()) {
       await cleanupImportedEform(managerPage, importedFid).catch(() => {});
       await managerPage.close().catch(() => {});
     }
     fs.rmSync(fixture.tempDir, { recursive: true, force: true });
-    if (browser) await browser.close();
+    let browserClosed=!browser;
+    try {if(browser)await browser.close();browserClosed=true;}
+    finally {
     try {
+      assert(browserClosed,'Browser shutdown is unconfirmed; retain render fixtures');
+      if(uploadedImage)uploadedImage.cleanup({browserClosed});
       removeFixtureRows();
     } finally {
       sql.dispose();
+    }
     }
   }
 
@@ -527,14 +578,18 @@ function assertDisplayImageFetchesSucceeded(imageName) {
     'The eForm instances or the template this run created were not removed');
     removeOwnedPatient(sql, patient, ownedMarker);
   }
-})().catch((error) => {
+  h.assertStrictPage(strictRecorder);
+})(context).catch((error) => {
+  if (error instanceof h.SkipCheck) throw error;
   console.error('FAIL app-backed eForm render pipeline Playwright check');
   console.error(error.stack || error.message);
+  console.error(JSON.stringify(h.buildFailureDetails(strictRecorder), null, 2));
   if (badResponses.length) {
     console.error(`HTTP errors: ${JSON.stringify(badResponses, null, 2)}`);
   }
   if (consoleIssues.length) {
     console.error(`Console issues: ${JSON.stringify(consoleIssues, null, 2)}`);
   }
-  process.exit(1);
+  {process.exitCode=1;return;}
+});
 });

@@ -15,8 +15,10 @@
 package io.github.carlos_emr.carlos.hospitalReportManager;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.ResourceBundle;
 import java.util.function.Supplier;
 
 import org.springframework.transaction.PlatformTransactionManager;
@@ -127,8 +129,28 @@ public class HRMModifyDocument2Action extends ActionSupport {
 
         String method = request.getParameter("method");
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_hrm", "w", null)) {
+        // One identity for both decisions below: the module right and the patient's own rules.
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(actor, "_hrm", "w", null)) {
             throw new SecurityException("missing required sec object (_hrm)");
+        }
+
+        // A report filed to a patient this provider is locked out of is not theirs to change, and
+        // removeDemographic would otherwise be the way round the read guard: unlink the patient,
+        // then open the now unfiled report. Decided before any handler, so nothing is written and
+        // no routing detail is read out; the answer is this route's JSON, with a 403.
+        boolean permitted;
+        try {
+            permitted = mayReadNamedReports(method, actor);
+        } catch (RuntimeException e) {
+            // Guarded like the handlers' own lookups: this route answers JSON, never an error page.
+            MiscUtils.getLogger().error("Could not decide patient access for an HRM modify request.", e);
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return writeResult(false, FAILURE_MESSAGE);
+        }
+        if (!permitted) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return writeResult(false, FAILURE_MESSAGE);
         }
 
         if (method != null) {
@@ -162,6 +184,44 @@ public class HRMModifyDocument2Action extends ActionSupport {
     }
 
     /**
+     * Whether the user may read every report the request names ({@link HRMReportAccess}).
+     *
+     * <p>Most handlers name the report ({@code reportId}); {@code removeProvider} and
+     * {@code deleteComment} name one of its rows, which is resolved to its report first. A value
+     * that names nothing is not refused here: its handler reports the failure as it always did.</p>
+     *
+     * @return whether every named report is filed to no patient or only to readable ones
+     */
+    // FindSecBugs IMPROPER_UNICODE: matches the dispatch in execute(), which compares the method name without case; the names are this class's own ASCII literals.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "mirrors the case-insensitive dispatch on this class's own ASCII method names; not a locale-dependent decision")
+    private boolean mayReadNamedReports(String method, LoggedInInfo user) {
+        List<Integer> reportIds = new ArrayList<>();
+        String[] named = request.getParameterValues("reportId");
+        if (named != null) {
+            for (String value : named) {
+                Integer reportId = HRMReportAccess.number(value);
+                if (reportId != null) reportIds.add(reportId);
+            }
+        }
+        // intValue(): find(Object) and find(int) both exist, and an Integer binds to the wrong one.
+        if ("removeProvider".equalsIgnoreCase(method)) {
+            Integer mappingId = HRMReportAccess.number(request.getParameter("providerMappingId"));
+            HRMDocumentToProvider mapping = mappingId == null ? null : hrmDocumentToProviderDao.find(mappingId.intValue());
+            if (mapping != null && mapping.getHrmDocumentId() != null) reportIds.add(mapping.getHrmDocumentId());
+        } else if ("deleteComment".equalsIgnoreCase(method)) {
+            Integer commentId = HRMReportAccess.number(request.getParameter("commentId"));
+            HRMDocumentComment comment = commentId == null ? null : hrmDocumentCommentDao.find(commentId.intValue());
+            if (comment != null && comment.getHrmDocumentId() != null) reportIds.add(comment.getHrmDocumentId());
+        }
+        for (Integer reportId : reportIds) {
+            if (!HRMReportAccess.mayReadReport(securityInfoManager, hrmDocumentToDemographicDao, user, reportId)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Writes the single JSON shape every handler replies with and ends Struts processing.
      *
      * <p>{@code message} is display text for the viewer, never an exception string: HRM bodies and
@@ -190,6 +250,9 @@ public class HRMModifyDocument2Action extends ActionSupport {
     }
 
     /** Writes a JSON reply body and ends the action; see {@link #writeResult(boolean, String, Integer)}. */
+    // FindSecBugs XSS_SERVLET: the body is a Jackson-serialised ObjectNode sent as application/json,
+    // built only from writeResult's boolean, count and constant messages; nothing is rendered as HTML.
+    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "Jackson-serialised JSON status body sent as application/json; built from a boolean, an int and constant messages, no request data")
     private String writeBody(ObjectNode body) throws IOException {
 
         response.setContentType("application/json;charset=UTF-8");
@@ -385,58 +448,11 @@ public class HRMModifyDocument2Action extends ActionSupport {
         int clearedCount = 0;
         final int requestedState = signedOffValue;
         try {
-            clearedCount = mutateReport(reportId, () -> {
-                int signedOff = requestedState;
-                int changedRows = 0;
-                Date signedOffAt = new Date();
-
-                // EVERY matching row, not the last one. HRMDocumentToProvider has no unique constraint
-                // on (hrmDocumentId, providerNo) — only PRIMARY KEY(id) and two non-unique indexes —
-                // and findByHrmDocumentIdAndProviderNo returns results.get(size - 1). Signing off just
-                // that row left any other signedOff=0 row for the same pair behind, so the server kept
-                // listing the report while the viewer had already hidden or closed it. That is the
-                // "sign-off does nothing" the tester reported, and no amount of client-side
-                // notification fixes it. HRMReportParser already reads these rows as a list.
-                List<HRMDocumentToProvider> providerMappings =
-                        hrmDocumentToProviderDao.findByHrmDocumentIdAndProviderNoList(reportId, providerNo);
-                if (providerMappings == null || providerMappings.isEmpty()) {
-                    //check for unclaimed records, if those exist..update them
-                    providerMappings = hrmDocumentToProviderDao.findByHrmDocumentIdAndProviderNoList(reportId, "-1");
-                }
-
-                if (providerMappings == null || providerMappings.isEmpty()) {
-                    // No row at all: sign-off creates one, and a row that never sat in anybody's inbox
-                    // is not a row that left it, so it is deliberately not counted (a standalone
-                    // report, or one viewed through another provider's inbox).
-                    HRMDocumentToProvider hrmDocumentToProvider = new HRMDocumentToProvider();
-                    hrmDocumentToProvider.setHrmDocumentId(reportId);
-                    hrmDocumentToProvider.setProviderNo(providerNo);
-                    hrmDocumentToProvider.setSignedOff(signedOff);
-                    hrmDocumentToProvider.setSignedOffTimestamp(signedOffAt);
-                    hrmDocumentToProviderDao.persist(hrmDocumentToProvider);
-                } else {
-                    for (HRMDocumentToProvider providerMapping : providerMappings) {
-                        // Read the previous state before writing. The inbox includes reports with routing rows
-                        // whose signedOff is EXACTLY 0 (CategoryData: "hp.signedOff=0"), so
-                        // only such a row can leave it. A row whose signedOff is NULL is not counted:
-                        // the column is nullable (int(11) DEFAULT NULL) and "signedOff = 0" does not
-                        // match NULL in SQL, so legacy rows were never in the badge either. Treating
-                        // NULL as unsigned would walk the badge below the server's figure.
-                        hrmDocumentToProviderDao.refresh(providerMapping);
-                        boolean previouslyUnsigned = Integer.valueOf(0).equals(providerMapping.getSignedOff());
-                        providerMapping.setProviderNo(providerNo);
-
-                        providerMapping.setSignedOff(signedOff);
-                        providerMapping.setSignedOffTimestamp(signedOffAt);
-                        hrmDocumentToProviderDao.merge(providerMapping);
-
-                        if (signedOff == 1 && previouslyUnsigned) {
-                            changedRows++;
-                        }
-                    }
-                }
-                return changedRows;
-            });
+            // Every row the provider holds for the report, an unclaimed row claimed rather than
+            // duplicated, and a row created when there is none: HrmProviderRoutingService owns
+            // those rules, because the Inbox's bulk File signs a report off through it too (#6990).
+            clearedCount = mutateReport(reportId, () ->
+                    hrmProviderRoutingService.setSignedOff(reportId, providerNo, requestedState, new Date()));
             success = true;
         } catch (Exception e) {
             MiscUtils.getLogger().error("Tried to set signed off status on document but failed.", e);
@@ -808,6 +824,14 @@ public class HRMModifyDocument2Action extends ActionSupport {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_hrm", "w", null)) {
             throw new SecurityException("missing required sec object (_hrm)");
+        }
+
+        // The description is stored as typed, and the packaged database would cut one longer than
+        // the column without an error. Refused before the report is read, in the viewer's status
+        // line beside the box (this route's success:false reply), so the clinician can shorten it.
+        if (!HRMDocument.descriptionFits(descriptionString)) {
+            return writeResult(false, ResourceBundle.getBundle("oscarResources", request.getLocale())
+                    .getString("dms.error.descriptionTooLong"));
         }
 
         try {

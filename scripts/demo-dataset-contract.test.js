@@ -205,12 +205,25 @@ function applyPrivilegeStatements(table, sql, label) {
     }
     let rows;
     let guard = null;
+    let authority = null;
     const values = /^\s*VALUES\s*/i.exec(rest);
     if (values) {
       const read = readTuples(rest, values[0].length);
       rows = read.rows;
       rest = rest.slice(read.end);
     } else {
+      const prerequisite = /^\s*SELECT\s+([\s\S]*?)\s+WHERE\s+EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+`?secObjPrivilege`?\s+WHERE\s+([\s\S]*?)\)\s+AND\s+NOT\s+EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+`?secObjPrivilege`?\s+WHERE\s+([\s\S]*?)\)\s*$/i.exec(rest);
+      if (prerequisite) {
+        const conditions = /^([\s\S]+?)\s+AND\s+`?privilege`?\s+IN\s*(\([^()]*\))\s*$/i.exec(prerequisite[2]);
+        assert.ok(conditions, `${where}: the prerequisite predicate is not understood`);
+        const alternatives = readTuples(conditions[2], 0).rows;
+        assert.ok(alternatives.length === 1 && [
+          ['x', 'w'], ['x', 'w', '|x|', '|w|'],
+        ].some((known) => JSON.stringify(known) === JSON.stringify(alternatives[0])),
+        `${where}: the prerequisite privilege alternatives are not understood`);
+        authority = {conditions: equalityConditions(conditions[1], where), privileges: alternatives[0]};
+        rest = `SELECT ${prerequisite[1]} WHERE NOT EXISTS (SELECT 1 FROM secObjPrivilege WHERE ${prerequisite[3]})`;
+      }
       const select = /^\s*SELECT\s+([\s\S]*?)\s+WHERE\s+NOT\s+EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+`?secObjPrivilege`?\s+WHERE\s+([\s\S]*?)\s*\)\s*$/i.exec(rest);
       assert.ok(select, `${where} is not a statement shape the replay understands (near "${rest.trim().slice(0, 80).replace(/\s+/g, ' ')}")`);
       rows = readTuples(`(${select[1]})`, 0).rows;
@@ -230,6 +243,8 @@ function applyPrivilegeStatements(table, sql, label) {
     for (const values of rows) {
       const row = Object.fromEntries(PRIVILEGE_COLUMNS.map((name) => [name, columns.includes(name) ? values[columns.indexOf(name)] : null]));
       const key = privilegeKey(row);
+      if (authority && ![...table.values()].some((existing) => authority.conditions.every(([column, value]) => sameText(existing[column], value))
+          && authority.privileges.some((value) => sameText(existing.privilege, value)))) continue;
       if (guard && [...table.values()].some((existing) => guard.every(([column, value]) => sameText(existing[column], value)))) continue;
       if (table.has(key)) {
         if (/IGNORE/.test(verb)) continue;
@@ -290,6 +305,12 @@ function flywayState(province) {
 
 let reapplied = null;
 
+// The migrations reapply_security_migrations.sh replays through their security seed only (its case list).
+const SEED_ONLY_REPLAYS = new Set([
+  'V1.0.85__mycarlos_accepted_device_approval.sql',
+  'V1.0.86__mycarlos_sender_outbox.sql',
+]);
+
 /**
  * The migrations reapply_security_migrations.sh feeds to `mariadb`, in its order. The script is
  * run, not re-implemented: a stand-in `mariadb` first on PATH saves each stdin it receives, and
@@ -318,8 +339,28 @@ function reappliedSecurityMigrations() {
     reapplied = names.map((name, i) => {
       const candidates = ['common', 'on'].map((location) => path.join(MIGRATION_DIR, location, name)).filter((file) => fs.existsSync(file));
       assert.equal(candidates.length, 1, `reapply_security_migrations.sh named ${name}, found in ${candidates.length} of common/ and on/`);
-      assert.equal(fs.readFileSync(path.join(captured, streams[i]), 'utf8'), fs.readFileSync(candidates[0], 'utf8'),
-        `reapply_security_migrations.sh fed mariadb something other than ${name}`);
+      const stream = fs.readFileSync(path.join(captured, streams[i]), 'utf8');
+      const migration = fs.readFileSync(candidates[0], 'utf8');
+      if (stream !== migration) {
+        // The two myCarlos migrations (V1.0.85, V1.0.86) refuse tables that already exist, so the
+        // script replays only their closing security seed: the file's non-blank lines from the first
+        // `INSERT INTO secObjectName` on (#5292). Accept exactly that, only for the migrations the
+        // script's case list names (listed here on purpose: another partial replay must change this
+        // test too), and only when it grants what the whole file grants, so replaying the file below
+        // stands for what mariadb was given.
+        assert.ok(SEED_ONLY_REPLAYS.has(name),
+          `reapply_security_migrations.sh fed mariadb something other than ${name}`);
+        const lines = migration.split('\n');
+        const start = lines.findIndex((line) => line.startsWith('INSERT INTO secObjectName '));
+        const seed = start < 0 ? null : `${lines.slice(start).filter((line) => line.trim()).join('\n')}\n`;
+        const grants = (sql) => {
+          const table = new Map();
+          applyPrivilegeStatements(table, sql, name);
+          return JSON.stringify([...table].sort());
+        };
+        assert.ok(stream === seed && grants(stream) === grants(migration),
+          `reapply_security_migrations.sh fed mariadb something other than ${name} or its security seed`);
+      }
       return candidates[0];
     });
     return reapplied;
@@ -333,11 +374,24 @@ function reappliedSecurityMigrations() {
  * order: the snapshot, the re-applied reference migrations, the re-applied security migrations,
  * and every later seed script.
  */
+/**
+ * Where each /scripts/<name> file of the database image comes from in this checkout, read from
+ * the image's own COPY lines, so a script copied from elsewhere in the tree (the Query by Example
+ * grant list ships from src/main/resources) is read from its real source.
+ */
+function imageScriptSources() {
+  const dockerfile = fs.readFileSync(path.join(ROOT, '.devcontainer', 'db', 'Dockerfile'), 'utf8');
+  const sources = new Map();
+  for (const m of dockerfile.matchAll(/^COPY \.\/(\S+) \/scripts\/(\S+)\s*$/gm)) sources.set(m[2], path.join(ROOT, m[1]));
+  return sources;
+}
+
 function devcontainerLoads() {
   const script = fs.readFileSync(POPULATE_DB, 'utf8');
+  const sources = imageScriptSources();
   const found = [];
   for (const m of script.matchAll(/^\$SQL carlos < \/scripts\/(\S+\.sql)\s*$/gm)) {
-    found.push({ at: m.index, file: path.join(ROOT, '.devcontainer', 'db', 'scripts', m[1]) });
+    found.push({ at: m.index, file: sources.get(m[1]) || path.join(ROOT, '.devcontainer', 'db', 'scripts', m[1]) });
   }
   for (const m of script.matchAll(/^\$SQL carlos < \/database\/mysql\/updates\/(\S+\.sql)\s*$/gm)) {
     found.push({ at: m.index, file: path.join(ROOT, 'database', 'mysql', 'updates', m[1]) });
@@ -493,6 +547,30 @@ test('shouldRefuseToReplay_whenAStatementShapeIsNotUnderstood', () => {
   assert.throws(() => replay("INSERT INTO secObjPrivilege SELECT roleUserGroup, objectName, 'r', 0, NULL FROM secObjPrivilege;"), /not a statement shape the replay understands/);
   assert.throws(() => replay("DELETE FROM secObjPrivilege WHERE objectName IN ('_x','_y');"), /does not understand the predicate/);
   assert.throws(() => replay("INSERT INTO secObjPrivilege VALUES ('a','_x','r',0,NULL),('a','_x','w',0,NULL);"), /duplicate key/);
+});
+
+test('shouldReplayTheActualIndependentImportSeed_withoutOverwritingExplicitDecisions', () => {
+  const sql = fs.readFileSync(path.join(MIGRATION_DIR, 'common', 'V1.0.59.43__seed_admin_cds_import_permission.sql'), 'utf8');
+  const row = (roleUserGroup, objectName, privilege) => ({roleUserGroup, objectName, privilege, priority: '17', provider_no: '999998'});
+  for (const privilege of ['x', 'w', '|x|', '|w|', 'r', '|r|', 'o', '|o|']) {
+    const admin = row('admin', '_admin', privilege);
+    const table = new Map([[privilegeKey(admin), admin]]);
+    applyPrivilegeStatements(table, sql, 'actual import seed');
+    applyPrivilegeStatements(table, sql, 'idempotent import seed');
+    const grants = [...table.values()].filter((entry) => entry.objectName === '_cds_import');
+    assert.equal(grants.length, ['x', 'w', '|x|', '|w|'].includes(privilege) ? 1 : 0);
+    if (grants.length) assert.equal(grants[0].privilege, '|x|');
+    assert.deepEqual(table.get(privilegeKey(admin)), admin);
+    const explicit = row('admin', '_cds_import', privilege);
+    const preserved = new Map([[privilegeKey(admin), {...admin, privilege: 'x'}], [privilegeKey(explicit), explicit]]);
+    applyPrivilegeStatements(preserved, sql, 'existing import decision');
+    assert.deepEqual(preserved.get(privilegeKey(explicit)), explicit);
+  }
+  const doctor = row('doctor', '_admin', 'x');
+  const otherRole = new Map([[privilegeKey(doctor), doctor]]);
+  applyPrivilegeStatements(otherRole, sql, 'different role');
+  assert.equal(otherRole.size, 1);
+  assert.throws(() => applyPrivilegeStatements(new Map(), sql.replace("IN ('x','w','|x|','|w|')", "IN ('x','w','r')"), 'unknown predicate'), /not understood/);
 });
 
 test('shouldApplyEveryPrivilegeMigration_inFlywayVersionOrder', () => {

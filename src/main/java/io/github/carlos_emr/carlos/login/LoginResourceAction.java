@@ -32,6 +32,8 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.file.Files;
+import java.util.Locale;
+import java.util.Set;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
@@ -43,6 +45,7 @@ import org.apache.commons.io.FilenameUtils;
 import org.apache.logging.log4j.Logger;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.CarlosProperties;
 
@@ -58,6 +61,13 @@ import io.github.carlos_emr.CarlosProperties;
 public class LoginResourceAction extends HttpServlet {
 
     private static final Logger log = MiscUtils.getLogger();
+
+    /**
+     * The image types the login page may show. These pages are served to anyone, so an SVG,
+     * which can carry script, or a format a browser might sniff into something else, is refused.
+     */
+    static final Set<String> RASTER_IMAGE_TYPES = Set.of(
+            "image/png", "image/jpeg", "image/gif", "image/webp", "image/x-icon", "image/vnd.microsoft.icon");
     private String images;
 
     public void init() throws ServletException {
@@ -104,7 +114,7 @@ public class LoginResourceAction extends HttpServlet {
                     File imagesDir = new File(getImagesDir());
                     image = PathValidationUtils.validatePath(sanitizedFilename, imagesDir);
                 } catch (SecurityException e) {
-                    log.warn("Path validation rejected for filename: {}", sanitizedFilename);
+                    log.warn("Rejected an invalid login resource path");
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid resource path");
                     return;
                 }
@@ -123,12 +133,13 @@ public class LoginResourceAction extends HttpServlet {
             // Get content type by filename
             contentType = getServletContext().getMimeType(image.getName());
 
-            if (contentType == null || !contentType.startsWith("image")) {
+            if (contentType == null || !RASTER_IMAGE_TYPES.contains(contentType.toLowerCase(Locale.ROOT))) {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
                 return;
             }
 
-            response.reset();
+            // No response.reset(): it would drop the security headers the filters set.
+            response.setHeader("X-Content-Type-Options", "nosniff");
             response.setContentType(contentType);
             response.setContentLengthLong(image.length());
 
@@ -137,7 +148,7 @@ public class LoginResourceAction extends HttpServlet {
         } catch (IOException e) {
             throw e;
         } catch (Exception e) {
-            log.error("Unexpected error in LoginResourceAction", e);
+            log.error("Unexpected error in LoginResourceAction{}", LogSafe.exceptionTrace(e));
             if (!response.isCommitted()) {
                 response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "An internal error occurred. Please try again or contact your system administrator.");

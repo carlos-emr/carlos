@@ -25,6 +25,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 
@@ -32,7 +33,20 @@ import io.github.carlos_emr.carlos.commn.model.DxRegistedPTInfo;
 import io.github.carlos_emr.carlos.commn.model.Dxresearch;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxCodeSearchBean;
 
-public interface DxresearchDAO extends AbstractDao<Dxresearch> {
+/**
+ * Disease Registry entries. The CDS export reads a patient's entries through
+ * {@link CdsExportPatientTableReadSupport.Plan#DISEASE_REGISTRY} and the public code-table
+ * descriptions they name through {@link CdsExportDiagnosisCodeReadSupport}.
+ */
+public interface DxresearchDAO extends AbstractDao<Dxresearch>, CdsExportPatientTableReadDao {
+
+    /** The allowlisted code-table rows this patient's current entries and episodes name. */
+    List<io.github.carlos_emr.carlos.commn.dto.CdsExportDiagnosisCodeReferenceDto>
+            readCdsExportDiagnosisCodeReferences(int patient);
+
+    record CdmPatientRow(String demographicNo, String providerNo, String diagnosisCode) { }
+
+    List<CdmPatientRow> findActiveCdmPatients(List<String> codes);
     List<DxRegistedPTInfo> getPatientRegisted(List<Dxresearch> dList, List<String> doctorList);
 
     List<DxRegistedPTInfo> patientRegistedDistincted(List<dxCodeSearchBean> searchItems, List<String> doctorList);
@@ -63,6 +77,27 @@ public interface DxresearchDAO extends AbstractDao<Dxresearch> {
     Integer persistActiveIfAbsent(Dxresearch diagnosis);
 
     void removeAllAssociationEntries();
+
+    /** The ids of the registry entries an issue association added ({@code association = 1}). */
+    List<Integer> findAssociationEntryIds();
+
+    /** A registry entry an issue association added: its id, patient, diagnosis code and coding system. */
+    record AssociationEntry(Integer id, Integer demographicNo, String code, String codingSystem) {
+    }
+
+    /**
+     * The registry entries an issue association added ({@code association = 1}), with the patient and diagnosis of
+     * each, so the association rebuild can tell whose entries it deletes and does not add again.
+     */
+    List<AssociationEntry> findAssociationEntries();
+
+    /**
+     * Deletes the entries with these ids that an issue association added ({@code association = 1}); an entry that
+     * is no longer one is left alone.
+     *
+     * @param ids entry ids, as {@link #findAssociationEntryIds()} returned them; nothing is done when empty
+     */
+    void removeAssociationEntries(Collection<Integer> ids);
 
     List<Object[]> findResearchAndCodingSystemByDemographicAndCondingSystem(String codingSystem, String demographicNo);
 

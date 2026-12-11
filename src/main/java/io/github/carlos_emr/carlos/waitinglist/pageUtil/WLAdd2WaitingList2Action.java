@@ -24,10 +24,13 @@ package io.github.carlos_emr.carlos.waitinglist.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import java.util.List;
+
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.owasp.encoder.Encode;
 
+import io.github.carlos_emr.carlos.demographic.pageUtil.ConsentNotSavedNotice;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -90,10 +93,21 @@ public final class WLAdd2WaitingList2Action extends ActionSupport {
             return NONE;
         }
 
+        // The Master Record save checks the note before it posts here; a direct POST is checked
+        // here, so a longer note is refused rather than cut at the column (#6141).
+        List<String> noteErrors = WLWaitingListUtil.noteLengthErrors(waitingListNote);
+        if (!noteErrors.isEmpty()) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, String.join(" ", noteErrors));
+            return NONE;
+        }
+
         WLWaitingListUtil.add2WaitingList(listId, waitingListNote, demographicNo, onListSince);
 
-        response.sendRedirect(request.getContextPath()
-                + "/demographic/DemographicEdit?demographic_no=" + Encode.forUriComponent(demographicNo));
+        // A chart save that reaches the chart by way of the waiting list hands on the consent types
+        // whose consent change it refused; the value is validated before it is added.
+        response.sendRedirect(ConsentNotSavedNotice.appendTo(request.getContextPath()
+                + "/demographic/DemographicEdit?demographic_no=" + Encode.forUriComponent(demographicNo),
+                request.getParameter(ConsentNotSavedNotice.PARAMETER)));
         return NONE;
     }
 

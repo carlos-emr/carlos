@@ -8,6 +8,7 @@ const vm = require('node:vm');
 const root = path.join(__dirname, '..');
 const jspRoot = path.join(root, 'src/main/webapp/WEB-INF/jsp/rx');
 const jsp = fs.readFileSync(path.join(jspRoot, 'SearchDrug3.jsp'), 'utf8');
+const patientContext = require('../src/main/webapp/share/javascript/rx-patient-context');
 function slice(startMarker, endMarker) {
   const start = jsp.indexOf(startMarker);
   const end = jsp.indexOf(endMarker, start);
@@ -36,6 +37,101 @@ function fixture() {
   ].join('\n'), context);
   return { requests, alerts, context, restore() { restored = true; } };
 }
+
+function addFavoriteFixture(name, chartContext, drugName = 'Synthetic drug', cardName, pending = false) {
+  const requests = [];
+  const alerts = [];
+  let suggestion;
+  const scheduled = [];
+  const card = { _rxCalculationPending: pending, querySelector() { return null; } };
+  const revision = {value: 'reviewed-card'}, acknowledgement = {value: '1'};
+  const context = {
+    URLSearchParams,
+    document: {getElementById(id) {
+      if (id === 'set_42') return card;
+      if (id === 'draftRevision_42') return revision;
+      if (id === 'calculationAck_42') return acknowledgement;
+      return id === 'drugName_42' && cardName !== undefined ? {dataset: {}, value: cardName} : null;
+    }},
+    jsMsg: {favoriteNameTooLong: 'Name is too long', requestRefused: 'Request refused'},
+    alert(message) { alerts.push(message); },
+    ctx: '/carlos', RxPatientContext: patientContext.create('1001', chartContext),
+    window: { setTimeout(callback) { scheduled.push(callback); }, prompt(message, proposed) { suggestion = proposed; return name; }, alert(value) { alerts.push(value); }, location: { href: '/carlos/rx/choosePatient?demographicNo=1001&rx2=true' } },
+    CarlosAjax: { request(url, options) { requests.push({ url, options }); } },
+  };
+  vm.runInNewContext(slice('function reportRefusedRequest(', 'function reportRefusedDelete('), context);
+  vm.runInNewContext(slice('function addFav(', 'var resHidden2'), context);
+  context.addFav('42', drugName);
+  return { requests, context, suggestion, alerts, card, revision, acknowledgement, scheduled };
+}
+
+test('adding a card favourite returns to the same patient prescribing page only after the save succeeds', () => {
+  const f = addFavoriteFixture("O'Neil & favourite");
+  assert.equal(f.requests.length, 1);
+  const { url, options } = f.requests[0];
+  assert.equal(url, '/carlos/rx/addFavorite2');
+  assert.equal(options.method, 'post');
+  assert.equal(new URLSearchParams(options.parameters).get('favoriteName'), "O'Neil & favourite");
+  assert.equal(new URLSearchParams(options.parameters).get('randomId'), '42');
+  assert.equal(f.context.window.location.href, '/carlos/rx/choosePatient?demographicNo=1001&rx2=true');
+  options.onSuccess({ status: 200 });
+  assert.equal(f.context.window.location.href, '/carlos/rx/choosePatient?demographicNo=1001');
+});
+
+test('a staged favourite waits for the Min edit and sends the final acknowledged revision', () => {
+  const f = addFavoriteFixture('Reviewed dose', null, 'Synthetic drug', null, true);
+  assert.equal(f.requests.length, 0);
+  f.card._rxCalculationPending = false;
+  f.card._rxPendingPropertyEdits = {minimum_42() {}};
+  f.scheduled.shift()();
+  assert.equal(f.requests.length, 0);
+  f.card._rxPendingPropertyEdits = {};
+  f.acknowledgement.value = '3';
+  f.scheduled.shift()();
+  const body = new URLSearchParams(f.requests[0].options.parameters);
+  assert.equal(body.get('draftRevision'), 'reviewed-card');
+  assert.equal(body.get('calculationAck'), '3');
+  const changed = addFavoriteFixture('Old draft', null, 'Synthetic drug', null, true);
+  changed.card._rxCalculationPending = false;
+  changed.revision.value = 'replaced-card';
+  changed.scheduled.shift()();
+  assert.equal(changed.requests.length, 0);
+  assert.deepEqual(changed.alerts, ['Request refused']);
+  assert.equal(changed.scheduled.length, 0);
+});
+
+test('adding a favourite returns to its prescribing page with the originating chart program context', () => {
+  const f = addFavoriteFixture('Program favourite', 'originating-chart-context');
+  f.requests[0].options.onSuccess({ status: 200 });
+  const destination = new URL(f.context.window.location.href, 'https://emr.example');
+  assert.equal(destination.origin, 'https://emr.example');
+  assert.equal(destination.pathname, '/carlos/rx/choosePatient');
+  assert.deepEqual(destination.searchParams.getAll('demographicNo'), ['1001']);
+  assert.deepEqual(destination.searchParams.getAll('chartContext'), ['originating-chart-context']);
+});
+
+for (const name of [null, '']) {
+  test(`a ${name === null ? 'cancelled' : 'blank'} favourite name sends no save and stays on the prescribing page`, () => {
+    const f = addFavoriteFixture(name);
+    assert.equal(f.requests.length, 0);
+    assert.equal(f.context.window.location.href, '/carlos/rx/choosePatient?demographicNo=1001&rx2=true');
+  });
+}
+
+test('the installed medication check observes the restore request actually issued by the prescribing page', () => {
+  const { isStashRestore } = require('./rx-medication-preservation-playwright-checks');
+  const f = fixture();
+  f.context.iterateStash();
+  const sent = f.requests[0];
+  const response = (body, method = sent.options.method) => ({
+    url: () => sent.url,
+    request: () => ({ method: () => method, postData: () => body }),
+  });
+  assert.equal(isStashRestore(response(sent.options.parameters)), true);
+  assert.equal(isStashRestore(response('action=iterateStash')), false);
+  assert.equal(isStashRestore(response('parameterValue=updateDrug&action=updateQty')), false);
+  assert.equal(isStashRestore(response(sent.options.parameters, 'GET')), false);
+});
 
 test('favorite handoff waits until the initial stash response has been inserted', () => {
   const f = fixture();
@@ -89,4 +185,23 @@ for (const name of ['SideLinksEditFavorites2.jsp', 'SideLinksNoEditFavorites.jsp
 test('reprint display uses the action snapshot before considering a persisted reload', () => {
   const view = fs.readFileSync(path.join(jspRoot, 'ViewScript2.jsp'), 'utf8');
   assert.match(view, /previewSnapshot = \(RxPreviewSnapshot\) request\.getAttribute\(RxPreviewSnapshot\.REQUEST_ATTRIBUTE\);\s*if \(previewSnapshot == null\) \{\s*previewSnapshot = RxPreviewSnapshot\.load\(viewScriptDemographicNo, scriptIdForFax\);/);
+});
+
+test('the favourite prompt uses the current card name after it has been edited', () => {
+  const current = '💊'.repeat(50);
+  const f = addFavoriteFixture(current, null, 'Old card name', current + ' more');
+  assert.equal(f.suggestion, current);
+  assert.equal(new URLSearchParams(f.requests[0].options.parameters).get('favoriteName'), current);
+});
+
+test('card favourites count Unicode characters and report a refused save on the current page', () => {
+  const name = '💊'.repeat(50);
+  const overlong = addFavoriteFixture(name + 'x', null, name + ' synthetic');
+  assert.equal(overlong.suggestion, name);
+  assert.equal(overlong.requests.length, 0);
+  assert.deepEqual(overlong.alerts, ['Name is too long']);
+  const valid = addFavoriteFixture(name, null, name);
+  valid.requests[0].options.onFailure({status: 409});
+  assert.deepEqual(valid.alerts, ['Request refused']);
+  assert.match(valid.context.window.location.href, /rx2=true$/);
 });

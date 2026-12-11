@@ -74,6 +74,24 @@ public class ConsultRequestDaoImpl extends AbstractDaoImpl<ConsultationRequest> 
         return query.getResultList();
     }
 
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public ConsultationRequest findWithAssociations(Integer id) {
+        var query = entityManager.createQuery("""
+                SELECT cr
+                FROM ConsultationRequest cr
+                LEFT JOIN FETCH cr.professionalSpecialist
+                LEFT JOIN FETCH cr.demographicContact
+                LEFT JOIN FETCH cr.lookupListItem
+                WHERE cr.id = :id
+                """, ConsultationRequest.class);
+        query.setParameter("id", id);
+        List<ConsultationRequest> results = query.getResultList();
+        return results.isEmpty() ? null : results.get(0);
+    }
+
     private static class QueryWithParams {
         String sql;
         List<Object> params = new java.util.ArrayList<>();
@@ -98,9 +116,9 @@ public class ConsultRequestDaoImpl extends AbstractDaoImpl<ConsultationRequest> 
         
         StringBuilder sql = new StringBuilder(
                 "select " + (selectCountOnly ? "count(*)" : "cr,specialist,cs,d,p") +
-                        " from ConsultationRequest cr left outer join cr.professionalSpecialist specialist, ConsultationServices cs, Demographic d"
+                        " from ConsultationRequest cr left outer join cr.professionalSpecialist specialist join Demographic d on d.demographicNo = cr.demographicId left join ConsultationServices cs on cs.id = cr.serviceId"
                         +
-                        " left outer join d.provider p where d.demographicNo = cr.demographicId and cs.id = cr.serviceId ");
+                        " left outer join d.provider p where 1 = 1 ");
 
         if (filter.getAppointmentStartDate() != null) {
             sql.append("and cr.appointmentDate >= :appointmentStartDate ");

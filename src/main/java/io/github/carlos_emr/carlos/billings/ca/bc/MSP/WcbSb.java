@@ -116,16 +116,40 @@ public class WcbSb {
     public WcbSb(String billingNo) {
         BillingServiceDao bsDao = SpringUtils.getBean(BillingServiceDao.class);
 
-        for (Object[] o : bsDao.findSomethingByBillingId(ConversionUtils.fromIntString(billingNo))) {
-            fillWithRs((Wcb) o[1]);
+        for (Wcb form : bsDao.findOpenWcbFormsByBillingId(ConversionUtils.fromIntString(billingNo))) {
+            fillWithRs(form);
             return;
         }
     }
 
-    private void fillWithRs(Wcb w) {
-        this.bill_amount = w.getBillAmount();
+    public WcbSb(Wcb form, String masterNo) {
+        fillWithRs(form, masterNo);
+    }
+
+    /** The saved claim owns financial and submission fields; new clinical forms have no bill_amount. */
+    public WcbSb(Wcb form, io.github.carlos_emr.carlos.entities.Billingmaster claim) {
+        fillWithRs(form, String.valueOf(claim.getBillingmasterNo()), claim.getBillAmount());
+        this.invoice_no = String.valueOf(claim.getBillingNo());
+        this.w_feeitem = claim.getBillingCode();
+        this.w_icd9 = claim.getDxCode1();
+        this.w_payeeno = claim.getPayeeNo();
+        this.w_pracno = claim.getPractitionerNo();
+        this.w_servicedate = claim.getServiceDate();
+        this.visit_type = claim.getServiceLocation();
+        // Additional fee claims must not duplicate the clinical form's note records.
+        if (!java.util.Objects.equals(form.getFeeItem(), claim.getBillingCode())) this.formNeeded = "0";
+    }
+
+    private void fillWithRs(Wcb w) { fillWithRs(w, null); }
+
+    private void fillWithRs(Wcb w, String masterNo) {
+        fillWithRs(w, masterNo, w.getBillAmount());
+    }
+
+    private void fillWithRs(Wcb w, String masterNo, String amount) {
+        this.bill_amount = ExtractBean.claimAmount(amount).toPlainString();
         this.visit_type = w.getServiceLocation();
-        this.billing_no = getBillingMasterNo("" + w.getBillingNo());
+        this.billing_no = masterNo == null ? getBillingMasterNo("" + w.getBillingNo()) : masterNo;
         this.invoice_no = "" + w.getBillingNo();
         this.demographic_no = "" + w.getDemographicNo();
         this.provider_no = "" + w.getProviderNo();
@@ -176,7 +200,7 @@ public class WcbSb {
         this.w_feeitem = w.getFeeItem();
         this.w_extrafeeitem = w.getExtraFeeItem();
         this.w_servicelocation = w.getServiceLocation();
-        this.billamountforfeeitem1 = w.getFeeItem();
+        this.billamountforfeeitem1 = this.bill_amount;
         this.formNeeded = "" + w.getFormNeeded();
     }
 
@@ -369,7 +393,7 @@ public class WcbSb {
                 + "0" //Misc.space(1)
                 + "00"//Misc.backwardSpace("", 2).toUpperCase()
                 + Misc.zero(2) + Misc.forwardZero("1", 3) + Misc.zero(2 + 2 + 1 + 2) //clarification
-                + Misc.forwardZero(feeitem, 5) + Misc.moneyFormatPaddedZeroNoDecimal(billedAmount, 7) + Misc.zero(1) + dateFormat(this.w_servicedate) + Misc.zero(2) + "W"//Misc.zero(1) //Submission Code
+                + Misc.forwardZero(feeitem, 5) + ExtractBean.wireClaimAmount(billedAmount) + Misc.zero(1) + dateFormat(this.w_servicedate) + Misc.zero(2) + "W"//Misc.zero(1) //Submission Code
                 + Misc.space(1) + Misc.forwardZero(this.w_icd9, 5) + Misc.space(5 + 5 + 15) + Misc.backwardSpace(this.visit_type, 1) + Misc.zero(1 + 5 + 1 + 5 + 4 + 4 + 4 + 8) + Misc.forwardZero(this.billing_no, 7) + Misc.forwardZero(correspondenceCode, 1) //correspondence code//+ Misc.zero(1)
                 + Misc.space(20) + "N" + Misc.zero(8 + 20 + 5 + 5) + Misc.space(58) //Part II of Claim 1
                 + "WC" + Misc.backwardZero(this.w_phn, 12) + dateFormat(this.w_dob) + Misc.backwardSpace(this.w_fname, 12) + Misc.backwardSpace(this.w_mname, 1) + Misc.backwardSpace(this.w_lname, 18) + Misc.backwardSpace(this.w_gender, 1) + Misc.backwardSpace(dateFormat(this.w_doi), 25) + Misc.backwardSpace(Misc.backwardSpace(w_bp, 5) + Misc.backwardSpace(w_side, 2), 25) + Misc.backwardSpace(this.w_noi, 25) + Misc.backwardSpace(this.w_wcbno, 25) + Misc.space(6);

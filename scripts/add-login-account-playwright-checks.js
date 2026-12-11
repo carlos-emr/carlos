@@ -51,6 +51,7 @@
 // refused with an explanation, and the confirmation's role-assignment link restores
 // access. Cleanup includes the facility/program memberships created by these steps.
 
+const { validateCredentialBaseUrl: validateBaseUrl } = require('./lib/playwright-harness');
 const { chromium } = require('playwright');
 const { shouldIgnoreHttpsErrors } = require('./lib/playwright-harness');
 const { execFileSync } = require('child_process');
@@ -68,7 +69,7 @@ const chromePath = process.env.CHROME_PATH || '';
 const testUser = process.env.TEST_USER || 'carlosdoc';
 const testPassword = process.env.TEST_PASSWORD || 'carlos2026';
 const testPin = process.env.TEST_PIN || '2026';
-const mysqlHost = process.env.MYSQL_HOST || '127.0.0.1';
+const mysqlHost = require('./lib/playwright-harness').validateMysqlHost(process.env.MYSQL_HOST || '127.0.0.1');
 const mysqlUser = process.env.MYSQL_USER || 'root';
 const mysqlPassword = process.env.MYSQL_PASSWORD || 'password';
 const mysqlDatabase = process.env.MYSQL_DATABASE || 'carlos';
@@ -82,32 +83,19 @@ const badResponses = [];
 const consoleIssues = [];
 
 
-function validateBaseUrl(rawBaseUrl) {
-  const parsed = new URL(rawBaseUrl);
-  if (parsed.username || parsed.password) {
-    throw new Error('BASE_URL must not embed a username or password');
-  }
-  if (!['http:', 'https:'].includes(parsed.protocol)) {
-    throw new Error(`BASE_URL must use http or https, got ${parsed.protocol}`);
-  }
-
-  const host = parsed.hostname.toLowerCase();
-  const localHosts = new Set(['localhost', '127.0.0.1', '::1', '0.0.0.0', 'host.docker.internal', 'carlos']);
-  const octets = host.split('.');
-  const isIpv4 = octets.length === 4 && octets.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255);
-  const privateIpv4 = isIpv4 && (Number(octets[0]) === 10
-    || (Number(octets[0]) === 192 && Number(octets[1]) === 168)
-    || (Number(octets[0]) === 172 && Number(octets[1]) >= 16 && Number(octets[1]) <= 31));
-  if (!localHosts.has(host) && !privateIpv4 && process.env.ALLOW_NON_LOCAL_BASE_URL !== 'true') {
-    throw new Error(`Refusing non-local BASE_URL host ${host}; set ALLOW_NON_LOCAL_BASE_URL=true for an intentional test target`);
-  }
-  parsed.pathname = parsed.pathname.replace(/\/$/, '');
-  return parsed;
-}
-
 function playwrightBaseUrl() {
   const pathname = baseUrl.pathname.replace(/\/$/, '');
   return `${baseUrl.origin}${pathname}/`;
+}
+
+// A MariaDB option file is NOT a raw key=value format: in a value, '\' starts an
+// escape sequence ('\s' is a space, '\t' a tab) and an unquoted '#' starts a
+// comment that truncates the rest of the line. Writing the password verbatim
+// therefore silently corrupts it and the script dies on "Access denied".
+// Double-quoting the value neutralizes '#' and surrounding whitespace; '\' and
+// '"' still need escaping inside the quotes.
+function encodeOptionFileValue(value) {
+  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
 
 function createMysqlDefaultsFile() {
@@ -117,7 +105,11 @@ function createMysqlDefaultsFile() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-add-login-mysql-'));
   const file = path.join(dir, 'client.cnf');
   try {
-    fs.writeFileSync(file, `[client]\npassword=${mysqlPassword}\n`, { mode: 0o600 });
+    fs.writeFileSync(
+      file,
+      `[client]\npassword=${encodeOptionFileValue(mysqlPassword)}\n`,
+      { mode: 0o600 }
+    );
     return { dir, file };
   } catch (error) {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -165,17 +157,34 @@ function assert(condition, message) {
   }
 }
 
+// Rows the application writes for the fixture provider without being asked to: the add form
+// files a bill-centre row (provideraddarecord.jsp) and the first page that needs preferences
+// creates them (ProviderPreferencesUIBean.getProviderPreference). Cleanup must remove them too:
+// a bill-centre row left behind makes a later add of that provider number fail on its primary key.
+const BILL_CENTRE_TABLE = 'providerbillcenter';
+const PROVIDER_PREFERENCE_TABLES = ['ProviderPreferenceAppointmentScreenEForm', 'ProviderPreferenceAppointmentScreenForm',
+  'ProviderPreferenceAppointmentScreenQuickLink', 'ProviderPreference'];
+
+/** Counts the rows any table the check can write still holds for one provider number. */
+function rowsOwnedBy(providerNo, username) {
+  const no = escapeSql(providerNo);
+  const counts = [
+    `(SELECT COUNT(*) FROM provider WHERE provider_no='${no}')`,
+    `(SELECT COUNT(*) FROM security WHERE provider_no='${no}'${username ? ` OR user_name='${escapeSql(username)}'` : ''})`,
+    ...['program_provider', 'provider_facility', 'secUserRole', 'providersite', BILL_CENTRE_TABLE]
+      .map((table) => `(SELECT COUNT(*) FROM ${table} WHERE provider_no='${no}')`),
+    ...PROVIDER_PREFERENCE_TABLES.map((table) => `(SELECT COUNT(*) FROM ${table} WHERE providerNo='${no}')`),
+  ];
+  return Number(sql(`SELECT ${counts.join(' + ')}`));
+}
+
 function chooseFixture() {
   for (let attempt = 0; attempt < 30; attempt += 1) {
     const providerNo = String(randomInt(700000, 790000));
     const username = `pw${providerNo.slice(1)}`;
-    const count = Number(sql(
-      `SELECT`
-        + ` (SELECT COUNT(*) FROM provider WHERE provider_no='${escapeSql(providerNo)}') +`
-        + ` (SELECT COUNT(*) FROM security WHERE user_name='${escapeSql(username)}' OR provider_no='${escapeSql(providerNo)}')`
-    ));
-
-    if (count === 0) {
+    // Unused everywhere the check writes, not just provider and security: an older run's
+    // bill-centre or preference row under this number would make the add fail or be inherited.
+    if (rowsOwnedBy(providerNo, username) === 0) {
       return { providerNo, username };
     }
   }
@@ -303,6 +312,9 @@ function cleanupRows(providerNo, username, firstName) {
     `DELETE FROM program_provider WHERE ${ownedProvider}`,
     `DELETE FROM provider_facility WHERE ${ownedProvider}`,
     `DELETE FROM secUserRole WHERE ${ownedProvider}`,
+    `DELETE FROM ${BILL_CENTRE_TABLE} WHERE ${ownedProvider}`,
+    ...PROVIDER_PREFERENCE_TABLES.map((table) => `DELETE FROM ${table} WHERE providerNo='${escapeSql(providerNo)}'`
+      + (nameMatch ? ` OR providerNo IN (SELECT provider_no FROM provider WHERE ${nameMatch})` : '')),
     `DELETE FROM security WHERE user_name='${escapeSql(username)}' OR provider_no='${escapeSql(providerNo)}'`,
     `DELETE FROM providersite WHERE provider_no='${escapeSql(providerNo)}'`
       + (nameMatch ? ` OR provider_no IN (SELECT provider_no FROM provider WHERE ${nameMatch})` : ''),
@@ -322,6 +334,10 @@ function cleanupRows(providerNo, username, firstName) {
   if (errors.length > 0) {
     throw new Error(`Cleanup failed:\n${errors.join('\n')}`);
   }
+  // Prove it: a table the statements above miss would otherwise leave rows silently.
+  const remaining = rowsOwnedBy(providerNo, username)
+    + (nameMatch ? Number(sql(`SELECT COUNT(*) FROM provider WHERE ${nameMatch}`)) : 0);
+  assert(remaining === 0, `Cleanup left ${remaining} row(s) for the fixture provider`);
 }
 
 function wirePage(page, label) {
@@ -627,7 +643,10 @@ async function run() {
   }
 }
 
-run().catch((error) => {
+const legacyHarness = require('./lib/legacy-check');
+legacyHarness.runLegacyCheck('add-login-account', async () => {
+  await run().catch((error) => {
   console.error(error.stack || error.message || String(error));
-  process.exit(1);
+  process.exitCode = 1;
 });
+}, {existingSignalHandlers:true});

@@ -28,6 +28,7 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
@@ -53,19 +54,38 @@ import jakarta.servlet.http.HttpServletResponse;
  *   <li>{@code warnCharsetCacheChange} — log warnings when downstream code changes encoding or cache headers (default: false)</li>
  * </ul>
  *
- * <p>Also sets security headers on every response:
+ * <p>Also sets security headers on every response, including standalone (non-proxied) deployments,
+ * Struts {@code carlosDefaultStack} and {@code carlosBasicStack} actions, non-Struts servlets,
+ * static resources, and container error dispatches:
  * <ul>
+ *   <li>{@code Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'}
+ *       — enforces framing, base-URI, plugin, and form-submission restrictions matching the packaged
+ *       nginx front door without overwriting stricter per-view policies (e.g. sandboxed downloads,
+ *       eForms, or the nonce-gated annotation viewer). Exact-origin {@code form-action} exceptions
+ *       apply only to {@code /common/OntarioMDRedirect} and registered web callbacks on
+ *       {@code /ws/oauth/authorize}.</li>
  *   <li>{@code X-Frame-Options: SAMEORIGIN} — clickjack protection (replaces the removed ESAPI ClickjackFilter)</li>
  *   <li>{@code X-Permitted-Cross-Domain-Policies: none} — blocks Flash/Acrobat cross-domain data loading</li>
- *   <li>{@code Permissions-Policy: camera=(), microphone=(), geolocation=()} — restricts unused browser APIs</li>
+ *   <li>{@code Permissions-Policy: camera=(), microphone=(), geolocation=()} — restricts unused browser APIs
+ *       (the ChartSpace page alone may use the camera from this origin: {@link #permissionsPolicy})</li>
  *   <li>{@code Referrer-Policy: same-origin} — prevents leaking EMR paths to cross-origin destinations</li>
  *   <li>{@code X-Content-Type-Options: nosniff} — prevents MIME type sniffing attacks</li>
  * </ul>
  *
- * @since 2012 (OSCAR McMaster heritage; security headers added 2026-02-26)
+ * @since 2012 (OSCAR McMaster heritage; security headers added 2026-02-26; baseline CSP added 2026-12-06)
  * @see ResponseDefaultsFilterResponseWrapper
  */
 public final class ResponseDefaultsFilter implements Filter {
+    public static final String CONTENT_SECURITY_POLICY_HEADER = "Content-Security-Policy";
+    public static final String BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION =
+            "frame-ancestors 'self'; base-uri 'self'; object-src 'none'";
+    public static final String BASELINE_CONTENT_SECURITY_POLICY =
+            BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION + "; form-action 'self'";
+    static final String ONTARIO_MD_FORM_ACTION_CSP =
+            BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION + "; form-action 'self' https://www.ontariomd.ca";
+    static final String ONTARIO_MD_REDIRECT_PATH = "/common/OntarioMDRedirect";
+    static final String OAUTH_AUTHORIZE_PATH = "/ws/oauth/authorize";
+
     private static Logger logger = MiscUtils.getLogger();
     private boolean setEncoding = true;
     private String encoding = "UTF-8";
@@ -127,15 +147,12 @@ public final class ResponseDefaultsFilter implements Filter {
     /**
      * Applies encoding, caching, and security header defaults, then delegates to the filter chain.
      *
-     * <p>Security headers are set both before and after {@code chain.doFilter}. The pre-chain
-     * call guarantees headers are present on all responses including those where the response
-     * body is flushed by the downstream action (e.g. JSON API responses). The post-chain call
-     * (guarded by {@code !isCommitted()}) overrides any downstream code that may have changed
-     * the security headers, providing defense-in-depth.
-     *
-     * <p>When {@code forceStrongETag} or {@code warnCharsetCacheChange} is enabled, the response
-     * is wrapped in a {@link ResponseDefaultsFilterResponseWrapper} to intercept downstream
-     * header modifications.
+     * <p>Security headers and the enforcing baseline {@code Content-Security-Policy} are set before
+     * {@code chain.doFilter} so flushed/committed responses always carry them, and restored if
+     * downstream resets the response. Downstream actions may emit stricter view-specific CSP
+     * headers (such as {@code sandbox} or per-response script nonces); the response wrapper
+     * preserves both the stricter view policy and the invariant baseline so browsers enforce their
+     * intersection.</p>
      *
      * @param originalRequest  ServletRequest the incoming request
      * @param originalResponse ServletResponse the outgoing response
@@ -145,40 +162,117 @@ public final class ResponseDefaultsFilter implements Filter {
      */
     public void doFilter(ServletRequest originalRequest, ServletResponse originalResponse, FilterChain chain) throws IOException, ServletException {
         HttpServletRequest request = (HttpServletRequest) originalRequest;
-        HttpServletResponse response = (HttpServletResponse) originalResponse;
+        HttpServletResponse rawResponse = (HttpServletResponse) originalResponse;
         if (this.setEncoding) {
-            this.setEncoding(request, (HttpServletResponse) response);
+            this.setEncoding(request, rawResponse);
         }
 
         if (this.setNoCache) {
-            this.setCaching(request, (HttpServletResponse) response);
+            this.setCaching(request, rawResponse);
         }
 
-        setSecurityHeaders(response);
+        String requestMethod = request.getMethod();
+        String requestPath = ContainerRequestPath.of(request);
+        String baselineCsp = baselineContentSecurityPolicyFor(requestPath);
+        String invariantCsp = invariantContentSecurityPolicyFor(requestPath, requestMethod, baselineCsp);
+        String permissions = permissionsPolicy(requestPath, requestMethod);
+        setFixedSecurityHeaders(rawResponse, permissions);
+        rawResponse.setHeader(CONTENT_SECURITY_POLICY_HEADER, baselineCsp);
 
-        if (this.forceStrongETag || this.warnCharsetCacheChange) {
-            response = new ResponseDefaultsFilterResponseWrapper((HttpServletResponse) response, this.forceStrongETag, this.warnCharsetCacheChange);
-        }
+        HttpServletResponse wrappedResponse = new ResponseDefaultsFilterResponseWrapper(
+                rawResponse,
+                this.forceStrongETag,
+                this.warnCharsetCacheChange,
+                baselineCsp,
+                invariantCsp,
+                () -> {
+                    setFixedSecurityHeaders(rawResponse, permissions);
+                    rawResponse.setHeader(CONTENT_SECURITY_POLICY_HEADER, baselineCsp);
+                });
 
-        chain.doFilter(request, (ServletResponse) response);
+        chain.doFilter(request, wrappedResponse);
 
-        // Re-apply security headers after the chain to override any downstream changes.
-        // The committed check is required because headers cannot be sent after the
-        // response body has already been flushed to the client.
-        if (!response.isCommitted()) {
-            setSecurityHeaders(response);
+        // Re-apply fixed security headers after the chain to override any downstream changes,
+        // and restore baseline CSP only if no CSP header remains (preserving stricter view CSPs).
+        if (!rawResponse.isCommitted()) {
+            setFixedSecurityHeaders(rawResponse, permissions);
+            ensureContentSecurityPolicyPresent(rawResponse, baselineCsp);
         }
     }
 
     /**
-     * Disables caching for requests whose URI ends with a configured suffix
+     * Resolves the initial enforcing baseline {@code Content-Security-Policy} for {@code requestPath}.
+     */
+    static String baselineContentSecurityPolicyFor(String requestPath) {
+        if (ONTARIO_MD_REDIRECT_PATH.equals(requestPath)) {
+            return ONTARIO_MD_FORM_ACTION_CSP;
+        }
+        return BASELINE_CONTENT_SECURITY_POLICY;
+    }
+
+    /**
+     * Resolves the invariant baseline directives that downstream {@code setHeader} calls cannot weaken.
+     * On {@code GET}/{@code HEAD} requests to {@code /ws/oauth/authorize}, {@code AuthorizeResource}
+     * may scope {@code form-action} to the registered OAuth 1.0a client callback origin while keeping
+     * framing, base-URI, and object-src locked. All other methods (including {@code POST}) retain
+     * {@code form-action 'self'} as invariant.
+     */
+    static String invariantContentSecurityPolicyFor(String requestPath, String method, String baselineCsp) {
+        if (isOAuthAuthorizePath(requestPath)
+                && (asciiEqualsIgnoreCase(method, "GET") || asciiEqualsIgnoreCase(method, "HEAD"))) {
+            return BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION;
+        }
+        return baselineCsp;
+    }
+
+    static boolean isContentSecurityPolicyHeader(String headerName) {
+        return asciiEqualsIgnoreCase(headerName, CONTENT_SECURITY_POLICY_HEADER);
+    }
+
+    private static boolean asciiEqualsIgnoreCase(String actual, String expected) {
+        if (actual == null || actual.length() != expected.length()) {
+            return false;
+        }
+        for (int i = 0; i < actual.length(); i++) {
+            if (asciiLower(actual.charAt(i)) != asciiLower(expected.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static char asciiLower(char c) {
+        return c >= 'A' && c <= 'Z' ? (char) (c + ('a' - 'A')) : c;
+    }
+
+    private static boolean isOAuthAuthorizePath(String requestPath) {
+        return OAUTH_AUTHORIZE_PATH.equals(requestPath)
+                || (OAUTH_AUTHORIZE_PATH + "/").equals(requestPath);
+    }
+
+    private static void ensureContentSecurityPolicyPresent(HttpServletResponse response, String baselineCsp) {
+        for (String value : response.getHeaders(CONTENT_SECURITY_POLICY_HEADER)) {
+            if (!value.isBlank()) {
+                return;
+            }
+        }
+        response.setHeader(CONTENT_SECURITY_POLICY_HEADER, baselineCsp);
+    }
+
+    /**
+     * Disables caching for requests whose path ends with a configured suffix
      * (e.g. {@code .jsp}) or whose final path segment is extensionless.
      *
-     * @param request  HttpServletRequest the current request (used for URI matching)
+     * <p>The path judged is the one the container runs ({@link ContainerRequestPath}), not the raw
+     * URI: Tomcat strips path parameters before mapping, so {@code /carlos/action;x.png} runs
+     * {@code /action} (and since Struts 7.5 dispatches it) while its raw URI ends in {@code .png}.
+     * Judging the raw URI would leave that action's response cacheable.</p>
+     *
+     * @param request  HttpServletRequest the current request (used for path matching)
      * @param response HttpServletResponse the response to set cache headers on
      */
     private void setCaching(HttpServletRequest request, HttpServletResponse response) {
-        String requestUri = request.getRequestURI();
+        String requestUri = ContainerRequestPath.of(request);
         String[] arr$ = this.noCacheEndings;
         int len$ = arr$.length;
 
@@ -197,12 +291,13 @@ public final class ResponseDefaultsFilter implements Filter {
     }
 
     /**
-     * Sets security headers on every response. Replaces the ESAPI ClickjackFilter
+     * Sets fixed security headers on every response. Replaces the ESAPI ClickjackFilter
      * that previously only set X-Frame-Options.
      *
-     * @param response HttpServletResponse the response to add headers to
+     * @param response    HttpServletResponse the response to add headers to
+     * @param permissions String the Permissions-Policy for this request ({@link #permissionsPolicy})
      */
-    private void setSecurityHeaders(HttpServletResponse response) {
+    private void setFixedSecurityHeaders(HttpServletResponse response, String permissions) {
         // Clickjack protection (replaces ESAPI ClickjackFilter)
         response.setHeader("X-Frame-Options", "SAMEORIGIN");
 
@@ -210,13 +305,36 @@ public final class ResponseDefaultsFilter implements Filter {
         response.setHeader("X-Permitted-Cross-Domain-Policies", "none");
 
         // Restrict browser features not used by this application
-        response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+        response.setHeader("Permissions-Policy", permissions);
 
         // Prevent EMR URL paths/query parameters from being sent to cross-origin resources
         response.setHeader("Referrer-Policy", "same-origin");
 
         // Prevent MIME type sniffing (defense-in-depth for content-type handling)
         response.setHeader("X-Content-Type-Options", "nosniff");
+    }
+
+    /** The default Permissions-Policy: no camera, microphone or location anywhere. */
+    static final String PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=()";
+
+    /** The ChartSpace page, whose photo widget may take a webcam photo (#4349). */
+    static final String CAMERA_PAGE = "/encounter/chartspace";
+
+    /**
+     * The Permissions-Policy for a request. Only the ChartSpace page itself (the exact route, GET,
+     * no sub-path) may use the camera, and only from this origin: its photo widget takes a webcam
+     * photo for the chart. Every other response, ChartSpace's JSON and upload endpoints included,
+     * keeps the camera off. The browser still asks the user before any camera is opened.
+     *
+     * @param requestPath the path within the context ({@link ContainerRequestPath#of})
+     * @param method      the request method
+     * @return the header value
+     */
+    static String permissionsPolicy(String requestPath, String method) {
+        if (CAMERA_PAGE.equals(requestPath) && "GET".equals(method)) {
+            return "camera=(self), microphone=(), geolocation=()";
+        }
+        return PERMISSIONS_POLICY;
     }
 
     /**

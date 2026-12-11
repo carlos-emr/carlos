@@ -34,11 +34,13 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ page import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %><%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.model.Favorites" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.DoseText" %>
 <%
     // CopyFavorites2Action authorizes the source and prepares this model before rendering.
     ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
@@ -55,7 +57,7 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath()%>/js/global.js"></script>
         <title><fmt:message key="SearchDrug.title.CopyFavorites"/></title>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         
 <%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
 <%-- No bean for the request's patient (none named and none open, a patient whose Rx is not open,
@@ -91,6 +93,8 @@
         <form action="<%= request.getContextPath()%>/rx/copyFavorite2" method="post">
         <input type="hidden" name="demographicNo" value="${bean.demographicNo}"/>
             <input type="hidden" name="dispatch" value="refresh"/>
+            <%-- The copy action takes the source from ddl_provider and the target from the session;
+                 it walks countFavorites rows and copies only the ticked ones, by id (#3908). --%>
             <input type="hidden" name="countFavorites" value="${fn:length(copyFavorites)}"/>
 
             <table border="0" cellpadding="0" cellspacing="0" style="border-collapse: collapse" width="100%">
@@ -128,7 +132,7 @@
                                         <input type="button" value="Save sharing preference" onclick="update();this.form.submit();"/>
                                     </fieldset>
                                     <c:if test="${not empty copiedFavoritesCount}">
-                                        <p role="status"><c:out value="${copiedFavoritesCount}"/> favorites copied to your favorites.</p>
+                                        <p role="status"><carlos:encode value="${copiedFavoritesCount}"/> favorites copied to your favorites.</p>
                                     </c:if>
                                 </td>
                             </tr>
@@ -165,23 +169,28 @@
 
                                             <c:forEach var="fav" items="${copyFavorites}" varStatus="status">
                                                 <c:set var="i" value="${status.index}" />
-                                                <c:set var="isCustom" value="${fav.gcnSeqNo == 0}" />
+                                                <c:set var="isCustom" value="${empty fn:trim(fav.bn) and not empty fn:trim(fav.customName)}" />
                                                 
                                                 <tr class="tblRow" style="background-color:#F5F5F5" name="record${i}Line1">
                                                     <td colspan="2">
                                                         <input type="checkbox" name="selected${i}" id="selected${i}" value="1"/>
-                                                        <label for="selected${i}"><b>Copy <c:out value="${fav.favoriteName}"/></b></label>
-                                                        <input type="hidden" name="fldFavoriteId${i}" value="${fav.id}"/>
+                                                        <label for="selected${i}"><b>Copy <carlos:encode value="${fav.favoriteName}"/></b></label>
+                                                        <input type="hidden" name="fldFavoriteId${i}" value="${carlos:forHtmlAttribute(fav.id)}"/>
                                                     </td>
                                                 </tr>
                                                 
                                                 <tr class="tblRow" style="background-color:#F5F5F5" name="record${i}Line2">
-                                                    <td><b>Drug:</b> <c:out value="${isCustom ? fav.customName : fav.bn}"/></td>
-                                                    <td colspan="5"><b>Generic Name:</b> <c:out value="${fav.gn}"/></td>
+                                                    <td><b>Drug:</b> <carlos:encode value="${isCustom ? fav.customName : fav.bn}"/></td>
+                                                    <td colspan="5"><b>Generic Name:</b> ${carlos:forHtmlContent(fav.gn)}</td>
                                                 </tr>
 
                                                 <tr class="tblRow" style="background-color:#F5F5F5" name="record${i}Line3">
-                                                    <td><b>Take:</b> <c:out value="${fav.takeMin}"/> to <c:out value="${fav.takeMax}"/></td>
+                                                    <%-- EL prints a floating-point dose of 1 as "1.0": a trailing zero, which is
+                                                         read as ten times the dose (#6185). The favorites.takemin and takemax
+                                                         columns are single precision, so the entity's double is narrowed before
+                                                         it is written; a widened 0.1 would print as 0.10000000149011612. --%>
+                                                    <% Favorites copyFavorite = (Favorites) pageContext.getAttribute("fav"); %>
+                                                    <td><b>Take:</b> <carlos:encode value='<%= DoseText.of((float) copyFavorite.getTakeMin()) %>'/> to <carlos:encode value='<%= DoseText.of((float) copyFavorite.getTakeMax()) %>'/></td>
                                                     <td><b>Instructions:</b> <c:out value="${fav.special}"/></td>
                                                 </tr>
                                             </c:forEach>

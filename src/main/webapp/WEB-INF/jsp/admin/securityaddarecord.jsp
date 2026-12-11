@@ -46,7 +46,7 @@
 --%>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
@@ -78,9 +78,24 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages the script shows in alert() boxes. Each is captured here (var= writes nothing)
+     and encoded for the JavaScript string it is used in, never written raw into one: a
+     translation may contain a quote (French "Nom d'utilisateur"), which ended the string and
+     stopped the whole script from parsing, so every check on the page was silently skipped in
+     that language. --%>
+<fmt:message key="admin.securityrecord.msgProviderAlreadyHasSecurityRec" var="providerHasSecurityRecordMessage"/>
+<fmt:message key="admin.securityrecord.formUserName" var="userNameLabel"/>
+<fmt:message key="admin.securityrecord.msgIsRequired" var="isRequiredMessage"/>
+<fmt:message key="admin.securityrecord.formPassword" var="passwordLabel"/>
+<fmt:message key="admin.securityrecord.msgPasswordNotConfirmed" var="passwordNotConfirmedMessage"/>
+<fmt:message key="admin.securityrecord.formProviderNo" var="providerNoLabel"/>
+<fmt:message key="admin.securityrecord.formRole" var="roleLabel"/>
+<fmt:message key="admin.securityrecord.formDate" var="dateLabel"/>
+<fmt:message key="admin.securityrecord.formPIN" var="pinLabel"/>
+<fmt:message key="admin.securityrecord.msgPinNotConfirmed" var="pinNotConfirmedMessage"/>
 
 <%@ page
-        import="java.lang.*, java.util.*, java.text.*,java.sql.*, io.github.carlos_emr.*"
+        import="java.lang.*, java.util.*, io.github.carlos_emr.*"
         errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
@@ -91,11 +106,15 @@
 <%@ page import="io.github.carlos_emr.carlos.managers.MfaManager" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.www.admin.SecurityAddSecurityHelper" %>
 <%
     ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
     ProviderSiteDao providerSiteDao = SpringUtils.getBean(ProviderSiteDao.class);
     SecurityDao securityDao = SpringUtils.getBean(SecurityDao.class);
+    UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
+    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
     CarlosProperties op = CarlosProperties.getInstance();
 %>
@@ -149,18 +168,18 @@
                 if (selectedOption) {
                     var optionClass = selectedOption.attr("class");
                     if (optionClass == "providerSecurity1") {
-                        alert('<fmt:message key="admin.securityrecord.msgProviderAlreadyHasSecurityRec"/>');
+                        alert('${carlos:forJavaScript(providerHasSecurityRecordMessage)}');
                         return false;
                     }
                 }
 
                 if (document.searchprovider.user_name.value == "") {
-                    alert('<fmt:message key="admin.securityrecord.formUserName"/> <fmt:message key="admin.securityrecord.msgIsRequired"/>');
+                    alert('${carlos:forJavaScript(userNameLabel)} ${carlos:forJavaScript(isRequiredMessage)}');
                     setfocus('user_name');
                     return false;
                 }
                 if (document.searchprovider.password.value == "") {
-                    alert('<fmt:message key="admin.securityrecord.formPassword"/> <fmt:message key="admin.securityrecord.msgIsRequired"/>');
+                    alert('${carlos:forJavaScript(passwordLabel)} ${carlos:forJavaScript(isRequiredMessage)}');
                     setfocus('password');
                     return false;
                 }
@@ -178,29 +197,29 @@
             }
         %>
                 if (document.forms[0].password.value != document.forms[0].conPassword.value) {
-                    alert('<fmt:message key="admin.securityrecord.msgPasswordNotConfirmed"/>');
+                    alert('${carlos:forJavaScript(passwordNotConfirmedMessage)}');
                     setfocus('conPassword');
                     return false;
                 }
                 if (document.searchprovider.provider_no.value == "") {
-                    alert('<fmt:message key="admin.securityrecord.formProviderNo"/> <fmt:message key="admin.securityrecord.msgIsRequired"/>');
+                    alert('${carlos:forJavaScript(providerNoLabel)} ${carlos:forJavaScript(isRequiredMessage)}');
                     return false;
                 }
                 // Issue #2689: a login with no role can sign in but reach nothing, so the
                 // first role is chosen here. The server re-checks it against the same list.
                 if (document.searchprovider.role_name.value == "") {
-                    alert('<fmt:message key="admin.securityrecord.formRole"/> <fmt:message key="admin.securityrecord.msgIsRequired"/>');
+                    alert('${carlos:forJavaScript(roleLabel)} ${carlos:forJavaScript(isRequiredMessage)}');
                     document.searchprovider.role_name.focus();
                     return false;
                 }
                 if (document.forms[0].b_ExpireSet.checked && document.forms[0].date_ExpireDate.value.length < 10) {
-                    alert('<fmt:message key="admin.securityrecord.formDate"/> <fmt:message key="admin.securityrecord.msgIsRequired"/>');
+                    alert('${carlos:forJavaScript(dateLabel)} ${carlos:forJavaScript(isRequiredMessage)}');
                     setfocus('date_ExpireDate');
                     return false;
                 }
                 if (document.forms[0].pinIsRequired.value == 1 || document.forms[0].b_RemoteLockSet.checked || document.forms[0].b_LocalLockSet.checked) {
                     if (document.forms[0].pin.value == "") {
-                        alert('<fmt:message key="admin.securityrecord.formPIN"/> <fmt:message key="admin.securityrecord.msgIsRequired"/>');
+                        alert('${carlos:forJavaScript(pinLabel)} ${carlos:forJavaScript(isRequiredMessage)}');
                         setfocus('pin');
                         return false;
                     }
@@ -210,7 +229,7 @@
                     return false;
                 }
                 if (document.forms[0].pin.value != document.forms[0].conPin.value) {
-                    alert('<fmt:message key="admin.securityrecord.msgPinNotConfirmed"/>');
+                    alert('${carlos:forJavaScript(pinNotConfirmedMessage)}');
                     setfocus('conPin');
                     return false;
                 }
@@ -303,9 +322,10 @@
                             // install where the admin holds _site_access_privacy renders an empty dropdown.
                             if (isSiteAccessPrivacy && IsPropertiesOn.isMultisitesEnable()) {
                                 for (Provider p : providerSiteDao.findActiveProvidersBySharedSites(curProvider_no)) {
-                                    if (!providerNosWithLogin.contains(p.getProviderNo())) {
+                                    if (!providerNosWithLogin.contains(p.getProviderNo())
+                                            && targetValidator.mayAdministerProvider(loggedInInfo, p.getProviderNo())) {
                         %>
-                        <option value="<%=p.getProviderNo()%>"><carlos:encode value='<%= p.getFormattedName() %>' context="html"/>
+                        <option value="<carlos:encode value='<%= p.getProviderNo() %>' context="htmlAttribute"/>"><carlos:encode value='<%= p.getFormattedName() %>' context="html"/>
                         </option>
                         <%
                                 }
@@ -314,9 +334,10 @@
 
                         } else {
                             for (Provider p : providerDao.getActiveProviders()) {
-                                if (!providerNosWithLogin.contains(p.getProviderNo())) {
+                                if (!providerNosWithLogin.contains(p.getProviderNo())
+                                        && targetValidator.mayAdministerProvider(loggedInInfo, p.getProviderNo())) {
                         %>
-                        <option value="<%=p.getProviderNo()%>"><carlos:encode value='<%= p.getFormattedName() %>' context="html"/>
+                        <option value="<carlos:encode value='<%= p.getProviderNo() %>' context="htmlAttribute"/>"><carlos:encode value='<%= p.getFormattedName() %>' context="html"/>
                         </option>
                         <%
                                     }

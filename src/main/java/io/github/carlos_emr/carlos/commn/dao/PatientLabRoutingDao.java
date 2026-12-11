@@ -38,12 +38,14 @@ import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 
-public interface PatientLabRoutingDao extends AbstractDao<PatientLabRouting> {
+public interface PatientLabRoutingDao extends AbstractDao<PatientLabRouting>, CdsExportPatientTableReadDao {
 
     public static final Integer UNMATCHED = 0;
     public static final String HL7 = "HL7";
 
     public PatientLabRouting findDemographicByLabId(Integer labId);
+
+    List<PatientLabRouting> findDocRoutesByDocumentNos(Collection<Integer> documentNos);
 
     public PatientLabRouting findDemographics(String labType, Integer labNo);
 
@@ -54,6 +56,12 @@ public interface PatientLabRoutingDao extends AbstractDao<PatientLabRouting> {
     public List<String> findLabSourcesForPatient(int labNo, int demographicNo);
 
     public List<PatientLabRouting> findByLabNoAndLabType(int labNo, String labType);
+
+    /**
+     * Reads and locks the current patient match. Requires an existing transaction
+     * that holds the report's routing lock.
+     */
+    List<PatientLabRouting> findByLabNoAndLabTypeForUpdate(int labNo, String labType);
 
     public List<Object[]> findUniqueTestNames(Integer demoId, String labType);
 

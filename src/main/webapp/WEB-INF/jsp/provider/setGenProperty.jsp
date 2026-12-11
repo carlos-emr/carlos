@@ -58,7 +58,7 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <title><%=bundle.getString(providertitle)%></title>
 
         <link rel="stylesheet" type="text/css"
@@ -97,6 +97,9 @@
     </head>
 
     <body class="BodyStyle" vlink="#0000FF">
+<c:if test="${not empty preferenceValidationError}">
+    <div role="alert" class="error">${carlos:forHtmlContent(preferenceValidationError)}</div>
+</c:if>
 
     <table class="MainTable" id="scrollNumber1" name="encounterTable">
         <tr class="MainTableTopRow">
@@ -120,7 +123,8 @@
                      preferences this page sets as text (the OntarioMD username) carry their own id. --%>
                 <input type="text"
                         id="${method eq 'saveConsultationRequestCuffOffDate' ? 'numericFormField' : 'dateProperty.value'}"
-                        name="dateProperty.value"  value="${carlos:forHtmlAttribute(dateProperty.value)}" />
+                        name="dateProperty.value"  value="${carlos:forHtmlAttribute(dateProperty.value)}"
+                        aria-label="<carlos:encode value='<%= bundle.getString(providermsgEdit) %>' context="htmlAttribute"/>" />
                 <%if (request.getAttribute("dateProperty2") != null) {%>
                 <%-- The OntarioMD password. It opens empty and an empty box keeps the stored password;
                      new-password stops the browser filling in the CARLOS sign-in password. --%>
@@ -128,11 +132,11 @@
                        aria-label="<fmt:message key='Logon.passWord'/>" />
                 <%}%>
                 <% } else { %>
-                <select name="dateProperty.value" id="dateProperty.value">
+                <select name="dateProperty.value" id="dateProperty.value" aria-label="<carlos:encode value='<%= bundle.getString(providermsgEdit) %>' context="htmlAttribute"/>">
                     <c:forEach var="dropOpt" items="${dropOpts}">
-                        <option value="${dropOpt.value}" 
+                        <option value="${carlos:forHtmlAttribute(dropOpt.value)}"
                             <c:if test="${dropOpt.value == dateProperty.value}">selected</c:if>>
-                            ${dropOpt.label}
+                            ${carlos:forHtml(dropOpt.label)}
                         </option>
                     </c:forEach>
                 </select>

@@ -30,7 +30,7 @@
 --%>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <script class="include" type="text/javascript"
         src="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.js"></script>
@@ -64,7 +64,7 @@
 
 </script>
 <form name="ticklerAddForm" id="ticklerAddForm">
-    <input type="hidden" name="demographicNo" value="${ param.demographicNo }"/>
+    <input type="hidden" name="demographicNo" value="${carlos:forHtmlAttribute(param.demographicNo)}"/>
     <div class="row">
         <div class="col-12">
             <div class="mb-3">

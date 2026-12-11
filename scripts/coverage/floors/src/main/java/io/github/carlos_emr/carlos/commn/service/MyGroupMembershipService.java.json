@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/service/MyGroupMembershipService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 75.0,
+    "sourceBlob": "ff3964856bfba947c5eb8e3551d6e641a642dce1"
+  },
+  "evidenceSha256": "bc49e526b61420e0b0ead0600c85eeb8272d6e9b9beb6cb1fdd1bc2171263e49"
+}

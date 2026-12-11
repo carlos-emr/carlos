@@ -49,6 +49,9 @@ import java.math.BigDecimal;
 import java.util.Date;
 import java.util.Collections;
 import java.util.List;
+import java.util.TimeZone;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -56,6 +59,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -130,6 +134,52 @@ class BillingOnPaymentViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         assertThat(vm).isNotNull();
         assertThat(vm.isReportRendered()).isFalse();
         assertThat(vm.getErrorMsg()).isNotEmpty();
+    }
+
+    /**
+     * Assembles with Toronto as the JVM zone, on a new thread. {@code CachedDateFormats} keeps one
+     * formatter per pattern per thread, holding the zone that was the default when it was built,
+     * so on this test thread the dates could still parse in whatever zone an earlier test used.
+     */
+    private BillingOnPaymentViewModel assembleInToronto(MockHttpServletRequest req) throws Exception {
+        TimeZone original = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("America/Toronto"));
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            return executor.submit(() -> assembler.assemble(req, loggedInInfo, false, false)).get();
+        } finally {
+            executor.shutdownNow();
+            TimeZone.setDefault(original);
+        }
+    }
+
+    @Test
+    @DisplayName("should reject an end date one day before the start across spring forward (#6047)")
+    void shouldRejectEndBeforeStart_whenSpanIsTheSpringForwardDay() throws Exception {
+        // 2026-03-08 is 23 hours long in Toronto. Dividing elapsed time by 24 hours counted
+        // March 9 back to March 8 as zero days, so the reversed range ran the report.
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setParameter("startDateText", "2026-03-09");
+        req.setParameter("endDateText", "2026-03-08");
+        req.setParameter("providerList", "");
+
+        BillingOnPaymentViewModel vm = assembleInToronto(req);
+
+        assertThat(vm.getErrorMsg()).isNotEmpty();
+        assertThat(vm.isReportRendered()).isFalse();
+        verify(raDetailDao, never()).getRaDetailByDate(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("should accept a one-day range that is the spring-forward day (#6047)")
+    void shouldAcceptOrderedRange_whenSpanIsTheSpringForwardDay() throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setParameter("startDateText", "2026-03-08");
+        req.setParameter("endDateText", "2026-03-09");
+
+        BillingOnPaymentViewModel vm = assembleInToronto(req);
+
+        assertThat(vm.getErrorMsg()).isEmpty();
     }
 
     @Test
@@ -267,6 +317,85 @@ class BillingOnPaymentViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         assertThat(vm.getThirdPartyRows()).hasSize(1);
         assertThat(vm.getThirdPartyRows().get(0).items().get(0).amtBilled()).isEqualTo("bad-fee");
         assertThat(vm.getThirdPartyBilledTotal()).isEqualTo("0.00");
+    }
+
+    private static BillingONCHeader1 thirdPartyInvoice(int id, String paid) {
+        BillingONCHeader1 header = mock(BillingONCHeader1.class);
+        when(header.getId()).thenReturn(id);
+        when(header.getBillingDate()).thenReturn(new Date());
+        when(header.getDemographicNo()).thenReturn(456);
+        when(header.getPayProgram()).thenReturn("PAT");
+        when(header.getStatus()).thenReturn(BillingONCHeader1.OPEN);
+        when(header.getPaid()).thenReturn(new BigDecimal(paid));
+        return header;
+    }
+
+    /** A zero-total payment row; with {@code linkedPayment} it is one OSCAR 19's correction page recorded. */
+    private static BillingONPayment zeroTotalPayment(int id, int billingNo, String linkedPayment) {
+        BillingONPayment payment = new BillingONPayment();
+        payment.setId(id);
+        payment.setBillingNo(billingNo);
+        payment.setPaymentDate(new Date());
+        if (linkedPayment != null) {
+            io.github.carlos_emr.carlos.commn.model.BillingONExt linked =
+                    new io.github.carlos_emr.carlos.commn.model.BillingONExt();
+            linked.setId(id * 10);
+            linked.setBillingNo(billingNo);
+            linked.setPaymentId(id);
+            linked.setKeyVal("payment");
+            linked.setValue(linkedPayment);
+            payment.getBillingONExtItems().add(linked);
+        }
+        return payment;
+    }
+
+    @Test
+    void shouldReadFullLedgersInOneQuery_whenSeveralInvoicesHaveZeroTotalPayments() {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setParameter("providerList", "");
+        // Built before the stubbing below: Mockito refuses a mock stubbed inside thenReturn.
+        List<BillingONCHeader1> invoices = List.of(thirdPartyInvoice(123, "25.00"), thirdPartyInvoice(124, "40.00"));
+        when(bCh1Dao.get3rdPartyInvoiceByDate(any(), any(), any())).thenReturn(invoices);
+        // The window query returns the rows without their ext items, so both look like nothing.
+        when(bPaymentDao.find3rdPartyPayRecordsByBills(any(), any(), any()))
+                .thenReturn(List.of(zeroTotalPayment(1, 123, null), zeroTotalPayment(2, 124, null)));
+        when(bPaymentDao.find3rdPartyPaymentsByBillingNosWithExtItems(any()))
+                .thenReturn(List.of(zeroTotalPayment(1, 123, "25.00"), zeroTotalPayment(2, 124, "40.00")));
+        when(bCh1Dao.findActiveItemsByInvoiceNos(any())).thenReturn(Collections.emptyList());
+        when(bItemPaymentDao.findByBillingNos(any())).thenReturn(Collections.emptyList());
+        when(demographicDao.getDemographics(any())).thenReturn(Collections.emptyList());
+
+        BillingOnPaymentViewModel vm = assembler.assemble(req, loggedInInfo, false, false);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Integer>> ids = ArgumentCaptor.forClass(List.class);
+        verify(bPaymentDao).find3rdPartyPaymentsByBillingNosWithExtItems(ids.capture());
+        assertThat(ids.getValue()).containsExactly(123, 124);
+        verify(bPaymentDao, never()).find3rdPartyPaymentsByBillingNoWithExtItems(any());
+        assertThat(vm.getThirdPartyRows()).hasSize(2);
+        assertThat(vm.getThirdPartyPaidTotal()).isEqualTo("65.00");
+    }
+
+    @Test
+    void shouldNotReadFullLedgers_whenEveryPaymentInWindowHasTotals() {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setParameter("providerList", "");
+        BillingONCHeader1 invoice = thirdPartyInvoice(123, "10.00");
+        when(bCh1Dao.get3rdPartyInvoiceByDate(any(), any(), any())).thenReturn(List.of(invoice));
+        BillingONPayment payment = new BillingONPayment();
+        payment.setId(1);
+        payment.setBillingNo(123);
+        payment.setTotal_payment(new BigDecimal("10.00"));
+        payment.setPaymentDate(new Date());
+        when(bPaymentDao.find3rdPartyPayRecordsByBills(any(), any(), any())).thenReturn(List.of(payment));
+        when(bCh1Dao.findActiveItemsByInvoiceNos(any())).thenReturn(Collections.emptyList());
+        when(bItemPaymentDao.findByBillingNos(any())).thenReturn(Collections.emptyList());
+        when(demographicDao.getDemographics(any())).thenReturn(Collections.emptyList());
+
+        BillingOnPaymentViewModel vm = assembler.assemble(req, loggedInInfo, false, false);
+
+        verify(bPaymentDao, never()).find3rdPartyPaymentsByBillingNosWithExtItems(any());
+        assertThat(vm.getThirdPartyPaidTotal()).isEqualTo("10.00");
     }
 
     @Test

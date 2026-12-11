@@ -40,7 +40,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.commons.lang3.time.DateFormatUtils;
+import io.github.carlos_emr.carlos.util.ConversionUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
@@ -62,7 +62,6 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
-import org.owasp.encoder.Encode;
 
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
@@ -94,7 +93,7 @@ public class EctViewRequest2Action extends ActionSupport {
         if (date1 == null || date2 == null) {
             thisForm.setAppointmentDate("");
         } else {
-            thisForm.setAppointmentDate(DateFormatUtils.ISO_DATE_FORMAT.format(date1));
+            thisForm.setAppointmentDate(ConversionUtils.toDateString(date1));
             cal.setTime(date2);
 
             int hour = cal.get(Calendar.HOUR_OF_DAY);
@@ -136,7 +135,7 @@ public class EctViewRequest2Action extends ActionSupport {
         thisForm.setClinicalInformation(consult.getClinicalInfo());
         thisForm.setCurrentMedications(consult.getCurrentMeds());
         Date date = consult.getReferralDate();
-        thisForm.setReferalDate(date == null ? "" : DateFormatUtils.ISO_DATE_FORMAT.format(date));
+        thisForm.setReferalDate(date == null ? "" : ConversionUtils.toDateString(date));
         thisForm.setSendTo(consult.getSendTo());
         thisForm.setService(consult.getServiceId() == null ? "" : consult.getServiceId().toString());
         thisForm.setStatus(consult.getStatus());
@@ -152,7 +151,7 @@ public class EctViewRequest2Action extends ActionSupport {
 
         date = consult.getFollowUpDate();
         if (date != null) {
-            thisForm.setFollowUpDate(DateFormatUtils.ISO_DATE_FORMAT.format(date));
+            thisForm.setFollowUpDate(ConversionUtils.toDateString(date));
         } else {
             thisForm.setFollowUpDate("");
         }
@@ -164,11 +163,15 @@ public class EctViewRequest2Action extends ActionSupport {
         if (demographicExt != null) {
             demographicCellPhone = demographicExt.getValue();
         }
+        // Plain text, one line per part, as EctConsultationFormRequestUtil builds it for a new request.
+        // ConsultationFormRequest.jsp encodes the whole value and then breaks its lines. Encoding the
+        // parts here as well showed each apostrophe as its HTML entity on a saved consultation (#6946).
+        // No markup is built here, so nothing in the patient's address can become markup on the page.
         StringBuilder demoAddress = new StringBuilder();
-        if (demo.getAddress() != null) demoAddress.append(Encode.forHtml(demo.getAddress())).append("<br />");
-        if (demo.getCity() != null) demoAddress.append(Encode.forHtml(demo.getCity())).append(", ");
-        if (demo.getProvince() != null) demoAddress.append(Encode.forHtml(demo.getProvince()));
-        if (demo.getPostal() != null) demoAddress.append("<br />").append(Encode.forHtml(demo.getPostal()));
+        if (demo.getAddress() != null) demoAddress.append(demo.getAddress()).append('\n');
+        if (demo.getCity() != null) demoAddress.append(demo.getCity()).append(", ");
+        if (demo.getProvince() != null) demoAddress.append(demo.getProvince());
+        if (demo.getPostal() != null) demoAddress.append('\n').append(demo.getPostal());
         thisForm.setPatientAddress(demoAddress.toString());
         thisForm.setPatientDOB(demo.getFormattedDob());
         thisForm.setPatientHealthNum(demo.getHin());

@@ -28,6 +28,8 @@
  */
 package io.github.carlos_emr.carlos.dashboard.display;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -43,6 +45,8 @@ import io.github.carlos_emr.carlos.dashboard.handler.IndicatorTemplateHandler;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
+import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -57,7 +61,7 @@ public class DisplayDrilldown2Action extends ActionSupport {
 
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private static DashboardManager dashboardManager = SpringUtils.getBean(DashboardManager.class);
+    private final DashboardManager dashboardManager = SpringUtils.getBean(DashboardManager.class);
     private ProviderManager2 providerManager = SpringUtils.getBean(ProviderManager2.class);
     private static Logger logger = MiscUtils.getLogger();
 
@@ -90,18 +94,30 @@ public class DisplayDrilldown2Action extends ActionSupport {
 
         int id = 0;
         if (indicatorTemplateId != null && !indicatorTemplateId.isEmpty()) {
-            id = Integer.parseInt(indicatorTemplateId);
+            try {
+                id = Integer.parseInt(indicatorTemplateId);
+            } catch (NumberFormatException _) {
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
         }
 
-        String providerNo = null;
-        if (dashboardManager.getRequestedProviderNo(loggedInInfo) != null) {
+        String providerNo;
+        try {
             providerNo = dashboardManager.getRequestedProviderNo(loggedInInfo);
+        } catch (IllegalArgumentException _) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
         }
         DrilldownBean drilldown;
-        if (providerNo == null) {
-            drilldown = dashboardManager.getDrilldownData(loggedInInfo, id, "null");
-        } else {
-            drilldown = dashboardManager.getDrilldownData(loggedInInfo, id, providerNo, "null");
+        try {
+            if (providerNo == null) {
+                drilldown = dashboardManager.getDrilldownData(loggedInInfo, id, "null");
+            } else {
+                drilldown = dashboardManager.getDrilldownData(loggedInInfo, id, providerNo, "null");
+            }
+        } catch (RuntimeException failure) {
+            return answerReportLimit(failure);
         }
 
         // something must be returned. If not then something is very wrong.
@@ -110,10 +126,11 @@ public class DisplayDrilldown2Action extends ActionSupport {
         }
 
         Provider preferredProvider = loggedInInfo.getLoggedInProvider();
-        if (dashboardManager.getRequestedProviderNo(loggedInInfo) != null) {
-            preferredProvider = providerManager.getProvider(loggedInInfo, dashboardManager.getRequestedProviderNo(loggedInInfo));
+        if (providerNo != null) {
+            preferredProvider = providerManager.getProvider(loggedInInfo, providerNo);
         }
 
+        request.setAttribute("dashboardProviderNo", providerNo);
         request.setAttribute("preferredProvider", preferredProvider);
         request.setAttribute("drilldown", drilldown);
         return SUCCESS;
@@ -130,7 +147,15 @@ public class DisplayDrilldown2Action extends ActionSupport {
 
         String metricSetName = request.getParameter("sharedMetricSetName");
 
-        String providerNo = request.getParameter("providerNo");
+        // Shared outcomes links carry the selection as providerNo. Apply the same
+        // request-scoped provider authorization used by regular drilldowns and exports.
+        String providerNo;
+        try {
+            dashboardManager.setRequestedProviderNo(loggedInInfo, request.getParameter("providerNo"));
+            providerNo = dashboardManager.getRequestedProviderNo(loggedInInfo);
+        } catch (IllegalArgumentException _) {
+            return "error";
+        }
 
         String metricLabel = request.getParameter("sharedMetricSetLable");
         if (StringUtils.isBlank(metricLabel)) {
@@ -138,7 +163,7 @@ public class DisplayDrilldown2Action extends ActionSupport {
         }
 
         ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-        if (!providerDao.providerExists(providerNo)) {
+        if (providerNo == null || !providerDao.providerExists(providerNo)) {
             return "error";
         }
 
@@ -159,12 +184,12 @@ public class DisplayDrilldown2Action extends ActionSupport {
         }
 
 
-        DrilldownBean drilldown = null;
-
-        if (metricLabel.equals("null")) { //local pie opens drill down list for whole pie, should use shared xml file
-            drilldown = dashboardManager.getDrilldownData(loggedInInfo, indicatorTemplate.getId(), providerNo != null ? providerNo : null, metricLabel);
-        } else { //commons dashboard opens drill down list from pie slice, should use not-shared xml file for different metric label
-            drilldown = dashboardManager.getDrilldownData(loggedInInfo, indicatorTemplate.getId(), providerNo != null ? providerNo : null, metricLabel);
+        DrilldownBean drilldown;
+        try {
+            drilldown = dashboardManager.getDrilldownData(
+                    loggedInInfo, indicatorTemplate.getId(), providerNo, metricLabel);
+        } catch (RuntimeException failure) {
+            return answerReportLimit(failure);
         }
 
         // something must be returned. If not then something is very wrong.
@@ -172,10 +197,38 @@ public class DisplayDrilldown2Action extends ActionSupport {
             return "error";
         }
 
+        request.setAttribute("dashboardProviderNo", providerNo);
+        request.setAttribute("sharedMetricLabel", metricLabel);
+        request.setAttribute("preferredProvider", providerManager.getProvider(loggedInInfo, providerNo));
         request.setAttribute("drilldown", drilldown);
         return SUCCESS;
     }
 
+
+    /**
+     * Answers a drilldown whose query a {@code configured_report.*} limit stopped (the drilldown
+     * query runs under the reporting row and time limits), and rethrows any other failure.
+     *
+     * <p>The query handler has already logged the refusal once, as a warning. The container's
+     * error page then names the limit and the setting an administrator can raise, instead of a
+     * bare server error.</p>
+     *
+     * @param failure RuntimeException the failure the drilldown query raised
+     * @return String {@code NONE} once the limit notice has been sent
+     */
+    private String answerReportLimit(RuntimeException failure) {
+        ConfiguredReportQuery.LimitExceededException refusal = ReportLimitNotice.find(failure);
+        if (refusal == null) {
+            throw failure;
+        }
+        ReportLimitNotice.publish(request, refusal.limit(), refusal.value());
+        try {
+            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Dashboard query stopped by a report limit");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return NONE;
+    }
 
     protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetName(LoggedInInfo x, List<IndicatorTemplate> templates, String sharedMetricSetName) {
 

@@ -19,6 +19,10 @@
 #   /etc/carlos-emr/backup.env                  holds RESTIC_PASSWORD, without
 #                                               which every backup ever written
 #                                               is permanently unreadable
+#   /etc/carlos-emr/archive-keyring             the keys that decrypt archived
+#                                               patient email (#3448)
+#   /etc/carlos-emr/oneid-keystores             the ONE ID private keystores
+#                                               Ontario Health issued
 #   /var/log/carlos-emr                         access and WAF audit logs, which
 #                                               a site may be obliged to retain
 #
@@ -52,6 +56,8 @@ case "$1" in
         fi
 
         rm -f /etc/nginx/sites-enabled/carlos-emr
+        # Written by postinst, not a conffile, so dpkg does not purge it.
+        rm -f /etc/nginx/conf.d/carlos-emr-limits-missing.conf
 
         # Generated, regenerable configuration. carlos-ctl init-config rebuilds
         # every one of these from carlos-emr.env in under a second.
@@ -67,6 +73,7 @@ case "$1" in
         rm -rf /var/log/carlos-emr/backup-state
         rm -f "${STATE}/.first-configure-pending" \
               "${STATE}/.consult-signature-default-migrated" \
+              "${STATE}/.report-lease-default-migrated" \
               "${STATE}/.health-tracker-default-migrated" \
               "${STATE}/.oscar-feature-defaults-migrated" \
               "${STATE}/.lab-measurement-filter-migrated" \
@@ -128,7 +135,7 @@ case "$1" in
         # the import and is KEPT — it is named in the notice below.
         #
         # The clinic's OWN oscar.properties goes too, and it is why the
-        # depth is 2: a run abandoned before `--cleanup` (a P2 no-go, or
+        # traversal includes nested inputs: a run abandoned before `--cleanup` (a P2 no-go, or
         # a failure the operator gave up on — and `--cleanup` REFUSES a
         # mid-import workspace) leaves the extracted bundle in place,
         # and bundle/oscar.properties is the superset the derived
@@ -150,17 +157,17 @@ case "$1" in
         O19_SHREDDED=1
         O19_DELETE_FAILED=0
         if [ -d "${STATE}/o19-import" ]; then
-            find "${STATE}/o19-import" -maxdepth 2 -type f \
+            find -P "${STATE}/o19-import" -type f \
                 \( -name 'admin-credentials.txt*' \
                    -o -name 'o19-derived-carlos.properties*' \
-                   -o -name 'oscar.properties' \) \
+                   -o -name 'source.properties*' -o -name 'oscar.properties' \) \
                 -exec shred -u {} + 2>/dev/null \
               || {
                 O19_SHREDDED=0
-                find "${STATE}/o19-import" -maxdepth 2 -type f \
+                find -P "${STATE}/o19-import" -type f \
                    \( -name 'admin-credentials.txt*' \
                       -o -name 'o19-derived-carlos.properties*' \
-                      -o -name 'oscar.properties' \) -delete
+                      -o -name 'source.properties*' -o -name 'oscar.properties' \) -delete
               } || O19_DELETE_FAILED=1
         fi
         if [ "$O19_DELETE_FAILED" = 1 ]; then
@@ -284,6 +291,8 @@ NOTICE
         kept_or_empty "${STATE}/CarlosDocument" "patient documents"
         kept_or_empty "${STATE}/heapdumps" "JVM heap dumps — treat as PHI"
         kept_or_empty /var/log/carlos-emr "access and WAF audit logs"
+        kept_or_empty "${CONF_DIR}/archive-keyring" "the keys that decrypt archived patient email"
+        kept_or_empty "${CONF_DIR}/oneid-keystores" "the ONE ID private keystores"
         cat >&2 <<'NOTICE'
   kept: /var/backups/carlos-emr              (backups and the restic repository)
   kept: /etc/carlos-emr/carlos.properties    (holds encryption.util.secret.key —
@@ -350,6 +359,10 @@ or do it by hand:
      archive-only clinical records, o19_import the clinic's whole OSCAR 19
      database. \`carlos-ctl destroy-data\` drops both for you)
   sudo shred -u /etc/carlos-emr/carlos.properties /etc/carlos-emr/backup.env
+  sudo find /etc/carlos-emr/archive-keyring -type f -exec shred -u {} +
+    (the archive keyring and any leftover hidden .archive-keyring-*.tmp file;
+     find runs as root, where a glob typed in your own shell could not see
+     inside the 0700 directory)
   sudo rm -rf /var/lib/carlos-emr /var/backups/carlos-emr /var/log/carlos-emr
     (/var/lib/carlos-emr includes the o19-import workspace and its CSV export
      of the archive-only records — hand those to the clinic first)

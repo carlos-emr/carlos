@@ -12,7 +12,8 @@
 // posted straight to ValidateSwipeCard is refused (400) without changing the record; missing,
 // oversized and nameless tracks are also refused, and a fresh valid swipe still works. The other search
 // modes are patient-search-modes'. Fixtures: the owned synthetic patient, given a synthetic
-// Luhn-valid HIN that no other row carries; the patient row is deleted by runWorkflow.
+// Luhn-valid HIN that no other row carries. This check removes its update's extension
+// archive and custom rows before runWorkflow removes the owned patient.
 const { randomInt } = require('node:crypto');
 const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
@@ -46,8 +47,57 @@ async function shownPatients(page) {
     .map(text => text.trim()).filter(text => /^\d+$/.test(text)).sort();
 }
 
+function registerSwipeSupportCleanup(s) {
+  const { sql, patient, marker } = s;
+  const positiveId = value => typeof value === 'string' && /^[1-9]\d*$/.test(value)
+    && BigInt(value) <= 2147483647n;
+  h.assert(positiveId(patient) && /^FAKE-PW[0-9a-f]{16}$/.test(marker),
+    'Invalid swipe fixture ownership identity');
+  const owner = `demographic_no=${patient} AND last_name=${h.sqlString(marker)}`;
+  const verifyOwner = () => h.assert(sql.value(`SELECT COUNT(*) FROM demographic WHERE ${owner}`) === '1',
+    'Swipe fixture ownership changed; retain its support rows');
+  const supportRows = () => {
+    const archives = sql.rows(`SELECT id,demographic_no FROM demographicExtArchive
+      WHERE demographic_no=${patient} ORDER BY id`);
+    const custom = sql.rows(`SELECT demographic_no FROM demographiccust WHERE demographic_no=${patient}`);
+    h.assert(archives.every(row => row.length === 2 && positiveId(row[0]) && row[1] === patient)
+      && new Set(archives.map(row => row[0])).size === archives.length,
+    'Invalid owned swipe extension archive identities');
+    h.assert(custom.length <= 1 && custom.every(row => row.length === 1 && positiveId(row[0]) && row[0] === patient),
+      'Invalid owned swipe custom-row identity');
+    return { archives: archives.map(row => row[0]), custom: custom.map(row => row[0]) };
+  };
+  let initialized = false;
+  // Register before reading the baseline or allowing a write. An unreadable or
+  // nonempty baseline retains the parent for investigation, never a broad wipe.
+  s.cleanup(() => {
+    const browser = s.context.browser();
+    h.assert(browser && !browser.isConnected(), 'Swipe browser close is unconfirmed; retain its support rows');
+    verifyOwner();
+    h.assert(initialized, 'Swipe support baseline is unconfirmed; retain the fixture');
+    const rows = supportRows();
+    // archiveId is not ownership: legacy rows for another patient may share it.
+    // Both the captured child primary key and this patient key must still match.
+    const parentStillOwned = `EXISTS (SELECT 1 FROM demographic WHERE ${owner})`;
+    if (rows.archives.length) sql.execute(`DELETE FROM demographicExtArchive
+      WHERE id IN (${rows.archives.join(',')}) AND demographic_no=${patient} AND ${parentStillOwned}`);
+    if (rows.custom.length) sql.execute(`DELETE FROM demographiccust
+      WHERE demographic_no=${rows.custom[0]} AND ${parentStillOwned}`);
+    verifyOwner();
+    const remaining = supportRows();
+    h.assert(!remaining.archives.length && !remaining.custom.length,
+      'Owned swipe extension archive/custom rows were not removed');
+  });
+  verifyOwner();
+  const before = supportRows();
+  h.assert(!before.archives.length && !before.custom.length,
+    'Swipe fixture has pre-existing support rows; retain them and refuse the workflow');
+  initialized = true;
+}
+
 async function workflow(s) {
   const { sql, patient, marker } = s;
+  registerSwipeSupportCleanup(s);
   const hin = luhnHin();
   h.assert(sql.value(`SELECT COUNT(*) FROM demographic WHERE hin=${h.sqlString(hin)}`) === '0',
     'The synthetic HIN collides with an existing record; rerun');
@@ -128,9 +178,23 @@ async function workflow(s) {
     h.assert(await swipe.locator('input[name="magneticStripe"]').inputValue() === '', 'The refused track was left in the box');
   });
 
+  let validationForm;
+  async function validateCard(page, label) {
+    const [submitted] = await Promise.all([
+      page.waitForRequest(request => new URL(request.url()).pathname.endsWith('/demographic/ValidateSwipeCard')),
+      ui.clickAndAwaitReload(page, page.getByRole('button', { name: 'Validate' }), { label }),
+    ]);
+    h.assert(submitted.method() === 'POST', 'Card validation did not use POST');
+    h.assert(!new URL(submitted.url()).searchParams.has('magneticStripe'),
+      'The card track entered the validation URL');
+    const form = Object.fromEntries(new URLSearchParams(submitted.postData() || ''));
+    h.assert(form.magneticStripe === stripe, 'The POST body did not contain the submitted synthetic card');
+    return form;
+  }
+
   await s.step('Validate renders the parsed card for the owned patient as a valid health number', async () => {
     await swipe.locator('input[name="magneticStripe"]').type(stripe, { delay: 1 });
-    await ui.clickAndAwaitReload(swipe, swipe.getByRole('button', { name: 'Validate' }), { label: 'Validate' });
+    validationForm = await validateCard(swipe, 'Validate');
     h.assert(new URL(swipe.url()).pathname.endsWith('/demographic/ValidateSwipeCard'), 'Validate did not reach ValidateSwipeCard');
     const field = name => swipe.locator(`input[name="${name}"]`).inputValue();
     h.assert(await field('hin') === hin && await field('ver') === 'AB', 'The card health number or version was not parsed');
@@ -143,7 +207,16 @@ async function workflow(s) {
 
   await s.step('Confirm copies the card into the record and Update Record stores its version and dates', async () => {
     const closed = swipe.waitForEvent('close');
-    const seen = await h.withExpectedDialogs(swipe, () => swipe.getByRole('button', { name: 'Confirm' }).click());
+    const seen = await h.withExpectedDialogs(swipe, async () => {
+      try {
+        await swipe.getByRole('button', { name: 'Confirm' }).click({ noWaitAfter: true });
+      } catch (error) {
+        // Confirm's handler closes this popup, and Chromium can acknowledge that
+        // window.close() before the click itself (as in ui.clickOpensPopup). Accept
+        // only that error; the popup must still really close, awaited below.
+        if (!/Target page, context or browser has been closed/.test(error.message)) throw error;
+      }
+    });
     await closed;
     h.assert(seen.length === 1 && /replace the existing patient/.test(seen[0].text), 'Confirm did not ask before replacing');
     await master.locator('#editBtn').click();
@@ -167,19 +240,27 @@ async function workflow(s) {
     const before = sql.rows(`SELECT hin,ver,eff_date,hc_renew_date,last_name,first_name
       FROM demographic WHERE demographic_no=${patient}`);
     for (const input of [malformed.slice(0, 40), undefined, '', stripe + 'xx', stripe.replace('/', ' ')]) {
-      const response = await s.context.request.get(endpoint,
-        { params: input === undefined ? {} : { magneticStripe: input } });
+      const form = { ...validationForm };
+      if (input === undefined) delete form.magneticStripe;
+      else form.magneticStripe = input;
+      const response = await s.context.request.post(endpoint, { form });
       h.assert(response.status() === 400,
         `A malformed track was not refused as a bad request (HTTP ${response.status()})`);
       const body = await response.text();
       h.assert(!body.includes(hin.slice(0, 5)) && !body.includes(marker), 'A refused track was echoed back');
+    }
+    // No track is placed in these refusal URLs; the method check must run before parsing/validation.
+    for (const method of ['GET', 'HEAD']) {
+      const response = await s.context.request.fetch(endpoint, { method });
+      h.assert(response.status() === 405 && response.headers().allow === 'POST',
+        'Card validation accepted a method other than POST');
     }
     h.assert(JSON.stringify(sql.rows(`SELECT hin,ver,eff_date,hc_renew_date,last_name,first_name
       FROM demographic WHERE demographic_no=${patient}`)) === JSON.stringify(before),
     'Refusing malformed tracks changed the patient record');
     const retry = await s.popup(master, master.locator('#swipeButton input[type="button"]').first(), 'swipe-card-retry');
     await retry.locator('input[name="magneticStripe"]').fill(stripe);
-    await ui.clickAndAwaitReload(retry, retry.getByRole('button', { name: 'Validate' }), { label: 'Validate after refusal' });
+    await validateCard(retry, 'Validate after refusal');
     h.assert(await retry.locator('input[name="hin"]').inputValue() === hin,
       'The swipe form was not usable after the bad requests');
     await retry.close();
@@ -187,4 +268,4 @@ async function workflow(s) {
 }
 
 if (require.main === module) runWorkflow('patient-swipe-card-search', workflow, { openMaster: false });
-module.exports = { workflow };
+module.exports = { workflow, registerSwipeSupportCleanup };

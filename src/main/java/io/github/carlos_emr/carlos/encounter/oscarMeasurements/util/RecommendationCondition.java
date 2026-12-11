@@ -31,6 +31,8 @@
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.util;
 
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 
 import org.jdom2.Element;
 
@@ -51,6 +53,8 @@ import org.jdom2.Element;
  * @author jaygallagher
  */
 public class RecommendationCondition {
+    public static final Set<String> TYPES = Set.of("monthrange", "lastValueAsInt", "patientAge",
+            "isMale", "isFemale", "isDataEqualToYes");
 
     private String type = null;
     private String value = null;
@@ -73,202 +77,33 @@ public class RecommendationCondition {
     }
 
     public void getRuleBaseElement(ArrayList<DSCondition> list, String measurement) {
-
-        //m.getLastDateRecordedInMonths("NOSK") &gt;= 3</java:condition>
-        //<java:condition>m.getLastDateRecordedInMonths("NOSK") &lt; 6</java:condition>
-        //<java:condition>m.getLastValueAsInt("NO
-        if (param == null || param.trim().equals("")) {
-            param = measurement;
+        if (type == null) {
+            throw new InvalidRuleDefinitionException("Missing recommendation condition type");
         }
-        if ("monthrange".equals(type)) {
-            String toParse = value;
-            if (toParse.indexOf("-") != -1 && toParse.indexOf("-") != 0) { //between style
-                String[] betweenVals = toParse.split("-");
-                if (betweenVals.length == 2) {
-                    list.add(new DSCondition("getLastDateRecordedInMonths", param, ">=", betweenVals[0]));
-                    list.add(new DSCondition("getLastDateRecordedInMonths", param, "<=", betweenVals[1]));
+        String measurementParam = param == null || param.isBlank() ? measurement : param;
+        switch (type) {
+            case "monthrange" -> RuleThreshold.addConditions(list, "getLastDateRecordedInMonths",
+                    measurementArgument(measurementParam), value, false, true, false);
+            case "lastValueAsInt" -> RuleThreshold.addConditions(list, "getLastValueAsInt", measurementArgument(measurementParam),
+                    value, false, true, true);
+            case "patientAge" -> RuleThreshold.addConditions(list, "getAge", List.of(), value, true, true, true);
+            case "isMale" -> list.add(new DSCondition("getGender", "M", "==", "true"));
+            case "isFemale" -> list.add(new DSCondition("getGender", "F", "==", "true"));
+            case "isDataEqualToYes" -> {
+                if (value == null || value.isBlank()) {
+                    throw new InvalidRuleDefinitionException("Missing recommendation condition value");
                 }
-
-            }else if (toParse.indexOf("&gt;") != -1 ||  toParse.indexOf(">") != -1 ){ // greater than style
-                toParse = toParse.replaceFirst("&gt;", "");
-                toParse = toParse.replaceFirst(">", "");
-                double gt = Double.parseDouble(toParse.trim());
-                list.add(new DSCondition("getLastDateRecordedInMonths", param, ">", ""+gt));
-
-            } else if (toParse.indexOf("&lt;") != -1 || toParse.indexOf("<") != -1) { // less than style
-                toParse = toParse.replaceFirst("&lt;", "");
-                toParse = toParse.replaceFirst("<", "");
-
-                double lt = Double.parseDouble(toParse);
-                list.add(new DSCondition("getLastDateRecordedInMonths", param, "<=", ""+lt));
-            }else if (!toParse.equals("")){ // equal style
-                double eq = Double.parseDouble(toParse.trim());
-                list.add(new DSCondition("getLastDateRecordedInMonths", param, "==", ""+eq));
+                list.add(DSCondition.withArguments(type, measurementArgument(measurementParam), "==", "Yes".equals(value) ? "1" : "0"));
             }
-        } else if ("lastValueAsInt".equals(type)) {
-            String toParse = value;
-            if (toParse.indexOf("-") != -1 && toParse.indexOf("-") != 0) { //between style
-                String[] betweenVals = toParse.split("-");
-                if (betweenVals.length == 2) {
-                    list.add(new DSCondition("getLastValueAsInt", param, ">=", betweenVals[0]));
-                    list.add(new DSCondition("getLastValueAsInt", param, "<=", betweenVals[1]));
-                }
-
-            }else if (toParse.indexOf("&gt;") != -1 ||  toParse.indexOf(">") != -1 ){ // greater than style
-                toParse = toParse.replaceFirst("&gt;", "");
-                toParse = toParse.replaceFirst(">", "");
-                double gt = Double.parseDouble(toParse);
-                list.add(new DSCondition("getLastValueAsInt", param, ">", ""+gt));
-
-            } else if (toParse.indexOf("&lt;") != -1 || toParse.indexOf("<") != -1) { // less than style
-                toParse = toParse.replaceFirst("&lt;", "");
-                toParse = toParse.replaceFirst("<", "");
-
-                double lt = Double.parseDouble(toParse);
-                list.add(new DSCondition("getLastValueAsInt", param, "<=", ""+lt));
-            }else if (toParse.indexOf("!=") != -1 ){ // not equal style
-                toParse = toParse.replaceFirst("!=", "");
-                double eq = Double.parseDouble(toParse);
-                list.add(new DSCondition("getLastValueAsInt", param, "!=", ""+eq));
-            }else if (!toParse.equals("")){ // equal style
-                double eq = Double.parseDouble(toParse);
-                list.add(new DSCondition("getLastValueAsInt", param, "==", ""+eq));
-            }
-        } else if ("patientAge".equals(type)) {
-            String toParse = value;
-            if (toParse.indexOf("-") != -1 && toParse.indexOf("-") != 0) { //between style
-                String[] betweenVals = toParse.split("-");
-                if (betweenVals.length == 2) {
-                    list.add(new DSCondition("getAge", "", ">=", betweenVals[0]));
-                    list.add(new DSCondition("getAge", "", "<=", betweenVals[1]));
-                }
-            } else if (toParse.indexOf("&gt;") != -1 || toParse.indexOf(">") != -1) { // greater than style
-                toParse = toParse.replaceFirst("&gt;", "");
-                toParse = toParse.replaceFirst(">", "");
-                int gt = Integer.parseInt(toParse);
-                list.add(new DSCondition("getAge", "", ">", "" + gt));
-
-            } else if (toParse.indexOf("&lt;") != -1 || toParse.indexOf("<") != -1) { // less than style
-                toParse = toParse.replaceFirst("&lt;", "");
-                toParse = toParse.replaceFirst("<", "");
-
-                int lt = Integer.parseInt(toParse);
-                list.add(new DSCondition("getAge", "", "<=", "" + lt));
-
-            } else if (toParse.indexOf("!=") != -1) { // not equal style
-                toParse = toParse.replaceFirst("!=", "");
-                int eq = Integer.parseInt(toParse);
-                list.add(new DSCondition("getAge", "", "!=", "" + eq));
-
-            } else if (!toParse.equals("")) { // equal style
-                int eq = Integer.parseInt(toParse);
-                list.add(new DSCondition("getAge", "", "==", "" + eq));
-            }
-        } else if ("isMale".equals(type)) {
-            list.add(new DSCondition("getGender", "M", "==", "true"));
-        } else if ("isFemale".equals(type)) {
-            list.add(new DSCondition("getGender", "F", "==", "true"));
-        } else if ("isDataEqualToYes".equals(type)) {
-            int v = 0;
-            if (value.equals("Yes")) {
-                v = 1;
-            }
-            list.add(new DSCondition("isDataEqualToYes", param, "==", "" + v)); //change "Yes" to ""+value
+            default -> throw new InvalidRuleDefinitionException("Unknown recommendation condition type");
         }
+    }
 
-        /*if ("getDataAsDouble".equals(type)){
-            String toParse = value;
-            ///---
-            if (toParse.indexOf("-") != -1 && toParse.indexOf("-") != 0 ){ //between style
-                String[] betweenVals = toParse.split("-");
-                if (betweenVals.length == 2 ){
-                    //int lower = Integer.parseInt(betweenVals[0]);
-                    //int upper = Integer.parseInt(betweenVals[1]);
-                    list.add(new DSCondition("getDataAsDouble", "", ">=", betweenVals[0]));
-                    list.add(new DSCondition("getDataAsDouble", "", "<=", betweenVals[1]));
-                }
-//TODO: how to handle = sign in greater than or equal too.
-            }else if (toParse.indexOf("&gt;") != -1 ||  toParse.indexOf(">") != -1 ){ // greater than style
-                toParse = toParse.replaceFirst("&gt;", "");
-                toParse = toParse.replaceFirst(">", "");
-                double gt = Double.parseDouble(toParse.trim());
-                list.add(new DSCondition("getDataAsDouble", "", ">", ""+gt));
-            }else if (toParse.indexOf("&lt;") != -1  ||  toParse.indexOf("<") != -1 ){ // less than style
-                toParse = toParse.replaceFirst("&lt;","");
-                toParse = toParse.replaceFirst("<","");
-                double lt = Double.parseDouble(toParse.trim());
-                list.add(new DSCondition("getDataAsDouble", "", "<=", ""+lt));
-            }else if (!toParse.equals("")){
-                double eq = Double.parseDouble(toParse.trim());
-                list.add(new DSCondition("getDataAsDouble", "", "==", ""+eq));
-            }
-
-            ///---
-
-        }else if ("isMale".equals(type)){
-            if (value == null ){
-                list.add(new DSCondition("isMale", "", "==", "true"));
-            }
-            //        list.add(new DSCondition("getLastDateRecordedInMonths", measurement, "<=", betweenVals[1]));
-
-        }else if ("isFemale".equals(type)){
-            if (value == null ){
-                list.add(new DSCondition("isFemale", "", "==", "true"));
-            }
-        }else if ("getNumberFromSplit".equals(type)){
-
-           // /  >130/
-           //   >130/>80
-           //  140-120/>80
-          //   >130
-
-
-            String toParse = value;
-            param = null;
-
-            String[] bps = toParse.split("/");
-
-            log.debug("Len " + bps.length+" -- "+bps[0]);
-            if (bps.length>1){
-                log.debug("Len " + bps.length+" -- "+bps[1]);
-            }
-
-            if (bps.length <3){
-                for (int i =0; i < bps.length; i++){
-                    toParse = bps[i];
-                    if (toParse.indexOf("-") != -1 && toParse.indexOf("-") != 0 ){ //between style
-                        String[] betweenVals = toParse.split("-");
-                        if (betweenVals.length == 2 ){
-                            //int lower = Integer.parseInt(betweenVals[0]);
-                            //int upper = Integer.parseInt(betweenVals[1]);
-                            list.add(new DSCondition("getNumberFromSplit(\"/\","+i+")", param, ">=", betweenVals[0]));
-                            list.add(new DSCondition("getNumberFromSplit(\"/\","+i+")", param, "<=", betweenVals[1]));
-                        }
-
-                    }else if (toParse.indexOf("&gt;") != -1 ||  toParse.indexOf(">") != -1 ){ // greater than style
-                        toParse = toParse.replaceFirst("&gt;", "");
-                        toParse = toParse.replaceFirst(">", "");
-                        int gt = Integer.parseInt(toParse);
-                        list.add(new DSCondition("getNumberFromSplit(\"/\","+i+")", param, ">", ""+gt));
-                    }else if (toParse.indexOf("&lt;") != -1  ||  toParse.indexOf("<") != -1 ){ // less than style
-                        toParse = toParse.replaceFirst("&lt;","");
-                        toParse = toParse.replaceFirst("<","");
-                        int lt = Integer.parseInt(toParse);
-                        list.add(new DSCondition("getNumberFromSplit(\"/\","+i+")", param, "<=", ""+lt));
-                    }else if (!toParse.equals("")){
-                        int eq = Integer.parseInt(toParse);
-                        list.add(new DSCondition("getNumberFromSplit(\"/\","+i+")", param, "==", ""+eq));
-                    }
-
-                }
-            }
-
-
-        }else if ("isDataEqualTo".equals(type)){
-            list.add(new DSCondition("isDataEqualTo", value,"",""));
+    private static List<String> measurementArgument(String measurement) {
+        if (measurement == null || measurement.isBlank()) {
+            throw new InvalidRuleDefinitionException("Missing recommendation measurement");
         }
-         */
-
+        return List.of(measurement);
     }
 
     public Element getFlowsheetXML() {

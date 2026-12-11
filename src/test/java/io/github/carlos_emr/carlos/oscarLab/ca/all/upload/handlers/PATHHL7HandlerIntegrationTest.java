@@ -32,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -52,6 +53,7 @@ import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.utils.AuthUtils;
+import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.PATHL7Handler;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.RouteReportResults;
@@ -63,7 +65,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("integration")
 @Tag("lab")
 @Tag("upload")
-@Isolated("MessageUploader caches Spring beans in static fields")
+@Isolated("MessageUploader and HL7 result readers cache Spring beans in static fields")
 class PATHHL7HandlerIntegrationTest extends CarlosTestBase {
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
     @Autowired private Hl7TextMessageDao messages;
@@ -73,13 +75,17 @@ class PATHHL7HandlerIntegrationTest extends CarlosTestBase {
 
     @BeforeEach
     void bindRealUploaderDaos() throws Exception {
-        // A unit test may have initialized this legacy class first with mocked Spring beans.
-        for (Field field : MessageUploader.class.getDeclaredFields()) {
-            if (Modifier.isStatic(field.getModifiers()) && !Modifier.isFinal(field.getModifiers())
-                    && (field.getName().endsWith("Dao") || field.getName().endsWith("Manager"))) {
-                field.setAccessible(true);
-                originalBeans.put(field, field.get(null));
-                field.set(null, applicationContext.getBean(field.getType()));
+        // A unit test may have initialized either legacy class first with mocked Spring beans.
+        // Routing reads the report's version chain through Hl7textResultsData (the unlink fence),
+        // so a mocked message DAO left there answers for a report this test has just stored.
+        for (Class<?> legacyClass : List.of(MessageUploader.class, Hl7textResultsData.class)) {
+            for (Field field : legacyClass.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) && !Modifier.isFinal(field.getModifiers())
+                        && (field.getName().endsWith("Dao") || field.getName().endsWith("Manager"))) {
+                    field.setAccessible(true);
+                    originalBeans.put(field, field.get(null));
+                    field.set(null, applicationContext.getBean(field.getType()));
+                }
             }
         }
         em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)").executeUpdate();
@@ -88,6 +94,62 @@ class PATHHL7HandlerIntegrationTest extends CarlosTestBase {
     @AfterEach
     void restoreUploaderDaos() throws Exception {
         for (var entry : originalBeans.entrySet()) entry.getKey().set(null, entry.getValue());
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldRouteOntarioSeparately_andPreserveSourceAndCorrections() throws Exception {
+        String body = ExcellerisOntarioUploadUnitTest.fixtureBody();
+        int original = routeOntario(body);
+        int correction = routeOntario(body.replace("|7.4|", "|8.1|"));
+        int retransmission = routeOntario(body);
+        int otherPatient = routeOntario(body.replace("9999999998", "9999999997"));
+        int otherFacility = routeOntario(body.replace("QAFACILITY", "OTHERFACILITY"));
+        em.flush();
+        em.clear();
+        assertThat(infos.findLabId(original).getDiscipline()).isEqualTo(ExcellerisOntarioUploadUnitTest.DISCIPLINE);
+        assertThat(messages.find(original).getType()).isEqualTo("ExcellerisON");
+        assertThat(new String(Base64.getDecoder().decode(messages.find(original).getBase64EncodedeMessage()), StandardCharsets.UTF_8))
+                .isEqualTo(body);
+        assertThat(routes.findAllLabRoutingByIdandType(original, "HL7")).isNotEmpty();
+        String[] matching = Hl7textResultsData.getMatchingLabs(String.valueOf(original)).split(",");
+        assertThat(matching).containsExactlyInAnyOrder(String.valueOf(original), String.valueOf(correction), String.valueOf(retransmission));
+        assertThat(Hl7textResultsData.currentMeasurementVersion(matching)).isEqualTo(String.valueOf(correction));
+        assertThat(Hl7textResultsData.getMatchingLabs(String.valueOf(otherPatient))).isEqualTo(String.valueOf(otherPatient));
+        assertThat(Hl7textResultsData.getMatchingLabs(String.valueOf(otherFacility))).isEqualTo(String.valueOf(otherFacility));
+        // A legacy lab can reuse the same accession, patient and facility during a clinic transition.
+        em.createNativeQuery("UPDATE hl7TextMessage SET type='PATHL7' WHERE lab_id=?1").setParameter(1, otherFacility).executeUpdate();
+        em.createNativeQuery("UPDATE hl7TextInfo SET sending_facility='QAFACILITY' WHERE lab_no=?1").setParameter(1, otherFacility).executeUpdate();
+        em.clear();
+        assertThat(Hl7textResultsData.getMatchingLabs(String.valueOf(otherFacility))).isEqualTo(String.valueOf(otherFacility));
+        assertThat(infos.findLabelHistory("FIXTURELABACCN", "ExcellerisON", "QAFACILITY", "9999999998"))
+                .extracting("labNumber").containsExactlyInAnyOrder(original, correction, retransmission);
+        // An Ontario history needs the accession, facility and health number; other feeds never see Ontario rows.
+        assertThat(infos.findLabelHistory(" ", "ExcellerisON", "QAFACILITY", "9999999998")).isEmpty();
+        assertThat(infos.findLabelHistory("FIXTURELABACCN", "ExcellerisON", " ", "9999999998")).isEmpty();
+        assertThat(infos.findLabelHistory("FIXTURELABACCN", "ExcellerisON", "QAFACILITY", null)).isEmpty();
+        assertThat(infos.findLabelHistory("FIXTURELABACCN", "PATHL7", null, null)).extracting("labNumber").containsExactly(otherFacility);
+        // The GDML and BioTest version lookups share the accession column, so they skip Ontario reports too.
+        assertThat(infos.getMatchingLabsByAccessionNo("FIXTURELABACCN")).extracting("lab_no_A").containsExactly(otherFacility);
+        assertThat(infos.getMatchingLabs(body)).extracting("lab_no_A").containsOnly(otherFacility);
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldRefuseANewOntarioUploadBeforeStoringIt_whenItIsNotAnOruR01Event() throws Exception {
+        String body = ExcellerisOntarioUploadUnitTest.fixtureBody().replace("|ORU^R01|", "|ADT^A01^ORU_R01|");
+        long before = em.createQuery("select count(m) from Hl7TextMessage m", Long.class).getSingleResult();
+        var result = new RouteReportResults();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> MessageUploader.routeReport(
+                        AuthUtils.initLoginContext(), "Ontario QA", "ExcellerisON", body, 983441, result))
+                .isInstanceOf(ca.uhn.hl7v2.HL7Exception.class).hasMessageContaining("ORU^R01");
+        assertThat(result.segmentId).isZero();
+        assertThat(em.createQuery("select count(m) from Hl7TextMessage m", Long.class).getSingleResult()).isEqualTo(before);
+    }
+
+    private int routeOntario(String body) throws Exception {
+        var result = new RouteReportResults();
+        MessageUploader.routeReport(AuthUtils.initLoginContext(), "Ontario QA", "ExcellerisON", body, 983441, result);
+        assertThat(result.segmentId).isPositive();
+        return result.segmentId;
     }
 
     static Stream<Arguments> labMessages() throws Exception {
@@ -104,6 +166,40 @@ class PATHHL7HandlerIntegrationTest extends CarlosTestBase {
         }
         assertThat(fixtures).as("all six archived reports must be exercised").hasSize(6);
         return fixtures.stream();
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldRejectTheBatch_whenAnEnvelopeMessageIsNotARecognizedReport(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws Exception {
+        var props = io.github.carlos_emr.CarlosProperties.getInstance();
+        String documentDir = props.getProperty("DOCUMENT_DIR");
+        props.setProperty("DOCUMENT_DIR", dir.toString());
+        try {
+            var uploader = new io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.ExcellerisOntarioHandler();
+            java.nio.file.Path file = dir.resolve("ontario.xml");
+            String report = "<Message><![CDATA[" + ExcellerisOntarioUploadUnitTest.fixtureBody() + "]]></Message>";
+            // The success case runs the real parser and storage, not a stand-in for them.
+            java.nio.file.Files.writeString(file, "<HL7Messages>" + report + "</HL7Messages>");
+            assertThat(uploader.parse(AuthUtils.initLoginContext(), "Ontario QA", file.toString(), 983441, "")).isEqualTo("success");
+            assertThat(uploader.getLastLabNo()).isPositive();
+            long stored = em.createQuery("select count(m) from Hl7TextMessage m", Long.class).getSingleResult();
+            for (String unrecognized : List.of("This is not a laboratory report.", "MSH|^~\\&|QA|QA|||20260312||ADT^A01|1|P|2.3.1")) {
+                java.nio.file.Files.writeString(file, "<HL7Messages><Message><![CDATA[" + unrecognized + "]]></Message></HL7Messages>");
+                assertThat(uploader.parse(AuthUtils.initLoginContext(), "Ontario QA", file.toString(), 983441, "")).isNull();
+                assertThat(uploader.getLastLabNo()).isNull();
+                assertThat(uploader.getRejectionReason()).isEqualTo("ExcellerisON message 1 could not be imported.");
+                assertThat(em.createQuery("select count(m) from Hl7TextMessage m", Long.class).getSingleResult()).isEqualTo(stored);
+            }
+            // A recognized report first does not carry an unrecognized one after it; the upload
+            // transaction then rolls the whole batch back (LabUpload2Action / LabUploadWs).
+            java.nio.file.Files.writeString(file, "<HL7Messages>" + report
+                    + "<Message><![CDATA[This is not a laboratory report.]]></Message></HL7Messages>");
+            assertThat(uploader.parse(AuthUtils.initLoginContext(), "Ontario QA", file.toString(), 983441, "")).isNull();
+            assertThat(uploader.getLastLabNo()).isNull();
+            assertThat(uploader.getRejectionReason()).isEqualTo("ExcellerisON message 2 could not be imported.");
+        } finally {
+            if (documentDir == null) props.remove("DOCUMENT_DIR"); else props.setProperty("DOCUMENT_DIR", documentDir);
+        }
     }
 
     @ParameterizedTest(name = "should persist and route PATHL7 report {0}")

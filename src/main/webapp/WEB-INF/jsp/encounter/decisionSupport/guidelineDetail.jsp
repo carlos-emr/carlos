@@ -41,10 +41,10 @@
 <fmt:setBundle basename="oscarResources"/>
 
 
-<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
+
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
@@ -61,9 +61,9 @@
     }
 %>
 
-<%@ page import="io.github.carlos_emr.carlos.decisionSupport.model.DSGuideline" %>
-<%@ page import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.decisionSupport.model.DSCondition" %>
+
+
+
 
 <%
     pageContext.setAttribute("demographic_no", request.getParameter("demographic_no"));
@@ -117,7 +117,11 @@ Conditions:
             <td>${carlos:forHtml(conditionResult.condition.values)}</td>
             <td>
                 <c:choose>
-                    <c:when test="${empty conditionResult.actualValues}"><span class="bad"><fmt:message key="encounter.guidelinedetail.error"/></span></c:when>
+                    <%-- notes, billing, flowsheet and ATC-class conditions have no patient
+                         value to list (#6328); say so rather than claim the data failed. --%>
+                    <c:when test="${not conditionResult.valuesShown}"><span class="na"><fmt:message key="encounter.guidelinedetail.notShown"/></span></c:when>
+                    <c:when test="${conditionResult.actualValues == null}"><span class="bad"><fmt:message key="encounter.guidelinedetail.error"/></span></c:when>
+                    <c:when test="${empty conditionResult.actualValues}"><fmt:message key="encounter.guidelinedetail.none"/></c:when>
                     <c:otherwise>${carlos:forHtml(conditionResult.actualValues)}</c:otherwise>
                 </c:choose>
             </td>

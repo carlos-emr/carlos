@@ -35,7 +35,7 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     if (session.getAttribute("userrole") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
@@ -98,41 +98,6 @@
                 popupOscarRx(625, 1024, '<%=request.getContextPath()%>/encounter/EditSpecialists?specId=' + specId);
             }
 
-            function checkUncheck(referralId) {
-                var checked = $("input[name^='checked_" + referralId + "']").prop("checked");
-
-                $.post("<%= request.getContextPath() %>/admin/ManageBillingReferral",
-                    { method: "modifyBatch", id: referralId, checked: checked },
-                    function (data, textStatus) {
-                        updateCheckedList(data);
-                    }, "json");
-            }
-
-            function clearCheckedLabels(referralId) {
-                $.post("<%= request.getContextPath() %>/admin/ManageBillingReferral",
-                    { method: "modifyBatch", clear: true },
-                    function (data, textStatus) {
-                        updateCheckedList(data);
-                    }, "json");
-            }
-
-            function printAllCheckedLabels() {
-                $("#checked_items_tbl tbody tr").remove();
-                $("#checked_items_tbl tbody").append("<tr><td>Processing. Refresh to get updated list</td></tr>");
-                location.href = '<%=request.getContextPath() %>/printReferralLabelAction?useCheckList=true';
-            }
-
-            function updateCheckedList(data) {
-                $("#checked_items_tbl tbody tr").remove();
-
-                if (data == null || data.length == 0) {
-                    $("#checked_items_tbl tbody").append("<tr><td>-None-</td></tr>");
-                }
-                for (var x = 0; x < data.length; x++) {
-                    $("#checked_items_tbl tbody").append("<tr><td>" + data[x].formattedName + "</td></tr>");
-                }
-            }
-
             function clearMe() {
                 document.getElementById('nameQuery').value = '';
                 document.getElementById('specialtyQuery').value = '';
@@ -141,7 +106,8 @@
             }
         </script>
         <link href="${pageContext.request.contextPath}/css/displaytag.css" rel="stylesheet"></link>
-    </head>
+    <%@ include file="/WEB-INF/jsp/common/carlosTableAssets.jspf" %>
+</head>
 
     <body vlink="#0000FF" class="BodyStyle">
 
@@ -162,7 +128,7 @@
             <td class="MainTableRightColumn" valign="top">
 
 
-                <form action="<%= request.getContextPath() %>/admin/ManageBillingReferral">
+                <form id="referralSearch" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/ManageBillingReferral">
                     <input type="hidden" name="method" value="advancedSearch"/>
                     <input type="text" name="nameQuery" id="nameQuery" placeholder="<fmt:message key='admin.billingreferralAdmin.placeholder.nameOrReferralId'/>"
                            value="<carlos:encode value='<%= name != null ? name : "" %>' context="htmlAttribute"/>">
@@ -183,16 +149,23 @@
                                    onclick="return openAddSpecialist()" value="<fmt:message key='admin.billingreferralAdmin.btnAdd'/>" />
                 </form>
                 <br/>
-                <%
-                    if (request.getAttribute("referrals") == null) {
-                %>
-                <h3 style="color:red"><fmt:message key="admin.billingreferralAdmin.msgNoResults"/></h3>
-                <%
-                } else {
-                %>
-                <display:table name="referrals" id="referral" class="its" pagesize="15"
-                               style="border:1px solid #666666; width:99%;margin-top:2px;"
-                               requestURI="ManageBillingReferral?method=list">
+                <div id="serverTableRegion" data-server-page-region>
+                <c:if test="${not empty referrals}">
+                <table class="its" style="border:1px solid #666666; width:99%;margin-top:2px;" id="referral" data-carlos-table data-page-size="0" data-default-sort="0" data-default-order="ascending">
+<thead><tr>
+
+
+                    <th scope="col"></th>
+                    <th scope="col"></th>
+                    <th scope="col"><fmt:message key='admin.billingreferralAdmin.col.firstName'/></th>
+                    <th scope="col"><fmt:message key='admin.billingreferralAdmin.col.lastName'/></th>
+                    <th scope="col"><fmt:message key='admin.billingreferralAdmin.col.specialty'/></th>
+                    <th scope="col"><fmt:message key='admin.billingreferralAdmin.col.address'/></th>
+                    <th scope="col"><fmt:message key='admin.billingreferralAdmin.col.phone'/></th>
+                    <th scope="col"><fmt:message key='admin.billingreferralAdmin.col.fax'/></th>
+                    <th scope="col"><fmt:message key='admin.billingreferralAdmin.col.label'/></th>
+                </tr></thead>
+<tbody><c:forEach var="referral" items="${referrals}" varStatus="tableRowStatus"><tr class="${tableRowStatus.count % 2 == 0 ? 'even' : 'odd'}">
                     <%
                         ProfessionalSpecialist ps = (ProfessionalSpecialist) pageContext.getAttribute("referral");
 
@@ -202,33 +175,42 @@
                         }
                     %>
 
-                    <display:column><input type="checkbox" name="checked_${carlos:forHtmlAttribute(referral.id)}"
-                                           onChange="checkUncheck('${carlos:forJavaScriptAttribute(referral.id)}')"/></display:column>
-                    <display:column><a href="javascript:void(0)"
+                    <td><input type="checkbox" id="referral-select-${carlos:forHtmlAttribute(referral.id)}"
+                               name="checked_${carlos:forHtmlAttribute(referral.id)}"
+                               ${selectedReferralIds.contains(referral.id) ? 'checked' : ''}
+                               data-referral-id="${carlos:forHtmlAttribute(referral.id)}"/>
+                        <label class="table-selection-label" for="referral-select-${carlos:forHtmlAttribute(referral.id)}"><fmt:message key="dms.incomingDocs.select"/> ${carlos:forHtml(referral.firstName)} ${carlos:forHtml(referral.lastName)}</label></td>
+                    <td><button type="button"
                                        onclick="openEditSpecialist('${carlos:forJavaScriptAttribute(referral.id)}')"><carlos:encode value='<%= linkName %>'/>
-                    </a></display:column>
-                    <display:column property="firstName" title="<fmt:message key='admin.billingreferralAdmin.col.firstName'/>"/>
-                    <display:column property="lastName" title="<fmt:message key='admin.billingreferralAdmin.col.lastName'/>"/>
-                    <display:column property="specialtyType" title="<fmt:message key='admin.billingreferralAdmin.col.specialty'/>"/>
-                    <display:column property="streetAddress" title="<fmt:message key='admin.billingreferralAdmin.col.address'/>"/>
-                    <display:column property="phoneNumber" title="<fmt:message key='admin.billingreferralAdmin.col.phone'/>"/>
-                    <display:column property="faxNumber" title="<fmt:message key='admin.billingreferralAdmin.col.fax'/>"/>
-                    <display:column title="<fmt:message key='admin.billingreferralAdmin.col.label'/>" url="/printReferralLabelAction" paramId="billingreferralNo"
-                                    paramProperty="id"><fmt:message key="admin.billingreferralAdmin.label.link"/></display:column>
-                </display:table>
+                    </button></td>
+                    <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(referral.firstName))}" data-sort-type="${carlos:tableSortType(referral.firstName)}">${carlos:forHtml(referral.firstName)}</td>
+                    <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(referral.lastName))}" data-sort-type="${carlos:tableSortType(referral.lastName)}">${carlos:forHtml(referral.lastName)}</td>
+                    <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(referral.specialtyType))}" data-sort-type="${carlos:tableSortType(referral.specialtyType)}">${carlos:forHtml(referral.specialtyType)}</td>
+                    <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(referral.streetAddress))}" data-sort-type="${carlos:tableSortType(referral.streetAddress)}">${carlos:forHtml(referral.streetAddress)}</td>
+                    <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(referral.phoneNumber))}" data-sort-type="${carlos:tableSortType(referral.phoneNumber)}">${carlos:forHtml(referral.phoneNumber)}</td>
+                    <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(referral.faxNumber))}" data-sort-type="${carlos:tableSortType(referral.faxNumber)}">${carlos:forHtml(referral.faxNumber)}</td>
+                    <td><c:url var="tableColumnUrl" value="/printReferralLabelAction"><c:param name="billingreferralNo" value="${referral.id}"/></c:url><a href="${carlos:forHtmlAttribute(tableColumnUrl)}"><fmt:message key="admin.billingreferralAdmin.label.link"/></a></td>
+                </tr></c:forEach></tbody>
+</table>
+                </c:if>
+<c:if test="${empty referrals}"><fmt:message key="table.msg.emptyList"/></c:if>
+<%@ include file="/WEB-INF/jspf/server-table-page.jspf" %>
+</div>
             </td>
         </tr>
         <tr>
             <td class="MainTableBottomRowLeftColumn">&nbsp;</td>
             <td class="MainTableBottomRowRightColumn">
-                <div id="checked_items">
+                <fmt:message key="admin.billingreferralAdmin.msgNone" var="emptyLabelList"/>
+                <div id="checked_items" data-empty="${carlos:forHtmlAttribute(emptyLabelList)}" data-revision="${carlos:forHtmlAttribute(labelChecklistRevision)}"
+                     data-print-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/printReferralLabelAction?useCheckList=true">
                     <br/>
                     <h3><fmt:message key="admin.billingreferralAdmin.heading.selectedSpecialists"/></h3>
                     <br/>
                     <table id="checked_items_tbl">
                         <tbody>
                         <%
-                            List<ProfessionalSpecialist> checkedSpecs = (List<ProfessionalSpecialist>) session.getAttribute("billingReferralAdminCheckList");
+                            List<ProfessionalSpecialist> checkedSpecs = (List<ProfessionalSpecialist>) request.getAttribute("labelChecklist");
                             if (checkedSpecs != null && checkedSpecs.size() > 0) {
                                 for (ProfessionalSpecialist ps : checkedSpecs) {
                         %>
@@ -248,9 +230,14 @@
                     </table>
                 </div>
                 <br/>
+                <div id="labelUpdateError" role="alert" hidden>
+                    <fmt:message key="admin.billingreferralAdmin.updateFailed"/>
+                    <button type="button" id="retryLabelUpdate"><fmt:message key="admin.billingreferralAdmin.retryUpdate"/></button>
+                </div>
+                <div id="labelBatchFull" role="alert" hidden><fmt:message key="admin.billingreferralAdmin.batchFull"/></div>
                 <p><fmt:message key="admin.billingreferralAdmin.batchLimit"><fmt:param value="<%= PrintReferralLabel2Action.MAX_LABELS_PER_BATCH %>"/></fmt:message></p>
-                <input type="button" value="<fmt:message key='admin.billingreferralAdmin.btnGenerateLabels'/>" onClick="printAllCheckedLabels()"/>
-                <input type="button" value="<fmt:message key='admin.billingreferralAdmin.btnClearList'/>" onClick="clearCheckedLabels()"/>
+                <input type="button" value="<fmt:message key='admin.billingreferralAdmin.btnGenerateLabels'/>" id="printReferralLabels"/>
+                <input type="button" value="<fmt:message key='admin.billingreferralAdmin.btnClearList'/>" id="clearReferralLabels"/>
 
             </td>
         </tr>
@@ -260,5 +247,6 @@
             <td class="MainTableBottomRowRightColumn">&nbsp;</td>
         </tr>
     </table>
-    <% } %>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/referral-label-checklist.js"></script>
+    </body>
 </html>

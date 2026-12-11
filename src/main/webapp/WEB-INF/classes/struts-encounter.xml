@@ -56,13 +56,14 @@
             <result name="consultation">/encounter/displayConsultation</result>
             <result name="allergies">/encounter/displayAllergy</result>
             <result name="unresolvedIssues">/encounter/displayIssues</result>
-            <result name="resolvedIssues">/encounter/displayIssues</result>
+            <result name="resolvedIssues">/encounter/displayResolvedIssues</result>
             <result name="Rx">/encounter/displayRx</result>
             <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
             <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
             <result name="HRM">/encounter/displayHRM</result>
             <result name="eams">/eaaps/displayEctEaaps</result>
         </action>
+        <action name="encounter/formExists" class="io.github.carlos_emr.carlos.encounter.pageUtil.FormExists2Action"/>
         <action name="encounter/displayForms" class="io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayForm2Action">
             <result name="labs">/encounter/displayLabs</result>
             <result name="forms">/encounter/displayForms</result>
@@ -76,7 +77,7 @@
             <result name="consultation">/encounter/displayConsultation</result>
             <result name="allergies">/encounter/displayAllergy</result>
             <result name="unresolvedIssues">/encounter/displayIssues</result>
-            <result name="resolvedIssues">/encounter/displayIssues</result>
+            <result name="resolvedIssues">/encounter/displayResolvedIssues</result>
             <result name="Rx">/encounter/displayRx</result>
             <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
             <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
@@ -96,7 +97,7 @@
             <result name="consultation">/encounter/displayConsultation</result>
             <result name="allergies">/encounter/displayAllergy</result>
             <result name="unresolvedIssues">/encounter/displayIssues</result>
-            <result name="resolvedIssues">/encounter/displayIssues</result>
+            <result name="resolvedIssues">/encounter/displayResolvedIssues</result>
             <result name="Rx">/encounter/displayRx</result>
             <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
             <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
@@ -116,7 +117,7 @@
             <result name="consultation">/encounter/displayConsultation</result>
             <result name="allergies">/encounter/displayAllergy</result>
             <result name="unresolvedIssues">/encounter/displayIssues</result>
-            <result name="resolvedIssues">/encounter/displayIssues</result>
+            <result name="resolvedIssues">/encounter/displayResolvedIssues</result>
             <result name="Rx">/encounter/displayRx</result>
             <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
             <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
@@ -137,7 +138,7 @@
             <result name="consultation">/encounter/displayConsultation</result>
             <result name="allergies">/encounter/displayAllergy</result>
             <result name="unresolvedIssues">/encounter/displayIssues</result>
-            <result name="resolvedIssues">/encounter/displayIssues</result>
+            <result name="resolvedIssues">/encounter/displayResolvedIssues</result>
             <result name="Rx">/encounter/displayRx</result>
             <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
             <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
@@ -158,7 +159,7 @@
             <result name="consultation">/encounter/displayConsultation</result>
             <result name="allergies">/encounter/displayAllergy</result>
             <result name="unresolvedIssues">/encounter/displayIssues</result>
-            <result name="resolvedIssues">/encounter/displayIssues</result>
+            <result name="resolvedIssues">/encounter/displayResolvedIssues</result>
             <result name="Rx">/encounter/displayRx</result>
             <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
             <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
@@ -178,7 +179,7 @@
             <result name="consultation">/encounter/displayConsultation</result>
             <result name="allergies">/encounter/displayAllergy</result>
             <result name="unresolvedIssues">/encounter/displayIssues</result>
-            <result name="resolvedIssues">/encounter/displayIssues</result>
+            <result name="resolvedIssues">/encounter/displayResolvedIssues</result>
             <result name="Rx">/encounter/displayRx</result>
             <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
             <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
@@ -198,7 +199,7 @@
             <result name="consultation">/encounter/displayConsultation</result>
             <result name="allergies">/encounter/displayAllergy</result>
             <result name="unresolvedIssues">/encounter/displayIssues</result>
-            <result name="resolvedIssues">/encounter/displayIssues</result>
+            <result name="resolvedIssues">/encounter/displayResolvedIssues</result>
             <result name="Rx">/encounter/displayRx</result>
             <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
             <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
@@ -218,7 +219,7 @@
             <result name="consultation">/encounter/displayConsultation</result>
             <result name="allergies">/encounter/displayAllergy</result>
             <result name="unresolvedIssues">/encounter/displayIssues</result>
-            <result name="resolvedIssues">/encounter/displayIssues</result>
+            <result name="resolvedIssues">/encounter/displayResolvedIssues</result>
             <result name="Rx">/encounter/displayRx</result>
             <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
             <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
@@ -239,7 +240,7 @@
             <result name="consultation">/encounter/displayConsultation</result>
             <result name="allergies">/encounter/displayAllergy</result>
             <result name="unresolvedIssues">/encounter/displayIssues</result>
-            <result name="resolvedIssues">/encounter/displayIssues</result>
+            <result name="resolvedIssues">/encounter/displayResolvedIssues</result>
             <result name="Rx">/encounter/displayRx</result>
             <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
             <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
@@ -259,7 +260,7 @@
             <result name="consultation">/encounter/displayConsultation</result>
             <result name="allergies">/encounter/displayAllergy</result>
             <result name="unresolvedIssues">/encounter/displayIssues</result>
-            <result name="resolvedIssues">/encounter/displayIssues</result>
+            <result name="resolvedIssues">/encounter/displayResolvedIssues</result>
             <result name="Rx">/encounter/displayRx</result>
             <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
             <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
@@ -280,7 +281,7 @@
             <result name="consultation">/encounter/displayConsultation</result>
             <result name="allergies">/encounter/displayAllergy</result>
             <result name="unresolvedIssues">/encounter/displayIssues</result>
-            <result name="resolvedIssues">/encounter/displayIssues</result>
+            <result name="resolvedIssues">/encounter/displayResolvedIssues</result>
             <result name="Rx">/encounter/displayRx</result>
             <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
             <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
@@ -300,13 +301,16 @@
             <result name="consultation">/encounter/displayConsultation</result>
             <result name="allergies">/encounter/displayAllergy</result>
             <result name="unresolvedIssues">/encounter/displayIssues</result>
-            <result name="resolvedIssues">/encounter/displayIssues</result>
+            <result name="resolvedIssues">/encounter/displayResolvedIssues</result>
             <result name="Rx">/encounter/displayRx</result>
             <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
             <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
             <result name="HRM">/encounter/displayHRM</result>
             <result name="eams">/eaaps/displayEctEaaps</result>
         </action>
+
+
+
         <action name="encounter/displayIssues" class="io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayIssues2Action">
             <result name="labs">/encounter/displayLabs</result>
             <result name="forms">/encounter/displayForms</result>
@@ -320,7 +324,7 @@
             <result name="consultation">/encounter/displayConsultation</result>
             <result name="allergies">/encounter/displayAllergy</result>
             <result name="unresolvedIssues">/encounter/displayIssues</result>
-            <result name="resolvedIssues">/encounter/displayIssues</result>
+            <result name="resolvedIssues">/encounter/displayResolvedIssues</result>
             <result name="Rx">/encounter/displayRx</result>
             <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
             <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
@@ -340,7 +344,7 @@
             <result name="consultation">/encounter/displayConsultation</result>
             <result name="allergies">/encounter/displayAllergy</result>
             <result name="unresolvedIssues">/encounter/displayIssues</result>
-            <result name="resolvedIssues">/encounter/displayIssues</result>
+            <result name="resolvedIssues">/encounter/displayResolvedIssues</result>
             <result name="Rx">/encounter/displayRx</result>
             <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
             <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
@@ -360,7 +364,7 @@
             <result name="consultation">/encounter/displayConsultation</result>
             <result name="allergies">/encounter/displayAllergy</result>
             <result name="unresolvedIssues">/encounter/displayIssues</result>
-            <result name="resolvedIssues">/encounter/displayIssues</result>
+            <result name="resolvedIssues">/encounter/displayResolvedIssues</result>
             <result name="Rx">/encounter/displayRx</result>
             <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
             <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
@@ -381,7 +385,7 @@
             <result name="consultation">/encounter/displayConsultation</result>
             <result name="allergies">/encounter/displayAllergy</result>
             <result name="unresolvedIssues">/encounter/displayIssues</result>
-            <result name="resolvedIssues">/encounter/displayIssues</result>
+            <result name="resolvedIssues">/encounter/displayResolvedIssues</result>
             <result name="Rx">/encounter/displayRx</result>
             <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
             <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
@@ -411,6 +415,7 @@
         </action>
         <!-- Consultant type-ahead on the Consultations list (issue #3976): read-only JSON, _con r, returns NONE. -->
         <action name="encounter/consultation/searchConsultants" class="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultantSearch2Action"/>
+        <action name="encounter/DetachConsultationHrm" class="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetach2Action"/>
         <action name="encounter/ViewRequest" class="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctViewRequest2Action">
             <result name="failESend">/encounter/ViewRequest</result>
             <result name="success">/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp</result>
@@ -434,6 +439,7 @@
             <result name="attachform">/form/forwardshortcutname</result>
         </action>
         <action name="encounter/oscarConsultationRequest/ConsultationFormFax" class="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormFax2Action">
+            <result name="attachmentReview">/WEB-INF/jsp/encounter/oscarConsultationRequest/ReviewConsultationAttachments.jsp</result>
             <result name="faxUncertain">/WEB-INF/jsp/encounter/oscarConsultationRequest/FaxSubmissionUncertain.jsp</result>
             <result name="success">/WEB-INF/jsp/encounter/oscarConsultationRequest/ConfirmConsultationRequest.jsp</result>
             <result name="error">/encounter/ViewRequest?error=true</result>
@@ -609,6 +615,10 @@
             <result name="addDSHTML">/WEB-INF/jsp/encounter/oscarMeasurements/MeasurementGroupDSadd.jsp</result>
             <result name="removeDSHTML">/WEB-INF/jsp/encounter/oscarMeasurements/MeasurementGroupDSremove.jsp</result>
         </action>
+        <!-- Adds or removes a group's decision support from the Add and Remove pages' POST forms (POST only). -->
+        <action name="encounter/oscarMeasurements/MeasurementGroupDecisionSupport" class="io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurementGroupDecisionSupport2Action">
+            <result name="success">/WEB-INF/jsp/encounter/oscarMeasurements/MeasurementGroupDScomplete.jsp</result>
+        </action>
         <action name="encounter/oscarMeasurements/SetupEditMeasurementGroup" class="io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctSetupEditMeasurementGroup2Action">
             <result name="continue">/WEB-INF/jsp/encounter/oscarMeasurements/EditMeasurementGroup.jsp</result>
         </action>
@@ -683,7 +693,7 @@
             <result name="consultation">/encounter/displayConsultation</result>
             <result name="allergies">/encounter/displayAllergy</result>
             <result name="unresolvedIssues">/encounter/displayIssues</result>
-            <result name="resolvedIssues">/encounter/displayIssues</result>
+            <result name="resolvedIssues">/encounter/displayResolvedIssues</result>
             <result name="Rx">/encounter/displayRx</result>
             <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
             <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
@@ -703,7 +713,7 @@
             <result name="consultation">/encounter/displayConsultation</result>
             <result name="allergies">/encounter/displayAllergy</result>
             <result name="unresolvedIssues">/encounter/displayIssues</result>
-            <result name="resolvedIssues">/encounter/displayIssues</result>
+            <result name="resolvedIssues">/encounter/displayResolvedIssues</result>
             <result name="Rx">/encounter/displayRx</result>
             <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
             <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
@@ -723,19 +733,53 @@
             <result name="consultation">/encounter/displayConsultation</result>
             <result name="allergies">/encounter/displayAllergy</result>
             <result name="unresolvedIssues">/encounter/displayIssues</result>
-            <result name="resolvedIssues">/encounter/displayIssues</result>
+            <result name="resolvedIssues">/encounter/displayResolvedIssues</result>
             <result name="Rx">/encounter/displayRx</result>
             <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
             <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
             <result name="HRM">/encounter/displayHRM</result>
             <result name="eams">/eaaps/displayEctEaaps</result>
         </action>
+        <!-- Family Doctor / Referring Doctor panels at the top of the eChart left navigation
+             (OSCAR 19's fDoc/rDoc widgets); requested only when the provider's eChart
+             preferences turn them on (newCaseManagementView.js.jsp). -->
+        <action name="encounter/displayFamilyDoctor" class="io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayFamilyDoctor2Action">
+            <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
+            <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
+        </action>
+        <action name="encounter/displayReferringDoctor" class="io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayReferringDoctor2Action">
+            <result name="success">/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp</result>
+            <result name="error">/WEB-INF/jsp/encounter/LeftNavBarError.jsp</result>
+        </action>
 
         <action name="encounter/chartspace" class="viewChartSpace2Action">
             <result name="success">/WEB-INF/jsp/chartspace/chartSpace.jsp</result>
         </action>
 
-        <action name="encounter/chartspace/allergies" class="chartSpaceAllergies2Action"/>
+        <!-- ChartSpace template editor (#4349): the page on a made-up patient, to edit a layout without a chart. -->
+        <action name="encounter/chartspace/template" class="viewChartSpaceTemplate2Action">
+            <result name="success">/WEB-INF/jsp/chartspace/chartSpace.jsp</result>
+        </action>
+
+        <!-- Every ChartSpace block's read-only JSON (?id=<blockId>&demographicNo=<n>); see ChartSpaceBlockLoader. -->
+        <action name="encounter/chartspace/block" class="chartSpaceBlock2Action"/>
+
+        <!-- Saves or resets a ChartSpace layout (POST only; method=save|reset, scope=provider|clinic); see ChartSpaceLayout2Action. -->
+        <action name="encounter/chartspace/layout" class="chartSpaceLayout2Action"/>
+
+        <!-- The choices offered by "Add a widget" (GET; list=measurements|eforms); see ChartSpaceWidgetOptions2Action. -->
+        <action name="encounter/chartspace/widgetOptions" class="chartSpaceWidgetOptions2Action"/>
+
+        <!-- The encounter notes that contain the chart search's words (POST only, a read: q stays out of the URL); see ChartSpaceNoteSearch2Action. -->
+        <action name="encounter/chartspace/noteSearch" class="chartSpaceNoteSearch2Action"/>
+
+        <!-- Files a photo from the photo widget as a "photo" document (POST only, multipart); see ChartSpacePhoto2Action.
+             "input": where the multipart layer lands when it rejects the upload before the action runs. -->
+        <action name="encounter/chartspace/photo" class="chartSpacePhoto2Action">
+            <result name="input" type="httpheader">
+                <param name="status">400</param>
+            </result>
+        </action>
 
     </package>
 </struts>

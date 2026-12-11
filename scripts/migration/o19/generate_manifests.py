@@ -69,6 +69,24 @@ MANIFEST_DIR = REPO_ROOT / "debian" / "assets" / "o19-manifest"
 #: format it does not know, and the content is versioned separately by
 #: SCHEMA_MAP_VERSION / PROPS_MAP_VERSION.
 MANIFEST_FORMAT = 1
+#: Schema format 4 adds the merge refinements of issue #6479 (`exact_keys`,
+#: `clinic_wins`) and the DX_CODE_TABLES / APPOINTMENT_STATUS_RULES keys. A
+#: format 3 CLI would ignore the two table attributes and let CARLOS's seed
+#: win on every clinic-customised status: it must refuse, not misread.
+SCHEMA_MANIFEST_FORMAT = 4
+#: Preflight format 2 adds APPOINTMENT_STATUS_RULES to the inlined block.
+PREFLIGHT_MANIFEST_FORMAT = 2
+
+
+def manifest_format(kind: str) -> int:
+    """The envelope format a manifest of `kind` carries; the CLI's
+    o19manifest.manifest_format is the reading side of the same table."""
+    if kind == "o19map-schema":
+        return SCHEMA_MANIFEST_FORMAT
+    if kind == "o19-preflight":
+        return PREFLIGHT_MANIFEST_FORMAT
+    return MANIFEST_FORMAT
+
 #: manifest kind -> file name; the kind is written into the file too
 MANIFEST_FILES = {
     "o19map-schema": "o19map_schema.json",
@@ -123,6 +141,12 @@ COLUMN_KEYWORDS = {
     "primary", "unique", "key", "index", "constraint", "foreign",
     "fulltext", "check", "spatial",
 }
+_COLUMN_IDENTIFIER = r"(?:`(?:[^`]|``)+`|\w+)"
+
+
+def unquote_identifier(token: str) -> str:
+    """Decode a quoted MySQL identifier while preserving its actual name."""
+    return token[1:-1].replace("``", "`") if token.startswith("`") else token
 
 
 # --------------------------------------------------------------------------
@@ -212,7 +236,7 @@ def _split_top_level(body: str) -> List[str]:
 
 
 def strip_line_comments(text: str) -> str:
-    """Remove `-- ` and `#` line comments outside string literals.
+    """Remove ordinary SQL comments outside string literals.
 
     initcaisi.sql carries a commented-out `-- CREATE TABLE surveyData` whose
     empty body would otherwise REPLACE the real oscarinit definition. Quote
@@ -223,6 +247,12 @@ def strip_line_comments(text: str) -> str:
     n = len(text)
     while i < n:
         c = text[i]
+        if text.startswith("/*", i) and not text.startswith("/*!", i):
+            end = text.find("*/", i + 2)
+            end = n if end == -1 else end + 2
+            out.extend(char if char in "\r\n" else " " for char in text[i:end])
+            i = end
+            continue
         if c in ("'", '"', "`"):
             quote = c
             out.append(c)
@@ -297,11 +327,47 @@ def walk_ddl(text: str):
     literal is misread, and the cursor skips past each body so statement
     text inside an INSERTed string is never re-matched.
 
-    Kept separate from Schema so the parse has two consumers: the model
-    below, and verify_ddl_parse.py, which replays the same statements
-    through a real MariaDB and compares. One walk, so the oracle cannot
-    drift from the thing it verifies.
+    Kept separate from Schema so literal DDL has two consumers: the model
+    below, and verify_ddl_parse.py, which replays those statements through
+    MariaDB. Known guarded dynamic CARLOS effects are modeled in load_schema;
+    independent physical-contract inventory checks cover that separate path.
     """
+    # Dynamic migrations contain DDL inside CONCAT string literals. Those
+    # fragments are not executable declarations and can carry only part of
+    # a column type. Preserve offsets while excluding them from matching.
+    masked = list(text)
+    uncommented = list(text)
+    quote = None
+    cursor = 0
+    while cursor < len(text):
+        char = text[cursor]
+        if quote is None:
+            if text.startswith("/*", cursor) and not text.startswith("/*!", cursor):
+                end = text.find("*/", cursor + 2)
+                end = len(text) if end == -1 else end + 2
+                for index in range(cursor, end):
+                    if text[index] not in "\r\n":
+                        masked[index] = uncommented[index] = " "
+                cursor = end
+                continue
+            if char in ("'", '"'):
+                quote = char
+                masked[cursor] = " "
+        else:
+            masked[cursor] = " "
+            if char == "\\":
+                cursor += 1
+                if cursor < len(text):
+                    masked[cursor] = " "
+            elif char == quote:
+                if cursor + 1 < len(text) and text[cursor + 1] == quote:
+                    cursor += 1
+                    masked[cursor] = " "
+                else:
+                    quote = None
+        cursor += 1
+    text = "".join(uncommented)
+    searchable = "".join(masked)
     patterns = (("create", _CREATE_RE), ("drop", _DROP_RE),
                 ("rename", _RENAME_RE), ("alter", _ALTER_RE))
     i = 0
@@ -311,7 +377,7 @@ def walk_ddl(text: str):
         # alone so nothing else in the tuple is ever compared
         found = [(m.start(), kind, m)
                  for kind, rx in patterns
-                 for m in (rx.search(text, i),) if m]
+                 for m in (rx.search(searchable, i),) if m]
         if not found:
             return
         _, kind, m = min(found, key=lambda hit: hit[0])
@@ -335,7 +401,7 @@ def walk_ddl(text: str):
                             sql=text[m.start():m.end()], new_name=m.group(2))
             i = m.end()
         else:  # alter
-            stmt_end = text.find(";", m.end())
+            stmt_end = searchable.find(";", m.end())
             if stmt_end == -1:
                 stmt_end = n
             yield Statement("alter", m.group(1),
@@ -344,7 +410,7 @@ def walk_ddl(text: str):
             i = stmt_end + 1
 
 
-_POSITION_RE = re.compile(r"\s+(?:(first)|after\s+`?(\w+)`?)\s*$", re.I)
+_POSITION_RE = re.compile(rf"\s+(?:(first)|after\s+({_COLUMN_IDENTIFIER}))\s*$", re.I)
 
 
 def split_column_position(ctype: str) -> Tuple[str, Optional[str]]:
@@ -359,7 +425,7 @@ def split_column_position(ctype: str) -> Tuple[str, Optional[str]]:
     m = _POSITION_RE.search(ctype)
     if not m:
         return ctype, None
-    return ctype[:m.start()].rstrip(), ("FIRST" if m.group(1) else m.group(2))
+    return ctype[:m.start()].rstrip(), ("FIRST" if m.group(1) else unquote_identifier(m.group(2)))
 
 
 def place_column(cols: Dict[str, str], name: str, ctype: str,
@@ -439,6 +505,7 @@ class Schema:
 
     def apply_create(self, name: str, body: str,
                      if_not_exists: bool = False) -> None:
+        """Read complete quoted column names and retain union/guarded CREATE rules."""
         # CREATE TABLE IF NOT EXISTS on an existing table is a NO-OP in
         # MySQL — the restore migrations (V1.0.5/V1.0.6) re-issue old
         # definitions guarded this way, and replacing the baseline's
@@ -459,10 +526,11 @@ class Schema:
             part = part.strip()
             if not part:
                 continue
-            m = re.match(r"(`?)(\w+)`?\s*(.*)", part, re.S)
+            m = re.match(rf"({_COLUMN_IDENTIFIER})\s*(.*)", part, re.S)
             if not m:
                 continue
-            quoted, first = m.group(1) == "`", m.group(2)
+            quoted = m.group(1).startswith("`")
+            first = unquote_identifier(m.group(1))
             # A BACKTICKED first token is a column name, never a
             # constraint keyword -- MySQL requires the quoting precisely
             # so a column may be called `key`, `index` or `check`. Without
@@ -480,10 +548,10 @@ class Schema:
                     # PRIMARY KEY. Split the prefix off FIRST: stripping
                     # backticks first leaves the closing one attached to
                     # the name (`col` -> col`(20) -> col`).
-                    pk = [c.strip().split("(")[0].strip().strip("`")
+                    pk = [unquote_identifier(c.strip().split("(")[0].strip())
                           for c in pm.group(1).split(",")]
                 continue
-            ctype = re.sub(r"\s+", " ", m.group(3)).strip().rstrip(",")
+            ctype = re.sub(r"\s+", " ", m.group(2)).strip().rstrip(",")
             inline_pk = re.search(r"\bprimary\s+key\b", ctype, re.I)
             if inline_pk and not pk:
                 pk = [first]
@@ -503,6 +571,7 @@ class Schema:
             del self.pks[name]
 
     def apply_alter(self, name: str, clause_text: str) -> None:
+        """Apply ordered column/key changes while retaining names and declarations."""
         if name not in self.tables:
             # ALTER against a table this source set never created (e.g. a
             # BC-only table altered by a shared update script) — ignore.
@@ -515,9 +584,9 @@ class Schema:
                          re.I | re.S)
             if m:
                 for part in _split_top_level(m.group(1)):
-                    pm = re.match(r"\s*`?(\w+)`?\s+(.+)", part, re.S)
-                    if pm and pm.group(1).lower() not in COLUMN_KEYWORDS:
-                        cols[pm.group(1)] = re.sub(
+                    pm = re.match(rf"\s*({_COLUMN_IDENTIFIER})\s+(.+)", part, re.S)
+                    if pm and (pm.group(1).startswith("`") or pm.group(1).lower() not in COLUMN_KEYWORDS):
+                        cols[unquote_identifier(pm.group(1))] = re.sub(
                             r"\s+", " ", pm.group(2)).strip()
                 continue
             # `ALTER TABLE x DROP PRIMARY KEY` -- ignored entirely until the
@@ -543,40 +612,41 @@ class Schema:
                           r"key(?:\s+`?\w+`?)?\s*\((.*)\)\s*$",
                           clause, re.I | re.S)
             if pm:
-                added = [c.strip().split("(")[0].strip().strip("`")
+                added = [unquote_identifier(c.strip().split("(")[0].strip())
                          for c in pm.group(1).split(",")]
                 added = resolve_pk_case(added, cols)
                 if added:
                     self.pks[name] = added
                 continue
             m = re.match(r"add\s+(?:column\s+)?(?:if\s+not\s+exists\s+)?"
-                         r"`?(\w+)`?\s+(.+)", clause, re.I | re.S)
-            if m and m.group(1).lower() not in COLUMN_KEYWORDS:
+                         rf"({_COLUMN_IDENTIFIER})\s+(.+)", clause, re.I | re.S)
+            if m and (m.group(1).startswith("`") or m.group(1).lower() not in COLUMN_KEYWORDS):
+                column = unquote_identifier(m.group(1))
                 ctype, position = split_column_position(
                     re.sub(r"\s+", " ", m.group(2)).strip())
-                cols = place_column(cols, m.group(1), ctype, position)
+                cols = place_column(cols, column, ctype, position)
                 self.tables[name] = cols
                 # ...and the other half of the same pair: five of those
                 # seven files drop the key and then add a column that
                 # declares the new one inline
                 if re.search(r"\bprimary\s+key\b", ctype, re.I):
-                    self.pks[name] = [m.group(1)]
+                    self.pks[name] = [column]
                 continue
-            m = re.match(r"drop\s+(?:column\s+)?`?(\w+)`?\s*$", clause, re.I)
-            if m and m.group(1).lower() not in (
-                    "primary", "index", "key", "foreign"):
+            m = re.match(rf"drop\s+(?:column\s+)?({_COLUMN_IDENTIFIER})\s*$", clause, re.I)
+            if m and (m.group(1).startswith("`") or m.group(1).lower() not in (
+                    "primary", "index", "key", "foreign")):
                 # a column reference is case-insensitive in MySQL, so
                 # `DROP COLUMN name` drops a column declared `NAME`
                 victim = next((c for c in cols
-                               if c.lower() == m.group(1).lower()), None)
+                               if c.lower() == unquote_identifier(m.group(1)).lower()), None)
                 if victim is not None:
                     del cols[victim]
                 continue
             m = re.match(
-                r"change\s+(?:column\s+)?`?(\w+)`?\s+`?(\w+)`?\s+(.+)",
+                rf"change\s+(?:column\s+)?({_COLUMN_IDENTIFIER})\s+({_COLUMN_IDENTIFIER})\s+(.+)",
                 clause, re.I | re.S)
             if m:
-                old, new, ctype = m.group(1), m.group(2), m.group(3)
+                old, new, ctype = unquote_identifier(m.group(1)), unquote_identifier(m.group(2)), m.group(3)
                 # `change name NAME ...` renames the column declared `name`:
                 # the reference is case-insensitive even though the result
                 # is not. Matching case-sensitively left the old spelling
@@ -601,8 +671,20 @@ class Schema:
                     self.tables[name] = rebuilt
                     cols = rebuilt
                 continue
-            # MODIFY changes type only — column set is unaffected; other
-            # clauses (indexes, engine, charset) don't affect the column map.
+            # Keep the final declaration as well as the names. Ignoring
+            # MODIFY hid capacity changes in later OSCAR/CARLOS updates.
+            m = re.match(rf"modify\s+(?:column\s+)?({_COLUMN_IDENTIFIER})\s+(.+)",
+                         clause, re.I | re.S)
+            if m:
+                identifier = unquote_identifier(m.group(1))
+                column = next((c for c in cols
+                               if c.lower() == identifier.lower()), None)
+                if column is not None:
+                    ctype, position = split_column_position(
+                        re.sub(r"\s+", " ", m.group(2)).strip())
+                    cols = place_column(cols, column, ctype, position)
+                    self.tables[name] = cols
+                continue
         # A DROP COLUMN takes the column out of the primary key too, and a
         # key naming no column would be looked up in tables[t] and missed.
         # Re-resolving against the final column set covers every clause that
@@ -669,35 +751,91 @@ def count_insert_rows(text: str) -> Dict[str, int]:
     return counts
 
 
-def _unquote_sql(body: str) -> str:
-    """Undo SQL string-literal quoting: backslash-escaped characters
-    (`\\'`, `\\\\`; any other `\\x` becomes `x`, which is what the seeds
-    contain) and doubled `''`. Not a full MySQL unescaper — it serves the
-    role-name and prevention-code columns only."""
-    out = []
-    i = 0
-    n = len(body)
-    while i < n:
-        c = body[i]
-        if c == "\\" and i + 1 < n:
-            out.append(body[i + 1])
-            i += 2
-        elif c == "'" and i + 1 < n and body[i + 1] == "'":
-            out.append("'")
-            i += 2
-        else:
-            out.append(c)
-            i += 1
-    return "".join(out)
+_SQL_STRING_ESCAPES = {
+    "0": "\0", "b": "\b", "n": "\n", "r": "\r", "t": "\t", "Z": "\x1a",
+    "'": "'", '"': '"', "\\": "\\", "%": r"\%", "_": r"\_",
+}
+_SQL_STRING = r"'(?:[^'\\]|\\[\s\S]|'')*'|\"(?:[^\"\\]|\\[\s\S]|\"\")*\""
+_SQL_STRING_RE = re.compile(_SQL_STRING)
 
 
-def seed_string_column(text: str, table: str, index: int) -> List[str]:
-    """The `index`-th quoted field of every VALUES tuple inserted into
-    `table` (e.g. secRole.role_name), in file order."""
+def _unquote_sql(literal: str) -> str:
+    """Decode one MariaDB string literal in the seed scripts' SQL mode."""
+    quote = literal[0]
+    body = literal[1:-1]
+
+    def decode(match):
+        escaped = match.group(1)
+        if escaped is None:
+            return quote
+        if escaped not in _SQL_STRING_ESCAPES:
+            raise SystemExit(f"unsupported SQL string escape: {match.group()!r}")
+        return _SQL_STRING_ESCAPES[escaped]
+
+    return re.sub(r"\\([\s\S])|" + re.escape(quote * 2), decode, body)
+
+
+#: An INSERT whose rows `seed_rows` reads: an optional column list, and
+#: `VALUE` as well as `VALUES` -- OSCAR's update-2009-02-25b.sql inserts
+#: its `f` status with the singular form, which MySQL accepts.
+_SEED_INSERT_RE = re.compile(
+    r"insert\s+(?:ignore\s+)?into\s+`?(\w+)`?\s*(\([^()]*\))?\s*"
+    r"values?\s*(?=\()", re.I)
+_SEED_INT_RE = re.compile(r"[-+]?\d+")
+_DEFAULT_RE = re.compile(r"\bdefault\s+(" + _SQL_STRING + r"|null\b|[-+]?\d+)", re.I)
+
+
+def sql_scalar(field: str):
+    """One literal of a VALUES tuple as Python: a quoted string unquoted,
+    NULL as None, an integer as int. Anything else (an expression, a
+    function call) is refused: a seed row the generator cannot read
+    exactly must not become a "stock" value by approximation."""
+    f = field.strip()
+    if _SQL_STRING_RE.fullmatch(f):
+        return _unquote_sql(f)
+    if f.upper() == "NULL":
+        return None
+    if _SEED_INT_RE.fullmatch(f):
+        return int(f)
+    raise SystemExit("unsupported seed literal: {0!r}".format(f))
+
+
+def seed_rows(text: str, table: str, columns: List[str]) -> List[Dict[str, object]]:
+    """Every row an INSERT into `table` in `text` writes, as {column:
+    value}, in file order. `text` must be comment-stripped.
+
+    A statement with a column list fills those columns; one without
+    fills `columns` (the table's column order) positionally, so a tuple
+    written before later columns were appended fills only the leading
+    ones. A column the statement does not set is ABSENT from the dict,
+    for the caller to take at its default."""
+    return [{name: sql_scalar(value) for name, value in fields.items()}
+            for fields in _seed_insert_fields(text, table, columns)]
+
+
+def seed_string_column(text: str, table: str, columns: List[str], column: str) -> List[str]:
+    """Read the quoted field for a named column without decoding other fields."""
     out: List[str] = []
-    for m in _INSERT_RE.finditer(text):
-        if m.group(2) != table:
+    for fields in _seed_insert_fields(text, table, columns):
+        if column not in fields:
             continue
+        value = sql_scalar(fields[column])
+        if not isinstance(value, str):
+            raise SystemExit(f"{table}.{column}: expected a quoted seed value")
+        out.append(value)
+    return out
+
+
+def _seed_insert_fields(text: str, table: str, columns: List[str]):
+    for m in _SEED_INSERT_RE.finditer(text):
+        if m.group(1) != table:
+            continue
+        names = columns
+        if m.group(2):
+            canonical_names = {name.lower(): name for name in columns}
+            names = [unquote_identifier(c.strip()).lower()
+                     for c in m.group(2)[1:-1].split(",")]
+            names = [canonical_names.get(name, name) for name in names]
         i = m.end()
         n = len(text)
         while i < n:
@@ -707,10 +845,10 @@ def seed_string_column(text: str, table: str, index: int) -> List[str]:
                 break
             end = _walk_parens(text, i)
             fields = _split_top_level(text[i + 1:end - 1])
-            if len(fields) > index:
-                f = fields[index].strip()
-                if len(f) >= 2 and f[0] == f[-1] and f[0] in "'\"":
-                    out.append(_unquote_sql(f[1:-1]))
+            if len(fields) > len(names):
+                raise SystemExit("{0}: a seed row has {1} values for {2} "
+                                 "columns".format(table, len(fields), len(names)))
+            yield dict(zip(names, fields))
             i = end
             while i < n and text[i] in " \r\n\t":
                 i += 1
@@ -718,12 +856,65 @@ def seed_string_column(text: str, table: str, index: int) -> List[str]:
                 i += 1
                 continue
             break
-    return out
+
+
+def column_default(table: str, column: str, definition: str):
+    """The value a column takes when an INSERT does not set it: its
+    literal DEFAULT, else NULL for a nullable column. A NOT NULL column
+    with no default has no such value, and is refused."""
+    m = _DEFAULT_RE.search(definition)
+    if m:
+        return sql_scalar(m.group(1))
+    if re.search(r"\bnot\s+null\b", definition, re.I):
+        raise SystemExit("{0}.{1}: NOT NULL with no default, so a seed row "
+                         "that omits it has no stock value".format(table, column))
+    return None
+
+
+def stock_rows(oscar_root: Path, sources: List[Path], o19: "Schema", table: str,
+               columns: List[str]) -> Tuple[List[list], List[str]]:
+    """The stock OSCAR rows of `table`: every row an OSCAR 19 seed or
+    update script inserts, projected onto `columns` (key first), a column
+    the script does not set at the column's default. Also returns the key
+    values a FRESH install seeds (the scripts outside `updates/`).
+
+    The update scripts count because a clinic that started on an older
+    OSCAR holds THEIR rows, not the fresh seed's: update-2008-04-21.sql
+    created the statuses before short letters existed, so those rows have
+    NULL short letters; update-2009-02-25b.sql added `f` as "Custumized 6".
+    A clinic that never touched them changed nothing, and a stock row that
+    differs only because the clinic upgraded must not count as its own."""
+    if table not in o19.tables:
+        raise SystemExit("{0}: not an OSCAR 19 table".format(table))
+    order = list(o19.tables[table])
+    rows = set()
+    fresh = set()
+    for path in sources:
+        text = strip_line_comments(read_sql(path))
+        for row in seed_rows(text, table, order):
+            values = tuple(row[c] if c in row else column_default(
+                table, c, o19.tables[table][c]) for c in columns)
+            rows.add(values)
+            if "updates" not in path.relative_to(oscar_root).parts:
+                fresh.add(values[0])
+    if not fresh:
+        raise SystemExit(f"{table}: no fresh-install stock OSCAR 19 rows found")
+    return ([list(r) for r in sorted(rows, key=repr)],
+            sorted(fresh))
 
 
 _PREVENTION_MAP_RE = re.compile(
     r"UPDATE\s+preventions\s+SET\s+prevention_type\s*=\s*'([^']+)'\s+"
     r"WHERE\s+prevention_type\s*=\s*'([^']+)'\s*;", re.I)
+
+
+# Only rewrite a legacy entry when both spellings describe the same recorded product.
+EQUIVALENT_PREVENTION_CODES = {
+    "CHOLERA": "Chol-O", "dTap": "Tdap", "DTaP-HBV-IPV-Hib": "DTaP-HB-IPV-Hib",
+    "Flu": "Inf", "HepA": "HA", "HepAB": "HAHB", "HepB": "HB", "HPV Vaccine": "HPV",
+    "MenC-C": "Men-C-C", "MMRV": "MMR-Var", "Pneumovax": "Pneu-P-23", "Rabies": "Rab",
+    "Typhoid": "Typh-I", "VZ": "Var", "Zostavax": "LZV",
+}
 
 
 def parse_prevention_type_map(text: str) -> Dict[str, str]:
@@ -1014,8 +1205,77 @@ def load_schema(files: List[Path],
     base init created, so the caller passes the base files first."""
     schema = Schema(if_not_exists_mode)
     for f in files:
-        schema.feed(strip_line_comments(read_sql(f)))
+        feed_schema_file(schema, f)
     return schema
+
+
+def widen_varchar(schema: Schema, table: str, column: str, length: int) -> None:
+    """Model one guarded widen-only MODIFY of a CARLOS migration: the
+    column becomes VARCHAR(`length`) unless it is already at least that
+    wide, and keeps the rest of its declaration, which the migration
+    re-states from information_schema (nullability, default, comment)."""
+    cols = schema.tables.get(table, {})
+    declared = next((c for c in cols if c.lower() == column.lower()), None)
+    m = re.match(r"varchar\((\d+)\)(.*)$", cols.get(declared) or "", re.I | re.S)
+    if not m:
+        raise ValueError("widening {0}.{1} requires its VARCHAR declaration"
+                         .format(table, column))
+    if int(m.group(1)) < length:
+        schema.apply_alter(table, "MODIFY COLUMN `{0}` varchar({1}){2}".format(
+            declared, length, m.group(2)))
+
+
+def feed_schema_file(schema: Schema, f: Path) -> None:
+    """Apply one SQL file to `schema`, including the modeled effects of
+    the CARLOS migrations whose DDL is dynamic.
+
+    Split out of `load_schema` so a caller can watch the schema change
+    file by file (`carlos_forward_columns`) and still see exactly the
+    columns `load_schema` would."""
+    schema.feed(strip_line_comments(read_sql(f)))
+    # These committed CARLOS migrations execute guarded dynamic DDL.
+    # Do not parse arbitrary CONCAT fragments as SQL declarations. Model
+    # their canonical schema effects explicitly instead; independent
+    # physical-contract tests require the resulting column inventory.
+    if f.name == "V1.0.54__allow_dashboard_exclusion_history.sql":
+        key = schema.tables.get("demographicExt", {}).get("key_val", "")
+        kind = re.match(r"varchar\(\d+\)", key, re.I)
+        if not kind:
+            raise ValueError("dashboard helper requires the demographicExt key declaration")
+        schema.apply_alter("demographicExt", "ADD COLUMN IF NOT EXISTS "
+                           "dashboard_single_value_key " + kind.group() +
+                           " GENERATED ALWAYS AS (CASE WHEN key_val = 'excludeIndicator' "
+                           "THEN NULL ELSE key_val END) VIRTUAL INVISIBLE")
+    elif f.name == "V1.0.59__archive_security_mfa_setting.sql":
+        schema.apply_alter("SecurityArchive", "ADD COLUMN IF NOT EXISTS "
+                           "usingMfa TINYINT(1) NULL DEFAULT NULL")
+    elif f.name == "V1.0.59.36__preserve_bc_history_amount.sql":
+        schema.apply_alter("billing_history", "MODIFY COLUMN amount VARCHAR(9) NOT NULL DEFAULT ''")
+    elif f.name in ("V1.0.59.8.1__cds_import_ledger.sql",
+                    "V1.0.59.15__cds_file_verification_epoch.sql"):
+        # Of these migrations' guarded widenings, residentialCity's is the
+        # one a shipped ruling reads: the map copies the other columns, but
+        # it leaves residentialCity unfilled, so its type is the declaration
+        # an adaptive ruling states and carlos-ctl decides the copy from.
+        # test_manifest_integrity holds every adaptive ruling to the
+        # physical schema contract, which a migrated database exports.
+        table = ("demographic" if f.name.startswith("V1.0.59.8.1__")
+                 else "demographicArchive")
+        widen_varchar(schema, table, "residentialCity", 80)
+    elif f.name == "V1.0.57__preserve_rourke2020_immunization_notes.sql":
+        for column in ("p3_immunization", "p4_immunization"):
+            schema.apply_alter("formRourke2020", "ADD COLUMN IF NOT EXISTS "
+                               + column + " TEXT NULL")
+    elif f.name == "V1.0.59.49__cds_export_attempt_checkpoint.sql":
+        # A resumed CDS export's checkpoint pointer, added column by column behind a
+        # same-shape guard (CARLOS export metadata; not an OSCAR 19 copy target).
+        for column, definition in (("checkpoint_member", "VARCHAR(64) NULL"),
+                                   ("checkpoint_digest", "VARCHAR(64) NULL"),
+                                   ("checkpoint_bytes", "BIGINT NULL"),
+                                   ("checkpoint_charts", "BIGINT NULL"),
+                                   ("adopted_charts", "BIGINT NULL")):
+            schema.apply_alter("cds_export_attempt", "ADD COLUMN IF NOT EXISTS "
+                               + column + " " + definition)
 
 
 def flyway_version(path: Path) -> Tuple[int, ...]:
@@ -1036,24 +1296,33 @@ def carlos_migration_files(dirs: List[Path]) -> List[Path]:
     return sorted(files, key=lambda f: (flyway_version(f), f.name))
 
 
-def expand_sources(base: Path, patterns: List[str]) -> List[Path]:
+def expand_sources(base: Path, patterns: List[str], strict: bool = False) -> List[Path]:
     """Resolve the configured source patterns against `base`, globs sorted
     for determinism.
 
     A missing NON-glob file warns rather than dying: the source list
     spans several OSCAR 19 patch levels and not every checkout carries
-    every file."""
+    every file. Audits use strict mode: every configured file or glob must
+    resolve before any source declarations can be trusted."""
     out: List[Path] = []
+    missing = []
     for pat in patterns:
         if "*" in pat:
-            out.extend(sorted(base.glob(pat)))
+            matches = sorted(path for path in base.glob(pat) if path.is_file())
+            out.extend(matches)
+            if not matches:
+                missing.append(str(base / pat))
         else:
             p = base / pat
             if p.is_file():
                 out.append(p)
             else:
-                print("warning: missing O19 source {}".format(p),
-                      file=sys.stderr)
+                missing.append(str(p))
+                if not strict:
+                    print("warning: missing O19 source {}".format(p),
+                          file=sys.stderr)
+    if strict and missing:
+        raise FileNotFoundError("incomplete OSCAR source checkout: " + ", ".join(missing))
     return out
 
 
@@ -1260,6 +1529,7 @@ class TableRules(object):
     bucket it was never meant to see."""
 
     def __init__(self, ov, province: str = "on"):
+        """Resolve base and per-province table rulings for one destination profile."""
         self.ov = ov
         self.province = province
         # Rulings scoped to ONE province, dropped when generating any
@@ -1313,7 +1583,8 @@ class TableRules(object):
         # table -> {target: source}
         self.renames = dict(getattr(ov, "RENAMES", {}))
         # table -> {target: expr}
-        self.value_exprs = dict(getattr(ov, "VALUE_EXPRS", {}))
+        self.value_exprs = keep(dict(getattr(ov, "VALUE_EXPRS", {})), "VALUE_EXPRS")
+        self.billing_rules = keep(dict(getattr(ov, "BILLING_FILENAME_RULES", {})), "BILLING_FILENAME_RULES")
         # child -> {col: parent}
         self.fk_remap = dict(getattr(ov, "FK_REMAP", {}))
         self.b3 = set(ov.B3_COLUMNS)                     # {(table, col)}
@@ -1321,6 +1592,10 @@ class TableRules(object):
         self.chunk_tables = keep(set(ov.CHUNK_TABLES), "CHUNK_TABLES")
         self.charset_scan = dict(ov.CHARSET_SCAN)
         self.merge_exclude = dict(getattr(ov, "MERGE_EXCLUDE", {}))
+        # issue #6479: keys compared byte for byte, and the columns on
+        # which a clinic-customised row wins over CARLOS's seed row
+        self.exact_keys = dict(getattr(ov, "EXACT_MERGE_KEYS", {}))
+        self.clinic_wins = dict(getattr(ov, "CLINIC_WINS", {}))
         self.startup_rows = list(getattr(ov, "STARTUP_CREATED_ROWS", []))
         self.not_renames = dict(getattr(ov, "NOT_RENAMES", {}))
         self.not_renamed_tables = dict(
@@ -1356,6 +1631,14 @@ def _shared_table_class(t, carlos, r):
         entry["merge_keys"] = list(merge_keys[t])
         if t in merge_exclude:
             entry["merge_exclude"] = merge_exclude[t]
+        exact = list(r.exact_keys.get(t) or ())
+        if exact:
+            stray = [k for k in exact if k not in merge_keys[t]]
+            if stray:
+                raise SystemExit(
+                    "EXACT_MERGE_KEYS {}: {} not among its merge keys {}"
+                    .format(t, stray, merge_keys[t]))
+            entry["exact_keys"] = exact
         for k in merge_keys[t]:
             if k not in carlos.tables[t]:
                 raise SystemExit(
@@ -1415,6 +1698,13 @@ def _shared_table_columns(t, o19, carlos, r):
     for col in value_exprs.get(t, {}):
         if col in carlos.tables[t] and col not in cols:
             cols.append(col)
+    # Known later O19 columns must survive even when the reproducible baseline
+    # predates them. The CLI intersects these with the actual staged schema.
+    for col in sorted(getattr(r.ov, "SOURCE_OPTIONAL_COLUMNS", {}).get(t, ())):
+        if col not in carlos.tables[t]:
+            raise SystemExit("optional source column has no target: {}.{}".format(t, col))
+        if col not in cols:
+            cols.append(col)
     return cols, ren_out, mapped_sources
 
 
@@ -1448,6 +1738,9 @@ def _apply_table_rules(t, entry, o19, carlos, cols, r):
 
     if t in value_exprs:
         entry["value_exprs"] = dict(value_exprs[t])
+    billing_rule = r.billing_rules.get(t)
+    if billing_rule:
+        entry["billing_filename"] = billing_rule
     if t in fk_remap:
         for col, parent in fk_remap[t].items():
             if col not in cols:
@@ -1838,6 +2131,761 @@ def build_tables(o19: Schema, carlos: Schema, ov,
 
 
 # --------------------------------------------------------------------------
+# dated schema patches: the source fingerprint and column origins
+# --------------------------------------------------------------------------
+#
+# OSCAR changed its schema through dated scripts, `update-YYYY-MM-DD.sql`,
+# and a clinic's database carries the objects of the scripts that were run
+# on it. Which tables and columns are present therefore says where on the
+# patch history a source sits -- an OSCAR 15 release line with selected
+# backports reads differently from the OSCAR 19 commit this manifest is
+# built from -- and the script that first created a CARLOS column is the
+# column's origin. Two sets are read: OSCAR 19's own scripts (the pinned
+# commit) and the frozen set CARLOS inherited, which adds the scripts of
+# later lines (upstream `stable` and Open-O) up to
+# CARLOS_LEGACY_PATCHES_FROM.
+
+#: OSCAR 19's dated scripts, relative to --oscar-src
+O19_UPDATES_DIR = "database/mysql/updates"
+#: the frozen legacy scripts CARLOS inherited
+LEGACY_UPDATES_DIR = REPO_ROOT / "database" / "mysql" / "updates"
+#: The only names that carry a date. hsfo_update_*, formRourke20xx and the
+#: misdated update-08-14-2025-* cannot be placed in time and are left out.
+PATCH_NAME_RE = re.compile(r"^update-(\d{4})-(\d{2})-(\d{2})(.*)\.sql$")
+#: Objects recorded per patch. Every one is checked at the source, so
+#: three or four already tell a whole patch from a half-run one; the cap
+#: keeps the standalone file small, not the evidence thin.
+PATCH_MARKER_LIMIT = 6
+PATCH_MARKER_BEGIN = ("# === BEGIN GENERATED SCHEMA PATCHES "
+                      "(generate_manifests.py) ===")
+PATCH_MARKER_END = "# === END GENERATED SCHEMA PATCHES ==="
+
+_PATCH_ADD_RE = re.compile(
+    r"add\s+(?:column\s+)?(?:if\s+not\s+exists\s+)?"
+    rf"({_COLUMN_IDENTIFIER})\s+\S", re.I | re.S)
+_PATCH_ADD_MANY_RE = re.compile(r"add\s+(?:column\s+)?\((.+)\)\s*$",
+                                re.I | re.S)
+_PATCH_DROP_RE = re.compile(
+    rf"drop\s+(?:column\s+)?(?:if\s+exists\s+)?({_COLUMN_IDENTIFIER})\s*$",
+    re.I)
+_PATCH_CHANGE_RE = re.compile(
+    rf"change\s+(?:column\s+)?({_COLUMN_IDENTIFIER})\s+"
+    rf"({_COLUMN_IDENTIFIER})\s", re.I | re.S)
+
+
+def patch_province(rest: str) -> str:
+    """'on' or 'bc' for a script written for one province, else ''.
+
+    The province is a word after the date: update-2015-04-09.bc.sql,
+    update-2012-05-09-bc_only.sql, update-2018-07-23-on.sql. A BC script
+    is absent from every Ontario database by design, so the fingerprint
+    must not read it as a gap."""
+    words = set(re.split(r"[-_.()\s]+", rest.lower()))
+    if "bc" in words:
+        return "bc"
+    if "on" in words:
+        return "on"
+    return ""
+
+
+def schema_patch_files(oscar: Path, before: str
+                       ) -> List[Tuple[str, str, str, Path]]:
+    """(name, origin, province, path) for every dated script, oldest first.
+
+    `origin` is "oscar" for a script of the pinned OSCAR 19 commit and
+    "later" for one only CARLOS's inherited set carries. A name both
+    sets carry is read from OSCAR 19's copy. Scripts dated `before` or
+    later are CARLOS's own and are left out."""
+    found: Dict[str, Tuple[str, Path]] = {}
+    for f in sorted((oscar / O19_UPDATES_DIR).glob("*.sql")):
+        if PATCH_NAME_RE.match(f.name):
+            found[f.name] = ("oscar", f)
+    for f in sorted(LEGACY_UPDATES_DIR.glob("*.sql")):
+        m = PATCH_NAME_RE.match(f.name)
+        if (m and f.name not in found
+                and "-".join(m.group(1, 2, 3)) < before):
+            found[f.name] = ("later", f)
+
+    def when(name):
+        m = PATCH_NAME_RE.match(name)
+        return (m.group(1, 2, 3), name)
+
+    return [(name, found[name][0],
+             patch_province(PATCH_NAME_RE.match(name).group(4)),
+             found[name][1])
+            for name in sorted(found, key=when)]
+
+
+#: what a dated script does to a table or column (patch_schema_events)
+INTRODUCED = "introduced"
+REMOVED = "removed"
+
+
+def _alter_events(table: str, clause_text: str) -> List[Tuple[str, str]]:
+    """(INTRODUCED or REMOVED, `table.column`) for each column one ALTER's
+    clauses add or remove, in clause order: `DROP x, ADD x` leaves x and
+    `ADD x, DROP x` does not."""
+    events: List[Tuple[str, str]] = []
+    for clause in _split_top_level(clause_text):
+        clause = clause.strip().rstrip(";").strip()
+        many = _PATCH_ADD_MANY_RE.match(clause)
+        if many:
+            for part in _split_top_level(many.group(1)):
+                m = re.match(rf"\s*({_COLUMN_IDENTIFIER})\s+\S", part, re.S)
+                if m and (m.group(1).startswith("`")
+                          or m.group(1).lower() not in COLUMN_KEYWORDS):
+                    events.append((INTRODUCED, table + "."
+                                   + unquote_identifier(m.group(1)).lower()))
+            continue
+        m = _PATCH_ADD_RE.match(clause)
+        if m and (m.group(1).startswith("`")
+                  or m.group(1).lower() not in COLUMN_KEYWORDS):
+            events.append((INTRODUCED, table + "." + unquote_identifier(
+                m.group(1)).lower()))
+            continue
+        m = _PATCH_DROP_RE.match(clause)
+        if m and (m.group(1).startswith("`") or m.group(1).lower() not in (
+                "primary", "index", "key", "foreign", "constraint")):
+            events.append((REMOVED, table + "." + unquote_identifier(
+                m.group(1)).lower()))
+            continue
+        m = _PATCH_CHANGE_RE.match(clause)
+        if m:
+            old = unquote_identifier(m.group(1)).lower()
+            new = unquote_identifier(m.group(2)).lower()
+            if old != new:
+                events.append((REMOVED, table + "." + old))
+                events.append((INTRODUCED, table + "." + new))
+    return events
+
+
+def patch_statement_events(text: str
+                           ) -> List[Tuple[str, List[Tuple[str, str]]]]:
+    """patch_schema_events grouped by statement: (the statement's kind --
+    create, drop, rename or alter -- and its events), in script order."""
+    out: List[Tuple[str, List[Tuple[str, str]]]] = []
+    for st in walk_ddl(strip_line_comments(text)):
+        t = st.table.lower()
+        events: List[Tuple[str, str]] = []
+        if st.kind == "create":
+            events.append((INTRODUCED, t))
+            for part in _split_top_level(st.body):
+                m = re.match(rf"\s*({_COLUMN_IDENTIFIER})", part)
+                if m and (m.group(1).startswith("`")
+                          or m.group(1).lower() not in COLUMN_KEYWORDS):
+                    events.append((INTRODUCED, t + "." + unquote_identifier(
+                        m.group(1)).lower()))
+        elif st.kind == "drop":
+            events.append((REMOVED, t))
+        elif st.kind == "rename":
+            events.append((REMOVED, t))
+            events.append((INTRODUCED, st.new_name.lower()))
+        else:
+            events.extend(_alter_events(t, st.body))
+        out.append((st.kind, events))
+    return out
+
+
+def patch_schema_events(text: str) -> List[Tuple[str, str]]:
+    """(INTRODUCED or REMOVED, object) for each table and column one dated
+    script creates or removes, lower-cased, in the order the script runs
+    them: tables as `table`, columns as `table.column`.
+
+    The order is what decides an object's origin when one script both
+    removes and creates it: update-2011-04-01.sql drops DemographicContact
+    and creates it again, and is the origin of the table it leaves (no
+    earlier script created it; for one an earlier script left standing,
+    see _fold_recreations).
+
+    A CREATE introduces its table AND its columns, so that a later
+    script re-adding one of them is not taken for its origin."""
+    return [event for _kind, events in patch_statement_events(text)
+            for event in events]
+
+
+def _fold_recreations(statements: List[Tuple[str, List[Tuple[str, str]]]],
+                      known: Dict[str, Tuple[bool, Dict[str, None]]]
+                      ) -> List[Tuple[str, str]]:
+    """One script's events (patch_statement_events), with each table it
+    re-creates folded into what the re-creation changed.
+
+    `known` holds each table the earlier dated scripts left standing, as
+    (complete, columns in order): complete when a dated script's CREATE
+    gave its whole definition; not when the scripts only altered it (it
+    came from an install the history does not show) or made it by RENAME
+    or CREATE ... LIKE, so that `columns` are only some of its columns.
+    It is updated in place to what this script leaves.
+
+    A script that removes a `known` table and leaves it standing again,
+    last made by a CREATE, re-creates it (update-2011-03-14.sql drops
+    EyeformConsultationReport and creates it with the columns
+    update-2011-03-10.sql gave it). A database that never ran the script
+    has that table too, so the table is not the script's: the script
+    removes the columns the new definition lacks and introduces only the
+    ones the earlier definition lacked. Against an incomplete earlier
+    definition it introduces none, since nothing tells a column it brings
+    from one the install already had."""
+    sim: Dict[str, list] = {t: [True, dict(cols), False, False]
+                            for t, (_complete, cols) in known.items()}
+    # standing, columns, removed by this script, last made by a CREATE
+    for kind, events in statements:
+        for ev, obj in events:
+            t, _, col = obj.partition(".")
+            s = sim.get(t)
+            if s is None:
+                continue
+            if not col:
+                if ev == REMOVED:
+                    s[:3] = [False, {}, True]
+                else:
+                    s[0], s[1], s[3] = True, {}, kind == "create"
+            elif s[0]:
+                if ev == INTRODUCED:
+                    s[1][col] = None
+                else:
+                    s[1].pop(col, None)
+    recreated = {t: s[1] for t, s in sim.items() if s[0] and s[2] and s[3]}
+
+    out: List[Tuple[str, str]] = []
+    folded = set()
+    for _kind, events in statements:
+        for ev, obj in events:
+            t = obj.partition(".")[0]
+            if t not in recreated:
+                out.append((ev, obj))
+            elif t not in folded:
+                # what the re-creation changed takes the place of the
+                # table's first event; one event per column, so where in
+                # the script it sits decides nothing
+                folded.add(t)
+                complete, old = known[t]
+                new = recreated[t]
+                out.extend((REMOVED, t + "." + c) for c in old if c not in new)
+                if complete:
+                    out.extend((INTRODUCED, t + "." + c)
+                               for c in new if c not in old)
+
+    for kind, events in statements:
+        for ev, obj in events:
+            t, _, col = obj.partition(".")
+            if t in recreated:
+                continue
+            if not col:
+                if ev == REMOVED:
+                    known.pop(t, None)
+                elif t not in known:
+                    # complete only when the CREATE listed its columns:
+                    # a RENAME or a CREATE ... LIKE shows none of them
+                    known[t] = (kind == "create" and any(
+                        o.startswith(t + ".") for _e, o in events), {})
+            elif ev == INTRODUCED:
+                known.setdefault(t, (False, {}))[1][col] = None
+            elif t in known:
+                known[t][1].pop(col, None)
+    for t, cols in recreated.items():
+        known[t] = (True, cols)
+    return out
+
+
+
+def spread_markers(markers: List[str],
+                   limit: int = PATCH_MARKER_LIMIT) -> Tuple[str, ...]:
+    """At most `limit` of a script's markers, evenly spaced from its first
+    object to its last, in script order. A script a clinic ran only partway
+    (MySQL stops a script at its first error) left its early objects and
+    not its late ones; the first few markers alone would call it whole."""
+    if len(markers) <= limit:
+        return tuple(markers)
+    last = len(markers) - 1
+    return tuple(markers[(i * last) // (limit - 1)] for i in range(limit))
+
+
+def schema_patch_history(oscar: Path, ov,
+                         install_objects: frozenset = frozenset(),
+                         province_tables: Optional[Dict[str, frozenset]]
+                         = None) -> Dict:
+    """The dated scripts that leave a visible trace, and the origin of
+    every table and column they create.
+
+    Returns {"patches": [(name, origin, province, markers)], "origin":
+    {object: name}, "unmarked": n}. An object's ORIGIN is the script whose
+    creation of it still stands: the first one after the object was last
+    dropped or renamed away, so an object a script removed and a later
+    one restored belongs to the later one. A script's MARKERS are the
+    objects it is the origin of, except that a new table speaks for its
+    own columns -- at most PATCH_MARKER_LIMIT of them, spread from the
+    script's first object to its last (spread_markers). An object some
+    later script removes is nobody's marker: its absence at a source
+    could mean either script ran. A script that drops a table an earlier
+    script left and creates it again re-creates it (_fold_recreations):
+    the table stays the earlier script's, and the re-creation is marked
+    only by the columns the earlier definition lacked. A script left with
+    no marker (data only, wholly undone later, or a re-creation that
+    changed nothing) is counted in `unmarked`.
+
+    `install_objects` are the tables and columns (lower-cased, `table` and
+    `table.column`) an OSCAR 19 install creates from its own scripts. A
+    'later' script is never credited with one of them: a fresh OSCAR 19
+    database has it without that script, and finding it there must not
+    read as a sign of the later line.
+
+    `province_tables` maps each province to the tables (lower-cased) its
+    OSCAR 19 install scripts create (province_install_tables). A script
+    whose name carries no province but whose objects all sit on tables
+    only one province's install has (the BC forms) is tagged with that
+    province, so a clinic of the other is not told it lacks it. One whose
+    objects sit on such tables and also on tables every clinic can have
+    is marked by the latter alone, so that it reads the same in either
+    province."""
+    before = getattr(ov, "CARLOS_LEGACY_PATCHES_FROM", "9999-12-31")
+    files = schema_patch_files(oscar, before)
+    # every creation and removal by its position: (the script's index,
+    # the step within it), so that the order inside one script counts as
+    # much as the order between scripts. A script that drops a table no
+    # earlier script left and creates it again is the origin of the one
+    # it leaves; one that creates a table and drops it is the origin of
+    # nothing.
+    intros: Dict[str, List[Tuple[int, int]]] = {}
+    removals: Dict[str, List[Tuple[int, int]]] = {}
+    per_patch: List[List[str]] = []
+    known: Dict[str, Tuple[bool, Dict[str, None]]] = {}
+    for i, (_name, _origin, _province, path) in enumerate(files):
+        ordered = []
+        for step, (kind, obj) in enumerate(_fold_recreations(
+                patch_statement_events(read_sql(path)), known)):
+            if kind == INTRODUCED:
+                if obj not in ordered:
+                    ordered.append(obj)
+                intros.setdefault(obj, []).append((i, step))
+            else:
+                removals.setdefault(obj, []).append((i, step))
+        per_patch.append(ordered)
+
+    def last_removal(obj):
+        hits = list(removals.get(obj, ()))
+        if "." in obj:
+            hits.extend(removals.get(obj.split(".", 1)[0], ()))
+        return max(hits) if hits else (-1, -1)
+
+    origin_index: Dict[str, int] = {}
+    for obj, hits in intros.items():
+        gone = last_removal(obj)
+        # strictly after: a creation the same step removes is not standing
+        standing = [pos for pos in hits if pos > gone]
+        if standing:
+            origin_index[obj] = standing[0][0]
+    patches = []
+    unmarked = 0
+    many = bool(province_tables) and len(province_tables) > 1
+    if many:
+        # a table one province's install has and another's lacks; one no
+        # install script creates is a dated script's, whatever the province
+        one_province = (frozenset.union(*province_tables.values())
+                        - frozenset.intersection(*province_tables.values()))
+    for i, (name, origin, province, _path) in enumerate(files):
+        mine = [o for o in per_patch[i] if origin_index.get(o) == i]
+        if origin == "later":
+            mine = [o for o in mine if o not in install_objects]
+        new_tables = {o for o in mine if "." not in o}
+        markers = [o for o in mine
+                   if "." not in o or o.split(".", 1)[0] not in new_tables]
+        if not markers:
+            unmarked += 1
+            continue
+        if not province and many:
+            touched = {m.split(".", 1)[0] for m in markers}
+            homes = [p for p, names in sorted(province_tables.items())
+                     if touched & names]
+            if len(homes) == 1 and touched <= province_tables[homes[0]]:
+                province = homes[0]
+            else:
+                # also on tables every clinic can have (update-2012-05-29.sql:
+                # vacancy and formONAR): marked by those alone, since a
+                # clinic of another province lacks the others whether or
+                # not it ran the script, and would read it as partial
+                common = [m for m in markers
+                          if m.split(".", 1)[0] not in one_province]
+                markers = common or markers
+        patches.append((name, origin, province, spread_markers(markers)))
+    return {"patches": patches,
+            "origin": {o: files[i][0] for o, i in origin_index.items()},
+            "unmarked": unmarked}
+
+
+# --------------------------------------------------------------------------
+# adaptive column mapping
+# --------------------------------------------------------------------------
+#
+# The manifest maps the columns ONE OSCAR 19 commit has. A clinic on another
+# line can carry a column that commit lacks but CARLOS has under the same
+# name; without a ruling the import keeps it as import_archived_<column> and
+# leaves the CARLOS column empty. Every CARLOS column a copy or merge table's
+# map does not fill is ruled here, generically:
+#
+#   adaptive  the CLI copies a same-named source column into it when the dump
+#             carries one: the table is plainly copied, the column is not a
+#             key, not generated, not on a login table, does not name another
+#             table's ids by the FK convention or hold ids of the source's own
+#             lists (the overlay's ADAPTIVE_HELD_COLUMNS), and came to CARLOS
+#             from OSCAR's lineage rather than from a CARLOS migration.
+#             Recorded as {column: {"origin": dated script or "", "type":
+#             CARLOS's COLUMN_TYPE, "nullable": CARLOS's declaration (None
+#             when the server decides it), "primitive": true when an entity
+#             reads it as a Java primitive}}: the CLI also requires every
+#             value the source declaration allows to arrive unchanged -- a
+#             type that holds them all (adaptive_type_ok), no NULL where
+#             CARLOS's column cannot keep one, and no date whose zero the
+#             copy would store as NULL (adaptive_value_refusal) -- so any
+#             other same-named column is archived as before;
+#   held      anything else, with the reason: the source column keeps today's
+#             treatment and the operator report lists it as needing a ruling.
+#
+# Generated rather than decided at run time so the preflight and the copy
+# read one list -- the preflight cannot see the target -- and so the list is
+# reviewed here, in the generated JSON, before any clinic meets it.
+
+#: the genesis baseline (database/mysql/migration/README.md): V1 plus the
+#: province V1.0.1/V1.0.2 files. Every later file is a CARLOS migration.
+GENESIS_VERSIONS = ((1,), (1, 0, 1), (1, 0, 2))
+_GENERATED_RE = re.compile(
+    r"\bgenerated\s+always\b|\bas\s*\(.*\)\s*(?:virtual|stored|persistent)\b",
+    re.I | re.S)
+_UNIQUE_PART_RE = re.compile(
+    r"^(?:constraint\s+(?:`[^`]*`|\w+)\s+)?unique\s+(?:key\s+|index\s+)?"
+    r"(?:(?:`[^`]*`|\w+)\s*)?\((.*)\)", re.I | re.S)
+# MariaDB: ADD [CONSTRAINT [symbol]] UNIQUE [INDEX|KEY] [IF NOT EXISTS]
+# [name] (...); CARLOS's idempotent migrations use the IF NOT EXISTS form
+_UNIQUE_ADD_RE = re.compile(
+    r"add\s+(?:constraint\s+(?:`[^`]*`|\w+)\s+)?unique\s+(?:key\s+|index\s+)?"
+    r"(?:if\s+not\s+exists\s+)?(?:(?:`[^`]*`|\w+)\s*)?\((.*)\)", re.I | re.S)
+_UNIQUE_INDEX_RE = re.compile(
+    r"create\s+unique\s+index\s+(?:if\s+not\s+exists\s+)?(?:`[^`]*`|\w+)"
+    r"\s+on\s+`?(\w+)`?\s*\(([^)]*)\)", re.I)
+
+
+_BASE_TYPE_RE = re.compile(
+    r"\s*([a-z]+)(\s*\([^)]*\))?((?:\s+(?:unsigned|signed|zerofill)\b)*)",
+    re.I)
+
+
+def _value_list(definition: str, i: int) -> Optional[str]:
+    """The `('a','b')` list of an ENUM or SET declaration that starts at
+    `definition[i]`, after any spaces, spelled the way information_schema's
+    COLUMN_TYPE spells it. Each member keeps its case and inner spaces, and
+    loses its trailing spaces as the server's CREATE TABLE drops them. Each
+    is single-quoted, with `''` for a quote and `\\\\` for a backslash and
+    nothing between members. None when no list this can read starts there.
+
+    The members are values: `'Not Set'` is not `'NotSet'`. carlos-ctl reads
+    the list the same way (o19etl._value_list) and copies an adaptive
+    ENUM or SET only into one whose members match character for character."""
+    n = len(definition)
+    while i < n and definition[i].isspace():
+        i += 1
+    if i >= n or definition[i] != "(":
+        return None
+    i += 1
+    members: List[str] = []
+    while True:
+        while i < n and definition[i].isspace():
+            i += 1
+        if i >= n or definition[i] not in "'\"":
+            return None
+        quote, i, member = definition[i], i + 1, []
+        while True:
+            if i >= n:
+                return None
+            ch = definition[i]
+            if ch == "\\":
+                # a backslash or a quote, escaped; any other escape is not
+                # read, so the column keeps the archive path
+                if i + 1 >= n or definition[i + 1] not in "\\'\"":
+                    return None
+                member.append(definition[i + 1])
+                i += 2
+            elif ch == quote:
+                if i + 1 < n and definition[i + 1] == quote:
+                    member.append(quote)
+                    i += 2
+                else:
+                    i += 1
+                    break
+            else:
+                member.append(ch)
+                i += 1
+        members.append("".join(member).rstrip(" "))
+        while i < n and definition[i].isspace():
+            i += 1
+        if i < n and definition[i] == ")":
+            break
+        if i >= n or definition[i] != ",":
+            return None
+        i += 1
+    return "(" + ",".join("'" + m.replace("\\", "\\\\").replace("'", "''")
+                          + "'" for m in members) + ")"
+
+
+def column_nullable(definition: str) -> Optional[bool]:
+    """Whether a column definition lets the column hold NULL: False for
+    one declared NOT NULL (or PRIMARY KEY), True otherwise, read with its
+    string literals blanked so a DEFAULT or COMMENT text that says "not
+    null" is not taken for the attribute. None for a TIMESTAMP that says
+    neither NULL nor NOT NULL: the server's explicit_defaults_for_timestamp
+    decides that one, so the manifest cannot.
+
+    carlos-ctl copies an adaptive column only when every value its source
+    declaration allows arrives unchanged (adaptive_value_refusal): a NULL
+    into a NOT NULL column, or a zero date into a nullable DATE, DATETIME or
+    TIMESTAMP, would not, and a ruling of None is read the way that
+    refuses."""
+    bare = _SQL_STRING_RE.sub("''", definition)
+    if re.search(r"\bnot\s+null\b", bare, re.I) or \
+            re.search(r"\bprimary\s+key\b", bare, re.I):
+        return False
+    if column_base_type(definition).startswith("timestamp") and \
+            not re.search(r"\bnull\b", bare, re.I):
+        return None
+    return True
+
+
+def column_base_type(definition: str) -> str:
+    """The type a column definition declares, spelled the way
+    information_schema's COLUMN_TYPE spells it: lower-cased, length and
+    sign kept, every attribute after them dropped (`int(10) unsigned`,
+    `varchar(255)`, `datetime`). ZEROFILL is spelled as the server spells
+    it, `unsigned zerofill`; an ENUM or SET keeps its members as data
+    (_value_list), and one whose list cannot be read has no type here.
+
+    carlos-ctl compares it with the source column's COLUMN_TYPE before it
+    copies an adaptive column (adaptive_type_ok), so a same-named column
+    of another type keeps the archive path instead of being converted, as
+    does a column with no type."""
+    m = _BASE_TYPE_RE.match(definition)
+    if not m:
+        return ""
+    base = m.group(1).lower()
+    if base in ("enum", "set"):
+        listed = _value_list(definition, m.end(1))
+        return base + listed if listed else ""
+    if base == "integer":
+        base = "int"
+    length = re.sub(r"\s+", "", m.group(2) or "").lower()
+    words = (m.group(3) or "").lower().split()
+    sign = ("unsigned zerofill" if "zerofill" in words
+            else "unsigned" if "unsigned" in words else "")
+    return (base + length + (" " + sign if sign else "")).strip()
+
+
+def _key_columns(text: str) -> List[str]:
+    """Column names of a key's column list, prefix lengths dropped."""
+    return [unquote_identifier(c.strip().split("(")[0].strip()).lower()
+            for c in text.split(",") if c.strip()]
+
+
+def carlos_unique_columns(files: List[Path]) -> Dict[str, set]:
+    """table (lower) -> the columns any UNIQUE key of it names, lower.
+
+    Conservative on purpose: a key a later migration dropped still
+    counts, so a column that was ever unique stays held. Holding one
+    column too many costs a ruling; filling a unique column from a source
+    that never enforced it could refuse the copy halfway.
+
+    Reads literal DDL only: a key added from inside a dynamic statement
+    (a CONCAT'd string run by PREPARE/EXECUTE, as V1.0.54 does) is
+    invisible here, because walk_ddl masks string literals. Such a
+    migration's column needs its own ruling if the map leaves it
+    unfilled."""
+    out: Dict[str, set] = {}
+    for f in files:
+        text = strip_line_comments(read_sql(f))
+        for st in walk_ddl(text):
+            t = st.table.lower()
+            if st.kind == "create":
+                for part in _split_top_level(st.body):
+                    part = part.strip()
+                    m = _UNIQUE_PART_RE.match(part)
+                    if m:
+                        out.setdefault(t, set()).update(
+                            _key_columns(m.group(1)))
+                        continue
+                    m = re.match(rf"({_COLUMN_IDENTIFIER})\s+(.*)", part,
+                                 re.S)
+                    if (m and (m.group(1).startswith("`") or m.group(
+                            1).lower() not in COLUMN_KEYWORDS)
+                            and re.search(r"\bunique\b", m.group(2), re.I)):
+                        out.setdefault(t, set()).add(
+                            unquote_identifier(m.group(1)).lower())
+            elif st.kind == "alter":
+                for clause in _split_top_level(st.body):
+                    m = _UNIQUE_ADD_RE.match(clause.strip())
+                    if m:
+                        out.setdefault(t, set()).update(
+                            _key_columns(m.group(1)))
+        for m in _UNIQUE_INDEX_RE.finditer(text):
+            out.setdefault(m.group(1).lower(), set()).update(
+                _key_columns(m.group(2)))
+    return out
+
+
+def carlos_forward_columns(files: List[Path]) -> Dict[Tuple[str, str], str]:
+    """(table, column), lower-cased -> the CARLOS migration that added
+    the column after the genesis baseline.
+
+    Such a column is CARLOS's own: no OSCAR line has it, so a source
+    column that happens to share its name is not known to mean the same
+    thing, and it is held. Fed through `feed_schema_file`, so the
+    modeled dynamic migrations count like the literal ones."""
+    schema = Schema()
+    seen = None
+    added: Dict[Tuple[str, str], str] = {}
+    for f in files:
+        if seen is None and flyway_version(f) not in GENESIS_VERSIONS:
+            # the first CARLOS migration: what the genesis files created
+            # is the baseline every later file is compared against
+            seen = {(t.lower(), c.lower())
+                    for t, cols in schema.tables.items() for c in cols}
+        feed_schema_file(schema, f)
+        if seen is None:
+            continue
+        current = {(t.lower(), c.lower())
+                   for t, cols in schema.tables.items() for c in cols}
+        for pair in sorted(current - seen):
+            added.setdefault(pair, f.name)
+        seen = current
+    return added
+
+
+def ids_not_carried(tables: Dict[str, dict], carlos: Schema
+                    ) -> Dict[str, str]:
+    """folded name -> table, for every CARLOS table whose ids the import
+    does not carry across: renumbered ones (`renumbered_parents`), and
+    those the import never writes -- archive- or drop-class shared tables
+    and the tables CARLOS alone has. A source column naming one of these
+    by the FK convention would arrive pointing at the wrong rows."""
+    out = renumbered_parents(tables)
+    for t in carlos.tables:
+        if tables.get(t, {}).get("class") not in ("copy", "merge"):
+            out.setdefault(t.replace("_", "").lower(), t)
+    return out
+
+
+def curated_held_columns(tables: Dict[str, dict], carlos: Schema, ov
+                         ) -> Dict[Tuple[str, str], str]:
+    """(table, lower-cased column) -> reason, from the overlay's
+    ADAPTIVE_HELD_COLUMNS: ids of the source installation's own lists
+    under names the FK convention cannot see, which the adaptive rule
+    would otherwise copy. Refuses a table that is not a copy-class CARLOS
+    table and a column CARLOS's table lacks; classify_unfilled_columns
+    refuses one its map fills or another rule holds first."""
+    out: Dict[Tuple[str, str], str] = {}
+    for t, cols in sorted(getattr(ov, "ADAPTIVE_HELD_COLUMNS", {}).items()):
+        if (tables.get(t, {}).get("class") != "copy"
+                or t not in carlos.tables):
+            raise SystemExit("ADAPTIVE_HELD_COLUMNS names {0}, which is not "
+                             "a copy-class CARLOS table".format(t))
+        declared = {c.lower() for c in carlos.tables[t]}
+        for col, reason in sorted(cols.items()):
+            if col.lower() not in declared:
+                raise SystemExit("ADAPTIVE_HELD_COLUMNS names {0}.{1}, not a "
+                                 "CARLOS column".format(t, col))
+            out[(t, col.lower())] = reason
+    return out
+
+
+def classify_unfilled_columns(tables: Dict[str, dict], carlos: Schema,
+                              carlos_files: List[Path],
+                              origins: Dict[str, str], ov,
+                              primitives: Optional[Dict[str, List[str]]] = None
+                              ) -> None:
+    """Rule every CARLOS column a copy or merge table's map leaves unfilled
+    (module comment above): write `adaptive` {column: {origin, type,
+    nullable[, primitive]}} and `held` {column: reason} into the entry,
+    both keyed by CARLOS's spelling.
+
+    `origin` is the dated script that created the column ("" when none
+    does: it came with an install script); the operator ledger cites it.
+    `type` and `nullable` are CARLOS's declaration (column_base_type,
+    column_nullable), and `primitive: true` marks a column a CARLOS entity
+    reads as a Java primitive (`primitives`, the scan_primitive_columns
+    result): carlos-ctl copies the dump's column only when CARLOS's keeps
+    every value it can hold, NULL and the zero date included. A column the
+    map fills, by copy or by value expression, is not unfilled and gets
+    neither; nor does one whose same-named source column the map already
+    reads under another name or drops. The overlay's ADAPTIVE_HELD_COLUMNS
+    (curated_held_columns) holds the few the rule cannot tell apart from
+    plain values: ids of the source installation's own lists."""
+    primitive = dict((t.lower(), {c.lower() for c in cols})
+                     for t, cols in (primitives or {}).items())
+    login = dict(getattr(ov, "ADAPTIVE_LOGIN_TABLES", {}))
+    for t in getattr(ov, "CREDENTIAL_TABLES", ()):
+        login.setdefault(t, "API credentials")
+    curated = curated_held_columns(tables, carlos, ov)
+    unique = carlos_unique_columns(carlos_files)
+    forward = carlos_forward_columns(carlos_files)
+    parents = ids_not_carried(tables, carlos)
+    for t, entry in sorted(tables.items()):
+        if entry.get("class") not in ("copy", "merge") or t not in carlos.tables:
+            continue
+        # `cols` and `value_exprs` name CARLOS's columns; `renames` maps
+        # a CARLOS column to the source spelling it reads, so it adds none
+        filled = {c.lower() for c in entry.get("cols", ())}
+        filled.update(c.lower() for c in entry.get("value_exprs", {}))
+        # a source column the map already reads under another name, or
+        # drops on purpose, has its ruling; CARLOS's same-named column is
+        # never filled from it (carlos-ctl skips it the same way)
+        filled.update(s.lower() for s in entry.get("renames", {}).values())
+        filled.update(c.lower() for c in entry.get("dropped", {}))
+        pk = {c.lower() for c in carlos.pks.get(t) or ()}
+        adaptive: Dict[str, str] = {}
+        held: Dict[str, str] = {}
+        for col, ctype in carlos.tables[t].items():
+            low = col.lower()
+            if low in filled:
+                continue
+            parent = fk_parent_by_name(col, parents)
+            if entry["class"] == "merge":
+                held[col] = ("merge table: its rows are matched against "
+                             "the CARLOS seed")
+            elif t in login:
+                held[col] = "login table ({0})".format(login[t])
+            elif low in pk:
+                held[col] = "primary key"
+            # before the key check: nothing can write a generated column,
+            # whatever key it is part of (Consent.live_demographic_no)
+            elif _GENERATED_RE.search(ctype):
+                held[col] = "generated column"
+            elif low in unique.get(t.lower(), ()):
+                held[col] = "unique key"
+            elif parent and parent != t:
+                held[col] = ("names {0} ids, which the import does not "
+                             "carry across".format(parent))
+            elif (t, low) in curated:
+                held[col] = curated[(t, low)]
+            elif (t.lower(), low) in forward:
+                held[col] = ("added by CARLOS ({0}); no OSCAR line has it"
+                             .format(forward[(t.lower(), low)]))
+            else:
+                adaptive[col] = {
+                    "origin": origins.get(t.lower() + "." + low, ""),
+                    "type": column_base_type(ctype),
+                    "nullable": column_nullable(ctype)}
+                if low in primitive.get(t.lower(), ()):
+                    adaptive[col]["primitive"] = True
+        if adaptive:
+            entry["adaptive"] = adaptive
+        if held:
+            entry["held"] = held
+    # a curated hold the map now fills, or that a key or another rule
+    # holds first, is a ruling nobody reads: refuse it rather than keep it
+    for (t, low), reason in sorted(curated.items()):
+        if reason not in (r for c, r in tables[t].get("held", {}).items()
+                          if c.lower() == low):
+            raise SystemExit(
+                "ADAPTIVE_HELD_COLUMNS names {0}.{1}, which the map fills "
+                "or another rule holds; remove the entry".format(t, low))
+
+
+# --------------------------------------------------------------------------
 # emission
 # --------------------------------------------------------------------------
 
@@ -1867,7 +2915,10 @@ def _fmt(obj, indent: int = 0, pair_width: Optional[int] = None) -> str:
         if not obj:
             return "[]"
         one = "[" + ", ".join(repr(x) for x in obj) + "]"
-        if len(one) + len(pad) <= 96:
+        # with a pair_width, a one-line list must also fit when a dict
+        # moves it onto its own line (pad + 8 columns)
+        width = 96 if pair_width is None else pair_width - 8
+        if len(one) + len(pad) <= width:
             return one
         lines = ["["]
         for x in obj:
@@ -1903,22 +2954,13 @@ def content_version(base: str, content) -> str:
     return "{0}+{1}".format(base, digest)
 
 
-def schema_map_version(tables, ov, province: str) -> str:
-    """The manifest's version string: the curated `SCHEMA_MAP_VERSION`
-    plus a digest of the generated tables AND the province they were
-    curated for, so any drift in the output changes the version the
-    ledger binds a run to.
-
-    The province is in the digest and not merely alongside it because
-    the version is what `--resume` and `--cleanup` compare: two profiles
-    whose table classifications happened to coincide would otherwise
-    share a version, and a workspace staged under one set of rulings
-    could be resumed under the other. The rest of a profile -- its
-    primitive columns, its seed floors, its CARLOS column lists --
-    differs even when `TABLES` does not."""
-    return content_version(ov.SCHEMA_MAP_VERSION,
-                           [("__province__", province)]
-                           + sorted(tables.items()))
+def schema_map_version(tables, ov, province: str, primitives: Dict[str, List[str]]) -> str:
+    """Bind the ETL checkpoint to the province, table rulings and the columns
+    on which an imported SQL NULL must be replaced for Java hydration."""
+    return content_version(
+        ov.SCHEMA_MAP_VERSION,
+        [("__province__", province), ("__primitive_columns__", sorted(primitives.items()))]
+        + sorted(tables.items()))
 
 
 def schema_manifest_data(tables, carlos: Schema, seed_counts, ov,
@@ -1971,6 +3013,12 @@ def schema_manifest_data(tables, carlos: Schema, seed_counts, ov,
     * PRIMITIVE_COLUMNS: columns a CARLOS JPA entity maps to a JAVA
       PRIMITIVE; the ETL supplies a value for these whatever the
       column's own nullability says (o19etl.primitive_fallback).
+    * DX_CODE_TABLES: dxresearch coding system -> the code table the
+      Disease Registry joins an entry to; P7 fails on a live entry whose
+      code that table lacks (issue #6479 C).
+    * APPOINTMENT_STATUS_RULES: the stock OSCAR status rows, CARLOS's
+      codes and the codes CARLOS adds, for the preflight's status-code
+      check (issue #6479 A; see apply_clinic_wins).
     * PROFILES: every province beyond the default, selected by the
       loader's bind(); only the PROFILE_NAMES are repeated per province.
     """
@@ -1981,8 +3029,9 @@ def schema_manifest_data(tables, carlos: Schema, seed_counts, ov,
     carlos_columns = {t: list(carlos.tables[t]) for t in copy_tables}
     seeded = {t: seed_counts[t] for t in sorted(seed_counts)
               if t in copy_tables and seed_counts[t] > 0}
+    primitives = primitive_columns(copy_tables, carlos, extras)
     data: Dict = {}
-    data["SCHEMA_MAP_VERSION"] = schema_map_version(tables, ov, province)
+    data["SCHEMA_MAP_VERSION"] = schema_map_version(tables, ov, province, primitives)
     data["O19_PROFILE"] = province
     # provenance is the O19 commit only — no wall-clock stamp, so --check
     # compares content, not the day it was generated
@@ -2006,12 +3055,34 @@ def schema_manifest_data(tables, carlos: Schema, seed_counts, ov,
     data["ROLE_TEMPLATE_MIN_JACCARD"] = getattr(
         ov, "ROLE_TEMPLATE_MIN_JACCARD", 0.3)
     data["PREVENTION_TYPE_MAP"] = dict(sorted(
-        extras.get("prevention_type_map", {}).items()))
+        (old, new) for old, new in extras.get("prevention_type_map", {}).items()
+        if EQUIVALENT_PREVENTION_CODES.get(old) == new))
     data["KNOWN_PREVENTION_TYPES"] = list(
         extras.get("known_prevention_types", []))
-    data["PRIMITIVE_COLUMNS"] = primitive_columns(copy_tables, carlos, extras)
+    data["PRIMITIVE_COLUMNS"] = primitives
+    data["DX_CODE_TABLES"] = dx_code_tables(tables, carlos, ov)
+    data["APPOINTMENT_STATUS_RULES"] = dict(
+        extras.get("status_rules") or {"columns": [], "stock": [],
+                                       "carlos": [], "carlos_added": []})
     data["PROFILES"] = _schema_profiles(ov, extras, profiles)
     return data
+
+
+def dx_code_tables(tables, carlos: "Schema", ov) -> Dict[str, str]:
+    """DX_CODE_TABLES, checked: each coding system's table must be a
+    table CARLOS has, holding a column of its own name (what the Disease
+    Registry query joins on), and one the import merges -- a reference
+    table would ignore the clinic's codes the check then reports."""
+    out = {}
+    for system, table in sorted(getattr(ov, "DX_CODE_TABLES", {}).items()):
+        if table not in carlos.tables or table not in carlos.tables[table]:
+            raise SystemExit("DX_CODE_TABLES {}: CARLOS has no {}.{}"
+                             .format(system, table, table))
+        if tables.get(table, {}).get("class") != "merge":
+            raise SystemExit("DX_CODE_TABLES {}: {} is not merge-class"
+                             .format(system, table))
+        out[system] = table
+    return out
 
 
 #: The names above that are PER-PROVINCE. Everything else in the manifest
@@ -2042,17 +3113,16 @@ def _schema_profiles(ov, extras, profiles) -> Dict:
         seeded = {t: data["seed_counts"][t]
                   for t in sorted(data["seed_counts"])
                   if t in copy_tables and data["seed_counts"][t] > 0}
+        primitives = primitive_columns(copy_tables, data["carlos"], p_extras)
         body = {
-            "SCHEMA_MAP_VERSION": schema_map_version(p_tables, ov,
-                                                     province),
+            "SCHEMA_MAP_VERSION": schema_map_version(p_tables, ov, province, primitives),
             "O19_PROFILE": province,
             "TABLES": p_tables,
             "CARLOS_COLUMNS": {t: list(data["carlos"].tables[t])
                                for t in copy_tables},
             "SEED_ROW_COUNTS": seeded,
             "STOCK_ROLE_NAMES": data["stock_role_names"],
-            "PRIMITIVE_COLUMNS": primitive_columns(
-                copy_tables, data["carlos"], p_extras),
+            "PRIMITIVE_COLUMNS": primitives,
             "PRISTINE_TOLERATED_TABLES": sorted(
                 TableRules(ov, province).pristine_tolerated),
         }
@@ -2067,7 +3137,7 @@ def emit_json(kind: str, data: Dict) -> str:
     the file being four times the size it needs to be."""
     if kind not in MANIFEST_FILES:
         raise SystemExit("unknown manifest kind: {0}".format(kind))
-    envelope = {"format": MANIFEST_FORMAT, "kind": kind,
+    envelope = {"format": manifest_format(kind), "kind": kind,
                 "generator": "scripts/migration/o19/generate_manifests.py"}
     envelope.update(data)
     return json.dumps(envelope, indent=1, ensure_ascii=False) + "\n"
@@ -2245,13 +3315,14 @@ PREFLIGHT_PROFILE_NAMES = ("SCHEMA_MAP_VERSION", "O19_PROFILE",
                            "B3_FLAGGED_COLUMNS", "CHARSET_SCAN",
                            "STOCK_ROLE_NAMES")
 
-def _preflight_profile(tables, province: str, stock_role_names, ov) -> Dict:
+def _preflight_profile(schema: Dict) -> Dict:
     """The preflight's per-province data for one profile.
 
     ONE definition, used for the module-level default and for every
     `PROFILES` entry alike: a second province derived by a second code
     path would be a second set of rulings, and the drift would be
     invisible from the generated file."""
+    tables = schema["TABLES"]
     known = {t: e["class"] for t, e in sorted(tables.items())}
     patient = sorted(t for t, e in tables.items() if e.get("patient_data"))
     b3_cols: Dict[str, Dict[str, str]] = {}
@@ -2265,13 +3336,13 @@ def _preflight_profile(tables, province: str, stock_role_names, ov) -> Dict:
     charset = {t: e["charset_scan"] for t, e in sorted(tables.items())
                if e.get("charset_scan")}
     return {
-        "SCHEMA_MAP_VERSION": schema_map_version(tables, ov, province),
-        "O19_PROFILE": province,
+        "SCHEMA_MAP_VERSION": schema["SCHEMA_MAP_VERSION"],
+        "O19_PROFILE": schema["O19_PROFILE"],
         "PATIENT_DATA_TABLES": patient,
         "KNOWN_TABLES": known,
         "B3_FLAGGED_COLUMNS": b3_cols,
         "CHARSET_SCAN": charset,
-        "STOCK_ROLE_NAMES": sorted(set(stock_role_names)),
+        "STOCK_ROLE_NAMES": sorted(set(schema["STOCK_ROLE_NAMES"])),
     }
 
 
@@ -2283,12 +3354,14 @@ PREFLIGHT_BLOCK_NAMES = (
     "REQUIRED_TABLES", "PATIENT_DATA_TABLES", "KNOWN_TABLES",
     "B3_FLAGGED_COLUMNS", "CHARSET_SCAN", "DROPPED_PROP_PREFIXES",
     "DROPPED_PROP_KEYS", "STOCK_ROLE_NAMES", "LEGACY_PREVENTION_TYPES",
+    "APPOINTMENT_STATUS_RULES",
 )
+#: the block names rendered against the file's 79 columns (a dict value
+#: or a list moves onto its own lines); the CLI's copy is the same tuple
+WRAPPED_PREFLIGHT_NAMES = ("B3_FLAGGED_COLUMNS", "APPOINTMENT_STATUS_RULES")
 
 
-def preflight_manifest_data(tables, ov, props_ov,
-                            extras: Optional[Dict] = None,
-                            profiles: Optional[Dict] = None) -> Dict:
+def preflight_manifest_data(schema: Dict, props_ov, legacy_prevention_types=None) -> Dict:
     """The preflight manifest (`o19_preflight.json`) as data: table
     classes, patient tables, dropped columns and their emptiness
     predicates, and the property keys the import prunes.
@@ -2306,18 +3379,17 @@ def preflight_manifest_data(tables, ov, props_ov,
       drifted six prefixes behind the file rules — so hsfo_* keys were
       dropped from oscar.properties while the matching property rows
       survived the import and CARLOS read them back.
+    * APPOINTMENT_STATUS_RULES: copied from the schema manifest; the
+      standalone assessment has no other copy of it.
     * PROFILES: every province beyond the default; only the
       PREFLIGHT_PROFILE_NAMES are repeated per province.
     """
-    extras = extras or {}
-    default_province = extras.get("province", "on")
-    default = _preflight_profile(tables, default_province,
-                                 extras.get("stock_role_names", []), ov)
+    default = _preflight_profile(schema)
     data: Dict = {}
     data["SCHEMA_MAP_VERSION"] = default["SCHEMA_MAP_VERSION"]
     data["O19_PROFILE"] = default["O19_PROFILE"]
-    data["SUPPORTED_PROVINCES"] = list(ov.SUPPORTED_PROVINCES)
-    data["REQUIRED_TABLES"] = list(ov.REQUIRED_TABLES)
+    data["SUPPORTED_PROVINCES"] = list(schema["SUPPORTED_PROVINCES"])
+    data["REQUIRED_TABLES"] = list(schema["REQUIRED_TABLES"])
     data["PATIENT_DATA_TABLES"] = default["PATIENT_DATA_TABLES"]
     data["KNOWN_TABLES"] = default["KNOWN_TABLES"]
     data["B3_FLAGGED_COLUMNS"] = default["B3_FLAGGED_COLUMNS"]
@@ -2329,15 +3401,16 @@ def preflight_manifest_data(tables, ov, props_ov,
         k for k, spec in props_ov.KEYS.items()
         if spec.get("d") == "dropped-flag")
     data["STOCK_ROLE_NAMES"] = default["STOCK_ROLE_NAMES"]
-    data["LEGACY_PREVENTION_TYPES"] = sorted(
-        extras.get("prevention_type_map", {}))
+    data["LEGACY_PREVENTION_TYPES"] = sorted(schema["PREVENTION_TYPE_MAP"] if legacy_prevention_types is None
+                                           else legacy_prevention_types)
+    # the same in every province (main() refuses otherwise), so not
+    # repeated per profile
+    data["APPOINTMENT_STATUS_RULES"] = dict(
+        schema.get("APPOINTMENT_STATUS_RULES")
+        or {"columns": [], "stock": [], "carlos": [], "carlos_added": []})
     data["PROFILES"] = {}
-    for province in sorted(profiles or {}):
-        if province == default_province:
-            continue
-        p = profiles[province]
-        body = _preflight_profile(p["tables"], province,
-                                  p["stock_role_names"], ov)
+    for province, profile in sorted(schema["PROFILES"].items()):
+        body = _preflight_profile(profile)
         data["PROFILES"][province] = {
             name: body[name] for name in PREFLIGHT_PROFILE_NAMES}
     return data
@@ -2361,7 +3434,7 @@ def render_preflight_block(data: Dict) -> str:
     """
     lines = [MARKER_BEGIN]
     for name in PREFLIGHT_BLOCK_NAMES:
-        width = 79 if name == "B3_FLAGGED_COLUMNS" else None
+        width = 79 if name in WRAPPED_PREFLIGHT_NAMES else None
         lines.append("{0} = {1}".format(
             name, _fmt(data[name], pair_width=width)))
     others = sorted(data.get("PROFILES") or {})
@@ -2391,31 +3464,119 @@ def render_preflight_block(data: Dict) -> str:
     return block
 
 
-def emit_preflight_data(tables, ov, props_ov,
-                        extras: Optional[Dict] = None,
-                        profiles: Optional[Dict] = None) -> str:
-    """The generated block of `o19_preflight.py`: the preflight manifest
-    data, rendered (see render_preflight_block)."""
-    return render_preflight_block(
-        preflight_manifest_data(tables, ov, props_ov, extras, profiles))
+def marked_block(text: str, begin: str = MARKER_BEGIN,
+                 end: str = MARKER_END) -> str:
+    """The text from `begin` through `end` inclusive, or "" when the
+    markers are missing, repeated or out of order."""
+    b, e = text.find(begin), text.find(end)
+    if (b == -1 or e < b or text.count(begin) != 1
+            or text.count(end) != 1):
+        return ""
+    return text[b:e + len(end)]
 
 
+def replace_marked(text: str, block: str, begin: str = MARKER_BEGIN,
+                   end: str = MARKER_END, where: object = "text") -> str:
+    """`text` with the span between one pair of generated markers replaced
+    by `block`. Missing or malformed markers are fatal -- writing the block
+    somewhere else would corrupt the file `where` names."""
+    current = marked_block(text, begin, end)
+    if not current:
+        raise SystemExit("{}: generated markers {!r} missing or malformed"
+                         .format(where, begin))
+    b = text.find(begin)
+    return text[:b] + block + text[b + len(current):]
 
-def rewrite_markers(path: Path, block: str) -> bool:
-    """Replace the text between the generated-data markers in `path`.
-    Returns whether the file changed. Missing or malformed markers are
-    fatal -- writing the block somewhere else would corrupt the file."""
+
+def write_atomically(path: Path, text: str) -> None:
+    """Write `text` to `path` through a sibling temporary file and one
+    rename, keeping the file's mode: a run stopped partway leaves the old
+    file or the new one, never a mixture."""
+    tmp = path.with_name("." + path.name + ".generating")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        os.chmod(tmp, path.stat().st_mode & 0o7777)
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+
+
+def rewrite_markers(path: Path, block: str, begin: str = MARKER_BEGIN,
+                    end: str = MARKER_END) -> bool:
+    """Replace the text between one pair of generated markers in `path`
+    (by default the generated-data block). Returns whether the file
+    changed. Missing or malformed markers are fatal -- writing the block
+    somewhere else would corrupt the file."""
     text = path.read_text(encoding="utf-8")
-    b = text.find(MARKER_BEGIN)
-    e = text.find(MARKER_END)
-    if b == -1 or e == -1 or e < b:
-        raise SystemExit(
-            "{}: generated-data markers missing or malformed".format(path))
-    new = text[:b] + block + text[e + len(MARKER_END):]
+    new = replace_marked(text, block, begin, end, path)
     if new != text:
-        path.write_text(new, encoding="utf-8")
+        write_atomically(path, new)
         return True
     return False
+
+
+def patch_block_expected(text: str) -> bool:
+    """Whether a carlos-ctl `o19_preflight.py` carries the schema-patch
+    block at all. One that names neither marker is a release from before
+    the source fingerprint, which this generator may still be pointed at
+    (carlos pins the CLI it ships); one marker without the other is a
+    damaged file, and rewrite_markers refuses it."""
+    return PATCH_MARKER_BEGIN in text or PATCH_MARKER_END in text
+
+
+def render_patch_block(history: Dict, commit: str) -> str:
+    """Render the schema-patch block of `o19_preflight.py`: the dated
+    scripts the source fingerprint looks for (`schema_patch_history`).
+
+    A block of its own, NOT part of the preflight manifest: the history is
+    OSCAR's, it does not change with CARLOS's schema, and a key the
+    installed manifest carried that an older carlos-ctl does not know
+    would make that CLI refuse the whole file (o19_preflight.load_manifest
+    rejects unknown keys). The CLI's code reads it from the module; only
+    this generator writes it, and `--check` compares it."""
+    lines = [
+        PATCH_MARKER_BEGIN,
+        "#: Dated OSCAR schema scripts and the tables (`table`) and columns",
+        "#: (`table.column`) each one left, lower-cased: (script, origin,",
+        "#: province, objects). origin 'oscar' is a script of the OSCAR 19",
+        "#: commit {0}; 'later' is one only".format(commit[:12]),
+        "#: the later lines CARLOS inherited carry (upstream `stable`,",
+        "#: Open-O), never credited with an object an OSCAR 19 install",
+        "#: creates itself. province is '' for every province. A script",
+        "#: that left nothing visible, or whose objects a later one removed,",
+        "#: is only counted (SCHEMA_PATCH_UNMARKED). Read by",
+        "#: check_source_fingerprint.",
+        "SCHEMA_PATCH_UNMARKED = {0}".format(history["unmarked"]),
+        "SCHEMA_PATCHES = (",
+    ]
+    for name, origin, province, markers in history["patches"]:
+        head = "    ({0!r}, {1!r}, {2!r}, (".format(name, origin, province)
+        body = ", ".join(repr(m) for m in markers)
+        one = head + body + (",))," if len(markers) == 1 else ")),")
+        if len(one) <= 79:
+            lines.append(one)
+            continue
+        lines.append(head)
+        # packed several to a line: the block is data a person reads by
+        # script name, and one marker a line doubled its length
+        row = "       "
+        for m in markers:
+            item = " {0!r},".format(m)
+            if len(row) + len(item) > 79 and row.strip():
+                lines.append(row)
+                row = "       "
+            row += item
+        lines.append(row)
+        lines.append("    )),")
+    lines.append(")")
+    lines.append(PATCH_MARKER_END)
+    block = "\n".join(lines)
+    for line in block.split("\n"):
+        if len(line) > 79:
+            raise SystemExit("generated schema-patch line exceeds 79 "
+                             "columns ({0}): {1}".format(len(line), line))
+    return block
 
 
 # --------------------------------------------------------------------------
@@ -2458,12 +3619,57 @@ def carlos_schema_files(province: str) -> List[Path]:
         [MIGRATION_DIR / "common", MIGRATION_DIR / province])
 
 
-def build_profile(oscar: Path, province: str, ov_schema) -> Dict:
+def load_o19_schema(oscar: Path, province: str) -> Schema:
+    """The schema an OSCAR 19 install of `province` creates from its own
+    scripts (o19_sql_sources), as the superset of its patch levels."""
+    return load_schema(expand_sources(oscar, o19_sql_sources(province)),
+                       if_not_exists_mode="union")
+
+
+def province_install_tables(oscar: Path) -> Dict[str, frozenset]:
+    """Each province's tables (lower-cased) as its OSCAR 19 install
+    scripts create them: o19_sql_sources without the dated
+    `updates/*.sql`, which createdatabase_generic.sh never loads.
+
+    Both provinces' sources carry the dated scripts, so with them every
+    table a dated script creates sits in both sets, and a script on a
+    table only BC's install creates (formBCAR2007, which oscarinit_bc.sql
+    and update-2008-02-21.sql both create) could never be tagged BC."""
+    dated = O19_UPDATES_DIR + "/*.sql"
+    return {p: frozenset(t.lower() for t in load_schema(
+                expand_sources(oscar, [s for s in o19_sql_sources(p)
+                                       if s != dated]),
+                if_not_exists_mode="union").tables)
+            for p in PROVINCES}
+
+
+def schema_objects(schema: Schema) -> frozenset:
+    """Every table and `table.column` of a schema, lower-cased: the
+    spelling the schema-patch markers use."""
+    out = set()
+    for t, cols in schema.tables.items():
+        out.add(t.lower())
+        out.update("{0}.{1}".format(t.lower(), c.lower()) for c in cols)
+    return frozenset(out)
+
+
+def build_profile(oscar: Path, province: str, ov_schema,
+                  origins: Optional[Dict[str, str]] = None,
+                  o19: Optional[Schema] = None,
+                  primitives: Optional[Dict[str, List[str]]] = None) -> Dict:
     """Everything that differs between provinces: the classified tables,
     the CARLOS columns behind them, the seed floors P0 sweeps against and
-    the stock role names."""
-    o19 = load_schema(expand_sources(oscar, o19_sql_sources(province)),
-                      if_not_exists_mode="union")
+    the stock role names.
+
+    `origins` maps a lower-cased `table.column` to the dated script that
+    created it (`schema_patch_history`); the adaptive rulings cite it.
+    `o19` is the province's OSCAR 19 schema when the caller has already
+    read it (load_o19_schema); it is only read here, never changed.
+    `primitives` is the JPA entity scan (scan_primitive_columns), which
+    the adaptive rulings mark."""
+    o19_sources = expand_sources(oscar, o19_sql_sources(province))
+    if o19 is None:
+        o19 = load_o19_schema(oscar, province)
     carlos_files = carlos_schema_files(province)
     carlos = load_schema(carlos_files)
 
@@ -2476,7 +3682,9 @@ def build_profile(oscar: Path, province: str, ov_schema) -> Dict:
         for t, n in count_insert_rows(text).items():
             seed_counts[t] = seed_counts.get(t, 0) + n
         # secRole VALUES (role_no, role_name, description)
-        stock_role_names.extend(seed_string_column(text, "secRole", 1))
+        if "secRole" in carlos.tables:
+            stock_role_names.extend(seed_string_column(
+                text, "secRole", list(carlos.tables["secRole"]), "role_name"))
     # rows a later migration DELETEs again are not part of the floor
     for t, n in sorted(getattr(ov_schema, "SEED_COUNT_DELETIONS",
                                {}).items()):
@@ -2489,6 +3697,13 @@ def build_profile(oscar: Path, province: str, ov_schema) -> Dict:
                 "rows in the {} profile (stale entry)".format(
                     t, n, seed_counts.get(t, 0), province))
         seed_counts[t] -= n
+
+    # Curated literal SELECT seeds whose predicates hold on the fresh reference
+    # target. Do not infer arbitrary INSERT ... SELECT cardinality from SQL text.
+    for t, n in sorted(getattr(ov_schema, "SEED_COUNT_ADDITIONS", {}).items()):
+        if t not in seed_counts or type(n) is not int or n < 1:
+            raise SystemExit("SEED_COUNT_ADDITIONS: invalid fresh reference count for " + t)
+        seed_counts[t] += n
 
     tables = build_tables(o19, carlos, ov_schema, province)
     unknown = sorted(t for t, e in tables.items() if e["class"] == "unknown")
@@ -2506,9 +3721,74 @@ def build_profile(oscar: Path, province: str, ov_schema) -> Dict:
                 raise SystemExit(
                     "fk_remap {}.{} -> {}: the parent has no surrogate PK "
                     "to remap ({} profile)".format(t, col, parent, province))
+    status_rules = apply_clinic_wins(oscar, tables, o19, carlos, carlos_files,
+                                     o19_sources, ov_schema, province)
+    # last: the rulings read the finished entries (a clinic-wins column
+    # or a value expression is filled, not unfilled)
+    classify_unfilled_columns(tables, carlos, carlos_files, origins or {},
+                              ov_schema, primitives)
     return {"province": province, "o19": o19, "carlos": carlos,
             "tables": tables, "seed_counts": seed_counts,
-            "stock_role_names": sorted(set(stock_role_names))}
+            "stock_role_names": sorted(set(stock_role_names)),
+            "status_rules": status_rules}
+
+
+#: The table whose status codes the preflight's appointment-status check
+#: reads (issue #6479 A). Its CLINIC_WINS entry supplies the columns.
+APPOINTMENT_STATUS_TABLE = "appointment_status"
+
+
+def apply_clinic_wins(oscar_root, tables, o19, carlos, carlos_files, o19_sources, ov,
+                      province: str) -> Dict:
+    """Attach `clinic_wins` to every CLINIC_WINS table's entry and return
+    the APPOINTMENT_STATUS_RULES the preflight checks status codes with.
+
+    `clinic_wins` = {"cols": the columns the clinic's row wins on,
+    "stock": every stock OSCAR row as [key, *cols]}. The ETL lets the
+    clinic's values replace CARLOS's on a shared key wherever the clinic's
+    row equals none of the stock rows for its key.
+
+    APPOINTMENT_STATUS_RULES = {"columns": [key, *cols], "stock": the
+    same rows, "carlos": the codes CARLOS's seed defines, "carlos_added":
+    those a FRESH OSCAR 19 install does not seed (`f`, `h`). A clinic
+    holding one of those with values that are not stock, or a code that
+    differs from a CARLOS code only by letter case, is stopped in
+    preflight for a decision: CARLOS gives `h` a fixed meaning
+    (Confirmed, followed by Here)."""
+    rules: Dict = {"columns": [], "stock": [], "carlos": [],
+                   "carlos_added": []}
+    for t, cols in sorted(getattr(ov, "CLINIC_WINS", {}).items()):
+        entry = tables.get(t)
+        if not entry or entry.get("class") != "merge":
+            raise SystemExit("CLINIC_WINS {}: not a merge-class table in "
+                             "the {} profile".format(t, province))
+        keys = entry["merge_keys"]
+        if len(keys) != 1:
+            raise SystemExit("CLINIC_WINS {}: needs exactly one merge key, "
+                             "has {}".format(t, keys))
+        bad = [c for c in cols if c not in entry["cols"] or c in keys
+               or c == entry.get("surrogate_pk")]
+        if bad:
+            raise SystemExit("CLINIC_WINS {}: {} not copied non-key "
+                             "column(s)".format(t, bad))
+        stock, fresh = stock_rows(oscar_root, o19_sources, o19, t, keys + list(cols))
+        entry["clinic_wins"] = {"cols": list(cols), "stock": stock}
+        if t != APPOINTMENT_STATUS_TABLE:
+            continue
+        carlos_codes = []
+        for f in carlos_files:
+            carlos_codes.extend(seed_string_column(
+                strip_line_comments(read_sql(f)), t, list(carlos.tables[t]), keys[0]))
+        if not carlos_codes:
+            raise SystemExit("{}: no CARLOS seed rows found".format(t))
+        rules = {"columns": keys + list(cols), "stock": stock,
+                 "carlos": sorted(set(carlos_codes)),
+                 "carlos_added": sorted(set(carlos_codes) - set(fresh))}
+    for t in sorted(getattr(ov, "EXACT_MERGE_KEYS", {})):
+        if not tables.get(t, {}).get("exact_keys"):
+            raise SystemExit("EXACT_MERGE_KEYS {}: not a merge-class table "
+                             "in the {} profile".format(t, province))
+    return rules
 
 
 def main() -> int:
@@ -2521,6 +3801,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--oscar-src", required=True,
                     help="path to an oscaremr/oscar (OSCAR 19) checkout")
+    ap.add_argument("--oscar-commit", help="verified source commit for an extracted OSCAR archive")
     ap.add_argument("--check", action="store_true",
                     help="verify committed outputs match; write nothing")
     ap.add_argument("--ctl-src", type=Path, default=None,
@@ -2529,6 +3810,8 @@ def main() -> int:
                          "parser, and its o19_preflight.py generated-data "
                          "block is rewritten (or, with --check, compared)")
     args = ap.parse_args()
+    if args.oscar_commit is not None and not re.fullmatch(r"[0-9a-f]{40}", args.oscar_commit):
+        return ap.error("--oscar-commit must be a full lowercase commit SHA")
     global CTL_SRC
     CTL_SRC = args.ctl_src
 
@@ -2540,7 +3823,17 @@ def main() -> int:
     ov_schema = load_module(here / "overrides_schema.py")
     ov_props = load_module(here / "overrides_props.py")
 
-    profiles = {p: build_profile(oscar, p, ov_schema) for p in PROVINCES}
+    o19_schemas = {p: load_o19_schema(oscar, p) for p in PROVINCES}
+    install_objects = frozenset().union(
+        *(schema_objects(o19_schemas[p]) for p in PROVINCES))
+    history = schema_patch_history(
+        oscar, ov_schema, install_objects, province_install_tables(oscar))
+    # read before the profiles: the adaptive rulings mark the columns an
+    # entity reads as a primitive, and the manifest ships the same scan
+    primitive_scan = scan_primitive_columns(JAVA_ROOT)
+    profiles = {p: build_profile(oscar, p, ov_schema, history["origin"],
+                                 o19_schemas[p], primitive_scan)
+                for p in PROVINCES}
     default = profiles[PROVINCES[0]]
     carlos = default["carlos"]
     tables, seed_counts = default["tables"], default["seed_counts"]
@@ -2550,13 +3843,22 @@ def main() -> int:
         # emitters stamp it so the import can refuse a host configured
         # for a different one (o19import.run_p0, o19_preflight)
         "province": PROVINCES[0],
-        "primitive_columns": scan_primitive_columns(JAVA_ROOT),
+        "primitive_columns": primitive_scan,
         "stock_role_names": sorted(set(stock_role_names)),
         "prevention_type_map": parse_prevention_type_map(
             read_sql(PREVENTION_TYPE_SCRIPT)),
         "known_prevention_types": parse_prevention_items(
             PREVENTION_ITEMS_XML.read_text(encoding="utf-8")),
+        "status_rules": default["status_rules"],
     }
+    # Emitted once, not per province: the preflight check and the merge
+    # would otherwise need a profile-aware copy of rules that today do not
+    # differ. Refuse rather than silently ship the default's for both.
+    for province, profile in sorted(profiles.items()):
+        if profile["status_rules"] != default["status_rules"]:
+            raise SystemExit("appointment status rules differ between the "
+                             "{} and {} profiles".format(PROVINCES[0],
+                                                         province))
     if not extras["stock_role_names"]:
         raise SystemExit("no secRole seed rows found in the CARLOS "
                          "migrations")
@@ -2578,6 +3880,11 @@ def main() -> int:
         if cp.returncode == 0:
             commit = cp.stdout.strip()
 
+    if args.oscar_commit is not None:
+        if commit != "unknown" and commit != args.oscar_commit:
+            return ap.error("--oscar-commit differs from the source checkout HEAD")
+        commit = args.oscar_commit
+
     o19_defaults = parse_properties(oscar / O19_PROPERTIES)
     # the file the deb installs as /etc/carlos-emr/carlos.properties: what
     # actually wins for any key the import leaves out of the fragment
@@ -2586,18 +3893,18 @@ def main() -> int:
         parse_properties(oscar / O19_RESOURCE_BUNDLE),
         parse_properties(CARLOS_RESOURCE_BUNDLE), ov_props)
 
+    schema = schema_manifest_data(
+        tables, carlos, seed_counts, ov_schema, commit, extras, profiles)
     outputs = {
-        "o19map-schema": schema_manifest_data(
-            tables, carlos, seed_counts, ov_schema, commit, extras,
-            profiles),
+        "o19map-schema": schema,
         "o19map-props": props_manifest_data(
             o19_defaults, ov_props, carlos_defaults, bundle_renames),
-        "o19-preflight": preflight_manifest_data(
-            tables, ov_schema, ov_props, extras, profiles),
+        "o19-preflight": preflight_manifest_data(schema, ov_props, extras["prevention_type_map"]),
     }
     targets = [(MANIFEST_DIR / MANIFEST_FILES[kind], emit_json(kind, data))
                for kind, data in outputs.items()]
     preflight_block = render_preflight_block(outputs["o19-preflight"])
+    patch_block = render_patch_block(history, commit)
     preflight = (args.ctl_src / "carlos_ctl" / "o19_preflight.py"
                  if args.ctl_src else None)
     if preflight is not None and not preflight.is_file():
@@ -2615,13 +3922,35 @@ def main() -> int:
         # exactly the stale-classification case --check exists to catch
         if preflight is not None:
             text = preflight.read_text(encoding="utf-8")
-            b, e = text.find(MARKER_BEGIN), text.find(MARKER_END)
-            current = text[b:e + len(MARKER_END)] if b != -1 and e > b else ""
-            if current != preflight_block:
+            if marked_block(text) != preflight_block:
                 print("DRIFT: generated-data block in {} differs".format(
                     preflight))
                 rc = 1
+            if not patch_block_expected(text):
+                print("note: {} predates the schema-patch block (an older "
+                      "carlos-ctl); not compared".format(preflight))
+            elif marked_block(text, PATCH_MARKER_BEGIN,
+                              PATCH_MARKER_END) != patch_block:
+                print("DRIFT: schema-patch block in {} differs".format(
+                    preflight))
+                rc = 1
         return rc
+
+    # both CLI blocks are replaced in memory before anything is written: a
+    # malformed marker must stop the run while the manifests are untouched,
+    # not leave new manifests beside an old CLI file, and the blocks are
+    # then written together in one rename
+    if preflight is not None:
+        text = preflight.read_text(encoding="utf-8")
+        new = replace_marked(text, preflight_block, where=preflight)
+        data_changed = new != text
+        patch_changed = False
+        has_patch_block = patch_block_expected(text)
+        if has_patch_block:
+            patched = replace_marked(new, patch_block, PATCH_MARKER_BEGIN,
+                                     PATCH_MARKER_END, preflight)
+            patch_changed = patched != new
+            new = patched
 
     MANIFEST_DIR.mkdir(parents=True, exist_ok=True)
     for path, content in targets:
@@ -2629,11 +3958,17 @@ def main() -> int:
         print("wrote {}".format(path))
 
     if preflight is not None:
-        if rewrite_markers(preflight, preflight_block):
-            print("rewrote generated-data block in {}".format(preflight))
+        if new != text:
+            write_atomically(preflight, new)
+        print("{} generated-data block in {}".format(
+            "rewrote" if data_changed else "already current:", preflight))
+        if not has_patch_block:
+            print("note: {} predates the schema-patch block (an older "
+                  "carlos-ctl); not written".format(preflight))
         else:
-            print("generated-data block in {} already current"
-                  .format(preflight))
+            print("{} schema-patch block in {}".format(
+                "rewrote" if patch_changed else "already current:",
+                preflight))
     else:
         print("note: no --ctl-src given — the generated-data block in the "
               "carlos-ctl checkout's o19_preflight.py was not refreshed")

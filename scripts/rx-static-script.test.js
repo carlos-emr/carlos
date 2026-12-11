@@ -17,6 +17,7 @@ function setup(prompt = 'Synthetic favorite') {
   const requests = [], alerts = [], location = { href: 'history' };
   const context = vm.createContext({
     window: { prompt: () => prompt, location }, location,
+    RxPatientContext: require('../src/main/webapp/share/javascript/rx-patient-context.js').create('fixture'),
     document: { querySelector: () => ({ value: 'csrf-fixture' }) },
     alert: message => alerts.push(message), oscarLog: () => {},
     fetch: (url, options) => new Promise((resolve, reject) => requests.push({ url, ...options, resolve, reject })),
@@ -68,6 +69,21 @@ for (const outcome of ['success', 'forbidden', 'redirect', 'network']) {
     if (outcome === 'success') assert.match(s.location.href, /\/rx\/choosePatient\?demographicNo=fixture$/);
   });
 }
+
+test('a dispensing conflict from medication history explains what to check and leaves the page open', async () => {
+  const s = setup();
+  s.context.staticScriptDispensingReview = 'Check the quantity and repeats against the chart';
+  const done = s.context.reRxDrugSearch3(7);
+  await Promise.resolve();
+  s.requests[0].resolve({ok: false, status: 409, headers: {get(name) {
+    assert.equal(name, 'X-Carlos-Rx-Review');
+    return 'dispensing';
+  }}, text: async () => 'synthetic error page'});
+  await done;
+  assert.deepEqual(s.alerts, [s.context.staticScriptDispensingReview]);
+  assert.equal(s.location.href, 'history');
+  assert.equal(s.requests.length, 1);
+});
 
 for (const readFails of [false, true]) {
   test(`refused re-prescribe drains its body before reporting and stays put when reading fails (${readFails})`, async () => {

@@ -28,17 +28,15 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
-<security:oscarSec roleName='${ sessionScope[userrole] }, ${ sessionScope[user] }' rights="w"
-                   objectName="_dashboardDisplay">
-    <c:redirect url="/securityError?type=_dashboardDisplay"/>
-</security:oscarSec>
+<%-- Access is enforced by DisplayDashboard2Action (_dashboardDisplay read) before this view is forwarded to.
+     The former oscarSec block here redirected users who HELD _dashboardDisplay write (no reverse),
+     so it refused exactly the people the action had admitted. --%>
 
 <!DOCTYPE html >
 <html lang="">
@@ -64,11 +62,13 @@
             src="${ pageContext.request.contextPath }/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
     <script type="text/javascript"
             src="${ pageContext.request.contextPath }/library/chartjs/chart.umd.min.js"></script>
+    <script src="${ pageContext.request.contextPath }/web/dashboard/display/dashboard-provider-context.js"></script>
     <script type="text/javascript"
             src="${ pageContext.request.contextPath }/web/dashboard/display/dashboardDisplayController.js"></script>
 </head>
 
 <body>
+<input type="hidden" id="dashboardProviderNo" value="${carlos:forHtmlAttribute(requestScope.dashboardProviderNo)}">
 
 <div class="container">
     <div class="row" id="dashboardPanel">

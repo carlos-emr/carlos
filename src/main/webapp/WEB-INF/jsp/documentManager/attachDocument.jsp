@@ -28,12 +28,12 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ page import="io.github.carlos_emr.carlos.lab.ca.on.LabResultData" %>
-<%@ page import="java.util.List" %>
-<%@ page import="java.util.ArrayList" %>
-<%@ page import="java.util.Arrays" %>
-<%@ page import="io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
+
+
+
+
+
+
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -57,8 +57,12 @@
     }
 %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%-- The server's busy message (DocumentPreview2Action) replaces the preview's first busy line. Both use the locale
+     LocaleUtils picks, so an unusual Accept-Language cannot switch the notice's language part way through. --%>
+<fmt:setLocale value="<%= io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request) %>"/>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message var="previewAction" key="encounter.oscarConsultationRequest.AttachDocPopup.previewAction"/>
+<fmt:message var="hrmVersionsLabel" key="encounter.oscarConsultationRequest.AttachDocPopup.earlierVersions"/>
 <%-- Completeness-report category labels, shared with EFormRenderMissingContent.jsp and
      fax/EFormMissingContent.jsp so the nine categories cannot drift between surfaces. Resolved into
      vars here because they are consumed inside a JavaScript string literal further down. --%>
@@ -74,9 +78,15 @@
 <fmt:message var="lblDecorativeExcludedElements" key="eform.renderIssue.decorativeExcludedElements"/>
 <fmt:message var="lblStabilizationCapped" key="eform.renderIssue.stabilizationCapped"/>
 <fmt:message var="lblLabDecisionSupportStubbed" key="eform.renderIssue.labDecisionSupportStubbed"/>
+<%-- The rest of the render-failure dialog, also in the page's language (#6162). --%>
+<fmt:message var="lblYes" key="eform.renderIssue.yes"/>
+<fmt:message var="lblNo" key="eform.renderIssue.no"/>
+<fmt:message var="msgPreviewFailed" key="document.preview.msgFailed"/>
+<fmt:message var="msgConfirmApprove" key="eform.preview.confirmApprove"/>
+<fmt:message var="msgAdvisoryScriptErrors" key="eform.preview.advisoryScriptErrors"/>
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <c:set var="attachmentSelectionDisabled" value="${canManageAttachments ne true}"/>
@@ -230,6 +240,11 @@
         .attachmentContainer .caret-down {
             transform: rotate(45deg) !important;
         }
+
+        .attachmentContainer .hrm-version-toggle {
+            min-width: 24px;
+            min-height: 24px;
+        }
     </style>
 
 
@@ -285,13 +300,17 @@
             'pagehide.carlosDocumentPreview', cancelAttachmentPreview);
 
         function toggleLabVersionList(collapseBtn) {
-            jQuery(collapseBtn).toggleClass('caret-down');
-            jQuery(collapseBtn).parent().find('.collapsible-content').slideToggle(100);
+            var arrow = jQuery(collapseBtn).is('button') ? jQuery(collapseBtn).find('.collapse-arrow') : jQuery(collapseBtn);
+            arrow.toggleClass('caret-down');
+            arrow.closest('li').children('.collapsible-content').slideToggle(100);
+            arrow.closest('li').children('.hrm-version-toggle').attr('aria-expanded', String(arrow.hasClass('caret-down')));
         }
 
         function expandLabVersionList(collapseBtn) {
-            jQuery(collapseBtn).addClass('caret-down');
-            jQuery(collapseBtn).parent().find('.collapsible-content').slideDown(100);
+            var arrow = jQuery(collapseBtn).is('button') ? jQuery(collapseBtn).find('.collapse-arrow') : jQuery(collapseBtn);
+            arrow.addClass('caret-down');
+            arrow.closest('li').children('.collapsible-content').slideDown(100);
+            arrow.closest('li').children('.hrm-version-toggle').attr('aria-expanded', 'true');
         }
 
         if (typeof pdfCache == 'undefined') {
@@ -299,7 +318,10 @@
         }
 
         function toggleSelectAll(element, startClassName) {
-            jQuery("[class^='" + startClassName + "']:not(input[disabled='disabled'])").prop('checked', jQuery(element).prop("checked"));
+            var checked = jQuery(element).prop("checked");
+            // Selecting every report must not add its older HRM versions as extra attachments.
+            var currentVersionsOnly = startClassName === 'hrm_' && checked ? ':not([data-version])' : '';
+            jQuery("[class^='" + startClassName + "']:not(input[disabled='disabled'])" + currentVersionsOnly).prop('checked', checked);
         }
 
         // advisoryIssues is cached with the PDF: a re-preview is served from here without another
@@ -386,17 +408,16 @@
             }
             // textContent, not innerHTML: the count is server-generated, but this element sits in a
             // page that renders clinical documents and must never become an HTML sink.
-            advisory.textContent = "This form reported " + count
-                + (count === 1 ? " script error" : " script errors")
-                + " while rendering. The document below may be missing content — check it against the form.";
+            // The bundle text names the count after a colon, so it needs no plural forms.
+            advisory.textContent = "${carlos:forJavaScript(msgAdvisoryScriptErrors)}".replace("{0}", count);
             advisory.classList.remove('d-none');
         }
 
         function showError(errorMessage) {
             if (errorMessage) {
-                alert("A preview of this document could not be generated.\n\n" + errorMessage);
+                alert("${carlos:forJavaScript(msgPreviewFailed)}\n\n" + errorMessage);
             } else {
-                alert("A preview of this document could not be generated.");
+                alert("${carlos:forJavaScript(msgPreviewFailed)}");
             }
             HideSpin();
         }
@@ -413,10 +434,14 @@
             }
 
             attachmentPreviewController.start(parameters, {
-                waiting: function () {
+                waiting: function (message) {
                     // Release the blocking spinner so waiting remains cancellable. The next
                     // admitted request keeps this notice visible until its PDF actually arrives.
                     HideSpin();
+                    // The server's busy message is already in the viewer's language; set as text only.
+                    if (typeof message === 'string' && message.trim() !== '') {
+                        document.getElementById('preview-waiting-text').textContent = message;
+                    }
                     document.getElementById('preview-waiting').classList.remove('d-none');
                 },
                 success: function (data, currentParameters) {
@@ -436,16 +461,20 @@
                         // drift independently; one key per category means all three move together, and
                         // this dialog stops being English-only. forJavaScript, not forHtmlContent:
                         // these are interpolated into a JS string literal.
+                        // Yes/no values are words, not raw true/false (#6162).
+                        const yesNo = function (value) {
+                            return value ? "${carlos:forJavaScript(lblYes)}" : "${carlos:forJavaScript(lblNo)}";
+                        };
                         const details = "\n\n${carlos:forJavaScript(lblFailedContentResources)}: " + data.failedContentResources
                             + "\n${carlos:forJavaScript(lblExcludedContentElements)}: " + data.excludedContentElements
-                            + "\n${carlos:forJavaScript(lblSignatureMissing)}: " + data.signatureMissing
-                            + "\n${carlos:forJavaScript(lblProviderStampMissing)}: " + data.providerStampMissing
-                            + "\n${carlos:forJavaScript(lblTimerCompatibilityFailure)}: " + data.timerCompatibilityFailure
+                            + "\n${carlos:forJavaScript(lblSignatureMissing)}: " + yesNo(data.signatureMissing)
+                            + "\n${carlos:forJavaScript(lblProviderStampMissing)}: " + yesNo(data.providerStampMissing)
+                            + "\n${carlos:forJavaScript(lblTimerCompatibilityFailure)}: " + yesNo(data.timerCompatibilityFailure)
                             + "\n${carlos:forJavaScript(lblSevereConsoleErrors)}: " + data.severeConsoleErrors
                             + "\n${carlos:forJavaScript(lblContainedInteractions)}: " + data.containedInteractions
                             + "\n${carlos:forJavaScript(lblDecorativeExcludedElements)}: " + data.decorativeExcludedElements
-                            + "\n${carlos:forJavaScript(lblStabilizationCapped)}: " + data.stabilizationCapped
-                            + "\n${carlos:forJavaScript(lblLabDecisionSupportStubbed)}: " + data.labDecisionSupportStubbed;
+                            + "\n${carlos:forJavaScript(lblStabilizationCapped)}: " + yesNo(data.stabilizationCapped)
+                            + "\n${carlos:forJavaScript(lblLabDecisionSupportStubbed)}: " + yesNo(data.labDecisionSupportStubbed);
                         // PHI-safe per-error descriptions (script error type + source location only)
                         // so the clinician can judge the errors before approving the override.
                         let severeConsoleDetailText = "";
@@ -466,7 +495,7 @@
                             }
                         }
                         if (data.renderApproval
-                                && confirm(data.errorMessage + details + severeConsoleDetailText + "\n\nApprove these issues and render?")) {
+                                && confirm(data.errorMessage + details + severeConsoleDetailText + "\n\n${carlos:forJavaScript(msgConfirmApprove)}")) {
                             getPdf(attachmentName, attachmentId,
                                 CarlosDocumentPreviewRetry.replaceApproval(currentParameters, data.renderApproval));
                         }
@@ -683,10 +712,39 @@
                                         <label for="hrmNo${hrm['id']}">
                                             ${carlos:forHtml(hrm['name'])} ${carlos:forHtml(hrm['report_date'])}
                                         </label>
+                                        <%-- Keep prior versions grouped under their report so existing delegates
+                                             can be pre-checked and removed without silently changing attachments. --%>
+                                        <c:if test="${not empty hrm['duplicateLabIds']}">
+                                            <button class="preview-button hrm-version-toggle" type="button" onclick="toggleLabVersionList(this)"
+                                                    aria-label="${carlos:forHtmlAttribute(hrmVersionsLabel)}" aria-expanded="false"
+                                                    aria-controls="hrmVersions${carlos:forHtmlAttribute(hrm['id'])}"><i class="collapse-arrow" aria-hidden="true"></i></button>
+                                        </c:if>
                                         <button class="preview-button" type="button" title="${carlos:forHtmlAttribute(previewAction)}"
                                                  onclick="${carlos:forHtmlAttribute(hrmPreviewOnclick)}">
                                             ${carlos:forHtmlContent(previewAction)}
                                         </button>
+                                        <c:if test="${not empty hrm['duplicateLabIds']}">
+                                            <c:set var="hrmVersionIds" value="${fn:split(hrm['duplicateLabIds'], ',')}"/>
+                                            <ul id="hrmVersions${carlos:forHtmlAttribute(hrm['id'])}" class="collapsible-content" style="list-style-type: none;padding:0;">
+                                                <c:forEach items="${hrm['versions']}" var="hrmVersion">
+                                                    <c:set var="hrmVersionId" value="${hrmVersion.id}"/>
+                                                    <c:set var="hrmVersionLabel" value="${hrmVersion.label}"/>
+
+                                                    <c:set var="hrmVersionPreviewParameters">method=renderHrmPDF&hrmId=${carlos:forUriComponent(hrmVersionId)}&demographicNo=${carlos:forUriComponent(demographicNo)}</c:set>
+                                                    <c:set var="hrmVersionPreviewOnclick">getPdf('HRM', '${carlos:forJavaScript(hrmVersionId)}', '${carlos:forJavaScript(hrmVersionPreviewParameters)}')</c:set>
+                                                    <li>
+                                                        <input class="hrm_check" type="checkbox" name="hrmNo"
+                                                               id="hrmNo${carlos:forHtmlAttribute(hrmVersionId)}"
+                                                               value="${carlos:forHtmlAttribute(hrmVersionId)}" data-version="true"
+                                                               title="${carlos:forHtmlAttribute(hrmVersionLabel)} ${carlos:forHtmlAttribute(hrm['name'])}"
+                                                               <c:if test="${attachmentSelectionDisabled}">disabled="disabled"</c:if>/>
+                                                        <label for="hrmNo${carlos:forHtmlAttribute(hrmVersionId)}">${carlos:forHtmlContent(hrmVersionLabel)}</label>
+                                                        <button class="preview-button" type="button" title="${carlos:forHtmlAttribute(previewAction)}"
+                                                                onclick="${carlos:forHtmlAttribute(hrmVersionPreviewOnclick)}">${carlos:forHtmlContent(previewAction)}</button>
+                                                    </li>
+                                                </c:forEach>
+                                            </ul>
+                                        </c:if>
                                     </li>
                                 </c:forEach>
                             </ul>
@@ -744,11 +802,16 @@
                  be told. Severe page-script errors are blocking and reach this preview only after
                  an exact approval. --%>
             <div id="preview-advisory" class="preview-advisory d-none" role="status"></div>
+            <%-- Busy notice: the bundle line shows first; the server's own translated busy message
+                 (eform.preview.msgRenderBusy in its JSON answer) replaces it, as text, when one arrives. --%>
+            <fmt:message key="eform.preview.msgRenderBusy" var="previewBusyText"/>
+            <fmt:message key="document.preview.btnCancel" var="previewCancelText"/>
+            <fmt:message key="document.preview.frameTitle" var="previewFrameTitle"/>
             <div id="preview-waiting" class="preview-advisory d-none" role="status">
-                The eForm renderer is busy. Waiting for your preview.
-                <button type="button" onclick="cancelAttachmentPreview()">Cancel preview</button>
+                <span id="preview-waiting-text"><carlos:encode value="${previewBusyText}"/></span>
+                <button type="button" onclick="cancelAttachmentPreview()"><carlos:encode value="${previewCancelText}"/></button>
             </div>
-            <iframe id="pdfObject" class="d-none" title="Attachment preview"></iframe>
+            <iframe id="pdfObject" class="d-none" title="${carlos:forHtmlAttribute(previewFrameTitle)}"></iframe>
             <div id="preview-filler" class="preview-filler">
                 <fmt:message key="encounter.oscarConsultationRequest.AttachDocPopup.clickAnyItemToPreview"/>
             </div>

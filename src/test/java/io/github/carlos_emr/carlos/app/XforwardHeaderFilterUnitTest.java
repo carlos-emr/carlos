@@ -24,6 +24,7 @@ import org.mockito.ArgumentCaptor;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -104,6 +105,271 @@ class XforwardHeaderFilterUnitTest {
                         request, Set.of("127.0.0.1"), Set.of());
 
         assertThat(wrapper.getRemoteAddr()).isEqualTo("127.0.0.1");
+    }
+
+    @Test
+    @DisplayName("should reflect forwarded scheme, host and port when peer is trusted")
+    void shouldReflectForwardedSchemeHostAndPort_whenPeerIsTrusted() throws Exception {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRemoteAddr()).thenReturn("127.0.0.1");
+        when(request.getHeader("X-Forwarded-Proto")).thenReturn("https");
+        when(request.getHeader("X-Forwarded-Host")).thenReturn("clinic.example.ca");
+        when(request.getHeader("X-Forwarded-Port")).thenReturn("443");
+
+        XforwardHeaderFilter.ModifyRemoteAddress wrapper =
+                new XforwardHeaderFilter.ModifyRemoteAddress(
+                        request, Set.of("127.0.0.1"), Set.of());
+
+        assertThat(wrapper.getScheme()).isEqualTo("https");
+        assertThat(wrapper.isSecure()).isTrue();
+        assertThat(wrapper.getServerName()).isEqualTo("clinic.example.ca");
+        assertThat(wrapper.getServerPort()).isEqualTo(443);
+    }
+
+    @Test
+    @DisplayName("should ignore forwarded scheme, host and port when peer is not trusted")
+    void shouldIgnoreForwardedSchemeHostAndPort_whenPeerIsNotTrusted() throws Exception {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRemoteAddr()).thenReturn("203.0.113.10");
+        when(request.getScheme()).thenReturn("http");
+        when(request.isSecure()).thenReturn(false);
+        when(request.getServerName()).thenReturn("internal-host");
+        when(request.getServerPort()).thenReturn(8080);
+
+        XforwardHeaderFilter.ModifyRemoteAddress wrapper =
+                new XforwardHeaderFilter.ModifyRemoteAddress(
+                        request, Set.of("127.0.0.1"), Set.of());
+
+        assertThat(wrapper.getScheme()).isEqualTo("http");
+        assertThat(wrapper.isSecure()).isFalse();
+        assertThat(wrapper.getServerName()).isEqualTo("internal-host");
+        assertThat(wrapper.getServerPort()).isEqualTo(8080);
+    }
+
+    @Test
+    @DisplayName("should derive host and port from X-Forwarded-Host when port header is absent")
+    void shouldDeriveHostAndPortFromForwardedHost_whenPortHeaderAbsent() throws Exception {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRemoteAddr()).thenReturn("127.0.0.1");
+        when(request.getHeader("X-Forwarded-Proto")).thenReturn("https");
+        when(request.getHeader("X-Forwarded-Host")).thenReturn("clinic.example.ca:8443");
+
+        XforwardHeaderFilter.ModifyRemoteAddress wrapper =
+                new XforwardHeaderFilter.ModifyRemoteAddress(
+                        request, Set.of("127.0.0.1"), Set.of());
+
+        assertThat(wrapper.getServerName()).isEqualTo("clinic.example.ca");
+        assertThat(wrapper.getServerPort()).isEqualTo(8443);
+    }
+
+    @Test
+    @DisplayName("should infer default port from forwarded scheme when no port is supplied")
+    void shouldInferDefaultPortFromScheme_whenNoPortSupplied() throws Exception {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRemoteAddr()).thenReturn("127.0.0.1");
+        when(request.getHeader("X-Forwarded-Proto")).thenReturn("https");
+        when(request.getHeader("X-Forwarded-Host")).thenReturn("clinic.example.ca");
+
+        XforwardHeaderFilter.ModifyRemoteAddress wrapper =
+                new XforwardHeaderFilter.ModifyRemoteAddress(
+                        request, Set.of("127.0.0.1"), Set.of());
+
+        assertThat(wrapper.getServerPort()).isEqualTo(443);
+    }
+
+    @Test
+    @DisplayName("should use first hop from comma-separated forwarded headers")
+    void shouldUseFirstHop_whenForwardedHeadersAreCommaSeparated() throws Exception {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRemoteAddr()).thenReturn("127.0.0.1");
+        when(request.getHeader("X-Forwarded-Proto")).thenReturn("https, http");
+        when(request.getHeader("X-Forwarded-Host")).thenReturn("clinic.example.ca, internal");
+        when(request.getHeader("X-Forwarded-Port")).thenReturn("443, 8080");
+
+        XforwardHeaderFilter.ModifyRemoteAddress wrapper =
+                new XforwardHeaderFilter.ModifyRemoteAddress(
+                        request, Set.of("127.0.0.1"), Set.of());
+
+        assertThat(wrapper.getScheme()).isEqualTo("https");
+        assertThat(wrapper.getServerName()).isEqualTo("clinic.example.ca");
+        assertThat(wrapper.getServerPort()).isEqualTo(443);
+    }
+
+    @Test
+    @DisplayName("should fall back to peer scheme and port when forwarded values are invalid")
+    void shouldFallbackToPeerValues_whenForwardedValuesAreInvalid() throws Exception {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRemoteAddr()).thenReturn("127.0.0.1");
+        when(request.getScheme()).thenReturn("http");
+        when(request.getServerPort()).thenReturn(8080);
+        when(request.getHeader("X-Forwarded-Proto")).thenReturn("ftp");
+        when(request.getHeader("X-Forwarded-Port")).thenReturn("not-a-port");
+
+        XforwardHeaderFilter.ModifyRemoteAddress wrapper =
+                new XforwardHeaderFilter.ModifyRemoteAddress(
+                        request, Set.of("127.0.0.1"), Set.of());
+
+        assertThat(wrapper.getScheme()).isEqualTo("http");
+        assertThat(wrapper.getServerPort()).isEqualTo(8080);
+    }
+
+    @Test
+    @DisplayName("should preserve brackets and extract port for a bracketed IPv6 forwarded host")
+    void shouldPreserveBracketsAndExtractPort_forBracketedIpv6Host() throws Exception {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRemoteAddr()).thenReturn("127.0.0.1");
+        when(request.getHeader("X-Forwarded-Proto")).thenReturn("https");
+        when(request.getHeader("X-Forwarded-Host")).thenReturn("[2001:db8::1]:8443");
+
+        XforwardHeaderFilter.ModifyRemoteAddress wrapper =
+                new XforwardHeaderFilter.ModifyRemoteAddress(
+                        request, Set.of("127.0.0.1"), Set.of());
+
+        assertThat(wrapper.getServerName()).isEqualTo("[2001:db8::1]");
+        assertThat(wrapper.getServerPort()).isEqualTo(8443);
+    }
+
+    @Test
+    @DisplayName("should keep a bare bracketed IPv6 host intact and infer the scheme default port")
+    void shouldKeepBareBracketedIpv6HostIntact_andInferDefaultPort() throws Exception {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRemoteAddr()).thenReturn("127.0.0.1");
+        when(request.getHeader("X-Forwarded-Proto")).thenReturn("https");
+        when(request.getHeader("X-Forwarded-Host")).thenReturn("[2001:db8::1]");
+
+        XforwardHeaderFilter.ModifyRemoteAddress wrapper =
+                new XforwardHeaderFilter.ModifyRemoteAddress(
+                        request, Set.of("127.0.0.1"), Set.of());
+
+        assertThat(wrapper.getServerName()).isEqualTo("[2001:db8::1]");
+        assertThat(wrapper.getServerPort()).isEqualTo(443);
+    }
+
+    @Test
+    @DisplayName("should not split an unbracketed IPv6 forwarded host on its colons")
+    void shouldNotSplitUnbracketedIpv6Host_onItsColons() throws Exception {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRemoteAddr()).thenReturn("127.0.0.1");
+        when(request.getServerPort()).thenReturn(8080);
+        when(request.getHeader("X-Forwarded-Host")).thenReturn("2001:db8::1");
+
+        XforwardHeaderFilter.ModifyRemoteAddress wrapper =
+                new XforwardHeaderFilter.ModifyRemoteAddress(
+                        request, Set.of("127.0.0.1"), Set.of());
+
+        assertThat(wrapper.getServerName()).isEqualTo("2001:db8::1");
+        // No port in the header and no scheme to infer from, so the peer port stands.
+        assertThat(wrapper.getServerPort()).isEqualTo(8080);
+    }
+
+    @Test
+    @DisplayName("should ignore a malformed bracketed forwarded host that has no closing bracket")
+    void shouldIgnoreMalformedBracketedHost_withNoClosingBracket() throws Exception {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRemoteAddr()).thenReturn("127.0.0.1");
+        when(request.getServerName()).thenReturn("internal-host");
+        when(request.getServerPort()).thenReturn(8080);
+        when(request.getHeader("X-Forwarded-Host")).thenReturn("[2001:db8::1");
+
+        XforwardHeaderFilter.ModifyRemoteAddress wrapper =
+                new XforwardHeaderFilter.ModifyRemoteAddress(
+                        request, Set.of("127.0.0.1"), Set.of());
+
+        assertThat(wrapper.getServerName()).isEqualTo("internal-host");
+        assertThat(wrapper.getServerPort()).isEqualTo(8080);
+    }
+
+    @Test
+    @DisplayName("should accept mixed-case forwarded proto without locale-sensitive lowercasing")
+    void shouldAcceptMixedCaseForwardedProto_withoutLocaleLowercasing() throws Exception {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRemoteAddr()).thenReturn("127.0.0.1");
+        when(request.getHeader("X-Forwarded-Proto")).thenReturn("HTTPS");
+
+        XforwardHeaderFilter.ModifyRemoteAddress wrapper =
+                new XforwardHeaderFilter.ModifyRemoteAddress(
+                        request, Set.of("127.0.0.1"), Set.of());
+
+        assertThat(wrapper.getScheme()).isEqualTo("https");
+        assertThat(wrapper.isSecure()).isTrue();
+    }
+
+    @Test
+    @DisplayName("should treat a resolvable host name in X-Forwarded-For as invalid without resolving it")
+    void shouldRejectResolvableHostName_withoutNameServiceLookup() {
+        // "localhost" resolves through the host's name service (no network needed), so a
+        // getByName-based check accepted it. Only literals may be accepted: a lookup per
+        // forwarded hop is a blocking DNS query an untrusted client can choose the name of.
+        assertThat(XforwardHeaderFilter.isValidIpAddress("localhost")).isFalse();
+        assertThat(XforwardHeaderFilter.extractClientIp("localhost", Set.of(), Set.of())).isNull();
+        assertThat(XforwardHeaderFilter.isValidIpAddress("198.51.100.20")).isTrue();
+        assertThat(XforwardHeaderFilter.isValidIpAddress("0:0:0:0:0:0:0:1")).isTrue();
+    }
+
+    @Test
+    @DisplayName("should fall back to the trusted peer when the only forwarded hop is a host name")
+    void shouldFallBackToPeer_whenForwardedHopIsHostName() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRemoteAddr()).thenReturn("127.0.0.1");
+        when(request.getHeader("X-Forwarded-For")).thenReturn("localhost");
+
+        XforwardHeaderFilter.ModifyRemoteAddress wrapper =
+                new XforwardHeaderFilter.ModifyRemoteAddress(
+                        request, Set.of("127.0.0.1"), Set.of());
+
+        assertThat(wrapper.getRemoteAddr()).isEqualTo("127.0.0.1");
+    }
+
+    @Test
+    @DisplayName("CIDR membership should not resolve a host name that would fall inside the range")
+    void shouldNotMatchCidr_whenCandidateIsHostName() {
+        XforwardHeaderFilter.CidrRange loopback = XforwardHeaderFilter.CidrRange.parse("127.0.0.0/8");
+
+        assertThat(loopback.contains("localhost")).isFalse();
+        assertThat(loopback.contains("127.0.0.9")).isTrue();
+        assertThat(loopback.contains("0:0:0:0:0:0:0:1")).isFalse();
+        assertThat(XforwardHeaderFilter.isTrustedProxy("localhost", Set.of(), Set.of(loopback))).isFalse();
+    }
+
+    @Test
+    @DisplayName("CIDR configuration should accept only address literals")
+    void shouldRejectCidrConfiguration_whenAddressIsHostName() {
+        assertThatThrownBy(() -> XforwardHeaderFilter.CidrRange.parse("localhost/8"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(XforwardHeaderFilter.parseCidrs("localhost/8, 10.0.0.0/24")).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("literal parsing should treat missing or blank text as no address")
+    void shouldReturnNoAddress_forMissingOrBlankText() {
+        assertThat(XforwardHeaderFilter.parseLiteral(null)).isNull();
+        assertThat(XforwardHeaderFilter.parseLiteral("")).isNull();
+        assertThat(XforwardHeaderFilter.parseLiteral("   ")).isNull();
+        assertThat(XforwardHeaderFilter.isValidIpAddress(null)).isFalse();
+    }
+
+    @Test
+    @DisplayName("CIDR configuration should refuse a prefix outside the address width")
+    void shouldRejectCidrConfiguration_whenPrefixIsOutOfRange() {
+        assertThatThrownBy(() -> XforwardHeaderFilter.CidrRange.parse("10.0.0.0/33"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CIDR prefix out of range");
+        assertThatThrownBy(() -> XforwardHeaderFilter.CidrRange.parse("10.0.0.0/-1"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CIDR prefix out of range");
+        assertThatThrownBy(() -> XforwardHeaderFilter.CidrRange.parse("10.0.0.0/x"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid CIDR");
+    }
+
+    @Test
+    @DisplayName("CIDR membership should compare the partial byte of a prefix that is not a multiple of 8")
+    void shouldMatchPartialBytePrefix_forNonOctetCidr() {
+        XforwardHeaderFilter.CidrRange range = XforwardHeaderFilter.CidrRange.parse("10.0.0.0/12");
+
+        assertThat(range.contains("10.15.255.1")).isTrue();
+        assertThat(range.contains("10.16.0.1")).isFalse();
+        assertThat(range.contains("11.0.0.1")).isFalse();
     }
 
     @Test

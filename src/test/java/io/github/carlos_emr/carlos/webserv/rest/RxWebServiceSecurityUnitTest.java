@@ -19,7 +19,8 @@ import io.github.carlos_emr.carlos.managers.*;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.PrescriptionConverter;
-import io.github.carlos_emr.carlos.webserv.rest.util.AccessDeniedExceptionMapper;
+import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.AccessDeniedExceptionMapper;
+import io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse;
 import jakarta.ws.rs.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -45,6 +46,7 @@ class RxWebServiceSecurityUnitTest extends CarlosUnitTestBase {
             @Override public LoggedInInfo getLoggedInInfo() { return info; }
         };
         service.securityInfoManager = mock(SecurityInfoManager.class);
+        service.legacyProjection = mock(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService.class);
         service.prescriptionManager = mock(PrescriptionManager.class);
         service.demographicManager = mock(DemographicManager.class);
         service.prescriptionConverter = mock(PrescriptionConverter.class);
@@ -113,7 +115,10 @@ class RxWebServiceSecurityUnitTest extends CarlosUnitTestBase {
         var denial = new AccessDeniedException("_rx", "r", 42);
         try (var response = new AccessDeniedExceptionMapper().toResponse(denial)) {
             assertThat(response.getStatus()).isEqualTo(403);
-            assertThat(response.getEntity()).isEqualTo("Access denied");
+            assertThat(response.getEntity()).isInstanceOf(ErrorResponse.class);
+            ErrorResponse body = (ErrorResponse) response.getEntity();
+            assertThat(body.getCode()).isEqualTo("ACCESS_DENIED");
+            assertThat(body.getMessage()).doesNotContain("42");
         }
     }
 

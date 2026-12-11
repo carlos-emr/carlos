@@ -1,0 +1,1999 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+
+/*
+ * Editing the layout on the ChartSpace page (#4349). Attached by chartspace.js
+ * only when the provider may change their own layout (_pref w).
+ *
+ *  - Editing is a mode: "Edit layout" in the patient bar turns it on and "Done"
+ *    off, and every page opens with it off. Only while it is on can a box be
+ *    dragged, its gear be seen, and a widget be added, the layout reset or saved
+ *    as the clinic default; the rest of the time the chart is only read.
+ *
+ *  - Drag a box by its title bar, or a "More boxes" chip, to a place in the left
+ *    or right column or above the notes, or onto "More boxes" to tuck it away.
+ *  - The gear in a box's title bar opens its settings: column, position, mode,
+ *    rows, heading colour, bold heading and text size. It does everything
+ *    dragging does, from the keyboard.
+ *  - The patient bar: drag a header item by its grip (or move it with the arrow
+ *    keys) within its row or to another row, take it out with x ("Edit layout"
+ *    stays), or add one from "Add to header".
+ *  - The page's sizes: drag the handle on a side column's inner edge for its
+ *    width, or the one under the boxes above the notes for their height (more
+ *    boxes fit there once it is taller); "Page sizes" sets them as numbers, with
+ *    how many boxes sit side by side above the notes.
+ *  - Every change shows at once and is saved to the provider's own layout
+ *    (encounter/chartspace/layout, POST with the CSRF token); "Reset my layout"
+ *    removes it, and an administrator can save it as the clinic default or reset
+ *    the clinic default to the built-in layout (both ask first).
+ *
+ * Layout changes go through chartspace-edit.js, which never mutates its input;
+ * handlers always read the current layout when they run, never a copy captured
+ * earlier. DOM is built with createElement/textContent only.
+ */
+(function (root) {
+  'use strict';
+
+  var SAVE_DELAY_MS = 500;
+  // Set just before the page reloads after adding a widget, so the editor comes back on.
+  var REOPEN_KEY = 'chartspace.editing.reopen';
+
+  function attach(page) {
+    var doc = page.doc;
+    var options = page.options;
+    var i18n = options.i18n || {};
+    var t = i18n.edit || {};
+    var titles = i18n.titles || {};
+    var edit = root.ChartSpace.edit;
+    var url = options.contextPath + '/encounter/chartspace/layout';
+    // The template editor (ViewChartSpaceTemplate2Action). Opened from a chart (from=echart), its
+    // changes are for that chart only: the server checks each one (method=check) and stores nothing,
+    // the chart shows it (its ChartSpace.applyLayout) until it opens another patient, and "Save"
+    // stores it as the provider's own layout.
+    var template = options.template && typeof options.template === 'object' ? options.template : null;
+    var forChart = !!(template && template.from === 'echart');
+
+    function el(tag, className, content) {
+      var node = doc.createElement(tag);
+      if (className) {
+        node.className = className;
+      }
+      if (content !== undefined) {
+        node.textContent = content;
+      }
+      return node;
+    }
+
+    function fmt(pattern, args) {
+      return String(pattern || '').replace(/\{(\d)\}/g, function (match, index) {
+        return args[index] !== undefined ? String(args[index]) : match;
+      });
+    }
+
+    // ---- Saving ---------------------------------------------------------------------------
+
+    var status = doc.getElementById('cs-layout-status');
+    var resetButton = doc.getElementById('cs-layout-reset');
+    var clinicButton = doc.getElementById('cs-layout-save-clinic');
+    var editedMark = doc.getElementById('cs-layout-edited');
+    var saveTimer = null;
+    var scheduled = false;
+    var saving = false;
+    var pending = false;
+    // The save running now, for Done and the sample switch to wait for (flush).
+    var inFlight = Promise.resolve();
+    // Bumped by Keep, Discard and "Use text": a save or check started before one of them answers
+    // too late to be shown or sent to the chart, which already shows what the provider chose.
+    var generation = 0;
+    // The versions of the saved layouts this page shows (ChartSpaceLayoutService.version): a save
+    // sends its scope's back, and the server refuses it (409) when another window saved since.
+    var versions = { provider: options.layoutVersion || '', clinic: options.clinicLayoutVersion || '' };
+
+    function say(text) {
+      if (status) {
+        status.textContent = text || '';
+      }
+    }
+
+    /** Shows whose layout this is now: "(edited)" and Reset only for the provider's own. */
+    function showSource(source, customised) {
+      var own = source === 'PROVIDER' && customised === true;
+      if (editedMark) {
+        editedMark.hidden = !customised;
+      }
+      if (resetButton) {
+        resetButton.hidden = !own;
+      }
+    }
+
+    function token() {
+      var input = doc.querySelector('input[name="CSRF-TOKEN"]');
+      return input ? input.value : '';
+    }
+
+    /** POSTs to the layout endpoint; resolves with its JSON answer, rejects on any other answer. */
+    function post(params) {
+      if (params.method === 'save' && Object.prototype.hasOwnProperty.call(versions, params.scope)) {
+        params.basedOn = versions[params.scope];
+      }
+      var body = new root.URLSearchParams(params);
+      // csrf-token.jspf fetches the token on load; wait for it, but a failed fetch still lets the
+      // request go (and be refused) rather than leaving the save hanging.
+      var ready = root.csrfTokenReady ? Promise.resolve(root.csrfTokenReady).catch(function () {}) : Promise.resolve();
+      return ready.then(function () {
+        return send(body);
+      }).then(function (answer) {
+        if (answer && typeof answer.version === 'string' && Object.prototype.hasOwnProperty.call(versions, params.scope)) {
+          versions[params.scope] = answer.version;
+        }
+        return answer;
+      }, function (failure) {
+        if (failure && failure.conflict && typeof failure.conflict.version === 'string') {
+          versions[params.scope] = failure.conflict.version;
+        }
+        throw failure;
+      });
+    }
+
+    function send(body) {
+      return root.fetch(url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        // fetch() is not hijacked by CSRFGuard's script: the token goes in the header itself.
+        headers: { 'CSRF-TOKEN': token(), 'X-Requested-With': 'XMLHttpRequest' },
+        body: body
+      }).then(function (response) {
+        var type = response.headers.get('Content-Type') || '';
+        if (response.status === 409 && type.indexOf('application/json') === 0) {
+          // Another window saved since this page's layout: the answer is the layout stored now.
+          return response.json().then(function (answer) {
+            var conflict = new Error('layout changed in another window');
+            conflict.conflict = answer || {};
+            throw conflict;
+          });
+        }
+        if (!response.ok || type.indexOf('application/json') !== 0) {
+          throw new Error('layout request failed');
+        }
+        return response.json();
+      });
+    }
+
+    /**
+     * The chart that opened the template editor, told of a layout: for it alone, or saved. Nothing
+     * when that chart has closed (or this editor was opened from Preferences).
+     */
+    function tellChart(layout, saved) {
+      try {
+        var chart = root.opener && !root.opener.closed && root.opener.ChartSpace;
+        if (forChart && chart && typeof chart.applyLayout === 'function') {
+          chart.applyLayout(JSON.stringify(layout), saved);
+        }
+      } catch (e) {
+        // The chart has gone: the change stays in this editor until it is saved.
+      }
+    }
+
+    /**
+     * Where a changed layout goes: saved as the provider's own, or, opened from a chart, checked by
+     * the server (nothing stored) and shown on that chart only.
+     *
+     * @return {Promise<object>} the server's answer, whose layout the page then shows
+     */
+    function store(layout) {
+      if (!forChart) {
+        return post({ method: 'save', scope: 'provider', layout: JSON.stringify(layout) });
+      }
+      var mine = generation;
+      return post({ method: 'check', scope: 'provider', layout: JSON.stringify(layout) }).then(function (answer) {
+        // Not after Keep or Discard: the chart already shows what the provider chose there.
+        if (mine === generation) {
+          tellChart(answer.layout, false);
+        }
+        return answer;
+      });
+    }
+
+    /**
+     * Another window saved the layout since this page showed it: this change is not saved, and the
+     * page shows the stored layout instead, so neither window silently undoes the other.
+     */
+    function showConflict(answer) {
+      root.clearTimeout(saveTimer);
+      scheduled = false;
+      pending = false;
+      if (answer.layout) {
+        savedLayout = answer.layout;
+        page.relayout(answer.layout);
+      }
+      showSource(answer.source, answer.customised);
+      say(t.changedElsewhere);
+    }
+
+    function save() {
+      scheduled = false;
+      if (saving) {
+        pending = true;
+        return;
+      }
+      saving = true;
+      pending = false;
+      var mine = generation;
+      say(t.saving);
+      inFlight = store(page.layout()).then(function (answer) {
+        saving = false;
+        if (mine !== generation) {
+          return;
+        }
+        if (!forChart) {
+          showSource(answer.source, answer.customised);
+        }
+        if (pending) {
+          save();
+          return inFlight;
+        }
+        // The server's copy wins: it may have dropped something this page could not check.
+        page.relayout(answer.layout);
+        say(forChart ? t.forChartOnly : t.saved);
+      }).catch(function (failure) {
+        saving = false;
+        if (mine !== generation) {
+          return;
+        }
+        if (failure && failure.conflict) {
+          showConflict(failure.conflict);
+          return;
+        }
+        say(t.saveFailed);
+        if (pending) {
+          save();
+          return inFlight;
+        }
+      });
+    }
+
+    /**
+     * Saves a change still waiting for its timer now, and resolves once no save is running: Done
+     * and the sample switch leave the page, which would drop the last change otherwise.
+     */
+    function flush() {
+      if (scheduled) {
+        root.clearTimeout(saveTimer);
+        save();
+      }
+      return inFlight.then(function () {
+        return saving || scheduled || pending ? flush() : undefined;
+      });
+    }
+
+    /** Keep, Discard or "Use text": whatever was waiting or running is replaced. */
+    function supersede() {
+      root.clearTimeout(saveTimer);
+      scheduled = false;
+      pending = false;
+      generation++;
+    }
+
+    // Leaving with a change not yet saved: the browser asks first (the text is its own).
+    root.addEventListener('beforeunload', function (event) {
+      if (scheduled || saving) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    });
+
+    /** Shows a changed layout at once and saves it shortly after (a burst of changes saves once). */
+    function change(next) {
+      if (!next) {
+        return;
+      }
+      page.relayout(next);
+      root.clearTimeout(saveTimer);
+      scheduled = true;
+      saveTimer = root.setTimeout(save, SAVE_DELAY_MS);
+    }
+
+    // From a chart, "Reset my layout" would change the saved layout behind the chart's back: the
+    // chart editor offers Save and Discard instead, and Preferences keeps Reset.
+    if (resetButton && forChart) {
+      resetButton.remove();
+      resetButton = null;
+    }
+    var keepButton = doc.getElementById('cs-layout-keep');
+    var discardButton = doc.getElementById('cs-layout-discard');
+    [keepButton, discardButton].forEach(function (button) {
+      if (button) {
+        button.hidden = !forChart;
+      }
+    });
+    // The layout the provider has saved, which Discard goes back to.
+    var savedLayout = options.layout || {};
+
+    /** Shows a layout here; a reload when its widgets differ from this page's (they need boxes). */
+    function showHere(layout) {
+      if (JSON.stringify(layout.widgets || {}) !== JSON.stringify(page.layout().widgets || {})) {
+        try {
+          root.sessionStorage.setItem(REOPEN_KEY, '1');
+        } catch (e) {
+          // The template editor opens editing anyway.
+        }
+        root.location.reload();
+        return;
+      }
+      page.relayout(layout);
+    }
+
+    if (forChart && keepButton) {
+      keepButton.addEventListener('click', function () {
+        supersede();
+        say(t.saving);
+        post({ method: 'save', scope: 'provider', layout: JSON.stringify(page.layout()) }).then(function (answer) {
+          savedLayout = answer.layout;
+          tellChart(answer.layout, true);
+          page.relayout(answer.layout);
+          showSource(answer.source, answer.customised);
+          say(t.keptSaved);
+        }).catch(function (failure) {
+          if (failure && failure.conflict) {
+            showConflict(failure.conflict);
+            tellChart(failure.conflict.layout, true);
+            return;
+          }
+          say(t.saveFailed);
+        });
+      });
+    }
+    if (forChart && discardButton) {
+      discardButton.addEventListener('click', function () {
+        supersede();
+        tellChart(savedLayout, true);
+        say(t.discarded);
+        showHere(savedLayout);
+      });
+    }
+
+    if (resetButton) {
+      resetButton.addEventListener('click', function () {
+        root.clearTimeout(saveTimer);
+        say(t.saving);
+        post({ method: 'reset', scope: 'provider' }).then(function (answer) {
+          page.relayout(answer.layout);
+          showSource(answer.source, answer.customised);
+          say(t.resetDone);
+        }).catch(function () {
+          say(t.saveFailed);
+        });
+      });
+    }
+
+    var resetClinicButton = doc.getElementById('cs-layout-reset-clinic');
+    if (resetClinicButton) {
+      // The endpoint checks _admin w again; the button is only rendered for administrators.
+      resetClinicButton.hidden = !options.canSaveClinic;
+      resetClinicButton.addEventListener('click', function () {
+        if (!root.confirm(t.confirmResetClinic || '')) {
+          return;
+        }
+        root.clearTimeout(saveTimer);
+        say(t.saving);
+        post({ method: 'reset', scope: 'clinic' }).then(function (answer) {
+          // What this administrator now sees: unchanged when they have their own layout.
+          page.relayout(answer.layout);
+          showSource(answer.source, answer.customised);
+          say(t.clinicResetDone);
+        }).catch(function () {
+          say(t.saveFailed);
+        });
+      });
+    }
+
+    // Switching preset: the server stores the choice and drops the provider's own layout; the page
+    // reloads (a preset can bring widgets this page has no card for) with the editor still on.
+    var presetSelect = doc.getElementById('cs-layout-preset');
+    if (presetSelect) {
+      var chosenPreset = presetSelect.value;
+      presetSelect.addEventListener('change', function () {
+        var next = presetSelect.value;
+        var name = presetSelect.options[presetSelect.selectedIndex].textContent;
+        // Only a customised layout has anything to lose.
+        if (editedMark && !editedMark.hidden && !root.confirm(fmt(t.confirmPreset, [name]))) {
+          presetSelect.value = chosenPreset;
+          return;
+        }
+        root.clearTimeout(saveTimer);
+        presetSelect.disabled = true;
+        say(t.saving);
+        // From a chart, the preset is for that chart only until saved: checked, not switched to.
+        var asked = forChart
+          ? post({ method: 'check', scope: 'provider', preset: next }).then(function (answer) {
+            tellChart(answer.layout, false);
+          })
+          : post({ method: 'preset', scope: 'provider', preset: next });
+        asked.then(function () {
+          say(fmt(t.presetDone, [name]));
+          try {
+            root.sessionStorage.setItem(REOPEN_KEY, '1');
+          } catch (e) {
+            // Without storage the page simply opens with the editor off.
+          }
+          root.location.reload();
+        }).catch(function () {
+          presetSelect.value = chosenPreset;
+          presetSelect.disabled = false;
+          say(t.saveFailed);
+        });
+      });
+    }
+
+    if (clinicButton) {
+      clinicButton.hidden = !options.canSaveClinic;
+      clinicButton.addEventListener('click', function () {
+        if (!root.confirm(t.confirmClinic || '')) {
+          return;
+        }
+        say(t.saving);
+        post({ method: 'save', scope: 'clinic', layout: JSON.stringify(page.layout()) }).then(function () {
+          say(t.clinicSaved);
+        }).catch(function (failure) {
+          // Another administrator saved the clinic's layout since: not overwritten.
+          say(failure && failure.conflict ? t.changedElsewhere : t.saveFailed);
+        });
+      });
+    }
+
+    showSource(options.layoutSource, options.layoutCustomised);
+
+    // ---- Title bar controls ---------------------------------------------------------------
+
+    Object.keys(page.cards).forEach(function (id) {
+      var head = page.cards[id].querySelector('.cs-block-head');
+      var gear = el('button', 'cs-gear', '⚙');
+      gear.setAttribute('type', 'button');
+      gear.setAttribute('aria-label', fmt(t.settings, [titles[id] || '']));
+      gear.setAttribute('title', fmt(t.settings, [titles[id] || '']));
+      gear.addEventListener('click', function () {
+        openSettings(id, gear);
+      });
+      head.insertBefore(gear, head.querySelector('.cs-block-count'));
+    });
+
+    // ---- Drag and drop --------------------------------------------------------------------
+
+    var dragId = null;
+    // How far above a side column a drop still counts as that column's top: the gap below the
+    // patient bar, and a little of the bar's edge.
+    var SIDE_REACH_PX = 24;
+    var body = doc.body;
+
+    function sourceOf(target) {
+      var node = target.closest && target.closest('.cs-block-head, .cs-chip');
+      if (!node) {
+        return null;
+      }
+      var holder = node.closest('[data-block]');
+      return holder ? holder.getAttribute('data-block') : null;
+    }
+
+    function clearMarks() {
+      Array.prototype.forEach.call(doc.querySelectorAll('.cs-drop-before, .cs-drop-after, .cs-drop-zone'), function (n) {
+        n.classList.remove('cs-drop-before', 'cs-drop-after', 'cs-drop-zone');
+      });
+    }
+
+    /** Where a drop lands: "More boxes", or before or after a card in a region, or a region's end. */
+    function targetOf(event) {
+      var target = event.target;
+      if (!target.closest) {
+        return null;
+      }
+      if (target.closest('#cs-drawer')) {
+        return { drawer: page.drawer };
+      }
+      var host = target.closest('#cs-top, #cs-left, #cs-right');
+      if (!host) {
+        // The empty space under a side column's last box belongs to that column, and so does the
+        // strip between the patient bar and the column's top, where a box is dropped to go first.
+        var side = target.closest('.cs-side-left, .cs-side-right') || sideAbove(event);
+        host = side ? side.querySelector('#cs-left, #cs-right') : null;
+      }
+      if (!host) {
+        return null;
+      }
+      var region = host.id.replace('cs-', '');
+      var card = target.closest('.cs-block');
+      if (card && host.contains(card) && card.getAttribute('data-block') !== dragId) {
+        var rect = card.getBoundingClientRect();
+        return { region: region, host: host, card: card, after: event.clientY > rect.top + rect.height / 2 };
+      }
+      // Not over a box (a box's very edge, the gap between two boxes, above the first): in a side
+      // column, the box goes before the first box whose middle is below the pointer, so aiming at
+      // the top puts it first; the end only below the last box. Above the notes, the boxes sit side
+      // by side: only above the first one is first.
+      var cards = shownCards(host);
+      for (var i = 0; i < cards.length; i++) {
+        var r = cards[i].getBoundingClientRect();
+        if (region === 'top' ? (i === 0 && event.clientY < r.top) : event.clientY < r.top + r.height / 2) {
+          return { region: region, host: host, card: cards[i], after: false };
+        }
+      }
+      return { region: region, host: host };
+    }
+
+    /** The boxes shown in a region, in order, other than the one being dragged. */
+    function shownCards(host) {
+      return Array.prototype.filter.call(host.querySelectorAll('.cs-block'), function (card) {
+        return card.offsetParent && card.getAttribute('data-block') !== dragId;
+      });
+    }
+
+    /** The side column whose top the pointer is just above, between it and the patient bar. */
+    function sideAbove(event) {
+      var sides = doc.querySelectorAll('.cs-side-left, .cs-side-right');
+      for (var i = 0; i < sides.length; i++) {
+        var r = sides[i].offsetParent ? sides[i].getBoundingClientRect() : null;
+        if (r && event.clientX >= r.left && event.clientX <= r.right && event.clientY < r.top
+            && event.clientY >= r.top - SIDE_REACH_PX) {
+          return sides[i];
+        }
+      }
+      return null;
+    }
+
+    /** The box a drop should go in front of: the card itself, the one after it, or the end. */
+    function beforeId(layout, drop) {
+      if (!drop.card) {
+        return null;
+      }
+      var id = drop.card.getAttribute('data-block');
+      if (!drop.after) {
+        return id;
+      }
+      var list = (layout[drop.region] || []).filter(function (x) {
+        return x !== dragId;
+      });
+      var next = list[list.indexOf(id) + 1];
+      return next === undefined ? null : next;
+    }
+
+    // A box dragged out of the open "More boxes" panel: the first quick move can leave the panel
+    // before the browser starts the drag; the panel would close and cancel it. So it stays open
+    // while the button is held down in it.
+    doc.addEventListener('mousedown', function (event) {
+      if (event.button === 0 && page.drawer && event.target.closest && event.target.closest('#cs-drawer')) {
+        page.drawer.classList.add('is-held');
+      }
+    });
+    doc.addEventListener('mouseup', function () {
+      if (page.drawer) {
+        page.drawer.classList.remove('is-held');
+      }
+    });
+
+    doc.addEventListener('dragstart', function (event) {
+      dragId = editMode ? sourceOf(event.target) : null;
+      if (!dragId) {
+        return;
+      }
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', titles[dragId] || dragId);
+      // Only after the drag has started: hiding the dragged element (a box in the open "More
+      // boxes" panel) during dragstart makes the browser cancel the drag. Then no box opens on
+      // hover while dragging, since an opening box would cover the places to drop.
+      root.setTimeout(function () {
+        body.classList.remove('cs-hover-expand');
+        body.classList.add('cs-dragging');
+        if (page.drawer) {
+          page.drawer.classList.remove('is-held');
+        }
+      }, 0);
+    });
+
+    doc.addEventListener('dragover', function (event) {
+      if (!dragId) {
+        return;
+      }
+      var drop = targetOf(event);
+      if (!drop) {
+        return;
+      }
+      event.preventDefault();
+      clearMarks();
+      if (drop.drawer) {
+        drop.drawer.classList.add('cs-drop-zone');
+      } else if (drop.card) {
+        drop.card.classList.add(drop.after ? 'cs-drop-after' : 'cs-drop-before');
+      } else {
+        drop.host.classList.add('cs-drop-zone');
+      }
+    });
+
+    doc.addEventListener('drop', function (event) {
+      if (!dragId) {
+        return;
+      }
+      var drop = targetOf(event);
+      if (!drop) {
+        return;
+      }
+      event.preventDefault();
+      var id = dragId;
+      var layout = page.layout();
+      if (drop.drawer) {
+        change(edit.setSetting(layout, id, 'mode', 'tuck'));
+      } else {
+        var next = edit.moveTo(layout, id, drop.region, beforeId(layout, drop), page.hasData(id));
+        if (next) {
+          change(next);
+        } else {
+          say(fmt(t.topFull, [edit.TOP_MAX]));
+        }
+      }
+      endDrag();
+    });
+
+    function endDrag() {
+      dragId = null;
+      clearMarks();
+      body.classList.remove('cs-dragging');
+      if (options.expandOnHover !== false) {
+        body.classList.add('cs-hover-expand');
+      }
+    }
+
+    doc.addEventListener('dragend', endDrag);
+
+    // ---- Box settings dialog --------------------------------------------------------------
+
+    var dialog = el('dialog', 'cs-dialog');
+    dialog.setAttribute('aria-labelledby', 'cs-dialog-title');
+    body.appendChild(dialog);
+    // The box whose settings the dialog shows (not edit mode, which is editMode below).
+    var settingsId = null;
+    var returnFocus = null;
+
+    /** The rows a closed box shows by default (--cs-visible-rows in chartspace.css). */
+    function visibleRowsSetting() {
+      var n = parseInt(root.getComputedStyle(body).getPropertyValue('--cs-visible-rows'), 10);
+      return n >= edit.MIN_ROWS && n <= edit.MAX_ROWS ? n : 6;
+    }
+
+    function field(labelText, control, help) {
+      var row = el('div', 'cs-field');
+      var label = el('label', '', labelText);
+      label.setAttribute('for', control.id);
+      row.appendChild(label);
+      var holder = el('div', 'cs-field-control');
+      holder.appendChild(control);
+      if (help) {
+        holder.appendChild(el('div', 'cs-field-help', help));
+      }
+      row.appendChild(holder);
+      return row;
+    }
+
+    function select(id, choices, value) {
+      var node = el('select', 'form-select form-select-sm');
+      node.id = id;
+      choices.forEach(function (choice) {
+        var option = el('option', '', choice[1]);
+        option.value = choice[0];
+        node.appendChild(option);
+      });
+      node.value = value;
+      return node;
+    }
+
+    /**
+     * Where a box can go: above the notes or a side column that is switched on. A switched-off
+     * column is listed only when it is where the box is now (keep), marked as off.
+     */
+    function columnChoices(keep) {
+      var closed = root.ChartSpace.layout.closedOf(page.layout().sizes);
+      return [['top', t.columnTop], ['left', t.columnLeft], ['right', t.columnRight]].filter(function (c) {
+        return !closed[c[0]] || c[0] === keep;
+      }).map(function (c) {
+        return closed[c[0]] ? [c[0], fmt(t.columnOff, [c[1]])] : c;
+      });
+    }
+
+    function build() {
+      var id = settingsId;
+      var layout = page.layout();
+      var settings = edit.settingsOf(layout, id);
+      var region = edit.regionOf(layout, id);
+      while (dialog.firstChild) {
+        dialog.removeChild(dialog.firstChild);
+      }
+      dialog.appendChild(el('h2', 'cs-dialog-title', fmt(t.dialogTitle, [titles[id] || ''])));
+      dialog.lastChild.id = 'cs-dialog-title';
+
+      var column = select('cs-d-column', columnChoices(region), region);
+      column.addEventListener('change', function () {
+        var next = edit.moveTo(page.layout(), id, column.value, null, page.hasData(id));
+        if (next) {
+          change(next);
+        } else {
+          say(fmt(t.topFull, [edit.TOP_MAX]));
+        }
+        build();
+      });
+      dialog.appendChild(field(t.column, column));
+
+      var list = layout[region] || [];
+      var position = el('div', 'cs-position');
+      position.id = 'cs-d-position';
+      [['moveUp', -1, '↑'], ['moveDown', 1, '↓']].forEach(function (m) {
+        var button = el('button', 'btn btn-sm btn-outline-secondary', m[2] + ' ' + (t[m[0]] || ''));
+        button.setAttribute('type', 'button');
+        var to = list.indexOf(id) + m[1];
+        button.disabled = to < 0 || to >= list.length;
+        button.addEventListener('click', function () {
+          change(edit.moveBy(page.layout(), id, m[1]));
+          build();
+          // Keep the keyboard on the same button after the dialog is rebuilt.
+          var again = dialog.querySelector('[data-move="' + m[0] + '"]');
+          if (again && !again.disabled) {
+            again.focus();
+          }
+        });
+        button.setAttribute('data-move', m[0]);
+        position.appendChild(button);
+      });
+      position.appendChild(el('span', 'cs-field-help', fmt(t.positionOf, [list.indexOf(id) + 1, list.length])));
+      var positionRow = field(t.position, position);
+      positionRow.querySelector('label').removeAttribute('for');
+      dialog.appendChild(positionRow);
+
+      var mode = select('cs-d-mode', [['auto', t.modeAuto], ['always', t.modeAlways], ['tuck', t.modeTuck], ['off', t.modeOff]],
+        settings.mode);
+      mode.addEventListener('change', function () {
+        change(edit.setSetting(page.layout(), id, 'mode', mode.value));
+      });
+      dialog.appendChild(field(t.shows, mode));
+
+      var rows = el('input', 'form-control form-control-sm');
+      rows.id = 'cs-d-rows';
+      rows.type = 'number';
+      rows.min = String(edit.MIN_ROWS);
+      rows.max = String(edit.MAX_ROWS);
+      var noLimit = root.ChartSpace.layout.rowLimit(id, settings.rows) === Infinity;
+      rows.value = settings.rows ? String(settings.rows) : '';
+      rows.disabled = noLimit;
+      rows.addEventListener('change', function () {
+        change(edit.setSetting(page.layout(), id, 'rows', rows.value === '' ? null : Number(rows.value)));
+      });
+      dialog.appendChild(field(t.rows, rows, t.rowsHelp));
+
+      // No limit: the box shows every row (rows 0). Allergies has no limit until its rows are set.
+      var all = el('input', 'form-check-input');
+      all.id = 'cs-d-nolimit';
+      all.type = 'checkbox';
+      all.checked = noLimit;
+      all.addEventListener('change', function () {
+        var value = null;
+        if (all.checked) {
+          value = edit.ROWS_NO_LIMIT;
+        } else if (rows.value !== '') {
+          value = Number(rows.value);
+        } else if (root.ChartSpace.layout.rowLimit(id, null) === Infinity) {
+          // A box with no limit by default needs a number to have one: the page's closed-box rows.
+          value = visibleRowsSetting();
+          rows.value = String(value);
+        }
+        rows.disabled = all.checked;
+        change(edit.setSetting(page.layout(), id, 'rows', value));
+      });
+      dialog.appendChild(field(t.noLimit, all, t.noLimitHelp));
+
+      var colour = el('input', 'form-control form-control-color');
+      colour.id = 'cs-d-colour';
+      colour.type = 'color';
+      var current = page.cards[id].querySelector('.cs-block-head');
+      colour.value = settings.color || rgbToHex(root.getComputedStyle(current).backgroundColor) || '#5a5a5a';
+      colour.addEventListener('input', function () {
+        change(edit.setSetting(page.layout(), id, 'color', colour.value));
+      });
+      var colourBox = el('div', 'cs-colour');
+      colourBox.appendChild(colour);
+      var colourReset = el('button', 'btn btn-sm btn-outline-secondary', t.colourDefault || '');
+      colourReset.setAttribute('type', 'button');
+      colourReset.addEventListener('click', function () {
+        change(edit.setSetting(page.layout(), id, 'color', null));
+        build();
+      });
+      colourBox.appendChild(colourReset);
+      dialog.appendChild(field(t.colour, colourBox));
+
+      var bold = el('input', 'form-check-input');
+      bold.id = 'cs-d-bold';
+      bold.type = 'checkbox';
+      bold.checked = settings.bold;
+      bold.addEventListener('change', function () {
+        change(edit.setSetting(page.layout(), id, 'bold', bold.checked));
+      });
+      dialog.appendChild(field(t.bold, bold));
+
+      var text = select('cs-d-text', [['sm', t.textSm], ['md', t.textMd], ['lg', t.textLg], ['xl', t.textXl]],
+        settings.text || 'md');
+      text.addEventListener('change', function () {
+        change(edit.setSetting(page.layout(), id, 'text', text.value === 'md' ? null : text.value));
+      });
+      dialog.appendChild(field(t.textSize, text));
+
+      var actions = el('div', 'cs-dialog-actions');
+      var reset = el('button', 'btn btn-sm btn-outline-secondary', t.resetBox || '');
+      reset.setAttribute('type', 'button');
+      reset.addEventListener('click', function () {
+        change(edit.resetBox(page.layout(), id));
+        build();
+      });
+      actions.appendChild(reset);
+      if (edit.isWidget(layout, id)) {
+        var remove = el('button', 'btn btn-sm btn-outline-danger', t.removeWidget || '');
+        remove.setAttribute('type', 'button');
+        remove.addEventListener('click', function () {
+          returnFocus = null;
+          change(edit.removeWidget(page.layout(), id));
+          dialog.close();
+          say(t.widgetRemoved);
+        });
+        actions.appendChild(remove);
+      }
+      var close = el('button', 'btn btn-sm btn-primary', t.close || '');
+      close.setAttribute('type', 'button');
+      close.addEventListener('click', function () {
+        dialog.close();
+      });
+      actions.appendChild(close);
+      dialog.appendChild(actions);
+    }
+
+    function rgbToHex(rgb) {
+      var m = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(rgb || '');
+      if (!m) {
+        return '';
+      }
+      return '#' + [m[1], m[2], m[3]].map(function (n) {
+        return ('0' + Number(n).toString(16)).slice(-2);
+      }).join('');
+    }
+
+    function openSettings(id, opener) {
+      settingsId = id;
+      returnFocus = opener;
+      build();
+      dialog.showModal();
+    }
+
+    dialog.addEventListener('close', function () {
+      settingsId = null;
+      if (returnFocus && returnFocus.isConnected) {
+        returnFocus.focus();
+      }
+    });
+
+    // ---- Add a widget -------------------------------------------------------------------
+
+    // What each widget is built from: a measurement type, several, or eForms. Ocean has nothing to
+    // choose: the toolbar draws itself.
+    var WIDGETS = {
+      latestResult: { list: 'measurements', many: false },
+      findings: { list: 'measurements', many: true },
+      links: { list: 'eforms', many: true },
+      ocean: { list: null, many: false },
+      photos: { list: null, many: false }
+    };
+
+    /** The Photos bar is offered while the layout has none (one per layout). */
+    function offersPhotos() {
+      var widgets = page.layout().widgets || {};
+      return !Object.keys(widgets).some(function (id) {
+        return widgets[id] && widgets[id].type === 'photos';
+      });
+    }
+
+    /** Ocean is offered once the clinic has it configured, and only while the layout has none. */
+    function offersOcean() {
+      var widgets = page.layout().widgets || {};
+      return !!(options.ocean && options.ocean.configured) && !Object.keys(widgets).some(function (id) {
+        return widgets[id] && widgets[id].type === 'ocean';
+      });
+    }
+    var addButton = doc.getElementById('cs-layout-add-widget');
+    var adder = el('dialog', 'cs-dialog cs-adder');
+    adder.setAttribute('aria-labelledby', 'cs-adder-title');
+    body.appendChild(adder);
+    var optionCache = {};
+
+    /** The choices for one list, fetched once per page from encounter/chartspace/widgetOptions. */
+    function choicesFor(list) {
+      if (!optionCache[list]) {
+        optionCache[list] = root.fetch(options.contextPath + '/encounter/chartspace/widgetOptions?list=' + list, {
+          credentials: 'same-origin'
+        }).then(function (response) {
+          var type = response.headers.get('Content-Type') || '';
+          if (!response.ok || type.indexOf('application/json') !== 0) {
+            throw new Error('widget options failed');
+          }
+          return response.json();
+        }).then(function (items) {
+          // Only plain values and labels are kept; labels are written with textContent.
+          return (Array.isArray(items) ? items : []).filter(function (item) {
+            return item && (typeof item.value === 'string' || typeof item.value === 'number') && typeof item.label === 'string';
+          });
+        }).catch(function (error) {
+          delete optionCache[list];
+          throw error;
+        });
+      }
+      return optionCache[list];
+    }
+
+    function openAdder() {
+      while (adder.firstChild) {
+        adder.removeChild(adder.firstChild);
+      }
+      var form = el('form', 'cs-adder-form');
+      form.setAttribute('method', 'dialog');
+      var heading = el('h2', 'cs-dialog-title', t.addWidget || '');
+      heading.id = 'cs-adder-title';
+      form.appendChild(heading);
+
+      var typeChoices = [['latestResult', t.widgetLatest], ['findings', t.widgetFindings], ['links', t.widgetLinks]];
+      if (offersOcean()) {
+        typeChoices.push(['ocean', t.widgetOcean]);
+      }
+      if (offersPhotos()) {
+        typeChoices.push(['photos', t.widgetPhotos]);
+      }
+      var type = select('cs-w-type', typeChoices, 'latestResult');
+      form.appendChild(field(t.widgetType, type));
+      var columns = columnChoices(null);
+      var column = select('cs-w-column', columns, columns.some(function (c) {
+        return c[0] === 'right';
+      }) ? 'right' : columns[columns.length - 1][0]);
+      form.appendChild(field(t.column, column));
+      var title = el('input', 'form-control form-control-sm');
+      title.id = 'cs-w-title';
+      title.type = 'text';
+      title.maxLength = 40;
+      var titleTouched = false;
+      title.addEventListener('input', function () {
+        titleTouched = true;
+      });
+      form.appendChild(field(t.widgetTitle, title));
+
+      var search = el('input', 'form-control form-control-sm');
+      search.id = 'cs-w-search';
+      search.type = 'search';
+      search.setAttribute('autocomplete', 'off');
+      var searchField = field(t.widgetSearch, search);
+      form.appendChild(searchField);
+      var choices = el('fieldset', 'cs-choices');
+      choices.id = 'cs-w-choices';
+      var legend = el('legend', 'visually-hidden', t.widgetChoices || '');
+      choices.appendChild(legend);
+      var list = el('div', 'cs-choice-list');
+      choices.appendChild(list);
+      form.appendChild(choices);
+      var message = el('p', 'cs-field-help', '');
+      message.setAttribute('role', 'status');
+      form.appendChild(message);
+
+      var actions = el('div', 'cs-dialog-actions');
+      var cancel = el('button', 'btn btn-sm btn-outline-secondary', t.cancel || '');
+      cancel.setAttribute('type', 'button');
+      cancel.addEventListener('click', function () {
+        adder.close();
+      });
+      actions.appendChild(cancel);
+      var submit = el('button', 'btn btn-sm btn-primary', t.widgetAdd || '');
+      submit.setAttribute('type', 'submit');
+      actions.appendChild(submit);
+      form.appendChild(actions);
+      adder.appendChild(form);
+
+      function chosen() {
+        return Array.prototype.filter.call(list.querySelectorAll('input'), function (input) {
+          return input.checked;
+        });
+      }
+
+      /** Fills the title from what is chosen, until the provider types one of their own. */
+      function suggestTitle() {
+        if (titleTouched) {
+          return;
+        }
+        var picked = chosen();
+        if (type.value === 'latestResult' && picked.length) {
+          title.value = picked[0].getAttribute('data-label');
+        } else {
+          title.value = type.value === 'findings' ? (t.widgetFindings || '') : type.value === 'links' ? (t.widgetLinks || '')
+            : type.value === 'ocean' ? (t.widgetOcean || '') : type.value === 'photos' ? (t.widgetPhotos || '') : '';
+        }
+      }
+
+      function filter() {
+        var query = search.value.trim().toLowerCase();
+        var shown = 0;
+        Array.prototype.forEach.call(list.children, function (row) {
+          var match = !query || row.getAttribute('data-search').indexOf(query) !== -1;
+          row.hidden = !match;
+          shown += match ? 1 : 0;
+        });
+        message.textContent = shown || !list.children.length ? '' : (t.widgetNone || '');
+      }
+
+      function fill() {
+        var spec = WIDGETS[type.value];
+        while (list.firstChild) {
+          list.removeChild(list.firstChild);
+        }
+        searchField.hidden = !spec.list;
+        choices.hidden = !spec.list;
+        if (!spec.list) {
+          message.textContent = '';
+          suggestTitle();
+          return;
+        }
+        message.textContent = t.widgetLoading || '';
+        choicesFor(spec.list).then(function (items) {
+          message.textContent = '';
+          items.forEach(function (item, index) {
+            var row = el('div', 'form-check');
+            var input = el('input', 'form-check-input');
+            input.type = spec.many ? 'checkbox' : 'radio';
+            input.name = 'cs-w-choice';
+            input.id = 'cs-w-choice-' + index;
+            input.value = String(item.value);
+            input.setAttribute('data-label', item.label);
+            input.addEventListener('change', suggestTitle);
+            var label = el('label', 'form-check-label', item.label + (spec.list === 'measurements' ? ' (' + item.value + ')' : ''));
+            label.setAttribute('for', input.id);
+            row.setAttribute('data-search', (item.label + ' ' + item.value).toLowerCase());
+            row.appendChild(input);
+            row.appendChild(label);
+            list.appendChild(row);
+          });
+          filter();
+          suggestTitle();
+        }).catch(function () {
+          message.textContent = t.widgetOptionsFailed || '';
+        });
+      }
+
+      type.addEventListener('change', function () {
+        fill();
+      });
+      search.addEventListener('input', filter);
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var picked = chosen();
+        // Ocean and Photos have nothing to choose: the box draws itself.
+        var ocean = type.value === 'ocean' || type.value === 'photos';
+        if (!ocean && !picked.length) {
+          message.textContent = t.widgetPickOne || '';
+          return;
+        }
+        var settings = ocean ? {}
+          : type.value === 'latestResult' ? { mtype: picked[0].value }
+            : type.value === 'findings' ? { mtypes: picked.map(function (input) { return input.value; }) }
+              : { eforms: picked.map(function (input) { return parseInt(input.value, 10); }) };
+        var added = edit.addWidget(page.layout(), {
+          type: type.value,
+          title: title.value.trim() || (ocean ? (type.value === 'photos' ? (t.widgetPhotos || '') : (t.widgetOcean || ''))
+            : picked[0].getAttribute('data-label')),
+          settings: settings
+        }, column.value);
+        if (!added) {
+          message.textContent = fmt(t.topFull, [edit.TOP_MAX]);
+          return;
+        }
+        submit.disabled = true;
+        root.clearTimeout(saveTimer);
+        message.textContent = t.saving || '';
+        // A new widget needs its own card and data, so the page reloads once it is saved.
+        store(added.layout).then(function () {
+          try {
+            root.sessionStorage.setItem(REOPEN_KEY, '1');
+          } catch (e) {
+            // Without storage the page simply opens with the editor off.
+          }
+          root.location.reload();
+        }).catch(function () {
+          submit.disabled = false;
+          message.textContent = t.saveFailed || '';
+        });
+      });
+
+      fill();
+      adder.showModal();
+      search.focus();
+    }
+
+    if (addButton) {
+      addButton.addEventListener('click', openAdder);
+      adder.addEventListener('close', function () {
+        addButton.focus();
+      });
+    }
+
+    // ---- Page sizes -------------------------------------------------------------------------
+
+    // The column widths and the area above the notes (the layout's sizes, chartspace-layout.js
+    // SIZES): dragged by the handles on the columns' inner edges and under the boxes above the
+    // notes, moved by the arrow keys on a focused handle, or typed in the "Page sizes" dialog. A
+    // drag shows at once and saves once, when it ends.
+    var layoutApi = root.ChartSpace.layout;
+    var SIZES = layoutApi.SIZES;
+    var layoutEl = page.layoutEl;
+    var leftSide = layoutEl ? layoutEl.querySelector('.cs-side-left') : null;
+    var rightSide = layoutEl ? layoutEl.querySelector('.cs-side-right') : null;
+
+    function sizes() {
+      return layoutApi.sizesOf(page.layout().sizes);
+    }
+
+    /** The grid's own width (inside its padding), which the columns' percentages are of. */
+    function gridBox() {
+      var r = layoutEl.getBoundingClientRect();
+      var style = root.getComputedStyle(layoutEl);
+      var padLeft = parseFloat(style.paddingLeft) || 0;
+      var padRight = parseFloat(style.paddingRight) || 0;
+      return { left: r.left + padLeft, right: r.right - padRight, width: Math.max(1, r.width - padLeft - padRight) };
+    }
+
+    /** One row of text in px (--cs-row-h), what the height above the notes is counted in. */
+    function rowPx() {
+      var value = String(root.getComputedStyle(body).getPropertyValue('--cs-row-h') || '').trim();
+      var n = parseFloat(value);
+      if (/rem$/.test(value)) {
+        n *= parseFloat(root.getComputedStyle(doc.documentElement).fontSize) || 16;
+      }
+      return n > 0 ? n : 18;
+    }
+
+    /** The size now, set or the preset's as drawn: a column's percent, or the rows above the notes. */
+    function current(key) {
+      var set = sizes()[key];
+      if (set !== undefined) {
+        return set;
+      }
+      if (key === 'topRows') {
+        return Math.round(page.regions.top.getBoundingClientRect().height / rowPx());
+      }
+      if (key === 'topColumns') {
+        return 2;
+      }
+      var side = key === 'left' ? leftSide : rightSide;
+      return Math.round(side.getBoundingClientRect().width / gridBox().width * 100);
+    }
+
+    /** The largest a column may be now: its own maximum, less what the other column leaves the notes. */
+    function maxOf(key) {
+      if (key === 'left' || key === 'right') {
+        var other = key === 'left' ? 'right' : 'left';
+        var otherShown = (other === 'left' ? leftSide : rightSide).offsetParent ? current(other) : 0;
+        return Math.max(SIZES[key].min, Math.min(SIZES[key].max, 100 - layoutApi.MIN_MAIN - otherShown));
+      }
+      if (key === 'topRows' && page.topRoom) {
+        // No taller than leaves the notes their minimum on this window (chartspace.js topRoom).
+        var room = page.topRoom();
+        return room === Infinity ? SIZES.topRows.max
+          : Math.max(SIZES.topRows.min, Math.min(SIZES.topRows.max, Math.floor(room / rowPx())));
+      }
+      return SIZES[key].max;
+    }
+
+    function clamp(key, value) {
+      return Math.max(SIZES[key].min, Math.min(maxOf(key), Math.round(value)));
+    }
+
+    function valueText(key, value) {
+      return fmt(key === 'topRows' ? t.rowsValue : t.percent, [value]);
+    }
+
+    function handle(key, className, label, orientation) {
+      var node = el('div', 'cs-size-handle ' + className);
+      node.setAttribute('role', 'separator');
+      node.setAttribute('tabindex', '0');
+      node.setAttribute('aria-orientation', orientation);
+      node.setAttribute('aria-label', label || '');
+      node.setAttribute('aria-valuemin', String(SIZES[key].min));
+      node.setAttribute('title', (label || '') + '. ' + (t.handleHint || ''));
+      node.setAttribute('data-size', key);
+      return node;
+    }
+
+    var handles = {
+      left: handle('left', 'cs-size-col', t.handleLeft, 'vertical'),
+      right: handle('right', 'cs-size-col', t.handleRight, 'vertical'),
+      topRows: handle('topRows', 'cs-size-top', t.handleTop, 'horizontal')
+    };
+    var sizeLabel = el('div', 'cs-size-label');
+    sizeLabel.hidden = true;
+    if (layoutEl) {
+      layoutEl.appendChild(handles.left);
+      layoutEl.appendChild(handles.right);
+      layoutEl.appendChild(sizeLabel);
+    }
+    if (page.regions.top && page.regions.top.parentNode) {
+      // Under the boxes above the notes, in the page's flow: it is there only while editing.
+      page.regions.top.parentNode.insertBefore(handles.topRows, page.regions.top.nextSibling);
+    }
+
+    /** Puts the column handles on the columns' inner edges, in the gap; hides one whose column is not shown. */
+    function placeHandles() {
+      if (!layoutEl || !body.classList.contains('cs-editing')) {
+        return;
+      }
+      var box = layoutEl.getBoundingClientRect();
+      var gap = parseFloat(root.getComputedStyle(layoutEl).columnGap) || 0;
+      [['left', leftSide], ['right', rightSide]].forEach(function (pair) {
+        var node = handles[pair[0]];
+        var side = pair[1];
+        node.hidden = !side || !side.offsetParent;
+        if (node.hidden) {
+          return;
+        }
+        var r = side.getBoundingClientRect();
+        var edge = pair[0] === 'left' ? r.right + gap / 2 : r.left - gap / 2;
+        node.style.left = (edge - box.left - node.offsetWidth / 2) + 'px';
+      });
+      Object.keys(handles).forEach(function (key) {
+        var value = current(key);
+        handles[key].setAttribute('aria-valuenow', String(value));
+        handles[key].setAttribute('aria-valuemax', String(maxOf(key)));
+        handles[key].setAttribute('aria-valuetext', valueText(key, value));
+      });
+    }
+
+    function showLabel(key, value, event) {
+      if (!layoutEl) {
+        return;
+      }
+      var box = layoutEl.getBoundingClientRect();
+      sizeLabel.textContent = valueText(key, value);
+      sizeLabel.hidden = false;
+      sizeLabel.style.left = (event.clientX - box.left + 12) + 'px';
+      sizeLabel.style.top = (event.clientY - box.top + 12) + 'px';
+    }
+
+    /** The size the pointer asks for: a column's percent of the grid, or rows from the area's top. */
+    function valueAt(key, event) {
+      if (key === 'topRows') {
+        return clamp(key, (event.clientY - page.regions.top.getBoundingClientRect().top) / rowPx());
+      }
+      var grid = gridBox();
+      var px = key === 'left' ? event.clientX - grid.left : grid.right - event.clientX;
+      return clamp(key, px / grid.width * 100);
+    }
+
+    Object.keys(handles).forEach(function (key) {
+      var node = handles[key];
+      node.addEventListener('pointerdown', function (event) {
+        if (event.button !== 0) {
+          return;
+        }
+        event.preventDefault();
+        if (node.setPointerCapture) {
+          node.setPointerCapture(event.pointerId);
+        }
+        var latest = null;
+        body.classList.add('cs-resizing');
+        body.style.cursor = key === 'topRows' ? 'row-resize' : 'col-resize';
+        node.classList.add('is-dragging');
+        function move(e) {
+          var value = valueAt(key, e);
+          showLabel(key, value, e);
+          if (value !== latest) {
+            latest = value;
+            page.relayout(edit.setSize(page.layout(), key, value));
+          }
+        }
+        function up() {
+          node.removeEventListener('pointermove', move);
+          node.removeEventListener('pointerup', up);
+          node.removeEventListener('pointercancel', up);
+          body.classList.remove('cs-resizing');
+          body.style.cursor = '';
+          node.classList.remove('is-dragging');
+          sizeLabel.hidden = true;
+          if (latest !== null) {
+            change(page.layout());
+          }
+        }
+        node.addEventListener('pointermove', move);
+        node.addEventListener('pointerup', up);
+        node.addEventListener('pointercancel', up);
+      });
+      // The keyboard: the arrows grow or shrink by one (five with Shift), Delete puts back the
+      // preset's size. The left column grows to the right, the right one to the left.
+      node.addEventListener('keydown', function (event) {
+        var step = event.shiftKey ? 5 : 1;
+        var grow = { left: 'ArrowRight', right: 'ArrowLeft', topRows: 'ArrowDown' }[key];
+        var shrink = { left: 'ArrowLeft', right: 'ArrowRight', topRows: 'ArrowUp' }[key];
+        var next;
+        if (event.key === grow) {
+          next = clamp(key, current(key) + step);
+        } else if (event.key === shrink) {
+          next = clamp(key, current(key) - step);
+        } else if (event.key === 'Delete' || event.key === 'Backspace') {
+          next = null;
+        } else {
+          return;
+        }
+        event.preventDefault();
+        change(edit.setSize(page.layout(), key, next));
+      });
+    });
+
+    if (page.onFit) {
+      page.onFit(placeHandles);
+    }
+
+    // The "Page sizes" dialog: the same sizes as numbers. An empty field is the preset's size.
+    var sizesButton = doc.getElementById('cs-layout-sizes');
+    var sizer = el('dialog', 'cs-dialog cs-sizer');
+    sizer.setAttribute('aria-labelledby', 'cs-sizer-title');
+    body.appendChild(sizer);
+
+    function openSizer() {
+      while (sizer.firstChild) {
+        sizer.removeChild(sizer.firstChild);
+      }
+      var heading = el('h2', 'cs-dialog-title', t.sizes || '');
+      heading.id = 'cs-sizer-title';
+      sizer.appendChild(heading);
+      var inputs = {};
+      var fields = [
+        ['left', t.leftWidth, fmt(t.widthHelp, [SIZES.left.min, SIZES.left.max])],
+        ['right', t.rightWidth, fmt(t.widthHelp, [SIZES.right.min, SIZES.right.max])],
+        ['topRows', t.topRows, fmt(t.topRowsHelp, [SIZES.topRows.min, maxOf('topRows')])],
+        ['topColumns', t.topColumns, fmt(t.topColumnsHelp, [SIZES.topColumns.max])]
+      ];
+      var switches = {};
+      /** Shows what the layout holds now: the numbers, and each column on or off. */
+      function show() {
+        var closed = root.ChartSpace.layout.closedOf(page.layout().sizes);
+        ['left', 'right'].forEach(function (side) {
+          if (switches[side]) {
+            switches[side].checked = !closed[side];
+          }
+        });
+        var set = sizes();
+        fields.forEach(function (f) {
+          var input = inputs[f[0]];
+          input.value = set[f[0]] === undefined ? '' : String(set[f[0]]);
+          // The size drawn now, as a hint, when the preset's applies.
+          // A column that is off has no width to set, nor one drawn now.
+          input.disabled = !!closed[f[0]];
+          input.placeholder = input.disabled ? '' : String(current(f[0]));
+        });
+      }
+      fields.forEach(function (f) {
+        var input = el('input', 'form-control form-control-sm');
+        input.id = 'cs-sz-' + f[0];
+        input.type = 'number';
+        input.min = String(SIZES[f[0]].min);
+        input.max = String(maxOf(f[0]));
+        input.step = '1';
+        input.addEventListener('change', function () {
+          var value = input.value === '' ? null : Number(input.value);
+          change(edit.setSize(page.layout(), f[0], value === null ? null : clamp(f[0], value)));
+          // The server's rule may have narrowed the other column: show what the layout holds now.
+          show();
+        });
+        inputs[f[0]] = input;
+        sizer.appendChild(field(f[1], input, f[2]));
+      });
+      // Each side column on or off. A column switched off is never shown and takes no width; its
+      // boxes wait in "More boxes", in their places, until it is switched on again.
+      var columnsBox = el('fieldset', 'cs-choices');
+      columnsBox.appendChild(el('legend', 'cs-field-help', t.columnsShown || ''));
+      ['left', 'right'].forEach(function (side) {
+        var holder = el('div', 'form-check form-check-inline');
+        var box = el('input', 'form-check-input');
+        box.type = 'checkbox';
+        box.id = 'cs-sz-' + side + 'Column';
+        box.addEventListener('change', function () {
+          change(edit.setColumn(page.layout(), side, box.checked));
+          show();
+        });
+        var label = el('label', 'form-check-label', side === 'left' ? t.columnLeft : t.columnRight);
+        label.setAttribute('for', box.id);
+        holder.appendChild(box);
+        holder.appendChild(label);
+        columnsBox.appendChild(holder);
+        switches[side] = box;
+      });
+      columnsBox.appendChild(el('div', 'cs-field-help', t.columnsHelp || ''));
+      sizer.insertBefore(columnsBox, heading.nextSibling);
+      show();
+      var actions = el('div', 'cs-dialog-actions');
+      var reset = el('button', 'btn btn-sm btn-outline-secondary', t.resetSizes || '');
+      reset.setAttribute('type', 'button');
+      reset.addEventListener('click', function () {
+        change(edit.resetSizes(page.layout()));
+        show();
+      });
+      actions.appendChild(reset);
+      var close = el('button', 'btn btn-sm btn-primary', t.close || '');
+      close.setAttribute('type', 'button');
+      close.addEventListener('click', function () {
+        sizer.close();
+      });
+      actions.appendChild(close);
+      sizer.appendChild(actions);
+      sizer.showModal();
+      switches.left.focus();
+    }
+
+    if (sizesButton) {
+      sizesButton.addEventListener('click', openSizer);
+      sizer.addEventListener('close', function () {
+        sizesButton.focus();
+      });
+    }
+
+    // ---- Layout as text ---------------------------------------------------------------------
+
+    // The whole layout (columns, boxes, widgets, sizes, header) as JSON, to copy and keep or share,
+    // or to paste and use at once. Pasted text is never shown as it is: it goes to the server, which
+    // checks it as it checks any save (ChartSpaceLayoutValidator.parseSubmitted), and the page then
+    // shows what the server kept (reloading when the widgets changed). A refused or unreadable text
+    // changes nothing.
+    var textButton = doc.getElementById('cs-layout-text');
+    var texter = el('dialog', 'cs-dialog cs-texter');
+    texter.setAttribute('aria-labelledby', 'cs-texter-title');
+    body.appendChild(texter);
+
+    /** The layout as the text the dialog shows: indented, so it reads and diffs line by line. */
+    function layoutText() {
+      return JSON.stringify(page.layout(), null, 2);
+    }
+
+    function openTexter() {
+      while (texter.firstChild) {
+        texter.removeChild(texter.firstChild);
+      }
+      var heading = el('h2', 'cs-dialog-title', t.asText || '');
+      heading.id = 'cs-texter-title';
+      texter.appendChild(heading);
+      texter.appendChild(el('p', 'cs-field-help', t.asTextHelp || ''));
+      var area = el('textarea', 'form-control form-control-sm cs-layout-json');
+      area.id = 'cs-layout-json';
+      area.rows = 14;
+      area.spellcheck = false;
+      area.setAttribute('aria-labelledby', 'cs-texter-title');
+      area.value = layoutText();
+      texter.appendChild(area);
+      var status = el('p', 'cs-texter-status');
+      status.setAttribute('role', 'status');
+      status.setAttribute('aria-live', 'polite');
+      texter.appendChild(status);
+
+      var actions = el('div', 'cs-dialog-actions');
+      var left = el('div', 'cs-dialog-actions-start');
+      var copy = el('button', 'btn btn-sm btn-outline-secondary', t.copy || '');
+      copy.setAttribute('type', 'button');
+      copy.addEventListener('click', function () {
+        area.focus();
+        area.select();
+        var clip = root.navigator && root.navigator.clipboard;
+        if (!clip || typeof clip.writeText !== 'function') {
+          status.textContent = t.copyFailed || '';
+          return;
+        }
+        clip.writeText(area.value).then(function () {
+          status.textContent = t.copied || '';
+        }, function () {
+          status.textContent = t.copyFailed || '';
+        });
+      });
+      left.appendChild(copy);
+      var use = el('button', 'btn btn-sm btn-outline-primary', t.useText || '');
+      use.setAttribute('type', 'button');
+      use.addEventListener('click', function () {
+        var parsed;
+        try {
+          parsed = JSON.parse(area.value);
+        } catch (e) {
+          parsed = null;
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          status.textContent = t.notJson || '';
+          return;
+        }
+        // Whatever was waiting to be saved is replaced by the text.
+        supersede();
+        use.disabled = true;
+        status.textContent = t.saving || '';
+        var widgetsBefore = JSON.stringify(page.layout().widgets || {});
+        store(parsed).then(function (answer) {
+          if (JSON.stringify((answer.layout && answer.layout.widgets) || {}) !== widgetsBefore) {
+            // A widget added, taken out or changed needs its own card and data, as when one is
+            // added: the page reloads, with the editor open again.
+            try {
+              root.sessionStorage.setItem(REOPEN_KEY, '1');
+            } catch (e) {
+              // Without storage the page simply opens with the editor off.
+            }
+            root.location.reload();
+            return;
+          }
+          use.disabled = false;
+          if (!forChart) {
+            showSource(answer.source, answer.customised);
+          }
+          page.relayout(answer.layout);
+          area.value = layoutText();
+          status.textContent = t.textUsed || '';
+          say(forChart ? t.forChartOnly : t.saved);
+        }).catch(function (failure) {
+          use.disabled = false;
+          if (failure && failure.conflict) {
+            showConflict(failure.conflict);
+            area.value = layoutText();
+            status.textContent = t.changedElsewhere || '';
+            return;
+          }
+          status.textContent = t.textRefused || '';
+        });
+      });
+      left.appendChild(use);
+      actions.appendChild(left);
+      var close = el('button', 'btn btn-sm btn-primary', t.close || '');
+      close.setAttribute('type', 'button');
+      close.addEventListener('click', function () {
+        texter.close();
+      });
+      actions.appendChild(close);
+      texter.appendChild(actions);
+      texter.showModal();
+      area.focus();
+    }
+
+    if (textButton) {
+      textButton.addEventListener('click', openTexter);
+      texter.addEventListener('close', function () {
+        textButton.focus();
+      });
+    }
+
+    // ---- Header rows --------------------------------------------------------------------------
+
+    // The patient bar's items (chartspace-header.js), while editing: drag an item by its grip to
+    // another place in its row or another row (an empty row, shown while editing, starts a new
+    // one); the grip's arrow keys move it one place, or to the row above or below; x takes it out.
+    // The required items (the patient's name and date of birth, "Edit layout") have no x: they move
+    // but stay, so whose chart is open is never mistaken. "Add to header" lists what is not in the
+    // header yet.
+    var headerItems = root.ChartSpace.header;
+    var headerBar = doc.getElementById('cs-header');
+    var headerValues = options.headerValues && typeof options.headerValues === 'object' ? options.headerValues : {};
+    var headerLabels = (i18n.header && i18n.header.labels) || {};
+    var headerDrag = null;
+
+    /** The place of the header item holding node: {row, index, id, wrapper}, or null. */
+    function headerPlace(node) {
+      var wrapper = node && node.closest ? node.closest('.cs-hi') : null;
+      if (!wrapper || !headerBar || !headerBar.contains(wrapper)) {
+        return null;
+      }
+      return {
+        row: parseInt(wrapper.getAttribute('data-row'), 10),
+        index: parseInt(wrapper.getAttribute('data-index'), 10),
+        id: wrapper.getAttribute('data-header-item'),
+        wrapper: wrapper
+      };
+    }
+
+    /** Focuses the grip of the item now at row/index after the header was placed again. */
+    function focusHeaderItem(layout, id, row) {
+      var rows = edit.headerOf(layout);
+      var at = null;
+      rows.forEach(function (items, r) {
+        items.forEach(function (item, i) {
+          if (item === id && (at === null || (id === 'spacer' && r === Math.min(row, rows.length - 1)))) {
+            at = { row: r, index: i };
+          }
+        });
+      });
+      if (!at) {
+        return;
+      }
+      var grip = headerBar.querySelector('.cs-hi[data-row="' + at.row + '"][data-index="' + at.index + '"] .cs-hi-grip');
+      if (grip) {
+        grip.focus();
+      }
+    }
+
+    function headerLabel(id) {
+      return typeof headerLabels[id] === 'string' ? headerLabels[id] : id;
+    }
+
+    /** Where in a row a drop lands: before the first item the pointer is before, else the end. */
+    function headerDropIndex(rowEl, event) {
+      var wrappers = Array.prototype.filter.call(rowEl.children, function (n) {
+        return n.classList.contains('cs-hi');
+      });
+      for (var i = 0; i < wrappers.length; i++) {
+        var r = wrappers[i].getBoundingClientRect();
+        if (event.clientY < r.top || (event.clientY <= r.bottom && event.clientX < r.left + r.width / 2)) {
+          return { index: parseInt(wrappers[i].getAttribute('data-index'), 10), before: wrappers[i] };
+        }
+      }
+      return { index: wrappers.length ? parseInt(wrappers[wrappers.length - 1].getAttribute('data-index'), 10) + 1 : 0 };
+    }
+
+    function clearHeaderMarks() {
+      if (!headerBar) {
+        return;
+      }
+      Array.prototype.forEach.call(headerBar.querySelectorAll('.cs-hi-drop-before, .cs-row-drop'), function (n) {
+        n.classList.remove('cs-hi-drop-before', 'cs-row-drop');
+      });
+    }
+
+    if (headerBar && headerItems) {
+      headerBar.addEventListener('dragstart', function (event) {
+        var grip = event.target.closest ? event.target.closest('.cs-hi-grip') : null;
+        var at = editMode && grip ? headerPlace(grip) : null;
+        if (!at) {
+          return;
+        }
+        headerDrag = at;
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', headerLabel(at.id));
+        // A header item cannot go among the boxes, nor a box into the header.
+        event.stopPropagation();
+        root.setTimeout(function () {
+          body.classList.add('cs-header-dragging');
+        }, 0);
+      });
+      headerBar.addEventListener('dragover', function (event) {
+        var rowEl = headerDrag && event.target.closest ? event.target.closest('.cs-header-row') : null;
+        if (!rowEl) {
+          return;
+        }
+        event.preventDefault();
+        clearHeaderMarks();
+        var drop = headerDropIndex(rowEl, event);
+        if (drop.before) {
+          drop.before.classList.add('cs-hi-drop-before');
+        } else {
+          rowEl.classList.add('cs-row-drop');
+        }
+      });
+      headerBar.addEventListener('drop', function (event) {
+        var rowEl = headerDrag && event.target.closest ? event.target.closest('.cs-header-row') : null;
+        if (!rowEl) {
+          return;
+        }
+        event.preventDefault();
+        var from = headerDrag;
+        var to = { row: parseInt(rowEl.getAttribute('data-row'), 10), index: headerDropIndex(rowEl, event).index };
+        endHeaderDrag();
+        var next = edit.moveHeaderItem(page.layout(), from, to);
+        if (next) {
+          change(next);
+        }
+      });
+      headerBar.addEventListener('dragend', endHeaderDrag);
+
+      headerBar.addEventListener('keydown', function (event) {
+        var grip = event.target.closest ? event.target.closest('.cs-hi-grip') : null;
+        var at = editMode && grip ? headerPlace(grip) : null;
+        if (!at) {
+          return;
+        }
+        var to = {
+          ArrowLeft: { row: at.row, index: at.index - 1 },
+          ArrowRight: { row: at.row, index: at.index + 2 },
+          ArrowUp: { row: at.row - 1, index: Number.MAX_SAFE_INTEGER },
+          ArrowDown: { row: at.row + 1, index: Number.MAX_SAFE_INTEGER }
+        }[event.key];
+        if (!to) {
+          return;
+        }
+        event.preventDefault();
+        if (to.index < 0 || to.row < 0) {
+          return;
+        }
+        var next = edit.moveHeaderItem(page.layout(), at, to);
+        if (next) {
+          change(next);
+          focusHeaderItem(next, at.id, to.row);
+        }
+      });
+
+      headerBar.addEventListener('click', function (event) {
+        var button = event.target.closest ? event.target.closest('.cs-hi-remove') : null;
+        var at = editMode && button ? headerPlace(button) : null;
+        if (!at) {
+          return;
+        }
+        var next = edit.removeHeaderItem(page.layout(), at);
+        if (next) {
+          change(next);
+          say(fmt(t.headerRemoved, [headerLabel(at.id)]));
+        }
+      });
+    }
+
+    function endHeaderDrag() {
+      headerDrag = null;
+      clearHeaderMarks();
+      body.classList.remove('cs-header-dragging');
+    }
+
+    // "Add to header": what is not in the header yet, patient details first, and the row to add to.
+    var headerButton = doc.getElementById('cs-layout-add-header');
+    var headerAdder = el('dialog', 'cs-dialog cs-header-adder');
+    headerAdder.setAttribute('aria-labelledby', 'cs-header-adder-title');
+    body.appendChild(headerAdder);
+
+    function openHeaderAdder() {
+      while (headerAdder.firstChild) {
+        headerAdder.removeChild(headerAdder.firstChild);
+      }
+      var heading = el('h2', 'cs-dialog-title', t.addToHeader || '');
+      heading.id = 'cs-header-adder-title';
+      headerAdder.appendChild(heading);
+      var rows = edit.headerOf(page.layout());
+      var rowChoices = [];
+      for (var r = 0; r < Math.min(rows.length + 1, headerItems.MAX_ROWS); r++) {
+        rowChoices.push([String(r), fmt(t.headerRow, [r + 1])]);
+      }
+      var rowSelect = select('cs-ha-row', rowChoices, String(rows.length - 1));
+      headerAdder.appendChild(field(t.headerRowLabel, rowSelect));
+      var message = el('p', 'cs-dialog-msg');
+      message.setAttribute('role', 'status');
+      var choices = edit.headerChoices(page.layout());
+      // Several items may be picked, then added together: the page saves and reloads at most once.
+      var picked = [];
+      var addButton2 = el('button', 'btn btn-sm btn-primary', t.headerAddPicked || '');
+      addButton2.setAttribute('type', 'button');
+      addButton2.disabled = true;
+      function showPicked() {
+        addButton2.disabled = !picked.length;
+        addButton2.textContent = fmt(t.headerAddPicked, [picked.length]);
+      }
+      [['patient', t.headerPatient], ['other', t.headerControls]].forEach(function (group) {
+        var ids = choices.filter(function (id) {
+          return (headerItems.ITEMS[id] === 'patient') === (group[0] === 'patient');
+        });
+        if (!ids.length) {
+          return;
+        }
+        headerAdder.appendChild(el('h3', 'cs-dialog-sub', group[1] || ''));
+        var list = el('div', 'cs-header-choices');
+        ids.forEach(function (id) {
+          var button = el('button', 'btn btn-sm btn-outline-secondary', headerLabel(id));
+          button.setAttribute('type', 'button');
+          button.setAttribute('aria-pressed', 'false');
+          button.addEventListener('click', function () {
+            var at = picked.indexOf(id);
+            if (at === -1) {
+              picked.push(id);
+            } else {
+              picked.splice(at, 1);
+            }
+            button.setAttribute('aria-pressed', at === -1 ? 'true' : 'false');
+            showPicked();
+          });
+          list.appendChild(button);
+        });
+        headerAdder.appendChild(list);
+      });
+      addButton2.addEventListener('click', function () {
+        var row = parseInt(rowSelect.value, 10);
+        var next = page.layout();
+        var added = [];
+        picked.forEach(function (id) {
+          var after = edit.addHeaderItem(next, id, row);
+          if (after) {
+            next = after;
+            added.push(id);
+          }
+        });
+        if (!added.length) {
+          return;
+        }
+        var needsValues = added.some(function (id) {
+          return headerItems.ITEMS[id] === 'patient' && !Object.prototype.hasOwnProperty.call(headerValues, id);
+        });
+        if (needsValues) {
+          // The page has only the details already in the header: save, then reload once for the new ones.
+          addButton2.disabled = true;
+          root.clearTimeout(saveTimer);
+          message.textContent = t.saving || '';
+          store(next).then(function () {
+            try {
+              root.sessionStorage.setItem(REOPEN_KEY, '1');
+            } catch (e) {
+              // Without storage the page simply opens with the editor off.
+            }
+            root.location.reload();
+          }).catch(function () {
+            addButton2.disabled = false;
+            message.textContent = t.saveFailed || '';
+          });
+          return;
+        }
+        change(next);
+        headerAdder.close();
+        say(fmt(t.headerAdded, [added.map(headerLabel).join(', ')]));
+      });
+      headerAdder.appendChild(message);
+      var actions = el('div', 'cs-dialog-actions');
+      var close = el('button', 'btn btn-sm btn-outline-secondary', t.cancel || t.close || '');
+      close.setAttribute('type', 'button');
+      close.addEventListener('click', function () {
+        headerAdder.close();
+      });
+      actions.appendChild(addButton2);
+      actions.appendChild(close);
+      headerAdder.appendChild(actions);
+      showPicked();
+      headerAdder.showModal();
+      rowSelect.focus();
+    }
+
+    if (headerButton) {
+      headerButton.addEventListener('click', openHeaderAdder);
+      headerAdder.addEventListener('close', function () {
+        headerButton.focus();
+      });
+    }
+
+    // ---- Edit mode ------------------------------------------------------------------------
+
+    var editButton = doc.getElementById('cs-layout-edit');
+    var doneButton = doc.getElementById('cs-layout-done');
+    var editMode = false;
+
+    /**
+     * Turns the layout editor on or off: the title bars and "More boxes" chips become draggable
+     * (or stop being), and the page's cs-editing class shows the gears and the layout buttons
+     * (chartspace.css). Turning it off closes any open dialog.
+     */
+    function setEditing(on) {
+      editMode = on;
+      body.classList.toggle('cs-editing', on);
+      Object.keys(page.cards).forEach(function (id) {
+        var head = page.cards[id].querySelector('.cs-block-head');
+        if (on) {
+          head.setAttribute('draggable', 'true');
+          head.setAttribute('title', t.dragHint || '');
+        } else {
+          head.removeAttribute('draggable');
+          head.removeAttribute('title');
+        }
+      });
+      Array.prototype.forEach.call(doc.querySelectorAll('#cs-drawer-chips .cs-chip'), function (chip) {
+        if (on) {
+          chip.setAttribute('draggable', 'true');
+        } else {
+          chip.removeAttribute('draggable');
+        }
+      });
+      if (!on) {
+        [dialog, adder, sizer, texter, headerAdder].forEach(function (open) {
+          if (open.open) {
+            open.close();
+          }
+        });
+      }
+      if (editButton) {
+        // While editing, "Edit layout" is a header item to move like the others (by its grip); the
+        // editing controls, Done among them, are in the fixed bar at the top of the patient bar.
+        editButton.setAttribute('aria-pressed', on ? 'true' : 'false');
+        editButton.disabled = on;
+      }
+      say(on ? t.editingOn : '');
+      // An empty side column is shown while editing, as a place to drop a box (chartspace.js place).
+      page.relayout(page.layout());
+      placeHandles();
+    }
+
+    // The template editor is for editing only: Done leaves it, closing the window it was opened in,
+    // or going back where it was opened from.
+
+    if (doneButton) {
+      doneButton.addEventListener('click', function () {
+        if (template) {
+          leaveTemplate();
+          return;
+        }
+        setEditing(false);
+        if (editButton) {
+          editButton.focus();
+        }
+      });
+    }
+
+    function leaveTemplate() {
+      // The last change first: closing the window would drop a save still waiting for its timer.
+      flush().then(closeTemplate, closeTemplate);
+    }
+
+    function closeTemplate() {
+      if (root.opener && !root.opener.closed) {
+        root.close();
+      } else if (root.history && root.history.length > 1) {
+        root.history.back();
+      }
+    }
+
+    // The made-up patient: choosing another reloads the page with it; the layout is already saved.
+    var sampleSelect = doc.getElementById('cs-template-sample');
+    if (template && sampleSelect) {
+      sampleSelect.addEventListener('change', function () {
+        flush().then(function () {
+          switchSample();
+        }, switchSample);
+      });
+      var switchSample = function () {
+        var params = new root.URLSearchParams(root.location.search);
+        params.set('sample', sampleSelect.value);
+        try {
+          root.sessionStorage.setItem(REOPEN_KEY, '1');
+        } catch (e) {
+          // The template editor opens editing anyway.
+        }
+        root.location.search = params.toString();
+      };
+    }
+    if (editButton) {
+      editButton.addEventListener('click', function () {
+        setEditing(true);
+        // The button is disabled while editing, so the keyboard goes on to Done.
+        if (doneButton) {
+          doneButton.focus();
+        }
+      });
+    }
+    var reopen = false;
+    try {
+      reopen = root.sessionStorage.getItem(REOPEN_KEY) === '1';
+      root.sessionStorage.removeItem(REOPEN_KEY);
+    } catch (e) {
+      reopen = false;
+    }
+    setEditing(reopen || !!template);
+
+    return {
+      /** Turns editing on as the "Edit layout" button does (the page loads this file on that click). */
+      open: function () {
+        setEditing(true);
+        if (doneButton) {
+          doneButton.focus();
+        }
+      }
+    };
+  }
+
+  root.ChartSpace = root.ChartSpace || {};
+  root.ChartSpace.editor = { attach: attach };
+})(typeof window !== 'undefined' ? window : this);

@@ -28,15 +28,21 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ page import="org.owasp.encoder.Encode" %>
+
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page import="io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown" %>
 <%
-    String noteStr = (String) request.getAttribute("noteStr");
-    noteStr = SafeEncode.forHtmlContent(noteStr);
+    String rawNote = (String) request.getAttribute("noteStr");
+    String noteStr = SafeEncode.forHtmlContent(rawNote);
     Boolean raw = (Boolean) request.getAttribute("raw");
+    boolean formatted = Boolean.TRUE.equals(request.getAttribute("noteFormatted"));
     if (raw) {
 %>
 <%=noteStr%>
-<% } else { %>
+<% } else if (!formatted) { %>
 <%=noteStr.replaceAll("\n", "<br>")%>
+<% } else {
+    // Formatted (NoteMarkdown, #4349), with the stored text kept for the editor; both escaped.
+%>
+<div class="note-md"><%=NoteMarkdown.toHtml(rawNote)%></div><template class="note-src"><%=noteStr%></template>
 <%}%>

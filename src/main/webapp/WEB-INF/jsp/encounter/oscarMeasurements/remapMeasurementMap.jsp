@@ -30,13 +30,13 @@
 --%>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
 
 <%@ page
-        import="java.util.*, io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig, io.github.carlos_emr.CarlosProperties, io.github.carlos_emr.carlos.util.StringUtils" %>
+        import="java.util.*, io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.MeasurementMap" %>
 <%
 
@@ -177,8 +177,9 @@
                                 <%
                                     List<MeasurementMap> loincCodes = mmc.getLoincCodes(searchstring);
                                     for (MeasurementMap loincCode : loincCodes) {
+                                        String loincDisplay = loincCode.getLoincCode() + " - " + loincCode.getName();
                                 %>
-                                <option value="<%= loincCode.getLoincCode() %>"><%= loincCode.getLoincCode() + " - " + loincCode.getName()%>
+                                <option value="<carlos:encode value='<%= loincCode.getLoincCode() %>' context="htmlAttribute"/>"><carlos:encode value='<%= loincDisplay %>' context="html"/>
                                 </option>
                                 <% }%>
                             </select></td>

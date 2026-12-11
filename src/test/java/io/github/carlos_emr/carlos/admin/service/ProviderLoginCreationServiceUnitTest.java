@@ -29,14 +29,21 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -89,10 +96,14 @@ class ProviderLoginCreationServiceUnitTest {
     private final ProgramProviderDAO programProviderDao = mock(ProgramProviderDAO.class);
     private final ProviderDao providerDao = mock(ProviderDao.class);
     private final ProviderSiteDao providerSiteDao = mock(ProviderSiteDao.class);
+    private final SiteDao siteDao = mock(SiteDao.class);
+    private final SecUserRoleDao pmSecUserRoleDao = mock(SecUserRoleDao.class);
+    private final SecObjPrivilegeDao secObjPrivilegeDao = mock(SecObjPrivilegeDao.class);
     private final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
     private final Map<String, String> originalProperties = new HashMap<>();
     private final LoggedInInfo actor = mock(LoggedInInfo.class);
 
+    private UserAdminTargetValidator targetValidator;
     private ProviderLoginCreationService service;
     private MockedStatic<LogAction> logAction;
 
@@ -105,8 +116,14 @@ class ProviderLoginCreationServiceUnitTest {
         property("CASEMANAGEMENT", "all");
         property("multisites", "off");
         property("multioffice.admin.role.name", "");
+        when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
+        List<SecRole> defaultRoles = List.of(
+                role(1, "receptionist"), role(2, "doctor"), role(3, "admin"));
+        when(secRoleDao.findAllOrderByRole()).thenReturn(defaultRoles);
+        targetValidator = new UserAdminTargetValidator(
+                securityInfoManager, siteDao, pmSecUserRoleDao, securityDao, secObjPrivilegeDao, secRoleDao);
         service = new ProviderLoginCreationService(securityDao, secuserroleDao, secRoleDao,
-                programDao, programProviderDao, providerDao, providerSiteDao, securityInfoManager);
+                programDao, programProviderDao, providerDao, providerSiteDao, securityInfoManager, targetValidator);
         logAction = mockStatic(LogAction.class);
     }
 
@@ -402,7 +419,16 @@ class ProviderLoginCreationServiceUnitTest {
         @DisplayName("should limit a site-scoped administrator to providers sharing one of their sites")
         void shouldLimitToSharedSites_forSiteScopedAdministrator() {
             property("multisites", "on");
+            when(securityInfoManager.hasPrivilege(admin, "_admin", "w", null)).thenReturn(true);
             when(securityInfoManager.hasPrivilege(admin, "_site_access_privacy", "r", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilegeOrThrow(admin, "_site_access_privacy", "r", null)).thenReturn(true);
+            Site siteOne = new Site();
+            siteOne.setSiteId(1);
+            Site siteTwo = new Site();
+            siteTwo.setSiteId(2);
+            when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(siteOne));
+            when(siteDao.getActiveSitesByProviderNo("700001")).thenReturn(List.of(siteOne));
+            when(siteDao.getActiveSitesByProviderNo("700009")).thenReturn(List.of(siteTwo));
             List<Provider> shared = List.of(provider("700001", "1"));
             when(providerSiteDao.findActiveProvidersBySharedSites("999998")).thenReturn(shared);
             Provider elsewhere = provider("700009", "1");
@@ -410,6 +436,19 @@ class ProviderLoginCreationServiceUnitTest {
 
             assertThat(service.isEligibleProvider(admin, "700001")).isTrue();
             assertThat(service.isEligibleProvider(admin, "700009")).isFalse();
+        }
+
+        @Test
+        @DisplayName("should refuse full-admin provider target for delegated _admin.userAdmin w caller")
+        void shouldRefuseFullAdminProvider_forDelegatedUserAdmin() {
+            when(securityInfoManager.hasPrivilege(admin, "_admin", "w", null)).thenReturn(false);
+            Provider fullAdmin = provider("700050", "1");
+            when(providerDao.getProvider("700050")).thenReturn(fullAdmin);
+            SecUserRole adminRole = new SecUserRole("admin", "700050");
+            adminRole.setActive(true);
+            when(pmSecUserRoleDao.getUserRoles("700050")).thenReturn(List.of(adminRole));
+
+            assertThat(service.isEligibleProvider(admin, "700050")).isFalse();
         }
     }
 
@@ -427,8 +466,9 @@ class ProviderLoginCreationServiceUnitTest {
         }
 
         @Test
-        @DisplayName("should offer every configured role on a standalone install")
+        @DisplayName("should offer every configured role on a standalone install for full admin")
         void shouldOfferEveryRole_forStandaloneInstall() {
+            when(securityInfoManager.hasPrivilege(admin, "_admin", "w", null)).thenReturn(true);
             when(securityInfoManager.hasPrivilege(admin, "_site_access_privacy", "r", null)).thenReturn(true);
             property("multioffice.admin.role.name", "siteroot");
 
@@ -437,24 +477,39 @@ class ProviderLoginCreationServiceUnitTest {
         }
 
         @Test
-        @DisplayName("should withhold the multisite super-root role from a site-scoped administrator")
+        @DisplayName("should withhold the multisite super-root role from a site-scoped full administrator")
         void shouldWithholdSuperRootRole_forSiteScopedAdministrator() {
             property("multisites", "on");
             property("multioffice.admin.role.name", "siteroot");
-            when(securityInfoManager.hasPrivilege(admin, "_site_access_privacy", "r", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilege(admin, "_admin", "w", null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilegeOrThrow(admin, "_site_access_privacy", "r", null)).thenReturn(true);
 
             assertThat(service.assignableRoleNames(admin))
-                    .containsExactly("admin", "doctor", "receptionist");
+                    .containsExactly("doctor", "receptionist");
         }
 
         @Test
-        @DisplayName("should keep the super-root role for an administrator without site scoping")
+        @DisplayName("should keep the super-root role for an unrestricted full administrator")
         void shouldKeepSuperRootRole_withoutSiteAccessPrivacy() {
             property("multisites", "on");
             property("multioffice.admin.role.name", "siteroot");
+            when(securityInfoManager.hasPrivilege(admin, "_admin", "w", null)).thenReturn(true);
             when(securityInfoManager.hasPrivilege(admin, "_site_access_privacy", "r", null)).thenReturn(false);
 
             assertThat(service.assignableRoleNames(admin)).contains("siteroot");
+        }
+
+        @Test
+        @DisplayName("should withhold admin and custom _admin-granting roles from delegated _admin.userAdmin w callers")
+        void shouldWithholdAdminRoles_forDelegatedUserAdmin() {
+            when(securityInfoManager.hasPrivilege(admin, "_admin", "w", null)).thenReturn(false);
+            SecObjPrivilege customAdminGrant = new SecObjPrivilege();
+            customAdminGrant.setId(new SecObjPrivilegePrimaryKey("siteroot", "_admin"));
+            customAdminGrant.setPrivilege("x");
+            when(secObjPrivilegeDao.findByObjectNames(List.of("_admin", "_all"))).thenReturn(List.of(customAdminGrant));
+
+            assertThat(service.assignableRoleNames(admin))
+                    .containsExactly("doctor", "receptionist");
         }
     }
 }

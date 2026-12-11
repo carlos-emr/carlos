@@ -209,6 +209,28 @@ test('a valid UKPDS entry computes, including a decimal systolic between 149 and
   assert.equal(refusal(page), '');
 });
 
+// Finding 166 (#4553): individually valid fields can still be inconsistent.
+for (const [name, values, update, cells] of [
+  ['Framingham', FRAMINGHAM_VALID, calc.UpdateNonDiabetic, FRAMINGHAM_CELL],
+  ['UKPDS', UKPDS_VALID, calc.UpdateDiabetic, UKPDS_CELL],
+]) for (const hdl of ['4', '5']) {
+  test(`${name} refuses HDL ${hdl === '4' ? 'equal to' : 'above'} total cholesterol and clears stale risk`,
+    () => {
+      const page = fakePage(values);
+      update();
+      assert.ok(page.figures(cells).every(cell => /%$/.test(cell.textContent)), 'precondition: a calculated answer');
+      page.get('cCholesterol').value = '4';
+      page.get('cHDL').value = hdl;
+      update();
+      assertRefused(page, /HDL|cholesterol/i, 'cHDL', 'HDL must be below total cholesterol');
+      page.get('cHDL').value = '1';
+      update();
+      assert.equal(refusal(page), '');
+      assert.equal(page.get('cHDL').getAttribute('aria-invalid'), null);
+      assert.ok(page.figures(cells).every(cell => /%$/.test(cell.textContent)));
+    });
+}
+
 for (const [field, value, pattern, why] of [
   ['cSystolic', '', /systolic blood pressure/, 'blank systolic (threw and left the previous answer on screen)'],
   ['cALC', '', /A1C as a number from 3 to 20 %/, 'blank A1C'],
@@ -275,9 +297,21 @@ test('both pages load the shared age parser before js.js and prefill before comp
   assert.ok(fs.existsSync(path.join(RISKCALC, '../../../share/javascript/clinicalCalculatorAge.js')));
 });
 
-test('the chart calculators index passes the patient sex and age to this calculator', () => {
+test('the chart menu and both saved bookmarks keep the retired risk calculation out of clinical use', () => {
+  // The menu and the chart's Calculators drop-down are both built from EchartCalculator (so a
+  // clinic can switch entries off). Neither that list nor the page that renders it may bring the
+  // retired page back, and the coronary calculator that replaced it still receives sex and age.
+  const catalog = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'java', 'io', 'github',
+    'carlos_emr', 'carlos', 'encounter', 'display', 'EchartCalculator.java'), 'utf8');
+  assert.doesNotMatch(catalog, /riskcalc\//);
+  assert.match(catalog, /"\/encounter\/calculators\/ViewCoronaryArteryDiseaseRiskPrediction", true,/);
   const index = fs.readFileSync(path.join(WEBAPP, 'WEB-INF', 'jsp', 'encounter', 'calculators.jsp'), 'utf8');
-  assert.match(index, /riskcalc\/index\.html\?sex=\$\{sexEncoded\}&age=\$\{ageEncoded\}/);
+  assert.doesNotMatch(index, /riskcalc\//);
+  assert.match(index, /calculator\.url\(ctx, patientSex, patientAge\)/);
+  const descriptor = fs.readFileSync(path.join(WEBAPP, 'WEB-INF', 'web.xml'), 'utf8');
+  const rule = descriptor.match(/<security-constraint>(?:(?!<\/security-constraint>)[\s\S])*?riskcalc\/\*(?:(?!<\/security-constraint>)[\s\S])*?<\/security-constraint>/);
+  assert.ok(rule);
+  assert.match(rule[0], /<auth-constraint\s*\/>/);
 });
 
 /*
@@ -355,7 +389,7 @@ test('every refusal the browser check asserts is one the page makes, with the me
   for (const [refusals, valid, update] of [[FRAMINGHAM_REFUSALS, framingham, calc.UpdateNonDiabetic],
     [UKPDS_REFUSALS, ukpds, calc.UpdateDiabetic]]) {
     for (const scenario of refusals) {
-      const page = fakePage({ ...valid, [scenario.field]: scenario.value });
+      const page = fakePage({ ...valid, ...scenario.values, [scenario.field]: scenario.value });
       update();
       assertRefused(page, scenario.says, scenario.field, scenario.why);
     }

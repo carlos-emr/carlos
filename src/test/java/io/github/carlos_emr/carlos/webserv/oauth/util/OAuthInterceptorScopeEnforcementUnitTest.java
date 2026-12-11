@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.webserv.oauth.util;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ServiceAccessToken;
@@ -29,6 +30,7 @@ import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.oauth.Client;
+import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Leg;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuth1SignatureVerifier;
 
 import org.apache.cxf.interceptor.Fault;
@@ -46,6 +48,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -305,18 +308,26 @@ class OAuthInterceptorScopeEnforcementUnitTest {
      */
     private OAuthInterceptor interceptorWith(ServiceAccessToken accessToken) {
         OscarOAuthDataProvider dataProvider = mock(OscarOAuthDataProvider.class);
-        when(dataProvider.getClient(CONSUMER_KEY)).thenReturn(mock(Client.class));
-        when(dataProvider.findUnexpiredAccessToken(TOKEN)).thenReturn(accessToken);
+        when(dataProvider.getClient(CONSUMER_KEY))
+                .thenReturn(new Client(CONSUMER_KEY, "consumer-secret", "test-app", "http://localhost"));
+        when(dataProvider.findUnexpiredAccessToken(TOKEN, CONSUMER_KEY)).thenReturn(accessToken);
 
         ProviderDao providerDao = mock(ProviderDao.class);
-        when(providerDao.getProvider(PROVIDER_NO)).thenReturn(mock(Provider.class));
+        Provider activeProvider = new Provider();
+        activeProvider.setStatus("1");
+        when(providerDao.getProvider(PROVIDER_NO)).thenReturn(activeProvider);
 
         OAuth1SignatureVerifier verifier = mock(OAuth1SignatureVerifier.class);
-        when(verifier.verifySignature(any(), any())).thenReturn(TOKEN);
+        when(verifier.verifySignature(any(), any(), eq(OAuth1Leg.RESOURCE))).thenReturn(TOKEN);
+
+        io.github.carlos_emr.carlos.security.AccountLivenessResolver livenessResolver =
+                mock(io.github.carlos_emr.carlos.security.AccountLivenessResolver.class);
+        when(livenessResolver.isProviderLive(PROVIDER_NO)).thenReturn(true);
 
         OAuthInterceptor interceptor = new OAuthInterceptor();
         ReflectionTestUtils.setField(interceptor, "oauthDataProvider", dataProvider);
         ReflectionTestUtils.setField(interceptor, "providerDao", providerDao);
+        ReflectionTestUtils.setField(interceptor, "accountLivenessResolver", livenessResolver);
         ReflectionTestUtils.setField(interceptor, "verifier", verifier);
         return interceptor;
     }
@@ -357,6 +368,20 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         Message message = new MessageImpl();
         message.put(AbstractHTTPDestination.HTTP_REQUEST, request);
         return message;
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"full", "restricted", "enforced"})
+    void shouldBlockSoapTokenRevocation_inEveryOauthAccessMode(String mode) {
+        if ("enforced".equals(mode)) enableEnforcement();
+        else legacyMode(mode);
+        var interceptor = interceptorWith(authenticatedTokenGranting("demographic.write provider.write"));
+        var request = servletRequest("DELETE", "/services/soapTokens");
+        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(messageWith(request)), Fault.class);
+        assertThat(fault).isNotNull();
+        assertThat(fault.getStatusCode()).isEqualTo(403);
+        assertThat(fault.getCause()).hasMessage("blocked_endpoint");
+        assertThat(OAuthScopes.isKnownScope("soaptoken.write")).isFalse();
     }
 
     @Test

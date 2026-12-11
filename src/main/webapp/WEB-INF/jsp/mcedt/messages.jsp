@@ -30,17 +30,17 @@
 --%>
 
 <%@ taglib uri="/struts-tags" prefix="s"%>
-<%@ taglib uri="jakarta.tags.core" prefix="c"%> 
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt"%> 
-<%@ taglib uri="http://www.oscar-emr.com/tags/integration" prefix="i"%> 
-<%@ taglib uri="jakarta.tags.functions" prefix="fn"%>
+
+
+
+
 
 <!-- Display field errors -->
 <s:if test="hasFieldErrors()">
     <s:iterator value="fieldErrors">
         <s:iterator value="value">
             <div class="alert alert-danger">
-                <p><s:property escapeHtml="false" /></p>
+                <p><s:property /></p>
             </div>
         </s:iterator>
     </s:iterator>
@@ -50,7 +50,7 @@
 <s:if test="hasActionErrors()">
     <s:iterator value="actionErrors">
         <div class="alert alert-danger">
-            <p><s:property escapeHtml="false" /></p>
+            <p style="white-space: pre-line"><s:property /></p>
         </div>
     </s:iterator>
 </s:if>
@@ -59,7 +59,7 @@
 <s:if test="hasActionMessages()">
     <s:iterator value="actionMessages">
         <div class="alert alert-info">
-            <p><s:property escapeHtml="false" /></p>
+            <p style="white-space: pre-line"><s:property /></p>
         </div>
     </s:iterator>
 </s:if>

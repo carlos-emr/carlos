@@ -81,7 +81,20 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria;
  * @see MeasurementDaoImpl
  * @see io.github.carlos_emr.carlos.managers.MeasurementManager
  */
-public interface MeasurementDao extends AbstractDao<Measurement> {
+public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatientTableReadDao {
+
+    /**
+     * CDS export only: this patient's HL7 results filed as measurements (a {@code lab_no}
+     * extension) whose report is not routed to the patient as an HL7 lab, so the
+     * LaboratoryResults path cannot export them, counted by test name and observation date for
+     * the package ReadMe. Reads names, dates and identifiers only, never result values, and runs
+     * inside the caller's read-only capture transaction.
+     *
+     * @param patient demographic number of the chart being captured
+     * @return the readings by date, then test name; empty when there are none
+     */
+    java.util.List<io.github.carlos_emr.carlos.commn.dto.CdsExportUnlinkedLaboratoryReadingDto>
+            findCdsExportUnlinkedLaboratoryReadings(int patient);
 
     /**
      * Corrects only the patient ownership of a managed, source-linked lab measurement.
@@ -114,6 +127,9 @@ public interface MeasurementDao extends AbstractDao<Measurement> {
      * @return List<Measurement> up to the specified number of measurements
      */
     public List<Measurement> findByCreateDate(Date updatedAfterThisDateExclusive, int itemsToReturn);
+
+    /** Reads a batch strictly after a timestamp and unique row ID, in that order. */
+    List<Measurement> findByCreateDateAndId(Date after, int afterId, int limit);
 
     /**
      * Finds demographic IDs of patients who have measurements updated after a given date.

@@ -30,13 +30,23 @@
 --%>
 
 <%--
-    Renders a configured chart navigation module and its patient-specific items.
-    Features include permission-aware headings, expandable item lists, and issue
-    headings that clear the note filter through the chart's guarded reset handler.
-    Request attributes: DAO supplies the module heading, links and items; navbarName
-    identifies the module and cmd selects its write permission. Optional reloadURL
-    and numToDisplay parameters control refresh and the number of visible items.
-    @since 2026-10-14 (issue-heading reset behavior)
+    Left Navbar Display (LeftNavBarDisplay.jsp)
+    Shared renderer for each module panel (issues, allergies, measurements,
+    episode, etc.) in the encounter/e-chart left navigation column.
+
+    Reads a NavBarDisplayDAO from the "DAO" request attribute, populated by
+    the corresponding EctDisplay*2Action#getInfo() implementation, and
+    renders its heading (popup link, click-action link, or static label when
+    no action is configured — see NavBarDisplayDAO#hasInteractiveLeftHeading(),
+    issue #3444) plus its list of items with optional column-wrapping,
+    auto-complete, and popup-menu support.
+
+    Parameters (request attributes):
+    - DAO: NavBarDisplayDAO instance to render (required)
+    - navbarName: module identifier used for element IDs (e.g. "allergies")
+    - reloadURL, numToDisplay: pagination/reload query parameters
+
+    @since 2006 (original), heading interactivity documented 2026-08-13
 --%>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -58,16 +68,17 @@
 <%@page import="org.apache.commons.lang3.StringUtils" %>
 <%@page
         import="io.github.carlos_emr.carlos.encounter.pageUtil.NavBarDisplayDAO, io.github.carlos_emr.carlos.util.*, java.util.ArrayList, java.util.Date, java.util.Calendar, java.io.IOException" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.daos.security.SecobjprivilegeDao" %>
-<%@ page import="io.github.carlos_emr.carlos.model.security.Secobjprivilege" %>
+
+
+
 <%@ page import="java.util.List, java.util.regex.Pattern, java.util.regex.Matcher" %>
 <%@ page import="org.owasp.encoder.Encode" %>
-<%@ page import="io.github.carlos_emr.carlos.services.security.SecurityManager" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.util.DateUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <c:set var="ctx" value="${pageContext.request.contextPath}"
        scope="request"/>
@@ -86,13 +97,25 @@
 
     // Render auto-complete items with OWASP encoding (defense-in-depth, issue #1386)
     java.util.List<NavBarDisplayDAO.AutoCompleteItem> acItems = dao.getAutoCompleteItems();
-    if (!acItems.isEmpty()) {
+    if (!acItems.isEmpty() || "forms".equals(navbarName)) {
 %>
 <script type="text/javascript">
+<% if ("forms".equals(navbarName)) { %>
+replaceEncounterFormCompletions([
+<% for (NavBarDisplayDAO.AutoCompleteItem acItem : acItems) { %>
+    ['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlock"/>',
+     '<carlos:encode value='<%= acItem.jsExpression() %>' context="javaScriptBlock"/>',
+     '<carlos:encode value='<%= acItem.bgColour() %>' context="javaScriptBlock"/>'],
+<% } %>
+]);
+<% } else { %>
 <% for (NavBarDisplayDAO.AutoCompleteItem acItem : acItems) { %>
 itemColours['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlock"/>'] = '<carlos:encode value='<%= acItem.bgColour() %>' context="javaScriptBlock"/>';
-autoCompList.push('<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlock"/>');
+if (autoCompList.indexOf('<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlock"/>') === -1) {
+    autoCompList.push('<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlock"/>');
+}
 autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlock"/>'] = "<carlos:encode value='<%= acItem.jsExpression() %>' context="javaScriptBlock"/>";
+<% } %>
 <% } %>
 </script>
 <%
@@ -103,9 +126,12 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
     //Do we have a '+' command to display on the right of the module header?
     String rh = dao.getRightHeadingID();
     String rhid = dao.getRightHeadingID();
-    SecurityManager securityMgr = new SecurityManager();
+    String navCmd = (String) request.getAttribute("cmd");
+    String moduleOverride = navCmd != null ? "_" + navCmd.toLowerCase(java.util.Locale.ROOT) : "";
 
-    if (!rh.equals("") && securityMgr.hasWriteAccess("_" + ((String) request.getAttribute("cmd")).toLowerCase(), roleName$)) {
+    if (!rh.equals("") && OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+            LoggedInInfo.getLoggedInInfoFromSession(request), roleName$,
+            "_eChart", moduleOverride, SecurityInfoManager.WRITE, null)) {
 %>
 <div class="nav-menu-heading" style="<%=getBackgroundColor(dao)%>">
     <div class="nav-menu-add-button" id='menuTitle<%=rh%>'>
@@ -142,6 +168,11 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
                     style = "menuItemleft";
                 }%>
         <a href="javascript:void(0)" class="<%=style%>"
+<% if ("forms".equals(navbarName) && dao.getPopUpConfig(idx) != null) { %>
+           data-encounter-form-url="<carlos:encode value='<%= dao.getPopUpConfig(idx).url() %>' context="htmlAttribute"/>"
+           data-encounter-form-window="<carlos:encode value='<%= dao.getPopUpConfig(idx).windowName() %>' context="htmlAttribute"/>"
+           data-encounter-form-name="<carlos:encode value='<%= dao.getPopUpText(idx) %>' context="htmlAttribute"/>"
+<% } %>
            onmouseover='this.style.color="black"'
            onmouseout='this.style.color="white"'
 <%         NavBarDisplayDAO.PopupConfig popCfg = dao.getPopUpConfig(idx);
@@ -189,8 +220,9 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
         //left hand module header comes last as it's displayed as a block
     %>
     <div class="nav-menu-title">
-<%      NavBarDisplayDAO.PopupConfig leftCfg = dao.getLeftPopup();
-        if (leftCfg != null) { %>
+<%      if (dao.hasInteractiveLeftHeading()) {
+            NavBarDisplayDAO.PopupConfig leftCfg = dao.getLeftPopup();
+            if (leftCfg != null) { %>
         <h3><a href="javascript:void(0)" onclick="<%=trackHeadingPopup(dao, leftCfg)%>popupPage(<%=leftCfg.width()%>,<%=leftCfg.height()%>,'<carlos:encode value='<%= leftCfg.windowName() %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= leftCfg.url() %>' context="javaScriptAttribute"/>'); return false;"><carlos:encode value='<%= dao.getLeftHeading() %>' context="html"/>
         </a></h3>
 <%      } else if ("unresolvedIssues".equals(navbarName) || "resolvedIssues".equals(navbarName)) { %>
@@ -202,10 +234,13 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
 <%      } else { %>
         <h3><a href="javascript:void(0)" onclick="<carlos:encode value='<%= dao.getLeftURL() + "; return false;" %>' context="javaScriptAttribute"/>"><carlos:encode value='<%= dao.getLeftHeading() %>' context="html"/>
         </a></h3>
+<%          }
+        } else { %>
+        <h3><carlos:encode value='<%= dao.getLeftHeading() %>' context="html"/></h3>
 <%      } %>
     </div>
 </div>
-<ul id="<%=htmlNavbarName%>list">
+<ul id="<%=htmlNavbarName%>list" data-filed-in-folders="<%= dao.isFiledInFolders() %>">
     <%
         //now we display the actual items of the module
         String manageItems = "";
@@ -260,14 +295,24 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
 
         StringBuilder jscode = new StringBuilder();
 
-        numDisplayed = display(noDates, numToDisplay, numDisplayed, manageItems, xpanded, numItems, jscode, displayThreshold, reloadURL.toString(), dao.getDivId(), request, out);
+        if (dao.isFiledInFolders()) {
+            numDisplayed = displayFolders(dao, jscode, displayThreshold, reloadURL.toString(), request, out);
+        } else if ("docs".equals(navbarName)) {
+            // Preserve the action's single newest-first list, including undated documents last.
+            ArrayList<NavBarDisplayDAO.Item> documents = new ArrayList<>();
+            for (int idx = 0; idx < numItems; idx++) documents.add(dao.getItem(idx));
+            numDisplayed = display(documents, numToDisplay, 0, manageItems, xpanded, numItems, jscode,
+                    displayThreshold, reloadURL.toString(), dao.getDivId(), request, out);
+        } else {
+            numDisplayed = display(noDates, numToDisplay, numDisplayed, manageItems, xpanded, numItems, jscode, displayThreshold, reloadURL.toString(), dao.getDivId(), request, out);
 
-        if (numDisplayed < numToDisplay) {
-            numDisplayed += display(current, numToDisplay, numDisplayed, manageItems, xpanded, numItems, jscode, displayThreshold, reloadURL.toString(), dao.getDivId(), request, out);
-        }
+            if (numDisplayed < numToDisplay) {
+                numDisplayed += display(current, numToDisplay, numDisplayed, manageItems, xpanded, numItems, jscode, displayThreshold, reloadURL.toString(), dao.getDivId(), request, out);
+            }
 
-        if (numDisplayed < numToDisplay) {
-            numDisplayed += display(pastDates, numToDisplay, numDisplayed, manageItems, xpanded, numItems, jscode, displayThreshold, reloadURL.toString(), dao.getDivId(), request, out);
+            if (numDisplayed < numToDisplay) {
+                numDisplayed += display(pastDates, numToDisplay, numDisplayed, manageItems, xpanded, numItems, jscode, displayThreshold, reloadURL.toString(), dao.getDivId(), request, out);
+            }
         }
 
         if (numDisplayed == 0) {
@@ -377,6 +422,55 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
         }
 
         return j;
+    }
+
+    /** Self-contained toggle for a folder button; static text, so no encoding is involved. */
+    private static final String FOLDER_TOGGLE_ONCLICK =
+            "var list=document.getElementById(this.getAttribute('aria-controls'));"
+            + "var open=this.getAttribute('aria-expanded')!=='true';"
+            + "this.setAttribute('aria-expanded',String(open));list.hidden=!open;return false;";
+
+    /**
+     * Renders the panel's rows filed into collapsed folders, one per distinct folder name, folders in
+     * alphabetical order for the viewer's locale and rows in the action's order (newest first for
+     * documents) inside each. Each folder is a button (name and row count) controlling a nested list.
+     *
+     * @return the number of folders, i.e. the rows visible before any folder is opened
+     */
+    public int displayFolders(NavBarDisplayDAO dao, StringBuilder js, int displayThreshold, String divReloadUrl,
+                              jakarta.servlet.http.HttpServletRequest request, jakarta.servlet.jsp.JspWriter out) throws IOException {
+        java.util.Map<String, ArrayList<NavBarDisplayDAO.Item>> folders = new java.util.LinkedHashMap<>();
+        for (int idx = 0; idx < dao.numItems(); idx++) {
+            NavBarDisplayDAO.Item item = dao.getItem(idx);
+            folders.computeIfAbsent(item.getFolder(), key -> new ArrayList<>()).add(item);
+        }
+        List<String> names = new ArrayList<>(folders.keySet());
+        java.text.Collator collator = java.text.Collator.getInstance(request.getLocale());
+        collator.setStrength(java.text.Collator.PRIMARY);
+        names.sort(collator);
+
+        String navbarName = (String) request.getAttribute("navbarName");
+        if (navbarName == null) navbarName = "";
+        int rowOffset = 0;
+        int folderIndex = 0;
+        for (String name : names) {
+            ArrayList<NavBarDisplayDAO.Item> items = folders.get(name);
+            String listId = SafeEncode.forHtmlAttribute(navbarName + "folder" + folderIndex);
+            out.println("<li class=\"nav-folder\">");
+            out.println("<button type=\"button\" class=\"nav-folder-toggle\" aria-expanded=\"false\" aria-controls=\""
+                    + listId + "\" onclick=\"" + FOLDER_TOGGLE_ONCLICK + "\"><i class=\"fa-solid fa-folder\" aria-hidden=\"true\"></i> "
+                    + SafeEncode.forHtmlContent(name) + " (" + items.size() + ")</button>");
+            out.println("<ul id=\"" + listId + "\" class=\"nav-folder-items\" hidden>");
+            // Offsets keep the per-row image ids unique across folders; with numToDisplay equal to
+            // numItems no "more"/collapse control is drawn inside a folder.
+            display(items, rowOffset + items.size(), rowOffset, "", false, rowOffset + items.size(), js,
+                    displayThreshold, divReloadUrl, dao.getDivId(), request, out);
+            out.println("</ul>");
+            out.println("</li>");
+            rowOffset += items.size();
+            folderIndex++;
+        }
+        return folderIndex;
     }
 
     public String trackHeadingPopup(NavBarDisplayDAO dao, NavBarDisplayDAO.PopupConfig popup) {

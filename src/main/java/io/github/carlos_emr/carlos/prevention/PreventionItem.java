@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.prevention;
 import java.util.Date;
 
 import io.github.carlos_emr.carlos.commn.model.Prevention;
+import io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO;
 
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -44,9 +45,12 @@ public class PreventionItem {
     String id = null;
     String name = null;
     Date datePreformed = null;
+    private PreventionDateDTO performedDate;
+    private boolean cdsImported;
     Date nextDate = null;
     String never = null;
     boolean refused;
+    private boolean outcomeKnown = true;
     // Raw refused status value (0=active, 1=refused, 2=ineligible, 3=completedExternally).
     // For the "Smoking" type: 0=Yes (current), 1=No (non-smoker), 2=Previous (ex-smoker).
     // Defaults to -1 (unknown/uninitialized) to avoid misclassifying items built via
@@ -77,17 +81,27 @@ public class PreventionItem {
         this.datePreformed = dPreformed;
         this.never = never;
         this.nextDate = dNext;
-        this.inelligible = result.equalsIgnoreCase("2");
+        this.refused = "1".equals(result);
+        this.inelligible = "2".equals(result);
     }
 
-    public PreventionItem(Prevention pp) {
+    /** Native records require their external partial_date metadata at this boundary. */
+    public PreventionItem(Prevention pp, PreventionDateDTO performedDate) {
         this.name = pp.getPreventionType();
-        this.datePreformed = pp.getPreventionDate();
+        this.performedDate = java.util.Objects.requireNonNull(performedDate);
+        this.cdsImported = pp.isCdsImported();
+        this.datePreformed = !cdsImported || performedDate.isExact() ? pp.getPreventionDate() : null;
         this.never = ConversionUtils.toBoolString(pp.isNever());
         this.nextDate = pp.getNextDate();
         this.refused = pp.isRefused();
         this.refusedStatus = pp.getRefusedRawValue();
+        this.outcomeKnown = refusedStatus == 0 || refusedStatus == 3;
         this.inelligible = pp.isIneligible();
+    }
+
+    /** Smoking uses the status as an assessment answer, including former and never smokers. */
+    public boolean isPerformed() {
+        return "Smoking".equals(name) || (outcomeKnown && !refused && !inelligible);
     }
 
     public boolean getNeverVal() {
@@ -124,6 +138,14 @@ public class PreventionItem {
         return datePreformed;
     }
 
+    public PreventionDateDTO getPerformedDate() {
+        return performedDate == null ? PreventionDateDTO.from(datePreformed, null) : performedDate;
+    }
+
+    public boolean requiresDateReview() {
+        return cdsImported && !getPerformedDate().isExact();
+    }
+
     /**
      * Setter for property datePreformed.
      *
@@ -131,6 +153,7 @@ public class PreventionItem {
      */
     public void setDatePreformed(java.util.Date datePreformed) {
         this.datePreformed = datePreformed;
+        this.performedDate = null;
     }
 
     /**

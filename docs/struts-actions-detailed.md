@@ -284,7 +284,7 @@ Email management and communication.
 
 | Action Name | Class Name | Description |
 |-------------|------------|-------------|
-| email/emailComposeAction | io.github.carlos_emr.carlos.email.action.EmailCompose2Action | Composes new emails |
+| email/emailComposeAction | io.github.carlos_emr.carlos.email.action.EmailCompose2Action | Prepares the compose staged by an eForm save once, then redirects to `?composeView=<id>`, which renders it again on every request without preparing anything; an unusable window gets `emailComposeExpired.jsp` |
 | email/emailSendAction | io.github.carlos_emr.carlos.email.action.EmailSend2Action | Sends composed emails |
 
 ## Signature Module
@@ -331,8 +331,8 @@ Clinical forms and data import functionality.
 | formBPMH | io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web.BpmhFormRetrieve2Action | Retrieves Best Possible Medication History forms |
 | form/formname | io.github.carlos_emr.carlos.form.Frm2Action | Generic form processor |
 | form/forwardshortcutname | io.github.carlos_emr.carlos.form.pageUtil.FormForward2Action | Forwards form shortcuts |
-| form/importLogDownload | io.github.carlos_emr.carlos.demographic.pageUtil.ImportLogDownload2Action | Downloads import logs |
-| form/importUpload | io.github.carlos_emr.carlos.demographic.pageUtil.ImportDemographicDataAction42Action | Uploads demographic import data |
+| form/importLogDownload | legacyCdsImportLog2Action | Expires retired temporary import-log links |
+| form/importUpload | viewCdsImport2Action | Opens the durable CDS import workflow |
 | form/RHPrevention | io.github.carlos_emr.carlos.form.pageUtil.FrmFormRHPrevention2Action | Manages reproductive health prevention forms |
 | form/select | io.github.carlos_emr.carlos.form.pageUtil.FrmSelect2Action | Selects forms |
 | form/SetupForm | io.github.carlos_emr.carlos.form.pageUtil.FrmSetupForm2Action | Sets up new forms |
@@ -538,6 +538,8 @@ Clinical encounter management and workflow.
 | encounter/displayConReport | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayConReport2Action | Displays consultation reports |
 | encounter/displayConsultation | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayConsult2Action | Displays consultations |
 | encounter/displayContacts | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayContacts2Action | Displays patient contacts |
+| encounter/displayFamilyDoctor | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayFamilyDoctor2Action | eChart Family Doctor panel (provider eChart preference) |
+| encounter/displayReferringDoctor | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayReferringDoctor2Action | eChart Referring Doctor panel (provider eChart preference) |
 | encounter/displayDecisionSupportAlerts | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayDecisionSupportAlerts2Action | Displays decision support alerts |
 | encounter/displayDiagrams | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayDiagram2Action | Displays clinical diagrams |
 | encounter/displayDisease | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayDx2Action | Displays diagnoses |
@@ -712,7 +714,7 @@ Comprehensive reporting functionality.
 | oscarReport/reportByTemplate/actions/tempInGroup | io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTGetTemplatesInGroup2Action | Gets templates in groups |
 | oscarReport/reportByTemplate/addEditTemplatesAction | io.github.carlos_emr.carlos.report.reportByTemplate.actions.ManageTemplates2Action | Manages report templates |
 | oscarReport/reportByTemplate/exportTemplateAction | io.github.carlos_emr.carlos.report.reportByTemplate.actions.ExportTemplate2Action | Exports report templates |
-| oscarReport/reportByTemplate/generateOutFilesAction | io.github.carlos_emr.carlos.report.reportByTemplate.actions.GenerateOutFiles2Action | Generates output files |
+| oscarReport/reportByTemplate/generateOutFilesAction | io.github.carlos_emr.carlos.report.reportByTemplate.actions.GenerateOutFiles2Action | Builds the CSV/XLSX download from the report result kept on the server for the session (by token) |
 | oscarReport/reportByTemplate/GenerateReportAction | io.github.carlos_emr.carlos.report.reportByTemplate.actions.GenerateReport2Action | Generates template-based reports |
 | oscarReport/reportByTemplate/rbtGroup | io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTGetGroup2Action | Gets report template groups |
 | oscarReport/reportByTemplate/uploadTemplates | io.github.carlos_emr.carlos.report.reportByTemplate.actions.UploadTemplates2Action | Uploads report templates |
@@ -900,17 +902,19 @@ General reporting functionality.
 |-------------|------------|-------------|
 | report/CreateDemographicSet | io.github.carlos_emr.carlos.report.pageUtil.RptCreateDemographicSet2Action | Creates demographic report sets |
 | report/DeleteDemographicReport | io.github.carlos_emr.carlos.report.pageUtil.RptDemographQueryFavouriteDelete2Action | Deletes demographic reports |
-| report/DeleteLetter | io.github.carlos_emr.carlos.report.pageUtil.DeletePatientLetters2Action | Deletes patient letters |
+| report/DeleteLetter | io.github.carlos_emr.carlos.report.pageUtil.DeletePatientLetters2Action | Archives patient letter templates (`_admin` / `_admin.reporting` write) |
 | report/DemographicReport | io.github.carlos_emr.carlos.report.pageUtil.RptDemographicReport2Action | Generates demographic reports |
 | report/DemographicSetEdit | io.github.carlos_emr.carlos.report.pageUtil.DemographicSetEdit2Action | Edits demographic sets |
-| report/DownloadLetter | io.github.carlos_emr.carlos.report.pageUtil.DownloadPatientLetters2Action | Downloads patient letters |
+| report/DownloadLetter | io.github.carlos_emr.carlos.report.pageUtil.DownloadPatientLetters2Action | Downloads stored or starter HTML letter templates as attachments (`_admin` / `_admin.reporting` write) |
 | report/DxresearchReport | io.github.carlos_emr.carlos.commn.web.DxresearchReport2Action | Generates diagnostic research reports |
 | report/GenerateEnvelopes | io.github.carlos_emr.carlos.report.pageUtil.GenerateEnvelopes2Action | Generates mailing envelopes |
-| report/GenerateLetters | io.github.carlos_emr.carlos.report.pageUtil.GeneratePatientLetters2Action | Generates patient letters |
-| report/ManageLetters | io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLetters2Action | Manages patient letters |
+| report/GenerateLetters | io.github.carlos_emr.carlos.report.pageUtil.GeneratePatientLetters2Action | Generates patient letters as PDFs from validated HTML templates (`_report` read) |
+| report/ManageLetters | io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLetters2Action | Validates and stores uploaded HTML patient letter templates (`_admin` / `_admin.reporting` write) |
+| report/PreviewLetter | io.github.carlos_emr.carlos.report.pageUtil.PreviewPatientLetter2Action | Streams an inline PDF preview of a validated HTML letter template (`_admin` / `_admin.reporting` write) |
 | report/printLabDaySheetAction | io.github.carlos_emr.carlos.report.pageUtil.printLabDaySheet2Action | Prints lab day sheets |
 | report/RemoveClinicalReport | io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RemoveClinicalReportFromHistory2Action | Removes clinical reports from history |
 | report/SetEligibility | io.github.carlos_emr.carlos.report.pageUtil.DemographicSetEligibility2Action | Sets demographic eligibility |
+| report/ViewManageLetters | io.github.carlos_emr.carlos.report.pageUtil.ViewManageLetters2Action | Displays Manage Letters template library and placeholder reference (`_admin` / `_admin.reporting` write) |
 
 ## Run Clinical Report Module
 

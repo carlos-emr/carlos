@@ -49,8 +49,14 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
  * Validation on a per-request basis is done against the Security table on the ID and password (not username). This is for efficiency purposes and immutability purposes of the ID. To get the ID some one can always use the LoginWs first which should supply
- * you with the ID from the userName. The loginWs may also provide you with a sec token which can then be used in place of the password. WS authorisation is only based on password and expiry time, all other fields are ignored as they don't make sense
- * for this usage.
+ * you with the ID from the userName. The loginWs may also provide you with a sec token which can then be used in place of the password.
+ *
+ * <p>The account policy is the one {@link WsUtils#checkAuthenticationAndSetLoggedInInfo} applies to
+ * every SOAP sign-in: an inactive provider and an expired account are refused; so are a pending
+ * forced password reset while {@code mandatory_password_reset} is on (the default), and an account
+ * whose web login demands a second factor unless {@code soap.auth.allow.second.factor.accounts=true}.
+ * A failed password counts toward the same lockout as the web login. An unknown id is counted under
+ * {@code securityId:<id>}.</p>
  */
 public class OscarUsernameTokenValidator extends UsernameTokenValidator {
     private static final Logger logger = MiscUtils.getLogger();
@@ -60,7 +66,7 @@ public class OscarUsernameTokenValidator extends UsernameTokenValidator {
 
     @Override
     protected void verifyPlaintextPassword(UsernameToken usernameToken, RequestData data) throws WSSecurityException {
-        logger.debug("userIdString=" + usernameToken.getName());
+        logger.debug("SOAP username-token authentication attempt");
 
         try {
             Integer securityUserId = Integer.parseInt(usernameToken.getName());
@@ -69,9 +75,9 @@ public class OscarUsernameTokenValidator extends UsernameTokenValidator {
             // if it's all good just return
             SoapMessage soapMessage = (SoapMessage) data.getMsgContext();
             HttpServletRequest request = (HttpServletRequest) soapMessage.get(AbstractHTTPDestination.HTTP_REQUEST);
-            if (WsUtils.checkAuthenticationAndSetLoggedInInfo(request, security, usernameToken.getPassword())) return;
+            if (WsUtils.checkAuthenticationAndSetLoggedInInfo(request, "securityId:" + securityUserId, security, usernameToken.getPassword())) return;
         } catch (NumberFormatException e) {
-            logger.error("userIdString is not a number? usernameToken.getName()='" + usernameToken.getName() + '\'');
+            logger.warn("SOAP username-token account identifier is invalid");
         }
 
         throw new WSSecurityException(WSSecurityException.ErrorCode.FAILED_AUTHENTICATION);

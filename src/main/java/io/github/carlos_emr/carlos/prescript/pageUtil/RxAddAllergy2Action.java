@@ -43,12 +43,12 @@ import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.prescript.data.AllergyAtcClass;
+import io.github.carlos_emr.carlos.prescript.data.AllergyDrugIdentifierResolver;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 
@@ -68,6 +68,9 @@ public final class RxAddAllergy2Action extends ActionSupport {
      * Requests must use {@code POST}; other methods return HTTP 405 with
      * {@code Allow: POST} and {@link #NONE}. Missing, malformed, or
      * mismatched rendered patient context returns HTTP 403 and {@link #NONE}.
+     * A missing, blank, or non-numeric {@code type} returns HTTP 400 and
+     * {@link #NONE} before any allergy is persisted, so malformed requests
+     * cannot surface as a 500.
      * An amendment ({@code allergyToArchive}) of an allergy that is no longer active returns
      * HTTP 409 and {@link #NONE} without writing anything (issue #4410).
      * An {@code atc} parameter that is not an ATC class code returns HTTP 400 and {@link #NONE};
@@ -110,9 +113,26 @@ public final class RxAddAllergy2Action extends ActionSupport {
 
         String name = request.getParameter("name");
         String type = request.getParameter("type");
+        if (type == null || type.isBlank()) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing or empty type parameter");
+            return NONE;
+        }
+        int typeCode;
+        try {
+            typeCode = Integer.parseInt(type.trim());
+        } catch (NumberFormatException e) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid type parameter");
+            return NONE;
+        }
         String description = request.getParameter("reactionDescription");
 
         String startDate = request.getParameter("startDate");
+        if (startDate == null) {
+            // startDate is optional; normalise to empty so the partial-date
+            // length/separator checks below stay null-safe and simply fall
+            // through, leaving the allergy start date unset.
+            startDate = "";
+        }
         String ageOfOnset = request.getParameter("ageOfOnset");
         String severityOfReaction = request.getParameter("severityOfReaction");
         String onSetOfReaction = request.getParameter("onSetOfReaction");
@@ -188,19 +208,18 @@ public final class RxAddAllergy2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_CONFLICT);
                 return NONE;
             }
-            return saveAllergy(patient, id, name, type, atc, description, startDate, ageOfOnset,
-                    severityOfReaction, onSetOfReaction, lifeStage, archiveId, nonDrug, saveToken);
+            return saveAllergy(patient, id, name, typeCode, atc, description, startDate, ageOfOnset,
+                    severityOfReaction, onSetOfReaction, lifeStage, archiveId, original, nonDrug, saveToken);
         } finally {
             AllergySaveTokens.release(session, saveToken);
         }
     }
 
-    private String saveAllergy(RxPatientData.Patient patient, String id, String name, String type,
-                               String atc, String description, String startDate, String ageOfOnset,
+    private String saveAllergy(RxPatientData.Patient patient, String id, String name, int typeCode, String atc,
+                               String description, String startDate, String ageOfOnset,
                                String severityOfReaction, String onSetOfReaction, String lifeStage,
-                               Integer archiveId, String nonDrug, String saveToken) throws IOException {
+                               Integer archiveId, Allergy original, String nonDrug, String saveToken) throws IOException {
         Allergy allergy = new Allergy();
-        int typeCode = Integer.parseInt(type);
         // An ATC class allergen is filed under its class code and no DrugRef id (#4576). The old
         // Penicillin and Sulfa shortcuts posted a fixed DrugRef id that names another product in
         // current DrugRef data; that exact identity, sent by a page loaded before the fix or by the
@@ -242,31 +261,21 @@ public final class RxAddAllergy2Action extends ActionSupport {
         }
 
 
-            if (nonDrug != null && "on".equals(nonDrug)) {
-            	allergy.setNonDrug(true);
-
-            } else if (nonDrug != null && "off".equals(nonDrug)) {
-            	allergy.setNonDrug(false);
-            }
-
-
         // DrugRef's getDrug resolves only a brand-product search id (category 13) to a DIN and ATC
         // code. The ids of ingredient (14), generic (11/12) and class (8/10) results are not drug
         // codes, so asking for them always fails (#4435), and they are not looked up. DrugRef checks
         // those allergens from their type and name; an ATC class allergen also carries its class
         // code, set above, which RxDrugData.getAllergyWarnings compares itself (#4576).
-        if (BRAND_TYPE.equals(type)) {
-            if (!id.isEmpty() && !"0".equals(id)) {
-                try {
-                    RxDrugData.DrugMonograph f = new RxDrugData().getDrug(id);
-                    if (StringUtils.isNotBlank(f.regionalIdentifier)) {
-                        allergy.setRegionalIdentifier(f.regionalIdentifier);
-                    }
-                    allergy.setAtc(f.getAtc());
-                } catch (Exception e) {
-                    MiscUtils.getLogger().warn("Allergy saved without DrugRef identifiers: lookup failed ({})", e.getClass().getSimpleName());
-                }
+        if (typeCode == BRAND_TYPE) {
+            // A search id is a row number of one DrugRef build, so it is not asked for codes an
+            // amended allergy already holds, and it is believed only when the product it names is
+            // this allergen (#6989).
+            AllergyDrugIdentifierResolver.Identifiers identifiers =
+                    new AllergyDrugIdentifierResolver(DRUG_REF).resolve(name, id, original);
+            if (identifiers.din() != null) {
+                allergy.setRegionalIdentifier(identifiers.din());
             }
+            allergy.setAtc(identifiers.atc());
             // The allergy is still saved (the clinician's record must not be lost), but the user
             // is told whenever a brand allergen ends up without an ATC code, including when no id
             // was submitted so no lookup could be tried (e.g. editing a legacy allergy that has
@@ -291,7 +300,9 @@ public final class RxAddAllergy2Action extends ActionSupport {
         AllergySaveTokens.markSaved(request.getSession(), saveToken);
 
         String ip = request.getRemoteAddr();
-        LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_ALLERGY, "" + allergy.getAllergyId(), ip, "" + patient.getDemographicNo(), allergy.getAuditString());
+        // The row names the allergy by id. The allergen and reaction are clinical text and stay in the
+        // allergies table (archived rows are kept there), never in the audit log.
+        LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_ALLERGY, "" + allergy.getAllergyId(), ip, "" + patient.getDemographicNo(), null);
         if (archiveId != null) {
             LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.ARCHIVE, LogConst.CON_ALLERGY, String.valueOf(archiveId), ip, "" + patient.getDemographicNo(), null);
         }
@@ -319,7 +330,25 @@ public final class RxAddAllergy2Action extends ActionSupport {
     private int demographicNo;
 
     /** DrugRef search category of a branded product, the only allergen type with a drug-code id. */
-    private static final String BRAND_TYPE = "13";
+    private static final int BRAND_TYPE = AllergyDrugIdentifierResolver.BRAND_TYPE_CODE;
+
+    /** DrugRef as the identifier rules ask it. A client is made per lookup, as before. */
+    private static final AllergyDrugIdentifierResolver.DrugLookup DRUG_REF = new AllergyDrugIdentifierResolver.DrugLookup() {
+        @Override
+        public AllergyDrugIdentifierResolver.Product bySearchId(String searchId) throws Exception {
+            return product(new RxDrugData().getDrug(searchId));
+        }
+
+        @Override
+        public AllergyDrugIdentifierResolver.Product byDin(String din) throws Exception {
+            return product(new RxDrugData().getDrugByDIN(din));
+        }
+
+        private AllergyDrugIdentifierResolver.Product product(RxDrugData.DrugMonograph monograph) {
+            return monograph == null ? null
+                    : new AllergyDrugIdentifierResolver.Product(monograph.product, monograph.regionalIdentifier, monograph.getAtc());
+        }
+    };
 
     private boolean identifiersUnresolved;
 

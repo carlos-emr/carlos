@@ -31,11 +31,13 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.Date;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.model.Security;
 
 public interface SecurityDao extends AbstractDao<Security> {
+
     List<Security> findAllOrderBy(String columnName);
 
     List<Security> findByProviderNo(String providerNo);
@@ -48,6 +50,26 @@ public interface SecurityDao extends AbstractDao<Security> {
 
     void updateOneIdKey(Security securityRecord);
 
+    /**
+     * Compare-and-set for the stored PIN.
+     *
+     * <p>Writes the new hash only while the row still holds {@code expectedPin}. PIN migration is
+     * deferred to the end of a login, so the record may have been changed in between by a
+     * self-service PIN change, an admin edit, or a concurrent migration on another node. A plain
+     * merge of the object read at authentication time would roll that newer value back to a hash of
+     * the old PIN, so the guard is applied in the UPDATE itself rather than read-then-write.</p>
+     *
+     * <p>This is a bulk update and therefore bypasses the persistence context; callers must
+     * synchronise any in-memory copy themselves.</p>
+     *
+     * @param securityNo    The security row id.
+     * @param expectedPin   The stored PIN value the caller validated against; must not be null.
+     * @param newPinHash    The replacement hash.
+     * @param pinUpdateDate The timestamp to record against the change.
+     * @return The number of rows updated: 1 on success, 0 when the stored PIN no longer matches.
+     */
+    int updatePinHashIfUnchanged(Integer securityNo, String expectedPin, String newPinHash, Date pinUpdateDate);
+
     List<Security> findByLikeUserName(String userName);
 
     Security getByProviderNo(String providerNo);
@@ -55,4 +77,46 @@ public interface SecurityDao extends AbstractDao<Security> {
     List<Object[]> findProviders();
 
     List<Security> findByProviderSite(String providerNo);
+
+    /**
+     * Locks the login row and returns it as currently committed, for a read-compare-write that
+     * must not let another save slip in between (the Security Records edit). The row is read with
+     * a locking read, so the returned state is not the transaction's earlier snapshot, and it
+     * cannot change again before the transaction ends. Must be called inside a transaction, before
+     * the transaction modifies the row: an instance the persistence context already holds is read
+     * again and loses unsaved changes.
+     *
+     * @param securityNo Integer the {@code security_no} of the login
+     * @return Security the locked row, or {@code null} when there is no such login (or the
+     *         identifier is {@code null})
+     * @since 2026-11-13
+     */
+    Security findForUpdate(Integer securityNo);
+
+    /**
+     * Atomically updates only {@code password}, {@code passwordUpdateDate} and
+     * {@code lastUpdateDate} for the given security row when its stored password still equals
+     * {@code expectedCurrentPassword}.
+     *
+     * <p>Used during transparent password-hash migration so a slow BCrypt hash cannot overwrite
+     * concurrent administrative changes (MFA, forced reset, expiry, or password rotation) via a
+     * full-entity {@code merge()}.</p>
+     *
+     * <p>{@code lastUpdateDate} is written explicitly rather than left to the column's
+     * {@code ON UPDATE CURRENT_TIMESTAMP}, so the caller can mirror the update on its copy with
+     * {@link Security#recordPasswordHashUpgrade} and still compute the row's credential version.</p>
+     *
+     * @param securityNo Integer the {@code security_no} primary key
+     * @param expectedCurrentPassword String the password hash/value matched before the upgrade
+     * @param newPasswordHash String the newly encoded BCrypt password hash
+     * @param updatedAt Date timestamp recorded in {@code passwordUpdateDate} and
+     *        {@code lastUpdateDate}; pass a whole-second time, which is what the columns store
+     * @return int number of updated rows (1 if applied, 0 if missing or concurrently changed)
+     * @since 2026-12-06
+     */
+    int upgradePasswordHashIfUnchanged(Integer securityNo, String expectedCurrentPassword,
+            String newPasswordHash, Date updatedAt);
+
+    /** Clears a forced reset only when the locked login still matches the verified credential version. */
+    Security resetPasswordIfCurrent(Integer securityNo, String expectedVersion, String newPasswordHash);
 }

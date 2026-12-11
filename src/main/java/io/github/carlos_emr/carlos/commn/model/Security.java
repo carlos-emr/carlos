@@ -48,6 +48,12 @@ import io.github.carlos_emr.carlos.utility.password.PasswordHashHelper;
 @Entity
 @Table(name = "security")
 public class Security extends AbstractModel<Integer> {
+
+    /** Credential-bearing records must never dump their fields, even in debug logs. */
+    @Override
+    public String toString() {
+        return "Security[id=" + getId() + "]";
+    }
     private static Logger logger = MiscUtils.getLogger();
 
     @Id
@@ -290,6 +296,24 @@ public class Security extends AbstractModel<Integer> {
 
     public void setLastUpdateDate(Date lastUpdateDate) {
         this.lastUpdateDate = lastUpdateDate;
+    }
+
+    /**
+     * Mirrors on this copy the transparent password-hash upgrade that
+     * {@code SecurityDao#upgradePasswordHashIfUnchanged} wrote to the row: the new hash, and the
+     * upgrade time in both {@code passwordUpdateDate} and {@code lastUpdateDate}.
+     *
+     * <p>A credential version computed from this copy later in the same sign-in (the first MFA
+     * enrolment compares one against the locked row) must match the row, so the copy has to carry
+     * every value the upgrade changed. Pass a whole-second time: the columns store seconds.</p>
+     *
+     * @param newPasswordHash the hash the row now holds
+     * @param upgradedAt the time the upgrade wrote to both change-time columns
+     */
+    public void recordPasswordHashUpgrade(String newPasswordHash, Date upgradedAt) {
+        setPassword(newPasswordHash);
+        setPasswordUpdateDate(upgradedAt);
+        setLastUpdateDate(upgradedAt);
     }
 
     public String getLastUpdateUser() {

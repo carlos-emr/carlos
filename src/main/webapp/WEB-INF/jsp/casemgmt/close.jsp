@@ -30,10 +30,21 @@
 
 
 <script type="text/javascript">
-// Check if the parent window (window.opener) is available
-if (window.opener) {
-    // Reload the parent window to ensure it reflects the latest changes
-    window.opener.location.reload(true);
+// In ChartSpace's notes frame (#4349) the encounter window is the ChartSpace page holding the frame,
+// so it is the one whose opener is refreshed and which closes; otherwise it is this window, as
+// before. Any other page around the chart (a portal, another origin) is never closed.
+var encounterWindow = window;
+try {
+    if (window.top && window.top !== window && window.top.ChartSpace) {
+        encounterWindow = window.top;
+    }
+} catch (otherOrigin) {
+    // A page of another origin around the chart is not ChartSpace.
 }
-    window.close();
+// Check if the parent window (window.opener) is available
+if (encounterWindow.opener) {
+    // Reload the parent window to ensure it reflects the latest changes
+    encounterWindow.opener.location.reload(true);
+}
+encounterWindow.close();
 </script>

@@ -66,6 +66,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "w", null)).thenReturn(true);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "w", "123")).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 123)).thenReturn(true);
         when(measurementTypeDao.findByTypeAndMeasuringInstruction(any(), any())).thenReturn(List.of());
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
@@ -128,7 +129,102 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
                 .contains("\"demographicNo\":\"123\"");
     }
 
+    /** One valid reading posted the way the Vitals group posts it. */
+    private void postReading(int index, String type, String value, String comment) {
+        request.setParameter("inputValue-" + index, value);
+        request.setParameter("inputType-" + index, type);
+        request.setParameter("inputTypeDisplayName-" + index, type);
+        request.setParameter("inputMInstrc-" + index, "NA");
+        request.setParameter("comments-" + index, comment);
+        request.setParameter("date-" + index, "2026-03-04");
+    }
+
+    @Test
+    @DisplayName("should audit each stored reading against the patient without its value or comment")
+    void shouldAuditEachStoredReadingAgainstThePatient_whenReadingsAreEntered() throws Exception {
+        io.github.carlos_emr.carlos.commn.dao.MeasurementDao measurements =
+                mock(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class, measurements);
+        java.util.concurrent.atomic.AtomicInteger nextId = new java.util.concurrent.atomic.AtomicInteger(700);
+        org.mockito.Mockito.doAnswer(call -> {
+            io.github.carlos_emr.carlos.commn.model.Measurement stored = call.getArgument(0);
+            org.springframework.test.util.ReflectionTestUtils.setField(stored, "id", nextId.incrementAndGet());
+            return null;
+        }).when(measurements).persist(any(io.github.carlos_emr.carlos.commn.model.Measurement.class));
+        request.getSession().setAttribute("user", "999998");
+        request.setRemoteAddr("192.0.2.7");
+        request.setParameter("demographicNo", "123");
+        request.setParameter("numType", "3");
+        request.setParameter("ajax", "true");
+        request.setParameter("skipCreateNote", "true");
+        postReading(0, "BP", "128/82", "FAKE-COMMENT after exertion");
+        postReading(1, "HR", "", "");
+        postReading(2, "TEMP", "37.1", "");
+
+        String result = action.execute();
+
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        // One row per reading stored (the empty HR box stores nothing), named by its id.
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLog("999998",
+                io.github.carlos_emr.carlos.log.LogConst.ADD, io.github.carlos_emr.carlos.log.LogConst.CON_MEASUREMENT,
+                "701", "192.0.2.7", "123"));
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLog("999998",
+                io.github.carlos_emr.carlos.log.LogConst.ADD, io.github.carlos_emr.carlos.log.LogConst.CON_MEASUREMENT,
+                "702", "192.0.2.7", "123"));
+        // Only that six-argument form: it has no data column for the value or the comment to land in.
+        logActionMock.verifyNoMoreInteractions();
+    }
+
+    @Test
+    @DisplayName("should not audit a reading when validation refuses the submission")
+    void shouldNotAudit_whenTheSubmissionIsInvalid() throws Exception {
+        request.setParameter("demographicNo", "123");
+        request.setParameter("numType", "1");
+        request.setParameter("ajax", "true");
+        postReading(0, "TEST", "1", "");
+        request.setParameter("date-0", "invalid-date");
+
+        action.execute();
+
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    @DisplayName("should format out-of-range validation bounds without trailing .0 or scientific notation (#6406)")
+    void shouldFormatRangeBoundsCleanly_whenReadingIsOutOfRange() throws Exception {
+        MeasurementTypeDao measurementTypeDao = mock(MeasurementTypeDao.class);
+        io.github.carlos_emr.carlos.commn.dao.ValidationsDao validationsDao =
+                mock(io.github.carlos_emr.carlos.commn.dao.ValidationsDao.class);
+        registerMock(MeasurementTypeDao.class, measurementTypeDao);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.ValidationsDao.class, validationsDao);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class,
+                mock(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class));
+
+        io.github.carlos_emr.carlos.commn.model.MeasurementType measurementType =
+                new io.github.carlos_emr.carlos.commn.model.MeasurementType();
+        measurementType.setValidation("10");
+        when(measurementTypeDao.findByTypeAndMeasuringInstruction("INR", "NA"))
+                .thenReturn(List.of(measurementType));
+
+        io.github.carlos_emr.carlos.commn.model.Validations rangeRule =
+                new io.github.carlos_emr.carlos.commn.model.Validations();
+        rangeRule.setMinValue(0.25d);
+        rangeRule.setMaxValue(20.0d);
+        rangeRule.setNumeric(true);
+        when(validationsDao.find((Object) 10)).thenReturn(rangeRule);
+
+        TestableEctMeasurements2Action rangeAction = new TestableEctMeasurements2Action();
+        request.setParameter("demographicNo", "123");
+        request.setParameter("numType", "1");
+        request.setParameter("ajax", "true");
+        postReading(0, "INR", "25", "");
+
+        assertThat(rangeAction.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(rangeAction.lastRangeArgs).containsExactly("INR", "0.25", "20");
+    }
+
     private static final class TestableEctMeasurements2Action extends EctMeasurements2Action {
+        String[] lastRangeArgs;
 
         @Override
         public String getText(String key) {
@@ -137,6 +233,9 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
 
         @Override
         public String getText(String key, String[] args) {
+            if ("errors.range".equals(key)) {
+                lastRangeArgs = args;
+            }
             return key;
         }
     }

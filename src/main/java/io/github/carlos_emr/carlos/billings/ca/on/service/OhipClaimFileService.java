@@ -33,9 +33,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.GregorianCalendar;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONDiskNameDao;
@@ -127,6 +129,13 @@ public class OhipClaimFileService {
     private BillingClaimHeaderDto currentClaimHeader = null;
     private BillingClaimItemDto currentItem = null;
     private Properties propBillingNo = null;
+    /**
+     * Claim numbers whose record in the file being regenerated carries no health number, version
+     * code or date of birth. Filled by {@link #readInBillingNo()} beside {@link #propBillingNo}.
+     */
+    private final Set<String> filedWithoutPatient = new HashSet<>();
+    /** Whether the claim being written goes to the ministry without patient identity. */
+    private boolean currentClaimWithoutPatient;
     private final DemographicManager demographicManager;
     private final BillingONCHeader1Dao cheaderDao;
     private final BillingONHeaderDao headerDao;
@@ -200,6 +209,8 @@ public class OhipClaimFileService {
     private File lastRenamedOriginalFile;
     private File lastRenamedBackupFile;
     private BillingOutputSnapshot htmlRollbackSnapshot;
+    private BillingOutputFiles.Publication newClaim;
+    private BillingOutputFiles.Publication newHtml;
     private String ohipReciprocal;
     private String ohipRecord;
     private String ohipVer;
@@ -377,6 +388,8 @@ public class OhipClaimFileService {
         String ret = "";
         String header1 = null;
         String header2 = "";
+        // Decided from the claim as stored, before updateDemoData replaces its patient fields.
+        currentClaimWithoutPatient = isBilledWithoutPatient(currentClaimHeader);
         updateDemoData(loggedInInfo, currentClaimHeader);
         String str1Hin = isRMB() ? space(10) : leftJustify(" ", 10, currentClaimHeader.getHin());
         String ver = isRMB() ? space(2) : leftJustify(" ", 2, upperAscii(currentClaimHeader.getVer()));
@@ -608,6 +621,20 @@ public class OhipClaimFileService {
         if (currentClaimHeader.getVer() != null && (currentClaimHeader.getVer().length() > 2 || "##".equals(currentClaimHeader.getVer())))
             errorPartMsg += "Header1: Ver. code wrong!<br>";
 
+        // A bonus or incentive claim belongs to no one patient, so updateDemoData writes its
+        // name, health number, version code, date of birth and sex blank on purpose. Checking
+        // those blanks reported every such claim as having no date of birth, which is fatal and
+        // failed the provider's whole file (#6994).
+        if (!currentClaimWithoutPatient) {
+            checkHeader1PatientFields();
+        }
+
+        if (errorPartMsg.length() > 0)
+            errorMsg += currentClaimHeader.getId() + " - " + errorPartMsg;
+    }
+
+    /** The health number and date of birth of a claim that is billed for a patient. */
+    private void checkHeader1PatientFields() {
         //If HIN is not out of province and is not 10 digits, mark as invalid
         if (currentClaimHeader.getHin() == null || !(isRMB() || currentClaimHeader.getHin().matches("[0-9]{10}"))) {
             errorPartMsg += "Header1: HIN is invalid!<br>";
@@ -617,9 +644,6 @@ public class OhipClaimFileService {
         if (!compactDob(currentClaimHeader.getDob()).matches("[0-9]{8}")) {
             errorFatalMsg += "Header1: Date of birth missing or invalid! - " + currentClaimHeader.getId() + "<br>";
         }
-
-        if (errorPartMsg.length() > 0)
-            errorMsg += currentClaimHeader.getId() + " - " + errorPartMsg;
     }
 
 
@@ -683,8 +707,19 @@ public class OhipClaimFileService {
         }
     }
 
-    private void checkNoDetailRecord(int invCount) {
-        if (invCount == 0) errorPartMsg = "The billing no:" + currentClaimHeader.getId() + " should be marked as 'Delete'.<br>";
+    /**
+     * Records that a claim was left out of the file because it has no item record to send: all
+     * its items are deleted or settled, or it never had any.
+     *
+     * <p>The Ministry rejects the whole batch, every claim in the file, when a claim header is
+     * followed by neither an item record nor a health-number record ("CLM HDR1 NOT AFTER REC
+     * TYPE B, OR T"). Such a claim is therefore not written, not counted in the trailer and not
+     * marked billed; it stays as it is, and is reported on every run until it is corrected or
+     * deleted.</p>
+     */
+    private void reportClaimLeftOutWithoutItems(Integer claimId) {
+        errorPartMsg = "The billing no:" + claimId
+                + " has no service item to send and was left out of this file. Correct it or mark it as 'Delete'.<br>";
         errorMsg += errorPartMsg;
     }
 
@@ -767,6 +802,16 @@ public class OhipClaimFileService {
 
             for (BillingONCHeader1 h : claimHeaders) {
                 String bNo = "" + h.getId();
+                List<BillingONItem> claimItems = itemsByHeaderId.getOrDefault(h.getId(), List.of());
+                if (claimItems.isEmpty()) {
+                    reportClaimLeftOutWithoutItems(h.getId());
+                    if (!simulation) {
+                        htmlContentBuilder.append(printErrorPartMsg());
+                    } else {
+                        errorPartMsg = "";
+                    }
+                    continue;
+                }
 
                 patientCount++;
                 currentClaimHeader = buildClaimHeaderDto(h, bNo, false);
@@ -783,7 +828,7 @@ public class OhipClaimFileService {
                 invCount = 0;
 
                 boolean hasSliCode = currentClaimHeader.getLocation().trim().length() == 3;
-                for (BillingONItem boi : itemsByHeaderId.getOrDefault(h.getId(), List.of())) {
+                for (BillingONItem boi : claimItems) {
                     currentItem = buildClaimItemDto(boi);
                     recordCount++;
                     diagcode = currentItem.getDx();
@@ -814,7 +859,6 @@ public class OhipClaimFileService {
                     invCount++;
                     proItem++;
                 }
-                checkNoDetailRecord(invCount);
                 if (!simulation) {
                     htmlContentBuilder.append(printErrorPartMsg());
                 } else {
@@ -887,12 +931,11 @@ public class OhipClaimFileService {
             // to prevent. Log at ERROR before rethrow so the cause chain
             // (with the raw malformed value from the entity getter) lands
             // in the application log alongside the operator-facing banner.
-            _logger.error("OHIP claim file aborted ({}): {}",
-                    domain.getClass().getSimpleName(), domain.getMessage(), domain);
+            _logger.error("OHIP claim file aborted: {}", LogSafe.exceptionTrace(domain));
             throw domain;
         } catch (Exception e) {
             // Propagate partial-write failures so Struts renders the file-write error page.
-            _logger.error("OHIP claim file generation failed", e);
+            _logger.error("OHIP claim file generation failed: {}", LogSafe.exceptionTrace(e));
             throw new BillingFileWriteException(
                     "OHIP claim file generation failed", e);
         }
@@ -928,14 +971,25 @@ public class OhipClaimFileService {
 
             for (BillingONCHeader1 b : claimHeaders) {
                 String bNo = "" + b.getId();
+                List<BillingONItem> claimItems = itemsByHeaderId.getOrDefault(b.getId(), List.of());
+                if (claimItems.isEmpty()) {
+                    reportClaimLeftOutWithoutItems(b.getId());
+                    htmlContentBuilder.append(printSiteErrorPartMsg());
+                    continue;
+                }
 
                 patientCount++;
                 currentClaimHeader = buildClaimHeaderDto(b, bNo, true);
-                if (currentClaimHeader.getClinic() == null || currentClaimHeader.getClinic().equalsIgnoreCase("null")) {
+                String clinic = currentClaimHeader.getClinic();
+                if (clinic == null || clinic.isBlank() || clinic.equalsIgnoreCase("null")) {
                     currentClaimHeader = currentClaimHeader.withClinic("");
                     clinicBgColor = "FFFFFF";
                 } else {
-                    clinicBgColor = siteDao.getByLocation(currentClaimHeader.getClinic()).getBgColor();
+                    // The claim stores the site's name, and a site can be renamed afterwards. A
+                    // name no site has now only loses the row its colour: it must not abort the
+                    // whole file.
+                    Site site = siteDao.getByLocation(clinic);
+                    clinicBgColor = site == null ? null : site.getBgColor();
                     clinicBgColor = (clinicBgColor == null || clinicBgColor.equalsIgnoreCase("null") ? "FFFFFF" : clinicBgColor);
                 }
 
@@ -944,7 +998,7 @@ public class OhipClaimFileService {
                 // build billing detail
                 invCount = 0;
 
-                for (BillingONItem i : itemsByHeaderId.getOrDefault(b.getId(), List.of())) {
+                for (BillingONItem i : claimItems) {
                     currentItem = buildClaimItemDto(i);
                     recordCount++;
                     diagcode = currentItem.getDx();
@@ -960,7 +1014,6 @@ public class OhipClaimFileService {
                     htmlContentBuilder.append(printSiteErrorPartMsg());
                     invCount++;
                 }
-                checkNoDetailRecord(invCount);
                 htmlContentBuilder.append(printSiteErrorPartMsg());
                 if (eFlag.compareTo("1") == 0) {
                     stageHeaderBilledBatchId(currentClaimHeader.getId(), currentBatchHeader.getId());
@@ -989,7 +1042,7 @@ public class OhipClaimFileService {
             throw domain;
         } catch (Exception e) {
             // Propagate partial-write failures so Struts renders the file-write error page.
-            _logger.error("OHIP site claim file generation failed", e);
+            _logger.error("OHIP site claim file generation failed: {}", LogSafe.exceptionTrace(e));
             throw new BillingFileWriteException(
                     "OHIP site claim file generation failed", e);
         }
@@ -1126,13 +1179,47 @@ public class OhipClaimFileService {
         }
     }
 
+    /**
+     * Whether a claim goes to the ministry without patient identity: a bonus or incentive claim,
+     * which belongs to no one patient (#6994).
+     *
+     * <p>A new bonus claim has status I. Filing it marks it B like every other claim, and the
+     * claim header has nowhere else to record that it was a bonus. Regenerating that file must
+     * still write the claim as it was filed, not with the name, health number and date of birth
+     * of the patient whose chart it was entered from. A billed claim counts as a bonus claim only
+     * when both sources agree: the save stored no patient name, health number or date of birth
+     * for it, as it does for every bonus claim, and its record in the file being regenerated
+     * carries no health number, version code or date of birth. A patient claim stored without
+     * identity still filed the chart's identity, and an old file's patient record without identity
+     * (written before fatal errors stopped generation) still names a patient in storage, so
+     * neither is taken for a bonus claim: both are refreshed from the chart and checked.
+     *
+     * <p>A patient claim changed to status I in Billing Correction keeps the patient's name in
+     * storage, so once filed it is regenerated with the patient's fields. Telling it apart would
+     * need a stored marker on the claim header.
+     */
+    private boolean isBilledWithoutPatient(BillingClaimHeaderDto claim) {
+        if (BillingONCHeader1.INDEPENDENT.equals(claim.getStatus())) {
+            return true;
+        }
+        return BillingONCHeader1.BILLED.equals(claim.getStatus())
+                && isBlank(claim.demographicName())
+                && isBlank(claim.getHin())
+                && isBlank(claim.getDob())
+                && filedWithoutPatient.contains(claim.getId());
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
     private void updateDemoData(LoggedInInfo loggedInInfo, BillingClaimHeaderDto chObj) {
         // last_name,first_name,dob,hin,ver,hc_type,sex
         List<String> demoFields = lookupService
                 .getPatientCurBillingDemo(loggedInInfo, chObj.demographicNo());
 
         //Bonus Billing (Incentives)? Block out patient data : update with patient data
-        if (BillingONCHeader1.INDEPENDENT.equals(chObj.getStatus())) {
+        if (currentClaimWithoutPatient) {
             currentClaimHeader = currentClaimHeader.withDemographicName("");
             currentClaimHeader = currentClaimHeader.withDob("");
             currentClaimHeader = currentClaimHeader.withHin("");
@@ -1252,24 +1339,34 @@ public class OhipClaimFileService {
 
     /**
      * Reads billing numbers from the current OHIP file into the regeneration
-     * de-duplication set used by later claim-file generation.
+     * de-duplication set used by later claim-file generation, and notes which
+     * of those claims the file wrote without patient identity.
      */
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     public void readInBillingNo() {
         String home_dir = CarlosProperties.getInstance().getProperty("HOME_DIR");
+        java.io.File safeOhipFile = io.github.carlos_emr.carlos.utility.PathValidationUtils.validatePath(
+                ohipFilename, new java.io.File(home_dir));
+        BillingImportedFiles.requireResolved(diskNameDao.importedFilenameReviews(ohipFilename),
+                ohipFilename, safeOhipFile.toPath());
+        if (htmlFilename != null && !htmlFilename.isBlank()) {
+            java.io.File safeHtmlFile = io.github.carlos_emr.carlos.utility.PathValidationUtils.validatePath(
+                    htmlFilename, new java.io.File(home_dir));
+            BillingImportedFiles.requireResolved(diskNameDao.importedFilenameReviews(htmlFilename),
+                    htmlFilename, safeHtmlFile.toPath());
+        }
         propBillingNo = new Properties();
+        filedWithoutPatient.clear();
         // Path-validate the filename before opening — companion writeFile/
         // writeHtml already do this; defense-in-depth so a future caller
         // that sets ohipFilename from user input can't traverse out of
         // home_dir.
-        java.io.File safeOhipFile = io.github.carlos_emr.carlos.utility.PathValidationUtils.validatePath(
-                ohipFilename, new java.io.File(home_dir));
         if (!safeOhipFile.isFile()) {
             // Nothing to dedup against: the file was never written (a failed
             // generation) or was removed. The empty set selects no claim, so the
             // regeneration writes the file empty instead of failing.
-            _logger.warn("OHIP file {} is missing; regenerating it empty", LogSafe.sanitize(ohipFilename));
+            _logger.warn("OHIP file is missing; regenerating it empty");
             return;
         }
         // try-with-resources: a mid-read throw must close the file handle.
@@ -1282,8 +1379,13 @@ public class OhipClaimFileService {
                 if (lineValue.startsWith("HEH")) {
                     // consider different cases
                     String bNo = "-1";
+                    boolean withoutPatient = false;
                     if (lineValue.length() == 79 && lineValue.substring(31, 34).matches("HCP|WCB|RMB")) {
                         bNo = lineValue.substring(23, 31);
+                        // Health number (10), version code (2) and date of birth (8). Only a
+                        // record of the standard layout is read; any other keeps the claim a
+                        // patient claim, as regeneration always treated it.
+                        withoutPatient = lineValue.substring(3, 23).isBlank();
                     } else {
                         int nt = 0;
                         if (lineValue.indexOf("HCPP") > 0) nt = lineValue.indexOf("HCPP");
@@ -1295,6 +1397,7 @@ public class OhipClaimFileService {
                     bNo = "" + Integer.parseInt(bNo);
 
                     propBillingNo.setProperty(bNo, "");
+                    if (withoutPatient) filedWithoutPatient.add(bNo);
                 }
             } while (true);
 
@@ -1305,8 +1408,7 @@ public class OhipClaimFileService {
             // subsequent createBillingFileStr() would re-emit those records to
             // OHIP — duplicate claim submission. RuntimeException covers the
             // String#substring/Integer.parseInt paths above on a malformed line.
-            _logger.error("Failed to read OHIP file {} (record dedup will be incomplete; aborting to prevent duplicate-claim submission)",
-                    LogSafe.sanitize(ohipFilename), e);
+            _logger.error("Failed to read OHIP file (record dedup will be incomplete; aborting to prevent duplicate-claim submission): {}", LogSafe.exceptionTrace(e));
             throw new IllegalStateException(
                     "Failed to read OHIP file for billing-no dedup; aborting regeneration", e);
         }
@@ -1347,12 +1449,12 @@ public class OhipClaimFileService {
                         java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 rememberRenamedFile(file, file2);
             } catch (java.io.IOException ioe) {
-                _logger.error("OHIP file rename failed: {} -> {}", ohipFilename, newName, ioe);
+                _logger.error("OHIP file rename failed: {}", LogSafe.exceptionTrace(ioe));
                 throw new BillingFileWriteException(
                         "OHIP file rename failed: " + ohipFilename, ioe);
             }
         } catch (java.io.IOException ioe) {
-            _logger.error("OHIP file rename failed: {} -> {}", ohipFilename, newName, ioe);
+            _logger.error("OHIP file rename failed: {}", LogSafe.exceptionTrace(ioe));
             throw new BillingFileWriteException(
                     "OHIP file rename failed: " + ohipFilename, ioe);
         }
@@ -1387,14 +1489,14 @@ public class OhipClaimFileService {
         lastRenamedBackupFile = backupFile;
     }
 
-    /** Deletes the generated OHIP claim file, suppressing cleanup failures. */
+    /** Withdraws this writer's current new claim if its publication is still active. */
     public void deleteOhipFileQuietly() {
-        deleteConfiguredOutputQuietly(ohipFilename, "OHIP");
+        withdrawQuietly(newClaim);
     }
 
-    /** Deletes the generated HTML companion file, suppressing cleanup failures. */
+    /** Withdraws this writer's current new HTML file if its publication is still active. */
     public void deleteHtmlFileQuietly() {
-        deleteConfiguredOutputQuietly(htmlFilename, "HTML");
+        withdrawQuietly(newHtml);
     }
 
     /** Preserves an existing preview before any regeneration output is replaced. */
@@ -1477,25 +1579,21 @@ public class OhipClaimFileService {
         }
     }
 
-    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    private void deleteConfiguredOutputQuietly(String configuredFilename, String outputLabel) {
-        if (configuredFilename == null || configuredFilename.isBlank()) {
-            return;
-        }
+    private static void withdrawQuietly(BillingOutputFiles.Publication publication) {
+        if (publication == null) return;
         try {
-            String homeDir = CarlosProperties.getInstance().getProperty("HOME_DIR");
-            if (homeDir == null || homeDir.isBlank()) {
-                _logger.warn("Skipping {} cleanup because HOME_DIR is not configured", outputLabel);
-                return;
-            }
-            File safeOut = io.github.carlos_emr.carlos.utility.PathValidationUtils.validatePath(
-                    configuredFilename, new File(homeDir));
-            java.nio.file.Files.deleteIfExists(safeOut.toPath());
+            publication.withdraw();
         } catch (IOException | RuntimeException e) {
-            _logger.warn("Failed to delete generated {} file {} during cleanup", outputLabel,
-                    LogSafe.sanitize(configuredFilename), e);
+            _logger.warn("Failed to delete generated file during cleanup: {}", LogSafe.exceptionTrace(e));
         }
+    }
+
+    void writeNewFile(String contents, BillingOutputFiles.NewFiles files) {
+        newClaim = files.write(ohipFilename, contents, java.nio.charset.StandardCharsets.US_ASCII);
+    }
+
+    void writeNewHtml(String contents, BillingOutputFiles.NewFiles files) {
+        newHtml = files.write(htmlFilename, contents, java.nio.charset.StandardCharsets.UTF_8);
     }
 
     /**

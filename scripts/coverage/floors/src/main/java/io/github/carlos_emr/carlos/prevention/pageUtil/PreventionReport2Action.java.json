@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prevention/pageUtil/PreventionReport2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 88.46153846153847,
+    "instructions": 96.3302752293578,
+    "branches": 78.57142857142857,
+    "sourceBlob": "6008c33f4f2c30b8eddb6b8ee348bfb3dc42ffad"
+  },
+  "evidenceSha256": "a12dba53fd0759d0c1c2f5da682683e2f1ed40e4e1637671899ed4fb0e251e70"
+}

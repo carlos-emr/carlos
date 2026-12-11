@@ -51,6 +51,8 @@ import io.github.carlos_emr.carlos.commn.model.CVCImmunization;
 import io.github.carlos_emr.carlos.commn.model.Consent;
 import io.github.carlos_emr.carlos.integration.fhir.api.DHIR;
 import io.github.carlos_emr.carlos.integration.fhir.builder.FhirBundleBuilder;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.provider.model.PreventionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -76,21 +78,67 @@ public class AddPrevention2Action extends ActionSupport {
 
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    CVCImmunizationDao cvcImmunizationDao = SpringUtils.getBean(CVCImmunizationDao.class);
-    ConsentDao consentDao = SpringUtils.getBean(ConsentDao.class);
-    DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
-    DemographicExtDao demographicExtDao = SpringUtils.getBean(DemographicExtDao.class);
-    LookupListDao lookupListDao = SpringUtils.getBean(LookupListDao.class);
-    LookupListItemDao lookupListItemDao = SpringUtils.getBean(LookupListItemDao.class);
-    ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-    PartialDateDao partialDateDao = SpringUtils.getBean(PartialDateDao.class);
-
+    private final transient SecurityInfoManager securityInfoManager;
+    final transient CVCImmunizationDao cvcImmunizationDao;
+    final transient ConsentDao consentDao;
+    final transient DemographicDao demographicDao;
+    final transient DemographicExtDao demographicExtDao;
+    final transient LookupListDao lookupListDao;
+    final transient LookupListItemDao lookupListItemDao;
+    final transient ProviderDao providerDao;
+    final transient PartialDateDao partialDateDao;
 
     /** How long a repeated submission waits for the first one's save to finish. */
     static final long REPEAT_WAIT_MILLIS = 20_000;
 
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
     public AddPrevention2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(CVCImmunizationDao.class),
+                SpringUtils.getBean(ConsentDao.class),
+                SpringUtils.getBean(DemographicDao.class),
+                SpringUtils.getBean(DemographicExtDao.class),
+                SpringUtils.getBean(LookupListDao.class),
+                SpringUtils.getBean(LookupListItemDao.class),
+                SpringUtils.getBean(ProviderDao.class),
+                SpringUtils.getBean(PartialDateDao.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager authorization manager
+     * @param cvcImmunizationDao CVCImmunizationDao CVC immunization DAO
+     * @param consentDao ConsentDao consent DAO
+     * @param demographicDao DemographicDao demographic DAO
+     * @param demographicExtDao DemographicExtDao demographic extension DAO
+     * @param lookupListDao LookupListDao lookup list DAO
+     * @param lookupListItemDao LookupListItemDao lookup list item DAO
+     * @param providerDao ProviderDao provider DAO
+     * @param partialDateDao PartialDateDao partial date DAO
+     */
+    // Constructor injection of action collaborators (#3043)
+    @SuppressWarnings("java:S107")
+    public AddPrevention2Action(SecurityInfoManager securityInfoManager,
+            CVCImmunizationDao cvcImmunizationDao,
+            ConsentDao consentDao,
+            DemographicDao demographicDao,
+            DemographicExtDao demographicExtDao,
+            LookupListDao lookupListDao,
+            LookupListItemDao lookupListItemDao,
+            ProviderDao providerDao,
+            PartialDateDao partialDateDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.cvcImmunizationDao = cvcImmunizationDao;
+        this.consentDao = consentDao;
+        this.demographicDao = demographicDao;
+        this.demographicExtDao = demographicExtDao;
+        this.lookupListDao = lookupListDao;
+        this.lookupListItemDao = lookupListItemDao;
+        this.providerDao = providerDao;
+        this.partialDateDao = partialDateDao;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -272,6 +320,13 @@ public class AddPrevention2Action extends ActionSupport {
                     PreventionData.deletePreventionData(recordId, demographic_no);
                     return Integer.valueOf(recordId);
                 }
+                String storedDose = PreventionData.getPreventionKeyValues(recordId).get("dose");
+                for (Map<String, String> extension : extraData) {
+                    if (extension.containsKey("dose")) {
+                        extension.put("dose", io.github.carlos_emr.carlos.prevention.PreventionDoseText
+                                .preserveLineEndings(extension.get("dose"), storedDose));
+                    }
+                }
                 addHashtoArray(extraData, recordId, "previousId");
                 return PreventionData.updatetPreventionData(recordId, sessionUser, demographic_no, prevDate,
                         providerNo, providerName, preventionType, refusedFlag, nextDate, neverWarnFlag, extraData, snomedId);
@@ -314,6 +369,15 @@ public class AddPrevention2Action extends ActionSupport {
             // closes the popup refreshes the opener with the new record in it.
             closeClaim(claim);
         }
+
+        // One audit row per stored write, filed under the patient: which record was added, replaced
+        // or deleted and by whom. Never the type, comment, lot or result (clinical content). A repeat
+        // of a saved form returns above without writing, so it is not audited a second time.
+        String auditAction = id == null ? LogConst.ADD : (deleting ? LogConst.DELETE : LogConst.UPDATE);
+        // An edit stores a new row and retires the edited one: name the row it replaces.
+        String auditData = id != null && !deleting ? "previousId=" + id : null;
+        LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request), auditAction, LogConst.CON_PREVENTION,
+                String.valueOf(preventionId), demographic_no, auditData);
 
         return dhirResult(submitToDhir, snomedId, demographic_no, given, preventionId);
     }
@@ -386,7 +450,15 @@ public class AddPrevention2Action extends ActionSupport {
         return NONE;
     }
 
-    private List<String> validate(String preventionType, String demographic_no, String id, boolean deleting) {
+    /**
+     * The type the RH form's injection editor ({@code form/addRhInjection}) and its panel's Delete
+     * post (issue #4992). RH injections are recorded as preventions but are not a Preventions-page
+     * item, so {@code PreventionItems.xml} does not list the type and the configured-type check
+     * alone refused every RH injection save and delete.
+     */
+    static final String RH_INJECTION_TYPE = "RH";
+
+    private List<String> validate(String preventionType, String demographicNo, String id, boolean deleting) {
         List<String> result = new ArrayList<String>();
 
         if (deleting) {
@@ -394,21 +466,58 @@ public class AddPrevention2Action extends ActionSupport {
         } else {
             PreventionDisplayConfig pdc = PreventionDisplayConfig.getInstance();
             HashMap<String, String> prevention = pdc.getPrevention(preventionType);
-            if (prevention == null) result.add("Invalid Prevention Type");
+            if (prevention == null && !RH_INJECTION_TYPE.equals(preventionType)) {
+                result.add("Invalid Prevention Type");
+            }
         }
 
+        // A missing, non-numeric or out-of-range demographic_no is reported as such and never
+        // reaches a lookup; an edit or delete must name a prevention record in that patient's chart.
+        Integer demographicId = parseDemographicNo(demographicNo);
+        if (demographicId == null) {
+            result.add("Invalid or missing demographic_no");
+            return result;
+        }
         try {
-            int demographicId = Integer.parseInt(demographic_no);
             if (demographicId <= 0 || !demographicDao.clientExists(demographicId)) {
                 result.add("Patient not found");
             } else if (id != null) {
                 PreventionData.requirePreventionInChart(Integer.parseInt(id), demographicId);
+                if (RH_INJECTION_TYPE.equals(preventionType)) {
+                    // The RH type is accepted without a Preventions-page item, so an RH edit or delete
+                    // must name an RH record: it may not reach another type's record in the chart.
+                    PreventionData.requirePreventionType(Integer.parseInt(id), RH_INJECTION_TYPE);
+                }
             }
         } catch (IllegalArgumentException invalidRecord) {
             result.add("Invalid patient or prevention record");
         }
 
         return result;
+    }
+
+    /**
+     * Parses the {@code demographic_no} request parameter into a patient id.
+     *
+     * <p>Returns the id, or {@code null} if the value is missing, is not a number,
+     * or is too big to fit in an {@code int} (for example {@code "99999999999"}).
+     * The caller treats {@code null} as a bad request and shows a validation
+     * message, instead of letting a {@link NumberFormatException} bubble up as a
+     * 500 error. This follows the same check-then-parse approach as
+     * {@code RtlPreventions2Action}.
+     *
+     * @param demographic_no the raw request value, which may be {@code null}
+     * @return the patient id, or {@code null} if the value is missing or not a valid {@code int}
+     */
+    static Integer parseDemographicNo(String demographic_no) {
+        if (demographic_no == null || !demographic_no.matches("\\d+")) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(demographic_no);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private void addHashtoArray(ArrayList<Map<String, String>> list, String s, String key) {

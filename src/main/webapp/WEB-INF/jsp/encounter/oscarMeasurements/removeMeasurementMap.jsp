@@ -30,13 +30,13 @@
 --%>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
 
 <%@ page
-        import="java.util.*, io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig, io.github.carlos_emr.CarlosProperties" %>
+        import="java.util.*, io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.MeasurementMap" %>
 <%
 
@@ -169,13 +169,13 @@
                             <td class="ButtonCell"><input type="button" value="REMAP"
                                                           onclick="remap('<carlos:encode value='<%= String.valueOf(mapping.getId()) %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= mapping.getIdentCode() %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= mapping.getName() %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= mapping.getLabType() %>' context="javaScriptAttribute"/>')">
                             </td>
-                            <td class="TableCell"><%= mapping.getIdentCode() %>
+                            <td class="TableCell"><carlos:encode value='<%= mapping.getIdentCode() %>' context="html"/>
                             </td>
-                            <td class="TableCell"><%= mapping.getLoincCode() %>
+                            <td class="TableCell"><carlos:encode value='<%= mapping.getLoincCode() %>' context="html"/>
                             </td>
-                            <td class="TableCell"><%= mapping.getName() %>
+                            <td class="TableCell"><carlos:encode value='<%= mapping.getName() %>' context="html"/>
                             </td>
-                            <td class="TableCell"><%= mapping.getLabType() %>
+                            <td class="TableCell"><carlos:encode value='<%= mapping.getLabType() %>' context="html"/>
                             </td>
                         </tr>
                         <%}%>

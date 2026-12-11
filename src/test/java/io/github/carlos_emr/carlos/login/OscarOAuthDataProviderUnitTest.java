@@ -12,10 +12,15 @@ import io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao;
 import io.github.carlos_emr.carlos.commn.model.ServiceAccessToken;
 import io.github.carlos_emr.carlos.commn.model.ServiceClient;
 import io.github.carlos_emr.carlos.commn.model.ServiceOAuthNonce;
+import io.github.carlos_emr.carlos.commn.model.ServiceRequestToken;
+import io.github.carlos_emr.carlos.webserv.oauth.AccessToken;
 import io.github.carlos_emr.carlos.webserv.oauth.Client;
+import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Permission;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Exception;
 import io.github.carlos_emr.carlos.webserv.oauth.RequestToken;
 import io.github.carlos_emr.carlos.webserv.oauth.RequestTokenRegistration;
+
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -23,11 +28,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -52,7 +59,7 @@ class OscarOAuthDataProviderUnitTest {
         when(accessTokenDao.findByTokenId("expired-token")).thenReturn(token);
         OscarOAuthDataProvider provider = provider(accessTokenDao);
 
-        String secret = provider.getAccessTokenSecret("expired-token");
+        String secret = provider.getAccessTokenSecret("expired-token", "consumer");
 
         assertThat(secret).isNull();
         verify(accessTokenDao).remove(token);
@@ -79,7 +86,7 @@ class OscarOAuthDataProviderUnitTest {
         ServiceAccessTokenDao accessTokenDao = mock(ServiceAccessTokenDao.class);
         OscarOAuthDataProvider provider = provider(accessTokenDao);
 
-        assertThat(provider.getAccessTokenSecret("missing-token")).isNull();
+        assertThat(provider.getAccessTokenSecret("missing-token", "consumer")).isNull();
 
         verify(accessTokenDao).findByTokenId("missing-token");
         verifyNoMoreInteractions(accessTokenDao);
@@ -382,6 +389,199 @@ class OscarOAuthDataProviderUnitTest {
         assertThat(captor.getValue().getTokenId()).isEmpty();
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {-1, 0, 1, 59, 900, 28800, 86400})
+    @DisplayName("should issue the exact O19 client lifetime in memory and storage")
+    void shouldIssueTokenWithClientLifetime_whenClientConfiguredLifetime(int seconds) {
+        IssuedToken issued = issueAccessToken(seconds);
+        assertThat(issued.token().getLifetime()).isEqualTo((long) seconds);
+        assertThat(issued.persisted().getLifetime()).isEqualTo((long) seconds);
+    }
+
+    @Test
+    @DisplayName("should consume the request token before looking up the client")
+    void shouldConsumeRequestTokenBeforeClientLookup_whenIssuingAccessToken() {
+        IssuedToken issued = issueAccessToken(28800);
+        InOrder inOrder = inOrder(issued.requestTokenDao(), issued.clientDao());
+        inOrder.verify(issued.requestTokenDao()).deleteByTokenId(LIFETIME_TOKEN_KEY);
+        inOrder.verify(issued.clientDao()).findByKey(LIFETIME_CONSUMER_KEY);
+        // InOrder alone could match a second lookup and overlook an earlier one.
+        verify(issued.clientDao()).findByKey(LIFETIME_CONSUMER_KEY);
+        verifyNoMoreInteractions(issued.clientDao());
+    }
+
+    @Test
+    @DisplayName("should never read a client or mint a grant after losing request-token consumption")
+    void shouldRejectIssuance_whenRequestTokenWasConsumedConcurrently() {
+        ServiceRequestTokenDao requests = mock(ServiceRequestTokenDao.class);
+        ServiceClientDao clients = mock(ServiceClientDao.class);
+        ServiceAccessTokenDao tokens = mock(ServiceAccessTokenDao.class);
+        OscarOAuthDataProvider provider = new OscarOAuthDataProvider();
+        ReflectionTestUtils.setField(provider, "serviceRequestTokenDao", requests);
+        ReflectionTestUtils.setField(provider, "serviceClientDao", clients);
+        ReflectionTestUtils.setField(provider, "serviceAccessTokenDao", tokens);
+        when(requests.findByTokenIdForUpdate(LIFETIME_TOKEN_KEY)).thenReturn(new ServiceRequestToken());
+        when(requests.deleteByTokenId(LIFETIME_TOKEN_KEY)).thenReturn(0);
+        RequestToken request = new RequestToken(
+                new Client(LIFETIME_CONSUMER_KEY, "fixture-secret", "App", ""),
+                LIFETIME_TOKEN_KEY, "fixture-request-secret");
+        assertThatThrownBy(() -> provider.createAccessToken(request))
+                .isInstanceOf(OAuth1Exception.class).hasMessage("Invalid request token");
+        org.mockito.Mockito.verifyNoInteractions(clients, tokens);
+    }
+
+    @Test
+    @DisplayName("should reject a missing setting rather than silently issue a one-hour token")
+    void shouldRejectIssuance_whenLifetimeMissing() {
+        assertThatThrownBy(() -> issueAccessToken(null))
+                .isInstanceOf(OAuth1Exception.class).hasMessage("invalid_token_lifetime");
+    }
+
+    @Test
+    @DisplayName("should retain an imported non-expiring O19 token without renewing or deleting it")
+    void shouldPreserveImportedToken_whenLifetimeIsMinusOne() {
+        ServiceAccessTokenDao dao = mock(ServiceAccessTokenDao.class);
+        ServiceAccessToken token = accessToken("imported-token", "original-secret", "999998", 1550000000L, -1);
+        token.setClientId(OWNER_CLIENT_ID);
+        when(dao.findByTokenId("imported-token")).thenReturn(token);
+        OscarOAuthDataProvider provider = provider(dao);
+        ReflectionTestUtils.setField(provider, "serviceClientDao", clientsWithOwner());
+        assertThat(provider.getAccessTokenSecret("imported-token", OWNER_KEY)).isEqualTo("original-secret");
+        assertThat(provider.getProviderNoByAccessToken("imported-token")).isEqualTo("999998");
+        assertThat(provider.findUnexpiredAccessToken("imported-token")).isSameAs(token);
+        assertThat(token.getIssued()).isEqualTo(1550000000L);
+        assertThat(token.getLifetime()).isEqualTo(-1L);
+        verify(dao, never()).remove(token);
+    }
+
+    @Test
+    @DisplayName("should return the access token only to the consumer it was issued to")
+    void shouldReturnAccessToken_whenIssuedToPresentingConsumer() {
+        ServiceAccessTokenDao dao = mock(ServiceAccessTokenDao.class);
+        ServiceAccessToken token = accessToken("owned-token", "owned-secret", "999998",
+                System.currentTimeMillis() / 1000, 3600);
+        token.setClientId(OWNER_CLIENT_ID);
+        when(dao.findByTokenId("owned-token")).thenReturn(token);
+        OscarOAuthDataProvider provider = provider(dao);
+        ReflectionTestUtils.setField(provider, "serviceClientDao", clientsWithOwner());
+
+        assertThat(provider.findUnexpiredAccessToken("owned-token", OWNER_KEY)).isSameAs(token);
+        assertThat(provider.getAccessTokenSecret("owned-token", OWNER_KEY)).isEqualTo("owned-secret");
+    }
+
+    @ParameterizedTest(name = "client id {0}, presented by ''{1}''")
+    @CsvSource(value = {
+            "41, FAKE-other-consumer",
+            "41, FAKE-OWNER-CONSUMER",
+            "41, NULL",
+            "99, FAKE-owner-consumer",
+            "NULL, FAKE-owner-consumer"
+    }, nullValues = "NULL")
+    @DisplayName("should refuse an access token to any consumer other than its owner")
+    void shouldReturnNoAccessToken_whenPresentedByAnotherConsumer(Integer clientId, String presentedKey) {
+        ServiceAccessTokenDao dao = mock(ServiceAccessTokenDao.class);
+        ServiceAccessToken token = accessToken("owned-token", "owned-secret", "999998",
+                System.currentTimeMillis() / 1000, 3600);
+        token.setClientId(clientId);
+        when(dao.findByTokenId("owned-token")).thenReturn(token);
+        OscarOAuthDataProvider provider = provider(dao);
+        ReflectionTestUtils.setField(provider, "serviceClientDao", clientsWithOwner());
+
+        assertThat(provider.findUnexpiredAccessToken("owned-token", presentedKey)).isNull();
+        assertThat(provider.getAccessTokenSecret("owned-token", presentedKey)).isNull();
+        verify(dao, never()).remove(token);
+    }
+
+    @Test
+    @DisplayName("should return the request token secret only to the consumer it was issued to")
+    void shouldReturnRequestTokenSecret_whenIssuedToPresentingConsumer() {
+        OscarOAuthDataProvider provider = providerWithRequestToken(new java.util.Date());
+
+        assertThat(provider.getRequestTokenSecret("FAKE-request", OWNER_KEY)).isEqualTo("FAKE-request-secret");
+        assertThat(provider.getRequestTokenSecret("FAKE-request", "FAKE-other-consumer")).isNull();
+        assertThat(provider.getRequestTokenSecret("FAKE-request", null)).isNull();
+        assertThat(provider.getRequestTokenSecret("FAKE-unknown", OWNER_KEY)).isNull();
+    }
+
+    @Test
+    @DisplayName("should refuse and remove a request token older than one hour")
+    void shouldReturnNoRequestTokenSecret_whenRequestTokenExpired() {
+        java.util.Date twoHoursAgo = new java.util.Date(System.currentTimeMillis() - 2 * 3600_000L);
+        OscarOAuthDataProvider provider = providerWithRequestToken(twoHoursAgo);
+        ServiceRequestTokenDao requests =
+                (ServiceRequestTokenDao) ReflectionTestUtils.getField(provider, "serviceRequestTokenDao");
+
+        assertThat(provider.getRequestTokenSecret("FAKE-request", OWNER_KEY)).isNull();
+        ArgumentCaptor<ServiceRequestToken> removed = ArgumentCaptor.forClass(ServiceRequestToken.class);
+        verify(requests).remove(removed.capture());
+        assertThat(removed.getValue().getTokenId()).isEqualTo("FAKE-request");
+    }
+
+    private static final int OWNER_CLIENT_ID = 41;
+    private static final String OWNER_KEY = "FAKE-owner-consumer";
+
+    /** A client DAO that knows one client, {@link #OWNER_CLIENT_ID} with key {@link #OWNER_KEY}. */
+    private static ServiceClientDao clientsWithOwner() {
+        ServiceClientDao clients = mock(ServiceClientDao.class);
+        ServiceClient owner = new ServiceClient();
+        owner.setId(OWNER_CLIENT_ID);
+        owner.setKey(OWNER_KEY);
+        when(clients.find(Integer.valueOf(OWNER_CLIENT_ID))).thenReturn(owner);
+        return clients;
+    }
+
+    private static OscarOAuthDataProvider providerWithRequestToken(java.util.Date created) {
+        ServiceRequestTokenDao requests = mock(ServiceRequestTokenDao.class);
+        ServiceRequestToken srt = new ServiceRequestToken();
+        srt.setClientId(OWNER_CLIENT_ID);
+        srt.setTokenId("FAKE-request");
+        srt.setTokenSecret("FAKE-request-secret");
+        srt.setDateCreated(created);
+        when(requests.findByTokenId("FAKE-request")).thenReturn(srt);
+        OscarOAuthDataProvider provider = new OscarOAuthDataProvider();
+        ReflectionTestUtils.setField(provider, "serviceRequestTokenDao", requests);
+        ReflectionTestUtils.setField(provider, "serviceClientDao", clientsWithOwner());
+        return provider;
+    }
+
+    private static final String LIFETIME_TOKEN_KEY = "FAKE-request-token";
+    private static final String LIFETIME_CONSUMER_KEY = "FAKE-consumer";
+
+    private record IssuedToken(AccessToken token, ServiceAccessToken persisted,
+                               ServiceRequestTokenDao requestTokenDao, ServiceClientDao clientDao) {
+    }
+
+    /** Runs createAccessToken for a client stored with {@code clientLifetime}, with all three DAOs mocked. */
+    private static IssuedToken issueAccessToken(Integer clientLifetime) {
+        ServiceRequestTokenDao requestTokenDao = mock(ServiceRequestTokenDao.class);
+        ServiceClientDao clientDao = mock(ServiceClientDao.class);
+        ServiceAccessTokenDao accessTokenDao = mock(ServiceAccessTokenDao.class);
+        OscarOAuthDataProvider provider = new OscarOAuthDataProvider();
+        ReflectionTestUtils.setField(provider, "serviceRequestTokenDao", requestTokenDao);
+        ReflectionTestUtils.setField(provider, "serviceClientDao", clientDao);
+        ReflectionTestUtils.setField(provider, "serviceAccessTokenDao", accessTokenDao);
+
+        ServiceRequestToken stored = new ServiceRequestToken();
+        stored.setProviderNo("999998");
+        when(requestTokenDao.findByTokenIdForUpdate(LIFETIME_TOKEN_KEY)).thenReturn(stored);
+        when(requestTokenDao.deleteByTokenId(LIFETIME_TOKEN_KEY)).thenReturn(1);
+
+        ServiceClient serviceClient = new ServiceClient();
+        serviceClient.setId(7);
+        serviceClient.setLifetime(clientLifetime);
+        when(clientDao.findByKey(LIFETIME_CONSUMER_KEY)).thenReturn(serviceClient);
+
+        Client client = new Client(LIFETIME_CONSUMER_KEY, "FAKE-secret", "App", "https://trusted.example");
+        RequestToken requestToken = new RequestToken(client, LIFETIME_TOKEN_KEY, "FAKE-token-secret");
+        requestToken.setScopes(List.of(new OAuth1Permission("read", "read")));
+
+        AccessToken token = provider.createAccessToken(requestToken);
+
+        ArgumentCaptor<ServiceAccessToken> persisted = ArgumentCaptor.forClass(ServiceAccessToken.class);
+        verify(accessTokenDao).persist(persisted.capture());
+        return new IssuedToken(token, persisted.getValue(), requestTokenDao, clientDao);
+    }
+
     /** Runs consumeNonce and returns the nonceKeyHash it stored. */
     private static String capturedKeyHash(String consumerKey, String tokenId, String nonce) {
         ServiceOAuthNonceDao nonceDao = mock(ServiceOAuthNonceDao.class);
@@ -414,6 +614,84 @@ class OscarOAuthDataProviderUnitTest {
         return token;
     }
 
+    @Test
+    @DisplayName("should finalize pending request token once and reject duplicate authorization with 409")
+    void shouldFinalizeAuthorizationOnce_andRejectDuplicateWith409() {
+        OscarOAuthDataProvider provider = providerWithCallbackDaos();
+        ServiceRequestTokenDao dao = (ServiceRequestTokenDao) ReflectionTestUtils.getField(provider, "serviceRequestTokenDao");
+        ServiceRequestToken pending = new ServiceRequestToken();
+        pending.setTokenId("tok-once");
+        when(dao.findByTokenIdForUpdate("tok-once")).thenReturn(pending);
+        // Fail-closed fallback after a zero-row update: the row still exists, so it is a 409.
+        when(dao.findByTokenId("tok-once")).thenReturn(pending);
+        when(dao.setVerifierIfUnset(org.mockito.ArgumentMatchers.eq("tok-once"),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.eq("999")))
+                .thenReturn(1)
+                .thenReturn(0);
+
+        RequestToken rt = new RequestToken(new Client("consumer", "secret", "App", "https://trusted.example"),
+                "tok-once", "tok-secret");
+        String verifier = provider.finalizeAuthorization(rt, "999");
+        assertThat(verifier).isNotBlank();
+        assertThat(rt.getVerifier()).isEqualTo(verifier);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> provider.finalizeAuthorization(rt, "999"))
+                .isInstanceOf(OAuth1Exception.class)
+                .satisfies(ex -> assertThat(((OAuth1Exception) ex).getHttpCode()).isEqualTo(409));
+
+        pending.setVerifier(verifier);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> provider.finalizeAuthorization(rt, "999"))
+                .isInstanceOf(OAuth1Exception.class)
+                .satisfies(ex -> assertThat(((OAuth1Exception) ex).getHttpCode()).isEqualTo(409));
+
+        ServiceRequestToken pendingNoProvider = new ServiceRequestToken();
+        pendingNoProvider.setTokenId("tok-blank-prov");
+        pendingNoProvider.setVerifier("   ");
+        when(dao.findByTokenIdForUpdate("tok-blank-prov")).thenReturn(pendingNoProvider);
+        when(dao.setVerifierIfUnset(org.mockito.ArgumentMatchers.eq("tok-blank-prov"),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.isNull()))
+                .thenReturn(1);
+        RequestToken rtBlankProv = new RequestToken(
+                new Client("consumer", "secret", "App", "https://trusted.example"),
+                "tok-blank-prov", "tok-secret");
+        assertThat(provider.finalizeAuthorization(rtBlankProv, "   ")).isNotBlank();
+
+        when(dao.findByTokenIdForUpdate("tok-missing")).thenReturn(null);
+        RequestToken rtMissing = new RequestToken(
+                new Client("consumer", "secret", "App", "https://trusted.example"),
+                "tok-missing", "tok-secret");
+        assertThatThrownBy(() -> provider.finalizeAuthorization(rtMissing))
+                .isInstanceOf(OAuth1Exception.class)
+                .hasMessage("invalid_request_token")
+                .satisfies(ex -> assertThat(((OAuth1Exception) ex).getHttpCode()).isEqualTo(400));
+        assertThat(rtMissing.getVerifier()).isNull();
+        verify(dao, never()).setVerifierIfUnset(
+                org.mockito.ArgumentMatchers.eq("tok-missing"),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any());
+
+        ServiceRequestToken vanished = new ServiceRequestToken();
+        vanished.setTokenId("tok-vanished");
+        // The locked read finds the row; the fail-closed fallback classification finds it gone.
+        when(dao.findByTokenIdForUpdate("tok-vanished")).thenReturn(vanished);
+        when(dao.findByTokenId("tok-vanished")).thenReturn(null);
+        when(dao.setVerifierIfUnset(
+                org.mockito.ArgumentMatchers.eq("tok-vanished"),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.eq("999")))
+                .thenReturn(0);
+        RequestToken rtVanished = new RequestToken(
+                new Client("consumer", "secret", "App", "https://trusted.example"),
+                "tok-vanished", "tok-secret");
+        assertThatThrownBy(() -> provider.finalizeAuthorization(rtVanished, "999"))
+                .isInstanceOf(OAuth1Exception.class)
+                .hasMessage("invalid_request_token")
+                .satisfies(ex -> assertThat(((OAuth1Exception) ex).getHttpCode()).isEqualTo(400));
+        assertThat(rtVanished.getVerifier()).isNull();
+    }
+
     private static RequestTokenRegistration registration(String registeredCallback, String requestedCallback) {
         Client client = new Client("consumer", "secret", "App", "https://trusted.example");
         client.setCallbackUri(registeredCallback);
@@ -430,5 +708,166 @@ class OscarOAuthDataProviderUnitTest {
         ReflectionTestUtils.setField(provider, "serviceRequestTokenDao", requestTokenDao);
         when(clientDao.findByKey("consumer")).thenReturn(mock(ServiceClient.class));
         return provider;
+    }
+
+    @Test
+    @DisplayName("should remove orphaned request token and return null when backing client is missing")
+    void shouldRemoveOrphanedRequestTokenAndReturnNull_whenBackingClientMissing() {
+        ServiceRequestTokenDao requestTokenDao = mock(ServiceRequestTokenDao.class);
+        ServiceClientDao clientDao = mock(ServiceClientDao.class);
+        ServiceRequestToken orphaned = new ServiceRequestToken();
+        orphaned.setId(55);
+        orphaned.setClientId(999);
+        orphaned.setTokenId("orphan-tok");
+        orphaned.setTokenSecret("orphan-sec");
+        orphaned.setDateCreated(new java.util.Date());
+        when(requestTokenDao.findByTokenId("orphan-tok")).thenReturn(orphaned);
+        when(clientDao.find(Integer.valueOf(999))).thenReturn(null);
+
+        OscarOAuthDataProvider provider = new OscarOAuthDataProvider();
+        ReflectionTestUtils.setField(provider, "serviceRequestTokenDao", requestTokenDao);
+        ReflectionTestUtils.setField(provider, "serviceClientDao", clientDao);
+
+        assertThat(provider.getRequestToken("orphan-tok")).isNull();
+        verify(requestTokenDao).remove(orphaned);
+    }
+
+    @Test
+    @DisplayName("should remove orphaned request token and return null when clientId is null")
+    void shouldRemoveOrphanedRequestTokenAndReturnNull_whenClientIdIsNull() {
+        ServiceRequestTokenDao requestTokenDao = mock(ServiceRequestTokenDao.class);
+        ServiceClientDao clientDao = mock(ServiceClientDao.class);
+        ServiceRequestToken orphaned = new ServiceRequestToken();
+        orphaned.setId(56);
+        orphaned.setClientId(null);
+        orphaned.setTokenId("null-client-tok");
+        orphaned.setDateCreated(new java.util.Date());
+        when(requestTokenDao.findByTokenId("null-client-tok")).thenReturn(orphaned);
+
+        OscarOAuthDataProvider provider = new OscarOAuthDataProvider();
+        ReflectionTestUtils.setField(provider, "serviceRequestTokenDao", requestTokenDao);
+        ReflectionTestUtils.setField(provider, "serviceClientDao", clientDao);
+
+        assertThat(provider.getRequestToken("null-client-tok")).isNull();
+        verify(requestTokenDao).remove(orphaned);
+    }
+
+    @Test
+    @DisplayName("should treat request token with null dateCreated as expired without NPE")
+    void shouldTreatNullDateCreatedAsExpired_whenFetchingRequestToken() {
+        ServiceRequestTokenDao requestTokenDao = mock(ServiceRequestTokenDao.class);
+        ServiceRequestToken noDate = new ServiceRequestToken();
+        noDate.setId(57);
+        noDate.setTokenId("nodate-tok");
+        noDate.setDateCreated(null);
+        when(requestTokenDao.findByTokenId("nodate-tok")).thenReturn(noDate);
+
+        OscarOAuthDataProvider provider = new OscarOAuthDataProvider();
+        ReflectionTestUtils.setField(provider, "serviceRequestTokenDao", requestTokenDao);
+
+        assertThat(provider.getRequestToken("nodate-tok")).isNull();
+        verify(requestTokenDao).remove(noDate);
+    }
+
+    @Test
+    @DisplayName("should return request token cleanly when scopes are null")
+    void shouldReturnRequestToken_whenScopesAreNull() {
+        ServiceRequestTokenDao requestTokenDao = mock(ServiceRequestTokenDao.class);
+        ServiceClientDao clientDao = mock(ServiceClientDao.class);
+        ServiceRequestToken token = new ServiceRequestToken();
+        token.setId(58);
+        token.setClientId(7);
+        token.setTokenId("noscope-tok");
+        token.setTokenSecret("sec");
+        token.setDateCreated(new java.util.Date());
+        token.setScopes(null);
+        ServiceClient sc = new ServiceClient();
+        sc.setId(7);
+        sc.setKey("ck");
+        sc.setSecret("cs");
+        sc.setName("App");
+        sc.setUri("https://app.example/cb");
+        when(requestTokenDao.findByTokenId("noscope-tok")).thenReturn(token);
+        when(clientDao.find(Integer.valueOf(7))).thenReturn(sc);
+
+        OscarOAuthDataProvider provider = new OscarOAuthDataProvider();
+        ReflectionTestUtils.setField(provider, "serviceRequestTokenDao", requestTokenDao);
+        ReflectionTestUtils.setField(provider, "serviceClientDao", clientDao);
+
+        RequestToken rt = provider.getRequestToken("noscope-tok");
+        assertThat(rt).isNotNull();
+        assertThat(rt.getScopes()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should parse space-separated scopes while skipping blank tokens in getRequestToken")
+    void shouldParseNonBlankScopes_whenRequestTokenHasExtraSpaces() {
+        ServiceRequestTokenDao requestTokenDao = mock(ServiceRequestTokenDao.class);
+        ServiceClientDao clientDao = mock(ServiceClientDao.class);
+        ServiceRequestToken token = new ServiceRequestToken();
+        token.setId(59);
+        token.setClientId(8);
+        token.setTokenId("scoped-tok");
+        token.setTokenSecret("sec");
+        token.setDateCreated(new java.util.Date());
+        token.setScopes("demographic.read  provider.read");
+        ServiceClient sc = new ServiceClient();
+        sc.setId(8);
+        sc.setKey("ck8");
+        sc.setSecret("cs8");
+        sc.setName("App8");
+        sc.setUri("https://app8.example/cb");
+        when(requestTokenDao.findByTokenId("scoped-tok")).thenReturn(token);
+        when(clientDao.find(Integer.valueOf(8))).thenReturn(sc);
+
+        OscarOAuthDataProvider provider = new OscarOAuthDataProvider();
+        ReflectionTestUtils.setField(provider, "serviceRequestTokenDao", requestTokenDao);
+        ReflectionTestUtils.setField(provider, "serviceClientDao", clientDao);
+
+        RequestToken rt = provider.getRequestToken("scoped-tok");
+        assertThat(rt).isNotNull();
+        assertThat(rt.getScopes()).extracting(OAuth1Permission::getPermission)
+                .containsExactly("demographic.read", "provider.read");
+    }
+
+    @Test
+    @DisplayName("should throw 401 Invalid client when client disappears before createRequestToken or createAccessToken")
+    void shouldThrow401InvalidClient_whenClientRowMissingDuringTokenMint() {
+        ServiceClientDao clientDao = mock(ServiceClientDao.class);
+        ServiceRequestTokenDao requestTokenDao = mock(ServiceRequestTokenDao.class);
+        ServiceAccessTokenDao accessTokenDao = mock(ServiceAccessTokenDao.class);
+        when(clientDao.findByKey("vanished")).thenReturn(null);
+        when(requestTokenDao.deleteByTokenId("req-1")).thenReturn(1);
+
+        OscarOAuthDataProvider provider = new OscarOAuthDataProvider();
+        ReflectionTestUtils.setField(provider, "serviceClientDao", clientDao);
+        ReflectionTestUtils.setField(provider, "serviceRequestTokenDao", requestTokenDao);
+        ReflectionTestUtils.setField(provider, "serviceAccessTokenDao", accessTokenDao);
+
+        Client client = new Client("vanished", "secret", "VanishedApp", "https://vanished.example/cb");
+        client.setCallbackUri("oob");
+        RequestTokenRegistration reg = new RequestTokenRegistration(client);
+        reg.setCallback("oob");
+        reg.setScopes(new String[]{"demographic.read"});
+
+        assertThatThrownBy(() -> provider.createRequestToken(reg))
+                .isInstanceOf(OAuth1Exception.class)
+                .hasMessage("Invalid client");
+
+        RequestTokenRegistration nullClientReg = new RequestTokenRegistration(null);
+        assertThatThrownBy(() -> provider.createRequestToken(nullClientReg))
+                .isInstanceOf(OAuth1Exception.class)
+                .hasMessage("Invalid client");
+
+        ServiceRequestToken stored = new ServiceRequestToken();
+        stored.setProviderNo("999998");
+        // createAccessToken starts with the locking read of the request token.
+        when(requestTokenDao.findByTokenIdForUpdate("req-1")).thenReturn(stored);
+        RequestToken rt = new RequestToken(client, "req-1", "req-sec");
+        rt.setVerifier("ver-1");
+        rt.setScopes(java.util.List.of(new OAuth1Permission("demographic.read", "demographic.read")));
+        assertThatThrownBy(() -> provider.createAccessToken(rt))
+                .isInstanceOf(OAuth1Exception.class)
+                .hasMessage("Invalid client");
     }
 }

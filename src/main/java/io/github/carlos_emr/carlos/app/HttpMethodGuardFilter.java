@@ -37,8 +37,11 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -54,7 +57,11 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *   <li><strong>Action URLs</strong>: Action name is extracted from the URL and checked against
  *       mutator prefixes (Add, Delete, Save, Submit, Create, etc.). The {@code method} request
  *       parameter is also checked for mutator values (save, delete, update, etc.) to catch
- *       mixed-method actions that route via parameter.</li>
+ *       mixed-method actions that route via parameter. A compound value counts as the verb it
+ *       starts with ({@code saveRxPageSize}, {@code delete_team}, {@code updateCategory}).</li>
+ *   <li><strong>Other dispatch parameters</strong>: a few routes choose their write from a
+ *       parameter other than {@code method} ({@code buttonUpdate}, {@code delete},
+ *       {@code forward}); {@link #MUTATION_INTENT_PARAMS_BY_ROUTE} lists them per route.</li>
  *   <li><strong>.jsp pages</strong>: The JSP filename is checked against an explicit set of
  *       known mutator JSPs identified by auditing form POST targets in the codebase.</li>
  * </ul>
@@ -65,11 +72,16 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * <p>Must be mapped <strong>after CSRFGuard but before Struts</strong> in the filter chain.</p>
  *
+ * <p>This filter is defence in depth. It cannot see a write that a route takes from a parameter it
+ * does not know, so every mutator {@code *2Action} must also refuse GET and HEAD itself, as
+ * {@code MutatorActionGetRejectionContractUnitTest} requires.</p>
+ *
  * @since 2026-03-13
  */
 public class HttpMethodGuardFilter implements Filter {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(HttpMethodGuardFilter.class);
+    private static final String DELETE = "delete";
 
     /**
      * Action name prefixes that indicate mutator operations (case-insensitive).
@@ -81,7 +93,7 @@ public class HttpMethodGuardFilter implements Filter {
      * "rem" (for remFromGroup) which are used in some struts action names.</p>
      */
     private static final Set<String> MUTATOR_ACTION_PREFIXES = Set.of(
-            "add", "delete", "del",
+            "add", DELETE, "del",
             "remove", "rem",
             "save", "submit", "create",
             "assign", "complete", "process", "archive",
@@ -98,6 +110,7 @@ public class HttpMethodGuardFilter implements Filter {
      * mapped to non-matching URL action names.</p>
      */
     private static final Set<String> MUTATOR_ACTION_NAMES = Set.of(
+            "editform",               // HtmlEdit2Action saves eForm templates; its view is efmformmanageredit.
             "billingaddcode",         // BillingAddCode2Action (starts with "billing", not "add")
             // reprocessBill (BC) is dual-purpose too: GET opens Bill Status or a bill's adjust page,
             // which is how every menu, list and Edit link reaches them. BillingReProcessBill2Action
@@ -118,13 +131,28 @@ public class HttpMethodGuardFilter implements Filter {
             // AddMeasuringInstruction and AddMeasurementGroup, which the "add" prefix still blocks.
             "rbtaddtogroup",          // RBTAddToGroup2Action (starts with "rbt", not "add")
             "reportreassign",         // ReportReassign2Action (reassigns lab reports to other providers)
-            "forward"                 // ReportReassign2Action (lab/MDS forwarding — same mutator class, 4 URLs)
+            "forward",                // ReportReassign2Action (lab/MDS forwarding — same mutator class, 4 URLs)
+            "rxinteractionwarninglevel",
+            "demographicextservice",
+            "redisplaymessages",
+            "enableconrequestresponse",
+            "updateservicespecialists",
+            "updateinstitutiondepartment",
+            "uploadhtml",
+            "imageupload",
+            "restoreeform",
+            "unremoveeform",
+            "mergerecords",
+            "unlinkdemographic",
+            "clientimage",
+            "seteligibility"
     );
 
     /**
      * Values of the {@code method} request parameter that indicate mutator operations.
      * This catches mixed-method actions (e.g., SystemMessage2Action) where
-     * {@code ?method=save} routes to a save method within a read/write action.
+     * {@code ?method=save} routes to a save method within a read/write action. A value that
+     * starts with one of these counts too ({@code saveRxPageSize}); see {@link #isMutatorMethod}.
      *
      * <p>Note: "add" is intentionally excluded. Many actions use {@code method=add} to
      * load an "add new" form (e.g., FacilityManager?method=add), not to perform a
@@ -132,16 +160,110 @@ public class HttpMethodGuardFilter implements Filter {
      * are still caught by {@link #MUTATOR_ACTION_PREFIXES}.</p>
      */
     private static final Set<String> MUTATOR_METHOD_PARAMS = Set.of(
-            "save", "delete", "update", "create", "remove",
+            "save", DELETE, "update", "create", "remove",
             "submit", "merge", "archive", "assign", "transfer",
             "approve", "reject", "toggle", "complete", "process",
             "cancel", "close",
+            // Chart notes (CaseManagementEntry): autosave stores the draft and saveAndExit saves the
+            // note, like save; the editor sends both by POST. saveAndExit also names the save of
+            // CaseManagementView (CPP) and form/BCAR2020, whose method=save is already POST-only.
+            "autosave", "saveandexit",
+            // ManageEmails2Action mutates status or creates token/PDF state for a copied email.
+            "setresolved", "resendemail",
+            // report/DxresearchReport?method=editDesc rewrites a coding system's shared code
+            // description; "edit" itself cannot be listed, since method=edit opens many forms (#3394).
+            "editdesc",
             // MfaActions2Action dispatches its privileged MFA-secret reset via ?method=resetMfa;
             // classify it as a mutation so GET/HEAD are rejected before the action runs.
             "makeissue", "issueadd", "issuedelete", "issuechange",
             "submitchangediagnosis", "ajaxchangediagnosis",
-            "resetmfa"
+            "resetmfa",
+            // PMmodule write dispatches whose names do not match a general mutation verb.
+            "add_to_facility", "disable_restriction", "enable_restriction", "activetmplstatus", "inactivetmplstatus"
     );
+
+    /**
+     * Routes that pick their write from a request parameter other than {@code method}: the route path
+     * (context path stripped) mapped to the parameters whose presence, with any value, means the
+     * request writes (issue #3394). Both are spelled as the action and its JSP spell them; the filter
+     * matches them case-insensitively.
+     *
+     * <p>Neither the route name nor {@code method} gives these writes away, so without this table the
+     * filter passed a GET straight through. Each action also refuses such a GET itself, and
+     * {@code MutatorActionGetRejectionContractUnitTest} drives every entry here against its action to
+     * prove it; this table is the backstop.</p>
+     *
+     * <p>A route belongs here only when its read paths never carry one of the listed parameters, so a
+     * bare GET (opening the page, filtering a list) still passes.</p>
+     */
+    public static final Map<String, Set<String>> MUTATION_INTENT_PARAMS_BY_ROUTE = Map.ofEntries(
+            Map.entry("/admin/AuditLogPurge", Set.of("dateBegin")),
+            Map.entry("/rx/favoriteGroups", Set.of("command")),
+            // providerPrivilege.jsp: submit=Add|Delete writes a privilege row, buttonUpdate merges one.
+            Map.entry("/admin/ProviderPrivilege", Set.of("submit", "buttonUpdate")),
+            // providerRole.jsp: submit (a localized Add or Delete), buttonUpdate and
+            // buttonSetPrimaryRole each change a provider's role.
+            Map.entry("/admin/ProviderRole", Set.of("submit", "buttonUpdate", "buttonSetPrimaryRole")),
+            // ViewMessage.jsp's Delete button; reply, replyAll and forward only open the compose page.
+            Map.entry("/messenger/HandleMessages", Set.of(DELETE)),
+            // Select Forms: forward=add|delete|up|down reorders the encounter form list (#3377).
+            Map.entry("/form/select", Set.of("forward")),
+            // Generate Teleplan File: providers (the Create Report form's physician) writes an MSP batch; the menu
+            // item and the year archive links open the page without it (#4439 D3).
+            Map.entry("/billing/CA/BC/GenerateTeleplanFile", Set.of("providers")),
+            // Appointment Settings > Locations: every change names its dispatch; the page opens without one
+            // (#3982). The Statuses tab is not listed: its menu link and old bookmarks open it with
+            // dispatch=view|modify, so AppointmentStatus2Action refuses GET for its writes by value.
+            Map.entry("/appointment/apptLocationSetting", Set.of("dispatch")),
+            // Key Pair Creation: a request naming a service (name) stores a key pair; Create New Key
+            // opens the page without one (#6055).
+            Map.entry("/admin/ViewKeygenCreateKey", Set.of("name")),
+            // Ontario ONE ID dual-method GET/POST flows: bare GET renders the read-only form, while
+            // write-intent submission parameters MUST be refused on GET/HEAD at both filter and action.
+            Map.entry("/oneId/linkConfirm", Set.of("decision")),
+            Map.entry("/oneId/directChallenge", Set.of("localPassword", "newPassword", "pin", "mfaCode", "auaAccepted")),
+            Map.entry("/oneId/uaoSelect", Set.of("selectedUaoUpi")),
+            // Dashboard administration renders on GET; operation is present only on its mutation forms.
+            Map.entry("/web/dashboard/admin/DashboardManager", Set.of("operation")),
+            Map.entry("/RunClinicalReport", Set.of("numerator", "denominator",
+                    "numerator0", "numerator1", "numerator2", "numerator3", "numerator4", "numerator5",
+                    "numerator6", "numerator7", "numerator8", "numerator9", "numerator10")),
+            Map.entry("/oscarMDS/ForwardingRules", Set.of("operation")),
+            Map.entry("/admin/ForwardingRules", Set.of("operation")),
+            Map.entry("/EditAddress", Set.of("address", "city", "province", "postal")),
+            Map.entry("/admin/UpdateDemographicProvider", Set.of("update")),
+            Map.entry("/encounter/EditSpecialists", Set.of("delete")),
+            Map.entry("/encounter/EditInstitutions", Set.of("delete")),
+            Map.entry("/encounter/EditDepartments", Set.of("delete")),
+            Map.entry("/report/ViewReportFormConfig", Set.of("submit")),
+            Map.entry("/report/ViewReportFormDemoConfig", Set.of("submit")),
+            Map.entry("/report/ViewReportFormCaption", Set.of("submit")),
+            Map.entry("/report/ViewReportFormOrder", Set.of("submit")),
+            Map.entry("/report/ViewReportFormRecord", Set.of("submit"))
+    );
+
+    /** Action routes whose write methods are identified by their exact dispatch values. */
+    public static final Map<String, Set<String>> MUTATOR_METHOD_VALUES_BY_ROUTE = Map.of(
+            "/admin/Flowsheet", Flowsheet2Action.MUTATING_METHODS,
+            "/lookupListManagerAction", Set.of("order", "add", "remove"),
+            "/eform/manageEForm", Set.of("importEForm")
+    );
+
+    private static final Map<String, Set<String>> MUTATOR_METHOD_LOOKUP =
+            lowerCaseRouteLookup(MUTATOR_METHOD_VALUES_BY_ROUTE);
+
+    /** {@link #MUTATION_INTENT_PARAMS_BY_ROUTE} with every path and name lowercased, for lookup. */
+    private static final Map<String, Set<String>> MUTATION_INTENT_LOOKUP =
+            lowerCaseRouteLookup(MUTATION_INTENT_PARAMS_BY_ROUTE);
+
+    private static Map<String, Set<String>> lowerCaseRouteLookup(Map<String, Set<String>> routes) {
+        return routes.entrySet().stream()
+                .collect(Collectors.toUnmodifiableMap(
+                        entry -> entry.getKey().toLowerCase(Locale.ROOT),
+                        entry -> entry.getValue().stream()
+                                .map(value -> value.toLowerCase(Locale.ROOT))
+                                .collect(Collectors.toUnmodifiableSet())));
+    }
 
     /**
      * Action names (lowercased) that match mutator prefixes but are actually read-only
@@ -176,6 +298,10 @@ public class HttpMethodGuardFilter implements Filter {
                                           // Mapping, #3335): GET with no row id renders the table
                                           // and its Search; the action answers 405 to any non-POST
                                           // that names an id (a removal or remap).
+            "addrhinjection",            // form/addRhInjection, the RH form's injection editor
+                                          // (#4992): a ViewForm2Action wildcard view that only
+                                          // renders addRhInjection.jsp. The injection itself is
+                                          // stored by its form's POST to prevention/AddPrevention.
             "addrelation"                // AddDemographicRelationship2Action (demographic "Add
                                           // Relation" popup, edit-view.jsp): GET with only `demo`
                                           // renders the contact-search form (AddAlternateContact.jsp).
@@ -290,11 +416,6 @@ public class HttpMethodGuardFilter implements Filter {
             // Decision support forms
             "checklistedit.jsp",
             "riskedit.jsp",
-            // Report forms
-            "reportformconfig.jsp",
-            "reportformdemoconfig.jsp",
-            "reportformorder.jsp",
-            "reportformrecord.jsp",
             // Other dual-purpose forms
             "patientlettermanager.jsp",
             "managepharmacy.jsp",
@@ -387,30 +508,35 @@ public class HttpMethodGuardFilter implements Filter {
             return;
         }
 
-        // Use getRequestURI() which is already URL-decoded by the container.
-        // Normalize the path to prevent encoding bypasses:
-        // - Reject null bytes (path traversal attack vector)
-        // - Normalize path separators and resolve /../ sequences
+        // Judge the path the container mapped and Struts dispatches, not the raw URI.
+        // getRequestURI() is NOT decoded: Tomcat keeps %61ddTickler, %2e%2e and ;params as sent,
+        // while it maps, and Struts (7.4 and 7.5 alike) selects the action from, the decoded,
+        // normalised servlet path. Matching the raw URI let GET /tickler/%61ddTickler pass as an unknown
+        // path and run addTickler. ContainerRequestPath gives the path that will actually run.
+        // - Reject null bytes (path traversal attack vector) in either form
+        // - normalizePath stays as defence in depth (dot segments, repeated slashes, ;params)
         String uri = httpRequest.getRequestURI();
-        if (uri.indexOf('\0') >= 0) {
+        String path = ContainerRequestPath.of(httpRequest);
+        if ((uri != null && uri.indexOf('\0') >= 0) || path.indexOf('\0') >= 0) {
             LOGGER.warn("Blocked request with null byte in URI: {} (remote: {})",
-                    LogSafe.sanitize(uri.replace('\0', '?')), LogSafe.sanitize(httpRequest.getRemoteAddr()));
+                    LogSafe.sanitize(String.valueOf(uri).replace('\0', '?')), LogSafe.sanitize(httpRequest.getRemoteAddr()));
             ((HttpServletResponse) response).sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid request URI");
             return;
         }
-        String contextPath = httpRequest.getContextPath();
-        // Strip context path for pattern matching
-        String path = uri.startsWith(contextPath) ? uri.substring(contextPath.length()) : uri;
-        // Normalize ../ sequences to prevent path traversal bypasses
-        // (e.g., /safe/../admin/mutator.jsp resolving to /admin/mutator.jsp)
         path = normalizePath(path);
 
-        if (path.endsWith(".jsp")) {
-            if (isMutatorJsp(path, httpRequest)) {
-                blockRequest(httpRequest, httpResponse, path);
-                return;
-            }
-        } else if (isActionPath(path) && isMutatorAction(path, httpRequest)) {
+        boolean mutator;
+        try {
+            mutator = path.endsWith(".jsp")
+                    ? isMutatorJsp(path, httpRequest)
+                    : isActionPath(path) && isMutatorAction(path, httpRequest);
+        } catch (InvalidParameterException malformed) {
+            // Judging the route reads the request's parameters, and the container refuses to
+            // decode a stray "%". The request is answered here; nothing downstream runs (#6991).
+            MalformedRequestParameters.refuse(malformed, httpRequest, httpResponse);
+            return;
+        }
+        if (mutator) {
             blockRequest(httpRequest, httpResponse, path);
             return;
         }
@@ -446,6 +572,32 @@ public class HttpMethodGuardFilter implements Filter {
             return false;
         }
 
+        // Check exact normalized route paths for dedicated POST-only slash-named mutators
+        String normalizedPathLower = path.toLowerCase(Locale.ROOT);
+        if ("/oneid/login".equals(normalizedPathLower)
+                || "/oneid/connect".equals(normalizedPathLower)
+                || "/oneid/linkstart".equals(normalizedPathLower)
+                || "/oneid/disconnect".equals(normalizedPathLower)
+                || "/oneid/unlink".equals(normalizedPathLower)
+                || "/oneid/backchannellogout".equals(normalizedPathLower)
+                // DHDR (issue #3983): each logs a transaction, prints a patient's history or
+                // saves a preference, and none of their names starts with a mutator prefix.
+                || "/dhdr/search".equals(normalizedPathLower)
+                || "/dhdr/print".equals(normalizedPathLower)
+                || "/dhdr/searchdefault".equals(normalizedPathLower)
+                // DHDR consent override: the first four record a decision, an attempt or an
+                // outcome and may send context messages to the province; the session check
+                // writes nothing but is POST only so that all five share one request form.
+                || "/dhdr/consentdecision".equals(normalizedPathLower)
+                || "/dhdr/consentcontext".equals(normalizedPathLower)
+                || "/dhdr/viewletattempt".equals(normalizedPathLower)
+                || "/dhdr/viewletoutcome".equals(normalizedPathLower)
+                || "/dhdr/consentsession".equals(normalizedPathLower)
+                // DHDR administration: saving the settings.
+                || "/admin/dhdr/settings/save".equals(normalizedPathLower)) {
+            return true;
+        }
+
         // Check action name against explicit mutator action names
         if (MUTATOR_ACTION_NAMES.contains(actionNameLower)) {
             return true;
@@ -461,10 +613,67 @@ public class HttpMethodGuardFilter implements Filter {
         // Check the 'method' request parameter for mixed-method actions
         String methodParam = request.getParameter("method");
         if (methodParam != null && !methodParam.isEmpty()) {
-            return MUTATOR_METHOD_PARAMS.contains(methodParam.toLowerCase(Locale.ROOT));
+            Set<String> routeMethods = MUTATOR_METHOD_LOOKUP.getOrDefault(normalizedPathLower, Set.of());
+            if (isMutatorMethod(methodParam) || routeMethods.contains(methodParam.toLowerCase(Locale.ROOT))) {
+                return true;
+            }
         }
 
+        // Routes that dispatch their writes on another parameter name
+        return findMutationIntentParam(path, request) != null;
+    }
+
+    /**
+     * The first request parameter that names a write on this route, per
+     * {@link #MUTATION_INTENT_PARAMS_BY_ROUTE}, as the request spelled it.
+     *
+     * @param path    the normalized request path without the context path
+     * @param request the HTTP request (for parameter access)
+     * @return the parameter name, or {@code null} when the route is not listed or carries none
+     */
+    // FindSecBugs IMPROPER_UNICODE: folds a route path and parameter names to match a fixed ASCII block-list; folding can only widen what is refused, never let a request through.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "folds a route path and parameter names to match a fixed ASCII block-list; folding can only widen what is refused, never let a request through")
+    static String findMutationIntentParam(String path, HttpServletRequest request) {
+        if (path == null) {
+            return null;
+        }
+        Set<String> intentParams = MUTATION_INTENT_LOOKUP.get(path.toLowerCase(Locale.ROOT));
+        if (intentParams == null) {
+            return null;
+        }
+        java.util.Enumeration<String> paramNames = request.getParameterNames();
+        while (paramNames.hasMoreElements()) {
+            String paramName = paramNames.nextElement();
+            if (intentParams.contains(paramName.toLowerCase(Locale.ROOT).trim())) {
+                return paramName;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Whether a {@code method} parameter value names a mutation: one of {@link #MUTATOR_METHOD_PARAMS},
+     * or a compound value that starts with one ({@code saveRxPageSize}, {@code delete_team},
+     * {@code updateCategory}). Mixed-method actions name most of their writes this way, so an exact
+     * match alone let those writes run on GET. Case-insensitive.
+     *
+     * @param methodParam the {@code method} request parameter, non-null
+     * @return {@code true} if a GET or HEAD carrying it must be refused
+     */
+    static boolean isMutatorMethod(String methodParam) {
+        String methodLower = methodParam.toLowerCase(Locale.ROOT);
+        for (String mutator : MUTATOR_METHOD_PARAMS) {
+            if (methodLower.startsWith(mutator)) {
+                return true;
+            }
+        }
         return false;
+    }
+
+    /** A mutator {@code method} value that is not one of the exact names, e.g. {@code saveRxPageSize}. */
+    static boolean isCompoundMutatorMethod(String methodParam) {
+        return isMutatorMethod(methodParam)
+                && !MUTATOR_METHOD_PARAMS.contains(methodParam.toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -590,10 +799,21 @@ public class HttpMethodGuardFilter implements Filter {
             throws IOException {
         String methodParam = request.getParameter("method");
         String detail = methodParam != null ? path + "?method=" + methodParam : path;
+        // Compound method names are refused since the guard matched them by their verb; the label lets a
+        // page that still sends one by GET be found in the log.
+        String kind = methodParam != null && isCompoundMutatorMethod(methodParam) ? " (compound method name)" : "";
+        if (kind.isEmpty()) {
+            // Name only, never the value: a value could be anything the link carried.
+            String intentParam = findMutationIntentParam(path, request);
+            if (intentParam != null) {
+                kind = " (write parameter " + LogSafe.sanitize(intentParam) + ")";
+            }
+        }
 
-        LOGGER.warn("Blocked {} request on mutator endpoint: {} (remote: {}, session: {})", // NOSONAR javasecurity:S5145 — all user-controlled args sanitized below
+        LOGGER.warn("Blocked {} request on mutator endpoint: {}{} (remote: {}, session: {})", // NOSONAR javasecurity:S5145 — all user-controlled args sanitized below
                 LogSafe.sanitize(request.getMethod()),
                 LogSafe.sanitize(detail),
+                kind,
                 LogSafe.sanitize(request.getRemoteAddr()),
                 request.getRequestedSessionId() != null ? "present" : "none"); // NOSONAR java:S2254 — session ID value is never exposed; only null/non-null checked for logging
 

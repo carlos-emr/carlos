@@ -49,6 +49,7 @@
 
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
+const { waitUntil } = require('./lib/concurrency-support');
 
 async function openRx(session, demographicNo) {
   const page = await session.context.newPage();
@@ -71,6 +72,33 @@ async function stageCustomDrug(page, name) {
   const added = after.filter((id) => !before.includes(id));
   h.assert(added.length === 1, `staging ${name} added ${added.length} cards`);
   return added[0].split('_')[1];
+}
+
+/**
+ * Stages a custom drug and lets the card's follow-up requests finish before returning: the stage
+ * re-render, the stash sync, the limited-use, renal-dosing, allergy and interaction lookups and
+ * the parse of the still-empty instructions. A step that edits the new card as soon as it appears
+ * is otherwise overtaken by one of those late responses (the re-render replaces the card), and a
+ * step that navigates away cancels them.
+ */
+async function stageCustomDrugSettled(page, name) {
+  const pending = new Set();
+  let changed = Date.now();
+  const started = request => { pending.add(request); changed = Date.now(); };
+  const settled = request => { pending.delete(request); changed = Date.now(); };
+  page.on('request', started);
+  page.on('requestfinished', settled);
+  page.on('requestfailed', settled);
+  try {
+    const key = await stageCustomDrug(page, name);
+    await waitUntil(() => pending.size === 0 && Date.now() - changed > 500,
+      'the requests started by staging a custom drug to settle');
+    return key;
+  } finally {
+    page.off('request', started);
+    page.off('requestfinished', settled);
+    page.off('requestfailed', settled);
+  }
 }
 
 /**
@@ -130,7 +158,8 @@ function clearOwnedPrescriptionRows(sql, demographicNo, marker) {
     'Invalid prescription fixture identity');
   h.assert(sql.value(`SELECT COUNT(*) FROM demographic WHERE demographic_no=${demographicNo}
     AND last_name=${h.sqlString(marker)}`) === '1', 'Prescription fixture ownership changed');
-  sql.execute(`DELETE FROM prescription WHERE demographic_no=${demographicNo}
+  sql.execute(`DELETE FROM rx_submission_receipt WHERE demographic_no=${demographicNo};
+    DELETE FROM prescription WHERE demographic_no=${demographicNo}
     AND script_no IN (SELECT script_no FROM drugs WHERE demographic_no=${demographicNo}
       AND customName LIKE ${h.sqlString(`${marker}%`)});
     DELETE FROM drugs WHERE demographic_no=${demographicNo} AND customName LIKE ${h.sqlString(`${marker}%`)}`);
@@ -187,9 +216,9 @@ async function workflow(session) {
     h.assert(Number(parsedFields.takeMin) === 1 && Number(parsedFields.takeMax) === 1
       && String(parsedFields.frequency).toUpperCase() === 'OD',
     `Short directions were parsed with the wrong dose or frequency: ${JSON.stringify(parsedFields)}`);
-    await rx.waitForFunction((key) => document.getElementById(`frequency_${key}`).textContent.trim().toUpperCase() === 'OD'
-      && Number(document.getElementById(`minimum_${key}`).textContent) === 1
-      && Number(document.getElementById(`maximum_${key}`).textContent) === 1, retained);
+    await rx.waitForFunction((key) => document.getElementById(`frequency_${key}`).value.trim().toUpperCase() === 'OD'
+      && Number(document.getElementById(`minimum_${key}`).value) === 1
+      && Number(document.getElementById(`maximum_${key}`).value) === 1, retained);
     const directions = await rx.locator(`#instructions_${retained}`).inputValue();
     const quantity = await rx.locator(`#quantity_${retained}`).inputValue();
     const repeats = await rx.locator(`#repeats_${retained}`).inputValue();
@@ -305,8 +334,9 @@ async function workflow(session) {
       refusal = await pending;
       h.assert(refusal.status() === 409, 'a duplicate submission of the same card version was accepted');
     });
-    h.assert(dialogs.length === 1 && dialogs[0].text === await stale.evaluate(() => jsMsg.staleDraft),
-      'duplicate save did not report a stale draft');
+    h.assert((await refusal.json()).error === 'RX_ALREADY_SAVED', 'Duplicate save lost its durable receipt acknowledgement');
+    h.assert(dialogs.length === 1 && dialogs[0].text === await stale.evaluate(() => jsMsg.alreadySaved),
+      'duplicate save did not explain that the prescription was already saved');
     consumeExpectedConflict(session.recorder, refusal, since, session.config.baseUrl);
     h.assert(sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}
       AND customName=${h.sqlString(name)}`) === '1', 'duplicate save created another medication');
@@ -524,4 +554,4 @@ async function workflow(session) {
 }
 
 if (require.main === module) runWorkflow('rx-stash-patient-isolation', workflow);
-module.exports = { workflow, openRx, stageCustomDrug, saveOnly, consumeExpectedConflict, clearOwnedPrescriptionRows };
+module.exports = { workflow, openRx, stageCustomDrug, stageCustomDrugSettled, saveOnly, consumeExpectedConflict, clearOwnedPrescriptionRows };

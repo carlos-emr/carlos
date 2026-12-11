@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "871ba6457f3cd17e386fda467dc8fe1bd38e0847",
+  "comparisonSha256": "048f7928d852f9d493fdaab8a2cafa200b870daea5cab3ae90216db4c0f95f36",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/forms/RehabStudyFormDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4917471baa8e9b255532acbaf50abd78be17a0fc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/upload/ImageUpload2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "83218152dd2993499596863693cfbad9f58f79d9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mchcv/SwipeCardQueryGuard.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "036b0ee8c93b81b39a2edf8a634013c80adc1a79"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mchcv/ValidateSwipeCard2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4a2e8e8407aa68219b48805617aecd0fa2bd4163"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/EmailComposeManager.java": {
+      "lines": 91.07142857142857,
+      "instructions": 93.86503067484662,
+      "branches": 76.66666666666667,
+      "sourceBlob": "f140e194468056b3e662136408520e552137f665"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8fa14b96e3fe7a1fb332abfb436cc1d470b98987"
+    }
+  },
+  "baselineCommit": "270c45e699ae8299d2a3ee7ee90c98458ba1b6dc",
+  "baselineSourceTree": "871ba6457f3cd17e386fda467dc8fe1bd38e0847",
+  "baselineReportSha256": "c1168fd813975f91396b2855f70f60997091efb5be7bea6c5696b430617c77dd",
+  "baselineLane": "PR #6462 review follow-up, focused JDK 25 unit and H2/filesystem integration tests, JaCoCo 0.8.16",
+  "baselineTestCounts": {
+    "tests": 1295,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "7f5a65d3abd908f4f5cfe80b3677185a2e4d309318ab193ed4c643903017c717",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrintVisibilityIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementAutosaveContextUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementCompactSaveTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntry2ActionSanitizationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntryPatientIsolationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntryRequestIsolationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementGroupNoteHistoryUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementIssueHistoryAccessUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementIssueWriteAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementNoteHistoryAccessUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementNoteHistoryAuditUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementNoteRevisionConflictUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementNoteWriteAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementObservationDateUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.ChartPrintReadAccessUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormExportZipImageImportTest",
+    "io.github.carlos_emr.carlos.eform.EFormImagePublicationLockUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormImagePublicationOwnershipUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormImageReplacementMetadataUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormImageUploadFilesystemIntegrationTest",
+    "io.github.carlos_emr.carlos.eform.EFormImportPublicationSerializationUnitTest",
+    "io.github.carlos_emr.carlos.eform.upload.EFormUploadFilenameValidationUnitTest",
+    "io.github.carlos_emr.carlos.email.action.EmailCompose2ActionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.GraphFailurePageUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementGraphErrorResponseUnitTest",
+    "io.github.carlos_emr.carlos.form.Growth0To36FormAdapterUnitTest",
+    "io.github.carlos_emr.carlos.form.Growth0To36FormPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.form.Growth0To36FormServiceUnitTest",
+    "io.github.carlos_emr.carlos.form.RehabStudyFormDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.form.RehabStudyFormServiceUnitTest",
+    "io.github.carlos_emr.carlos.form.RehabStudyFormValuesUnitTest",
+    "io.github.carlos_emr.carlos.form.RehabStudyFormsUnitTest",
+    "io.github.carlos_emr.carlos.integration.mchcv.ValidateSwipeCard2ActionUnitTest",
+    "io.github.carlos_emr.carlos.managers.EmailComposeManagerAttachmentPatientUnitTest",
+    "io.github.carlos_emr.carlos.managers.EmailComposeManagerDocumentAttachmentUnitTest",
+    "io.github.carlos_emr.carlos.managers.EmailComposeManagerPrivilegeUnitTest",
+    "io.github.carlos_emr.carlos.managers.EmailComposeManagerResendUnitTest",
+    "io.github.carlos_emr.carlos.managers.EmailComposeManagerWiringUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateEmptyParameterUnitTest"
+  ]
+}

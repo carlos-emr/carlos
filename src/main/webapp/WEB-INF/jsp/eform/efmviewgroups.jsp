@@ -31,14 +31,15 @@
 
 <%@ page import="java.util.*, io.github.carlos_emr.carlos.eform.*" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.EFormUtil" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
     if (session.getAttribute("userrole") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
 
 
     String url = "";
@@ -92,10 +93,11 @@
                 (<carlos:encode value='<%= size %>' context="html"/>)</a></li>
             <% } %>
         </ul>
-        <security:oscarSec roleName="<%=roleName$%>"
-                           objectName="_admin,_admin.eform" rights="r" reverse="<%=false%>">
+        <% if (EFormLibraryAccess.canWrite(SpringUtils.getBean(SecurityInfoManager.class),
+                LoggedInInfo.getLoggedInInfoFromSession(request))) { %>
             <a href="#"
                onclick="popup(600, 1200, '<%= request.getContextPath() %>/administration?show=Forms&load=Groups', 'editGroups')"
                style="color: #835921;"><fmt:message key="eform.showmyform.msgEditGroups"/></a>
-        </security:oscarSec></div>
+        <% } %>
+    </div>
 </form>

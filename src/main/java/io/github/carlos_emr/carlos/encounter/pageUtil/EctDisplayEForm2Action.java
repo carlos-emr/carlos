@@ -32,7 +32,6 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
@@ -50,9 +49,10 @@ public class EctDisplayEForm2Action extends EctDisplayAction {
 
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
         try {
-            String roleName = (String) request.getSession().getAttribute("userrole") + "," + (String) request.getSession().getAttribute("user");
+            io.github.carlos_emr.carlos.utility.LoggedInInfo loggedInInfo = getLoggedInInfo(request);
+            String roleName = getRoleNames(request);
 
-            if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_eform", "r", null)) {
+            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "r", null)) {
                 return true; //eforms link won't show up on new CME screen.
             } else {
 
@@ -93,7 +93,15 @@ public class EctDisplayEForm2Action extends EctDisplayAction {
                 //logging calls, etc. This makes this result set huge. People can click on the eform tab and view the full
                 //history if they need to.
                 List<EFormData> eFormDatas = EFormUtil.listPatientEformsCurrent(Integer.valueOf(bean.demographicNo), true, 0, 100);
-                filterRoles(eFormDatas, roleName);
+                // filterRoles returns a new list; the panel lists only the copies the login's role may see.
+                String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
+                if (org.apache.commons.lang3.StringUtils.isNotBlank(providerNo)) {
+                    eFormDatas = filterRoles(eFormDatas, providerNo,
+                            OscarRoleObjectPrivilege.resolveActiveRoleNames(securityInfoManager, loggedInInfo));
+                } else {
+                    eFormDatas = filterRolesWithoutLogin(eFormDatas, roleName,
+                            request.getSession().getAttribute("user"));
+                }
                 //Collections.sort(eFormDatas, EFormData.FORM_DATE_COMPARATOR);
                 //Collections.reverse(eFormDatas);
 
@@ -140,6 +148,68 @@ public class EctDisplayEForm2Action extends EctDisplayAction {
         return cmd;
     }
 
+    /**
+     * Filters eForm instances using an explicit provider number and active role list so
+     * alphanumeric {@code provider_no} accounts enforce per-provider overrides deterministically.
+     *
+     * @param eFormDatas  List of eForm records to filter
+     * @param providerNo  String authenticated provider number (numeric or alphanumeric)
+     * @param activeRoles Collection of active role names
+     * @return List of eForm records authorized for read access
+     */
+    public static List<EFormData> filterRoles(List<EFormData> eFormDatas, String providerNo, Collection<String> activeRoles) {
+        ArrayList<EFormData> filteredResults = new ArrayList<EFormData>();
+
+        for (EFormData eFormData : eFormDatas) {
+            if (org.apache.commons.lang3.StringUtils.isNotEmpty(eFormData.getRoleType())) {
+                String objectName = "_eform." + eFormData.getRoleType();
+                Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
+                if (!OscarRoleObjectPrivilege.checkPrivilege(providerNo, activeRoles, v,
+                        io.github.carlos_emr.carlos.managers.SecurityInfoManager.READ)) {
+                    continue;
+                }
+            }
+
+            filteredResults.add(eFormData);
+        }
+
+        return (filteredResults);
+    }
+
+    /**
+     * Filters the panel when no provider number comes from the login, using the session's legacy
+     * {@code user} attribute as the provider identity.
+     *
+     * <p>The legacy role CSV ({@code userrole,user}) cannot tell an alphanumeric provider number
+     * such as {@code dr001} from a role name, so a provider-specific deny row for that number would
+     * be read as a role row and lose to a role grant. Passing the session provider number separately
+     * keeps it in the provider tier, as the explicit-identity overload does. Only when the session
+     * holds no provider number does the CSV path remain.</p>
+     *
+     * @param eFormDatas      List of stored eForms
+     * @param roleNameCsv     String legacy role CSV, possibly ending with the provider number
+     * @param sessionProvider Object the session {@code user} attribute, or {@code null}
+     * @return List the eForms the caller may see
+     */
+    static List<EFormData> filterRolesWithoutLogin(List<EFormData> eFormDatas, String roleNameCsv,
+                                                   Object sessionProvider) {
+        String providerNo = sessionProvider instanceof String value ? value.trim() : "";
+        if (providerNo.isEmpty()) {
+            return filterRoles(eFormDatas, roleNameCsv);
+        }
+        List<String> roles = new ArrayList<String>();
+        if (roleNameCsv != null) {
+            for (String token : roleNameCsv.split(",")) {
+                String role = token.trim();
+                // "null" is what the legacy concatenation renders for a missing userrole attribute.
+                if (!role.isEmpty() && !role.equals(providerNo) && !"null".equals(role)) {
+                    roles.add(role);
+                }
+            }
+        }
+        return filterRoles(eFormDatas, providerNo, roles);
+    }
+
     public static List<EFormData> filterRoles(List<EFormData> eFormDatas, String roleName) {
         ArrayList<EFormData> filteredResults = new ArrayList<EFormData>();
 
@@ -148,8 +218,9 @@ public class EctDisplayEForm2Action extends EctDisplayAction {
                 // ojectName: "_admin, _admin.eform"
                 // roleName: "doctor, admin"
                 String objectName = "_eform." + eFormData.getRoleType();
-                Vector v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-                if (!OscarRoleObjectPrivilege.checkPrivilege(roleName, (Properties) v.get(0), (Vector) v.get(1))) {
+                Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
+                if (!OscarRoleObjectPrivilege.checkPrivilege(roleName, v,
+                        io.github.carlos_emr.carlos.managers.SecurityInfoManager.READ)) {
                     continue;
                 }
             }

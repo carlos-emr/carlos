@@ -1,0 +1,253 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.managers;
+
+import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
+import io.github.carlos_emr.carlos.commn.dao.DocumentResultsDao;
+import io.github.carlos_emr.carlos.commn.dao.InboxDocumentResults;
+import io.github.carlos_emr.carlos.commn.dao.InboxResultsDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
+import io.github.carlos_emr.carlos.commn.model.Queue;
+import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
+import io.github.carlos_emr.carlos.inbox.InboxManagerQuery;
+import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
+import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
+
+@Tag("unit")
+@ExtendWith(MockitoExtension.class)
+class InboxManagerImplUnitTest {
+    @Mock private QueueDocumentLinkDao queues;
+    @Mock private SecUserRoleDao roles;
+    @Mock private InboxResultsDao inbox;
+    @Mock private DocumentResultsDao documents;
+    @Mock private LoggedInInfo user;
+    @InjectMocks private InboxManagerImpl manager;
+
+    @ParameterizedTest
+    @CsvSource({"74, true", "HAR100, true", "74, false", "HAR100, false"})
+    void shouldReturnValidDocumentsAndAnOmissionCount_whenARoutedDocumentIsUnavailable(String providerNo, boolean defaultQueue) {
+        var query = new InboxManagerQuery();
+        query.setView(InboxManager.DOCUMENTS);
+        when(user.getLoggedInProviderNo()).thenReturn(providerNo);
+        when(roles.getUserRoles(providerNo)).thenReturn(List.of());
+
+        var link = new QueueDocumentLink();
+        link.setDocId(52);
+        link.setQueueId(defaultQueue ? Queue.DEFAULT_QUEUE_ID : 6);
+        when(queues.getQueueDocLinks()).thenReturn(List.of(link));
+        when(documents.isSentToProvider("52", providerNo)).thenReturn(true);
+        try (var spring = mockStatic(SpringUtils.class);
+             var labs = mockConstruction(CommonLabResultData.class);
+             var hrm = mockConstruction(HRMResultsData.class, (reader, context) -> when(
+                    reader.populateHRMdocumentsResultsData(user, providerNo, "N", null, null, true, 0, 20))
+                    .thenReturn(List.of()))) {
+            spring.when(() -> SpringUtils.getBean(InboxResultsDao.class)).thenReturn(inbox);
+            spring.when(() -> SpringUtils.getBean(DocumentResultsDao.class)).thenReturn(documents);
+            var document = new LabResultData();
+            document.setSegmentID("52");
+            document.setAcknowledgedStatus("N");
+            document.setLabPatientId("13");
+            document.patientName = "Synthetic patient";
+            document.labType = "DOC";
+            when(inbox.readDocumentResults(providerNo, null, null, null, null, "N", true, 0, 20,
+                    false, null, null, null, null)).thenReturn(new InboxDocumentResults(List.of(document, document), 1));
+
+            var response = manager.getInboxResults(user, query);
+
+            assertThat(response.getLabdocs()).containsExactly(document);
+            assertThat(response.getOmittedDocumentRows()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void shouldKeepLabAndDocument_whenBothHaveTheSameSegmentId() {
+        var query = new InboxManagerQuery();
+        query.setView(InboxManager.ALL);
+        when(user.getLoggedInProviderNo()).thenReturn("74");
+        when(roles.getUserRoles("74")).thenReturn(List.of());
+        when(queues.getQueueDocLinks()).thenReturn(List.of());
+        when(documents.isSentToProvider("42", "74")).thenReturn(true);
+
+        try (var spring = mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(InboxResultsDao.class)).thenReturn(inbox);
+            spring.when(() -> SpringUtils.getBean(DocumentResultsDao.class)).thenReturn(documents);
+            var document = new LabResultData();
+            document.setSegmentID("42");
+            document.setAcknowledgedStatus("N");
+            document.setLabPatientId("13");
+            document.patientName = "Synthetic document patient";
+            document.labType = LabResultData.DOCUMENT;
+
+            var lab = new LabResultData();
+            lab.setSegmentID("42");
+            lab.setAcknowledgedStatus("N");
+            lab.setLabPatientId("14");
+            lab.patientName = "Synthetic lab patient";
+            lab.labType = "HL7";
+
+            when(inbox.readDocumentResults("74", null, null, null, null, "N", true, 0, 20,
+                    true, null, null, null, null))
+                    .thenReturn(new InboxDocumentResults(List.of(document, document), 0));
+            try (var labs = mockConstruction(CommonLabResultData.class, (reader, context) -> when(
+                         reader.populateLabResultsData(user, "74", null, null, null, null,
+                                 "N", query.getScannedDocStatus(), true, 0, 20, true, null))
+                         .thenReturn(new java.util.ArrayList<>(List.of(lab, lab))));
+                 var hrm = mockConstruction(HRMResultsData.class, (reader, context) -> when(
+                         reader.populateHRMdocumentsResultsData(user, "74", "N", null, null, true, 0, 20))
+                         .thenReturn(List.of()))) {
+                var response = manager.getInboxResults(user, query);
+                assertThat(response.getLabdocs()).containsExactlyInAnyOrder(document, lab);
+                // Totals count both retained rows although the ID-keyed metadata maps collapse them.
+                assertThat(response.getTotalDocs()).isEqualTo(1);
+                assertThat(response.getTotalHl7()).isEqualTo(1);
+                assertThat(response.getTypeDocLab().get("DOC")).containsExactly("42");
+                assertThat(response.getTypeDocLab().get("HL7")).containsExactly("42");
+                assertThat(response.getTypeDocLab()).containsOnlyKeys("DOC", "HL7");
+            }
+        }
+    }
+
+    @Test
+    void shouldHonorPriorityDenyAndActiveRoles_onNonDefaultDocumentQueues() {
+        var query = new InboxManagerQuery();
+        query.setView(InboxManager.DOCUMENTS);
+        when(user.getLoggedInProviderNo()).thenReturn("74");
+        var doctorRole = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
+        doctorRole.setRoleName("doctor");
+        var nullNameRole = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
+        when(roles.getUserRoles("74")).thenReturn(List.of(doctorRole, nullNameRole));
+
+        var linkAllowed = new QueueDocumentLink();
+        linkAllowed.setDocId(60);
+        linkAllowed.setQueueId(5);
+        var linkDenied = new QueueDocumentLink();
+        linkDenied.setDocId(61);
+        linkDenied.setQueueId(6);
+        var linkValidProviderAllowed = new QueueDocumentLink();
+        linkValidProviderAllowed.setDocId(62);
+        linkValidProviderAllowed.setQueueId(5);
+        var linkUnassignedDenied = new QueueDocumentLink();
+        linkUnassignedDenied.setDocId(63);
+        linkUnassignedDenied.setQueueId(6);
+        var linkDirectProviderInDeniedQueue = new QueueDocumentLink();
+        linkDirectProviderInDeniedQueue.setDocId(64);
+        linkDirectProviderInDeniedQueue.setQueueId(6);
+        var linkDefaultUnassigned = new QueueDocumentLink();
+        linkDefaultUnassigned.setDocId(65);
+        linkDefaultUnassigned.setQueueId(io.github.carlos_emr.carlos.commn.model.Queue.DEFAULT_QUEUE_ID);
+        when(queues.getQueueDocLinks()).thenReturn(List.of(
+                linkAllowed, linkDenied, linkValidProviderAllowed, linkUnassignedDenied,
+                linkDirectProviderInDeniedQueue, linkDefaultUnassigned));
+        when(documents.isSentToProvider(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq("74")))
+                .thenAnswer(call -> List.of("64", "66").contains(call.getArgument(0)));
+
+        var secObjPrivilegeDao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        var allowRow = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        allowRow.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", "_queue.5"));
+        allowRow.setPrivilege("r");
+        allowRow.setPriority(0);
+        var denyRoleRow = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        denyRoleRow.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", "_queue.6"));
+        denyRoleRow.setPrivilege("x");
+        denyRoleRow.setPriority(0);
+        var denyProviderRow = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
+        denyProviderRow.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("74", "_queue.6"));
+        denyProviderRow.setPrivilege("o");
+        denyProviderRow.setPriority(0);
+        when(secObjPrivilegeDao.findByObjectNames(List.of("_queue.5"))).thenReturn(List.of(allowRow));
+        when(secObjPrivilegeDao.findByObjectNames(List.of("_queue.6"))).thenReturn(List.of(denyRoleRow, denyProviderRow));
+
+        try (var spring = mockStatic(SpringUtils.class);
+             var labs = mockConstruction(CommonLabResultData.class);
+             var hrm = mockConstruction(HRMResultsData.class, (reader, context) -> when(
+                     reader.populateHRMdocumentsResultsData(user, "74", "N", null, null, true, 0, 20))
+                     .thenReturn(List.of()))) {
+            spring.when(() -> SpringUtils.getBean(InboxResultsDao.class)).thenReturn(inbox);
+            spring.when(() -> SpringUtils.getBean(DocumentResultsDao.class)).thenReturn(documents);
+            spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class))
+                    .thenReturn(secObjPrivilegeDao);
+
+            var doc60 = new LabResultData();
+            doc60.setSegmentID("60");
+            doc60.setAcknowledgedStatus("N");
+            doc60.setLabPatientId("13");
+            doc60.patientName = "Synthetic patient";
+            doc60.labType = "DOC";
+            var doc61 = new LabResultData();
+            doc61.setSegmentID("61");
+            doc61.setAcknowledgedStatus("N");
+            doc61.setLabPatientId("14");
+            doc61.patientName = "Synthetic patient 2";
+            doc61.labType = "DOC";
+            var doc62 = new LabResultData();
+            doc62.setSegmentID("62");
+            doc62.setAcknowledgedStatus("N");
+            doc62.setLabPatientId("15");
+            doc62.patientName = "Synthetic patient 3";
+            doc62.labType = "DOC";
+            var doc63 = new LabResultData();
+            doc63.setSegmentID("63");
+            doc63.setAcknowledgedStatus("N");
+            doc63.setLabPatientId("16");
+            doc63.patientName = "Synthetic patient 4";
+            doc63.labType = "DOC";
+            var doc64 = new LabResultData();
+            doc64.setSegmentID("64");
+            doc64.setAcknowledgedStatus("N");
+            doc64.setLabPatientId("17");
+            doc64.patientName = "Synthetic patient 5";
+            doc64.labType = "DOC";
+            var doc65 = new LabResultData();
+            doc65.setSegmentID("65");
+            doc65.setAcknowledgedStatus("N");
+            doc65.setLabPatientId("18");
+            doc65.patientName = "Synthetic patient 6";
+            doc65.labType = "DOC";
+            var doc66UnqueuedDirect = new LabResultData();
+            doc66UnqueuedDirect.setSegmentID("66");
+            doc66UnqueuedDirect.setAcknowledgedStatus("N");
+            doc66UnqueuedDirect.setLabPatientId("19");
+            doc66UnqueuedDirect.patientName = "Synthetic unqueued direct";
+            doc66UnqueuedDirect.labType = "DOC";
+            var doc67UnqueuedOtherProvider = new LabResultData();
+            doc67UnqueuedOtherProvider.setSegmentID("67");
+            doc67UnqueuedOtherProvider.setAcknowledgedStatus("N");
+            doc67UnqueuedOtherProvider.setLabPatientId("20");
+            doc67UnqueuedOtherProvider.patientName = "Synthetic unqueued other";
+            doc67UnqueuedOtherProvider.labType = "DOC";
+            when(inbox.readDocumentResults("74", null, null, null, null, "N", true, 0, 20,
+                    false, null, null, null, null)).thenReturn(new InboxDocumentResults(
+                    List.of(doc60, doc61, doc62, doc63, doc64, doc65,
+                            doc66UnqueuedDirect, doc66UnqueuedDirect, doc67UnqueuedOtherProvider), 0));
+
+            var response = manager.getInboxResults(user, query);
+
+            assertThat(response.getLabdocs()).containsExactlyInAnyOrder(doc60, doc62, doc64, doc66UnqueuedDirect);
+            // Queue privileges must be queried at most once per distinct queue ID across the inbox loop.
+            org.mockito.Mockito.verify(secObjPrivilegeDao, org.mockito.Mockito.times(1))
+                    .findByObjectNames(List.of("_queue.5"));
+            org.mockito.Mockito.verify(secObjPrivilegeDao, org.mockito.Mockito.times(1))
+                    .findByObjectNames(List.of("_queue.6"));
+        }
+    }
+}

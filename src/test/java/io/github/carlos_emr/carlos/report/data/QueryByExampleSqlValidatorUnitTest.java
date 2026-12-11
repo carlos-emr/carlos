@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
 @Tag("report")
@@ -43,21 +44,89 @@ class QueryByExampleSqlValidatorUnitTest {
     private static final Set<String> EXPECTED_SECURITY_SENSITIVE_TABLES = Set.of(
             "appdefinition",
             "appuser",
+            "casemgmt_note_lock",
+            "consent_migration_audit",
+            "emailfooterlogo",
+            "labmeasurementfilingqueue",
+            "rx_submission_receipt",
+            "cds_export_attempt",
+            "cds_export_event",
+            "cds_export_held_patient",
+            "cds_export_run",
+            "cds_import_admission",
+            "cds_import_checkpoint",
+            "cds_import_dependency",
+            "cds_import_diagnostic",
+            "cds_import_event",
+            "cds_import_field",
+            "cds_import_file",
+            "cds_import_file_reference",
+            "cds_import_identity",
+            "cds_import_lineage",
+            "cds_import_patient",
+            "cds_import_preparation",
+            "cds_import_review",
+            "cds_import_run",
+            "cds_import_unit",
+            "cds_import_upload",
+            "cds_laboratory_result",
+            "cms_context_log",
+            "cms_context_session",
+            "dhdr_config",
+            "dhdr_consent_override",
+            "dhdr_transaction_log",
+            "dhdr_viewlet_attempt",
             "emailconfig",
             "emaillog",
             "fax_config",
+            "mycarlos_accepted_device",
+            "mycarlos_delivery_checkpoint",
+            "mycarlos_delivery_event",
+            "mycarlos_delivery_event_page",
+            "mycarlos_delivery_original",
+            "mycarlos_delivery_outbox",
+            "mycarlos_device_approval_challenge",
+            "mycarlos_device_approval_outbox",
+            "mycarlos_patient_binding",
+            "oceansetting",
+            "o19_imported_signature_owner",
+            "oneid_account_link",
+            "oneid_account_link_history",
+            "oneid_auth_attempt",
+            "oneid_browser_grant",
+            "oneid_consumed_token_jti",
+            "oneid_gateway_transaction_log",
+            "oneid_notification_outbox",
+            "oneid_profile_config",
+            "oneid_security_audit",
+            "oneid_security_epoch",
+            "oneid_token_cleanup_queue",
+            "oneid_uao_authority",
             "oscarcommlocations",
+            "oscarjob",
             "oscarkeys",
+            "outboundemailarchive",
+            "outboundemailarchiveattachment",
+            "outboundemailarchivedeletion",
+            "outboundemailarchivelegalholdevent",
+            "pagemonitor",
+            "patient_portal_invite_delivery",
+            "portal_booking_offer",
             "professionalspecialists",
             "property",
             "publickeys",
+            "report_date",
             "security",
             "securityarchive",
             "securitytoken",
             "serviceaccesstoken",
             "serviceclient",
             "serviceoauthnonce",
-            "servicerequesttoken");
+            "servicerequesttoken",
+            "sms_config",
+            "sms_provider_rate_limit",
+            "sms_transaction",
+            "studylogin");
 
     private final Properties properties = properties("oscar_mcmaster?useUnicode=true");
 
@@ -131,11 +200,11 @@ class QueryByExampleSqlValidatorUnitTest {
 
     @ParameterizedTest(name = "rejects sensitive table: {0}")
     @MethodSource("securitySensitiveTables")
-    @DisplayName("rejects tables containing authentication secrets")
+    @DisplayName("rejects restricted tables holding credentials, keys, sessions or integration settings")
     void shouldRejectSecuritySensitiveTables(String table) {
         assertThatThrownBy(() -> QueryByExampleSqlValidator.validate("select * from " + table, properties))
                 .isInstanceOf(QueryByExampleValidationException.class)
-                .hasMessage("Queries may not read tables containing authentication secrets");
+                .hasMessage("Queries may not read restricted tables holding credentials, keys, sessions or integration settings");
     }
 
     @Test
@@ -201,5 +270,56 @@ class QueryByExampleSqlValidatorUnitTest {
         Properties properties = new Properties();
         properties.setProperty("db_name", databaseName);
         return properties;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT sex, COUNT(demographic_no) FROM demographic GROUP BY sex ORDER BY sex LIMIT 10 OFFSET 5",
+            "SELECT d.demographic_no FROM demographic d JOIN demographic other USING (demographic_no)",
+            "SELECT demographic_no, SUM(demographic_no) OVER report_window FROM demographic "
+                    + "WINDOW report_window AS (PARTITION BY sex ORDER BY demographic_no "
+                    + "ROWS BETWEEN 1 PRECEDING AND CURRENT ROW)"
+    })
+    void shouldPreserveSupportedReadOnlySelects_whenValidatingATemplate(String sql) throws Exception {
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")).sql()).isEqualTo(sql);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "SELECT 1 FROM unclassified_reporting_fixture",
+            "SELECT 1 FROM demographic GROUP BY synthetic_forbidden_function(sex)",
+            "SELECT 1 FROM demographic ORDER BY synthetic_forbidden_function(sex)",
+            "SELECT GROUP_CONCAT(synthetic_forbidden_function(last_name)) FROM demographic",
+            "SELECT ROW_NUMBER() OVER (PARTITION BY synthetic_forbidden_function(sex)) FROM demographic",
+            "SELECT last_name FROM demographic UNION SELECT last_name FROM provider"
+                    + " ORDER BY synthetic_forbidden_function(last_name)"
+    })
+    void shouldRefuseUnapprovedReferences_whenValidatingATemplate(String sql) {
+        java.util.Properties settings = new java.util.Properties();
+        settings.setProperty("db_name", "carlos");
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> QueryByExampleSqlValidator.validateTemplateStatement(sql, settings))
+                .isInstanceOf(QueryByExampleValidationException.class);
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldKeepTheSameFunctionRule_whenQueryByExampleGroupsRows() {
+        java.util.Properties settings = new java.util.Properties();
+        settings.setProperty("db_name", "carlos");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> QueryByExampleSqlValidator.validate(
+                "SELECT 1 FROM demographic GROUP BY synthetic_forbidden_function(sex)", settings))
+                .isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessage("The query uses a function outside the allowed set");
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldRequireExplicitColumnsAcrossTheStatement_whenAnyTableHasHiddenColumns() {
+        java.util.Properties settings = new java.util.Properties();
+        settings.setProperty("db_name", "carlos");
+        String sql = "SELECT d.* FROM demographic d WHERE EXISTS (SELECT n.note_id FROM casemgmt_note n"
+                + " WHERE n.demographic_no = d.demographic_no)";
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> QueryByExampleSqlValidator.validateTemplateStatement(sql, settings))
+                .hasMessage("Name the columns to read from a table that has hidden columns");
     }
 }

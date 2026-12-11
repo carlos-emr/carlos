@@ -1,4 +1,5 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="/struts-tags" prefix="s" %>
 <%--
     Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
@@ -25,6 +26,22 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    CAISI Issue Editor: add-issue form (Administration > CAISI > Issue Editor > Add Issue).
+
+    Rendered by IssueAdmin2Action (route issueAdmin) as its "edit" result, both for
+    method=edit and when a save is refused for a duplicate code. The form POSTs
+    method=save (or method=cancel) back to issueAdmin.
+
+    This page MUST stay a full HTML document (<head> and <body>). The page is loaded
+    as its own document in the Administration panel's iframe, and
+    CsrfGuardScriptInjectionFilter only adds the CSRFGuard client before </head> or
+    </body>; a response with neither is treated as a fragment and gets nothing. Without
+    the client the form posts no CSRF-TOKEN and CSRFGuard refuses every save (#6078).
+    CaisicoreJspCsrfTokenRegressionUnitTest pins this.
+
+    @since 2006-11-30
+--%>
 
 
 <%@ include file="/taglibs.jsp" %>
@@ -43,38 +60,49 @@
     }
 %>
 
-<title>MyIssues ~ Issue Details</title>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
+<head>
+    <title>MyIssues ~ Issue Details</title>
+    <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+</head>
+<body>
 <p>Please fill in issue's information below:</p>
 <!-- form action="/issueAdmin" focus="issueAdmin.code" onsubmit="return validateIssueAdminForm(this)" -->
+<%-- Edit renders the loaded issue so Save updates it; a blank id means Add (#6649 DTO binding). --%>
+<s:set var="issueForm" scope="page" value="issueAdmin"/>
 <form action="${pageContext.request.contextPath}/issueAdmin" method="post" focus="issueAdmin.code">
     <input type="hidden" name="method" value="save"/>
-    <input type="hidden" name="id" id="id"/>
+    <input type="hidden" name="id" id="id" value="${carlos:forHtmlAttribute(issueForm.id)}"/>
     <input type="hidden" name="update_date_web" id="update_date_web"/>
 
     <div style="color: red">
     <%@ include file="/WEB-INF/jsp/caisicore/messages.jsp" %>
+    </div>
 
     <table>
         <tr>
-            <th><fmt:message key="issueAdmin.code"/>:</th>
-            <td><input type="text" name="issueAdmin.code" id="issueAdmin.code" /></td>
+            <th><label for="issueAdmin.code"><fmt:message key="issueAdmin.code"/>:</label></th>
+            <td><input type="text" name="issueAdmin.code" id="issueAdmin.code"
+                       value="${carlos:forHtmlAttribute(issueForm.code)}"/></td>
         </tr>
         <tr>
-            <th><fmt:message key="issueAdmin.description"/>:</th>
-            <td><input type="text" name="issueAdmin.description" id="issueAdmin.description" /></td>
+            <th><label for="issueAdmin.description"><fmt:message key="issueAdmin.description"/>:</label></th>
+            <td><input type="text" name="issueAdmin.description" id="issueAdmin.description"
+                       value="${carlos:forHtmlAttribute(issueForm.description)}"/></td>
         </tr>
         <tr>
-            <th><fmt:message key="issueAdmin.role"/>:</th>
+            <th><label for="issueAdmin.role"><fmt:message key="issueAdmin.role"/>:</label></th>
             <td>
                 <%
                     String role = (String) request.getAttribute("issueRole");
                     pageContext.setAttribute("issue_role", role);
-                %> <select name="issueAdmin.role">
+                %> <select name="issueAdmin.role" id="issueAdmin.role">
                 <option value="">&nbsp;</option>
                 <c:forEach var="caisiRole" items="${caisiRoles}" varStatus="status">
                     <c:choose>
                         <c:when
-                                test="${caisiRole.name == issueAdminForm.map.issueAdmin.role}">
+                                test="${caisiRole.name == issueForm.role}">
                             <option value="${carlos:forHtmlAttribute(caisiRole.name)}" selected>${carlos:forHtml(caisiRole.name)}</option>
                         </c:when>
                         <c:otherwise>
@@ -99,6 +127,9 @@
        </c:if>
        	--> <input type="submit" name="submit" value="Cancel" class="button" onclick="this.form.method.value='cancel'"/>
             </td>
+        </tr>
     </table>
 </form>
 <!-- html:javascript formName="issueAdminForm"/ -->
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/SystemPreferences.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "68a3ae81205388624c560a8737ab5a59e9effdf7"
+  },
+  "evidenceSha256": "4a6d358c5a44d18536a8d5c304030e2559bd976ecb87bb6f7f39bbe0c952c621"
+}

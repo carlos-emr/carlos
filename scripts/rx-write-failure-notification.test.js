@@ -35,18 +35,19 @@ test('discontinuation failure keeps the dialog and explains partial persistence 
     const alerts = [];
     const context = {
         ctx: '/carlos', CarlosAjax: {request(url, options) { requests.push(options); }},
-        jsMsg: {discontinueIncomplete: 'review medication and encounter note before retrying'},
         alert: message => alerts.push(message), reportRefusedRequest() {alerts.push('request refused');},
         document: { getElementById() {assert.fail('failure must not hide the dialog or mark the drug discontinued');}},
     };
     vm.runInNewContext(code, context);
     context.Discontinue2('42', 'allergy', 'owned note', 'drug');
-    requests[0].onFailure({status: 500, responseJSON: {error: 'INCOMPLETE_RX_DISCONTINUE'}});
+    // The discontinue and its chart note commit together: a failed or stale request saved nothing.
+    requests[0].onFailure({status: 500, responseJSON: {error: 'RX_DISCONTINUE_FAILED'}});
+    requests[0].onFailure({status: 409});
     requests[0].onFailure({status: 403});
     requests[0].onSuccess({status: 200, responseText: '<html>login</html>'});
     requests[0].onSuccess({status: 200, responseText: '{"id":99}'});
-    assert.deepEqual(alerts, ['review medication and encounter note before retrying',
-        'request refused', 'request refused', 'request refused']);
+    assert.deepEqual(alerts, ['request refused', 'request refused', 'request refused', 'request refused',
+        'request refused']);
 });
 
 test('stale discontinuation shows the reload message while keeping the form and typed comment', () => {
@@ -68,4 +69,32 @@ test('stale discontinuation shows the reload message while keeping the form and 
     context.Discontinue2('42', 'allergy', 'Keep my typed comment', 'drug');
     request.onFailure({status: 409, responseJSON: {error: 'STALE_RX_DISCONTINUE'}});
     assert.equal(notice.hidden, false);
+});
+
+test('a long-term status conflict reloads the chart version and other failures restore the checkbox', () => {
+    const source = fs.readFileSync(path.join(dir, 'SearchDrug3.jsp'), 'utf8');
+    const start = source.indexOf('function changeLt(');
+    const code = source.slice(start, source.indexOf('function checkboxRevertStatus(', start));
+    const checkbox = {checked: true, dataset: {version: '7'}};
+    let request;
+    let refreshes = 0;
+    let reversions = 0;
+    const warnings = [];
+    const context = {
+        ctx: '/carlos', confirm: () => true,
+        jsMsg: {longTermConflict: 'Review the refreshed profile.'},
+        alert(message) { warnings.push(message); },
+        CarlosAjax: {request(url, options) { request = options; }},
+        checkboxRevertStatus(element) { assert.equal(element, checkbox); reversions++; },
+        refreshDrugProfile() { refreshes++; },
+    };
+    vm.runInNewContext(code, context);
+    context.changeLt(checkbox, 42);
+    assert.match(request.parameters, /originalVersion=7/);
+    request.onFailure({status: 409});
+    assert.equal(refreshes, 1);
+    request.onFailure({status: 403});
+    assert.equal(refreshes, 1);
+    assert.equal(reversions, 2);
+    assert.deepEqual(warnings, ['Review the refreshed profile.']);
 });

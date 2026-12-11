@@ -23,6 +23,8 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -42,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -67,6 +70,9 @@ class ViewChartSpace2ActionUnitTest {
     private CaseManagementManager caseManagementManager;
     private DemographicManager demographicManager;
     private ViewChartSpace2Action action;
+    private ChartSpaceLayoutService layoutService;
+    private EchartDisplayPreferenceResolver displayPreferences;
+    private ChartSpaceHeaderViewModelAssembler headerValues;
 
     @BeforeEach
     void setUp() {
@@ -86,9 +92,17 @@ class ViewChartSpace2ActionUnitTest {
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(2))).thenReturn(true);
         when(caseManagementManager.isClientInProgramDomain("999998", "2")).thenReturn(true);
         demographicManager = mock(DemographicManager.class);
-        when(demographicManager.getDemographic(any(), eq(2))).thenReturn(fakePatient());
+        when(demographicManager.getDemographicWithExt(any(), eq(2))).thenReturn(fakePatient());
+        layoutService = mock(ChartSpaceLayoutService.class);
+        when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
+                ChartSpacePreset.EYE_CARE.layout(), ChartSpaceLayoutService.Source.PROVIDER, true));
+        headerValues = mock(ChartSpaceHeaderViewModelAssembler.class);
+        when(headerValues.assemble(any(), any(), any(), any(), any())).thenReturn(java.util.Map.of(
+                "name", new ChartSpaceHeaderViewModelAssembler.Value("FAKE-Given FAKE-Family", "")));
+        displayPreferences = mock(EchartDisplayPreferenceResolver.class);
+        when(displayPreferences.resolve("999998")).thenReturn(EchartDisplayPreferences.fromStoredValues(java.util.Map.of()));
         action = new ViewChartSpace2Action(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                demographicManager);
+                demographicManager, layoutService, displayPreferences, securityInfoManager, headerValues);
     }
 
     private static Demographic fakePatient() {
@@ -172,12 +186,202 @@ class ViewChartSpace2ActionUnitTest {
     }
 
     @Test
+    void shouldSendTheProvidersResolvedLayout_asJsonWithItsName() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        var layout = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree((String) request.getAttribute("csLayoutJson"));
+        assertThat(layout.get("version").asInt()).isEqualTo(ChartSpaceLayout.CURRENT_VERSION);
+        assertThat(layout.get("left")).isEmpty();
+        assertThat(layout.get("right").get(0).asText()).isEqualTo("allergies");
+        assertThat(layout.get("boxes").get("preventions").get("mode").asText()).isEqualTo("tuck");
+        assertThat(request.getAttribute("csLayoutLabelKey")).isEqualTo("chartspace.layout.eyeCare");
+        assertThat(request.getAttribute("csLayoutPresetId")).isEqualTo("eyeCare");
+        assertThat(request.getAttribute("csCanAddPhoto")).as("no _edoc w for the patient in this test").isEqualTo(false);
+        assertThat((ChartSpacePreset[]) request.getAttribute("csLayoutPresets")).containsExactly(ChartSpacePreset.values());
+        assertThat(request.getAttribute("csLayoutSource")).isEqualTo("PROVIDER");
+        assertThat(request.getAttribute("csLayoutCustomised")).isEqualTo(true);
+    }
+
+    @Test
+    void shouldOfferLayoutEditing_onlyWithTheMatchingPrivileges() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_pref"), eq("w"), isNull())).thenReturn(true);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute("csCanEditLayout")).isEqualTo(true);
+        assertThat(request.getAttribute("csCanSaveClinicLayout")).isEqualTo(false);
+    }
+
+    @Test
+    void shouldExpandBoxesOnHover_byDefault() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute("csExpandOnHover")).isEqualTo(Boolean.TRUE);
+    }
+
+    @Test
+    void shouldNotExpandBoxesOnHover_whenTheProviderTurnedItOff() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+        when(displayPreferences.resolve("999998")).thenReturn(EchartDisplayPreferences.fromStoredValues(
+                java.util.Map.of("chartspace_expand_on_hover", "false")));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute("csExpandOnHover")).isEqualTo(Boolean.FALSE);
+    }
+
+    /** Runs the page with cme_js set as given (null for unset), restoring the clinic's value after. */
+    private void executeWithCmeJs(String cmeJs) throws Exception {
+        io.github.carlos_emr.CarlosProperties properties = io.github.carlos_emr.CarlosProperties.getInstance();
+        String original = properties.getProperty("cme_js");
+        try {
+            if (cmeJs == null) {
+                properties.remove("cme_js");
+            } else {
+                properties.setProperty("cme_js", cmeJs);
+            }
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        } finally {
+            if (original == null) {
+                properties.remove("cme_js");
+            } else {
+                properties.setProperty("cme_js", original);
+            }
+        }
+    }
+
+    private void givenOceanWidgetLayout() {
+        ChartSpaceLayout preset = ChartSpacePreset.EYE_CARE.layout();
+        java.util.List<String> right = new java.util.ArrayList<>(preset.right());
+        right.add(0, "w1");
+        ChartSpaceLayout withOcean = new ChartSpaceLayout(preset.version(), preset.preset(), preset.top(), preset.left(),
+                right, preset.boxes(), java.util.Map.of("w1", new ChartSpaceWidget(OceanWidgetType.TYPE_ID, "Ocean", java.util.Map.of())));
+        when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
+                withOcean, ChartSpaceLayoutService.Source.PROVIDER, true));
+    }
+
+    @Test
+    void shouldLoadTheOceanToolbar_whenConfiguredShownAndTheLayoutHasAnOceanWidget() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+        when(displayPreferences.isOceanShown(any())).thenReturn(true);
+        givenOceanWidgetLayout();
+
+        executeWithCmeJs("ocean");
+
+        assertThat(request.getAttribute("csOceanConfigured")).isEqualTo(true);
+        assertThat(request.getAttribute("csOceanShown")).isEqualTo(true);
+        assertThat(request.getAttribute("csOceanScript")).isEqualTo(true);
+    }
+
+    @Test
+    void shouldNotLoadTheOceanToolbar_whenTheLayoutHasNoOceanWidget() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+        when(displayPreferences.isOceanShown(any())).thenReturn(true);
+
+        executeWithCmeJs("ocean");
+
+        assertThat(request.getAttribute("csOceanShown")).isEqualTo(true);
+        assertThat(request.getAttribute("csOceanScript")).isEqualTo(false);
+    }
+
+    @Test
+    void shouldNotLoadTheOceanToolbar_whenTheProviderOrClinicTurnedItOff() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+        when(displayPreferences.isOceanShown(any())).thenReturn(false);
+        givenOceanWidgetLayout();
+
+        executeWithCmeJs("ocean");
+
+        assertThat(request.getAttribute("csOceanConfigured")).isEqualTo(true);
+        assertThat(request.getAttribute("csOceanShown")).isEqualTo(false);
+        assertThat(request.getAttribute("csOceanScript")).isEqualTo(false);
+    }
+
+    @Test
+    void shouldNotOfferOcean_whenTheClinicHasNotConfiguredIt() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+        when(displayPreferences.isOceanShown(any())).thenReturn(true);
+        givenOceanWidgetLayout();
+
+        executeWithCmeJs(null);
+
+        assertThat(request.getAttribute("csOceanConfigured")).isEqualTo(false);
+        assertThat(request.getAttribute("csOceanShown")).isEqualTo(false);
+        assertThat(request.getAttribute("csOceanScript")).isEqualTo(false);
+    }
+
+    @Test
+    void shouldResolveNoLayout_whenThePatientCheckFails() {
+        request.setParameter("demographicNo", "2");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verifyNoInteractions(layoutService, displayPreferences);
+    }
+
+    @Test
+    void shouldLinkBackToLegacyEchart_withTheEncounterContext() throws Exception {
+        request.setContextPath("/carlos");
+        request.setParameter("demographicNo", "2");
+        request.setParameter("appointmentNo", "9001");
+        request.setParameter("reason", "FAKE <b>visit</b>");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute("csLegacyChartUrl")).isEqualTo(
+                "/carlos/encounter/IncomingEncounter?demographicNo=2&chartView=legacy"
+                        + "&appointmentNo=9001&reason=FAKE+%3Cb%3Evisit%3C%2Fb%3E");
+        assertThat(request.getAttribute("csNotesUrl")).isEqualTo(
+                "/carlos/encounter/IncomingEncounter?demographicNo=2&chartView=legacy"
+                        + "&appointmentNo=9001&reason=FAKE+%3Cb%3Evisit%3C%2Fb%3E&chartspaceNotes=true");
+    }
+
+    @Test
+    void shouldPublishLegacyBoxCommands_forBoxRefresh() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        com.fasterxml.jackson.databind.JsonNode boxes = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree((String) request.getAttribute("csLegacyBoxesJson"));
+        assertThat(boxes.path("Rx").asText()).isEqualTo("medications");
+        assertThat(boxes.path("tickler").asText()).isEqualTo("ticklers");
+        assertThat(boxes.path("measurements").asText()).isEqualTo("measurements");
+        assertThat(boxes.size()).isEqualTo(18);
+    }
+
+    @Test
+    void shouldPublishAssetVersion_forCacheBusting() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat((String) request.getAttribute("csAssetVersion")).matches("[0-9a-f]{10}");
+    }
+
+    @Test
     void shouldOmitPatientAge_whenAgeUnavailable() throws Exception {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
         Demographic noAge = spy(fakePatient());
         when(noAge.getAgeAsOf(any(java.util.Date.class), any(java.util.Locale.class))).thenReturn(null);
-        when(demographicManager.getDemographic(any(), eq(2))).thenReturn(noAge);
+        when(demographicManager.getDemographicWithExt(any(), eq(2))).thenReturn(noAge);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(request.getAttribute("csPatientName")).isEqualTo("FAKE-Family, FAKE-Given");
@@ -201,7 +405,7 @@ class ViewChartSpace2ActionUnitTest {
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
         Demographic noYear = fakePatient();
         noYear.setYearOfBirth(yearOfBirth);
-        when(demographicManager.getDemographic(any(), eq(2))).thenReturn(noYear);
+        when(demographicManager.getDemographicWithExt(any(), eq(2))).thenReturn(noYear);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(request.getAttribute("csPatientName")).isEqualTo("FAKE-Family, FAKE-Given");
@@ -212,7 +416,7 @@ class ViewChartSpace2ActionUnitTest {
     void shouldReturn404_whenPatientDoesNotExist() throws Exception {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
-        when(demographicManager.getDemographic(any(), eq(2))).thenReturn(null);
+        when(demographicManager.getDemographicWithExt(any(), eq(2))).thenReturn(null);
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);

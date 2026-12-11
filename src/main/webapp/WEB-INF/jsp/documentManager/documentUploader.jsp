@@ -31,19 +31,20 @@
 <%@page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
 
 <%@page import="io.github.carlos_emr.carlos.commn.dao.QueueDao"%>
+<%@page import="io.github.carlos_emr.carlos.documentManager.IncomingDocUtil"%>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO"%>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Provider"%>
 <%@page import="io.github.carlos_emr.carlos.commn.model.UserProperty"%>
 <%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao"%>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils"%>
 
-<%@page import="io.github.carlos_emr.carlos.mds.data.*"%>
+
 <%@page import="io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData"%>
 <%@page import="java.util.*"%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="owasp.encoder.jakarta.advanced" prefix="e" %>
+
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     String roleName$ = (String)session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -88,8 +89,12 @@
     }
 
     uProp = userPropertyDAO.getProp(user_no, UserProperty.UPLOAD_INCOMING_DOCUMENT_FOLDER);
-    String destFolder = "Mail";
-    if (uProp != null) {
+    // The remembered folder is a stored preference, not a live allowlist check: an install that
+    // reconfigures ALLOWED_INCOMING_DOC_FOLDERS would otherwise preselect (and upload into) a
+    // folder the write path now rejects.
+    List<String> allowedDestFolders = IncomingDocUtil.getAllowedIncomingDocFolders();
+    String destFolder = allowedDestFolders.contains("Mail") ? "Mail" : IncomingDocUtil.getDefaultIncomingDocFolder();
+    if (uProp != null && IncomingDocUtil.isAllowedIncomingDocFolder(uProp.getValue())) {
         destFolder = uProp.getValue();
     }
     String context = request.getContextPath();
@@ -107,6 +112,9 @@
      <!-- Bootstrap -->
     <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
     <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/share/css/global.css"/>
+    <%-- The Add, Upload, Reset and Remove buttons and the drop area show Font Awesome icons; without
+         this stylesheet they were blank, and Remove, which has no text, was an empty box (#6945). --%>
+    <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/css/fontawesome-all.min.css"/>
 
     <!-- jQuery for preference AJAX calls (CSRFGuard auto-patches jQuery XHR) -->
     <script src="<carlos:encode value='<%= context %>' context="htmlAttribute"/>/library/jquery/jquery-3.7.1.min.js"></script>
@@ -250,10 +258,20 @@
              <div class="mb-3" id="destFolderDiv">
                 <label for="destFolderDrop" class="fields"><fmt:message key="dms.documentUploader.folder" />:</label>
                     <select onchange="javascript:setDestFolder(this);"  id="destFolderDrop"  name="destFolderDrop" class="form-select">
-                        <option value="Fax" <%=( destFolder.equals("Fax") ? " selected" : "")%> ><fmt:message key="dms.incomingDocs.fax" /></option>
-                        <option value="Mail" <%=( destFolder.equals("Mail") ? " selected" : "")%> ><fmt:message key="dms.incomingDocs.mail" /></option>
-                        <option value="File" <%=( destFolder.equals("File") ? " selected" : "")%> ><fmt:message key="dms.incomingDocs.file" /></option>
-                        <option value="Refile" <%=( destFolder.equals("Refile") ? " selected" : "")%> ><fmt:message key="dms.incomingDocs.refile" /></option>
+                        <%
+                            for (String allowedDestFolder : allowedDestFolders) {
+                                String destFolderLabelKey = IncomingDocUtil.getIncomingDocFolderLabelKey(allowedDestFolder);
+                        %>
+                        <option value="<carlos:encode value='<%= allowedDestFolder %>' context="htmlAttribute"/>" <%=( destFolder.equals(allowedDestFolder) ? " selected" : "")%> ><%
+                            if (destFolderLabelKey != null) {
+                        %><fmt:message key="<%= destFolderLabelKey %>" /><%
+                            } else {
+                        %><carlos:encode value='<%= allowedDestFolder %>' context="html"/><%
+                            }
+                        %></option>
+                        <%
+                            }
+                        %>
                     </select>
               </div>
 
@@ -296,6 +314,8 @@
     'use strict';
 
     var uploadUrl = '<carlos:encode value='<%= context %>' context="javaScript"/>/documentManager/documentUpload?method=executeUpload';
+    <fmt:message key="REMOVE" var="removeLabel"/>
+    var removeLabel = '<carlos:encode value="${removeLabel}" context="javaScript"/>';
     var pendingFiles = [];
     var uploading = false;
 
@@ -381,6 +401,9 @@
         var removeBtn = document.createElement('button');
         removeBtn.type = 'button';
         removeBtn.className = 'btn btn-sm btn-outline-danger btn-remove';
+        // The button shows only an icon: name it for screen readers and on hover.
+        removeBtn.title = removeLabel;
+        removeBtn.setAttribute('aria-label', removeLabel);
         var removeIcon = document.createElement('i');
         removeIcon.className = 'fa-solid fa-xmark';
         removeBtn.appendChild(removeIcon);

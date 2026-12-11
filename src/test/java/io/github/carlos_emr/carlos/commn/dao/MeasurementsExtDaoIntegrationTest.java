@@ -64,6 +64,32 @@ public class MeasurementsExtDaoIntegrationTest extends CarlosTestBase {
         return ext;
     }
 
+    @Test
+    void shouldFindOnlyMatchingExtensions_forRequestedMeasurementIdsAndKey() {
+        MeasurementsExt source = createExt(5911, "lab_no", "216");
+        MeasurementsExt second = createExt(5912, "lab_no", "217");
+        createExt(5911, "unit", "%");
+        createExt(5913, "lab_no", "218");
+
+        assertThat(measurementsExtDao.findByMeasurementIdsAndKey(List.of(5911, 5912), "lab_no"))
+                .extracting(MeasurementsExt::getId).containsExactlyInAnyOrder(source.getId(), second.getId());
+        assertThat(measurementsExtDao.findByMeasurementIdsAndKey(List.of(), "lab_no")).isEmpty();
+    }
+
+    @Test
+    @Tag("query")
+    void shouldListEachIdentifiedMeasurementOnce_exceptExcludedCodes() {
+        createExt(5921, "identifier", "QAONTLOCAL");
+        createExt(5921, "identifier", "QAONTLOCAL");
+        createExt(5922, "identifier", "4548-4");
+        createExt(5923, "unit", "%");
+
+        assertThat(measurementsExtDao.findUnmappedMeasuremntIds(List.of()))
+                .contains(5921, 5922).doesNotContain(5923).filteredOn(id -> id == 5921).hasSize(1);
+        assertThat(measurementsExtDao.findUnmappedMeasuremntIds(List.of("4548-4")))
+                .contains(5921).doesNotContain(5922, 5923);
+    }
+
     @Nested
     @DisplayName("CRUD operations")
     class CrudOperations {

@@ -32,12 +32,16 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -54,6 +58,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -98,6 +103,8 @@ class ProviderLoginCreationServiceIntegrationTest extends CarlosTestBase {
     private ProviderDao providerDao;
     @Autowired
     private ProviderSiteDao providerSiteDao;
+    @Autowired
+    private UserAdminTargetValidator targetValidator;
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
@@ -105,9 +112,14 @@ class ProviderLoginCreationServiceIntegrationTest extends CarlosTestBase {
     private ProviderLoginCreationService service;
     private Long programId;
     private LoggedInInfo admin;
+    private OscarLogDao originalOscarLogDao;
 
     @BeforeEach
     void setUp() {
+        // Another Spring test context may have populated LogAction's static DAO cache. Bind
+        // strict audit writes to this context so they join this test's rollback transaction.
+        originalOscarLogDao = (OscarLogDao) ReflectionTestUtils.getField(LogAction.class, "oscarLogDao");
+        ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", applicationContext.getBean(OscarLogDao.class));
         for (String name : PROPERTIES) {
             originalProperties.put(name, CarlosProperties.getInstance().getProperty(name));
         }
@@ -122,6 +134,12 @@ class ProviderLoginCreationServiceIntegrationTest extends CarlosTestBase {
         providerDao.saveProvider(adminProvider);
         admin = new LoggedInInfo();
         admin.setLoggedInProvider(adminProvider);
+        // The native form grants the acting staff member delegated login administration.
+        var grant = new SecObjPrivilege();
+        grant.setId(new SecObjPrivilegePrimaryKey(ADMIN_PROVIDER_NO, "_admin.userAdmin"));
+        grant.setPrivilege("w");
+        grant.setPriority(0);
+        entityManager.persist(grant);
         entityManager.createNativeQuery("MERGE INTO secrole (role_no, role_name) KEY(role_no) VALUES (?1, ?2)")
                 .setParameter(1, ROLE_NO)
                 .setParameter(2, ROLE_NAME)
@@ -137,11 +155,12 @@ class ProviderLoginCreationServiceIntegrationTest extends CarlosTestBase {
         programId = program.getId().longValue();
 
         service = new ProviderLoginCreationService(securityDao, secuserroleDao, secRoleDao,
-                programDao, programProviderDao, providerDao, providerSiteDao, securityInfoManager);
+                programDao, programProviderDao, providerDao, providerSiteDao, securityInfoManager, targetValidator);
     }
 
     @AfterEach
     void restoreProperties() {
+        ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", originalOscarLogDao);
         originalProperties.forEach((name, value) -> {
             if (value == null) {
                 CarlosProperties.getInstance().remove(name);
@@ -220,10 +239,11 @@ class ProviderLoginCreationServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    @DisplayName("should treat an active provider as eligible and an unknown one as not")
+    @DisplayName("should treat an active provider as eligible for an authorized admin and refuse unknown or null actor")
     void shouldJudgeProviderEligibility_forStandaloneInstall() {
-        assertThat(service.isEligibleProvider(null, PROVIDER_NO)).isTrue();
-        assertThat(service.isEligibleProvider(null, "926899")).isFalse();
+        assertThat(service.isEligibleProvider(admin, PROVIDER_NO)).isTrue();
+        assertThat(service.isEligibleProvider(admin, "926899")).isFalse();
+        assertThat(service.isEligibleProvider(null, PROVIDER_NO)).isFalse();
     }
 
     @Test

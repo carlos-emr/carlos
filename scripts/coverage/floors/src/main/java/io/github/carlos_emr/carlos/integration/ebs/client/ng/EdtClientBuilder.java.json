@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilder.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "963f50ab7479c8156f4b80ac7fbf15ff76bf7ff1"
+  },
+  "evidenceSha256": "b11822026630e9ccdc640e3ee97665db97f67a68e67e02e354346ea1779b538d"
+}

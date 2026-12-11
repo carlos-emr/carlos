@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
@@ -104,7 +105,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         try (var data = mockConstruction(RxPrescriptionData.class)) {
             assertThat(useFavorite(ajax, "42")).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(404);
-            verify(data.constructed().getFirst()).getFavorite(42);
+            verify(data.constructed().getFirst()).getFavorite(eq(42), anyString());
             verifyNoMoreInteractions(data.constructed().getFirst());
             verify(bean, org.mockito.Mockito.never()).addStashItem(any(), any());
         }
@@ -130,7 +131,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         when(favorite.getProviderNo()).thenReturn("999998");
         var prescription = mock(RxPrescriptionData.Prescription.class);
         try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) -> {
-            when(mock.getFavorite(42)).thenReturn(favorite);
+            when(mock.getFavorite(eq(42), anyString())).thenReturn(favorite);
             when(mock.newPrescription("999998", 1, favorite)).thenReturn(prescription);
         }); var util = mockStatic(RxUtil.class)) {
             util.when(() -> RxUtil.isRxUniqueInStash(bean, prescription)).thenReturn(true);
@@ -144,11 +145,39 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
     @ValueSource(booleans = {false, true})
     void shouldReturnServerErrorWithoutSuccessResult_whenFavoriteLookupFails(boolean ajax) throws Exception {
         try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) ->
-                when(mock.getFavorite(42)).thenThrow(new IllegalStateException("fixture failure")))) {
+                when(mock.getFavorite(eq(42), anyString())).thenThrow(new IllegalStateException("fixture failure")))) {
             assertThat(useFavorite(ajax, "42")).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(data.constructed()).hasSize(1);
             verify(bean, org.mockito.Mockito.never()).addStashItem(any(), any());
+        }
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "false, 3, 2, 10, dose-range", "true, 3, 2, 10, dose-range",
+            "false, 1, 1, 20, dispensing", "true, 1, 1, 20, dispensing"
+    })
+    void shouldLeaveTheStashUntouched_whenAnOwnedFavoriteHasConflictingInstructions(
+            boolean ajax, float minimum, float maximum, String writtenQuantity, String review) throws Exception {
+        var favorite = mock(RxPrescriptionData.Favorite.class);
+        when(favorite.getProviderNo()).thenReturn("999998");
+        when(favorite.getTakeMin()).thenReturn(minimum);
+        when(favorite.getTakeMax()).thenReturn(maximum);
+        when(favorite.getQuantity()).thenReturn("10");
+        when(favorite.getUnitName()).thenReturn("tablets");
+        when(favorite.getSpecial()).thenReturn("Synthetic medicine\nTake as directed\nQty:" + writtenQuantity + " tablets Repeats:0");
+        when(bean.getProviderNo()).thenReturn("999998");
+        when(bean.getDemographicNo()).thenReturn(1);
+        try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) -> {
+            when(mock.getFavorite(42, "999998")).thenReturn(favorite);
+            when(mock.newPrescription("999998", 1, favorite)).thenCallRealMethod();
+        })) {
+            assertThat(useFavorite(ajax, "42")).isEqualTo("none");
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo(review);
+            verify(bean, org.mockito.Mockito.never()).addStashItem(any(), any());
+            verify(bean, org.mockito.Mockito.never()).setStashIndex(org.mockito.ArgumentMatchers.anyInt());
         }
     }
 
@@ -164,7 +193,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         when(bean.addStashItem(login, prescription)).thenReturn(3);
         when(bean.getStashItem(3)).thenReturn(prescription);
         try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) -> {
-            when(mock.getFavorite(42)).thenReturn(favorite);
+            when(mock.getFavorite(eq(42), anyString())).thenReturn(favorite);
             when(mock.newPrescription("999998", 1, favorite)).thenReturn(prescription);
         }); var util = mockStatic(RxUtil.class)) {
             util.when(() -> RxUtil.isRxUniqueInStash(bean, prescription)).thenReturn(true);
@@ -172,6 +201,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
             assertThat(useFavorite(ajax, "42")).isEqualTo(ajax ? "useFav2" : "success");
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(data.constructed()).hasSize(2);
+            verify(prescription).setSpecial("Synthetic instructions");
             verify(bean).addStashItem(login, prescription);
             verify(bean).setStashIndex(3);
             if (ajax) verify(prescription).setRandomId(77L);
@@ -187,7 +217,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
             action.setRepeat("0");
             assertThat(ajax ? action.ajaxEditFavorite() : action.execute()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(404);
-            verify(data.constructed().getFirst()).getFavorite(42);
+            verify(data.constructed().getFirst()).getFavorite(eq(42), anyString());
             verifyNoMoreInteractions(data.constructed().getFirst());
         }
     }
@@ -258,18 +288,18 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldRejectForeignFavorite_beforeApplyingEdits(boolean ajax) throws Exception {
-        var favorite = mock(RxPrescriptionData.Favorite.class);
-        when(favorite.getProviderNo()).thenReturn("999997");
         when(bean.getProviderNo()).thenReturn("999998");
+        // The owner-scoped lookup finds nothing for another provider's favourite, so a foreign id
+        // answers exactly like a missing one and no edit is applied.
         try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) ->
-                when(mock.getFavorite(42)).thenReturn(favorite))) {
+                when(mock.getFavorite(eq(42), anyString())).thenReturn(null))) {
             var action = new RxUpdateFavorite2Action();
             action.setFavoriteId("42");
             action.setRepeat("0");
             assertThat(ajax ? action.ajaxEditFavorite() : action.execute()).isEqualTo("none");
-            assertThat(response.getStatus()).isEqualTo(403);
-            verify(favorite).getProviderNo();
-            verifyNoMoreInteractions(favorite);
+            assertThat(response.getStatus()).isEqualTo(404);
+            verify(data.constructed().getFirst()).getFavorite(42, "999998");
+            verifyNoMoreInteractions(data.constructed().getFirst());
         }
     }
 
@@ -280,17 +310,25 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         request.setParameter("takeMin", "1");
         request.setParameter("takeMax", "1");
         var favorite = mock(RxPrescriptionData.Favorite.class);
+        when(favorite.getFavoriteName()).thenReturn("Synthetic favorite");
+        when(favorite.getQuantity()).thenReturn("100");
+        when(favorite.getUnitName()).thenReturn("mL");
+        request.setParameter("quantity", "2 bottles");
         when(favorite.getProviderNo()).thenReturn("999998");
         try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) ->
-                when(mock.getFavorite(42)).thenReturn(favorite))) {
+                when(mock.getFavorite(eq(42), anyString())).thenReturn(favorite))) {
             var action = new RxUpdateFavorite2Action();
             action.setFavoriteId("42");
+            action.setQuantity("2 bottles");
             action.setRepeat("0");
             action.setTakeMin("1");
             action.setTakeMax("1");
             assertThat(ajax ? action.ajaxEditFavorite() : action.execute()).isEqualTo(ajax ? "none" : "success");
             assertThat(response.getStatus()).isEqualTo(ajax ? 204 : 200);
-            verify(favorite).Save();
+            var writes = org.mockito.Mockito.inOrder(favorite);
+            writes.verify(favorite).setQuantity("2");
+            writes.verify(favorite).setUnitName("bottles");
+            writes.verify(favorite).Save();
         }
     }
 
@@ -299,6 +337,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"true", "false"})
     void shouldApplyExplicitDispensingFlag_whenSavingOwnFavorite(String flag) throws Exception {
         var favorite = mock(RxPrescriptionData.Favorite.class);
+        when(favorite.getFavoriteName()).thenReturn("Synthetic favorite");
         when(favorite.getProviderNo()).thenReturn("999998");
         when(bean.getProviderNo()).thenReturn("999998");
         request.setParameter("takeMin", "1");
@@ -307,7 +346,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         for (String field : new String[] {"nosubs", "prn", "customInstr"}) request.setParameter(field, "false");
         if (flag != null) request.setParameter("dispenseInternal", flag);
         try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) ->
-                when(mock.getFavorite(42)).thenReturn(favorite))) {
+                when(mock.getFavorite(eq(42), anyString())).thenReturn(favorite))) {
             assertThat(new RxUpdateFavorite2Action().ajaxEditFavorite()).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(204);
             assertThat(response.getContentAsByteArray()).isEmpty();
@@ -317,9 +356,47 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+        "false, name", "true, name", "false, frequency", "true, frequency", "false, durationUnit", "true, durationUnit"
+    })
+    void shouldRefuseUnrepresentableFavoriteEdit_beforeSaving(boolean ajax, String field) throws Exception {
+        var favorite = mock(RxPrescriptionData.Favorite.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        org.mockito.Mockito.doReturn("999998").when(favorite).getProviderNo();
+        favorite.setFavoriteName("Original title");
+        var action = new RxUpdateFavorite2Action();
+        action.setFavoriteId("42");
+        action.setRepeat("0");
+        action.setTakeMin("1");
+        action.setTakeMax("1");
+        action.setDuration("7");
+        request.setParameter("repeat", "0");
+        request.setParameter("takeMin", "1");
+        request.setParameter("takeMax", "1");
+        request.setParameter("duration", "7");
+        if ("name".equals(field)) {
+            action.setFavoriteName(" ");
+            request.setParameter("favoriteName", " ");
+        } else if ("frequency".equals(field)) {
+            String tooLong = "x".repeat(121);
+            action.setFrequencyCode(tooLong);
+            request.setParameter("frequencyCode", tooLong);
+        } else {
+            action.setDurationUnit("DD");
+            request.setParameter("durationUnit", "DD");
+        }
+        try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) ->
+                when(mock.getFavorite(42, "999998")).thenReturn(favorite))) {
+            assertThat(ajax ? action.ajaxEditFavorite() : action.execute()).isEqualTo("none");
+            assertThat(response.getStatus()).isEqualTo(400);
+            verify(favorite, org.mockito.Mockito.never()).Save();
+        }
+    }
+
     @Test
     void shouldNotPublishNoContent_whenFavoriteSaveFails() {
         var favorite = mock(RxPrescriptionData.Favorite.class);
+        when(favorite.getFavoriteName()).thenReturn("Synthetic favorite");
         when(favorite.getProviderNo()).thenReturn("999998");
         when(bean.getProviderNo()).thenReturn("999998");
         when(favorite.Save()).thenThrow(new IllegalStateException("fixture persistence failure"));
@@ -328,7 +405,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         request.setParameter("repeat", "0");
         for (String field : new String[] {"nosubs", "prn", "customInstr"}) request.setParameter(field, "false");
         try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) ->
-                when(mock.getFavorite(42)).thenReturn(favorite))) {
+                when(mock.getFavorite(eq(42), anyString())).thenReturn(favorite))) {
             assertThatThrownBy(() -> new RxUpdateFavorite2Action().ajaxEditFavorite())
                     .isInstanceOf(IllegalStateException.class);
             assertThat(response.getStatus()).isNotEqualTo(204);

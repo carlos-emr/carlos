@@ -6,6 +6,7 @@ import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApproval;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
+import io.github.carlos_emr.carlos.eform.util.EFormRenderMessage;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -50,6 +51,8 @@ import java.util.Locale;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import io.github.carlos_emr.carlos.commn.dao.OutboundEmailArchiveDao;
+import io.github.carlos_emr.carlos.email.archive.OutboundEmailArchiveDocumentGuard;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -79,13 +82,11 @@ public class DocumentPreview2Action extends ActionSupport {
     private enum PreviewError {
         INVALID_REQUEST("invalid_request", "Invalid preview request."),
         EDOC_RENDER_FAILED("edoc_render_failed", "Failed to render document PDF."),
-        EFORM_RENDER_FAILED("eform_render_failed", "Failed to render eForm PDF."),
-        EFORM_RENDER_BUSY("eform_render_busy", "The eForm renderer is busy. Waiting for a preview slot."),
-        EFORM_APPROVAL_INVALID("eform_approval_invalid",
-                "The incomplete-render approval is invalid or expired. Render the preview again."),
-        EFORM_MISSING_CONTENT("eform_missing_content",
-                "This eForm could not be fully rendered because required content or behavior is missing. "
-                        + "You can render it only after approving the listed issues, but the document may be incomplete."),
+        // The eForm render messages come from the resource bundle, in the page's language (#6162).
+        EFORM_RENDER_FAILED("eform_render_failed", EFormRenderMessage.PREVIEW_RENDER_FAILED),
+        EFORM_RENDER_BUSY("eform_render_busy", EFormRenderMessage.PREVIEW_RENDER_BUSY),
+        EFORM_APPROVAL_INVALID("eform_approval_invalid", EFormRenderMessage.PREVIEW_APPROVAL_INVALID),
+        EFORM_MISSING_CONTENT("eform_missing_content", EFormRenderMessage.PREVIEW_MISSING_CONTENT),
         HRM_RENDER_FAILED("hrm_render_failed", "Failed to render HRM PDF."),
         LAB_RENDER_FAILED("lab_render_failed", "Failed to render lab PDF."),
         LAB_SOURCE_UNSUPPORTED("lab_source_unsupported",
@@ -94,28 +95,91 @@ public class DocumentPreview2Action extends ActionSupport {
 
         private final String code;
         private final String message;
+        private final EFormRenderMessage translated;
 
         PreviewError(String code, String message) {
             this.code = code;
             this.message = message;
+            this.translated = null;
+        }
+
+        PreviewError(String code, EFormRenderMessage translated) {
+            this.code = code;
+            this.message = translated.english();
+            this.translated = translated;
+        }
+
+        /** The message in the request's language where it has a bundle key, otherwise the fixed English. */
+        String message(HttpServletRequest request) {
+            return translated == null ? message : translated.text(request);
         }
     }
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
     private static final Logger logger = MiscUtils.getLogger();
-    private final DocumentAttachmentManager documentAttachmentManager = SpringUtils.getBean(DocumentAttachmentManager.class);
-    private final EFormRenderApprovalService renderApprovalService = SpringUtils.getBean(EFormRenderApprovalService.class);
-    private final PdfPreviewCapabilityService pdfPreviewCapabilityService =
-            SpringUtils.getBean(PdfPreviewCapabilityService.class);
-    private final FormsManager formsManager = SpringUtils.getBean(FormsManager.class);
-    private final transient EFormDataDao eFormDataDao = SpringUtils.getBean(EFormDataDao.class);
-    private final transient PatientLabRoutingDao patientLabRoutingDao = SpringUtils.getBean(PatientLabRoutingDao.class);
-    private final transient HRMDocumentToDemographicDao hrmDocumentToDemographicDao = SpringUtils.getBean(HRMDocumentToDemographicDao.class);
+    private final transient DocumentAttachmentManager documentAttachmentManager;
+    private final transient EFormRenderApprovalService renderApprovalService;
+    private final transient PdfPreviewCapabilityService pdfPreviewCapabilityService;
+    private final transient FormsManager formsManager;
+    private final transient EFormDataDao eFormDataDao;
+    private final transient PatientLabRoutingDao patientLabRoutingDao;
+    private final transient HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
+    private final transient OutboundEmailArchiveDao outboundEmailArchiveDao;
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public DocumentPreview2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(DocumentAttachmentManager.class),
+                SpringUtils.getBean(EFormRenderApprovalService.class),
+                SpringUtils.getBean(PdfPreviewCapabilityService.class),
+                SpringUtils.getBean(FormsManager.class),
+                SpringUtils.getBean(EFormDataDao.class),
+                SpringUtils.getBean(PatientLabRoutingDao.class),
+                SpringUtils.getBean(HRMDocumentToDemographicDao.class),
+                SpringUtils.getBean(OutboundEmailArchiveDao.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager authorization manager
+     * @param documentAttachmentManager DocumentAttachmentManager document attachment service
+     * @param renderApprovalService EFormRenderApprovalService eForm render approval service
+     * @param pdfPreviewCapabilityService PdfPreviewCapabilityService PDF preview capability service
+     * @param formsManager FormsManager forms manager
+     * @param eFormDataDao EFormDataDao eForm data DAO
+     * @param patientLabRoutingDao PatientLabRoutingDao patient lab routing DAO
+     * @param hrmDocumentToDemographicDao HRMDocumentToDemographicDao HRM-to-demographic DAO
+     * @param outboundEmailArchiveDao OutboundEmailArchiveDao outbound archive DAO
+     */
+    // Constructor injection of action collaborators (#3043)
+    @SuppressWarnings("java:S107")
+    public DocumentPreview2Action(SecurityInfoManager securityInfoManager,
+            DocumentAttachmentManager documentAttachmentManager,
+            EFormRenderApprovalService renderApprovalService,
+            PdfPreviewCapabilityService pdfPreviewCapabilityService,
+            FormsManager formsManager,
+            EFormDataDao eFormDataDao,
+            PatientLabRoutingDao patientLabRoutingDao,
+            HRMDocumentToDemographicDao hrmDocumentToDemographicDao,
+            OutboundEmailArchiveDao outboundEmailArchiveDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.documentAttachmentManager = documentAttachmentManager;
+        this.renderApprovalService = renderApprovalService;
+        this.pdfPreviewCapabilityService = pdfPreviewCapabilityService;
+        this.formsManager = formsManager;
+        this.eFormDataDao = eFormDataDao;
+        this.patientLabRoutingDao = patientLabRoutingDao;
+        this.hrmDocumentToDemographicDao = hrmDocumentToDemographicDao;
+        this.outboundEmailArchiveDao = outboundEmailArchiveDao;
+    }
 
     /**
      * Main execution entry point for the DocumentPreview2Action.
@@ -210,7 +274,10 @@ public class DocumentPreview2Action extends ActionSupport {
             return;
         }
         requirePrivilege(loggedInInfo, "_edoc", SecurityInfoManager.READ, demographicNo);
-        resolveEDocDemographicNoOrDeny(eDocId, demographicNo);
+        String storedPatient = resolveEDocDemographicNoOrDeny(eDocId, demographicNo);
+        requirePatientRecordAccess(loggedInInfo, Integer.valueOf(storedPatient));
+        io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
+                .requireStoredDocumentReadAccess(securityInfoManager, loggedInInfo, eDocId);
         try {
             Path docPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.DOC, eDocId);
             generateResponse(response, docPDFPath);
@@ -245,7 +312,8 @@ public class DocumentPreview2Action extends ActionSupport {
             return;
         }
         requirePrivilege(loggedInInfo, EFORM_SECURITY_OBJECT, SecurityInfoManager.READ, demographicNo);
-        resolveEFormDemographicNoOrDeny(eFormId, demographicNo);
+        String storedPatient = resolveEFormDemographicNoOrDeny(eFormId, demographicNo);
+        requirePatientRecordAccess(loggedInInfo, Integer.valueOf(storedPatient));
         String approvalToken = request.getParameter("renderApproval");
         EFormRenderApproval approval = renderApprovalService.consume(
                 request, loggedInInfo, eFormId, demographicNo,
@@ -288,7 +356,7 @@ public class DocumentPreview2Action extends ActionSupport {
     private void generateRenderBusyResponse(String retryApproval) {
         ObjectNode json = objectMapper.createObjectNode();
         json.put("errorCode", PreviewError.EFORM_RENDER_BUSY.code);
-        json.put("errorMessage", PreviewError.EFORM_RENDER_BUSY.message);
+        json.put("errorMessage", PreviewError.EFORM_RENDER_BUSY.message(request));
         json.put("retryable", true);
         json.put("retryAfterSeconds", 2);
         json.put("renderApproval", retryApproval);
@@ -329,7 +397,7 @@ public class DocumentPreview2Action extends ActionSupport {
             return;
         }
         requirePrivilege(loggedInInfo, "_hrm", SecurityInfoManager.READ, demographicNo);
-        resolveHrmDemographicNoOrDeny(hrmId, demographicNo);
+        resolveHrmDemographicNoOrDeny(loggedInInfo, hrmId, demographicNo);
         try {
             Path hrmPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.HRM, hrmId);
             generateResponse(response, hrmPDFPath);
@@ -371,7 +439,10 @@ public class DocumentPreview2Action extends ActionSupport {
             generateResponse(response, PreviewError.LAB_SOURCE_UNSUPPORTED);
             return;
         }
-        resolveLabDemographicNoOrDeny(segmentId, demographicNo);
+        String storedPatient = resolveLabDemographicNoOrDeny(segmentId, demographicNo);
+        requirePatientRecordAccess(loggedInInfo, Integer.valueOf(storedPatient));
+        io.github.carlos_emr.carlos.lab.service.LabPatientAccess.requireLab(
+                securityInfoManager, patientLabRoutingDao, loggedInInfo, segmentId, "HL7");
         try {
             Path labPDFPath = documentAttachmentManager.renderDocument(loggedInInfo, DocumentType.LAB, segmentId);
             generateResponse(response, labPDFPath);
@@ -410,6 +481,7 @@ public class DocumentPreview2Action extends ActionSupport {
         }
         String demographicNo = String.valueOf(demographicId);
         requirePrivilege(loggedInInfo, "_form", SecurityInfoManager.READ, demographicNo);
+        requirePatientRecordAccess(loggedInInfo, demographicId);
         requireFormBelongsToDemographic(loggedInInfo, formId, formName, demographicId);
         try {
             Path formPDFPath = documentAttachmentManager.renderDocument(request, response, DocumentType.FORM);
@@ -430,6 +502,11 @@ public class DocumentPreview2Action extends ActionSupport {
         Path pdfPath = pdfPreviewCapabilityService.resolve(
                 request, loggedInInfo, request.getParameter("previewToken"));
         if (pdfPath == null) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+        if (isOutboundEmailArchiveDocumentPath(pdfPath)) {
+            logger.warn("Blocked direct preview of outbound email archive eDoc");
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             return;
         }
@@ -478,10 +555,12 @@ public class DocumentPreview2Action extends ActionSupport {
     public String fetchConsultDocuments() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        String demographicNo = requestDemographicNoOrZero();
-        Integer demographicId = parseIntegerParameterOrDefault(demographicNo, DEMOGRAPHIC_NO_PARAMETER, 0);
+        Integer demographicId = parsePickerPatientOrRespondBadRequest(false);
+        if (demographicId == null) return NONE;
+        if (demographicId == 0) return emptyAttachmentPicker(loggedInInfo, "_con", "0");
         String sanitizedDemographicNo = String.valueOf(demographicId);
 
+        requirePatientRecordAccess(loggedInInfo, demographicId);
         requirePrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, sanitizedDemographicNo);
         request.setAttribute(DEMOGRAPHIC_NO_PARAMETER, sanitizedDemographicNo);
         request.setAttribute("attachmentSecurityObject", "_con");
@@ -519,12 +598,14 @@ public class DocumentPreview2Action extends ActionSupport {
     public String fetchEFormDocuments() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        String demographicNo = requestDemographicNoOrZero();
+        Integer demographicId = parsePickerPatientOrRespondBadRequest(true);
+        if (demographicId == null) return NONE;
+        if (demographicId <= 0) return emptyAttachmentPicker(loggedInInfo, EFORM_SECURITY_OBJECT, demographicId.toString());
         String fdid = StringUtils.isNullOrEmpty(request.getParameter("fdid")) ? "0" : request.getParameter("fdid");
-        Integer demographicId = parseIntegerParameterOrDefault(demographicNo, DEMOGRAPHIC_NO_PARAMETER, 0);
         String sanitizedDemographicNo = String.valueOf(demographicId);
         Integer fdidInt = parseIntegerParameterOrDefault(fdid, "fdid", 0);
 
+        requirePatientRecordAccess(loggedInInfo, demographicId);
         requirePrivilege(loggedInInfo, EFORM_SECURITY_OBJECT, SecurityInfoManager.READ, sanitizedDemographicNo);
         request.setAttribute(DEMOGRAPHIC_NO_PARAMETER, sanitizedDemographicNo);
         request.setAttribute("attachmentSecurityObject", EFORM_SECURITY_OBJECT);
@@ -569,6 +650,7 @@ public class DocumentPreview2Action extends ActionSupport {
         }
         String sanitizedDemographicNo = String.valueOf(demographicId);
 
+        requirePatientRecordAccess(loggedInInfo, demographicId);
         requirePrivilege(loggedInInfo, TICKLER_SECURITY_OBJECT, SecurityInfoManager.READ, sanitizedDemographicNo);
         request.setAttribute(DEMOGRAPHIC_NO_PARAMETER, sanitizedDemographicNo);
         request.setAttribute("attachmentSecurityObject", TICKLER_SECURITY_OBJECT);
@@ -638,7 +720,7 @@ public class DocumentPreview2Action extends ActionSupport {
     private void generateResponse(HttpServletResponse response, PreviewError error) {
         ObjectNode json = objectMapper.createObjectNode();
         json.put("errorCode", error.code);
-        json.put("errorMessage", error.message);
+        json.put("errorMessage", error.message(request));
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
         try {
@@ -661,7 +743,7 @@ public class DocumentPreview2Action extends ActionSupport {
             List<String> severeConsoleErrorDetails) {
         ObjectNode json = objectMapper.createObjectNode();
         json.put("errorCode", error.code);
-        json.put("errorMessage", error.message);
+        json.put("errorMessage", error.message(request));
         json.put("missingContent", true);
         json.put("renderApproval", approvalToken);
         json.put("failedContentResources", report.failedContentResources());
@@ -700,10 +782,13 @@ public class DocumentPreview2Action extends ActionSupport {
      */
     private void populateCommonDocs(LoggedInInfo loggedInInfo, String demographicNo, Integer demographicId) {
         List<EDoc> allDocuments = hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.READ, demographicNo)
-                ? EDocUtil.listDocs(loggedInInfo, "demographic", demographicNo, null, EDocUtil.PRIVATE, EDocUtil.EDocSort.OBSERVATIONDATE)
+                && hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.READ, null)
+                ? io.github.carlos_emr.carlos.documentManager.DocumentListAccess.readableDocuments(
+                        loggedInInfo, securityInfoManager,
+                        EDocUtil.listDocs(loggedInInfo, "demographic", demographicNo, null, EDocUtil.PRIVATE, EDocUtil.EDocSort.OBSERVATIONDATE))
                 : new ArrayList<>();
         ArrayList<HashMap<String, ? extends Object>> allHRMDocuments = hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.READ, demographicNo)
-                ? HRMUtil.listHRMDocuments(loggedInInfo, "report_date", false, demographicNo, false)
+                ? HRMUtil.listHRMDocuments(loggedInInfo, "report_date", false, demographicNo, true)
                 : new ArrayList<>();
         List<AttachmentLabResultData> allLabsSortedByVersions = hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.READ, demographicNo)
                 ? documentAttachmentManager.getAllLabsSortedByVersions(loggedInInfo, demographicNo)
@@ -716,6 +801,13 @@ public class DocumentPreview2Action extends ActionSupport {
         request.setAttribute("allHRMDocuments", allHRMDocuments);
 		request.setAttribute("allLabsSortedByVersions", allLabsSortedByVersions);
 		request.setAttribute("allForms", allForms);
+    }
+
+    private void requirePatientRecordAccess(LoggedInInfo info, Integer patient) {
+        if (info == null || patient == null || patient <= 0
+                || !securityInfoManager.isAllowedAccessToPatientRecord(info, patient)) {
+            throw new SecurityException("Patient record access denied");
+        }
     }
 
     private boolean hasPrivilege(LoggedInInfo loggedInInfo, String securityObjectName, String privilege, String target) {
@@ -737,16 +829,18 @@ public class DocumentPreview2Action extends ActionSupport {
         return requireMatchingDemographicNo(parseIntegerValue(eDoc.getModuleId()), requestedDemographicNo, "document");
     }
 
-    private String resolveHrmDemographicNoOrDeny(Integer hrmId, String requestedDemographicNo) {
+    private String resolveHrmDemographicNoOrDeny(LoggedInInfo info, Integer hrmId, String requestedDemographicNo) {
         List<HRMDocumentToDemographic> linkedDemographics = hrmDocumentToDemographicDao.findByHrmDocumentId(hrmId);
+        boolean matches = false;
         if (linkedDemographics != null) {
             for (HRMDocumentToDemographic linkedDemographic : linkedDemographics) {
-                if (linkedDemographic != null && requestedDemographicNo.equals(String.valueOf(linkedDemographic.getDemographicNo()))) {
-                    return requestedDemographicNo;
-                }
+                if (linkedDemographic == null) throw new SecurityException("HRM document ownership could not be resolved");
+                Integer patient = linkedDemographic.getDemographicNo();
+                if (patient != null && patient > 0) requirePatientRecordAccess(info, patient);
+                if (requestedDemographicNo.equals(String.valueOf(patient))) matches = true;
             }
         }
-
+        if (matches) return requestedDemographicNo;
         throw new SecurityException("HRM document does not match demographic");
     }
 
@@ -795,9 +889,31 @@ public class DocumentPreview2Action extends ActionSupport {
         return demographicId == null ? null : String.valueOf(demographicId);
     }
 
-    private String requestDemographicNoOrZero() {
-        String demographicNo = request.getParameter(DEMOGRAPHIC_NO_PARAMETER);
-        return StringUtils.isNullOrEmpty(demographicNo) ? "0" : demographicNo;
+    /** Unbound consult shells and the eForm manager's -1 preview have no patient data to list. */
+    private String emptyAttachmentPicker(LoggedInInfo info, String containerObject, String patient) {
+        if (info == null) throw new SecurityException("Attachment picker access denied");
+        requirePrivilege(info, containerObject, SecurityInfoManager.READ);
+        request.setAttribute(DEMOGRAPHIC_NO_PARAMETER, patient);
+        request.setAttribute("attachmentSecurityObject", containerObject);
+        request.setAttribute("canManageAttachments", false);
+        request.setAttribute("allDocuments", new ArrayList<>());
+        request.setAttribute("allHRMDocuments", new ArrayList<>());
+        request.setAttribute("allLabsSortedByVersions", new ArrayList<>());
+        request.setAttribute("allForms", new ArrayList<>());
+        request.setAttribute("allEForms", new ArrayList<>());
+        return "fetchDocuments";
+    }
+
+    private Integer parsePickerPatientOrRespondBadRequest(boolean allowAdminPreview) {
+        String value = request.getParameter(DEMOGRAPHIC_NO_PARAMETER);
+        if (StringUtils.isNullOrEmpty(value)) return 0;
+        Integer patient = parseIntegerParameterOrRespondBadRequest(value, DEMOGRAPHIC_NO_PARAMETER);
+        if (patient != null && patient < 0 && !(allowAdminPreview && patient == -1)) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            generateResponse(response, PreviewError.INVALID_REQUEST);
+            return null;
+        }
+        return patient;
     }
 
     private String parseRequiredParameterOrRespondBadRequest(String value, String parameterName) {
@@ -837,5 +953,21 @@ public class DocumentPreview2Action extends ActionSupport {
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+    /**
+     * Reports whether an authorized preview path points at an outbound email archive artifact.
+     *
+     * <p>Matched on the resolved file name rather than a document id, because this route never
+     * sees one -- the preview token resolves straight to a path. The resolver has already
+     * authorized and validated that path, so the only question left here is what the file is.</p>
+     *
+     * <p>A name collision with a file outside the document directory would block a legitimate
+     * preview rather than expose one, which is the safe direction to fail; archive artifacts
+     * carry timestamped generated names, so a real collision is not a practical concern.</p>
+     */
+    private boolean isOutboundEmailArchiveDocumentPath(Path pdfPath) {
+        Path fileName = pdfPath == null ? null : pdfPath.getFileName();
+        return fileName != null
+                && OutboundEmailArchiveDocumentGuard.isArchiveFileName(outboundEmailArchiveDao, fileName.toString());
     }
 }

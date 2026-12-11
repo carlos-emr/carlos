@@ -77,6 +77,41 @@ class LabDisplayJspRegressionTest {
     }
 
     @Test
+    @DisplayName("should explain an unreadable report instead of dereferencing a missing handler")
+    void shouldExplainUnreadableReport_beforeUsingTheHandler() throws IOException {
+        String display = Files.readString(LAB_DISPLAY_JSP, StandardCharsets.UTF_8);
+        int guard = display.indexOf("if (handler == null || handlers.contains(null)) {");
+        assertThat(guard).isPositive();
+        assertThat(display.indexOf("oscarMDS.segmentDisplay.msgUnreadable", guard)).isPositive();
+        String nullSafeCheck = "handler != null && \"ExcellerisON\".equals(handler.getMsgType())";
+        String beforeGuard = display.substring(0, guard);
+        assertThat(beforeGuard).contains(nullSafeCheck);
+        assertThat(beforeGuard.replace(nullSafeCheck, "")).doesNotContain("handler.");
+
+        String ajax = Files.readString(LAB_DISPLAY_AJAX_JSP, StandardCharsets.UTF_8);
+        int lookup = ajax.indexOf("MessageHandler handler = Factory.getHandler(segmentID);");
+        int ajaxGuard = ajax.indexOf("if (handler == null) {", lookup);
+        assertThat(lookup).isPositive();
+        assertThat(ajaxGuard).isGreaterThan(lookup);
+        assertThat(ajax.substring(0, ajaxGuard)).doesNotContain("handler.");
+        assertThat(ajax.indexOf("oscarMDS.segmentDisplay.msgUnreadable", ajaxGuard)).isPositive();
+    }
+
+    @Test
+    @DisplayName("should declare the language its messages render in on every html element of the lab display")
+    void shouldDeclareNegotiatedLanguage_onEveryHtmlElement() throws IOException {
+        String display = Files.readString(LAB_DISPLAY_JSP, StandardCharsets.UTF_8);
+        // The report page and the unreadable-report page; <html:...> tags are not html elements.
+        long elements = Pattern.compile("<html(?=[\\s>])").matcher(display).results().count();
+        long declared = Pattern.compile(Pattern.quote(
+                "<html lang=\"<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>\">"))
+                .matcher(display).results().count();
+
+        assertThat(elements).isEqualTo(2);
+        assertThat(declared).isEqualTo(elements);
+    }
+
+    @Test
     @DisplayName("should render acknowledgement handler with htmlAttribute encoding in lab display")
     void shouldRenderAcknowledgementHandler_withHtmlAttributeEncodingInLabDisplay() throws IOException {
         assertAcknowledgementHandlerUsesHtmlAttributeEncoding(
@@ -102,6 +137,30 @@ class LabDisplayJspRegressionTest {
     void shouldRouteEmbeddedDocumentObservationLinks_toDownloadActionInAjaxLabDisplay() throws IOException {
         assertEmbeddedDocumentObservationLinksUseDownloadAction(
                 Files.readString(LAB_DISPLAY_AJAX_JSP, StandardCharsets.UTF_8));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp",
+            "src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplayAjax.jsp"})
+    @DisplayName("should open the test-history popup from a real URL, not a javascript: link")
+    void shouldOpenTestHistoryPopup_fromRealUrl(String file) throws IOException {
+        String jsp = Files.readString(Path.of(file), StandardCharsets.UTF_8);
+        // A javascript: link is percent-decoded before it runs: URLEncoder's %26 and %27 came back as
+        // & and ', which cut the test name short or made the link a syntax error.
+        assertThat(jsp).doesNotContain("javascript:popupStart('660','900'");
+        int count = 0;
+        for (String line : jsp.split("\n")) {
+            if (!line.contains("href=\"") || !line.contains("/lab/CA/ON/ViewLabValues?")) {
+                continue;
+            }
+            count++;
+            assertThat(line).as("%s test-history link %d", file, count)
+                    .contains("onclick=\"popupStart('660','900',this.href); return false;\"")
+                    .contains("&amp;labType=HL7&amp;identifier=")
+                    .doesNotContain("identifier='");
+        }
+        assertThat(count).as("%s test-history links", file).isPositive();
     }
 
     @Test
@@ -284,8 +343,12 @@ class LabDisplayJspRegressionTest {
     private void assertEmbeddedDocumentObservationLinksUseDownloadAction(String jsp) {
         assertThat(jsp)
                 .contains("String embeddedDocumentHref = request.getContextPath() + \"/lab/DownloadEmbeddedDocumentFromLab\" + embeddedDocumentQuery;")
-                .contains("String observationHref = isEmbeddedDocumentResult ? embeddedDocumentHref : labValuesHref;")
+                .contains("String observationHref = isEmbeddedDocumentResult ? embeddedDocumentHref : labValuesUrl;")
                 .contains("href=\"<%= SafeEncode.forHtmlAttribute(observationHref) %>\"")
+                // The lab-values link is a real URL opened in the popup by onclick, never a javascript: URL,
+                // which the browser percent-decodes before running (a test name with & or ' broke it).
+                .contains("<% if (!isEmbeddedDocumentResult) { %> onclick=\"popupStart('660','900',this.href); return false;\"<% } %>")
+                .doesNotContain("javascript:popupStart('660','900'")
                 .contains("href=\"<%= SafeEncode.forHtmlAttribute(embeddedDocumentHref) %>\" class=\"lab-embedded-pdf-download\">"
                         + "<fmt:message key=\"lab.embeddedPdf.download\"/></a>");
     }

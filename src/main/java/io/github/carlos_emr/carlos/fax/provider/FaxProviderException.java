@@ -117,6 +117,41 @@ public class FaxProviderException extends Exception {
     }
 
     /**
+     * Returns whether the provider may already have acted on the request: it was sent, and the
+     * provider's answer did not arrive within the response timeout.
+     *
+     * <p>A send that ends this way may have been queued. It must not be retried automatically,
+     * since a retry could fax the same document again; a person checks and resends it.</p>
+     *
+     * @return boolean true if this failure is a response timeout rather than a failure to connect
+     */
+    public boolean isOutcomeUnknown() {
+        return isResponseTimeoutCause(this);
+    }
+
+    /**
+     * Checks whether the given throwable's chain holds a response (read) timeout.
+     *
+     * <p>A {@link java.net.SocketTimeoutException} is a read timeout unless it is HttpClient's
+     * {@link org.apache.hc.client5.http.ConnectTimeoutException}, which extends it and means the
+     * connection was never made, so nothing was sent.</p>
+     *
+     * @param cause Throwable the failure to inspect
+     * @return boolean true if a cause in the chain is a read timeout
+     */
+    public static boolean isResponseTimeoutCause(Throwable cause) {
+        Throwable current = cause;
+        while (current != null) {
+            if (current instanceof java.net.SocketTimeoutException
+                    && !(current instanceof org.apache.hc.client5.http.ConnectTimeoutException)) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
+    /**
      * Checks whether any cause in the given throwable's chain is a transient network error.
      *
      * <p>Provider clients should call this when wrapping {@link java.io.IOException} to determine
