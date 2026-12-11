@@ -146,9 +146,8 @@ public class DemographicExtService2Action extends ActionSupport {
                 demographicExtDao.saveEntity(preference);
             }
         }
-        if (reading.markedPreferred() || reading.fix() != null || reading.movedText() != null) {
+        if (reading.markedPreferred() || reading.fix() != null) {
             var detail = objectMapper.createObjectNode().put("markedPreferred", reading.markedPreferred());
-            if (reading.movedText() != null) detail.put("movedText", reading.movedText());
             String fix = reading.fix() == null ? null : reading.fix().name();
             String rowKey = cell.getId().toString();
             var original = new PhoneOriginalRow(null, "machine", fix == null ? "formatted" : "typo-fixed",

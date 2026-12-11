@@ -276,6 +276,76 @@ class DemographicExtService2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectACollidingPreferenceKey_whenSavingAMarkedCell() {
+        postCell("416-555-0101*");
+        var other = new DemographicExt(8, PROVIDER, 42, "PHONE_PREFERENCE", "custom");
+        when(dao.getLatestDemographicExt(42, "phone_preference")).thenReturn(other);
+
+        assertThatThrownBy(new DemographicExtService2Action()::execute)
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("collides");
+        assertThat(other.getValue()).isEqualTo("custom");
+        verify(dao, never()).saveEntity(any(DemographicExt.class));
+        logActionMock.verifyNoInteractions();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "home"})
+    void shouldLeaveOtherPreferencesAlone_whenClearingCell(String preferred) throws Exception {
+        var cell = postCell("");
+        var other = preferred.isEmpty() ? null : new DemographicExt(8, PROVIDER, 42, "phone_preference", preferred);
+        when(dao.getLatestDemographicExt(42, "phone_preference")).thenReturn(other);
+
+        new DemographicExtService2Action().execute();
+        assertThat(cell.storedValue()).isEmpty();
+        verify(dao, never()).saveEntity(any(DemographicExt.class));
+        if (other != null) assertThat(other.getValue()).isEqualTo("home");
+    }
+
+    @Test
+    void shouldUpdateTheExistingPreference_whenSwitchingToCell() throws Exception {
+        var cell = postCell("416-555-0101*");
+        var preference = new DemographicExt(8, PROVIDER, 42, "phone_preference", "home");
+        when(dao.getLatestDemographicExt(42, "phone_preference")).thenReturn(preference);
+        createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
+
+        new DemographicExtService2Action().execute();
+        assertThat(cell.storedValue()).isEqualTo("+14165550101");
+        assertThat(preference.getValue()).isEqualTo("cell");
+        verify(dao).saveEntity(preference);
+    }
+
+    @Test
+    void shouldRecordTheOriginalAndFix_whenCorrectingACellTypo() throws Exception {
+        var cell = postCell("604=555-0123");
+        var archive = createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
+
+        new DemographicExtService2Action().execute();
+        assertThat(cell.storedValue()).isEqualTo("+16045550123");
+        verify(archive).save(org.mockito.ArgumentMatchers.argThat(rows -> rows.size() == 1
+                && "604=555-0123".equals(rows.getFirst().before())
+                && "+16045550123".equals(rows.getFirst().after())
+                && "typo-fixed".equals(rows.getFirst().kind()) && "A".equals(rows.getFirst().fix())),
+                org.mockito.ArgumentMatchers.eq("7"));
+    }
+
+    @Test
+    void shouldRetainUnparsedCellText_whenMachineReadingRefusesIt() throws Exception {
+        var cell = postCell("contact via office");
+        new DemographicExtService2Action().execute();
+        assertThat(cell.storedValue()).isEqualTo("contact via office");
+        verify(dao, never()).saveEntity(any(DemographicExt.class));
+    }
+
+    private DemographicExt postCell(String typed) {
+        request.setMethod("POST");
+        request.setParameter("key", "demo_cell");
+        request.setParameter("value", typed);
+        var cell = new DemographicExt(7, PROVIDER, 42, "demo_cell", "+16045550129");
+        when(dao.getDemographicExt(42, "demo_cell")).thenReturn(cell);
+        return cell;
+    }
+
+    @Test
     void shouldSkipTheWriteAndAudit_whenTheSameCellIsPostedInAnotherFormat() throws Exception {
         request.setMethod("POST");
         request.setParameter("key", "demo_cell");
