@@ -29,6 +29,7 @@
 package io.github.carlos_emr.carlos.commn.model;
 
 import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneFields;
 import io.github.carlos_emr.carlos.phone.PhoneNumber;
 import java.io.Serializable;
 import java.util.Date;
@@ -231,7 +232,12 @@ public class DemographicExt extends AbstractModel<Integer> implements Serializab
     private void assign(String key, String typed) {
         String current = Objects.equals(this.key, key) ? this.value : null;
         this.key = key;
-        this.value = PhoneColumn.assignKeyValue("demographicExt", key, current, typed);
+        // An explicit clear of an existing contact extra must leave a string for legacy readers.
+        if (typed == null && current != null && PhoneFields.isContactKey("demographicExt", key)) {
+            this.value = "";
+        } else {
+            this.value = PhoneColumn.assignKeyValue("demographicExt", key, current, typed);
+        }
     }
 
     /**

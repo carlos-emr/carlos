@@ -101,7 +101,8 @@ public class Property extends AbstractModel<Integer> implements Serializable {
         this.name = name;
         String assigned = PhoneColumn.assignKeyValue("property", name, current, typed);
         // This writer historically cleared to SQL NULL. Preserve an existing blank on postback.
-        this.value = StringUtils.isBlank(assigned) && !Objects.equals(current, assigned) ? null : assigned;
+        this.value = name != null && StringUtils.isBlank(assigned) && !Objects.equals(current, assigned)
+                ? null : assigned;
     }
 
     public String getProviderNo() {

@@ -55,6 +55,20 @@ class DemographicExtPhoneUnitTest {
     }
 
     @Test
+    void shouldClearToEmpty_whenANullReplacesAnExistingContactValue() {
+        for (String key : List.of("demo_cell", "hPhoneExt", "wPhoneExt")) {
+            DemographicExt row = new DemographicExt("p", 1, key, key.equals("demo_cell") ? TYPED : "22");
+            row.setValue(null);
+            assertThat(row.getValue()).isEmpty();
+            row.setValue(null);
+            assertThat(row.getValue()).isEmpty();
+        }
+        DemographicExt comment = new DemographicExt("p", 1, "phoneComment", "text");
+        comment.setValue(null);
+        assertThat(comment.getValue()).isNull();
+    }
+
+    @Test
     void shouldNotTreatThePreference_asANumber() {
         DemographicExt row = new DemographicExt("p", 1, "phone_preference", "home");
         assertThat(row.getValue()).isEqualTo("home");

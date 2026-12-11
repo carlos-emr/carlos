@@ -52,6 +52,7 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.BeanUtils;
 
 /**
@@ -321,6 +322,52 @@ class PhoneEntityMappingIntegrationTest extends CarlosTestBase {
             assertThat(entityManager.createNativeQuery("select value from " + table + " where id = ?1")
                     .setParameter(1, id).getSingleResult()).isEqualTo(legacy);
         }
+    }
+
+    @ParameterizedTest(name = "active={0}")
+    @ValueSource(booleans = {false, true})
+    void shouldPreserveNativeNullAndClearToEmpty_forExistingContactExtras(boolean active) {
+        if (active) {
+            PhoneStorageStateTestSupport.activate();
+        }
+        Demographic patient = (Demographic) FIXTURES.get(Demographic.class).create().apply(0);
+        persist(patient);
+        for (String key : List.of("demo_cell", "hPhoneExt", "wPhoneExt")) {
+            String typed = key.equals("demo_cell") ? "(604) 555-0129" : "x22";
+            Object id = persist(new DemographicExt("p", patient.getDemographicNo(), key, typed));
+            entityManager.clear();
+            DemographicExt loaded = entityManager.find(DemographicExt.class, id);
+            loaded.setValue(null);
+            entityManager.flush();
+            assertThat(entityManager.createNativeQuery("select value from demographicExt where id = ?1")
+                    .setParameter(1, id).getSingleResult()).isEqualTo("");
+
+            entityManager.createNativeQuery("update demographicExt set value = null where id = ?1")
+                    .setParameter(1, id).executeUpdate();
+            entityManager.clear();
+            statistics.clear();
+            loaded = entityManager.find(DemographicExt.class, id);
+            loaded.setValue(loaded.getValue());
+            entityManager.flush();
+            assertThat(statistics.getEntityUpdateCount()).isZero();
+            assertThat(entityManager.createNativeQuery("select value from demographicExt where id = ?1")
+                    .setParameter(1, id).getSingleResult()).isNull();
+        }
+    }
+
+    @ParameterizedTest(name = "active={0}")
+    @ValueSource(booleans = {false, true})
+    void shouldApplyThePropertyBlankConvention_whenTheFirstNameClassifiesTheValue(boolean active) {
+        if (active) {
+            PhoneStorageStateTestSupport.activate();
+        }
+        Property property = new Property();
+        property.setValue(" ");
+        assertThat(property.getValue()).isEqualTo(" ");
+        property.setName("rxPhone");
+        Object id = persist(property);
+        assertThat(entityManager.createNativeQuery("select value from property where id = ?1")
+                .setParameter(1, id).getSingleResult()).isNull();
     }
 
     @BeforeEach

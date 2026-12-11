@@ -40,6 +40,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneField;
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
+import io.github.carlos_emr.carlos.phone.PhoneFields;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -71,36 +75,51 @@ public class DemographicExtService2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_demographic)");
         }
         String providerNo = loggedInInfo.getLoggedInProviderNo();
-        String demographicNo = request.getParameter("demographicNo");
+        int demographicNo = Integer.parseInt(request.getParameter("demographicNo"));
         String key = request.getParameter("key");
         String value = request.getParameter("value");
+        PhoneField contact = PhoneFields.find("demographicExt", key)
+                .filter(field -> field.category() == PhoneField.Category.CONTACT).orElse(null);
 
-
-        DemographicExt existing = demographicExtDao.getDemographicExt(Integer.parseInt(demographicNo), key);
-        Integer id = null;
-        if (existing == null) {
-            DemographicExt d = new DemographicExt();
-            d.setDateCreated(new Date());
-            d.setDemographicNo(Integer.parseInt(demographicNo));
-            d.setKey(key);
-            d.setValue(value);
-            d.setProviderNo(providerNo);
-
-            demographicExtDao.persist(d);
-            id = d.getId();
-        } else {
-            existing.setValue(value);
-            demographicExtDao.merge(existing);
-            id = existing.getId();
+        DemographicExt row = demographicExtDao.getDemographicExt(demographicNo, key);
+        if (contact == null || !unchangedContact(row, value, contact.kind())) {
+            if (row == null) {
+                row = new DemographicExt(providerNo, demographicNo, key, value);
+                row.setDateCreated(new Date());
+                demographicExtDao.persist(row);
+            } else {
+                row.setValue(value);
+                demographicExtDao.merge(row);
+            }
+            LogAction.addLog(providerNo, "write", row.getId().toString(), auditDetail(contact, key, value));
         }
 
-
-        LogAction.addLog(providerNo, "write", id.toString(), value);
-
-        String json = objectMapper.writeValueAsString(new LabelValueBean("id", String.valueOf(id)));
+        String id = row == null ? "" : row.getId().toString();
+        String json = objectMapper.writeValueAsString(new LabelValueBean("id", id));
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
         response.getWriter().println(json);
         return NONE;
+    }
+
+    private static boolean unchangedContact(DemographicExt row, String typed, PhoneFieldKind kind) {
+        if (typed == null) {
+            return true; // An omitted form field leaves the extra alone.
+        }
+        String current = null;
+        if (row != null) {
+            current = kind == PhoneFieldKind.EXTENSION ? row.getValue() : row.valueAsNumber().stored();
+        }
+        return PhoneColumn.unchanged(current, typed, kind);
+    }
+
+    private static String auditDetail(PhoneField contact, String key, String value) {
+        if (contact != null) {
+            return contact.key();
+        }
+        if ("informedConsent".equals(key) && ("yes".equals(value) || "no".equals(value))) {
+            return value;
+        }
+        return "demographicExt.value";
     }
 }

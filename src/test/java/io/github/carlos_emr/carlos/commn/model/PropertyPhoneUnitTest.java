@@ -48,6 +48,7 @@ class PropertyPhoneUnitTest {
 
         Property valueFirst = new Property();
         valueFirst.setValue(" ");
+        assertThat(valueFirst.getValue()).isEqualTo(" ");
         valueFirst.setName("rxPhone");
         assertThat(valueFirst.getValue()).isNull();
 
