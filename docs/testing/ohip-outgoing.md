@@ -21,9 +21,10 @@ python3 -I scripts/ohip_outgoing.py /private/outgoing-copies --structure-only --
   starting with HEB or bearing an OSCAR-style solo filename. Renamed files with
   a damaged opening tag may therefore need an explicit single-file check.
   Do not point the tool at a general-purpose folder. Use stable copies only.
-* Identical copies count once in a scan. `--check-name` checks every copy,
-  including the original capitalized name pattern, month letter A–L,
-  six-digit provider matching the batch and three-digit sequence. The processing
+* Identical copies contribute to accepted counts and cents only once.
+  `--check-name` checks every filename for the original capitalized name pattern,
+  month letter A–L, six-digit provider matching the batch and three-digit sequence.
+  An invalid name is reported even if another copy passes. The processing
   cycle and uniqueness within a historical submission require external context.
 * JSON contains fixed issue labels and counts. `issues_by_file` counts affected
   files once per issue. Accepted records and optional cents include only files

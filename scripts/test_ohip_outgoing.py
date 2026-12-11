@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from ohip_outgoing import ADMISSION, MASTER, REFERRAL, inspect_claims, inventory, valid_card
 
@@ -332,6 +333,21 @@ class PhysicianProfileTest(unittest.TestCase):
             result = inventory(root, spec=True, check_name=True)
             self.assertEqual(result['files'], dict(structure_ok=1, review=1, ignored=1))
             self.assertEqual(result['issues_by_file'], {'filename_provider_mismatch': 1})
+
+    def test_check_name_counts_identical_valid_copies_once_in_either_order(self):
+        raw = framed(SOLO, CLAIM, ITEM, END)
+        names = ['HA123456.001', 'HA123456.002', 'HA777777.003']
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for name in names:
+                (root / name).write_bytes(raw)
+            for order in (names, names[::-1]):
+                with self.subTest(order=order), patch('ohip_outgoing.os.walk', return_value=[(root, [], order)]):
+                    result = inventory(root, local_totals=True, spec=True, check_name=True)
+                    self.assertEqual(result['files'], dict(structure_ok=1, exact_copies_skipped=1, review=1))
+                    self.assertEqual(result['issues_by_file'], {'filename_provider_mismatch': 1})
+                    self.assertEqual(result['structurally_accepted']['claims'], 1)
+                    self.assertEqual(result['local_only_submitted_cents'], 2002)
 
     def test_many_errors_have_bounded_diagnostics(self):
         details = []

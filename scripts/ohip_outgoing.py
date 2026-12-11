@@ -485,16 +485,20 @@ def inventory(root, local_totals=False, spec=False, *, check_name=False, details
         if not check_name and digest in seen:
             counts['exact_copies_skipped'] += 1
             continue
-        seen.add(digest)
         errors, info, cents = inspect_claims(
             data, spec=spec, details=details, filename=path.name if check_name else None)
         if errors:
             issues.update(errors)
             counts['review'] += 1
+        elif digest in seen:
+            counts['exact_copies_skipped'] += 1
         else:
             counts['structure_ok'] += 1
             accepted.update(info)
             total += cents
+        # A rejected filename must not prevent a later valid copy from counting.
+        if not check_name or not errors:
+            seen.add(digest)
     result = dict(files=dict(counts), issues_by_file=dict(issues), structurally_accepted=dict(accepted))
     result['profile'] = 'Ontario v6.2 solo physician' if spec else 'structural inventory only'
     if local_totals:
