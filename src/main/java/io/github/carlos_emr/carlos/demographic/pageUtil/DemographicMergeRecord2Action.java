@@ -68,6 +68,7 @@ import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -89,6 +90,7 @@ public class DemographicMergeRecord2Action extends ActionSupport {
         this.securityInfoManager = securityInfoManager;
         this.demographicDao = demographicDao;
         this.transactions = new TransactionTemplate(transactionManager);
+        this.transactions.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -161,8 +163,7 @@ public class DemographicMergeRecord2Action extends ActionSupport {
         Set<Integer> participants = new TreeSet<>(recordIds);
         for (Integer id : recordIds) {
             requirePatientWrite(loggedInInfo, id);
-            // Discover parents outside the mutation transaction. Within it the first
-            // reads must follow the patient locks, including on repeatable-read databases.
+            // Discover the full set of patients to lock before the mutation transaction.
             Map<Integer, Integer> links = dmDAO.activeMergeParents(id);
             if (links.isEmpty() || links.values().stream().anyMatch(parent -> parent <= 0)) return false;
             selectedLinks.put(id, links);
@@ -203,7 +204,7 @@ public class DemographicMergeRecord2Action extends ActionSupport {
             if (recordIds.size() < 2 || !recordIds.contains(headId) || recordIds.stream().anyMatch(id -> id <= 0)) {
                 return false;
             }
-            // Lock the whole selection before any non-locking read establishes a repeatable-read snapshot.
+            // Serialize merge and unmerge changes for the affected patients.
             for (Integer id : recordIds.stream().sorted().toList()) {
                 if (!demographicDao.lockForMerge(id)) {
                     return false;

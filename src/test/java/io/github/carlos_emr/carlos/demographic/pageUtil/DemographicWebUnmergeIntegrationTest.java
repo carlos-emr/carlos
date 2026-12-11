@@ -45,7 +45,9 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -336,21 +338,34 @@ class DemographicWebUnmergeIntegrationTest {
         assertThat(recycled(second)).isZero();
     }
 
-    @Test
-    void shouldPreserveAConcurrentIndependentEdit_whenAuthorizationAlreadyLoadedTheMergeRule() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepAConcurrentRestrictionChange_whenAuthorizationAlreadyLoadedTheMergeRule(boolean deleted) {
         var key = new SecObjPrivilegePrimaryKey("_all", "_eChart$" + first);
         var edit = new TransactionTemplate(transactionManager);
-        edit.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            assertThat(privileges.find(key).getProviderNo()).isEqualTo(Provider.SYSTEM_PROVIDER_NO);
-            edit.executeWithoutResult(inner -> sql.update("UPDATE secObjPrivilege SET provider_no=? WHERE objectName=?",
-                    "999997", key.getObjectName()));
+        edit.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        doAnswer(invocation -> {
+            if (TransactionSynchronizationManager.isActualTransactionActive()) {
+                assertThat(privileges.find(key).getProviderNo()).isEqualTo(Provider.SYSTEM_PROVIDER_NO);
+                edit.executeWithoutResult(status -> {
+                    if (deleted) {
+                        sql.update("DELETE FROM secObjPrivilege WHERE roleUserGroup=? AND objectName=?", "_all", key.getObjectName());
+                    } else {
+                        sql.update("UPDATE secObjPrivilege SET provider_no=? WHERE roleUserGroup=? AND objectName=?",
+                                "999997", "_all", key.getObjectName());
+                    }
+                });
+            }
+            return true;
+        }).when(security).isAllowedAccessToPatientRecord(actor, first);
 
-            io.github.carlos_emr.carlos.demographic.data.DemographicMerged.removeMergeRestriction(
-                    privileges, recycle, first, "999998");
-        });
-
-        assertThat(privileges.find(key).getProviderNo()).isEqualTo("999997");
+        assertThat(unmerge("999998", Integer.toString(first))).isEqualTo("successUnMerge");
+        assertThat(active(first)).isZero();
+        if (deleted) {
+            assertThat(privileges.find(key)).isNull();
+        } else {
+            assertThat(privileges.find(key).getProviderNo()).isEqualTo("999997");
+        }
         assertThat(recycled(first)).isZero();
     }
 
