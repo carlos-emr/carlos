@@ -836,6 +836,9 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
                 "1 drop OD 3 times a day x 7 days | OD | TID | 21",
                 "1 drop OS BID x 7 days | OS | BID | 14",
                 "2 drops total OU daily x 7 days | OU | OD | 14",
+                "1 drop in each eye BID x 7 days | OU | BID | 28",
+                "2 gtts per eye BID x 7 days | OU | BID | 56",
+                "2 drops total (1 in each eye) BID x 7 days | OU | BID | 28",
                 "1 drop right eye once daily x 7 days | OD | OD | 7",
                 "1 drop in the left eye OD x 7 days | OS | OD | 7",
                 "1 tablet PO OD x 7 days | PO | OD | 7"
@@ -876,6 +879,20 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getSpecial()).isEqualTo(text);
             assertThat(rx.getRoute()).isEqualTo("OD");
             assertThat(rx.getFrequencyCode()).isEqualTo("QID");
+            assertThat(rx.getDuration()).isEqualTo("10");
+            assertThat(rx.getQuantity()).isEqualTo("34");
+        }
+
+        @Test
+        void shouldKeepThePerEyeDoseAndUseBothSites_whenCalculatingDispenseOrDuration() {
+            var rx = prescriptionWithSpecial("1 drop per eye BID x 7 days");
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getTakeMin()).isEqualTo(1f);
+            assertThat(rx.getTakeMax()).isEqualTo(1f);
+            assertThat(RxUtil.wholeDurationUnits("28", rx, "D")).isEqualTo("7");
+
+            rx.setSpecial("1 drop in each eye BID x 7 days then 1 daily x 3 days");
+            RxUtil.instrucParser(rx);
             assertThat(rx.getDuration()).isEqualTo("10");
             assertThat(rx.getQuantity()).isEqualTo("34");
         }

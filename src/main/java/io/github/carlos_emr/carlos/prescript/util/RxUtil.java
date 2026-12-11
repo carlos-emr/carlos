@@ -203,7 +203,10 @@ public class RxUtil {
     private static final String[] ROUTE_PATTERNS = {"\\s(?i)PO$", "\\s(?i)SL$", "\\s(?i)IM$", "\\s(?i)SC$", "\\s(?i)PATCH$", "\\s(?i)TOP\\.$", "\\s(?i)INH$", "\\s(?i)SUPP$", "\\s(?i)O\\.D\\.$", "\\s(?i)O\\.S\\.$", "\\s(?i)O\\.U\\.$", "\\s(?i)OD$", "\\s(?i)OS$", "\\s(?i)OU$", "\\s(?i)PO\\s", "\\s(?i)SL\\s", "\\s(?i)IM\\s", "\\s(?i)SC\\s", "\\s(?i)PATCH\\s", "\\s(?i)TOP\\.\\s", "\\s(?i)INH\\s", "\\s(?i)SUPP\\s", "\\s(?i)O\\.D\\.\\s", "\\s(?i)O\\.S\\.\\s", "\\s(?i)O\\.U\\.\\s", "\\s(?i)OD\\s", "\\s(?i)OS\\s", "\\s(?i)OU\\s"};
     private static final Pattern OD_ABBREVIATION = Pattern.compile("(?i)(?<![\\w.])O\\.?D\\.?(?![\\w.])");
     private static final Pattern EYE_DIRECTION = Pattern.compile("(?i)\\b(?:eyes?|ophthalmic|ocular|drops?|gtts?|instill)\\b");
-    private static final Pattern WRITTEN_EYE = Pattern.compile("(?i)\\b(right|left|both|each)\\s+eyes?\\b");
+    private static final Pattern WRITTEN_EYE = Pattern.compile("(?i)\\b(right|left|both|each|per)\\s+eyes?\\b");
+    private static final Pattern PER_EYE = Pattern.compile("(?i)\\b(?:each|per)\\s+eye\\b");
+    private static final Pattern TOTAL_DROPS = Pattern.compile("(?i)\\b(?:drops?|gtts?)\\s+(?:in\\s+)?total\\b"
+            + "|\\btotal(?:\\s+of)?\\s+(?:[\\d./-]+|one|two|three|four|five|six|seven|eight|nine|ten)\\s*(?:drops?|gtts?)\\b");
     private static final String CLARIFY_OD = "OD can mean right eye or once daily. Write the intended site and frequency before calculating the quantity.";
     /** The method words, as whole words ("intake" and "mistake" are not "take"; "Take1" still is). */
     private static final String[] METHOD_PATTERNS = {"(?i)\\btake(?![a-z])", "(?i)\\b" + METHOD_APPLY + "(?![a-z])",
@@ -957,8 +960,10 @@ public class RxUtil {
     public static String wholeDurationUnits(String quantity, RxPrescriptionData.Prescription rx, String durationUnit) {
         DispenseQuantity parsedQuantity = parseDispenseQuantity(quantity);
         if (parsedQuantity.unit() != null || parsedQuantity.amount() == null) return null;
+        int sites = dispensingSites(rx.getSpecial());
         if (rx.getTakeMaxNumerator() != null && rx.getTakeMaxDenominator() != null) {
-            return durationCoveredBy(parsedQuantity.text(), new ExactAmount(rx.getTakeMaxNumerator(), rx.getTakeMaxDenominator()),
+            ExactAmount dose = new ExactAmount(rx.getTakeMaxNumerator(), rx.getTakeMaxDenominator());
+            return durationCoveredBy(parsedQuantity.text(), dose.times(sites),
                     rx.getFrequencyCode(), durationUnit);
         }
         if (StringUtils.isNotBlank(rx.getSpecial()) && Float.isFinite(rx.getTakeMax())) {
@@ -969,10 +974,10 @@ public class RxUtil {
             parsed.setUnit(rx.getUnit());
             DirectionAmounts amounts = parseDirections(parsed, false);
             if (parsed.getTakeMin() == rx.getTakeMin() && parsed.getTakeMax() == rx.getTakeMax() && !amounts.maximumDose().isZero()) {
-                return durationCoveredBy(parsedQuantity.text(), amounts.maximumDose(), rx.getFrequencyCode(), durationUnit);
+                return durationCoveredBy(parsedQuantity.text(), amounts.maximumDose().times(sites), rx.getFrequencyCode(), durationUnit);
             }
         }
-        return wholeDurationUnits(quantity, rx.getTakeMax(), rx.getFrequencyCode(), durationUnit);
+        return wholeDurationUnits(quantity, rx.getTakeMax() * sites, rx.getFrequencyCode(), durationUnit);
     }
 
     private static String wholeDurationUnits(String quantity, ExactAmount dosePerAdministration, String frequency,
@@ -1173,6 +1178,17 @@ public class RxUtil {
 
     private static boolean isEyeDirection(String instructions, String drugForm) {
         return EYE_DIRECTION.matcher(instructions).find() || EYE_DIRECTION.matcher(StringUtils.defaultString(drugForm)).find();
+    }
+
+    /**
+     * A written dose for each eye is used twice per administration. A stated total already includes both eyes.
+     * A stored taper's structured dose describes the first step. Its individual steps use their own directions.
+     */
+    private static int dispensingSites(String directions) {
+        if (directions == null) return 1;
+        Matcher nextStep = TAPER_SEPARATOR.matcher(directions);
+        int end = nextStep.find() ? nextStep.start() : directions.length();
+        return PER_EYE.matcher(directions).region(0, end).find() && !TOTAL_DROPS.matcher(directions).region(0, end).find() ? 2 : 1;
     }
 
     /**
@@ -1627,16 +1643,17 @@ public class RxUtil {
         //--start new code
         rx.setQuantity(rx.getQuantity().trim());
         ExactAmount courseTotal = null;
+        ExactAmount dispensePerAdministration = maximumDose.times(dispensingSites(instructions));
         if (duration.equals("0") || duration.length() == 0 || duration == null) {//if duration is not specified, find duration based on quantity
             rx.setDurationSpecifiedByUser(false);
             String derived = isUnitNameUsed || prn ? null
-                    : wholeDurationUnits(rx.getQuantity(), maximumDose, frequency, durationUnit);
+                    : wholeDurationUnits(rx.getQuantity(), dispensePerAdministration, frequency, durationUnit);
             rx.setDuration(derived == null ? "0" : derived);
         } else {//if duration is valid, find quantity based on duration
             rx.setDurationSpecifiedByUser(true);
             rx.setDuration(duration);
             if (!isUnitNameUsed && !durationUnit.equals("") && !minimumDose.isZero() && !maximumDose.isZero() && !frequency.equals("")) {
-                courseTotal = exactDispenseTotal(maximumDose, duration, durationUnit, frequency);
+                courseTotal = exactDispenseTotal(dispensePerAdministration, duration, durationUnit, frequency);
                 quantity = courseTotal.ceilingUnits();
             }
 
@@ -1714,6 +1731,7 @@ public class RxUtil {
         String firstFrequency = "";
         String firstMethod = "";
         String firstRoute = "";
+        String inheritedRoute = "";
         boolean coursePrn = false;
         try {
             for (int i = 0; i < segmentCount; i++) {
@@ -1724,7 +1742,7 @@ public class RxUtil {
                 // A later segment that names no method or route is read with the first segment's,
                 // as if written: "Apply 2 g bid x 2 weeks then 2 g daily x 2 weeks" stays grams of
                 // cream, and IU after "Take ... po" stays a strength.
-                rx.setSpecial(i == 0 ? segment : inheritContext(segment, firstMethod, firstRoute));
+                rx.setSpecial(i == 0 ? segment : inheritContext(segment, firstMethod, inheritedRoute));
                 DirectionAmounts amounts = parseDirections(rx, eyeContext);
                 ExactAmount segmentTotal = amounts.courseTotal();
                 if (segmentTotal == null || !rx.isDurationSpecifiedByUser() || rx.getFrequencyCode().isEmpty()
@@ -1744,6 +1762,7 @@ public class RxUtil {
                     firstFrequency = rx.getFrequencyCode();
                     firstMethod = rx.getMethod();
                     firstRoute = rx.getRoute();
+                    inheritedRoute = dispensingSites(segment) == 2 ? "each eye" : firstRoute;
                 }
             }
         } finally {
@@ -3135,6 +3154,10 @@ public class RxUtil {
 
         int compareValueTo(ExactAmount other) {
             return numerator.multiply(other.denominator).compareTo(other.numerator.multiply(denominator));
+        }
+
+        ExactAmount times(int count) {
+            return count == 1 ? this : new ExactAmount(numerator.multiply(BigDecimal.valueOf(count)), denominator);
         }
 
         /** The exact sum of this amount and another. */

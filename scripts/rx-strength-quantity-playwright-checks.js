@@ -187,6 +187,9 @@ async function workflow(s) {
     const directions = '1 drop OD QID x 7 days';
     await enterInstructions(rx, card, '1 drop OS BID x 7 days');
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '14', card);
+    await enterInstructions(rx, card, '1 drop in each eye BID x 7 days');
+    await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '28', card);
+    h.assert(await rx.locator(`#route_${card}`).inputValue() === 'OU', 'The bilateral course lost its site');
     const ambiguous = '1 drop OD x 7 days';
     await enterInstructions(rx, card, ambiguous);
     await rx.locator(`#rxCalculationStatus_${card}`).filter({ hasText: /site and frequency/ }).waitFor();
