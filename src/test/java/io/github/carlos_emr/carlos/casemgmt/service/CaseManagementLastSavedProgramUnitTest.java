@@ -266,8 +266,22 @@ class CaseManagementLastSavedProgramUnitTest extends CarlosUnitTestBase {
         var login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn(PROVIDER);
         var legacy = timelineEntry(0);
-        assertThat(manager.filterNotes1(login, List.of(legacy, timelineEntry(7)), "0"))
+        var restricted = timelineEntry(0);
+        restricted.setRole("7");
+        assertThat(manager.filterNotes1(login, List.of(legacy, restricted, timelineEntry(7)), "0"))
                 .containsExactly(legacy);
+    }
+
+    @Test
+    void shouldHideRoleRestrictedGlobalNotes_whenNoProgramIsAvailable() {
+        var login = mock(LoggedInInfo.class);
+        var unrestricted = new CaseManagementNote();
+        var restricted = new CaseManagementNote();
+        restricted.setProgram_no("0");
+        restricted.setReporter_caisi_role("7");
+
+        assertThat(manager.filterNotes(login, PROVIDER, List.of(unrestricted, restricted), "0"))
+                .containsExactly(unrestricted);
     }
 
     private static EChartNoteEntry timelineEntry(int program) {

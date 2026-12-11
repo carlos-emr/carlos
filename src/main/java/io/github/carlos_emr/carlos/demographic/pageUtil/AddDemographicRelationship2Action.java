@@ -35,17 +35,11 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.commn.dao.CtlRelationshipsDao;
-import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
-import io.github.carlos_emr.carlos.commn.model.CtlRelationships;
-import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.demographic.service.DemographicRelationshipService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-import io.github.carlos_emr.carlos.demographic.data.DemographicRelationship;
 // TODO STRUTS2 - not sure if we need the servlet, thinking it is still needed so left it with the merge. Review if issues.
 
 /**
@@ -53,24 +47,20 @@ import io.github.carlos_emr.carlos.demographic.data.DemographicRelationship;
  */
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
+import org.springframework.context.annotation.Scope;
+import org.springframework.stereotype.Component;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+@Component("addDemographicRelationship2Action")
+@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class AddDemographicRelationship2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient DemographicRelationshipService relationships;
 
-
-    // Struts creates this action per request; its Spring service is not serialized.
-    @SuppressWarnings("java:S1948")
-    private DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
-    // Struts creates this action per request; its Spring service is not serialized.
-    @SuppressWarnings("java:S1948")
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-
-    public AddDemographicRelationship2Action() {
-        // Struts requires a public no-argument constructor; field initializers obtain the services.
+    public AddDemographicRelationship2Action(SecurityInfoManager securityInfoManager, DemographicRelationshipService relationships) {
+        this.securityInfoManager = securityInfoManager;
+        this.relationships = relationships;
     }
 
     /**
@@ -95,6 +85,8 @@ public class AddDemographicRelationship2Action extends ActionSupport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @Override
     public String execute() throws IOException {
+        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (login == null || !securityInfoManager.hasPrivilege(login, "_demographic", "w", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
@@ -144,33 +136,16 @@ public class AddDemographicRelationship2Action extends ActionSupport {
             return NONE;
         }
 
-        String owner = Integer.toString(Integer.parseInt(origDemo));
-        String related = Integer.toString(Integer.parseInt(linkingDemo));
-        PatientRecordAccess.require(securityInfoManager, login, owner, "_demographic", "w");
-        PatientRecordAccess.require(securityInfoManager, login, related, "_demographic", "w");
-        String providerNo = login.getLoggedInProviderNo();
-
-        boolean sdmBool = "yes".equals(sdm);
-        boolean eBool = "yes".equals(emergContact);
-
         // if we're in a facility tag this association with the facility
         Facility facility = (Facility) request.getSession().getAttribute(SessionConstants.CURRENT_FACILITY);
         Integer facilityId = facility == null ? null : facility.getId();
-
-        return new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).execute(status -> {
-            Demographic origin = demographicDao.getDemographicById(Integer.valueOf(owner));
-            if (origin == null || demographicDao.getDemographicById(Integer.valueOf(related)) == null) {
-                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-                return NONE;
-            }
-            String inverse = inverseRelation(origin, relation);
-            DemographicRelationship relationships = new DemographicRelationship();
-            relationships.addDemographicRelationship(owner, related, relation, sdmBool, eBool, notes, providerNo, facilityId);
-            if (inverse != null) {
-                relationships.addDemographicRelationship(related, owner, inverse, sdmBool, eBool, notes, providerNo, facilityId);
-            }
-            return SUCCESS;
-        });
+        var details = new DemographicRelationshipService.Details(relation, "yes".equals(sdm),
+                "yes".equals(emergContact), notes, facilityId);
+        var result = relationships.add(login, Integer.parseInt(origDemo), Integer.parseInt(linkingDemo), details);
+        if (result == DemographicRelationshipService.Result.SAVED) return SUCCESS;
+        response.setStatus(result == DemographicRelationshipService.Result.MISSING_PATIENT
+                ? HttpServletResponse.SC_NOT_FOUND : HttpServletResponse.SC_CONFLICT);
+        return NONE;
     }
 
     // A digit-only string that overflows int (e.g. "2147483648") still coerces to 0 in
@@ -194,21 +169,6 @@ public class AddDemographicRelationship2Action extends ActionSupport {
     // blank value as "real" would persist the same garbage relationship row this gate exists to stop.
     private static boolean isNonBlank(String value) {
         return value != null && !value.isBlank();
-    }
-
-    // Relations for the dropdowns should be stored in a table in the database and not hardcoded.
-    // Sex determines whether the inverse is e.g. brother/sister, grandfather/grandmother,
-    // husband/wife of the same relation (from AddAlternateContact.jsp's original logic).
-    // Returns null when no inverse relation applies (e.g. relation type has no sex-specific inverse).
-    // FindSecBugs IMPROPER_UNICODE: M/F are domain codes used to select an inverse relation, not identities or credentials.
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "M/F domain codes select an inverse relation; no identity or credential comparison")
-    private String inverseRelation(Demographic origin, String relation) {
-        CtlRelationshipsDao ctlRelationshipsDao = SpringUtils.getBean(CtlRelationshipsDao.class);
-        CtlRelationships cr = ctlRelationshipsDao.findByValue(relation);
-        if (cr == null) return null;
-        String inverse = "M".equalsIgnoreCase(origin.getSex()) ? cr.getMaleInverse()
-                : "F".equalsIgnoreCase(origin.getSex()) ? cr.getFemaleInverse() : null;
-        return isNonBlank(inverse) ? inverse : null;
     }
 
 }

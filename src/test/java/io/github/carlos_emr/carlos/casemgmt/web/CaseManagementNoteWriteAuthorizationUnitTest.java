@@ -86,9 +86,12 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(login, "_demographic", "r", null)).thenReturn(true);
         when(security.hasPrivilege(login, "_eChart", "w", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
         when(security.hasPrivilege(login, "_casemgmt.notes", "w", "101")).thenReturn(true);
         when(security.hasPrivilege(login, "_casemgmt.notes", "r", "101")).thenReturn(true);
         when(security.hasPrivilege(login, "_tickler", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(login, "_tickler", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_tickler", "w", "101")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(true);
         injectDependency(action, "securityInfoManager", security);
         notes = mock(CaseManagementNoteDAO.class);
@@ -271,6 +274,22 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsString()).doesNotContain("Foreign private note");
     }
 
+    @Test
+    void shouldRefuseTicklerRead_whenItsLinkedNoteIsHiddenByTheChartProgram() throws Exception {
+        tickler(101);
+        var links = createAndRegisterMock(CaseManagementNoteLinkDAO.class);
+        var link = new CaseManagementNoteLink();
+        link.setNoteId(77L);
+        when(links.getLastLinkByTableId(CaseManagementNoteLink.TICKLER, 17L)).thenReturn(link);
+        var hidden = new CaseManagementNote();
+        hidden.setDemographic_no("101");
+        hidden.setNote("Hidden clinical note");
+        when(notes.getNote(77L)).thenReturn(hidden);
+        assertThat(action.ticklerGetNote()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getContentAsString()).isEmpty();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "0", "bad", "2147483648"})
     void shouldRefuseTicklerReadBeforeLookup_whenTicklerIdentityIsMalformed(String raw) throws Exception {
@@ -321,6 +340,13 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         request.setParameter("ticklerNo", "17");
         request.setParameter("value", "Owned tickler note");
         when(ticklers.getTicklerDemographicNo(login, 17)).thenReturn(patient);
+        var stored = new io.github.carlos_emr.carlos.commn.model.Tickler();
+        stored.setDemographicNo(patient);
+        var ticklerDao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.TicklerDao.class);
+        when(ticklerDao.findForUpdate(17)).thenReturn(stored);
+        registerMock(org.springframework.transaction.PlatformTransactionManager.class,
+                new io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager());
+        createAndRegisterMock(CaseManagementNoteLinkDAO.class);
     }
 
     private void verifyOnlyProgramAuthorization(String program) {

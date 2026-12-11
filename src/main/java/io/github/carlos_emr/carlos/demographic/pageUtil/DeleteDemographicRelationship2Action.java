@@ -30,48 +30,34 @@
 
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
-import java.util.List;
-import java.util.HashSet;
-import java.util.Locale;
-import java.util.Objects;
-import java.util.Set;
-
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.commn.dao.RelationshipsDao;
-import io.github.carlos_emr.carlos.commn.dao.CtlRelationshipsDao;
-import io.github.carlos_emr.carlos.commn.model.Relationships;
+import io.github.carlos_emr.carlos.demographic.service.DemographicRelationshipService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-
-import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.log.LogConst;
-
-/**
- * @author jay
- */
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
+import org.springframework.context.annotation.Scope;
+import org.springframework.stereotype.Component;
 
+/** Removes a legacy relationship from its authorized patient chart. */
+@Component("deleteDemographicRelationship2Action")
+@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class DeleteDemographicRelationship2Action extends ActionSupport {
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient DemographicRelationshipService relationships;
 
-
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-
-    /**
-     * Creates a new instance of DeleteDemographicRelationship2Action
-     */
-    public DeleteDemographicRelationship2Action() {
+    public DeleteDemographicRelationship2Action(SecurityInfoManager securityInfoManager, DemographicRelationshipService relationships) {
+        this.securityInfoManager = securityInfoManager;
+        this.relationships = relationships;
     }
 
+    @Override
     public String execute() {
+        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -93,64 +79,13 @@ public class DeleteDemographicRelationship2Action extends ActionSupport {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        PatientRecordAccess.require(securityInfoManager, login, owner.toString(), "_demographic", "w");
-        return new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
-                .execute(status -> deleteRelationship(login, owner, id));
-    }
-
-    private String deleteRelationship(LoggedInInfo login, Integer owner, Integer id) {
-        RelationshipsDao dao = SpringUtils.getBean(RelationshipsDao.class);
-        Relationships stored = dao.findActive(id);
-        if (stored == null || stored.getDemographicNo() != owner) {
-            throw new SecurityException("Relationship does not belong to the requested patient");
-        }
-        int related = stored.getRelationDemographicNo();
-        if (related <= 0) throw new SecurityException("Relationship has no valid related patient");
-        PatientRecordAccess.require(securityInfoManager, login, Integer.toString(related), "_demographic", "w");
-
-        Set<String> inverseRoles = inverseRoles(stored.getRelation());
-        List<Relationships> inverses = inverseRoles.isEmpty() ? List.of() : dao.findByDemographicNumber(related).stream()
-                .filter(candidate -> !id.equals(candidate.getId()) && candidate.getDemographicNo() == related
-                        && candidate.getRelationDemographicNo() == owner
-                        && Objects.equals(stored.getFacilityId(), candidate.getFacilityId())
-                        && inverseRoles.contains(normalizeRelation(candidate.getRelation())))
-                .toList();
-        if (inverses.size() > 1) {
-            response.setStatus(HttpServletResponse.SC_CONFLICT);
+        var result = relationships.delete(login, owner, id);
+        if (result != DemographicRelationshipService.Result.SAVED) {
+            response.setStatus(result == DemographicRelationshipService.Result.MISSING_PATIENT
+                    ? HttpServletResponse.SC_NOT_FOUND : HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
-        stored.setDeleted(true);
-        dao.merge(stored);
-        for (Relationships inverse : inverses) {
-            inverse.setDeleted(true);
-            dao.merge(inverse);
-        }
-        LogAction.addLogStrict(login, LogConst.DELETE, LogConst.CON_DEMOGRAPHIC_RELATION, id.toString(), owner.toString(), null);
         request.setAttribute("demo", owner.toString());
         return SUCCESS;
-    }
-
-    private static Set<String> inverseRoles(String relation) {
-        var roles = new HashSet<>(switch (normalizeRelation(relation)) {
-            case "child", "son", "daughter" -> List.of("father", "mother", "parent");
-            case "spouse", "husband", "wife" -> List.of("husband", "wife", "spouse");
-            case "sibling", "brother", "sister" -> List.of("brother", "sister", "sibling");
-            case "parent", "father", "mother" -> List.of("son", "daughter", "child");
-            case "partner" -> List.of("partner");
-            default -> List.<String>of();
-        });
-        if (relation != null) {
-            var configured = SpringUtils.getBean(CtlRelationshipsDao.class).findByValue(relation);
-            if (configured != null) {
-                roles.add(normalizeRelation(configured.getMaleInverse()));
-                roles.add(normalizeRelation(configured.getFemaleInverse()));
-                roles.remove("");
-            }
-        }
-        return roles;
-    }
-
-    private static String normalizeRelation(String relation) {
-        return relation == null ? "" : relation.trim().toLowerCase(Locale.ROOT);
     }
 }

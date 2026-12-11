@@ -79,6 +79,9 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
             @Override protected HttpServletRequest getHttpServletRequest() { return request; }
         };
         manager = mock(CaseManagementManager.class);
+        var patients = mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
+        when(patients.lockForMerge(101)).thenReturn(true);
+        injectDependency(service, "demographicDao", patients);
         noteRows = mock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO.class);
         injectDependency(service, "caseManagementNoteDao", noteRows);
         security = mock(SecurityInfoManager.class);
@@ -97,6 +100,7 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         original.setDemographic_no("101");
         original.setProgram_no("22");
         original.setUuid("revision-501");
+        original.setRevision("3");
         original.setNote("Previously saved text");
         when(manager.getNote("501")).thenReturn(original);
         when(noteRows.getMostRecentNoteForUpdate("revision-501")).thenReturn(original);
@@ -233,6 +237,27 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReturnConflictBeforeWriting_whenTheClientRevisionIsStale() {
+        var request = JSON.createObjectNode().put("uuid", "revision-501").put("revision", "2").put("note", "Stale update");
+        assertThatThrownBy(() -> service.saveNote(101, request)).isInstanceOfSatisfying(WebApplicationException.class,
+                error -> assertThat(error.getResponse().getStatus()).isEqualTo(409));
+        verify(manager, never()).getCPP(anyString());
+    }
+
+    @Test
+    void shouldRefuseAllNoteSaves_whenTheChartProgramGrantsReadOnlyAccess() {
+        when(manager.hasAccessRight("note-read-only", "access", "999998", "101", "11")).thenReturn(true);
+        refused(() -> service.tmpSaveNote(101, draft(501, "Unsaved note text")), 403);
+        var request = JSON.createObjectNode().put("noteId", 501).put("note", "Unsaved note text");
+        assertThatThrownBy(() -> service.saveNote(101, request)).isInstanceOfSatisfying(WebApplicationException.class,
+                error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+        assertThatThrownBy(() -> service.saveIssueNote(101, issueNote(501))).isInstanceOfSatisfying(WebApplicationException.class,
+                error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+        verify(manager, never()).getCPP(anyString());
+        verify(manager, never()).replaceTmpSave(anyString(), anyString(), anyString(), anyString(), anyString());
+    }
+
+    @Test
     void shouldSaveAnAuthorizedIssueRevisionAndEachSubmittedExtension() throws Exception {
         var summary = summaryIssue();
         when(manager.getIssueByIssueCode("101", "MedHistory")).thenReturn(summary);
@@ -250,6 +275,8 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
             CaseManagementNote revision = call.getArgument(1);
             assertThat(revision.getUuid()).isEqualTo("revision-501");
             assertThat(revision.getProgram_no()).isEqualTo("22");
+            assertThat(revision.getRevision()).isEqualTo("4");
+            assertThat(revision.getId()).isNull();
             revision.setId(502L);
             return "";
         });

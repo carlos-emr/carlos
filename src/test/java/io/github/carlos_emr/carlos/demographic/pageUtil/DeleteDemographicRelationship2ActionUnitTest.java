@@ -5,10 +5,12 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.CtlRelationshipsDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.RelationshipsDao;
+import io.github.carlos_emr.carlos.commn.model.CtlRelationships;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Relationships;
-import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
-import org.springframework.transaction.PlatformTransactionManager;
+import io.github.carlos_emr.carlos.demographic.service.DemographicRelationshipService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -50,6 +52,8 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
 
     private SecurityInfoManager securityInfoManager;
     private RelationshipsDao relationships;
+    private DemographicDao demographicDao;
+    private CtlRelationshipsDao relationshipTypes;
     private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -60,8 +64,8 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
     void setUp() {
         securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
         relationships = createAndRegisterMock(RelationshipsDao.class);
-        createAndRegisterMock(CtlRelationshipsDao.class);
-        registerMock(PlatformTransactionManager.class, new RecordingTransactionManager());
+        demographicDao = mock(DemographicDao.class);
+        relationshipTypes = mock(CtlRelationshipsDao.class);
         loggedInInfo = mock(LoggedInInfo.class);
         request = new MockHttpServletRequest("POST", "/carlos/demographic/DeleteRelation");
         request.setContextPath("/carlos");
@@ -74,6 +78,11 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
+    }
+
+    private DeleteDemographicRelationship2Action action() {
+        return new DeleteDemographicRelationship2Action(securityInfoManager,
+                new DemographicRelationshipService(securityInfoManager, demographicDao, relationships, relationshipTypes));
     }
 
     @AfterEach
@@ -92,7 +101,7 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod(httpMethod);
         request.setParameter("id", "10");
 
-        assertThat(new DeleteDemographicRelationship2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(action().execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager, relationships);
@@ -100,7 +109,7 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldThrowSecurityException_whenPostLacksDemographicWritePrivilege() {
-        assertThatThrownBy(() -> new DeleteDemographicRelationship2Action().execute())
+        assertThatThrownBy(() -> action().execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
         verifyNoInteractions(relationships);
@@ -116,11 +125,40 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         when(relationships.findActive(10)).thenReturn(stored);
         when(relationships.findByDemographicNumber(2)).thenReturn(List.of(otherFacility, inverse));
 
-        assertThat(new DeleteDemographicRelationship2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
         verify(relationships).merge(stored);
         verify(relationships).merge(inverse);
         verify(relationships, never()).merge(otherFacility);
         assertThat(request.getAttribute("demo")).isEqualTo("1");
+    }
+
+    @Test
+    void shouldPreserveIndependentInverseRows_whenTheConfiguredInverseIsSexSpecific() {
+        allowWrite();
+        var origin = new Demographic();
+        origin.setSex("M");
+        when(demographicDao.getDemographicById(1)).thenReturn(origin);
+        var parent = new CtlRelationships();
+        parent.setMaleInverse("Son");
+        parent.setFemaleInverse("Daughter");
+        when(relationshipTypes.findByValue("Parent")).thenReturn(parent);
+        var stored = relationship(10, 1, 2);
+        stored.setRelation("Parent");
+        var paired = relationship(20, 2, 1);
+        paired.setRelation("Son");
+        var wrongSex = relationship(21, 2, 1);
+        wrongSex.setRelation("Daughter");
+        var independent = relationship(22, 2, 1);
+        independent.setRelation("Son");
+        independent.setSubDecisionMaker("0");
+        when(relationships.findActive(10)).thenReturn(stored);
+        when(relationships.findByDemographicNumber(2)).thenReturn(List.of(wrongSex, independent, paired));
+
+        assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(relationships).merge(stored);
+        verify(relationships).merge(paired);
+        verify(relationships, never()).merge(wrongSex);
+        verify(relationships, never()).merge(independent);
     }
 
     @ParameterizedTest
@@ -133,7 +171,7 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 2)).thenReturn(false);
         }
 
-        assertThatThrownBy(() -> new DeleteDemographicRelationship2Action().execute())
+        assertThatThrownBy(() -> action().execute())
                 .isInstanceOf(SecurityException.class);
         verify(relationships, never()).findByDemographicNumber(2);
         verify(relationships, never()).merge(any());
@@ -146,6 +184,7 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         for (int id : List.of(1, 2)) {
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", Integer.toString(id))).thenReturn(true);
             when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, id)).thenReturn(true);
+            when(demographicDao.lockForMerge(id)).thenReturn(true);
         }
     }
 

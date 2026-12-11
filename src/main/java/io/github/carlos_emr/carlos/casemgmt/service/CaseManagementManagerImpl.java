@@ -232,6 +232,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     @Override
     public String saveNote(CaseManagementCPP cpp, CaseManagementNote note, String cproviderNo, String userName,
                            String lastStr, String roleName) {
+        if (note == null || note.getNote() == null) return "Note is null";
         return persistNote(cpp, note, userName, lastStr);
     }
 
@@ -1360,6 +1361,12 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         if (notes.isEmpty()) {
             return filteredNotes;
         }
+        if (positiveProgramId(programId) == null) {
+            for (CaseManagementNote note : notes) {
+                if (note != null && isGlobalNote(note.getProgram_no(), note.getReporter_caisi_role())) filteredNotes.add(note);
+            }
+            return filteredNotes;
+        }
 
         // Get Role - if no ProgramProvider record found, show no issues.
         @SuppressWarnings("unchecked")
@@ -1445,7 +1452,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         List<EChartNoteEntry> visible = filterNotes1(actor.getLoggedInProviderNo(), notes,
                 selected == null ? "0" : selected.toString());
         if (selected == null) {
-            visible.removeIf(note -> "local_note".equals(note.getType()) && note.getProgramId() != 0);
+            visible.removeIf(note -> "local_note".equals(note.getType())
+                    && !isGlobalNote(Long.toString(note.getProgramId()), note.getRole()));
         } else if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
             var allowed = noteFacilityAccess(actor, programId);
             visible.removeIf(note -> "local_note".equals(note.getType()) && note.getProgramId() != 0
@@ -1454,6 +1462,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         return visible;
     }
 
+    /** Role-only selection for legacy callers that further constrain the result. */
+    @Deprecated
     @Override
     public List<EChartNoteEntry> filterNotes1(String providerNo, Collection<EChartNoteEntry> notes, String programId) {
 
@@ -1481,6 +1491,10 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
         ProgramProvider pp = (ProgramProvider) ppList.get(0);
         Secrole role = pp.getRole();
+        if (role == null || role.getId() == null) {
+            return notes.stream().filter(note -> !"local_note".equals(note.getType()))
+                    .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        }
 
         Map programAccessMap = ProgramAccessCache.getAccessMap(Long.valueOf(programId));
 
@@ -1552,6 +1566,12 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         // }
 
         return filteredNotes;
+    }
+
+    /** A legacy chart note without a program or role restriction. */
+    private static boolean isGlobalNote(String program, String role) {
+        return (StringUtils.isBlank(program) || "0".equals(program))
+                && (StringUtils.isBlank(role) || "0".equals(role));
     }
 
     @Override
