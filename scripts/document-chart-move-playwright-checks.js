@@ -28,9 +28,9 @@ async function workflow(s) {
   });
 
   function linkedNote(author, text) {
-    const id = sql.value(`INSERT INTO casemgmt_note(update_date,observation_date,demographic_no,provider_no,note,signed,
+    const id = sql.insertId(`INSERT INTO casemgmt_note(update_date,observation_date,demographic_no,provider_no,note,signed,
       signing_provider_no,encounter_type,program_no,reporter_caisi_role,history,uuid,locked,archived)
-      VALUES (NOW(),NOW(),?,?,?,1,?,'','0','1','',UUID(),'0',0); SELECT LAST_INSERT_ID()`,
+      VALUES (NOW(),NOW(),?,?,?,1,?,'','0','1','',UUID(),'0',0)`,
     [patient, author, text, author]);
     h.assert(/^[1-9]\d*$/.test(id), 'The owned chart note was not created');
     sql.execute('INSERT INTO casemgmt_note_link(table_name,table_id,note_id) VALUES(5,?,?)', [doc.id, id]);
