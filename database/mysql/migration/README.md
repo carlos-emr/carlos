@@ -150,7 +150,9 @@ Teleplan file ownership uses `V1.0.59.69` (PR #6960); `V1.0.59.68` stays reserve
 credential storage. The BC billing reference lists (#6997) are seeded by `bc/V1.0.59.70`: eight lists
 that `bc/V1.0.6` created empty get the rows of the legacy BC build, added only where a clinic does not
 already hold the entry. The OSCAR 19 import rules those tables `replace_seed`, so an imported clinic keeps
-exactly its own lists (`scripts/migration/o19/overrides_schema.py`). The next available version is `V1.0.59.71`.
+exactly its own lists (`scripts/migration/o19/overrides_schema.py`). Reciprocal relationship provenance uses
+`V1.0.59.71`. Its invisible `reciprocal_pair_id` column preserves the column list for wildcard reports and
+positional inserts. The next available version is `V1.0.59.72`.
 
 Schedule a maintenance window and stop the application nodes before applying
 [`V1.0.59.57`](common/V1.0.59.57__widen_bpmh_medication_history.sql). This migration rebuilds the `formBPMH` table.

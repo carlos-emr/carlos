@@ -22821,7 +22821,7 @@
    "emergency_contact",
    "notes",
    "deleted",
-   "reciprocal_token"
+   "reciprocal_pair_id"
   ],
   "remoteAttachments": [
    "id",
@@ -57577,7 +57577,7 @@
      "emergency_contact",
      "notes",
      "deleted",
-     "reciprocal_token"
+     "reciprocal_pair_id"
     ],
     "remoteAttachments": [
      "id",

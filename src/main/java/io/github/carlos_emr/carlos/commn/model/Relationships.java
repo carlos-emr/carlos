@@ -78,7 +78,7 @@ public class Relationships extends AbstractModel<Integer> {
 
     private String creator;
 
-    @Column(name = "reciprocal_token", length = 36)
+    @Column(name = "reciprocal_pair_id", length = 36)
     private String reciprocalToken;
 
     /** Returns the pairing token, or null when the writer did not record the relationship's origin. */
