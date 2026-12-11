@@ -123,6 +123,7 @@ class ConsentDaoImportHistoryIntegrationTest extends CarlosTestBase {
         Demographic patient = new Demographic();
         patient.setLastName("Synthetic consent test");
         patient.setFirstName(description);
+        patient.setPrefName("");
         patient.setSex("U");
         patient.setProviderNo(provider);
         entityManager.persist(patient);
