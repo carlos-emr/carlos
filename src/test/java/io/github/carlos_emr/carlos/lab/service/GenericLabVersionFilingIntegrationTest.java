@@ -376,11 +376,18 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
                 .replace("|5|mmol/L", "|6|mmol/L"), secondPatient);
         int revised = ingestDynacare(correction, patient);
         ingestDynacare(correction, patient);
-        ingestDynacare(original, patient); // An original redelivered in a different envelope is still historical.
+        ingestDynacare(original, patient);
+        String resend = original.replace("|ORIG|", "|RESEND|").replace("20260310080000||ORU", "20260311090000||ORU");
+        assertThat(resend).isNotEqualTo(original);
+        int repeated = ingestDynacare(resend, patient);
         assertThat(filed()).containsExactly("12", "145");
         assertThat(filedFor(secondPatient)).containsExactly("6");
         tx.executeWithoutResult(status -> {
             assertThat(Hl7textResultsData.getMatchingLabs(Integer.toString(unrelated))).isEqualTo(Integer.toString(unrelated));
+            String[] chain = Hl7textResultsData.getMatchingLabs(Integer.toString(repeated)).split(",");
+            assertThat(Hl7textResultsData.currentMeasurementVersion(chain)).isEqualTo(Integer.toString(revised));
+            assertThat(infos.findLabId(revised).getResultStatus()).isEqualTo("A");
+            assertThat(Factory.getHandler(Integer.toString(repeated)).getOBRCount()).isEqualTo(2);
             assertThat(Factory.getHandler(Integer.toString(first)).getOBXResult(0, 0)).isEqualTo("5");
             assertThat(Factory.getHandler(Integer.toString(revised)).getOBXAbnormalFlag(1, 0)).isEqualTo("AA");
             var detail = io.github.carlos_emr.carlos.lab.ca.on.CommonLabTestValues.findValuesForTest("HL7", patient, "Glucose", "QAGLU");
@@ -429,25 +436,32 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
     @Test
     void shouldRecheckPartOwnership_whenARouteChangesAfterTheDynacareFilingWasQueued() {
         secondPatient = tx.execute(status -> createPatient("Other"));
-        int prior = tx.execute(status -> storeRoutedDynacare(dynacareReading("FIRST", "QAGLU^Glucose", "5"), patient));
-        tx.executeWithoutResult(status -> {
+        String abnormal = dynacareReading("FIRST", "QAGLU^Glucose", "12").replace("|3-8|N|", "|3-8|H|");
+        int prior = tx.execute(status -> storeRoutedDynacare(abnormal, patient));
+        int latest = tx.execute(status -> {
             int next = storeRoutedDynacare(dynacareReading("NEXT", "QASOD^Sodium", "145"), patient);
+            infos.findLabId(next).setResultStatus("A"); // The initial projection includes the earlier glucose.
             Hl7textResultsData.populateMeasurementsTable(Integer.toString(next), Integer.toString(patient));
             patients.findByLabNoAndLabType(prior, "HL7").getFirst().setDemographicNo(secondPatient);
+            return next;
         });
         assertThat(filed()).containsExactly("145");
+        assertThat(infos.findLabId(latest).getResultStatus()).isNull();
     }
 
     @Test
     void shouldCompleteTheLatestProjection_whenAnEarlierPartsFilingBecomesVisibleAfterIt() {
-        int earlier = tx.execute(status -> storeRoutedDynacare(dynacareReading("EARLY", "QAGLU^Glucose", "5"), PatientLabRoutingDao.UNMATCHED));
-        ingestDynacare(dynacareReading("LATER", "QASOD^Sodium", "145"), patient);
+        String abnormal = dynacareReading("EARLY", "QAGLU^Glucose", "12").replace("|3-8|N|", "|3-8|H|");
+        int earlier = tx.execute(status -> storeRoutedDynacare(abnormal, PatientLabRoutingDao.UNMATCHED));
+        int later = ingestDynacare(dynacareReading("LATER", "QASOD^Sodium", "145"), patient);
         assertThat(filed()).containsExactly("145");
+        assertThat(infos.findLabId(later).getResultStatus()).isNull();
         tx.executeWithoutResult(status -> {
             patients.findByLabNoAndLabType(earlier, "HL7").getFirst().setDemographicNo(patient);
             Hl7textResultsData.populateMeasurementsTable(Integer.toString(earlier), Integer.toString(patient));
         });
-        assertThat(filed()).containsExactly("145", "5");
+        assertThat(filed()).containsExactly("12", "145");
+        assertThat(infos.findLabId(later).getResultStatus()).isEqualTo("A");
     }
 
     private String dynacareReading(String control, String identifier, String value) {

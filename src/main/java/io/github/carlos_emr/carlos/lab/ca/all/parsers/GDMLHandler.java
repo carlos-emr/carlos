@@ -51,7 +51,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.nio.charset.StandardCharsets;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -853,19 +852,19 @@ public class GDMLHandler implements MessageHandler {
         if (selectedDate == null) return List.of(hl7Body);
         var history = SpringUtils.getBean(Hl7TextInfoDao.class)
                 .findGdmlHistory(getAccessionNum(), getPatientLocation(), getHealthNum(), selectedLab);
-        Set<String> parts = new LinkedHashSet<>();
+        Map<String, String> parts = new LinkedHashMap<>();
         for (var delivery : history) {
             String body = new String(java.util.Base64.getMimeDecoder().decode(delivery.encodedMessage()), StandardCharsets.UTF_8);
             Date date = ObservationTime.parse(delivery.observationDate());
             if (date != null && (date.before(selectedDate) ? UtilDateUtilities.getNumMonths(date, selectedDate)
                     : UtilDateUtilities.getNumMonths(selectedDate, date)) < 4) {
-                parts.add(body);
+                parts.putIfAbsent(Hl7Utils.reportContentIdentity(body), body);
             }
         }
-        // Keep an exact retry in its original position so it cannot replace a later correction.
+        // Keep transport retries at their first delivery, even with a fresh message time or control ID.
         // A genuinely new delivery contributes its observations after all prior deliveries.
-        parts.add(hl7Body);
-        return List.copyOf(parts);
+        parts.putIfAbsent(Hl7Utils.reportContentIdentity(hl7Body), hl7Body);
+        return List.copyOf(parts.values());
     }
 
     protected ArrayList<String> getMatchingGDMLLabs(String hl7Body) {

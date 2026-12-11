@@ -165,16 +165,16 @@ public class Hl7textResultsData {
         if (own == null) {
             throw new IllegalStateException("Lab report is not stored; its measurements were not filed");
         }
-        // Parsing and building the rows touch no measurement tables, so they happen before any lock.
-        // The chain check ("absent from its chain", "not the current version"), the archive of the
-        // replaced versions' values and the filing itself run in LabMeasurementFilingService, under
-        // the chain's row locks (#6391), after the upload that called this has committed.
+        // The service validates the chain, archives and files under its row locks after upload.
+        // It rereads a Dynacare projection there because the chart ownership of a prior part can change.
+        boolean gdml = h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler;
         return new LabMeasurementFilingDto(
                 labNo,
                 patientNumber(demographicNo),
                 h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler,
                 "ExcellerisON".equals(h.getMsgType()),
-                h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler,
+                gdml,
+                gdml && MessageHandler.hasCurrentAbnormalResult(h),
                 own.getAccessionNumber(),
                 own.getFillerOrderNum(),
                 buildFiledMeasurements(h, labNo, demographicNo));
@@ -204,7 +204,7 @@ public class Hl7textResultsData {
         String[] matchingLabs = getMatchingLabs(lab_no).split(",");
         populateMeasurementsTable(
                 currentVersion(matchingLabs, named instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler,
-                        "ExcellerisON".equals(named.getMsgType())),
+                        usesFirstDelivery(named.getMsgType())),
                 demographic_no);
     }
 
@@ -212,32 +212,38 @@ public class Hl7textResultsData {
     public static String currentMeasurementVersion(String[] versions) {
         Hl7TextMessage first = versions.length > 1 ? currentMessageDao().find(Integer.parseInt(versions[0])) : null;
         boolean revisionOrdered = first != null && "CML".equals(first.getType());
-        return currentVersion(versions, revisionOrdered, first != null && "ExcellerisON".equals(first.getType()));
+        return currentVersion(versions, revisionOrdered, first != null && usesFirstDelivery(first.getType()));
+    }
+
+    private static boolean usesFirstDelivery(String feed) {
+        return "ExcellerisON".equals(feed) || "GDML".equals(feed);
     }
 
     /**
      * Keep all deliveries in the audit trail. A re-enveloped or resent copy must never replace a
-     * later correction: each distinct report (see {@link #ontarioReportIdentity}) counts from its
+     * later correction: each distinct report (see {@link #storedReportIdentity}) counts from its
      * first delivery, and the newest such first delivery is current.
      */
-    static String currentVersion(String[] chain, boolean revisionOrdered, boolean ontario) {
-        if (!ontario || chain.length < 2) return currentVersion(chain, revisionOrdered);
+    static String currentVersion(String[] chain, boolean revisionOrdered, boolean firstDelivery) {
+        if (!firstDelivery || chain.length < 2) return currentVersion(chain, revisionOrdered);
         var ids = Arrays.stream(chain).map(Hl7textResultsData::chainLabNumber).distinct().toList();
         var reports = currentMessageDao().findByIds(ids);
-        if (reports.size() != ids.size()) throw new IllegalStateException("Missing Ontario report in version history");
+        if (reports.size() != ids.size()) throw new IllegalStateException("Missing report in version history");
         var firstDeliveries = new java.util.HashMap<String, Integer>();
+        String feed = reports.getFirst().getType();
+        if (!usesFirstDelivery(feed)) throw new IllegalStateException("Unexpected lab source in version history");
         for (var report : reports) {
             String body = report.getBase64EncodedeMessage();
-            if (!"ExcellerisON".equals(report.getType()) || StringUtils.isBlank(body)) {
-                throw new IllegalStateException("Incomplete Ontario report in version history");
+            if (!feed.equals(report.getType()) || StringUtils.isBlank(body)) {
+                throw new IllegalStateException("Inconsistent report in version history");
             }
-            firstDeliveries.merge(ontarioReportIdentity(body), report.getId(), Math::min);
+            firstDeliveries.merge(storedReportIdentity(body), report.getId(), Math::min);
         }
         return Collections.max(firstDeliveries.values()).toString();
     }
 
     /**
-     * What makes two Ontario deliveries the same report: the message with its transmission fields
+     * What makes two Ontario or Dynacare deliveries the same report: the message with its transmission fields
      * cleared. A laboratory resends a report with a new message time (MSH-7) and control ID
      * (MSH-10); counted as a new version, that resend would become current and put the original
      * results back over a later correction. Every other byte, results and statuses included,
@@ -246,37 +252,23 @@ public class Hl7textResultsData {
      * @param base64Body the stored, Base64-encoded HL7 message
      * @return the comparison key; never the message itself in a log
      */
-    static String ontarioReportIdentity(String base64Body) {
+    static String storedReportIdentity(String base64Body) {
         byte[] decoded;
         try {
             decoded = java.util.Base64.getMimeDecoder().decode(base64Body);
         } catch (IllegalArgumentException malformed) {
-            throw new IllegalStateException("Unreadable Ontario report in version history", malformed);
+            throw new IllegalStateException("Unreadable report in version history", malformed);
         }
         // ISO-8859-1 maps every byte to one character, so no content is lost or merged.
-        String message = new String(decoded, java.nio.charset.StandardCharsets.ISO_8859_1)
-                .replace("\r\n", "\r").replace('\n', '\r');
-        StringBuilder identity = new StringBuilder(message.length());
-        for (String segment : message.split("\r")) {
-            if (segment.isEmpty()) continue;
-            if (segment.startsWith("MSH") && segment.length() > 3) {
-                String separator = String.valueOf(segment.charAt(3));
-                String[] fields = segment.split(java.util.regex.Pattern.quote(separator), -1);
-                // fields[0] is "MSH" and fields[1] is MSH-2, so MSH-n is fields[n - 1].
-                if (fields.length > 6) fields[6] = "";
-                if (fields.length > 9) fields[9] = "";
-                segment = String.join(separator, fields);
-            }
-            identity.append(segment).append('\r');
-        }
-        return identity.toString();
+        return io.github.carlos_emr.carlos.lab.ca.all.util.Hl7Utils.reportContentIdentity(
+                new String(decoded, java.nio.charset.StandardCharsets.ISO_8859_1));
     }
 
     private static Integer chainLabNumber(String version) {
         try {
             return Integer.valueOf(version.trim());
         } catch (NumberFormatException malformed) {
-            throw new IllegalStateException("Malformed lab number in Ontario version history", malformed);
+            throw new IllegalStateException("Malformed lab number in version history", malformed);
         }
     }
 
