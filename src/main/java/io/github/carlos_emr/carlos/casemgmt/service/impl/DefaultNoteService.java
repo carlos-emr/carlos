@@ -230,7 +230,7 @@ public class DefaultNoteService implements NoteService {
         String programId = criteria.getProgramId();
 
         // apply CAISI permission filter - local notes
-        entries = caseManagementManager.filterNotes1(loggedInInfo.getLoggedInProviderNo(), entries, programId);
+        entries = caseManagementManager.filterNotes1(loggedInInfo, entries, programId);
         logger.debug(
                 "FILTER NOTES (CAISI) " + (System.currentTimeMillis() - intTime) + "ms entries size " + entries.size());
         intTime = System.currentTimeMillis();

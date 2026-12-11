@@ -91,6 +91,16 @@ public class SecObjPrivilegeDaoImpl extends AbstractDaoImpl<SecObjPrivilege> imp
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public SecObjPrivilege findForUpdate(io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey id) {
+        // Authorization may have cached the rule before a concurrent administrator edit.
+        // Discard that copy so the locking read uses the current values or sees a deletion.
+        SecObjPrivilege rule = entityManager.find(SecObjPrivilege.class, id);
+        if (rule != null) entityManager.detach(rule);
+        return entityManager.find(SecObjPrivilege.class, id, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    @Override
     public List<SecObjPrivilege> findByRoleUserGroupAndObjectName(String roleUserGroup, String objectName) {
         String sql = "select s FROM SecObjPrivilege s WHERE s.id.roleUserGroup = ?1 AND  s.id.objectName = ?2";
 

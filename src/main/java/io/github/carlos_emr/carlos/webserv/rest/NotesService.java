@@ -60,6 +60,7 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.RoleProgramAccessDAO;
@@ -73,6 +74,7 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionCriteria;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionResult;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
+import io.github.carlos_emr.carlos.casemgmt.service.StaleNoteRevisionException;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplayLocal;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
@@ -88,6 +90,7 @@ import io.github.carlos_emr.carlos.utility.EncounterUtil;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.CaseManagementIssueConverter;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.IssueConverter;
@@ -102,7 +105,9 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.NoteSelectionTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.NoteTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.TicklerNoteTo1;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -155,6 +160,16 @@ public class NotesService extends AbstractServiceImpl {
     private CaseManagementManager caseManagementMgr;
 
     @Autowired
+    @Qualifier("caseManagementNoteDAO")
+    private CaseManagementNoteDAO caseManagementNoteDao;
+
+    @Autowired
+    private io.github.carlos_emr.carlos.commn.dao.DemographicDao demographicDao;
+
+    @Autowired
+    private io.github.carlos_emr.carlos.commn.dao.TicklerDao ticklerDao;
+
+    @Autowired
     private ProviderManager providerMgr;
 
     @Autowired
@@ -174,6 +189,7 @@ public class NotesService extends AbstractServiceImpl {
     public NoteSelectionTo1 getNotesWithFilter(@PathParam("demographicNo") Integer demographicNo, @DefaultValue("20") @QueryParam("numToReturn") Integer numToReturn, @DefaultValue("0") @QueryParam("offset") Integer offset, ObjectNode jsonobject) {
         NoteSelectionTo1 returnResult = new NoteSelectionTo1();
         LoggedInInfo loggedInInfo = getLoggedInInfo();
+        requireNotePatientAccess(loggedInInfo, demographicNo, "r");
         if (logger.isDebugEnabled()) {
             logger.debug("Note selection configuration received");
         }
@@ -204,14 +220,7 @@ public class NotesService extends AbstractServiceImpl {
             return returnResult;
         }
 
-        ProgramProvider pp = programManager2.getCurrentProgramInDomain(getLoggedInInfo(), loggedInInfo.getLoggedInProviderNo());
-        String programId = null;
-
-        if (pp != null && pp.getProgramId() != null) {
-            programId = "" + pp.getProgramId();
-        } else {
-            programId = String.valueOf(programMgr.getProgramIdByProgramName("OSCAR")); //Default to the oscar program if providers hasn't been assigned to a program
-        }
+        String programId = getProgram(loggedInInfo, userName);
 
         NoteSelectionCriteria criteria = new NoteSelectionCriteria();
 
@@ -312,7 +321,7 @@ public class NotesService extends AbstractServiceImpl {
             throw new WebApplicationException("Missing draft text", Response.Status.BAD_REQUEST);
         }
         LoggedInInfo loggedInInfo = getLoggedInInfo(); //  LoggedInInfo.loggedInInfo.get();
-        requireDraftPatientAccess(loggedInInfo, demographicNo, "w");
+        requireNotePatientAccess(loggedInInfo, demographicNo, "w");
         String providerNo = loggedInInfo.getLoggedInProvider().getProviderNo();
 
 
@@ -322,8 +331,9 @@ public class NotesService extends AbstractServiceImpl {
         if (note.getNoteId() != null && note.getNoteId() > 0) {
             CaseManagementNote original = caseManagementMgr.getNote(noteId);
             if (original == null) throw new WebApplicationException("Draft note no longer exists", Response.Status.CONFLICT);
-            requireDraftNoteAccess(loggedInInfo, demographicNo, programId, original);
+            requireNoteVisibility(loggedInInfo, demographicNo, programId, original);
         }
+        requireProgramNoteWriteAccess(loggedInInfo, demographicNo, programId);
 		
 		/* NOT SURE HOW TO HANDLE LOCKS YET!!
 		//compare locks and see if they are the same
@@ -357,45 +367,114 @@ public class NotesService extends AbstractServiceImpl {
         return note;
     }
 
-    /** Draft producers and consumers share the named patient's clinical access boundary. */
-    private void requireDraftPatientAccess(LoggedInInfo login, Integer patient, String right) {
+    /** Clinical note reads and writes share the draft workflow's patient access boundary. */
+    private void requireNotePatientAccess(LoggedInInfo login, Integer patient, String right) {
         if (patient == null || patient <= 0) {
-            throw new WebApplicationException("Invalid draft patient", Response.Status.BAD_REQUEST);
+            throw new WebApplicationException("Invalid note patient", Response.Status.BAD_REQUEST);
         }
         if (login == null || login.getLoggedInProvider() == null
                 || !securityInfoManager.hasPrivilege(login, "_eChart", right, patient.toString())
                 || !securityInfoManager.hasPrivilege(login, "_casemgmt.notes", right, patient.toString())
                 || !securityInfoManager.isAllowedAccessToPatientRecord(login, patient)) {
-            throw new WebApplicationException("Draft access denied", Response.Status.FORBIDDEN);
+            throw new WebApplicationException("Clinical note access denied", Response.Status.FORBIDDEN);
+        }
+    }
+
+    private void requireProgramNoteWriteAccess(LoggedInInfo login, Integer patient, String program) {
+        if (caseManagementMgr.hasAccessRight("note-read-only", "access", login.getLoggedInProviderNo(), patient.toString(), program)) {
+            throw new jakarta.ws.rs.ForbiddenException("The chart program allows read-only access to notes");
         }
     }
 
     /** Preserve permitted cross-program editing while refusing another patient's or hidden note. */
-    private void requireDraftNoteAccess(LoggedInInfo login, Integer patient, String program, CaseManagementNote note) {
+    private void requireNoteVisibility(LoggedInInfo login, Integer patient, String program, CaseManagementNote note) {
         if (!patient.toString().equals(note.getDemographic_no())
-                || (program != null && !"0".equals(program) && caseManagementMgr.filterNotes(login,
-                login.getLoggedInProviderNo(), List.of(note), program).isEmpty())) {
-            throw new WebApplicationException("Draft note access denied", Response.Status.FORBIDDEN);
+                || !isNoteVisible(login, program, note)) {
+            throw new WebApplicationException("Clinical note access denied", Response.Status.FORBIDDEN);
         }
+    }
+
+    private boolean isNoteVisible(LoggedInInfo login, String program, CaseManagementNote note) {
+        return !caseManagementMgr.filterNotes(login, login.getLoggedInProviderNo(), List.of(note), program).isEmpty();
+    }
+
+    /** Resolve both supported revision identifiers before any issues, notes, or summary data are changed. */
+    private CaseManagementNote authorizeNoteRevision(LoggedInInfo login, Integer patient, String program, NoteTo1 submitted) {
+        try {
+            return lockVisibleNoteRevision(login, patient, program, submitted);
+        } catch (RuntimeException failure) {
+            throw translateNoteContention(failure);
+        }
+    }
+
+    private static RuntimeException translateNoteContention(RuntimeException failure) {
+        if (StaleNoteRevisionException.isConflict(failure)) {
+            return new WebApplicationException("Note revision changed", failure, Response.Status.CONFLICT);
+        }
+        return failure;
+    }
+
+    private CaseManagementNote lockVisibleNoteRevision(LoggedInInfo login, Integer patient, String program, NoteTo1 submitted) {
+        Integer id = submitted.getNoteId();
+        String uuid = StringUtils.trimToNull(submitted.getUuid());
+        if (id == null || id == 0) {
+            CaseManagementNote latest = uuid == null ? null : caseManagementNoteDao.getMostRecentNoteForUpdate(uuid);
+            if (latest != null) {
+                requireNoteVisibility(login, patient, program, latest);
+                if (StringUtils.isNotBlank(submitted.getRevision()) && !submitted.getRevision().equals(latest.getRevision())) {
+                    throw new WebApplicationException("Note revision changed", Response.Status.CONFLICT);
+                }
+            }
+            return latest;
+        }
+        if (id < 0) throw new jakarta.ws.rs.BadRequestException("Invalid note identifier");
+        CaseManagementNote stored = caseManagementMgr.getNote(id.toString());
+        if (stored == null) throw new jakarta.ws.rs.NotFoundException();
+        requireNoteVisibility(login, patient, program, stored);
+        if (uuid != null && !uuid.equals(StringUtils.trimToNull(stored.getUuid()))) {
+            throw new jakarta.ws.rs.BadRequestException("Note identifiers do not match");
+        }
+        CaseManagementNote current = StringUtils.isBlank(stored.getUuid())
+                ? caseManagementNoteDao.getNoteForUpdate(id.longValue())
+                : caseManagementNoteDao.getMostRecentNoteForUpdate(stored.getUuid());
+        if (current == null || !Long.valueOf(id.longValue()).equals(current.getId())) {
+            throw new WebApplicationException("Note revision changed", Response.Status.CONFLICT);
+        }
+        requireNoteVisibility(login, patient, program, current);
+        return current;
+    }
+
+    /** Lookups without a patient parameter derive that scope from the persisted note. */
+    private CaseManagementNote requireReadableNote(LoggedInInfo login, Number noteId) {
+        if (login == null || login.getLoggedInProvider() == null
+                || !securityInfoManager.hasPrivilege(login, "_eChart", "r", null)) {
+            throw new SecurityException("missing required sec object (_eChart)");
+        }
+        if (noteId == null || noteId.longValue() <= 0) throw new jakarta.ws.rs.BadRequestException("Invalid note identifier");
+        CaseManagementNote note = caseManagementMgr.getNote(noteId.toString());
+        if (note == null) throw new jakarta.ws.rs.NotFoundException();
+        String owner = PatientRecordAccess.canonicalizePositiveDemographicNo(note.getDemographic_no());
+        if (owner == null) throw new jakarta.ws.rs.ForbiddenException("Clinical note access denied");
+        Integer patient = Integer.valueOf(owner);
+        requireNotePatientAccess(login, patient, "r");
+        requireNoteVisibility(login, patient, getProgram(login, login.getLoggedInProviderNo()), note);
+        return note;
     }
 
     private String getProgram(LoggedInInfo loggedInInfo, String providerNo) {
         ProgramProvider pp = programManager2.getCurrentProgramInDomain(loggedInInfo, providerNo);
-        String programId = null;
-
-        if (pp != null && pp.getProgramId() != null) {
-            programId = "" + pp.getProgramId();
-        } else {
-            programId = String.valueOf(programMgr.getProgramIdByProgramName("OSCAR")); //Default to the oscar program if providers hasn't been assigned to a program
-        }
-        return programId;
+        if (pp != null && pp.getProgramId() != null && pp.getProgramId() > 0) return pp.getProgramId().toString();
+        Integer fallback = programMgr.getProgramIdByProgramName("OSCAR");
+        return fallback != null && fallback > 0 ? fallback.toString() : "0";
     }
 
 
+    /** Saves a note for a writable chart. An edit appends to the visible, current stored revision. */
     @POST
     @Path("/{demographicNo}/save")
     @Consumes("application/json")
     @Produces("application/json")
+    @Transactional(rollbackFor = Exception.class)
     public NoteTo1 saveNote(@PathParam("demographicNo") Integer demographicNo, ObjectNode jsonNote) throws Exception {
         ObjectMapper objectMapper = OBJECT_MAPPER;
         NoteTo1 note = null;
@@ -416,9 +495,13 @@ public class NotesService extends AbstractServiceImpl {
             return null;
         }
         LoggedInInfo loggedInInfo = getLoggedInInfo(); //LoggedInInfo.loggedInInfo.get();
+        requireNotePatientAccess(loggedInInfo, demographicNo, "w");
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         Provider provider = loggedInInfo.getLoggedInProvider();
         String userName = provider != null ? provider.getFullName() : "";
+        String programIdString = getProgram(loggedInInfo, providerNo);
+        CaseManagementNote original = authorizeNoteRevision(loggedInInfo, demographicNo, programIdString, note);
+        requireProgramNoteWriteAccess(loggedInInfo, demographicNo, programIdString);
 
         String demo = "" + demographicNo;
 
@@ -428,8 +511,12 @@ public class NotesService extends AbstractServiceImpl {
         caseMangementNote.setProvider(provider);
         caseMangementNote.setProviderNo(providerNo);
 
-        if (note.getUuid() != null && !note.getUuid().trim().equals("")) {
-            caseMangementNote.setUuid(note.getUuid());
+        if (original != null) {
+            caseMangementNote.setId(original.getId());
+            caseMangementNote.setUuid(original.getUuid());
+            caseMangementNote.setHistory(original.getHistory());
+        } else {
+            caseMangementNote.setUuid(StringUtils.trimToNull(note.getUuid()));
         }
 
         String noteTxt = note.getNote();
@@ -471,7 +558,7 @@ public class NotesService extends AbstractServiceImpl {
 		}
 		*/
         //Need to check some how that if a note is signed that it must stay signed, currently this is done in the interface where the save button is not available.
-        if (note.getIsSigned()) {
+        if (Boolean.TRUE.equals(note.getIsSigned())) {
             caseMangementNote.setSigning_provider_no(providerNo);
             caseMangementNote.setSigned(true);
         } else {
@@ -483,14 +570,8 @@ public class NotesService extends AbstractServiceImpl {
         if (provider != null) caseMangementNote.setProvider(provider);
 
         //note.getPro
-        String programIdString = getProgram(loggedInInfo, providerNo); //might not to convert it.
-        Integer programId = null;
-        try {
-            programId = Integer.parseInt(programIdString);
-        } catch (Exception e) {
-            logger.warn("Invalid note program ID: {}", LogSafe.exceptionTrace(e));
-        }
-        caseMangementNote.setProgram_no(programIdString);
+        String noteProgram = revisionProgram(original, programIdString);
+        caseMangementNote.setProgram_no(noteProgram);
 
         List<CaseManagementIssue> issuelist = new ArrayList<CaseManagementIssue>();
 
@@ -505,7 +586,7 @@ public class NotesService extends AbstractServiceImpl {
                     Issue is = issueDao.getIssue(i.getIssue_id());
                     cmi.setIssue_id(is.getId());
                     cmi.setIssue(is);
-                    cmi.setProgram_id(programManager2.getCurrentProgramInDomain(getLoggedInInfo(), getLoggedInInfo().getLoggedInProviderNo()).getProgramId().intValue());
+                    cmi.setProgram_id(Integer.valueOf(programIdString));
                     cmi.setType(is.getRole());
                     cmi.setDemographic_no(Integer.valueOf(demo));
                 }
@@ -614,13 +695,24 @@ public class NotesService extends AbstractServiceImpl {
         String lastSavedNoteString = null;
         String user = loggedInInfo.getLoggedInProvider().getProviderNo();
         String remoteAddr = ""; // Not sure how to get this
-        caseMangementNote = caseManagementMgr.saveCaseManagementNote(loggedInInfo, caseMangementNote, issuelist, cpp, ongoing, verify, getLocale(), now, userName, user, remoteAddr, lastSavedNoteString);
+        try {
+            if (noteProgram.equals(programIdString)) {
+                caseMangementNote = caseManagementMgr.saveCaseManagementNote(loggedInInfo, caseMangementNote, issuelist,
+                        cpp, ongoing, verify, getLocale(), now, userName, user, remoteAddr, lastSavedNoteString);
+            } else {
+                caseMangementNote = caseManagementMgr.saveCaseManagementNote(loggedInInfo, caseMangementNote, issuelist,
+                        cpp, ongoing, verify, getLocale(), now, userName, user, remoteAddr, lastSavedNoteString, programIdString);
+            }
+        } catch (RuntimeException failure) {
+            throw translateNoteContention(failure);
+        }
 
         caseManagementMgr.getEditors(caseMangementNote);
 
 
         note.setNoteId(Integer.parseInt("" + caseMangementNote.getId()));
         note.setUuid(caseMangementNote.getUuid());
+        note.setRevision(caseMangementNote.getRevision());
         note.setUpdateDate(caseMangementNote.getUpdate_date());
         note.setObservationDate(caseMangementNote.getObservation_date());
         note.setNote(caseMangementNote.getNote());
@@ -637,60 +729,62 @@ public class NotesService extends AbstractServiceImpl {
     }
 
 
+    /** Appends a CPP note revision and positions visible summary notes in the same chart transaction. */
     @POST
     @Path("/{demographicNo}/saveIssueNote")
     @Consumes("application/json")
     @Produces("application/json")
+    @Transactional(rollbackFor = Exception.class, isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public Response saveIssueNote(@PathParam("demographicNo") Integer demographicNo, NoteIssueTo1 noteIssue) throws Exception {
+        LoggedInInfo loggedInInfo = getLoggedInInfo();
+        requireNotePatientAccess(loggedInInfo, demographicNo, "w");
+        if (noteIssue == null || noteIssue.getEncounterNote() == null) {
+            throw new jakarta.ws.rs.BadRequestException("Missing issue note");
+        }
+        // The summary can be empty, so existing issue or note rows cannot serialize every insert.
+        if (!demographicDao.lockForMerge(demographicNo)) throw new jakarta.ws.rs.NotFoundException();
         NoteTo1 note = noteIssue.getEncounterNote();
         NoteExtTo1 noteExt = noteIssue.getGroupNoteExt();
-        IssueTo1 issue = noteIssue.getIssue();
-        //List<IssueTo1> assignedIssues = noteIssue.getAssignedIssues();
         List<CaseManagementIssueTo1> assignedCMIssues = noteIssue.getAssignedCMIssues();
 
-        LoggedInInfo loggedInInfo = getLoggedInInfo(); //LoggedInInfo.loggedInInfo.get();
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         Provider provider = loggedInInfo.getLoggedInProvider();
         String userName = provider != null ? provider.getFullName() : "";
 
         String demo = "" + demographicNo;
-        String noteId = String.valueOf(note.getNoteId());
-
         String programId = getProgram(loggedInInfo, providerNo);
+        CaseManagementNote original = authorizeNoteRevision(loggedInInfo, demographicNo, programId, note);
+        requireProgramNoteWriteAccess(loggedInInfo, demographicNo, programId);
+        String noteProgram = revisionProgram(original, programId);
 
         CaseManagementNote caseMangementNote = new CaseManagementNote();
-        boolean newNote = false;
-
-        // we don't want to try to remove an issue from a new note so we test here
-        if (note.getNoteId() == null || note.getNoteId() == 0) {
-            newNote = true;
-        } else {
-            boolean extChanged = true; //false
-            // if note has not changed don't save
-            caseManagementMgr.getNote(noteId);
-            if (note.getNote().equals(note.getNote()) && issue.isIssueChange() && !extChanged && note.isArchived())
-                return null;
-        }
+        boolean newNote = original == null;
 
         caseMangementNote.setDemographic_no(demo);
+        caseMangementNote.setRevision(nextRevision(original));
 
         if (!newNote) {
+            caseMangementNote.setHistory(original.getHistory());
             if (note.isArchived()) {
                 caseMangementNote.setArchived(true);
             }
-            note.setRevision(Integer.parseInt(note.getRevision()) + 1 + "");
         }
 
-
-        if (note.getUuid() != null && !note.getUuid().trim().equals("")) {
-            caseMangementNote.setUuid(note.getUuid());
-        }
+        note.setUuid(newNote ? StringUtils.trimToNull(note.getUuid()) : original.getUuid());
+        caseMangementNote.setUuid(note.getUuid());
 
         String noteTxt = note.getNote();
         noteTxt = org.apache.commons.lang3.StringUtils.trimToNull(noteTxt);
         if (noteTxt == null || noteTxt.equals("")) return null;
 
         caseMangementNote.setNote(noteTxt);
+
+        String issueCode = cppIssueCode(note.getSummaryCode());
+        if (StringUtils.isBlank(issueCode)) throw new jakarta.ws.rs.BadRequestException("Missing summary issue");
+        Issue cppIssue = caseManagementMgr.getIssueInfoByCode(issueCode);
+        if (cppIssue == null) throw new jakarta.ws.rs.BadRequestException("Unknown summary issue");
+        Map<CaseManagementNote, Integer> positions = planCppPositions(loggedInInfo, demographicNo, programId,
+                cppIssue.getId(), note, original);
 
         CaseManagementCPP cpp = this.caseManagementMgr.getCPP(demo);
         if (cpp == null) {
@@ -709,7 +803,11 @@ public class NotesService extends AbstractServiceImpl {
         String team = null;
 
         try {
-            role = String.valueOf((programManager.getProgramProvider(providerNo, programId)).getRole().getId());
+            var membership = programManager.getProgramProvider(providerNo, noteProgram);
+            if (membership == null && !noteProgram.equals(programId)) {
+                membership = programManager.getProgramProvider(providerNo, programId);
+            }
+            role = membership == null || membership.getRole() == null ? "0" : String.valueOf(membership.getRole().getId());
         } catch (Exception e) {
             logger.error("Note operation failed: {}", LogSafe.exceptionTrace(e));
             role = "0";
@@ -718,7 +816,8 @@ public class NotesService extends AbstractServiceImpl {
         caseMangementNote.setReporter_caisi_role(role);
 
         try {
-            team = String.valueOf((admissionManager.getAdmission(programId, demographicNo)).getTeamId());
+            var admission = admissionManager.getAdmission(noteProgram, demographicNo);
+            team = admission == null ? "0" : Objects.toString(admission.getTeamId(), "0");
         } catch (Exception e) {
             logger.error("Note operation failed: {}", LogSafe.exceptionTrace(e));
             team = "0";
@@ -726,7 +825,7 @@ public class NotesService extends AbstractServiceImpl {
         caseMangementNote.setReporter_program_team(team);
 
         //Need to check some how that if a note is signed that it must stay signed, currently this is done in the interface where the save button is not available.
-        if (note.getIsSigned()) {
+        if (Boolean.TRUE.equals(note.getIsSigned())) {
             caseMangementNote.setSigning_provider_no(providerNo);
             caseMangementNote.setSigned(true);
         } else {
@@ -738,7 +837,7 @@ public class NotesService extends AbstractServiceImpl {
         if (provider != null) caseMangementNote.setProvider(provider);
 
 
-        caseMangementNote.setProgram_no(programId);
+        caseMangementNote.setProgram_no(noteProgram);
 
         //this code basically updates the CPP note with which issues were removed
         if (!newNote) {
@@ -770,7 +869,7 @@ public class NotesService extends AbstractServiceImpl {
                     Issue is = issueDao.getIssue(i.getIssue().getId());
                     cmi.setIssue_id(is.getId());
                     cmi.setIssue(is);
-                    cmi.setProgram_id(programManager2.getCurrentProgramInDomain(getLoggedInInfo(), getLoggedInInfo().getLoggedInProviderNo()).getProgramId().intValue());
+                    cmi.setProgram_id(Integer.valueOf(programId));
                     cmi.setType(is.getRole());
                     cmi.setDemographic_no(Integer.valueOf(demo));
                 }
@@ -785,27 +884,6 @@ public class NotesService extends AbstractServiceImpl {
         }
         //	caseMangementNote.setIssues(new HashSet<CaseManagementIssue>(issuelist));
 
-
-        //this is actually just the issue for the main note
-        //translate summary codes
-        String issueCode = note.getSummaryCode(); //set temp
-        if ("ongoingconcerns".equals(issueCode)) {
-            issueCode = "Concerns";
-        } else if ("medhx".equals(issueCode)) {
-            issueCode = "MedHistory";
-        } else if ("reminders".equals(issueCode)) {
-            issueCode = "Reminders";
-        } else if ("othermeds".equals(issueCode)) {
-            issueCode = "OMeds";
-        } else if ("sochx".equals(issueCode)) {
-            issueCode = "SocHistory";
-        } else if ("famhx".equals(issueCode)) {
-            issueCode = "FamHistory";
-        } else if ("riskfactors".equals(issueCode)) {
-            issueCode = "RiskFactors";
-        }
-
-        Issue cppIssue = caseManagementMgr.getIssueInfoByCode(issueCode);
 
         CaseManagementIssue cIssue;
         cIssue = caseManagementMgr.getIssueByIssueCode(demo, issueCode);
@@ -864,65 +942,11 @@ public class NotesService extends AbstractServiceImpl {
         }
 
 
-        //update positions
-        /*
-         * There's a few cases to handle, but basically when user is adding, editing, or archiving,
-         * we go and set the positions so it's always 1, 2, .., n across the group note. Archived notes,
-         * and older notes (not the latest based on uuid/id) have positions set to 0
-         */
-        String[] strIssueId = {String.valueOf(cppIssue.getId())};
-        List<CaseManagementNote> curCPPNotes = this.caseManagementMgr.getActiveNotes(demo, strIssueId);
-        Collections.sort(curCPPNotes, CaseManagementNote.getPositionComparator());
-
-
-        if (note.isArchived()) {
-            //this one will basically assign 1, 2, 3, .., n to the group and ignore the one to be archived..setting it's position to 0
-            int positionToAssign = 1;
-            for (int x = 0; x < curCPPNotes.size(); x++) {
-                if (curCPPNotes.get(x).getUuid().equals(note.getUuid())) {
-                    curCPPNotes.get(x).setPosition(0);
-                    caseManagementMgr.updateNote(curCPPNotes.get(x));
-                    continue;
-                }
-                curCPPNotes.get(x).setPosition(positionToAssign);
-                caseManagementMgr.updateNote(curCPPNotes.get(x));
-                positionToAssign++;
-            }
-
-        } else {
-            List<CaseManagementNote> curCPPNotes2 = new ArrayList<CaseManagementNote>();
-            for (CaseManagementNote cn : curCPPNotes) {
-                if (!cn.getUuid().equals(note.getUuid())) {
-                    curCPPNotes2.add(cn);
-                } else {
-                    cn.setPosition(0);
-                    caseManagementMgr.updateNote(cn);
-                }
-            }
-            //we make a fake CaseManagementNoteEntry into curCPPNotes, and insert it into desired location.
-            //we then just set the positions to 1, 2, ..., n ignoring the fake one, but still incrementing the positionToAssign variable
-            //when the new note is saved.it will have the missing position.
-            int positionToAssign = 1;
-            CaseManagementNote xn = new CaseManagementNote();
-            xn.setId(-1L);
-            curCPPNotes2.add(note.getPosition() - 1, xn);
-            for (int x = 0; x < curCPPNotes2.size(); x++) {
-                if (curCPPNotes2.get(x).getId() != -1L) {
-                    //update the note
-                    curCPPNotes2.get(x).setPosition(positionToAssign);
-                    caseManagementMgr.updateNote(curCPPNotes2.get(x));
-                }
-                if (curCPPNotes2.get(x).getId() != -1L && curCPPNotes2.get(x).getUuid().equals(note.getUuid())) {
-                    curCPPNotes2.get(x).setPosition(0);
-                    caseManagementMgr.updateNote(curCPPNotes2.get(x));
-                    positionToAssign--;
-                }
-                positionToAssign++;
-            }
+        for (var change : positions.entrySet()) {
+            change.getKey().setPosition(change.getValue());
+            caseManagementMgr.updateNote(change.getKey());
         }
-        if (!note.isArchived()) {
-            caseMangementNote.setPosition(note.getPosition());
-        }
+        if (!note.isArchived()) caseMangementNote.setPosition(note.getPosition());
 
         /*
          *
@@ -941,7 +965,7 @@ public class NotesService extends AbstractServiceImpl {
 
         //caseMangementNote = caseManagementMgr.saveCaseManagementNote(caseMangementNote, issuelist, cpp, ongoing, verify, loggedInInfo.getLocale(), now, userName, user, remoteAddr, lastSavedNoteString);
 
-        String savedStr = caseManagementMgr.saveNote(cpp, caseMangementNote, providerNo, userName, null, note.getRoleName());
+        caseManagementMgr.saveNote(cpp, caseMangementNote, providerNo, userName, null, note.getRoleName());
         caseManagementMgr.saveCPP(cpp, providerNo);
 
         caseManagementMgr.getEditors(caseMangementNote);
@@ -949,6 +973,7 @@ public class NotesService extends AbstractServiceImpl {
 
         note.setNoteId(Integer.parseInt("" + caseMangementNote.getId()));
         note.setUuid(caseMangementNote.getUuid());
+        note.setRevision(caseMangementNote.getRevision());
         note.setUpdateDate(caseMangementNote.getUpdate_date());
         note.setObservationDate(caseMangementNote.getObservation_date());
         // PHI: do not log note content; log only id and length
@@ -972,109 +997,102 @@ public class NotesService extends AbstractServiceImpl {
             caseManagementMgr.addNewNoteLink(newNoteId);
         }
 
-        /* save extra fields */
-        CaseManagementNoteExt cme = new CaseManagementNoteExt();
-
-        if (noteExt.getStartDate() != null) {
-            cme.setNoteId(newNoteId);
-            cme.setKeyVal(NoteExtTo1.STARTDATE);
-            cme.setDateValue(noteExt.getStartDate());
-            caseManagementMgr.saveNoteExt(cme);
+        if (noteExt != null) {
+            saveDateExtension(newNoteId, NoteExtTo1.STARTDATE, noteExt.getStartDate());
+            saveDateExtension(newNoteId, NoteExtTo1.RESOLUTIONDATE, noteExt.getResolutionDate());
+            saveDateExtension(newNoteId, NoteExtTo1.PROCEDUREDATE, noteExt.getProcedureDate());
+            saveTextExtension(newNoteId, NoteExtTo1.AGEATONSET, noteExt.getAgeAtOnset());
+            saveTextExtension(newNoteId, NoteExtTo1.TREATMENT, noteExt.getTreatment());
+            saveTextExtension(newNoteId, NoteExtTo1.PROBLEMSTATUS, noteExt.getProblemStatus());
+            saveTextExtension(newNoteId, NoteExtTo1.EXPOSUREDETAIL, noteExt.getExposureDetail());
+            saveTextExtension(newNoteId, NoteExtTo1.RELATIONSHIP, noteExt.getRelationship());
+            saveTextExtension(newNoteId, NoteExtTo1.LIFESTAGE, noteExt.getLifeStage());
+            saveTextExtension(newNoteId, NoteExtTo1.HIDECPP, noteExt.getHideCpp());
+            saveTextExtension(newNoteId, NoteExtTo1.PROBLEMDESC, noteExt.getProblemDesc());
+            saveTextExtension(newNoteId, NoteExtTo1.PROCEDURE, noteExt.getProcedure());
         }
 
-        if (noteExt.getResolutionDate() != null) {
-            cme.setNoteId(newNoteId);
-            cme.setKeyVal(NoteExtTo1.RESOLUTIONDATE);
-            cme.setDateValue(noteExt.getResolutionDate());
-            caseManagementMgr.saveNoteExt(cme);
-        }
-
-        if (noteExt.getProcedureDate() != null) {
-            cme.setNoteId(newNoteId);
-            cme.setKeyVal(NoteExtTo1.PROCEDUREDATE);
-            cme.setDateValue(noteExt.getProcedureDate());
-            caseManagementMgr.saveNoteExt(cme);
-        }
-
-        if (noteExt.getAgeAtOnset() != null) {
-            cme.setNoteId(newNoteId);
-            cme.setKeyVal(NoteExtTo1.AGEATONSET);
-            cme.setDateValue((Date) null);
-            cme.setValue(noteExt.getAgeAtOnset());
-            caseManagementMgr.saveNoteExt(cme);
-        }
-
-        if (noteExt.getTreatment() != null) {
-            cme.setNoteId(newNoteId);
-            cme.setKeyVal(NoteExtTo1.TREATMENT);
-            cme.setDateValue((Date) null);
-            cme.setValue(noteExt.getTreatment());
-            caseManagementMgr.saveNoteExt(cme);
-        }
-
-        if (noteExt.getProblemStatus() != null) {
-            cme.setNoteId(newNoteId);
-            cme.setKeyVal(NoteExtTo1.PROBLEMSTATUS);
-            cme.setDateValue((Date) null);
-            cme.setValue(noteExt.getProblemStatus());
-            caseManagementMgr.saveNoteExt(cme);
-        }
-
-        if (noteExt.getExposureDetail() != null) {
-            cme.setNoteId(newNoteId);
-            cme.setKeyVal(NoteExtTo1.EXPOSUREDETAIL);
-            cme.setDateValue((Date) null);
-            cme.setValue(noteExt.getExposureDetail());
-            caseManagementMgr.saveNoteExt(cme);
-        }
-
-        if (noteExt.getRelationship() != null) {
-            cme.setNoteId(newNoteId);
-            cme.setKeyVal(NoteExtTo1.RELATIONSHIP);
-            cme.setDateValue((Date) null);
-            cme.setValue(noteExt.getRelationship());
-            caseManagementMgr.saveNoteExt(cme);
-        }
-
-        if (noteExt.getLifeStage() != null) {
-            cme.setNoteId(newNoteId);
-            cme.setKeyVal(NoteExtTo1.LIFESTAGE);
-            cme.setDateValue((Date) null);
-            cme.setValue(noteExt.getLifeStage());
-            caseManagementMgr.saveNoteExt(cme);
-        }
-
-        if (noteExt.getHideCpp() != null) {
-            cme.setNoteId(newNoteId);
-            cme.setKeyVal(NoteExtTo1.HIDECPP);
-            cme.setDateValue((Date) null);
-            cme.setValue(noteExt.getHideCpp());
-            caseManagementMgr.saveNoteExt(cme);
-        }
-
-        if (noteExt.getProblemDesc() != null) {
-            cme.setNoteId(newNoteId);
-            cme.setKeyVal(NoteExtTo1.PROBLEMDESC);
-            cme.setDateValue((Date) null);
-            cme.setValue(noteExt.getProblemDesc());
-            caseManagementMgr.saveNoteExt(cme);
-        }
-
-        if (noteExt.getProcedure() != null) {
-            cme.setNoteId(newNoteId);
-            cme.setKeyVal(NoteExtTo1.PROCEDURE);
-            cme.setDateValue((Date) null);
-            cme.setValue(noteExt.getProcedure());
-            caseManagementMgr.saveNoteExt(cme);
-        }
-
-        /* save extra fields */
         noteIssue.setEncounterNote(note);
         noteIssue.setGroupNoteExt(noteExt);
 
         return Response.ok().build();
     }
 
+
+    /** Check the notes a CPP change will reposition before writing any part of the save. */
+    private Map<CaseManagementNote, Integer> planCppPositions(LoggedInInfo login, Integer patient,
+            String program, Long issueId, NoteTo1 submitted, CaseManagementNote original) {
+        List<CaseManagementNote> active = new ArrayList<>(
+                caseManagementMgr.getActiveNotes(patient.toString(), new String[]{issueId.toString()}));
+        active.sort(CaseManagementNote.getPositionComparator());
+        Map<CaseManagementNote, Integer> changes = new LinkedHashMap<>();
+        Integer desired = submitted.getPosition();
+        if (!submitted.isArchived() && (desired == null || desired <= 0)) {
+            throw new jakarta.ws.rs.BadRequestException("Invalid issue note position");
+        }
+        int next = 1;
+        for (CaseManagementNote peer : active) {
+            int position;
+            if (original != null && (Objects.equals(original.getId(), peer.getId())
+                    || (original.getUuid() != null && original.getUuid().equals(peer.getUuid())))) {
+                position = 0;
+            } else {
+                if (!submitted.isArchived() && next == desired) next++;
+                position = next++;
+            }
+            if (peer.getPosition() != position) {
+                requireNoteVisibility(login, patient, program, peer);
+                changes.put(peer, position);
+            }
+        }
+        if (!submitted.isArchived() && desired > next) {
+            throw new jakarta.ws.rs.BadRequestException("Invalid issue note position");
+        }
+        return changes;
+    }
+
+    private void saveDateExtension(long noteId, String key, String value) {
+        if (value == null) return;
+        CaseManagementNoteExt extension = new CaseManagementNoteExt();
+        extension.setNoteId(noteId);
+        extension.setKeyVal(key);
+        extension.setDateValue(value);
+        caseManagementMgr.saveNoteExt(extension);
+    }
+
+    private void saveTextExtension(long noteId, String key, String value) {
+        if (value == null) return;
+        CaseManagementNoteExt extension = new CaseManagementNoteExt();
+        extension.setNoteId(noteId);
+        extension.setKeyVal(key);
+        extension.setValue(value);
+        caseManagementMgr.saveNoteExt(extension);
+    }
+
+    private static String cppIssueCode(String code) {
+        return switch (code) {
+            case null -> null;
+            case "ongoingconcerns" -> "Concerns";
+            case "medhx" -> "MedHistory";
+            case "reminders" -> "Reminders";
+            case "othermeds" -> "OMeds";
+            case "sochx" -> "SocHistory";
+            case "famhx" -> "FamHistory";
+            case "riskfactors" -> "RiskFactors";
+            default -> code;
+        };
+    }
+
+    private static String revisionProgram(CaseManagementNote original, String currentProgram) {
+        if (original == null || StringUtils.isBlank(original.getProgram_no())) return currentProgram;
+        return original.getProgram_no();
+    }
+
+    private static String nextRevision(CaseManagementNote original) {
+        if (original == null) return "1";
+        int prior = org.apache.commons.lang3.math.NumberUtils.toInt(original.getRevision(), 0);
+        return Integer.toString(Math.incrementExact(Math.max(0, prior)));
+    }
 
     protected CaseManagementCPP copyNote2cpp(CaseManagementCPP cpp, String note, String code) {
         //TODO: change this back to a loop
@@ -1148,7 +1166,7 @@ public class NotesService extends AbstractServiceImpl {
             logger.debug("getCurrentNote request received");
         }
         LoggedInInfo loggedInInfo = getLoggedInInfo(); //LoggedInInfo.loggedInInfo.get();
-        requireDraftPatientAccess(loggedInInfo, demographicNo, "r");
+        requireNotePatientAccess(loggedInInfo, demographicNo, "r");
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
@@ -1250,7 +1268,7 @@ public class NotesService extends AbstractServiceImpl {
 //				session.setAttribute("newNote", "false");
                 note = caseManagementMgr.getNote(String.valueOf(tmpsavenote.getNoteId()));
                 if (note != null) {
-                    requireDraftNoteAccess(loggedInInfo, demographicNo, programIdString, note);
+                    requireNoteVisibility(loggedInInfo, demographicNo, programIdString, note);
                     CaseManagementNote draftView = note.copyForRevision();
                     draftView.setId(note.getId());
                     note = draftView;
@@ -1282,7 +1300,7 @@ public class NotesService extends AbstractServiceImpl {
 //			session.setAttribute("newNote", "false");
             note = caseManagementMgr.getNote(nId);
             if (note == null) throw new WebApplicationException("Note not found", Response.Status.NOT_FOUND);
-            requireDraftNoteAccess(loggedInInfo, demographicNo, programIdString, note);
+            requireNoteVisibility(loggedInInfo, demographicNo, programIdString, note);
             CaseManagementNote editorView = note.copyForRevision();
             editorView.setId(note.getId());
             note = editorView;
@@ -1302,7 +1320,10 @@ public class NotesService extends AbstractServiceImpl {
             // A hack to load last unsigned note when not specifying a particular note to edit
             // if there is no unsigned note load a new one
 
-            if ((note = caseManagementMgr.getLastSaved("" + programId, "" + demographicNo, providerNo)) == null) {
+            note = caseManagementMgr.getLastSaved("" + programId, "" + demographicNo, providerNo);
+            if (note != null) {
+                requireNoteVisibility(loggedInInfo, demographicNo, programIdString, note);
+            } else {
 //				session.setAttribute("newNote", "true");
 //				//session.setAttribute("issueStatusChanged", "false");
 
@@ -1441,11 +1462,8 @@ public class NotesService extends AbstractServiceImpl {
     @Path("/getIssueNote/{noteId}")
     @Produces("application/json")
     public NoteIssueTo1 getIssueNote(@PathParam("noteId") Integer noteId) {
-
-
-        //get all note values NoteDisplay nd = new NoteDisplayLocal(loggedInInfo, note);
-        CaseManagementNote casemgmtNote = null;
-        casemgmtNote = caseManagementMgr.getNote(String.valueOf(noteId));
+        LoggedInInfo login = getLoggedInInfo();
+        CaseManagementNote casemgmtNote = requireReadableNote(login, noteId);
 
         NoteTo1 note = new NoteTo1();
         note.setNoteId(noteId);
@@ -1525,7 +1543,7 @@ public class NotesService extends AbstractServiceImpl {
         NoteIssueTo1 noteIssue = new NoteIssueTo1();
         noteIssue.setEncounterNote(note);
         noteIssue.setGroupNoteExt(noteExt);
-        noteIssue.setAssignedCMIssues(new CaseManagementIssueConverter().getAllAsTransferObjects(getLoggedInInfo(), cmeIssues));
+        noteIssue.setAssignedCMIssues(new CaseManagementIssueConverter().getAllAsTransferObjects(login, cmeIssues));
 
         return noteIssue;
 
@@ -1539,23 +1557,7 @@ public class NotesService extends AbstractServiceImpl {
     @Path("/getGroupNoteExt/{noteId}")
     @Produces("application/json")
     public NoteExtTo1 getGroupNoteExt(@PathParam("noteId") Long noteId) {
-        // Clinical note extension data (treatment, problem description, exposure
-        // details, etc.) is eChart content; require _eChart read before returning
-        // it. Without this an OAuth/REST caller could read any note's PHI by id,
-        // and because OAuthInterceptor skips credential-less requests the call is
-        // otherwise reachable with no authentication at all (see #2798).
-        if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_eChart", "r", null)) {
-            throw new SecurityException("missing required sec object (_eChart)");
-        }
-
-        if (noteId == null || noteId <= 0) throw new jakarta.ws.rs.BadRequestException("Invalid note identifier");
-        CaseManagementNote stored = caseManagementMgr.getNote(noteId.toString());
-        if (stored == null) throw new jakarta.ws.rs.NotFoundException();
-        Integer patient;
-        try { patient = Integer.valueOf(stored.getDemographic_no()); }
-        catch (NumberFormatException invalid) { throw new IllegalStateException("Stored note has no valid patient identity"); }
-        io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(
-                getLoggedInInfo(), securityInfoManager, "_eChart", "r", patient);
+        requireReadableNote(getLoggedInInfo(), noteId);
 
         List<CaseManagementNoteExt> lcme = new ArrayList<CaseManagementNoteExt>();
         lcme.addAll(caseManagementMgr.getExtByNote(noteId));
@@ -1605,22 +1607,7 @@ public class NotesService extends AbstractServiceImpl {
     @Produces("application/json")
     public IssueTo1 getIssueId(@PathParam("issueCode") String issueCode) {
 
-        //translate summary codes
-        if ("ongoingconcerns".equals(issueCode)) {
-            issueCode = "Concerns";
-        } else if ("medhx".equals(issueCode)) {
-            issueCode = "MedHistory";
-        } else if ("reminders".equals(issueCode)) {
-            issueCode = "Reminders";
-        } else if ("othermeds".equals(issueCode)) {
-            issueCode = "OMeds";
-        } else if ("sochx".equals(issueCode)) {
-            issueCode = "SocHistory";
-        } else if ("famhx".equals(issueCode)) {
-            issueCode = "FamHistory";
-        } else if ("riskfactors".equals(issueCode)) {
-            issueCode = "RiskFactors";
-        }
+        issueCode = cppIssueCode(issueCode);
 
         Issue issues = caseManagementMgr.getIssueInfoByCode(issueCode);
 
@@ -1647,6 +1634,7 @@ public class NotesService extends AbstractServiceImpl {
     @Produces("application/json")
     //{"ticklerNote":{"editor":"oscardoc, doctor","note":"note 2","noteId":6,"observationDate":"2014-09-13T13:18:41-04:00","revision":2}}
     public TicklerNoteResponse ticklerGetNote(@PathParam("ticklerNo") Integer ticklerNo) {
+        LoggedInInfo login = getLoggedInInfo();
 
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_tickler", "r", null)) {
             throw new jakarta.ws.rs.ForbiddenException("Access Denied");
@@ -1665,9 +1653,7 @@ public class NotesService extends AbstractServiceImpl {
             CaseManagementNote note = caseManagementMgr.getNote(noteId.toString());
 
             if (note != null) {
-                if (!patient.toString().equals(note.getDemographic_no())) {
-                    throw new IllegalStateException("Tickler note patient link is inconsistent");
-                }
+                requireNoteVisibility(login, patient, getProgram(login, login.getLoggedInProviderNo()), note);
                 TicklerNoteTo1 tNote = new TicklerNoteTo1();
                 tNote.setNoteId(note.getId().intValue());
                 tNote.setNote(note.getNote());
@@ -1686,14 +1672,16 @@ public class NotesService extends AbstractServiceImpl {
         Integer patient = noteTicklerManager.getTicklerDemographicNo(actor, ticklerId);
         if (patient == null) throw new jakarta.ws.rs.NotFoundException();
         io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(actor, securityInfoManager, "_tickler", right, patient);
-        io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(actor, securityInfoManager, "_eChart", right, patient);
+        requireNotePatientAccess(actor, patient, right);
         return patient;
     }
 
+    /** Saves a chart note for its authorized tickler. Clients editing a note must send the tickler's current note ID. */
     @POST
     @Path("/ticklerSaveNote")
     @Produces("application/json")
     @Consumes("application/json")
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public RestResponse<String> ticklerSaveNote(ObjectNode json) {
 
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_tickler", "w", null)) {
@@ -1707,6 +1695,7 @@ public class NotesService extends AbstractServiceImpl {
         logger.debug("Note configuration received");
 
         String strNote = json.get("note") != null ? json.get("note").asText() : null;
+        if (StringUtils.isBlank(strNote)) throw new jakarta.ws.rs.BadRequestException("Missing tickler note text");
         Integer noteId = json.get("noteId") != null ? json.get("noteId").asInt() : null;
 
         logger.debug("Saving note id={}", LogSafe.sanitize(String.valueOf(noteId)));
@@ -1716,30 +1705,50 @@ public class NotesService extends AbstractServiceImpl {
         Integer demographicNo = tickler.get("demographicNo") != null ? tickler.get("demographicNo").asInt() : null;
         Integer storedPatient = requireTicklerPatient(ticklerId, "w");
         if (!storedPatient.equals(demographicNo)) throw new jakarta.ws.rs.BadRequestException("Tickler patient does not match");
+        var lockedTickler = ticklerDao.findForUpdate(ticklerId);
+        if (lockedTickler == null) throw new jakarta.ws.rs.NotFoundException();
+        if (!storedPatient.equals(lockedTickler.getDemographicNo())) {
+            throw new WebApplicationException("Tickler patient changed", Response.Status.CONFLICT);
+        }
+        if (noteId != null && noteId < 0) throw new jakarta.ws.rs.BadRequestException("Invalid note identifier");
 
         logger.info("tickler id " + ticklerId + ", demographicNo " + demographicNo);
 
         Date creationDate = new Date();
         LoggedInInfo loggedInInfo = this.getLoggedInInfo();
         Provider loggedInProvider = loggedInInfo.getLoggedInProvider();
+        String actorProgram = getProgram(loggedInInfo, loggedInProvider.getProviderNo());
 
 
-        String revision = "1";
-        String history = strNote;
-        String uuid = null;
-
-        if (noteId != null && noteId.intValue() > 0) {
-            CaseManagementNote existingNote = caseManagementMgr.getNote(String.valueOf(noteId));
+        CaseManagementNoteLink current = caseManagementMgr.getLatestLinkByTableId(
+                CaseManagementNoteLink.TICKLER, ticklerId.longValue());
+        CaseManagementNote existingNote = null;
+        if (noteId != null && noteId > 0) {
+            existingNote = caseManagementMgr.getNote(String.valueOf(noteId));
             if (existingNote == null) throw new jakarta.ws.rs.NotFoundException();
             if (!storedPatient.toString().equals(existingNote.getDemographic_no())) {
                 throw new jakarta.ws.rs.BadRequestException("Note patient does not match");
             }
+            if (current == null || !Long.valueOf(noteId.longValue()).equals(current.getNoteId())) {
+                if (current != null && SpringUtils.getBean(CaseManagementNoteLinkDAO.class).getLinkByNote(noteId.longValue()).stream()
+                        .anyMatch(link -> Objects.equals(link.getTableName(), CaseManagementNoteLink.TICKLER)
+                                && Objects.equals(link.getTableId(), ticklerId.longValue()))) {
+                    requireNoteVisibility(loggedInInfo, storedPatient, actorProgram, existingNote);
+                    throw new WebApplicationException("Tickler note changed", Response.Status.CONFLICT);
+                }
+                throw new jakarta.ws.rs.ForbiddenException("Note is not linked to this tickler");
+            }
+            requireNoteVisibility(loggedInInfo, storedPatient, actorProgram, existingNote);
 
-            revision = String.valueOf(Integer.valueOf(existingNote.getRevision()).intValue() + 1);
-            history = strNote + "\n" + existingNote.getHistory();
-            uuid = existingNote.getUuid();
+        } else if (current != null) {
+            throw new WebApplicationException("Tickler note changed", Response.Status.CONFLICT);
         }
+        requireProgramNoteWriteAccess(loggedInInfo, storedPatient, actorProgram);
 
+        Issue issue = this.issueDao.findIssueByTypeAndCode("system", "TicklerNote");
+        if (issue == null) {
+            throw new jakarta.ws.rs.InternalServerErrorException("Tickler note issue is unavailable");
+        }
         CaseManagementNote cmn = new CaseManagementNote();
         cmn.setAppointmentNo(0);
         cmn.setArchived(false);
@@ -1750,29 +1759,22 @@ public class NotesService extends AbstractServiceImpl {
         cmn.setObservation_date(creationDate);
 
         cmn.setProviderNo(loggedInProvider.getProviderNo());
-        cmn.setRevision(revision);
+        cmn.setRevision(nextRevision(existingNote));
         cmn.setSigned(true);
         cmn.setSigning_provider_no(loggedInProvider.getProviderNo());
         cmn.setUpdate_date(creationDate);
-        cmn.setHistory(history);
+        String priorHistory = existingNote == null ? null : existingNote.getHistory();
+        cmn.setHistory(StringUtils.isBlank(priorHistory) ? strNote : strNote + "\n" + priorHistory);
         //just doing this because the other code does it.
         cmn.setReporter_program_team("null");
-        cmn.setUuid(uuid);
-
-
-        ProgramProvider pp = programManager2.getCurrentProgramInDomain(getLoggedInInfo(), getLoggedInInfo().getLoggedInProviderNo());
-        if (pp != null) {
-            cmn.setProgram_no(String.valueOf(pp.getProgramId()));
+        if (existingNote != null) {
+            cmn.setUuid(existingNote.getUuid());
+            cmn.setProgram_no(StringUtils.defaultIfBlank(existingNote.getProgram_no(), "0"));
+            cmn.setReporter_caisi_role(existingNote.getReporter_caisi_role());
         } else {
-            List<ProgramProvider> ppList = programManager2.getProgramDomain(getLoggedInInfo(), getLoggedInInfo().getLoggedInProviderNo());
-            if (ppList != null && ppList.size() > 0) {
-                cmn.setProgram_no(String.valueOf(ppList.get(0).getProgramId()));
-            }
-
+            cmn.setProgram_no(actorProgram);
+            determineNoteRole(cmn, loggedInProvider.getProviderNo(), demographicNo.toString());
         }
-
-        //weird place for it, but for now.
-        determineNoteRole(cmn, loggedInProvider.getProviderNo(), String.valueOf(demographicNo));
 
         caseManagementMgr.saveNoteSimple(cmn);
 
@@ -1788,12 +1790,6 @@ public class NotesService extends AbstractServiceImpl {
         CaseManagementNoteLinkDAO caseManagementNoteLinkDao = (CaseManagementNoteLinkDAO) SpringUtils.getBean(CaseManagementNoteLinkDAO.class);
         caseManagementNoteLinkDao.save(link);
 
-
-        Issue issue = this.issueDao.findIssueByTypeAndCode("system", "TicklerNote");
-        if (issue == null) {
-            logger.warn("missing TicklerNote issue, please run all database updates");
-            return null;
-        }
 
         CaseManagementIssue cmi = caseManagementMgr.getIssueById(demographicNo.toString(), issue.getId().toString());
 

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Relationships.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 3,
+    "sourceBlob": "a1eee5f2b05dc75ca05cea3f7dfd2481e66dc48b"
+  },
+  "evidenceSha256": "69e85c9fdfbae2307f0b04007e60f31521c70191d8e075c6b94be6a19d2d8343"
+}

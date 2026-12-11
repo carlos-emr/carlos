@@ -1811,9 +1811,13 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
     @DisplayName("Merge Operations")
     @Tag("merge")
     class MergeOperationsTests {
+        @Mock private io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao chartPrivilegeDao;
 
         @BeforeEach
         void provideExistingMergeParticipants() {
+            org.springframework.test.util.ReflectionTestUtils.setField(manager, "secObjPrivilegeDao", chartPrivilegeDao);
+            org.mockito.Mockito.lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(
+                    eq(mockLoggedInInfo), anyInt())).thenReturn(true);
             org.mockito.Mockito.lenient().when(mockDemographicDao.lockForMerge(anyInt())).thenReturn(true);
         }
 

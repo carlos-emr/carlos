@@ -22820,7 +22820,8 @@
    "sub_decision_maker",
    "emergency_contact",
    "notes",
-   "deleted"
+   "deleted",
+   "reciprocal_pair_id"
   ],
   "remoteAttachments": [
    "id",
@@ -57575,7 +57576,8 @@
      "sub_decision_maker",
      "emergency_contact",
      "notes",
-     "deleted"
+     "deleted",
+     "reciprocal_pair_id"
     ],
     "remoteAttachments": [
      "id",

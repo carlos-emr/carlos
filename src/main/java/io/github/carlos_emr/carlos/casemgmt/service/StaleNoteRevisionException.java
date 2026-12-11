@@ -4,6 +4,7 @@ package io.github.carlos_emr.carlos.casemgmt.service;
 import jakarta.persistence.LockTimeoutException;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.PessimisticLockException;
+import org.hibernate.exception.GenericJDBCException;
 import org.hibernate.exception.SnapshotIsolationException;
 import org.springframework.dao.ConcurrencyFailureException;
 
@@ -14,15 +15,19 @@ import org.springframework.dao.ConcurrencyFailureException;
  */
 public class StaleNoteRevisionException extends RuntimeException {
     private static final long serialVersionUID = 1L;
+    private static final int MARIADB_RECORD_CHANGED = 1020;
 
     public StaleNoteRevisionException() {
-        super("The note has a newer revision. Reload it before saving another edit.");
+        this(null);
+    }
+
+    public StaleNoteRevisionException(Throwable cause) {
+        super("The note has a newer revision. Reload it before saving another edit.", cause);
     }
 
     /**
-     * Classifies failures only after the transactional save has unwound, so rollback is retained.
-     * Hibernate 7 maps MariaDB ER_CHECKREAD to SnapshotIsolationException; Spring 7 can wrap it in
-     * JpaSystemException. Inspect typed causes, without treating arbitrary SQL/system failures as stale.
+     * Classifies typed note contention, including MariaDB ER_CHECKREAD when Hibernate leaves it
+     * in a generic JDBC exception.
      */
     public static boolean isConflict(RuntimeException failure) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
@@ -32,7 +37,9 @@ public class StaleNoteRevisionException extends RuntimeException {
                     || cause instanceof LockTimeoutException
                     || cause instanceof OptimisticLockException
                     || cause instanceof org.hibernate.PessimisticLockException
-                    || cause instanceof SnapshotIsolationException) {
+                    || cause instanceof SnapshotIsolationException
+                    || (cause instanceof GenericJDBCException jdbc && jdbc.getErrorCode() == MARIADB_RECORD_CHANGED
+                            && "HY000".equals(jdbc.getSQLState()))) {
                 return true;
             }
         }

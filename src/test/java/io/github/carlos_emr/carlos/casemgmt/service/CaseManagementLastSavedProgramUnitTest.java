@@ -21,10 +21,16 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.service;
 
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.model.Program;
+import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.common.EChartNoteEntry;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.springframework.test.util.ReflectionTestUtils;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
@@ -225,6 +231,64 @@ class CaseManagementLastSavedProgramUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> manager.getLastSaved("7", PATIENT, PROVIDER))
                 .isInstanceOf(IllegalStateException.class).hasMessage("database unavailable");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFilterTimelineBeforePaging_whenTheOtherFacilityIsOutsideTheSelectedContext(boolean session) {
+        var login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn(PROVIDER);
+        var physicalFacility = new Facility();
+        physicalFacility.setId(4);
+        if (session) when(login.getCurrentFacility()).thenReturn(physicalFacility);
+        var programs = mock(ProgramManager.class);
+        var selected = new Program();
+        selected.setFacilityId(4);
+        var outside = new Program();
+        outside.setFacilityId(5);
+        when(programs.getProgram(7L)).thenReturn(selected);
+        when(programs.getProgram(7)).thenReturn(selected);
+        when(programs.getProgram(8)).thenReturn(outside);
+        ReflectionTestUtils.setField(manager, "programManager", programs);
+        var properties = mock(CarlosProperties.class);
+        when(properties.getBooleanProperty("FILTER_ON_FACILITY", "true")).thenReturn(true);
+
+        try (var prop = org.mockito.Mockito.mockStatic(CarlosProperties.class)) {
+            prop.when(CarlosProperties::getInstance).thenReturn(properties);
+            var inside = timelineEntry(7);
+            assertThat(manager.filterNotes1(login, List.of(inside, timelineEntry(8)), "7"))
+                    .containsExactly(inside);
+        }
+    }
+
+    @Test
+    void shouldKeepOnlyLegacyTimelineNotes_whenNoProgramIsAvailable() {
+        var login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn(PROVIDER);
+        var legacy = timelineEntry(0);
+        var restricted = timelineEntry(0);
+        restricted.setRole("7");
+        assertThat(manager.filterNotes1(login, List.of(legacy, restricted, timelineEntry(7)), "0"))
+                .containsExactly(legacy);
+    }
+
+    @Test
+    void shouldHideRoleRestrictedGlobalNotes_whenNoProgramIsAvailable() {
+        var login = mock(LoggedInInfo.class);
+        var unrestricted = new CaseManagementNote();
+        var restricted = new CaseManagementNote();
+        restricted.setProgram_no("0");
+        restricted.setReporter_caisi_role("7");
+
+        assertThat(manager.filterNotes(login, PROVIDER, List.of(unrestricted, restricted), "0"))
+                .containsExactly(unrestricted);
+    }
+
+    private static EChartNoteEntry timelineEntry(int program) {
+        var entry = new EChartNoteEntry();
+        entry.setProgramId(program);
+        entry.setType("local_note");
+        return entry;
     }
 
     private CaseManagementNote note(String id, String provider) {

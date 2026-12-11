@@ -160,8 +160,39 @@ public final class ChartProgramContext {
             if (current != null) throw new SecurityException("Invalid chart patient context");
             return null;
         }
+        return capturedProgram(request, patient, current);
+    }
+
+    /**
+     * Resolves the chart program after a server-side lookup has already authorized the patient.
+     *
+     * @param request request with an optional patient and chart token
+     * @param patientId positive patient identifier from the authorized record
+     * @return the captured program, or null when the patient has no capture
+     * @throws SecurityException if a supplied patient or chart token names another chart
+     */
+    public static String resolveForPatient(HttpServletRequest request, int patientId) {
+        if (patientId <= 0) throw new IllegalArgumentException("Invalid chart patient");
+        String patient = Integer.toString(patientId);
+        if (request.getParameterValues("demographicNo") != null || request.getParameterValues("demographic_no") != null) {
+            try {
+                if (!patient.equals(EncounterPatientContext.requireDemographicNo(request))) {
+                    throw new SecurityException("Chart patient context mismatch");
+                }
+            } catch (IllegalArgumentException _) {
+                throw new SecurityException("Invalid chart patient context");
+            }
+        }
+        return capturedProgram(request, patient, token(request));
+    }
+
+    private static String capturedProgram(HttpServletRequest request, String patient, String current) {
         HttpSession session = request.getSession(false);
-        if (current != null) return captured(session, current).program();
+        if (current != null) {
+            CapturedProgram capture = captured(session, current);
+            if (!patient.equals(capture.patient())) throw new SecurityException("Chart patient context mismatch");
+            return capture.program();
+        }
         Object value = session == null ? null : session.getAttribute(PREFIX + patient);
         return value instanceof String program ? program : null;
     }

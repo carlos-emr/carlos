@@ -77,7 +77,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         criteria.setUserName(PROVIDER);
         criteria.setProgramId("1");
         when(user.getLoggedInProviderNo()).thenReturn(PROVIDER);
-        when(manager.filterNotes1(eq(PROVIDER), anyCollection(), eq("1"))).thenAnswer(call -> {
+        when(manager.filterNotes1(eq(user), anyCollection(), eq("1"))).thenAnswer(call -> {
             Collection<EChartNoteEntry> entries = call.getArgument(1);
             return entries.stream().filter(entry -> entry.getProgramId() != 99).toList();
         });

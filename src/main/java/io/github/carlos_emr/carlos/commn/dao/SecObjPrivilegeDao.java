@@ -35,8 +35,12 @@ import java.util.Collection;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 
 public interface SecObjPrivilegeDao extends AbstractDao<SecObjPrivilege> {
+    /** Reads and locks the current privilege row in the caller's write transaction. */
+    SecObjPrivilege findForUpdate(SecObjPrivilegePrimaryKey id);
+
     List<SecObjPrivilege> findByRoleUserGroupAndObjectName(String roleUserGroup, String objectName);
 
     List<SecObjPrivilege> findByObjectNames(Collection<String> objectNames);

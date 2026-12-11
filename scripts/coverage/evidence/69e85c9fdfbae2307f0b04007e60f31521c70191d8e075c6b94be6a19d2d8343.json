@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "322d93e54d63b1b2b4d63705e374a2e3a7b93704",
+  "comparisonSha256": "345f6aa2805801544e44a93776ae6c7feec8061db95e647a6408c269634fd5ed",
+  "baselineCommit": "3d44056f0fff44fe3fbc0945a558fbb9cc54e86c",
+  "baselineSourceTree": "322d93e54d63b1b2b4d63705e374a2e3a7b93704",
+  "baselineReportSha256": "2fd8e2664463afd9f18fee4fcc3f5b65bdeabf1d0d113c2d89a6c4764e4881e1",
+  "baselineLane": "Focused Java 25 Maven reporting and reciprocal relationship tests on Debian 13",
+  "baselineTestCounts": {
+    "tests": 174,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.RelationshipsDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.AddDemographicRelationship2ActionUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationship2ActionUnitTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleReportingClassificationUnitTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidatorUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ReportingGrantListUnitTest",
+    "io.github.carlos_emr.carlos.report.data.RptByExampleDataReportingAccountIntegrationTest"
+  ],
+  "baselineTestReportsSha256": "dab277d48d7be7a0d36a72c39f28fb1e3a420be99d4d80302ee4288b7a21a271",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Relationships.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 3,
+      "sourceBlob": "a1eee5f2b05dc75ca05cea3f7dfd2481e66dc48b"
+    }
+  }
+}

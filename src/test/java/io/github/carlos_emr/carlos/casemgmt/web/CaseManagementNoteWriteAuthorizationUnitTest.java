@@ -25,8 +25,10 @@ import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
+import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -86,9 +88,12 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(login, "_demographic", "r", null)).thenReturn(true);
         when(security.hasPrivilege(login, "_eChart", "w", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
         when(security.hasPrivilege(login, "_casemgmt.notes", "w", "101")).thenReturn(true);
         when(security.hasPrivilege(login, "_casemgmt.notes", "r", "101")).thenReturn(true);
         when(security.hasPrivilege(login, "_tickler", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(login, "_tickler", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_tickler", "w", "101")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(true);
         injectDependency(action, "securityInfoManager", security);
         notes = mock(CaseManagementNoteDAO.class);
@@ -236,6 +241,71 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldSaveAndLinkTheNextRevision_whenTheStoredTicklerNoteIsVisible() {
+        tickler(101);
+        request.setParameter("noteId", "77");
+        var links = createAndRegisterMock(CaseManagementNoteLinkDAO.class);
+        var active = new CaseManagementNoteLink();
+        active.setNoteId(77L);
+        when(links.getLastLinkByTableId(CaseManagementNoteLink.TICKLER, 17L)).thenReturn(active);
+        var previous = new CaseManagementNote();
+        previous.setId(77L);
+        previous.setDemographic_no("101");
+        previous.setProgram_no("22");
+        previous.setReporter_caisi_role("9");
+        previous.setUuid("linked-note");
+        previous.setRevision("3");
+        previous.setHistory("Previous tickler note");
+        when(notes.getNote(77L)).thenReturn(previous);
+        when(action.caseManagementMgr.filterNotes(login, "4249", List.of(previous), "11")).thenReturn(List.of(previous));
+        var issue = new Issue();
+        issue.setId(8L);
+        when(issues.findIssueByTypeAndCode("system", "TicklerNote")).thenReturn(issue);
+        var assignment = new CaseManagementIssue();
+        assignment.setId(9L);
+        when(action.caseManagementMgr.getIssueById("101", "8")).thenReturn(assignment);
+        doAnswer(call -> {
+            call.<CaseManagementNote>getArgument(0).setId(78L);
+            return null;
+        }).when(action.caseManagementMgr).saveNoteSimple(any());
+
+        assertThat(action.ticklerSaveNote()).isNull();
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(links).save(argThat(link -> link.getTableId() == 17L && link.getNoteId() == 78L));
+        var saved = org.mockito.ArgumentCaptor.forClass(CaseManagementNote.class);
+        verify(notes).updateNote(saved.capture());
+        assertThat(saved.getValue().getRevision()).isEqualTo("4");
+        assertThat(saved.getValue().getProgram_no()).isEqualTo("22");
+        assertThat(saved.getValue().getReporter_caisi_role()).isEqualTo("9");
+        assertThat(saved.getValue().getUuid()).isEqualTo("linked-note");
+        assertThat(saved.getValue().getHistory()).isEqualTo("Owned tickler note\nPrevious tickler note");
+    }
+
+    @Test
+    void shouldReportAConflict_whenTheVisibleTicklerNoteHasANewerLinkedRevision() {
+        tickler(101);
+        request.setParameter("noteId", "77");
+        var links = createAndRegisterMock(CaseManagementNoteLinkDAO.class);
+        var active = new CaseManagementNoteLink();
+        active.setNoteId(78L);
+        when(links.getLastLinkByTableId(CaseManagementNoteLink.TICKLER, 17L)).thenReturn(active);
+        var historical = new CaseManagementNoteLink();
+        historical.setNoteId(77L);
+        historical.setTableId(17L);
+        historical.setTableName(CaseManagementNoteLink.TICKLER);
+        when(links.getLinkByNote(77L)).thenReturn(List.of(historical));
+        var previous = new CaseManagementNote();
+        previous.setDemographic_no("101");
+        when(notes.getNote(77L)).thenReturn(previous);
+        when(action.caseManagementMgr.filterNotes(login, "4249", List.of(previous), "11")).thenReturn(List.of(previous));
+
+        assertThat(action.ticklerSaveNote()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(409);
+        verify(action.caseManagementMgr, never()).saveNoteSimple(any());
+        verifyNoInteractions(issues);
+    }
+
+    @Test
     void shouldAbortBeforeCreatingPartialClinicalRows_whenTheRequiredTicklerIssueIsMissing() {
         tickler(101);
         assertThat(action.ticklerSaveNote()).isEqualTo("none");
@@ -269,6 +339,61 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         assertThat(action.ticklerGetNote()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getContentAsString()).doesNotContain("Foreign private note");
+    }
+
+    @Test
+    void shouldRefuseTicklerRead_whenItsLinkedNoteIsHiddenByTheChartProgram() throws Exception {
+        tickler(101);
+        var links = createAndRegisterMock(CaseManagementNoteLinkDAO.class);
+        var link = new CaseManagementNoteLink();
+        link.setNoteId(77L);
+        when(links.getLastLinkByTableId(CaseManagementNoteLink.TICKLER, 17L)).thenReturn(link);
+        var hidden = new CaseManagementNote();
+        hidden.setDemographic_no("101");
+        hidden.setNote("Hidden clinical note");
+        when(notes.getNote(77L)).thenReturn(hidden);
+        assertThat(action.ticklerGetNote()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getContentAsString()).isEmpty();
+    }
+
+    @Test
+    void shouldReadTheTicklerNoteInTheCapturedProgram_whenTheRequestOnlyNamesTheTickler() throws Exception {
+        tickler(101);
+        request.removeParameter("demographicNo");
+        request.removeAttribute(ChartProgramContext.class.getName() + ".requestContext");
+        var links = createAndRegisterMock(CaseManagementNoteLinkDAO.class);
+        var link = new CaseManagementNoteLink();
+        link.setNoteId(77L);
+        when(links.getLastLinkByTableId(CaseManagementNoteLink.TICKLER, 17L)).thenReturn(link);
+        var note = new CaseManagementNote();
+        note.setId(77L);
+        note.setDemographic_no("101");
+        note.setProgram_no("11");
+        note.setNote("Visible tickler note");
+        when(notes.getNote(77L)).thenReturn(note);
+        when(action.caseManagementMgr.filterNotes(login, "4249", List.of(note), "11")).thenReturn(List.of(note));
+
+        assertThat(action.ticklerGetNote()).isNull();
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).contains("Visible tickler note");
+    }
+
+    @Test
+    void shouldRejectTheTicklerRead_whenTheSuppliedProgramTokenNamesAnotherPatient() throws Exception {
+        tickler(101);
+        var links = createAndRegisterMock(CaseManagementNoteLinkDAO.class);
+        var link = new CaseManagementNoteLink();
+        link.setNoteId(77L);
+        when(links.getLastLinkByTableId(CaseManagementNoteLink.TICKLER, 17L)).thenReturn(link);
+        request.removeAttribute(ChartProgramContext.class.getName() + ".requestContext");
+        request.setParameter("demographicNo", "202");
+        ChartProgramContext.remember(request, "22");
+        request.removeParameter("demographicNo");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.ticklerGetNote())
+                .isInstanceOf(SecurityException.class);
+        assertThat(response.getContentAsString()).isEmpty();
     }
 
     @ParameterizedTest
@@ -321,6 +446,13 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         request.setParameter("ticklerNo", "17");
         request.setParameter("value", "Owned tickler note");
         when(ticklers.getTicklerDemographicNo(login, 17)).thenReturn(patient);
+        var stored = new io.github.carlos_emr.carlos.commn.model.Tickler();
+        stored.setDemographicNo(patient);
+        var ticklerDao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.TicklerDao.class);
+        when(ticklerDao.findForUpdate(17)).thenReturn(stored);
+        registerMock(org.springframework.transaction.PlatformTransactionManager.class,
+                new io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager());
+        createAndRegisterMock(CaseManagementNoteLinkDAO.class);
     }
 
     private void verifyOnlyProgramAuthorization(String program) {

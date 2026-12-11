@@ -52,6 +52,7 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchReques
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchResult;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.util.StringUtils;
@@ -90,6 +91,12 @@ public class DemographicManagerImpl implements DemographicManager {
 
     @Autowired
     private DemographicMergedDao demographicMergedDao;
+
+    @Autowired
+    private SecObjPrivilegeDao secObjPrivilegeDao;
+
+    @Autowired
+    private RecycleBinDao recycleBinDao;
 
 
     @Autowired
@@ -819,10 +826,9 @@ public class DemographicManagerImpl implements DemographicManager {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void mergeDemographics(LoggedInInfo loggedInInfo, Integer parentId, List<Integer> children) {
-        authorizeMergeParticipants(loggedInInfo, parentId, children);
-        lockMergeParticipants(parentId, children);
+        authorizeAndLockMergeParticipants(loggedInInfo, parentId, children);
         children = new ArrayList<>(new LinkedHashSet<>(children));
         // Reject before the first write: merging a record into itself, or involving a record that is already
         // merged into another, can close a loop in demographic_merged that getHead cannot resolve.
@@ -855,10 +861,9 @@ public class DemographicManagerImpl implements DemographicManager {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void unmergeDemographics(LoggedInInfo loggedInInfo, Integer parentId, List<Integer> children) {
-        authorizeMergeParticipants(loggedInInfo, parentId, children);
-        lockMergeParticipants(parentId, children);
+        authorizeAndLockMergeParticipants(loggedInInfo, parentId, children);
         // Inspect every unique pair before the first write: a stale pair cannot partially change a batch.
         List<DemographicMerged> active = new ArrayList<>();
         for (Integer childId : new LinkedHashSet<>(children)) {
@@ -875,25 +880,29 @@ public class DemographicManagerImpl implements DemographicManager {
             LogAction.addLogStrict(loggedInInfo, "DemographicManager.unmergeDemographics", null, null,
                     Integer.toString(dm.getDemographicNo()), "id=" + dm.getId());
         }
+        for (Integer childId : new TreeSet<>(children)) {
+            if (demographicMergedDao.findCurrentByDemographicNo(childId).isEmpty()) {
+                io.github.carlos_emr.carlos.demographic.data.DemographicMerged.removeMergeRestriction(
+                        secObjPrivilegeDao, recycleBinDao, childId, loggedInInfo.getLoggedInProviderNo());
+            }
+        }
     }
 
-    private void authorizeMergeParticipants(LoggedInInfo loggedInInfo, Integer parentId, List<Integer> children) {
-        if (parentId == null || children == null || children.stream().anyMatch(Objects::isNull)) {
+    /** Lock the same patients in the same order before inspecting merge heads or writing. */
+    private void authorizeAndLockMergeParticipants(LoggedInInfo loggedInInfo, Integer parentId, List<Integer> children) {
+        if (parentId == null || parentId <= 0 || children == null
+                || children.stream().anyMatch(child -> child == null || child <= 0)) {
             throw new IllegalArgumentException("Merge participants must be patient records");
         }
+        var ids = new TreeSet<Integer>(children);
+        ids.add(parentId);
         checkPrivilege(loggedInInfo, SecurityInfoManager.WRITE);
-        var ids = new TreeSet<Integer>(children);
-        ids.add(parentId);
-        for (Integer id : ids) checkPrivilege(loggedInInfo, SecurityInfoManager.WRITE, id);
-    }
-
-    /** Lock the same patients in the same order before inspecting merge heads. */
-    private void lockMergeParticipants(Integer parentId, List<Integer> children) {
-        if (parentId == null || children == null || children.stream().anyMatch(Objects::isNull)) {
-            throw new IllegalArgumentException("Merge participants must be patient records");
+        for (Integer id : ids) {
+            checkPrivilege(loggedInInfo, SecurityInfoManager.WRITE, id);
+            if (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, id)) {
+                throw new SecurityException("Patient record access denied");
+            }
         }
-        var ids = new TreeSet<Integer>(children);
-        ids.add(parentId);
         for (Integer id : ids) {
             if (!demographicDao.lockForMerge(id)) {
                 throw new IllegalArgumentException("Merge participant does not exist");

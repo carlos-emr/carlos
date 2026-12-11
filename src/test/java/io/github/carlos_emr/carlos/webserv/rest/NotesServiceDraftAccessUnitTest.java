@@ -56,6 +56,7 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @Tag("security")
 class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
+    private io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO noteRows;
     private static final ObjectMapper JSON = new ObjectMapper();
     private NotesService service;
     private CaseManagementManager manager;
@@ -74,9 +75,15 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         login.setSession(request.getSession());
         service = new NotesService() {
             @Override protected LoggedInInfo getLoggedInInfo() { return login; }
+            @Override protected java.util.Locale getLocale() { return java.util.Locale.CANADA; }
             @Override protected HttpServletRequest getHttpServletRequest() { return request; }
         };
         manager = mock(CaseManagementManager.class);
+        var patients = mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
+        when(patients.lockForMerge(101)).thenReturn(true);
+        injectDependency(service, "demographicDao", patients);
+        noteRows = mock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO.class);
+        injectDependency(service, "caseManagementNoteDao", noteRows);
         security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(login), anyString(), anyString(), eq("101"))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(true);
@@ -92,8 +99,12 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         original.setId(501L);
         original.setDemographic_no("101");
         original.setProgram_no("22");
+        original.setUuid("revision-501");
+        original.setRevision("3");
         original.setNote("Previously saved text");
         when(manager.getNote("501")).thenReturn(original);
+        when(noteRows.getMostRecentNoteForUpdate("revision-501")).thenReturn(original);
+        when(security.hasPrivilege(login, "_eChart", "r", (String) null)).thenReturn(true);
         when(manager.filterNotes(login, "999998", java.util.List.of(original), "11"))
                 .thenReturn(java.util.List.of(original));
     }
@@ -153,6 +164,182 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         refused(() -> service.tmpSaveNote(101, draft(501, "Rejected text")), "missing".equals(boundary) ? 409 : 403);
         verify(manager, never()).replaceTmpSave(anyString(), anyString(), anyString(), anyString(), anyString());
         assertThat(original.getNote()).isEqualTo("Previously saved text");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"_eChart", "_casemgmt.notes", "record"})
+    void shouldRefuseClinicalListAndBothSaves_beforeReadingOrWritingClinicalRows(String boundary) {
+        if ("record".equals(boundary)) when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(false);
+        else when(security.hasPrivilege(eq(login), eq(boundary), anyString(), eq("101"))).thenReturn(false);
+
+        refused(() -> service.getNotesWithFilter(101, 20, 0, JSON.createObjectNode()), 403);
+        assertThatThrownBy(() -> service.saveNote(101, JSON.createObjectNode().put("note", "Test note")))
+                .isInstanceOfSatisfying(WebApplicationException.class, error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+        assertThatThrownBy(() -> service.saveIssueNote(101, issueNote(501)))
+                .isInstanceOfSatisfying(WebApplicationException.class, error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+        verifyNoInteractions(manager, noteRows);
+    }
+
+    @Test
+    void shouldRefuseHiddenIssueAndExtensionLookups_beforeAccessingTheirContents() {
+        when(manager.filterNotes(login, "999998", java.util.List.of(original), "11")).thenReturn(java.util.List.of());
+        refused(() -> service.getIssueNote(501), 403);
+        refused(() -> service.getGroupNoteExt(501L), 403);
+        verify(manager, never()).getExtByNote(anyLong());
+    }
+
+    @Test
+    void shouldRefuseHiddenMostRecentUnsignedNote_whenOpeningTheCurrentNote() {
+        when(manager.getLastSaved("11", "101", "999998")).thenReturn(original);
+        when(manager.filterNotes(login, "999998", java.util.List.of(original), "11")).thenReturn(java.util.List.of());
+        refused(() -> service.getCurrentNote(101, JSON.createObjectNode()), 403);
+        verify(manager, never()).getEditors(any(CaseManagementNote.class));
+    }
+
+    @Test
+    void shouldRefuseBothSaves_whenTheSelectedRevisionIsHidden() {
+        when(manager.filterNotes(login, "999998", java.util.List.of(original), "11")).thenReturn(java.util.List.of());
+        var request = JSON.createObjectNode().put("noteId", 501).put("note", "Rejected text");
+
+        assertThatThrownBy(() -> service.saveNote(101, request))
+                .isInstanceOfSatisfying(WebApplicationException.class, error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+        assertThatThrownBy(() -> service.saveIssueNote(101, issueNote(501)))
+                .isInstanceOfSatisfying(WebApplicationException.class, error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+        verify(manager, never()).getCPP(anyString());
+        verify(manager, never()).saveCaseIssue(any());
+        verifyNoInteractions(noteRows);
+    }
+
+    @Test
+    void shouldRefuseUuidOnlyRevision_whenTheStoredOwnerIsDifferent() {
+        original.setDemographic_no("202");
+        var request = JSON.createObjectNode().put("uuid", "revision-501").put("note", "Rejected text");
+        assertThatThrownBy(() -> service.saveNote(101, request))
+                .isInstanceOfSatisfying(WebApplicationException.class, error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+        verifyNoInteractions(manager);
+    }
+
+    @Test
+    void shouldPassTheAuthorizedRevisionToTheSaver_whenTheClientSendsOnlyItsUuid() throws Exception {
+        when(manager.saveCaseManagementNote(eq(login), any(), anyList(), any(), anyString(), anyBoolean(),
+                any(), any(), anyString(), anyString(), anyString(), isNull(), eq("11"))).thenAnswer(call -> {
+            CaseManagementNote saved = call.getArgument(1);
+            assertThat(saved.getId()).isEqualTo(501L);
+            assertThat(saved.getProgram_no()).isEqualTo("22");
+            assertThat(saved.getUuid()).isEqualTo("revision-501");
+            assertThat(saved.getDemographic_no()).isEqualTo("101");
+            saved.setId(502L);
+            return saved;
+        });
+        var request = JSON.createObjectNode().put("uuid", "revision-501").put("note", "Authorized update");
+
+        assertThat(service.saveNote(101, request).getNoteId()).isEqualTo(502);
+    }
+
+    @Test
+    void shouldReturnConflictBeforeWriting_whenTheClientRevisionIsStale() {
+        var request = JSON.createObjectNode().put("uuid", "revision-501").put("revision", "2").put("note", "Stale update");
+        assertThatThrownBy(() -> service.saveNote(101, request)).isInstanceOfSatisfying(WebApplicationException.class,
+                error -> assertThat(error.getResponse().getStatus()).isEqualTo(409));
+        verify(manager, never()).getCPP(anyString());
+    }
+
+    @Test
+    void shouldReturnConflictBeforeWriting_whenMariaDbReportsAStaleSnapshot() {
+        var concurrentUpdate = new java.sql.SQLException("Record changed since last read", "HY000", 1020);
+        when(noteRows.getMostRecentNoteForUpdate("revision-501"))
+                .thenThrow(new org.hibernate.exception.GenericJDBCException("Locking read failed", concurrentUpdate));
+        var request = JSON.createObjectNode().put("noteId", 501).put("note", "Stale update");
+
+        assertThatThrownBy(() -> service.saveNote(101, request)).isInstanceOfSatisfying(WebApplicationException.class,
+                error -> assertThat(error.getResponse().getStatus()).isEqualTo(409));
+        verify(manager, never()).getCPP(anyString());
+    }
+
+    @Test
+    void shouldRefuseAllNoteSaves_whenTheChartProgramGrantsReadOnlyAccess() {
+        when(manager.hasAccessRight("note-read-only", "access", "999998", "101", "11")).thenReturn(true);
+        refused(() -> service.tmpSaveNote(101, draft(501, "Unsaved note text")), 403);
+        var request = JSON.createObjectNode().put("noteId", 501).put("note", "Unsaved note text");
+        assertThatThrownBy(() -> service.saveNote(101, request)).isInstanceOfSatisfying(WebApplicationException.class,
+                error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+        assertThatThrownBy(() -> service.saveIssueNote(101, issueNote(501))).isInstanceOfSatisfying(WebApplicationException.class,
+                error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+        verify(manager, never()).getCPP(anyString());
+        verify(manager, never()).replaceTmpSave(anyString(), anyString(), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void shouldSaveAnAuthorizedIssueRevisionAndEachSubmittedExtension() throws Exception {
+        var summary = summaryIssue();
+        when(manager.getIssueByIssueCode("101", "MedHistory")).thenReturn(summary);
+        var programService = mock(ProgramManager.class);
+        registerMock(ProgramManager.class, programService);
+        registerMock(io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager.class,
+                mock(io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager.class));
+        registerMock(io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao.class,
+                mock(io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao.class));
+
+        var envelope = issueNote(501);
+        envelope.getGroupNoteExt().setTreatment("Follow-up");
+        envelope.getGroupNoteExt().setProblemStatus("Stable");
+        when(manager.saveNote(any(), any(), eq("999998"), anyString(), isNull(), isNull())).thenAnswer(call -> {
+            CaseManagementNote revision = call.getArgument(1);
+            assertThat(revision.getUuid()).isEqualTo("revision-501");
+            assertThat(revision.getProgram_no()).isEqualTo("22");
+            assertThat(revision.getRevision()).isEqualTo("4");
+            assertThat(revision.getId()).isNull();
+            revision.setId(502L);
+            return "";
+        });
+
+        assertThat(service.saveIssueNote(101, envelope).getStatus()).isEqualTo(200);
+        var fields = ArgumentCaptor.forClass(io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt.class);
+        verify(manager, times(2)).saveNoteExt(fields.capture());
+        assertThat(fields.getAllValues())
+                .extracting(io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt::getValue)
+                .containsExactly("Follow-up", "Stable");
+        assertThat(fields.getAllValues()).allSatisfy(field -> assertThat(field.getNoteId()).isEqualTo(502L));
+    }
+
+    @Test
+    void shouldRefuseIssueSave_whenItWouldRepositionAnInvisibleNote() {
+        summaryIssue();
+        var hidden = new CaseManagementNote();
+        hidden.setId(503L);
+        hidden.setDemographic_no("101");
+        hidden.setProgram_no("33");
+        hidden.setPosition(1);
+        when(manager.getActiveNotes(eq("101"), any(String[].class))).thenReturn(java.util.List.of(hidden));
+        when(manager.filterNotes(login, "999998", java.util.List.of(hidden), "11")).thenReturn(java.util.List.of());
+
+        assertThatThrownBy(() -> service.saveIssueNote(101, issueNote(501)))
+                .isInstanceOfSatisfying(WebApplicationException.class,
+                        error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+        assertThat(hidden.getPosition()).isEqualTo(1);
+        verify(manager, never()).getCPP(anyString());
+        verify(manager, never()).updateNote(any());
+        verify(manager, never()).saveCaseIssue(any());
+    }
+
+    private io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue summaryIssue() {
+        var issue = new io.github.carlos_emr.carlos.casemgmt.model.Issue();
+        issue.setId(17L);
+        issue.setCode("MedHistory");
+        when(manager.getIssueInfoByCode("MedHistory")).thenReturn(issue);
+        var summary = new io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue();
+        summary.setId(18L);
+        summary.setIssue(issue);
+        return summary;
+    }
+
+    private static io.github.carlos_emr.carlos.webserv.rest.to.model.NoteIssueTo1 issueNote(int id) {
+        var envelope = new io.github.carlos_emr.carlos.webserv.rest.to.model.NoteIssueTo1();
+        envelope.getEncounterNote().setNoteId(id);
+        envelope.getEncounterNote().setNote("Test issue note");
+        envelope.getEncounterNote().setSummaryCode("medhx");
+        envelope.getEncounterNote().setPosition(1);
+        return envelope;
     }
 
     @Test

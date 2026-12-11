@@ -78,6 +78,15 @@ public class DemographicContactDaoIntegrationTest extends CarlosTestBase {
         assertThat(entity.getId()).isNotNull();
     }
 
+    @Test
+    void shouldReturnLockedAssociationWithItsStoredPatientEndpoints() throws Exception {
+        var stored = createContact(10, false, DemographicContact.CATEGORY_PERSONAL, "101");
+        var locked = dao.findForUpdate(stored.getId());
+        assertThat(locked.getDemographicNo()).isEqualTo(10);
+        assertThat(locked.getContactId()).isEqualTo("101");
+        assertThat(dao.findForUpdate(Integer.MAX_VALUE)).isNull();
+    }
+
     @Nested
     @DisplayName("findByDemographicNo")
     class FindByDemographicNo {

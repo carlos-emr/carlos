@@ -232,12 +232,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     @Override
     public String saveNote(CaseManagementCPP cpp, CaseManagementNote note, String cproviderNo, String userName,
                            String lastStr, String roleName) {
-        try {
-            return persistNote(cpp, note, userName, lastStr);
-        } catch (NullPointerException e) {
-            logger.error("Note is null", e);
-            return "Note is null";
-        }
+        if (note == null || note.getNote() == null) return "Note is null";
+        return persistNote(cpp, note, userName, lastStr);
     }
 
     private String persistNote(CaseManagementCPP cpp, CaseManagementNote note,
@@ -1365,6 +1361,12 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         if (notes.isEmpty()) {
             return filteredNotes;
         }
+        if (positiveProgramId(programId) == null) {
+            for (CaseManagementNote note : notes) {
+                if (note != null && isGlobalNote(note.getProgram_no(), note.getReporter_caisi_role())) filteredNotes.add(note);
+            }
+            return filteredNotes;
+        }
 
         // Get Role - if no ProgramProvider record found, show no issues.
         @SuppressWarnings("unchecked")
@@ -1437,12 +1439,31 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
         // filter notes based on facility
         if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
-            filteredNotes = notesFacilityFiltering(loggedInInfo, filteredNotes);
+            var allowed = noteFacilityAccess(loggedInInfo, programId);
+            filteredNotes.removeIf(note -> !allowsNoteFacility(note.getProgram_no(), allowed));
         }
 
         return filteredNotes;
     }
 
+    @Override
+    public List<EChartNoteEntry> filterNotes1(LoggedInInfo actor, Collection<EChartNoteEntry> notes, String programId) {
+        Long selected = positiveProgramId(programId);
+        List<EChartNoteEntry> visible = filterNotes1(actor.getLoggedInProviderNo(), notes,
+                selected == null ? "0" : selected.toString());
+        if (selected == null) {
+            visible.removeIf(note -> "local_note".equals(note.getType())
+                    && !isGlobalNote(Long.toString(note.getProgramId()), note.getRole()));
+        } else if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+            var allowed = noteFacilityAccess(actor, programId);
+            visible.removeIf(note -> "local_note".equals(note.getType()) && note.getProgramId() != 0
+                    && !allowed.test(note.getProgramId()));
+        }
+        return visible;
+    }
+
+    /** Role-only selection for legacy callers that further constrain the result. */
+    @Deprecated
     @Override
     public List<EChartNoteEntry> filterNotes1(String providerNo, Collection<EChartNoteEntry> notes, String programId) {
 
@@ -1470,6 +1491,10 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
         ProgramProvider pp = (ProgramProvider) ppList.get(0);
         Secrole role = pp.getRole();
+        if (role == null || role.getId() == null) {
+            return notes.stream().filter(note -> !"local_note".equals(note.getType()))
+                    .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        }
 
         Map programAccessMap = ProgramAccessCache.getAccessMap(Long.valueOf(programId));
 
@@ -1541,6 +1566,12 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         // }
 
         return filteredNotes;
+    }
+
+    /** A legacy chart note without a program or role restriction. */
+    private static boolean isGlobalNote(String program, String role) {
+        return (StringUtils.isBlank(program) || "0".equals(program))
+                && (StringUtils.isBlank(role) || "0".equals(role));
     }
 
     @Override
@@ -1846,22 +1877,27 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         return results;
     }
 
-    private List<CaseManagementNote> notesFacilityFiltering(LoggedInInfo loggedInInfo, List<CaseManagementNote> notes) {
+    private static boolean allowsNoteFacility(String noteProgram, java.util.function.IntPredicate allowed) {
+        if (StringUtils.isBlank(noteProgram) || "0".equals(noteProgram)) return true;
+        int id = org.apache.commons.lang3.math.NumberUtils.toInt(noteProgram, -1);
+        return id > 0 && allowed.test(id);
+    }
 
-        ArrayList<CaseManagementNote> results = new ArrayList<CaseManagementNote>();
-
-        for (CaseManagementNote caseManagementNote : notes) {
-            String programId = caseManagementNote.getProgram_no();
-
-            if (programId == null || "".equals(programId)) {
-                results.add(caseManagementNote);
-            } else {
-                if (programManager.hasAccessBasedOnCurrentFacility(loggedInInfo, Integer.parseInt(programId)))
-                    results.add(caseManagementNote);
-            }
+    private java.util.function.IntPredicate noteFacilityAccess(LoggedInInfo login, String selectedProgram) {
+        // OAuth requests have no session facility. Resolve their facility from the
+        // server-selected program whose membership was checked by the role filter.
+        Integer facilityId;
+        if (login.getCurrentFacility() != null) {
+            facilityId = login.getCurrentFacility().getId();
+        } else {
+            Program program = programManager.getProgram(Long.valueOf(selectedProgram));
+            facilityId = program == null ? null : program.getFacilityId();
         }
-
-        return results;
+        Map<Integer, Boolean> allowed = new HashMap<>();
+        return id -> facilityId != null && allowed.computeIfAbsent(id, key -> {
+            Program program = programManager.getProgram(key);
+            return program != null && facilityId.equals(program.getFacilityId());
+        });
     }
 
     @Override
@@ -2098,7 +2134,13 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     }
 
     private CaseManagementNote getLegacyNoteForUpdate(CaseManagementNote submitted) {
-        CaseManagementNote original = caseManagementNoteDAO.getNoteForUpdate(submitted.getId());
+        CaseManagementNote original;
+        try {
+            original = caseManagementNoteDAO.getNoteForUpdate(submitted.getId());
+        } catch (RuntimeException failure) {
+            if (StaleNoteRevisionException.isConflict(failure)) throw new StaleNoteRevisionException(failure);
+            throw failure;
+        }
         if (original == null) throw new StaleNoteRevisionException();
         if (!Objects.equals(original.getDemographic_no(), submitted.getDemographic_no())) {
             throw new SecurityException("Note belongs to a different demographic");
