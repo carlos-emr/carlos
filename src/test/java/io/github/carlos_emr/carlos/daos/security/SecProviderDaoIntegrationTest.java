@@ -23,11 +23,14 @@ package io.github.carlos_emr.carlos.daos.security;
 
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.model.security.SecProvider;
+import io.github.carlos_emr.carlos.phone.PhoneStorageStateTestSupport;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -1020,7 +1023,23 @@ public class SecProviderDaoIntegrationTest extends CarlosTestBase {
      */
     @Nested
     @DisplayName("findByPhone()")
+    @ResourceLock(PhoneStorageStateTestSupport.LOCK)
     class FindByPhone {
+
+        /**
+         * The setter stores a typed number in the stored form ({@code +16045550199}); an equality
+         * parameter is read the same way once a conversion is on record, so these lookups run with
+         * one on record.
+         */
+        @BeforeEach
+        void recordAConversion() {
+            PhoneStorageStateTestSupport.activate();
+        }
+
+        @AfterEach
+        void resetPhoneStorageState() {
+            PhoneStorageStateTestSupport.reset();
+        }
 
         @Test
         @Tag("query")
@@ -1066,7 +1085,23 @@ public class SecProviderDaoIntegrationTest extends CarlosTestBase {
      */
     @Nested
     @DisplayName("findByWorkPhone()")
+    @ResourceLock(PhoneStorageStateTestSupport.LOCK)
     class FindByWorkPhone {
+
+        /**
+         * The setter stores a typed number in the stored form ({@code +16045550199}); an equality
+         * parameter is read the same way once a conversion is on record, so these lookups run with
+         * one on record.
+         */
+        @BeforeEach
+        void recordAConversion() {
+            PhoneStorageStateTestSupport.activate();
+        }
+
+        @AfterEach
+        void resetPhoneStorageState() {
+            PhoneStorageStateTestSupport.reset();
+        }
 
         @Test
         @Tag("query")

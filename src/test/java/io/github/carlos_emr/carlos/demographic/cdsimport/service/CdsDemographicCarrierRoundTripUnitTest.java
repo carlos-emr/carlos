@@ -344,7 +344,8 @@ class CdsDemographicCarrierRoundTripUnitTest extends CarlosUnitTestBase {
         assertThat(patient.getHin()).isEqualTo("1234 567 890");
         assertThat(patient.getHcType()).isEqualTo("CA-ON");
         assertThat(patient.getVer()).isEqualTo(" A");
-        assertThat(patient.getPhone()).isEqualTo("905  555 0100");
+        // The phone setter stores the restored number in the stored form; it shows as its readable form.
+        assertThat(patient.getPhone()).isEqualTo("905-555-0100");
         assertThat(patient.getProvince()).isEqualTo("CA-ON");
         assertThat(patient.getPatientStatus()).isEqualTo("Moved");
         assertThat(imported.notices())

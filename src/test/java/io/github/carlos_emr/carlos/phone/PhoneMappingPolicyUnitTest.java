@@ -31,6 +31,11 @@ import org.junit.jupiter.api.Test;
  * form converter, wide enough for the stored form, with a {@code String} getter and a
  * {@code <field>AsNumber()} that a bean reader (JSP EL, Jackson, BeanUtils) does not see.
  *
+ * <p>An extension column ({@link PhoneFieldKind#EXTENSION}) holds one to ten digits, not a number:
+ * it carries {@link StoredPhoneExtensionConverter}, needs a width of 10, and has no
+ * {@code AsNumber()} of its own, because its number is the one of the column it extends
+ * ({@code Contact.workPhoneAsNumber()} adds it through {@code withFieldExtension}).
+ *
  * <p>The pairs not mapped that way yet are listed in section {@code [mapping]} of
  * {@code phone-mapping-pending.txt} as {@code <table>.<column> | <entity class>}. A listed pair
  * that now passes fails the test, so the list can only shrink.
@@ -38,6 +43,12 @@ import org.junit.jupiter.api.Test;
 @Tag("unit")
 @DisplayName("Phone entity mapping policy")
 class PhoneMappingPolicyUnitTest {
+
+    /** The narrowest column a stored number fits in: the longest stored form is 31 characters. */
+    private static final int NUMBER_MIN_LENGTH = 32;
+
+    /** The narrowest column a stored extension fits in: one to ten digits. */
+    private static final int EXTENSION_MIN_LENGTH = 10;
 
     /**
      * The converter a contact column must carry, by its kind: an extension column holds digits and
@@ -70,7 +81,7 @@ class PhoneMappingPolicyUnitTest {
                 String pair = field.table() + "." + field.column() + " | " + entity;
                 pairs.add(pair);
                 List<String> problems = problems(PhonePolicySupport.entityClass(entity), field.column(),
-                        converterFor(field.kind()));
+                        field.kind());
                 if (pending.contains(pair)) {
                     if (problems.isEmpty()) {
                         nowPassing.add(pair);
@@ -92,7 +103,10 @@ class PhoneMappingPolicyUnitTest {
     }
 
     /** What is wrong with how {@code type} maps {@code column}; empty when nothing is. */
-    private static List<String> problems(Class<?> type, String column, Class<?> converter) {
+    private static List<String> problems(Class<?> type, String column, PhoneFieldKind kind) {
+        Class<?> converter = converterFor(kind);
+        boolean extension = kind == PhoneFieldKind.EXTENSION;
+        int minimumLength = extension ? EXTENSION_MIN_LENGTH : NUMBER_MIN_LENGTH;
         List<String> problems = new ArrayList<>();
         Optional<PhonePolicySupport.Attribute> located = PhonePolicySupport.locate(type, column);
         if (located.isEmpty()) {
@@ -113,8 +127,8 @@ class PhoneMappingPolicyUnitTest {
             problems.add("no @Access(AccessType.FIELD)");
         }
         Column annotation = field.getAnnotation(Column.class);
-        if (annotation == null || annotation.length() < 32) {
-            problems.add("no @Column(length >= 32)");
+        if (annotation == null || annotation.length() < minimumLength) {
+            problems.add("no @Column(length >= " + minimumLength + ")");
         }
         if (field.getType() != String.class) {
             problems.add("field is not a String");
@@ -127,6 +141,12 @@ class PhoneMappingPolicyUnitTest {
         }
         String asNumber = name + "AsNumber";
         Method number = publicMethod(type, asNumber);
+        if (extension) {
+            if (number != null) {
+                problems.add("an extension column has no " + asNumber + "(); its number is the extended column's");
+            }
+            return problems;
+        }
         if (number == null || !number.getReturnType().getName().equals(PhoneNumber.class.getName())) {
             problems.add("no public PhoneNumber " + asNumber + "()");
         }
