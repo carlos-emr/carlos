@@ -1106,7 +1106,7 @@ function chartMeasurement() {
   h.status.appendChild = function (button) { this.retryButton = button; };
   h.context.document.createElement = () => ({});
   const chart = {location: new URL('https://clinic.example/carlos/encounter')};
-  Object.assign(h.context, {window: chart, AbortSignal, AbortController, ctx: '/carlos', chartContext: 'program-window',
+  Object.assign(h.context, {window: chart, AbortSignal, AbortController, Response, ctx: '/carlos', chartContext: 'program-window',
     isExpectedMeasurementSource: candidate => candidate === source, heldNoteReference: () => '0',
     issueUpdatesPending: 0, noteSwitchSavePending: false, noteSavingMessage: 'Saving', alert() {},
     adjustCaseNote() {}, setCaretPosition() {}, noteSaveAwaitingConfirmation: false});
@@ -1235,10 +1235,14 @@ test('measurement validation releases the editor while an ambiguous HTTP failure
   let calls = 0;
   h.chart.fetch = () => assert.fail('An explicit HTTP failure must be returned before a user retries');
   h.source.fetch = async () => { ++calls; return Response.json({errors: ['Invalid reading']}, {status: 400}); };
-  assert.equal((await h.post()).status, 400);
+  const invalid = await h.post();
+  assert.equal(invalid.status, 400);
+  assert.deepEqual(await invalid.json(), {errors: ['Invalid reading']});
   assert.equal(h.editor.disabled, false);
   h.source.fetch = async () => { ++calls; return new Response('Gateway timeout', {status: 504}); };
-  assert.equal((await h.post()).status, 504);
+  const gateway = await h.post();
+  assert.equal(gateway.status, 504);
+  assert.equal(await gateway.text(), 'Gateway timeout');
   assert.equal(calls, 2);
   assert.equal(h.editor.disabled, true);
   h.chart.fetch = async () => Response.json({errors: ['Receipt unavailable']}, {status: 409});
@@ -1249,3 +1253,27 @@ test('measurement validation releases the editor while an ambiguous HTTP failure
   assert.equal(h.editor.disabled, false);
   assert.equal(h.editor.value, 'Original draft' + measurementText);
 });
+
+for (const [status, uncertain] of [[422, false], [408, true], [503, true]]) {
+  test(`a stalled HTTP ${status} measurement error body releases the popup with the received status`, async () => {
+    const h = chartMeasurement();
+    let started;
+    const readingBody = new Promise(resolve => { started = resolve; });
+    h.source.fetch = async () => ({status, ok: false, clone: () => ({text() {
+      started();
+      return new Promise(() => {});
+    }})});
+    h.chart.fetch = () => assert.fail('The received error status must not automatically resubmit the group');
+    const saving = h.post();
+    await Promise.race([readingBody, saving.then(() => assert.fail('The unread error body escaped its deadline'))]);
+    assert.equal(h.timers.length, 1);
+    h.timers[0]();
+    const response = await saving;
+    assert.equal(response.status, status);
+    await assert.rejects(response.json(), SyntaxError, 'the popup can immediately display its failure message');
+    assert.equal(h.editor.disabled, uncertain);
+    assert.equal(h.sign.disabled, uncertain);
+    assert.equal(h.editor.value, 'Original draft');
+    if (uncertain) assert.equal(typeof h.status.retryButton.onclick, 'function');
+  });
+}

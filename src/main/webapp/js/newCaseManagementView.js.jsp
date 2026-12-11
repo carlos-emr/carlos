@@ -5747,6 +5747,13 @@ function autoSave() {
                     var response = await Promise.race([sender.fetch(target.href,
                         Object.assign({}, request, {signal: controller ? controller.signal : undefined})), deadline]);
                     if (!response.ok) {
+                        // The popup reads this body to display validation errors. Keep that read
+                        // within the deadline, while preserving a refusal whose body never arrives.
+                        try {
+                            await Promise.race([response.clone().text(), deadline]);
+                        } catch (unreadableBody) {
+                            response = new Response(null, {status: response.status, statusText: response.statusText});
+                        }
                         return {response: response, uncertain: response.status === 408 || response.status >= 500};
                     }
                     var data = await Promise.race([response.clone().json(), deadline]);
