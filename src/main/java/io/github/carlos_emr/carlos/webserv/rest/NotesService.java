@@ -481,6 +481,7 @@ public class NotesService extends AbstractServiceImpl {
         if (original != null) {
             caseMangementNote.setId(original.getId());
             caseMangementNote.setUuid(original.getUuid());
+            caseMangementNote.setHistory(original.getHistory());
         } else {
             caseMangementNote.setUuid(StringUtils.trimToNull(note.getUuid()));
         }
@@ -536,7 +537,8 @@ public class NotesService extends AbstractServiceImpl {
         if (provider != null) caseMangementNote.setProvider(provider);
 
         //note.getPro
-        caseMangementNote.setProgram_no(programIdString);
+        String noteProgram = revisionProgram(original, programIdString);
+        caseMangementNote.setProgram_no(noteProgram);
 
         List<CaseManagementIssue> issuelist = new ArrayList<CaseManagementIssue>();
 
@@ -551,7 +553,7 @@ public class NotesService extends AbstractServiceImpl {
                     Issue is = issueDao.getIssue(i.getIssue_id());
                     cmi.setIssue_id(is.getId());
                     cmi.setIssue(is);
-                    cmi.setProgram_id(programManager2.getCurrentProgramInDomain(getLoggedInInfo(), getLoggedInInfo().getLoggedInProviderNo()).getProgramId().intValue());
+                    cmi.setProgram_id(Integer.valueOf(programIdString));
                     cmi.setType(is.getRole());
                     cmi.setDemographic_no(Integer.valueOf(demo));
                 }
@@ -660,7 +662,13 @@ public class NotesService extends AbstractServiceImpl {
         String lastSavedNoteString = null;
         String user = loggedInInfo.getLoggedInProvider().getProviderNo();
         String remoteAddr = ""; // Not sure how to get this
-        caseMangementNote = caseManagementMgr.saveCaseManagementNote(loggedInInfo, caseMangementNote, issuelist, cpp, ongoing, verify, getLocale(), now, userName, user, remoteAddr, lastSavedNoteString);
+        if (noteProgram.equals(programIdString)) {
+            caseMangementNote = caseManagementMgr.saveCaseManagementNote(loggedInInfo, caseMangementNote, issuelist,
+                    cpp, ongoing, verify, getLocale(), now, userName, user, remoteAddr, lastSavedNoteString);
+        } else {
+            caseMangementNote = caseManagementMgr.saveCaseManagementNote(loggedInInfo, caseMangementNote, issuelist,
+                    cpp, ongoing, verify, getLocale(), now, userName, user, remoteAddr, lastSavedNoteString, programIdString);
+        }
 
         caseManagementMgr.getEditors(caseMangementNote);
 
@@ -705,6 +713,7 @@ public class NotesService extends AbstractServiceImpl {
         String demo = "" + demographicNo;
         String programId = getProgram(loggedInInfo, providerNo);
         CaseManagementNote original = authorizeNoteRevision(loggedInInfo, demographicNo, programId, note);
+        String noteProgram = revisionProgram(original, programId);
 
         CaseManagementNote caseMangementNote = new CaseManagementNote();
         boolean newNote = original == null;
@@ -712,6 +721,7 @@ public class NotesService extends AbstractServiceImpl {
         caseMangementNote.setDemographic_no(demo);
 
         if (!newNote) {
+            caseMangementNote.setHistory(original.getHistory());
             if (note.isArchived()) {
                 caseMangementNote.setArchived(true);
             }
@@ -750,7 +760,11 @@ public class NotesService extends AbstractServiceImpl {
         String team = null;
 
         try {
-            role = String.valueOf((programManager.getProgramProvider(providerNo, programId)).getRole().getId());
+            var membership = programManager.getProgramProvider(providerNo, noteProgram);
+            if (membership == null && !noteProgram.equals(programId)) {
+                membership = programManager.getProgramProvider(providerNo, programId);
+            }
+            role = membership == null || membership.getRole() == null ? "0" : String.valueOf(membership.getRole().getId());
         } catch (Exception e) {
             logger.error("Note operation failed: {}", LogSafe.exceptionTrace(e));
             role = "0";
@@ -759,7 +773,8 @@ public class NotesService extends AbstractServiceImpl {
         caseMangementNote.setReporter_caisi_role(role);
 
         try {
-            team = String.valueOf((admissionManager.getAdmission(programId, demographicNo)).getTeamId());
+            var admission = admissionManager.getAdmission(noteProgram, demographicNo);
+            team = admission == null ? "0" : Objects.toString(admission.getTeamId(), "0");
         } catch (Exception e) {
             logger.error("Note operation failed: {}", LogSafe.exceptionTrace(e));
             team = "0";
@@ -779,7 +794,7 @@ public class NotesService extends AbstractServiceImpl {
         if (provider != null) caseMangementNote.setProvider(provider);
 
 
-        caseMangementNote.setProgram_no(programId);
+        caseMangementNote.setProgram_no(noteProgram);
 
         //this code basically updates the CPP note with which issues were removed
         if (!newNote) {
@@ -811,7 +826,7 @@ public class NotesService extends AbstractServiceImpl {
                     Issue is = issueDao.getIssue(i.getIssue().getId());
                     cmi.setIssue_id(is.getId());
                     cmi.setIssue(is);
-                    cmi.setProgram_id(programManager2.getCurrentProgramInDomain(getLoggedInInfo(), getLoggedInInfo().getLoggedInProviderNo()).getProgramId().intValue());
+                    cmi.setProgram_id(Integer.valueOf(programId));
                     cmi.setType(is.getRole());
                     cmi.setDemographic_no(Integer.valueOf(demo));
                 }
@@ -1022,6 +1037,11 @@ public class NotesService extends AbstractServiceImpl {
             case "riskfactors" -> "RiskFactors";
             default -> code;
         };
+    }
+
+    private static String revisionProgram(CaseManagementNote original, String currentProgram) {
+        if (original == null || StringUtils.isBlank(original.getProgram_no())) return currentProgram;
+        return original.getProgram_no();
     }
 
     protected CaseManagementCPP copyNote2cpp(CaseManagementCPP cpp, String note, String code) {

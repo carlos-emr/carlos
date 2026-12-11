@@ -218,9 +218,10 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldPassTheAuthorizedRevisionToTheSaver_whenTheClientSendsOnlyItsUuid() throws Exception {
         when(manager.saveCaseManagementNote(eq(login), any(), anyList(), any(), anyString(), anyBoolean(),
-                any(), any(), anyString(), anyString(), anyString(), isNull())).thenAnswer(call -> {
+                any(), any(), anyString(), anyString(), anyString(), isNull(), eq("11"))).thenAnswer(call -> {
             CaseManagementNote saved = call.getArgument(1);
             assertThat(saved.getId()).isEqualTo(501L);
+            assertThat(saved.getProgram_no()).isEqualTo("22");
             assertThat(saved.getUuid()).isEqualTo("revision-501");
             assertThat(saved.getDemographic_no()).isEqualTo("101");
             saved.setId(502L);
@@ -231,10 +232,74 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         assertThat(service.saveNote(101, request).getNoteId()).isEqualTo(502);
     }
 
+    @Test
+    void shouldSaveAnAuthorizedIssueRevisionAndEachSubmittedExtension() throws Exception {
+        var summary = summaryIssue();
+        when(manager.getIssueByIssueCode("101", "MedHistory")).thenReturn(summary);
+        var programService = mock(ProgramManager.class);
+        registerMock(ProgramManager.class, programService);
+        registerMock(io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager.class,
+                mock(io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager.class));
+        registerMock(io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao.class,
+                mock(io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao.class));
+
+        var envelope = issueNote(501);
+        envelope.getGroupNoteExt().setTreatment("Follow-up");
+        envelope.getGroupNoteExt().setProblemStatus("Stable");
+        when(manager.saveNote(any(), any(), eq("999998"), anyString(), isNull(), isNull())).thenAnswer(call -> {
+            CaseManagementNote revision = call.getArgument(1);
+            assertThat(revision.getUuid()).isEqualTo("revision-501");
+            assertThat(revision.getProgram_no()).isEqualTo("22");
+            revision.setId(502L);
+            return "";
+        });
+
+        assertThat(service.saveIssueNote(101, envelope).getStatus()).isEqualTo(200);
+        var fields = ArgumentCaptor.forClass(io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt.class);
+        verify(manager, times(2)).saveNoteExt(fields.capture());
+        assertThat(fields.getAllValues())
+                .extracting(io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt::getValue)
+                .containsExactly("Follow-up", "Stable");
+        assertThat(fields.getAllValues()).allSatisfy(field -> assertThat(field.getNoteId()).isEqualTo(502L));
+    }
+
+    @Test
+    void shouldRefuseIssueSave_whenItWouldRepositionAnInvisibleNote() {
+        summaryIssue();
+        var hidden = new CaseManagementNote();
+        hidden.setId(503L);
+        hidden.setDemographic_no("101");
+        hidden.setProgram_no("33");
+        hidden.setPosition(1);
+        when(manager.getActiveNotes(eq("101"), any(String[].class))).thenReturn(java.util.List.of(hidden));
+        when(manager.filterNotes(login, "999998", java.util.List.of(hidden), "11")).thenReturn(java.util.List.of());
+
+        assertThatThrownBy(() -> service.saveIssueNote(101, issueNote(501)))
+                .isInstanceOfSatisfying(WebApplicationException.class,
+                        error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+        assertThat(hidden.getPosition()).isEqualTo(1);
+        verify(manager, never()).getCPP(anyString());
+        verify(manager, never()).updateNote(any());
+        verify(manager, never()).saveCaseIssue(any());
+    }
+
+    private io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue summaryIssue() {
+        var issue = new io.github.carlos_emr.carlos.casemgmt.model.Issue();
+        issue.setId(17L);
+        issue.setCode("MedHistory");
+        when(manager.getIssueInfoByCode("MedHistory")).thenReturn(issue);
+        var summary = new io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue();
+        summary.setId(18L);
+        summary.setIssue(issue);
+        return summary;
+    }
+
     private static io.github.carlos_emr.carlos.webserv.rest.to.model.NoteIssueTo1 issueNote(int id) {
         var envelope = new io.github.carlos_emr.carlos.webserv.rest.to.model.NoteIssueTo1();
         envelope.getEncounterNote().setNoteId(id);
         envelope.getEncounterNote().setNote("Test issue note");
+        envelope.getEncounterNote().setSummaryCode("medhx");
+        envelope.getEncounterNote().setPosition(1);
         return envelope;
     }
 

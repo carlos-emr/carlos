@@ -1748,6 +1748,14 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             note.setPosition(newPos);
         }
 
+        String authorizedProgram = (String) request.getAttribute(AUTHORIZED_NOTE_PROGRAM);
+        for (CaseManagementNote sibling : curCPPNotes) {
+            if (notePositions.containsKey(sibling.getId())
+                    && !canReadAutosaveNote(loggedInInfo, demo, authorizedProgram, sibling)) {
+                throw new SecurityException("Clinical note access denied");
+            }
+        }
+
         int revision;
 
         if (note.getRevision() != null) {
