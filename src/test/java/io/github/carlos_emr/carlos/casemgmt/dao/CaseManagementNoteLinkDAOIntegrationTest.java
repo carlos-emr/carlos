@@ -59,6 +59,7 @@ public class CaseManagementNoteLinkDAOIntegrationTest extends CarlosTestBase {
     private CaseManagementNoteLinkDAO caseManagementNoteLinkDAO;
 
     @Autowired
+    @Qualifier("CaseManagementNoteDAO")
     private CaseManagementNoteDAO notes;
 
     @Test
