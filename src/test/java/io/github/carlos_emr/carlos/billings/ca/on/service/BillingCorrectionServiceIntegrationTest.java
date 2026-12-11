@@ -454,6 +454,78 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldPreserveAnUndatedLegacyLineWithoutAnAudit_whenItsEditAndSpareRowAreUnchanged() {
+        BillingONItem item = persistItem("A007A", "1", "20.00", "O");
+        // Model the nullable date on an imported header; the entry-page setter requires a date.
+        entityManager.createQuery("UPDATE BillingONCHeader1 h SET h.billingDate = null WHERE h.id = :id")
+                .setParameter("id", persistedHeader.getId()).executeUpdate();
+        entityManager.find(BillingONItem.class, item.getId()).setServiceDate(null);
+        entityManager.flush();
+        entityManager.clear();
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        request.setParameter("xml_appointment_date", "");
+        request.setParameter("xml_diagnostic_detail", "250");
+        renderRow(0, "A007A", "1", "20.00");
+        // The browser renders all three originals and edited fields on an unused row as blank.
+        renderRow(1, "", "", "");
+
+        service.updateInvoice(loggedInInfo, request);
+
+        BillingONCHeader1 reloaded = reloadWithItems();
+        assertThat(reloaded.getBillingItems()).singleElement().satisfies(stored -> {
+            assertThat(stored.getId()).isEqualTo(item.getId());
+            assertThat(stored.getServiceDate()).isNull();
+        });
+        assertThat(reloaded.getBillingDate()).isNull();
+        assertThat(reloaded.getTotal()).isEqualByComparingTo("20.00");
+        assertThat(auditedItemIds()).isEmpty();
+    }
+
+    @Test
+    void shouldAuditTheExistingLine_whenOnlyItsServiceDateChanges() {
+        BillingONItem item = persistItem("A007A", "1", "20.00", "O");
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        request.setParameter("xml_appointment_date", "2026-03-05");
+        request.setParameter("xml_diagnostic_detail", "250");
+        renderRow(0, "A007A", "1", "20.00");
+
+        service.updateInvoice(loggedInInfo, request);
+
+        assertThat(reloadWithItems().getBillingItems()).singleElement().satisfies(stored -> {
+            assertThat(stored.getId()).isEqualTo(item.getId());
+            assertThat(stored.getServiceDate()).isEqualTo(java.sql.Date.valueOf("2026-03-05"));
+            assertThat(stored.getFee()).isEqualTo("20.00");
+        });
+        assertThat(auditedItemIds()).containsExactly(item.getId());
+    }
+
+    @Test
+    void shouldPreserveOneUnitAtItsExistingPrice_whenALegacyCorrectionPostsNonnumericUnits() {
+        BillingONItem original = persistItem("A007A", "2", "20.00", "O");
+        prepareCorrection("HCP");
+        request.setParameter("status", "O");
+        request.setParameter("xml_diagnostic_detail", "250");
+        renderRow(0, "A007A", "2", "20.00");
+        request.setParameter("servicecode0", "A007A");
+        request.setParameter("billingunit0", "two");
+        request.setParameter("billingamount0", "20.00");
+
+        service.updateInvoice(loggedInInfo, request);
+        entityManager.flush();
+        entityManager.clear();
+
+        BillingONCHeader1 reloaded = bCh1Dao.findWithItems(persistedHeader.getId());
+        assertThat(reloaded.getBillingItems()).singleElement().satisfies(item -> {
+            assertThat(item.getId()).isEqualTo(original.getId());
+            assertThat(item.getServiceCount()).isEqualTo("1");
+            assertThat(item.getFee()).isEqualTo("10.00");
+        });
+        assertThat(reloaded.getTotal()).isEqualByComparingTo("10.00");
+    }
+
+    @Test
     void shouldKeepTheTypedLineTotal_whenTheAmountIsCorrectedWithTheUnitCount() {
         persistItem("A007A", "2", "20.00");
         prepareCorrection("HCP");

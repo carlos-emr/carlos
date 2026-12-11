@@ -470,8 +470,9 @@ class OhipClaimFileServiceUnitTest {
         verify(persist).run();
     }
 
-    @Test
-    void shouldLeaveOutClaimFiledInLaterBatch_whenRegeneratingEarlierFile() throws Exception {
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldLeaveOutClaimFiledInLaterBatch_whenRegeneratingEarlierFile(boolean simulation) throws Exception {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         BillingONCHeader1 a = billedClaim(12345678, 42);
         BillingONCHeader1 b = billedClaim(12345679, 99);
@@ -481,7 +482,7 @@ class OhipClaimFileServiceUnitTest {
         writeFiledRecords("HJ999998.003", "1234567890AB19800101", "12345678", "12345679");
         stubRegeneratedClaims(List.of(a, b), List.of(hcpItem(), itemB));
 
-        regenerateBatch42(loggedInInfo);
+        regenerateBatch42(loggedInInfo, simulation);
 
         assertThat(claimRecord(service.getValue(), "12345678")).isNotEmpty();
         assertThat(service.getValue()).doesNotContain("12345679");
@@ -489,12 +490,41 @@ class OhipClaimFileServiceUnitTest {
                 .contains("The billing no:12345679 was sent again in a later claim file");
         assertThat(service.getErrorFatalMsg()).isEmpty();
         assertThat(service.getRecordCount()).isEqualTo(1);
+        if (!simulation) {
+            assertThat(service.getHtmlCode()).contains(
+                    "<td colspan='11'><font color='red'>The billing no:12345679 was sent again in a later claim file");
+        }
 
         when(cheaderDao.find(12345678)).thenReturn(a);
         when(headerDao.find(42)).thenReturn(new io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONHeader());
         service.finalizeGeneratedDisk();
         verify(cheaderDao, never()).find(12345679);
         assertThat(b.getHeaderId()).isEqualTo(99);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {" "})
+    void shouldIncludeTheFiledClaimInSimulation_whenThePreviewBatchIdIsMissing(String batchId) throws Exception {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        var claim = billedClaim(12345678, 99);
+        stubPatient123(loggedInInfo, chartWithProvince("ON"));
+        writeFiledRecords("HJ999998.003", "1234567890AB19800101", "12345678");
+        stubRegeneratedClaims(List.of(claim), List.of(hcpItem()));
+        var preview = completeBatchHeader();
+        preview.setId(batchId);
+        service.setCurrentBatchHeader(preview);
+        prepare(service);
+        service.setOhipFilename("HJ999998.003");
+        service.readInBillingNo();
+
+        service.createBillingFileStr(loggedInInfo, "0", new String[]{"B"}, true, "P", false);
+
+        assertThat(claimRecord(service.getValue(), "12345678")).isNotEmpty();
+        assertThat(service.getRecordCount()).isEqualTo(1);
+        assertThat(service.getErrorMsg()).doesNotContain("sent again in a later claim file");
+        assertThat(claim.getHeaderId()).isEqualTo(99);
+        verify(cheaderDao, never()).merge(any());
     }
 
     @Test
@@ -554,23 +584,21 @@ class OhipClaimFileServiceUnitTest {
         verify(cheaderDao).merge(claim);
     }
 
-    @Test
-    void shouldFinalizeBilledClaim_whenItsHeaderIdIsZeroOrAlreadyThisBatch() throws Exception {
-        BillingONCHeader1 legacy = billedClaim(42, 0);
-        BillingONCHeader1 same = billedClaim(43, 12);
-        when(cheaderDao.find(42)).thenReturn(legacy);
-        when(cheaderDao.find(43)).thenReturn(same);
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(ints = {0, 12})
+    void shouldFinalizeBilledClaim_whenThePriorBatchIsMissingOrUnchanged(Integer priorBatch) throws Exception {
+        BillingONCHeader1 claim = billedClaim(42, priorBatch);
+        when(cheaderDao.find(42)).thenReturn(claim);
 
         service.updateHeader1BilledBatchId("42", "12");
-        service.updateHeader1BilledBatchId("43", "12");
 
-        assertThat(legacy.getHeaderId()).isEqualTo(12);
-        assertThat(same.getHeaderId()).isEqualTo(12);
-        verify(cheaderDao).merge(legacy);
-        verify(cheaderDao).merge(same);
+        assertThat(claim.getHeaderId()).isEqualTo(12);
+        assertThat(claim.getStatus()).isEqualTo("B");
+        verify(cheaderDao).merge(claim);
     }
 
-    private BillingONCHeader1 billedClaim(int id, int headerId) throws Exception {
+    private BillingONCHeader1 billedClaim(int id, Integer headerId) throws Exception {
         BillingONCHeader1 claim = hcpHeader();
         setEntityId(claim, id);
         claim.setStatus("B");
@@ -580,14 +608,18 @@ class OhipClaimFileServiceUnitTest {
 
     /** Regenerates the file of batch 42 the way the regeneration path stages it. */
     private void regenerateBatch42(LoggedInInfo loggedInInfo) {
-        var header = new io.github.carlos_emr.carlos.billings.ca.on.dto.BillingBatchHeaderDto();
+        regenerateBatch42(loggedInInfo, true);
+    }
+
+    private void regenerateBatch42(LoggedInInfo loggedInInfo, boolean simulation) {
+        var header = completeBatchHeader();
         header.setId("42");
         service.stageRegeneratedBatchHeader(header, () -> { });
         prepare(service);
         service.setOhipFilename("HJ999998.003");
         service.readInBillingNo();
         service.setEFlag("1");
-        service.createBillingFileStr(loggedInInfo, "42", new String[] {"B"}, true, "P", false);
+        service.createBillingFileStr(loggedInInfo, "42", new String[] {"B"}, simulation, "P", false);
     }
 
     @Test
@@ -751,6 +783,29 @@ class OhipClaimFileServiceUnitTest {
         assertThat(service.getHtmlCode())
                 .contains("<td bgcolor='FFFFFF'>")
                 .contains("<td bgcolor='#C0FFEE'>");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {" ", "null"})
+    void shouldRenderAnUnassignedClinicInTheSiteFile_whenTheStoredClinicIsMissing(String clinic) throws Exception {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BillingONCHeader1 claim = hcpHeader();
+        claim.setClinic(clinic);
+        stubPatient123(loggedInInfo, chartWithProvince("ON"));
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("O")), any(DateRange.class)))
+                .thenReturn(List.of(claim));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678))).thenReturn(List.of(hcpItem()));
+        service.stageRegeneratedBatchHeader(completeBatchHeader(), () -> { });
+        prepare(service);
+
+        service.createSiteBillingFileStr(loggedInInfo, "42", new String[]{"O"});
+
+        assertThat(claimRecord(service.getValue(), "12345678")).contains("12345678HCPP");
+        assertThat(service.getOhipClaim()).isEqualTo("1");
+        assertThat(service.getCurrentClaimHeader().getClinic()).isEmpty();
+        assertThat(service.getHtmlCode()).contains("<td bgcolor='FFFFFF'>");
+        verify(siteDao, never()).getByLocation(any());
     }
 
     /** Claim 12345679, every item of it deleted or settled, listed before claim 12345678 and its one item. */
@@ -1218,6 +1273,19 @@ class OhipClaimFileServiceUnitTest {
         int start = value.indexOf("\nHER");
         String her = value.substring(start, value.indexOf('\r', start) + 1);
         assertThat(her).hasSize(81).endsWith("BC" + " ".repeat(47) + "\r");
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {" "})
+    void shouldKeepOntarioFields_whenTheStoredHealthCardProvinceIsMissing(String province) throws Exception {
+        runClaimWithChart(hcpHeader(), chartWithProvince(province));
+
+        assertThat(claimRecord(service.getValue(), "12345678"))
+                .contains("1234567890AB1980010112345678HCPP");
+        assertThat(service.getValue()).doesNotContain("\nHER");
+        assertThat(service.getErrorMsg()).isEmpty();
         assertThat(service.getErrorFatalMsg()).isEmpty();
     }
 

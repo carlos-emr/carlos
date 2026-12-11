@@ -518,6 +518,30 @@ class BillingOnClaimPersisterIntegrationTest extends CarlosTestBase {
         }
     }
 
+    @Test
+    void shouldPreserveTheExistingExtension_whenItsLegacyKeyIsNull() {
+        TransactionTemplate tx = readCommittedTransactions();
+        var owned = tx.execute(status -> createInvoiceWithPayment());
+        try {
+            int extensionId = tx.execute(status ->
+                    linkedExt(owned.bill(), owned.payment(), null, "FAKE legacy metadata").getId());
+
+            tx.executeWithoutResult(status -> deletionService().deletePayment(owned.payment()));
+
+            tx.executeWithoutResult(status -> {
+                assertThat(paymentDao.find(owned.payment())).isNull();
+                BillingONExt retained = extDao.find(extensionId);
+                assertThat(retained).isNotNull();
+                assertThat(retained.getBillingNo()).isEqualTo(owned.bill());
+                assertThat(retained.getPaymentId()).isNull();
+                assertThat(retained.getKeyVal()).isNull();
+                assertThat(retained.getValue()).isEqualTo("FAKE legacy metadata");
+            });
+        } finally {
+            tx.executeWithoutResult(status -> cleanupOwnedFixture(owned));
+        }
+    }
+
     private PaymentFixture createInvoiceWithPayment() {
         int billingNo = createHeader();
         var invoice = headerDao.find(billingNo);

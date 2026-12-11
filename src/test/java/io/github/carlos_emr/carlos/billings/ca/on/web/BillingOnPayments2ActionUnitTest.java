@@ -59,6 +59,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -294,6 +297,57 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(model.isAmountsUnconfirmed()).isFalse();
         assertThat(model.getPayments().get(1).balanceDisplay()).isEqualTo(model.getBalanceDisplay());
+    }
+
+    @Test
+    void shouldUseThePaymentInvoiceTotal_whenAReceiptListHasNoExplicitTotal() {
+        var header = new BillingONCHeader1();
+        header.setTotal(new BigDecimal("75.00"));
+        header.setPaid(new BigDecimal("25.00"));
+        var payment = carlosPayment(1, "25.00");
+        payment.setBillingOnCheader1(header);
+        var ledger = BillingPaymentLedger.of(header, List.of(payment));
+
+        var model = new BillingOnPayments2Action().buildPaymentsViewModel(
+                42, List.of(), ledger.entries(), null, new BigDecimal("50.00"), List.of());
+
+        assertThat(model.getPayments()).singleElement()
+                .extracting(BillingOnThirdPartyPaymentsViewModel.PaymentRow::balanceDisplay)
+                .isEqualTo(model.getBalanceDisplay());
+        assertThat(model.getBalanceDisplay()).isEqualTo(java.text.NumberFormat.getCurrencyInstance().format(50));
+    }
+
+    @Test
+    void shouldRenderNoReceipts_whenTheJspHasNoPaymentList() {
+        var model = new BillingOnPayments2Action().buildPaymentsViewModel(
+                42, null, null, null, null, List.of());
+
+        assertThat(model.getItems()).isEmpty();
+        assertThat(model.getPayments()).isEmpty();
+        assertThat(model.isAmountsUnconfirmed()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldMarkUnknownLegacyAmountsWithoutInventingABalanceAdjustment_whenNoUnlistedNetIsAvailable(boolean missingNet) {
+        var header = new BillingONCHeader1();
+        header.setTotal(new BigDecimal("100.00"));
+        header.setPaid(new BigDecimal("20.00"));
+        // A zero-total payment whose amount was never stored cannot be itemized. The other
+        // receipt already accounts for the running-paid figure, so no adjustment can be added.
+        var missing = oscar19Payment(1, "70.00");
+        var recorded = carlosPayment(2, "20.00");
+        var ledger = BillingPaymentLedger.of(header, List.of(missing, recorded));
+        assertThat(ledger.amountsConfirmed()).isFalse();
+
+        var net = missingNet ? null : BillingOnPayments2Action.unlistedNet(ledger);
+        var model = new BillingOnPayments2Action().buildPaymentsViewModel(
+                42, List.of(), ledger.entries(), net, header.getTotal(), ledger.balance(header.getTotal()), List.of());
+
+        java.text.NumberFormat currency = java.text.NumberFormat.getCurrencyInstance();
+        assertThat(model.isAmountsUnconfirmed()).isTrue();
+        assertThat(model.getPayments()).extracting(BillingOnThirdPartyPaymentsViewModel.PaymentRow::balanceDisplay)
+                .containsExactly(currency.format(100), currency.format(80));
     }
 
     @Test
@@ -791,6 +845,83 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldShowTheConfirmedLinkedRefund_whenAnOscar19ReceiptIsOpened() {
+        var header = new BillingONCHeader1();
+        header.setTotal(new BigDecimal("100.00"));
+        header.setPaid(new BigDecimal("20.00"));
+        var oldRefund = oscar19Payment(19, "12.50");
+        oldRefund.setBillingNo(42);
+        oldRefund.getBillingONExtItems().getFirst().setKeyVal(BillingONExtDao.KEY_REFUND);
+        var receipt = carlosPayment(20, "32.50");
+        var paymentDao = mock(BillingONPaymentDao.class);
+        when(paymentDao.find(19)).thenReturn(oldRefund);
+        when(paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(oldRefund, receipt));
+        registerMock(BillingONPaymentDao.class, paymentDao);
+        var headerDao = mock(BillingONCHeader1Dao.class);
+        when(headerDao.find((Object) Integer.valueOf(42))).thenReturn(header);
+        registerMock(BillingONCHeader1Dao.class, headerDao);
+        var request = viewPaymentRequest(19);
+
+        assertThat(new BillingOnPayments2Action().viewPayment_ext()).isEqualTo("viewPayment");
+
+        assertDisplayedPaymentAmounts(request, "0.00", "0.00", "0.00", "12.50");
+        var ledger = BillingPaymentLedger.of(header, List.of(oldRefund, receipt));
+        assertThat(ledger.amountsConfirmed()).isTrue();
+        var model = new BillingOnPayments2Action().buildPaymentsViewModel(
+                42, List.of(), ledger.entries(), header.getTotal(), ledger.balance(header.getTotal()), List.of());
+        assertThat(model.isAmountsUnconfirmed()).isFalse();
+        assertThat(model.getPayments()).extracting(BillingOnThirdPartyPaymentsViewModel.PaymentRow::totalRefund)
+                .containsExactly("12.50", "0.00");
+    }
+
+    enum MissingLedger { BILLING_NO, INVOICE, PAYMENT_ENTRY }
+
+    @ParameterizedTest
+    @EnumSource(MissingLedger.class)
+    void shouldUseStoredReceiptTotals_whenNoMatchingLedgerEntryCanBeLoaded(MissingLedger unavailable) {
+        var payment = carlosPayment(22, "20.00");
+        payment.setTotal_discount(new BigDecimal("2.00"));
+        payment.setTotal_credit(new BigDecimal("3.00"));
+        payment.setTotal_refund(new BigDecimal("4.00"));
+        var paymentDao = mock(BillingONPaymentDao.class);
+        when(paymentDao.find(22)).thenReturn(payment);
+        registerMock(BillingONPaymentDao.class, paymentDao);
+        var headerDao = mock(BillingONCHeader1Dao.class);
+        registerMock(BillingONCHeader1Dao.class, headerDao);
+        if (unavailable == MissingLedger.BILLING_NO) {
+            payment.setBillingNo(null);
+        }
+        if (unavailable == MissingLedger.PAYMENT_ENTRY) {
+            when(headerDao.find((Object) Integer.valueOf(42))).thenReturn(new BillingONCHeader1());
+            when(paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of());
+        }
+        var request = viewPaymentRequest(22);
+
+        assertThat(new BillingOnPayments2Action().viewPayment_ext()).isEqualTo("viewPayment");
+
+        assertDisplayedPaymentAmounts(request, "20.00", "2.00", "3.00", "4.00");
+        if (unavailable == MissingLedger.BILLING_NO) {
+            org.mockito.Mockito.verifyNoInteractions(headerDao);
+        }
+    }
+
+    private MockHttpServletRequest viewPaymentRequest(int paymentId) {
+        var request = new MockHttpServletRequest();
+        request.setMethod("GET");
+        request.setParameter("billPaymentId", String.valueOf(paymentId));
+        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        return request;
+    }
+
+    private static void assertDisplayedPaymentAmounts(MockHttpServletRequest request,
+            String paid, String discount, String credit, String refund) {
+        assertThat((BigDecimal) request.getAttribute("paymentAmountPaid")).isEqualByComparingTo(paid);
+        assertThat((BigDecimal) request.getAttribute("paymentAmountDiscount")).isEqualByComparingTo(discount);
+        assertThat((BigDecimal) request.getAttribute("paymentAmountCredit")).isEqualByComparingTo(credit);
+        assertThat((BigDecimal) request.getAttribute("paymentAmountRefund")).isEqualByComparingTo(refund);
+    }
+
+    @Test
     void shouldRenderViewPaymentJsp_againstBillingClaimItemRecordProperties() throws Exception {
         String jsp = Files.readString(Path.of(
                 "src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingON3rdViewPayment.jsp"));
@@ -1064,6 +1195,20 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         // The repeat ends as the first save did, so the window reports success and reloads.
         assertThat(firstResponse.getContentAsString()).isEqualTo("{\"ret\":0}");
         assertThat(repeatResponse.getContentAsString()).isEqualTo("{\"ret\":0}");
+    }
+
+    @Test
+    void shouldSettleWithoutAddingAReceipt_whenALegacyWindowHasNoSubmissionToken() throws Exception {
+        BillingPaymentSaveService saveService = openInvoice4242();
+        var request = savePaymentRequestWithItem("0.00", "0.00");
+        request.removeParameter(FormSubmissionGuard.PARAMETER);
+        request.setParameter("status", BillingONCHeader1.SETTLED);
+
+        MockHttpServletResponse response = send(request);
+
+        assertThat(response.getContentAsString()).isEqualTo("{\"ret\":0}");
+        verify(saveService).updateStatusOnly(4242, BillingONCHeader1.SETTLED);
+        verify(saveService, never()).saveThirdPartyPayment(any());
     }
 
     @Test

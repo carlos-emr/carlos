@@ -125,6 +125,19 @@ class BillingOnStatusViewModelAssemblerRoutingUnitTest extends CarlosUnitTestBas
     }
 
     @Test
+    void shouldShowAnEmptyStatusReport_whenTheHeaderLookupReturnsNull() {
+        when(statusPrep.getBills(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(null);
+
+        BillingOnStatusViewModel report = assembler.assemble(baseRequest(), loggedInInfo);
+
+        assertThat(report.getBillRows()).isEmpty();
+        assertThat(report.getPatientCount()).isZero();
+        assertThat(report.getTotalBilled()).isEqualTo("0.00");
+        assertThat(report.getTotalPaid()).isEqualTo("0.00");
+    }
+
+    @Test
     void shouldRouteToGetBillsWithSorting_whenBothFiltersPresent() {
         MockHttpServletRequest req = baseRequest();
         req.setParameter("serviceCode", "A001");

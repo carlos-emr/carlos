@@ -198,6 +198,25 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
                 "Warning: percentage code E409A is billed once; its unit count was ignored.");
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPriceThePercentageOnceWithoutWarning_whenItsUnitIsOmitted(boolean useServiceGrid) {
+        MockHttpServletRequest request = baseRequest("1");
+        request.removeParameter("serviceUnit1");
+        if (useServiceGrid) {
+            request.removeParameter("serviceDate1");
+            request.setParameter("code_xml_E409A", "E409A");
+            request.setParameter("desc_xml_E409A", "Percentage premium");
+            request.setParameter("perc_xml_E409A", "0.5");
+        }
+
+        var model = service.assemble(request, mock(LoggedInInfo.class));
+
+        assertThat(model.getTotalAmount()).isEqualTo("45.00");
+        assertThat(model.getCalculationHtml()).contains("E409A (1)", "15.00");
+        assertThat(model.getCombinedMsgs()).doesNotContain("unit count was ignored");
+    }
+
     @Test
     void shouldNotWarn_whenPercentageUnitIsOne() {
         BillingShortcutPg2ViewModel model = service.assemble(baseRequest("01"), mock(LoggedInInfo.class));

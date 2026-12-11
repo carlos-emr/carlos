@@ -175,10 +175,17 @@ class PdfRecordPrinterTemplateCacheUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldWriteNothing_whenTemplateDoesNotCompile() throws Exception {
-        Path template = tempDir.resolve("invoice.jrxml");
-        Files.writeString(template, "not xml", StandardCharsets.UTF_8);
+    void shouldWriteNothing_whenAResizedClinicTemplateHasTheCachedTimestampAndFailsToCompile() throws Exception {
+        Path template = writeDefaultTemplate();
         CarlosProperties.getInstance().setProperty(TEMPLATE_PROPERTY, template.toString());
+        assertThat(PdfRecordPrinter.billingInvoiceTemplate().getName()).isEqualTo("billingInvoice");
+
+        var originalTime = Files.getLastModifiedTime(template);
+        long originalSize = Files.size(template);
+        Files.writeString(template, "not xml", StandardCharsets.UTF_8);
+        Files.setLastModifiedTime(template, originalTime);
+        assertThat(Files.getLastModifiedTime(template)).isEqualTo(originalTime);
+        assertThat(Files.size(template)).isLessThan(originalSize);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
 
         new PdfRecordPrinter(out).printBillingInvoice(1, Locale.CANADA);

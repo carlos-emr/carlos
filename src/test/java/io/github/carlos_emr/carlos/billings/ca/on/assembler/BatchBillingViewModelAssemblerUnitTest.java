@@ -138,6 +138,24 @@ class BatchBillingViewModelAssemblerUnitTest {
     }
 
     @Test
+    void shouldMarkTheExistingRowOnlyOnce_whenARemovedSelectionReappearsBeforeRedisplay() {
+        request.setParameter("providers", "999998");
+        request.setParameter("service_code", "A007A");
+        // The failure snapshot names SECOND, but the same checkbox value is back in the current list.
+        var refusal = new BatchBillingViewModelAssembler.Refusal("Nothing was billed.",
+                List.of(FIRST, SECOND), Set.of(SECOND), BatchBillingViewModelAssembler.REMOVED_ROW_LABEL_KEY);
+
+        var model = assembler.assembleAfterRefusal(request, refusal);
+
+        assertThat(model.getRows()).extracting(BatchBillingViewModel.Row::getCheckboxValue,
+                        BatchBillingViewModel.Row::isChecked, BatchBillingViewModel.Row::isRefused,
+                        BatchBillingViewModel.Row::getRemovedSelectionNumber)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(FIRST, true, false, 0),
+                        org.assertj.core.groups.Tuple.tuple(SECOND, false, true, 0),
+                        org.assertj.core.groups.Tuple.tuple(THIRD, false, false, 0));
+    }
+
+    @Test
     void shouldKeepBothSubmittedPositions_whenARemovedSelectionWasRepeated() {
         request.setParameter("providers", "999998");
         request.setParameter("service_code", "A007A");

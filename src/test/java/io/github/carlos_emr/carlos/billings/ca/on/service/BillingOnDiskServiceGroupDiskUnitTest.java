@@ -149,6 +149,18 @@ class BillingOnDiskServiceGroupDiskUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectMissingSession_beforeResolvingRegenerationOwnership() {
+        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(null);
+        MockHttpServletRequest request = allProvidersRequest();
+        request.setParameter("diskId", String.valueOf(DISK_ID));
+
+        assertThatThrownBy(() -> service.regenerateDisk(request))
+                .isInstanceOf(SecurityException.class).hasMessage("missing session");
+
+        org.mockito.Mockito.verifyNoInteractions(security, reviews, providerDao, diskCreationService, claimFileFactory, transactionService);
+    }
+
+    @Test
     void shouldGenerateOnlyEligibleTeamMembers_whenAllProvidersIncludesOtherSoloAndGroupBillers() {
         when(security.hasPrivilege(login, "_team_billing_only", "r", null)).thenReturn(true);
         when(reviews.getTeamProviderBillingStr(CURRENT_USER)).thenReturn(List.of(
@@ -784,6 +796,49 @@ class BillingOnDiskServiceGroupDiskUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(io.github.carlos_emr.carlos.billings.ca.on.validator.ClaimFileValidationException.class);
 
         verify(transactionService).retireUnpublishedDisk(DISK_ID);
+    }
+
+    @Test
+    void shouldRetireTheUnpublishedSoloDisk_whenAllProvidersIncludesAnInvalidSoloClaim() {
+        BillingProviderDto solo = provider("101");
+        solo.setBillingGroupNo("0000");
+        when(diskCreationService.getCurSoloProvider()).thenReturn(List.of(solo));
+        when(diskCreationService.createNewSoloDiskName("101", CURRENT_USER)).thenReturn(DISK_ID);
+        OhipClaimFileService broken = memberWriter("invalid solo claim", BigDecimal.TEN, 1);
+        when(broken.getErrorFatalMsg()).thenReturn("Item: non-ASCII character! - 5<br>");
+        when(claimFileFactory.getObject()).thenReturn(broken);
+
+        assertThatThrownBy(() -> service.generateNewDisk(allProvidersRequest()))
+                .isInstanceOf(io.github.carlos_emr.carlos.billings.ca.on.validator.ClaimFileValidationException.class)
+                .hasMessageContaining("non-ASCII character");
+
+        verify(transactionService).retireUnpublishedDisk(DISK_ID);
+        verify(broken, never()).writeNewFile(anyString(), any(BillingOutputFiles.NewFiles.class));
+        verify(broken, never()).writeNewHtml(anyString(), any(BillingOutputFiles.NewFiles.class));
+        verify(transactionService, never()).finalizeGeneratedDisk(any(), anyInt(), any());
+    }
+
+    @Test
+    void shouldPublishTheSoloFileAndPreview_whenAllProvidersIncludesAValidSoloClaim() {
+        BillingProviderDto solo = provider("101");
+        solo.setBillingGroupNo("0000");
+        when(diskCreationService.getCurSoloProvider()).thenReturn(List.of(solo));
+        when(diskCreationService.createNewSoloDiskName("101", CURRENT_USER)).thenReturn(DISK_ID);
+        when(diskCreationService.getOhipfilename(DISK_ID)).thenReturn("solo.txt");
+        when(diskCreationService.getHtmlfilename(DISK_ID, "101")).thenReturn("solo.html");
+        OhipClaimFileService writer = memberWriter("FAKE solo claim", BigDecimal.TEN, 1);
+        org.mockito.Mockito.doCallRealMethod().when(writer).setOhipFilename(anyString());
+        org.mockito.Mockito.doCallRealMethod().when(writer).setHtmlFilename(anyString());
+        org.mockito.Mockito.doCallRealMethod().when(writer).writeNewFile(anyString(), any());
+        org.mockito.Mockito.doCallRealMethod().when(writer).writeNewHtml(anyString(), any());
+        when(claimFileFactory.getObject()).thenReturn(writer);
+
+        service.generateNewDisk(allProvidersRequest());
+
+        assertThat(outputDirectory.resolve("solo.txt")).hasContent("FAKE solo claim");
+        assertThat(outputDirectory.resolve("solo.html")).hasContent("<html>FAKE solo claim</html>");
+        verify(transactionService).finalizeGeneratedDisk(eq(writer), eq(DISK_ID), any());
+        verify(transactionService, never()).retireUnpublishedDisk(DISK_ID);
     }
 
     @Test

@@ -55,6 +55,13 @@ class BillingShortcutPg2SliLabelUnitTest {
     }
 
     @Test
+    void shouldDistinguishServiceLocations_whenSelectionIsMissingOrReal() {
+        assertThat(BillingShortcutPg2Service.isSliNotApplicable(null, "1234")).isTrue();
+        assertThat(BillingShortcutPg2Service.isSliNotApplicable("HOP", null)).isFalse();
+        assertThat(BillingShortcutPg2Service.isSliNotApplicable("HOP", "1234")).isFalse();
+    }
+
+    @Test
     void shouldBeNotApplicable_whenSliIsTheClinicNumber() {
         assertThat(BillingShortcutPg2Service.isSliNotApplicable("1234", "1234")).isTrue();
     }
