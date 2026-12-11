@@ -495,10 +495,16 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             when(demographics.getDemographicContacts(loggedInInfo, 42)).thenReturn(List.of(relationship));
             when(demographics.getDemographic(loggedInInfo, 43)).thenReturn(contact);
 
+            org.mockito.Mockito.lenient().when(demographics.getDemographicExt(loggedInInfo, 42, "demo_cell"))
+                    .thenReturn(new DemographicExt("p", 42, "demo_cell", "416-555-0101"));
+            when(demographics.getDemographicExt(loggedInInfo, 43, "demo_cell")).thenReturn(null);
             assertContactPhones("");
-            when(demographics.getDemographicExt(eq(loggedInInfo), anyInt(), eq("demo_cell")))
+            when(demographics.getDemographicExt(loggedInInfo, 43, "demo_cell"))
                     .thenReturn(new DemographicExt("p", 43, "demo_cell", ""));
             assertContactPhones("");
+            when(demographics.getDemographicExt(loggedInInfo, 43, "demo_cell"))
+                    .thenReturn(new DemographicExt("p", 43, "demo_cell", "416-555-0102"));
+            assertContactPhones("416-555-0102");
         }
 
         private void assertContactPhones(String expected) throws Exception {
@@ -584,6 +590,22 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             assertThat(posted.getSin()).isEqualTo("FAKE-SIN");
             assertThat(posted.getHin()).isEqualTo("FAKE-HIN");
             verify(records).findFreshForUpdate(42);
+        }
+
+        @Test
+        void shouldPreserveLegacyPhoneBytes_whenWholeRecordEditDoesNotChangeThem() throws Exception {
+            Demographic stored = new Demographic();
+            ReflectionTestUtils.setField(stored, "phone", "416-555-0100");
+            ReflectionTestUtils.setField(stored, "phone2", "416.555.0101");
+            data.setPhone(stored.getPhone());
+            data.setAlternativePhone(stored.getPhone2());
+            posted.setPhone(data.getPhone());
+            posted.setPhone2(data.getAlternativePhone());
+            when(records.findFreshForUpdate(42)).thenReturn(stored);
+
+            assertThat(applyIdentifierWritePolicy()).isNull();
+            assertThat(posted.phoneAsNumber().stored()).isEqualTo("416-555-0100");
+            assertThat(posted.phone2AsNumber().stored()).isEqualTo("416.555.0101");
         }
 
         @Test

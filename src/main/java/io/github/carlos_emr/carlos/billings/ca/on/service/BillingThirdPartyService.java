@@ -157,9 +157,9 @@ public class BillingThirdPartyService {
     }
 
     /** Validate the two visible controls before changing any part of an address. */
-    public int saveAddressForm(HttpServletRequest request, HttpServletResponse response, Integer id, Properties val) {
+    public Integer saveAddressForm(HttpServletRequest request, HttpServletResponse response, Integer id, Properties val) {
         var row = id == null ? new Billing3rdPartyAddress() : dao.find(id.intValue());
-        if (row == null) return 0;
+        if (row == null) return null;
         var phones = new PhoneColumnForm(request, "billing_on_3rdPartyAddress", null);
         phones.add("telephone", "telephone", "admin.billingreferralAdmin.col.phone", row.getTelephone(),
                 row::setTelephone, () -> row.telephoneAsNumber().stored());
@@ -168,7 +168,7 @@ public class BillingThirdPartyService {
         var checked = phones.check();
         if (checked.refused()) {
             phones.refuse(checked, response);
-            return 0;
+            return null;
         }
         phones.save(checked, () -> {
             copyAddress(row, val);

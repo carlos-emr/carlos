@@ -13,7 +13,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import static org.mockito.Mockito.*;
 
 @Tag("unit")
-class FacilityManager2ActionPhoneTest extends DirectoryPhoneWriterTestBase {
+class FacilityManager2ActionPhoneUnitTest extends DirectoryPhoneWriterTestBase {
     @Override protected String input() { return "facility.contactPhone"; }
     @Override protected String number(Object row) { return (String) ReflectionTestUtils.getField(row, "contactPhone"); }
 

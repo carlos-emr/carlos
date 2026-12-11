@@ -76,7 +76,7 @@ function normalize(raw, kind, hasExtBox) {
   let s = fold(raw), preferred = false;
   if (kind === "patient") {
     const stars = (s.match(/\*/g) || []).length;
-    if (stars === 1 && (s.startsWith("*") || s.endsWith("*"))) { preferred = true; s = s.replace("*", "").trim(); if (s === "") return {state: "flag", reason: "mark-without-number"}; }
+    if (stars === 1 && (s.startsWith("*") || s.endsWith("*"))) { preferred = true; s = (s.startsWith("*") ? s.slice(1) : s.slice(0, -1)).trim(); if (s === "") return {state: "flag", reason: "mark-without-number"}; }
     else if (stars) return {state: "flag", reason: "character-not-allowed"};
   }
   const k = kind === "fax" ? "fax" : "phone";

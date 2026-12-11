@@ -821,17 +821,17 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>multisite_fax_list</ap-name>
-		<ap-sql>SELECT GROUP_CONCAT(REPLACE(fax,';','') SEPARATOR ';') AS
-			fax_list FROM site WHERE status=1 ORDER BY site_id;
+		<ap-sql>SELECT JSON_ARRAYAGG(fax ORDER BY site_id) AS
+			carlos_fax_list_json FROM site WHERE status=1;
 		</ap-sql>
-		<ap-output>${fax_list}</ap-output>
+		<ap-output>${carlos_fax_list_json}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>multisite_phone_list</ap-name>
-		<ap-sql>SELECT GROUP_CONCAT(REPLACE(phone,';','') SEPARATOR ';') AS
-			phone_list FROM site WHERE status=1 ORDER BY site_id;
+		<ap-sql>SELECT JSON_ARRAYAGG(phone ORDER BY site_id) AS
+			carlos_phone_list_json FROM site WHERE status=1;
 		</ap-sql>
-		<ap-output>${phone_list}</ap-output>
+		<ap-output>${carlos_phone_list_json}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>multisite_full_address_list</ap-name>

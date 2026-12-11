@@ -1453,6 +1453,23 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        void shouldMatchLegacyAndCanonicalNumbers_whenSearchingByDisplayedPhone() {
+            first.setPhone("416-555-0100");
+            second.setPhone("416-555-0100");
+            demographicDao.save(first);
+            demographicDao.save(second);
+            patientEntityManager.flush();
+            patientEntityManager.createNativeQuery("UPDATE demographic SET phone=:phone WHERE demographic_no=:id")
+                    .setParameter("phone", "(416) 555-0100")
+                    .setParameter("id", first.getDemographicNo()).executeUpdate();
+            patientEntityManager.clear();
+            assertThat(search("search_phone", "416-555-0100", null, false, 0, 10))
+                    .extracting(Demographic::getDemographicNo)
+                    .contains(first.getDemographicNo(), second.getDemographicNo());
+            assertThat(search("search_phone", "unknown", null, false, 0, 10)).isEmpty();
+        }
+
+        @Test
         void shouldIncludeUnknownStatus_whenAllStatusSearchMatchesOnlyMobile() {
             first.setPhone("different");
             first.setPhone2("different");

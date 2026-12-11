@@ -28,24 +28,25 @@ public final class PhoneStorageState {
     private record Snapshot(Status status, long waitingCount) {
     }
 
-    private static volatile Snapshot current = new Snapshot(Status.NO_RUN_RECORD, 0);
+    private static final java.util.concurrent.atomic.AtomicReference<Snapshot> current =
+            new java.util.concurrent.atomic.AtomicReference<>(new Snapshot(Status.NO_RUN_RECORD, 0));
 
     private PhoneStorageState() {
     }
 
     /** @return true only when a conversion is on record and nothing was waiting at start */
     public static boolean active() {
-        return current.status() == Status.ACTIVE;
+        return current.get().status() == Status.ACTIVE;
     }
 
     /** @return what the check at start found; {@link Status#NO_RUN_RECORD} until it has run */
     public static Status status() {
-        return current.status();
+        return current.get().status();
     }
 
     /** @return how many contact values the check at start found not in the stored form */
     public static long waitingCount() {
-        return current.waitingCount();
+        return current.get().waitingCount();
     }
 
     /**
@@ -59,6 +60,6 @@ public final class PhoneStorageState {
         if (status == null) {
             throw new IllegalArgumentException("status");
         }
-        current = new Snapshot(status, waitingCount);
+        current.set(new Snapshot(status, waitingCount));
     }
 }

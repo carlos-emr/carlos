@@ -113,7 +113,7 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
         // per provider in a derived table rather than by correlated subqueries: property has no
         // index on provider_no, so a per-candidate subquery could rescan the table for each
         // provider. One row per provider also makes the limit count providers, not rows.
-        return entityManager().createQuery(
+        List<Object[]> rows = entityManager().createQuery(
                 "SELECT p, f.fax FROM Provider p JOIN ("
                 + "SELECT u.providerNo AS providerNo, MAX(TRIM(u.value)) AS fax FROM UserProperty u "
                 + "WHERE u.name = 'faxnumber' GROUP BY u.providerNo "
@@ -125,6 +125,10 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
                 .setParameter("term", "%" + literalTerm + "%")
                 .setMaxResults(limit)
                 .getResultList();
+        for (Object[] row : rows) {
+            row[1] = io.github.carlos_emr.carlos.phone.PhoneColumn.shown((String) row[1]);
+        }
+        return rows;
     }
 
     public boolean providerExists(String providerNo) {

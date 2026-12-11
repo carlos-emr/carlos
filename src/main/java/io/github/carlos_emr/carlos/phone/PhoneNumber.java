@@ -237,7 +237,7 @@ public final class PhoneNumber {
             return hasAreaCode() ? e164.substring(5) : e164.substring(2);
         }
         try {
-            return Long.toString(parse().getNationalNumber());
+            return PhoneNumberUtil.getInstance().getNationalSignificantNumber(parse());
         } catch (RuntimeException | NumberParseException e) {
             return "";
         }

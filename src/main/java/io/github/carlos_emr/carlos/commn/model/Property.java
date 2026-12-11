@@ -99,6 +99,10 @@ public class Property extends AbstractModel<Integer> implements Serializable {
     private void assign(String name, String typed) {
         String current = Objects.equals(this.name, name) ? this.value : null;
         this.name = name;
+        if (!io.github.carlos_emr.carlos.phone.PhoneFields.isContactKey("property", name)) {
+            this.value = StringUtils.trimToNull(typed);
+            return;
+        }
         String assigned = PhoneColumn.assignKeyValue("property", name, current, typed);
         // This writer historically cleared to SQL NULL. Preserve an existing blank on postback.
         this.value = name != null && StringUtils.isBlank(assigned) && !Objects.equals(current, assigned)

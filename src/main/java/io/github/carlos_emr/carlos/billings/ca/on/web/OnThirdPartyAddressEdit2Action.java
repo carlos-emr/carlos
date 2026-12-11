@@ -105,7 +105,7 @@ public class OnThirdPartyAddressEdit2Action extends ActionSupport {
             if (actionParam != null && actionParam.startsWith("edit")) {
                 if (companyName != null && companyName.equals(actionParam.substring("edit".length()))) {
                     Properties val = collectFormValues(request);
-                    boolean updated = thirdPartyService.saveAddressForm(request, response, Integer.valueOf(request.getParameter("id")), val) > 0;
+                    boolean updated = thirdPartyService.saveAddressForm(request, response, Integer.valueOf(request.getParameter("id")), val) != null;
                     if (updated) {
                         message = displayCompanyName + " is updated. "
                                 + "Type in a name and search first to see if it is available.";
@@ -126,8 +126,8 @@ public class OnThirdPartyAddressEdit2Action extends ActionSupport {
             } else if (actionParam != null && actionParam.startsWith("add")) {
                 if (companyName != null && companyName.equals(actionParam.substring("add".length()))) {
                     Properties val = collectFormValues(request);
-                    int added = thirdPartyService.saveAddressForm(request, response, null, val);
-                    if (added > 0) {
+                    Integer added = thirdPartyService.saveAddressForm(request, response, null, val);
+                    if (added != null) {
                         message = displayCompanyName + " is added. "
                                 + "Type in a name and search first to see if it is available.";
                         action = "search";

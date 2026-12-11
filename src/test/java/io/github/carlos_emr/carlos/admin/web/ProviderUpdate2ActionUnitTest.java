@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
 @Tag("unit")
-class ProviderUpdate2ActionTest extends ProviderRecordPhoneFormTestSupport {
+class ProviderUpdate2ActionUnitTest extends ProviderRecordPhoneFormTestSupport {
     @Override ActionSupport action() { return new ProviderUpdate2Action(); }
     @Override boolean creating() { return false; }
 

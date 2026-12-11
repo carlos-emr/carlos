@@ -19,7 +19,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import static org.mockito.Mockito.*;
 
 @Tag("unit")
-class ClinicManage2ActionPhoneTest extends DirectoryPhoneWriterTestBase {
+class ClinicManage2ActionPhoneUnitTest extends DirectoryPhoneWriterTestBase {
     @Override protected String input() { return "clinic.clinicPhone"; }
     @Override protected String number(Object row) { return (String) ReflectionTestUtils.getField(row, "clinicPhone"); }
 

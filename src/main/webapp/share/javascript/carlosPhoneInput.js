@@ -151,7 +151,7 @@
             return flag(raw, 'extensionNotDigits');
         }
         const marked = kind === 'patient' && /^(?:\*[^*]*|[^*]*\*)$/.test(s);
-        if (marked) s = strip(s.replace('*', ''));
+        if (marked) s = strip(s.startsWith('*') ? s.slice(1) : s.slice(0, -1));
         if (!s || placeholder.test(s) || /^(?:\([2-9](?!11)[0-9]{2}\)(?: ?-)?|[2-9](?!11)[0-9]{2} ?-)$/.test(s)
             || (/^[0x(). /-]+$/i.test(s) && /[0x]/i.test(s))) return result('empty', '');
         const number = whole(s) || fixed(s, kind);

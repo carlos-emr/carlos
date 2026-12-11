@@ -416,12 +416,24 @@ public final class CdsExportContactFieldReconciler {
         for (var group : Group.values()) {
             checkpoint.run();
             boolean proved = true;
-            for (String column : group.columns)
-                proved &=
-                        matches(
-                                previous.get(group.table()),
-                                column,
-                                expected.get(group.table()).get(column));
+            for (String column : group.columns) {
+                String sourceValue = expected.get(group.table()).get(column);
+                boolean exact = matches(previous.get(group.table()), column, sourceValue);
+                // An imported contact may have been written before or after phone normalization.
+                // Accept only a representation the corresponding native setter would have written.
+                if (!exact && group.table().equals("Contact") && sourceValue != null) {
+                    String normalized = switch (column) {
+                        case "residencePhone", "cellPhone", "workPhone" ->
+                                io.github.carlos_emr.carlos.phone.PhoneColumn.assign(null, sourceValue,
+                                        io.github.carlos_emr.carlos.phone.PhoneFieldKind.PHONE);
+                        case "workPhoneExtension" ->
+                                io.github.carlos_emr.carlos.phone.PhoneColumn.assignExtension(null, sourceValue);
+                        default -> sourceValue;
+                    };
+                    exact = matches(previous.get(group.table()), column, normalized);
+                }
+                proved &= exact;
+            }
             if (group == Group.NOTE) proved &= matches(oldAssociation, "note", source.note());
             if (!proved) {
                 mark(

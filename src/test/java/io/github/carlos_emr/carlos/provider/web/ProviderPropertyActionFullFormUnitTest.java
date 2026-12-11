@@ -212,6 +212,32 @@ class ProviderPropertyActionFullFormUnitTest {
     }
 
     @Test
+    void shouldArchiveThePhysicalValue_whenDatabaseCollationMatchesAnotherSpelling() {
+        var row = new UserProperty();
+        row.setId(37);
+        row.setName("RXPHONE");
+        row.setProviderNo("999998");
+        row.setValue("legacy");
+        when(dao.getProp("999998", "rxPhone")).thenReturn(row);
+        var originals = mock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
+        var phones = new ProviderPhoneProperties(dao, "999998");
+        phones.add("rxPhone", "rxPhone", "604_555_0123", null);
+        var result = phones.check();
+        assertThat(result.refused()).isFalse();
+        assertThat(result.serverFixes()).hasSize(1);
+        try (var spring = mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(PlatformTransactionManager.class))
+                    .thenReturn(new RecordingTransactionManager());
+            spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class))
+                    .thenReturn(originals);
+            phones.save(result);
+        }
+        assertThat(row.storedValue()).isEqualTo("+16045550123");
+        verify(originals).save(ArgumentMatchers.argThat(rows -> rows.size() == 1
+                && row.storedValue().equals(rows.getFirst().after())), ArgumentMatchers.eq("37"));
+    }
+
+    @Test
     void shouldWriteNoContactField_whenNoneWasChanged() {
         request.setParameter("rx_page_size", "full");
         UserProperty old = new UserProperty();

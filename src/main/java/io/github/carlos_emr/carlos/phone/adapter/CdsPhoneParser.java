@@ -51,15 +51,15 @@ public final class CdsPhoneParser {
         if (blank(number)) {
             return new CdsTyped("", false);
         }
+        if (!blank(exchange) && !number.replaceAll("[^0-9]", "").matches("[0-9]{4}")) {
+            return new CdsTyped("", true);
+        }
         String area = blank(areaCode) ? "" : areaCode.strip();
         PhoneReading alone = PhoneNumberParser.read(number, CONTEXT);
         if (alone.outcome() == PhoneReading.Outcome.NUMBER && !alone.number().areaCode().isEmpty()) {
             if (area.isEmpty() || area.equals(alone.number().areaCode())) {
                 return new CdsTyped(number, false);
             }
-            return new CdsTyped("", true);
-        }
-        if (!blank(exchange) && !number.replaceAll("[^0-9]", "").matches("[0-9]{4}")) {
             return new CdsTyped("", true);
         }
         StringBuilder joined = new StringBuilder(area);

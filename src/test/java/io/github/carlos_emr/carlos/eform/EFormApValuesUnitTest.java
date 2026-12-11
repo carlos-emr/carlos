@@ -51,6 +51,17 @@ class EFormApValuesUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldFormatEverySitePhoneBeforeJoining_theBundledList() {
+        String alias = "carlos_phone_list_json";
+        var row = new ClinicalDataRow(java.util.Map.of(alias, "[\"+14165550100;ext=22\",\"416-555-0101\",null]"));
+        when(dao.findDatabaseApValues(eq(query), anyList())).thenReturn(List.of(row));
+        assertThat(EFormUtil.getValuesOrNull(List.of(alias), query))
+                .containsExactly("416-555-0100 ext. 22;416-555-0101");
+        assertThat(EFormUtil.getJsonValuesOrNull(List.of(alias), query).get(0).get(alias).asText())
+                .isEqualTo("416-555-0100 ext. 22;416-555-0101");
+    }
+
+    @Test
     void shouldKeepLegacyPlaceholderAndStrictFailure_whenRequestedColumnIsMissing() {
         when(dao.findDatabaseApValues(eq(query), anyList())).thenReturn(List.of(row("present")));
         assertThat(EFormUtil.getValues(List.of("missing"), query)).containsExactly("<(missing)NotFound>");

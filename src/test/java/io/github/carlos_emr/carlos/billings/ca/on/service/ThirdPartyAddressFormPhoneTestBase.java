@@ -52,7 +52,7 @@ abstract class ThirdPartyAddressFormPhoneTestBase {
         request.setParameter("attention", "FAKE Attention");
         request.setParameter("telephone", telephone);
         request.setParameter("action", (editing ? "edit" : "add") + "FAKE Company");
-        if (editing) request.setParameter("id", "37");
+        if (editing && request.getParameter("id") == null) request.setParameter("id", "37");
         var security = mock(SecurityInfoManager.class);
         var actor = mock(LoggedInInfo.class);
         when(security.hasPrivilege(eq(actor), eq("_billing"), eq("w"), (String) isNull())).thenReturn(true);
@@ -77,6 +77,18 @@ abstract class ThirdPartyAddressFormPhoneTestBase {
         submit(typed, true);
         verify(dao).merge(row);
         assertThat(row.telephoneAsNumber().stored()).isEqualTo(stored);
+    }
+
+    @Test
+    void shouldAcknowledgeSavedAddress_whenImportedIdIsNegative() throws Exception {
+        var row = new Billing3rdPartyAddress();
+        ReflectionTestUtils.setField(row, "id", -37);
+        when(dao.find(-37)).thenReturn(row);
+        request.setParameter("id", "-37");
+        submit("416-555-0100", true);
+        verify(dao).merge(row);
+        var model = (OnThirdPartyAddressEditViewModel) request.getAttribute("addrModel");
+        assertThat(model.getAction()).isEqualTo("search");
     }
 
     @Test

@@ -236,6 +236,9 @@ public class UserProperty extends AbstractModel<Integer> implements Serializable
         assign(name, value);
     }
 
+    /** The physical value, including the original spelling for a non-contact key. */
+    public String storedValue() { return value; }
+
     /** The number under this key, or empty for extensions, settings and free text. */
     public PhoneNumber valueAsNumber() {
         return PhoneColumn.numberForKey("property", name, value);

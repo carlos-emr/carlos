@@ -101,7 +101,7 @@ public final class PhoneNumberParser {
     /** Fix G's labels on a fax field: {@code F:} and {@code Fax:} only. */
     private static final Pattern FAX_LABEL = Pattern.compile("(?i)(?:fax|f): ?");
     private static final Pattern TOLL_FREE_LETTERS = Pattern.compile("(?i)(?:(\\+?1)[ .-]?)?"
-            + "(?:\\((8(?:00|33|44|55|66|77|88))\\)|(8(?:00|33|44|55|66|77|88)))[ .-]?([0-9a-z](?:[ .-]?[0-9a-z])*)");
+            + "(?:\\((8(?:00|33|44|55|66|77|88))\\)|(8(?:00|33|44|55|66|77|88)))[ .-]?([0-9a-z](?:[ .-]?[0-9a-z]){6})");
     /** ITU-T E.161: the key of each letter A to Z. */
     private static final String KEYPAD = "22233344455566677778889999";
     /** Fix I refuses letters that spell any of these words: they say what the number is, not what to dial. */
@@ -155,7 +155,24 @@ public final class PhoneNumberParser {
     }
 
     /** The folded text (possibly a prefix) and, for take-out, the original character boundaries. */
-    private record Folded(String text, int[] sentAt, int skip, String sent, int sentStart, int sentEnd) {
+    private static final class Folded {
+        private final String text;
+        private final int[] sentAt;
+        private final int skip;
+        private final String sent;
+        private final int sentStart;
+        private final int sentEnd;
+
+        private Folded(String text, int[] sentAt, int skip, String sent, int sentStart, int sentEnd) {
+            this.text = text;
+            this.sentAt = sentAt;
+            this.skip = skip;
+            this.sent = sent;
+            this.sentStart = sentStart;
+            this.sentEnd = sentEnd;
+        }
+
+        String text() { return text; }
 
         /** The value as sent from the character folded to {@code start} to the one folded to {@code end - 1}. */
         String sent(int start, int end) {
@@ -1475,8 +1492,8 @@ public final class PhoneNumberParser {
 
     /** Zero-width characters, direction marks and isolates, and the byte order mark. */
     private static boolean isInvisible(char c) {
-        return (c >= '​' && c <= '‏') || (c >= '‪' && c <= '‮')
-                || (c >= '⁠' && c <= '⁤') || (c >= '⁦' && c <= '⁩')
-                || c == '﻿' || c == '؜' || c == '᠎';
+        return (c >= 0x200B && c <= 0x200F) || (c >= 0x202A && c <= 0x202E)
+                || (c >= 0x2060 && c <= 0x2064) || (c >= 0x2066 && c <= 0x2069)
+                || c == 0xFEFF || c == 0x061C || c == 0x180E;
     }
 }

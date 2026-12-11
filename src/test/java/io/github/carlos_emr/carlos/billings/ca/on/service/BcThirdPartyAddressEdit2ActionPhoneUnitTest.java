@@ -25,6 +25,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 import org.junit.jupiter.api.Tag;
 
 @Tag("unit")
-class OnThirdPartyAddressEdit2ActionPhoneTest extends ThirdPartyAddressFormPhoneTestBase {
-    @Override protected boolean bc() { return false; }
+class BcThirdPartyAddressEdit2ActionPhoneUnitTest extends ThirdPartyAddressFormPhoneTestBase {
+    @Override protected boolean bc() { return true; }
 }

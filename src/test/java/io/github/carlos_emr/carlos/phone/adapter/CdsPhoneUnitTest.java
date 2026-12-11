@@ -101,6 +101,20 @@ class CdsPhoneUnitTest {
     }
 
     @Test
+    void shouldRefuseAdditionalExchange_whenNumberAlreadyHasAnAreaCodeAndExchange() {
+        var typed = CdsPhoneParser.typedValue("", "416", "416-555-0100", "222");
+        assertThat(typed.partsDisagree()).isTrue();
+        assertThat(typed.value()).isEmpty();
+    }
+
+    @Test
+    void shouldCountUnicodeCharacters_whenCheckingPhoneTextLength() {
+        var boundary = PhoneNumber.fromStored("a".repeat(24) + Character.toString(0x20000));
+        assertThat(CdsPhoneComposer.fits(boundary)).isTrue();
+        assertThat(CdsPhoneComposer.fits(PhoneNumber.fromStored(boundary.stored() + "a"))).isFalse();
+    }
+
+    @Test
     void shouldJoinParts_whenExchangeComesWithFourDigitNumber() {
         CdsPhoneParser.CdsTyped typed = CdsPhoneParser.typedValue("", "604", "0142", "555");
         assertThat(typed.value()).isEqualTo("604-555-0142");

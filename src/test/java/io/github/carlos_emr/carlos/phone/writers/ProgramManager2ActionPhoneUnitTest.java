@@ -16,7 +16,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import static org.mockito.Mockito.*;
 
 @Tag("unit")
-class ProgramManager2ActionPhoneTest extends DirectoryPhoneWriterTestBase {
+class ProgramManager2ActionPhoneUnitTest extends DirectoryPhoneWriterTestBase {
     @Override protected String input() { return "program.phone"; }
     @Override protected String number(Object row) { return (String) ReflectionTestUtils.getField(row, "phone"); }
 

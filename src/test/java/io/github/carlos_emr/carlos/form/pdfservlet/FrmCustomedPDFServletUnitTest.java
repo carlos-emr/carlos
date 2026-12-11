@@ -1233,6 +1233,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         Path documentDir = Files.createDirectory(tempDir.resolve("documents"));
         Path faxDir = Files.createDirectory(tempDir.resolve("fax"));
         MockHttpServletRequest request = createFaxRequest();
+        request.setParameter("pharmaFax", "416-555-1212 ext. 2");
         MockHttpServletResponse response = new MockHttpServletResponse();
         stubStoredSignature();
         stubActiveFaxConfig();
@@ -1262,7 +1263,8 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
             assertThat(faxDir.resolve("prescription_rx-123.pdf")).exists();
             assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent("4165551212");
             verify(faxManager).persistAndLogFaxJob(
-                    any(), any(FaxJob.class), eq(TransactionType.RX), eq(SCRIPT_ID));
+                    any(), org.mockito.ArgumentMatchers.argThat(job -> "4165551212".equals(job.getDestination())),
+                    eq(TransactionType.RX), eq(SCRIPT_ID));
             logActionMock.verify(() -> LogAction.addLog("999998", LogConst.SENT, LogConst.CON_FAX,
                     "PRESCRIPTION prescription_rx-123.pdf"));
         } finally {
@@ -2396,7 +2398,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         faxPreference.setName("faxnumber");
         faxPreference.setValue("9055551234");
         when(userPropertyDao.getProp("999998", "faxnumber")).thenReturn(faxPreference);
-        assertThat(new FrmCustomedPDFServlet().bindFaxContentToRecord(request).getParameter("clinicFax")).isEqualTo("9055551234");
+        assertThat(new FrmCustomedPDFServlet().bindFaxContentToRecord(request).getParameter("clinicFax")).isEqualTo("905-555-1234");
     }
 
     @Test

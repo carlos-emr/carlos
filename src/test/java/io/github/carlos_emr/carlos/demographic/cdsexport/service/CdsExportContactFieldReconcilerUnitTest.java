@@ -118,6 +118,17 @@ class CdsExportContactFieldReconcilerUnitTest {
     }
 
     @Test
+    void shouldRetainTheSourcePhone_whenCanonicalProjectionWasStoredAndEmailChanges() throws Exception {
+        oldContact.put("residencePhone", "+16135550101;ext=0012");
+        contact.put("residencePhone", "+16135550101;ext=0012");
+        contact.put("email", "current@example.test");
+        var result = invoke();
+        assertThat(result.representable()).isTrue();
+        assertThat(result.currentPaths()).containsExactly("EmailAddress");
+        assertThat(render(result)).contains("<cdsd:extension>0012</cdsd:extension>");
+    }
+
+    @Test
     void shouldVerifyClearingEmailDoesNotRestoreItsHistoricalValue_forContactFieldReconcilerContract() throws Exception {
         contact.put("email", null);
         var result = invoke();

@@ -421,7 +421,7 @@ public class DemographicService extends AbstractServiceImpl {
                         Demographic contactD = demographicManager.getDemographic(loggedInInfo, contactId);
                         demoContactTo1 = demoContactFewConverter.getAsTransferObject(demoContact, contactD);
                         if (demoContactTo1.getPhone() == null || demoContactTo1.getPhone().equals("")) {
-                            DemographicExt ext = demographicManager.getDemographicExt(loggedInInfo, id, "demo_cell");
+                            DemographicExt ext = demographicManager.getDemographicExt(loggedInInfo, contactId, "demo_cell");
                             if (ext != null) demoContactTo1.setPhone(ext.getValue());
                         }
                     } else if (demoContact.getType() == DemographicContact.TYPE_CONTACT) {
@@ -588,7 +588,7 @@ public class DemographicService extends AbstractServiceImpl {
                             Demographic contactD = demographicManager.getDemographic(loggedInInfo, contactId);
                             demoContactTo1 = demoContactFewConverter.getAsTransferObject(demoContact, contactD);
                             if (demoContactTo1.getPhone() == null || demoContactTo1.getPhone().equals("")) {
-                                DemographicExt ext = demographicManager.getDemographicExt(loggedInInfo, id, "demo_cell");
+                                DemographicExt ext = demographicManager.getDemographicExt(loggedInInfo, contactId, "demo_cell");
                                 if (ext != null) demoContactTo1.setPhone(ext.getValue());
                             }
                         } else if (demoContact.getType() == DemographicContact.TYPE_CONTACT) {
@@ -793,6 +793,7 @@ public class DemographicService extends AbstractServiceImpl {
             throw failure;
         }
         if (previous == null) throw new WebApplicationException(Response.Status.NOT_FOUND);
+        demographic.applyPhoneUpdate(previous, data.getPhone(), data.getAlternativePhone());
         if (profile == io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteProfile.PRESERVE_HIDDEN_IDENTIFIERS) {
             if (data.getSin() == null) demographic.setSin(previous.getSin());
             if (data.getHin() == null) demographic.setHin(previous.getHin());

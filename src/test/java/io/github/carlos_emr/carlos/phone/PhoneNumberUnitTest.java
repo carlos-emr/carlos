@@ -63,6 +63,11 @@ class PhoneNumberUnitTest {
     }
 
     @Test
+    void shouldKeepSignificantLeadingZero_inInternationalLocalNumber() {
+        assertThat(PhoneNumber.fromStored("+390212345678").localNumber()).isEqualTo("0212345678");
+    }
+
+    @Test
     void shouldKeepLeadingZeros_inExtension() {
         PhoneNumber n = PhoneNumber.fromStored("+16045551234;ext=007");
         assertThat(n.extension()).isEqualTo("007");

@@ -582,6 +582,14 @@ public class Demographic extends AbstractModel<Integer> implements Serializable 
      * null, so an empty value is stored as {@code ""}, over NULL too, as the untouched setter did
      * ({@code DemographicNullableFieldsFlushIntegrationTest} pins it).
      */
+    /** Resolve a detached whole-record edit against the existing physical columns. */
+    public void applyPhoneUpdate(Demographic previous, String home, String work) {
+        this.phone = PhoneColumn.unchanged(previous.phone, home, PhoneFieldKind.PATIENT_PHONE)
+                ? previous.phone : assignPhone(previous.phone, home);
+        this.phone2 = PhoneColumn.unchanged(previous.phone2, work, PhoneFieldKind.PATIENT_PHONE)
+                ? previous.phone2 : assignPhone(previous.phone2, work);
+    }
+
     private static String assignPhone(String current, String typed) {
         return StringUtils.defaultString(PhoneColumn.assign(current, typed, PhoneFieldKind.PATIENT_PHONE));
     }

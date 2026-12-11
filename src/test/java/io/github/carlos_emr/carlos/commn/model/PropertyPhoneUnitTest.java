@@ -48,7 +48,7 @@ class PropertyPhoneUnitTest {
 
         Property valueFirst = new Property();
         valueFirst.setValue(" ");
-        assertThat(valueFirst.getValue()).isEqualTo(" ");
+        assertThat(valueFirst.getValue()).isNull();
         valueFirst.setName("rxPhone");
         assertThat(valueFirst.getValue()).isNull();
 
@@ -68,7 +68,9 @@ class PropertyPhoneUnitTest {
         property.setName("invoice_payee_info");
         assertThat(property.getValue()).isEqualTo(STORED);
         property.setValue(" " + TYPED + " ");
-        assertThat(property.getValue()).isEqualTo(" " + TYPED + " ");
+        assertThat(property.getValue()).isEqualTo(TYPED);
+        property.setValue(" true ");
+        assertThat(property.getValue()).isEqualTo("true");
         assertThat(property.valueAsNumber().isEmpty()).isTrue();
         UserProperty userProperty = new UserProperty();
         userProperty.setName("invoice_payee_info");

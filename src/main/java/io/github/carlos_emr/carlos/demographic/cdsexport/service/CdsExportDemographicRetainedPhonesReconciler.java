@@ -538,8 +538,7 @@ public final class CdsExportDemographicRetainedPhonesReconciler {
                                 old, "demographic_no", row.fields().get("demographic_no"))
                         || !CdsExportCapturedTextWitness.matches(old, "hidden", "0")
                         || expected(preparation, originalKey) == null
-                        || !CdsExportCapturedTextWitness.matches(
-                                old, "value", expected(preparation, originalKey)))
+                        || !matchesPhoneProperty(old, originalKey, expected(preparation, originalKey)))
                     throw new IOException(
                             "CDS_EXPORT_DEMOGRAPHIC_PHONE_PROPERTY_PROJECTION_REQUIRES_REVIEW");
                 alias(index, address, id);
@@ -559,6 +558,14 @@ public final class CdsExportDemographicRetainedPhonesReconciler {
                             "CDS_EXPORT_DEMOGRAPHIC_PHONE_PROPERTY_ALIAS_REQUIRES_REVIEW");
             }
         return result;
+    }
+
+    private static boolean matchesPhoneProperty(CdsNativeRowState row, String key, String expected)
+            throws IOException {
+        return CdsExportCapturedTextWitness.matches(row, "value", expected)
+                || CdsExportCapturedTextWitness.matches(row, "value",
+                        io.github.carlos_emr.carlos.phone.PhoneColumn.assignKeyValue(
+                                "demographicExt", key, null, expected));
     }
 
     /** The phone key the row, as the import wrote it, holds; null for any other key. */
@@ -591,7 +598,7 @@ public final class CdsExportDemographicRetainedPhonesReconciler {
             throws IOException {
         for (var property : preparation.properties())
             if (CdsExportCapturedTextWitness.matches(old, "key_val", property.key())
-                    && CdsExportCapturedTextWitness.matches(old, "value", property.value())
+                    && matchesPhoneProperty(old, property.key(), property.value())
                     && CdsExportCapturedTextWitness.matches(
                             old, "hidden", property.hidden() ? "1" : "0")) return true;
         return false;

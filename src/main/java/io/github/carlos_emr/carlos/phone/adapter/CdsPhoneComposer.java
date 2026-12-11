@@ -44,6 +44,7 @@ public final class CdsPhoneComposer {
      *     {@value #MAX_EXTENSION}
      */
     public static boolean fits(PhoneNumber number) {
-        return phoneNumberText(number).length() <= MAX_TEXT && extension(number).length() <= MAX_EXTENSION;
+        String text = phoneNumberText(number);
+        return text.codePointCount(0, text.length()) <= MAX_TEXT && extension(number).length() <= MAX_EXTENSION;
     }
 }

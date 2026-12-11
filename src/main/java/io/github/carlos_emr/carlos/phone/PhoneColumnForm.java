@@ -27,7 +27,7 @@ public final class PhoneColumnForm {
     private static final ObjectMapper JSON = new ObjectMapper();
     private record Column(String input, Consumer<String> setter, Supplier<String> stored) {}
     private record Joined(PhoneFormValue control, String column, String physicalShown) {}
-    private record Delimited(String column, String input, String posted, String stored, String[] entries) {
+    private record Delimited(String column, String input, String posted, String stored, List<String> entries) {
         String name(int position) { return input + "[" + (position + 1) + "]"; }
     }
     private final List<Delimited> lists = new ArrayList<>();
@@ -87,14 +87,14 @@ public final class PhoneColumnForm {
                         Supplier<String> after) {
         String posted = request.getParameter(input);
         if (posted == null) return;
-        var list = new Delimited(column, input, posted, stored, posted.split("\\|", -1));
+        var list = new Delimited(column, input, posted, stored, List.of(posted.split("\\|", -1)));
         lists.add(list);
         String[] previous = stored == null ? new String[0] : stored.split("\\|", -1);
         var field = PhoneFields.find(table, column).orElseThrow();
-        for (int i = 0; i < list.entries().length; i++) {
+        for (int i = 0; i < list.entries().size(); i++) {
             String name = list.name(i);
             values.add(new PhoneFormValue(field, name, true, i < previous.length ? previous[i] : null,
-                    list.entries()[i], null, null, null, null, false));
+                    list.entries().get(i), null, null, null, null, false));
             labels.put(name, label);
         }
         columns.put(column, new Column(input, setter, after));
@@ -143,7 +143,7 @@ public final class PhoneColumnForm {
 
     private void combineList(Delimited list, Map<String, String> changes, List<PhoneOriginalRow> fixes) {
         String[] old = list.stored() == null ? new String[0] : list.stored().split("\\|", -1);
-        String[] after = new String[list.entries().length];
+        String[] after = new String[list.entries().size()];
         var positions = new LinkedHashMap<String, Integer>();
         for (int i = 0; i < after.length; i++) {
             String key = list.name(i);

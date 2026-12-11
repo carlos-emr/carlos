@@ -394,8 +394,8 @@ public class FrmCustomedPDFServlet extends HttpServlet {
 
                     try {
                         faxNo = io.github.carlos_emr.carlos.fax.provider.FaxDestination.forQueue(
-                                rawFaxNo, selectedFaxConfig.getProviderType());
-                    } catch (io.github.carlos_emr.carlos.fax.provider.FaxProviderException _) {
+                                io.github.carlos_emr.carlos.fax.provider.FaxDestination.readTyped(rawFaxNo), selectedFaxConfig.getProviderType());
+                    } catch (io.github.carlos_emr.carlos.fax.provider.FaxProviderException | io.github.carlos_emr.carlos.fax.provider.FaxNumberRefusedException _) {
                         res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                         writer.println("<div id='fax-failure'><h3>Error: Valid fax number not found!</h3></div>");
                         writer.flush();

@@ -791,10 +791,13 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
                 yield "d.yearOfBirth LIKE :year AND d.monthOfBirth LIKE :month AND d.dateOfBirth LIKE :day";
             }
             case "search_phone" -> {
-                parameters.put("phone", "%" + keyword + "%");
-                yield "(d.phone LIKE :phone OR d.phone2 LIKE :phone OR EXISTS"
+                String digits = keyword.replaceAll("[^0-9]", "");
+                if (digits.isEmpty()) yield null;
+                if (digits.length() == 11 && digits.charAt(0) == '1') digits = digits.substring(1);
+                parameters.put("phone", "%" + digits + "%");
+                yield "(cast(function('regexp_replace', d.phone, '[^0-9]', '') as String) LIKE :phone OR cast(function('regexp_replace', d.phone2, '[^0-9]', '') as String) LIKE :phone OR EXISTS"
                         + " (SELECT e.id FROM DemographicExt e WHERE e.demographicNo=d.demographicNo"
-                        + " AND e.key='demo_cell' AND e.value LIKE :phone AND (d.patientStatus IS NULL OR d.patientStatus<>'MERGED')))";
+                        + " AND e.key='demo_cell' AND cast(function('regexp_replace', e.value, '[^0-9]', '') as String) LIKE :phone AND (d.patientStatus IS NULL OR d.patientStatus<>'MERGED')))";
             }
             case "search_hin" -> {
                 parameters.put("hin", keyword + "%");
@@ -874,11 +877,14 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
                 yield "d.yearOfBirth LIKE :year AND d.monthOfBirth LIKE :month AND d.dateOfBirth LIKE :day";
             }
             case "search_phone" -> {
-                parameters.put("phone", "%" + keyword + "%");
+                String digits = keyword.replaceAll("[^0-9]", "");
+                if (digits.isEmpty()) yield null;
+                if (digits.length() == 11 && digits.charAt(0) == '1') digits = digits.substring(1);
+                parameters.put("phone", "%" + digits + "%");
                 // One query avoids duplicate patients and page overflow when both phone and cell match.
-                yield "(d.phone LIKE :phone OR d.phone2 LIKE :phone OR EXISTS "
+                yield "(cast(function('regexp_replace', d.phone, '[^0-9]', '') as String) LIKE :phone OR cast(function('regexp_replace', d.phone2, '[^0-9]', '') as String) LIKE :phone OR EXISTS "
                         + "(SELECT e.id FROM DemographicExt e WHERE e.demographicNo=d.demographicNo "
-                        + "AND e.key='demo_cell' AND e.value LIKE :phone))";
+                        + "AND e.key='demo_cell' AND cast(function('regexp_replace', e.value, '[^0-9]', '') as String) LIKE :phone))";
             }
             case "search_hin" -> {
                 parameters.put("hin", keyword + (search.merged() ? "%" : ""));

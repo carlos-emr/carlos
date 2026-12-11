@@ -123,7 +123,7 @@ public final class ProviderPhoneProperties {
                 UserProperty row = rows.get(fix.field());
                 String rowKey = row.getId().toString();
                 var original = new PhoneOriginalRow(null, fix.route(), fix.kind(), fix.table(), fix.field(),
-                        rowKey, fix.before(), row.valueAsNumber().stored(), fix.fix(), fix.detailJson());
+                        rowKey, fix.before(), row.storedValue(), fix.fix(), fix.detailJson());
                 SpringUtils.getBean(PhoneOriginalDao.class).save(List.of(original), rowKey);
             }
         });

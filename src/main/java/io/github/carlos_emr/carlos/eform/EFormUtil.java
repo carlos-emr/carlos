@@ -649,6 +649,27 @@ public class EFormUtil {
         return readApValues(names, sql, false);
     }
 
+    /** The bundled site-list projections carry individual values until display formatting. */
+    private static String readApValue(ClinicalDataRow row, String name) {
+        String text = row.text(name);
+        if (!"carlos_phone_list_json".equals(name) && !"carlos_fax_list_json".equals(name)) return text;
+        if (text == null || text.isBlank()) return "";
+        try {
+            var entries = objectMapper.readTree(text);
+            if (entries.isNull()) return "";
+            if (!entries.isArray()) throw new IllegalArgumentException("Invalid site phone list");
+            var values = new java.util.StringJoiner(";");
+            for (var entry : entries) {
+                if (entry.isNull()) continue;
+                if (!entry.isTextual()) throw new IllegalArgumentException("Invalid site phone");
+                values.add(io.github.carlos_emr.carlos.phone.PhoneColumn.shown(entry.asText()).replace(";ext=", " ext. ").replace(";", ""));
+            }
+            return values.toString();
+        } catch (com.fasterxml.jackson.core.JsonProcessingException failure) {
+            throw new IllegalArgumentException("Invalid site phone list", failure);
+        }
+    }
+
     private static ArrayList<String> readApValues(List<String> names, ParameterizedSql sql, boolean strict) {
         ArrayList<String> values = new ArrayList<>();
         try {
@@ -656,7 +677,7 @@ public class EFormUtil {
                 values = new ArrayList<>();
                 for (String name : names) {
                     try {
-                        values.add(row.text(name));
+                        values.add(readApValue(row, name));
                     } catch (IllegalArgumentException e) {
                         if (strict) return null;
                         values.add("<(" + name + ")NotFound>");
@@ -710,7 +731,7 @@ public class EFormUtil {
                 ObjectNode value = objectMapper.createObjectNode();
                 for (String name : names) {
                     try {
-                        value.put(name, row.text(name));
+                        value.put(name, readApValue(row, name));
                     } catch (IllegalArgumentException e) {
                         if (strict) return null;
                         value.put(name, "<(" + name + ")NotFound>");
