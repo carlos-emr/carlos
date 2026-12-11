@@ -23,6 +23,9 @@
 <%--
   Purpose: Supports reportINR in the Ontario billing workflow.
   Expected request model data includes: reportInrModel.
+  The generate form posts reportInrModel.formSubmissionToken as carlosFormSubmission
+  (FormSubmissionGuard.Scope.INR_BATCH); a refused batch renders this page again with
+  reportInrModel.refusalMessage in the banner (#7154 A8).
   Keep request setup in the paired action and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
@@ -79,6 +82,7 @@
 
 <body>
 <h3><fmt:message key="admin.admin.btnINRBatchBilling"/></h3>
+<c:if test="${not empty reportInrModel.refusalMessage}"><div class="alert alert-warning" role="alert" id="inr-billing-refused"><carlos:encode value="${reportInrModel.refusalMessage}"/></div></c:if>
 
 <div class="container-fluid card card-body bg-body-tertiary">
     <button class="btn btn-secondary" type='button' name='print' value='Print' onClick='window.print()'><i
@@ -87,6 +91,7 @@
 
     <form name="serviceform" method="post"
           action="${carlos:forHtmlAttribute(reportInrModel.inrBillingActionUrl)}">
+        <input type="hidden" name="provider_no" value="${carlos:forHtmlAttribute(reportInrModel.providerView)}">
         Select provider
         <select name="provider" onChange="jumpMenu('parent',this,0)" class="form-select">
             <option value="#">Select Provider</option>
@@ -110,6 +115,7 @@
         </select>
         <input type="hidden" name="verCode" value="V03">
         <input type="hidden" name="curUser" value="${carlos:forHtmlAttribute(reportInrModel.userNo)}">
+        <input type="hidden" name="carlosFormSubmission" value="${carlos:forHtmlAttribute(reportInrModel.formSubmissionToken)}">
         <input type="hidden" name="curDate" value="${carlos:forHtmlAttribute(reportInrModel.nowDate)}">
         <input type="hidden" name="curTime" value="${carlos:forHtmlAttribute(reportInrModel.nowTime)}">
 

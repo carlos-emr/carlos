@@ -117,6 +117,8 @@ public final class BillingOnCorrectionViewModel {
     private final String payer;
     private final boolean dueDateAvailable;
     private final String dueDateString;
+    // Digest of the bill as rendered (BillingOnCorrectionVersion); the save refuses a stale form.
+    private final String correctionVersion;
     private final boolean useDemoContactAvailable;
     private final boolean useDemoContactChecked;
     private final boolean canEditBilling;
@@ -228,6 +230,7 @@ public final class BillingOnCorrectionViewModel {
         this.payer = BillingViewStrings.nullToEmpty(b.payer);
         this.dueDateAvailable = b.dueDateAvailable;
         this.dueDateString = BillingViewStrings.nullToEmpty(b.dueDateString);
+        this.correctionVersion = BillingViewStrings.nullToEmpty(b.correctionVersion);
         this.useDemoContactAvailable = b.useDemoContactAvailable;
         this.useDemoContactChecked = b.useDemoContactChecked;
         this.canEditBilling = b.canEditBilling;
@@ -312,6 +315,7 @@ public final class BillingOnCorrectionViewModel {
     public String getPayer() { return payer; }
     public boolean isDueDateAvailable() { return dueDateAvailable; }
     public String getDueDateString() { return dueDateString; }
+    public String getCorrectionVersion() { return correctionVersion; }
     public boolean isUseDemoContactAvailable() { return useDemoContactAvailable; }
     public boolean isUseDemoContactChecked() { return useDemoContactChecked; }
     public boolean isCanEditBilling() { return canEditBilling; }
@@ -381,6 +385,7 @@ public final class BillingOnCorrectionViewModel {
         private String payer;
         private boolean dueDateAvailable;
         private String dueDateString;
+        private String correctionVersion;
         private boolean useDemoContactAvailable;
         private boolean useDemoContactChecked;
         private boolean canEditBilling;
@@ -447,6 +452,7 @@ public final class BillingOnCorrectionViewModel {
         public Builder payer(String v) { this.payer = v; return this; }
         public Builder dueDateAvailable(boolean v) { this.dueDateAvailable = v; return this; }
         public Builder dueDateString(String v) { this.dueDateString = v; return this; }
+        public Builder correctionVersion(String v) { this.correctionVersion = v; return this; }
         public Builder useDemoContactAvailable(boolean v) { this.useDemoContactAvailable = v; return this; }
         public Builder useDemoContactChecked(boolean v) { this.useDemoContactChecked = v; return this; }
         public Builder canEditBilling(boolean v) { this.canEditBilling = v; return this; }

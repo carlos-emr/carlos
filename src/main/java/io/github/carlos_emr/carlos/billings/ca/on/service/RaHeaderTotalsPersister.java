@@ -65,14 +65,13 @@ public class RaHeaderTotalsPersister {
             return;
         }
 
-        RaDescriptionFileParser.ParsedFile parsed = raDescriptionFileParser.parse(rh.getFilename());
+        RaDescriptionFileParser.ParsedFile parsed = raDescriptionFileParser.parse(rh.getFilename(), nullToEmpty(rh.getPaymentDate()));
         if (parsed.isCompleteForHeaderMerge()) {
-            String mergedContent = raDescriptionFileParser.mergedContent(parsed, rh.getContent());
             for (RaHeader r : raHeaderDao.findByFilenamePaymentDate(rh.getFilename(), parsed.paymentDate())) {
                 r.setTotalAmount(parsed.cheque());
                 r.setRecords(String.valueOf(parsed.recordCount()));
                 r.setClaims(String.valueOf(parsed.claimCount()));
-                r.setContent(mergedContent);
+                r.setContent(raDescriptionFileParser.mergedContent(parsed, r.getContent()));
                 raHeaderDao.merge(r);
             }
         } else {
@@ -109,7 +108,7 @@ public class RaHeaderTotalsPersister {
         String balanceFwd = nullToEmpty(SxmlMisc.getXmlContent(existing,
                 "<xml_balancefwd>", "</xml_balancefwd>"));
 
-        String content = "<xml_transaction>" + transaction + "</xml_transaction>"
+        String content = BillingOnRaService.sourceHashFragment(existing) + "<xml_transaction>" + transaction + "</xml_transaction>"
                 + "<xml_balancefwd>" + balanceFwd + "</xml_balancefwd>"
                 + "<xml_local>" + model.getRaHeaderLocalTotal() + "</xml_local>"
                 + "<xml_total>" + model.getPaidTotal() + "</xml_total>"

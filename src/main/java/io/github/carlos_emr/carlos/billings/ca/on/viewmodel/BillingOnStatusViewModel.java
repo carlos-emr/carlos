@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.billings.ca.on.viewmodel;
 
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingViewStrings;
+import io.github.carlos_emr.carlos.commn.web.BillingInvoice2Action;
 
 
 import java.util.Collections;
@@ -98,7 +99,7 @@ public final class BillingOnStatusViewModel {
             String errorCode,
             String cash,
             String debit,
-            int qty,
+            String qty,
             String providerName,
             String clinic,
             String clinicBgColor,
@@ -241,6 +242,8 @@ public final class BillingOnStatusViewModel {
     public boolean isHideName() { return hideName; }
     public boolean isSearch() { return search; }
     public List<String> getBillTypes() { return billTypes; }
+    /** True only when every default bill type was searched; an empty list is not "all". */
+    public boolean isAllBillTypesSelected() { return billTypes.containsAll(DEFAULT_BILL_TYPES); }
     public String getStatusType() { return statusType; }
     public String getProviderNo() { return providerNo; }
     public String getProviderOhipNo() { return providerOhipNo; }
@@ -263,6 +266,9 @@ public final class BillingOnStatusViewModel {
     public String getEndDateMinus30() { return endDateMinus30; }
     public String getEndDateMinus60() { return endDateMinus60; }
     public String getEndDateMinus90() { return endDateMinus90; }
+
+    /** Most invoices one list print accepts; the page checks the selection against it before posting. */
+    public int getMaxInvoicesPerListPrint() { return BillingInvoice2Action.MAX_INVOICES_PER_LIST_PRINT; }
 
     public List<ProviderOption> getProviders() { return providers; }
     /** Aggregated multisite slice — primary internal storage. */

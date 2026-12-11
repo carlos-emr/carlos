@@ -252,7 +252,7 @@ async function workflow(s, { beforeImport, afterSettlement } = {}) {
     frame = await openAdminFrame(admin, '/billing/CA/ON/ViewGenRA', 'table');
     const row = raRow(frame, marker);
     h.assert(await row.count() === 1, 'Billing Reconciliation does not list the owned RA exactly once');
-    h.assert(await row.locator('button', { hasText: 'Settle' }).count() === 1, 'A new RA does not offer Settle');
+    h.assert(await row.locator('a, button', { hasText: /^Settle$/ }).count() === 1, 'A new RA does not offer Settle');
     const errors = await s.popup(frame.page(), row.locator('a', { hasText: 'Error' }), 'ra-error');
     await errors.locator('select[name="proNo"]').selectOption(owned.ohipNo);
     await ui.clickAndAwaitReload(errors, errors.locator('input[type="submit"][value="Generate"]'));
@@ -313,7 +313,7 @@ async function workflow(s, { beforeImport, afterSettlement } = {}) {
   await s.step('Billing Reconciliation ▸ Report shows the cheque, balance forward, transaction and message', async () => {
     frame = await openAdminFrame(admin, '/billing/CA/ON/ViewGenRA', 'table');
     const row = raRow(frame, marker);
-    const report = await s.popup(frame.page(), row.locator('button', { hasText: 'Report' }), 'ra-description');
+    const report = await s.popup(frame.page(), row.locator('a, button', { hasText: /^Report$/ }), 'ra-description');
     await report.locator('body').waitFor();
     const text = (await report.locator('body').innerText()).replace(/\s+/g, ' ');
     h.assert(text.includes(`Cheque amount: ${remittance.cheque}`), 'The RA description does not show the cheque amount');
@@ -331,7 +331,7 @@ async function workflow(s, { beforeImport, afterSettlement } = {}) {
 
   await s.step('Summary lists both owned claims with invoiced and paid amounts and stores the totals', async () => {
     const row = raRow(frame, marker);
-    const summary = await s.popup(frame.page(), row.locator('button', { hasText: 'Summary' }), 'ra-summary');
+    const summary = await s.popup(frame.page(), row.locator('a, button', { hasText: /^Summary$/ }), 'ra-summary');
     await summary.locator('select[name="proNo"]').waitFor();
     await summary.locator('select[name="proNo"]').selectOption(owned.ohipNo);
     await ui.clickAndAwaitReload(summary, summary.locator('input[type="submit"][value="Generate"]'));
@@ -368,7 +368,7 @@ async function workflow(s, { beforeImport, afterSettlement } = {}) {
         admin.waitForEvent('framenavigated', {timeout: 30000, predicate: f => f === frame
           && new URL(f.url()).pathname.endsWith('/billing/CA/ON/ViewGenRA')})
           .then(f => f.waitForLoadState('load')),
-        row.locator('button', { hasText: 'Settle' }).click(),
+        row.locator('a, button', { hasText: /^Settle$/ }).click(),
       ]);
     });
     h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm' && dialogs[0].text === RECONCILE_CONFIRM,
@@ -378,9 +378,9 @@ async function workflow(s, { beforeImport, afterSettlement } = {}) {
     h.assert(statuses() === 'S|B', 'Settle did not settle exactly the paid claim');
     h.assert(sql.value(`SELECT status FROM raheader WHERE raheader_no=${raNo}`) === 'S', 'Settle did not mark the RA settled');
     const settled = raRow(frame, marker);
-    await settled.locator('button', { hasText: 'S35' }).waitFor({ state: 'visible', timeout: 30000 });
-    h.assert(await settled.locator('button', { hasText: 'Settle' }).count() === 0
-      && await settled.locator('button', { hasText: 'S35' }).count() === 1, 'The settled RA still offers Settle');
+    await settled.locator('a, button', { hasText: /^S35$/ }).waitFor({ state: 'visible', timeout: 30000 });
+    h.assert(await settled.locator('a, button', { hasText: /^Settle$/ }).count() === 0
+      && await settled.locator('a, button', { hasText: /^S35$/ }).count() === 1, 'The settled RA still offers Settle');
   });
 
   if(afterSettlement)await afterSettlement({owned,paidClaim,rejectedClaim,raClaims,remittance,raName,errorName,documentDir,edtInbox,statuses,admin,frame,raNo,settlementRequest,extensionState});

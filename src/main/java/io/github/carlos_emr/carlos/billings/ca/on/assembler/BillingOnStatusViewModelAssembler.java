@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.util.LabelValueBean;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnClaimLoader.ItemReportRow;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingStatusLoader;
 import io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnStatus2Action;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -258,25 +259,26 @@ public class BillingOnStatusViewModelAssembler {
         // After normalization above the params are always "%"/"---", so we
         // route on the captured-before-defaulting flags rather than on the
         // string values.
-        List<BillingClaimHeaderDto> bList;
+        List<ItemReportRow> bList;
         if ((serviceCodeFilterAbsent || billingFormFilterAbsent)
                 && dx.length() < 2 && visitType.length() < 2) {
             // deepcode ignore SqlInjection: BillingStatusLoader delegates to
             // BillingOnClaimLoader which uses JPA criteria queries (parameterized)
-            bList = search
+            List<BillingClaimHeaderDto> headers = search
                     ? statusPrep.getBills(billTypes, statusType, providerNo, startDate, endDate,
                             demoNo, visitLocation, paymentStartDate, paymentEndDate)
-                    : new ArrayList<BillingClaimHeaderDto>();
+                    : List.of();
+            bList = headers == null ? List.of() : headers.stream().map(ItemReportRow::headerOnly).toList();
             serviceCode = "%";
         } else {
             String effectiveServiceCode = (serviceCode == null || serviceCode.length() < 2)
                     ? "%" : serviceCode;
             bList = search
-                    ? statusPrep.getBillsWithSorting(billTypes, statusType, providerNo, startDate,
+                    ? statusPrep.getItemReportWithSorting(billTypes, statusType, providerNo, startDate,
                             endDate, demoNo, effectiveServiceCode, dx, visitType, billingForm,
                             visitLocation, sortName, sortOrder, paymentStartDate, paymentEndDate,
                             claimNo)
-                    : new ArrayList<BillingClaimHeaderDto>();
+                    : List.of();
             serviceCode = effectiveServiceCode;
         }
 
@@ -430,7 +432,7 @@ public class BillingOnStatusViewModelAssembler {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private BillRowAggregate buildBillRows(
-            List<BillingClaimHeaderDto> bList, boolean multisitesEnabled, String selectedSite,
+            List<ItemReportRow> bList, boolean multisitesEnabled, String selectedSite,
             boolean siteAccessPrivacy, String raCode, String serviceCode,
             Map<String, String> siteBgColor, Map<String, String> siteShortName) {
         List<BillingOnStatusViewModel.BillRow> rows = new ArrayList<>();
@@ -456,7 +458,8 @@ public class BillingOnStatusViewModelAssembler {
                 && (raCode.trim().length() == 2 || raCode.trim().length() == 3);
         List<String> visibleBillingNos = new ArrayList<>();
         List<BillingRaLookupService.RaDataRequest> raRequests = new ArrayList<>();
-        for (BillingClaimHeaderDto ch1Obj : bList) {
+        for (ItemReportRow item : bList) {
+            BillingClaimHeaderDto ch1Obj = item.header();
             if (isFilteredBySite(ch1Obj, multisitesEnabled, selectedSite, siteAccessPrivacy)) {
                 continue;
             }
@@ -472,13 +475,12 @@ public class BillingOnStatusViewModelAssembler {
         Map<String, ArrayList<HashMap<String, String>>> raDataByKey =
                 raLookupService.getRADataInternBatch(raRequests);
 
-        for (BillingClaimHeaderDto ch1Obj : bList) {
+        for (ItemReportRow item : bList) {
+            BillingClaimHeaderDto ch1Obj = item.header();
             // multi-site filtering rules (mirrors legacy scriptlet)
             if (isFilteredBySite(ch1Obj, multisitesEnabled, selectedSite, siteAccessPrivacy)) {
                 continue;
             }
-
-            patientCount++;
 
             // ra-code error filter (e.g. "33", "V07")
             if (filterByRaCode) {
@@ -486,6 +488,9 @@ public class BillingOnStatusViewModelAssembler {
                     continue;
                 }
             }
+
+            // counted only after the filters, so the count matches the rows shown
+            patientCount++;
 
             String ohipNo = ch1Obj.providerOhipNo();
             String raKey = BillingRaLookupService.RaDataRequest.key(ch1Obj.getId(), raServiceDate(ch1Obj), ohipNo);
@@ -531,7 +536,7 @@ public class BillingOnStatusViewModelAssembler {
             if (ch1Obj.payProgram() != null
                     && ch1Obj.payProgram().matches(
                             io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants.BILLINGMATCHSTRING_3RDPARTY)) {
-                amountPaid = ch1Obj.getPaid();
+                amountPaid = item.paidForReport();
             }
             if (amountPaid == null || amountPaid.isEmpty() || "null".equals(amountPaid)) {
                 amountPaid = "0.00";
@@ -561,7 +566,7 @@ public class BillingOnStatusViewModelAssembler {
             paidTotal = paidTotal.add(bTemp);
             adjTotal = adjTotal.add(adj);
 
-            int qty = ch1Obj.getNumItems();
+            String qty = ch1Obj.getNumItems().stripTrailingZeros().toPlainString();
 
             // Cache the equality once — the loop runs once per ch1 row and
             // we both branch on it AND advance invoiceNo when it flips.

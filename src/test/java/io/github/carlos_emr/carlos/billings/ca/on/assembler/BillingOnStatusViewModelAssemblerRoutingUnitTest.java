@@ -22,10 +22,12 @@
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnClaimLoader.ItemReportRow;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnErrorReportService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnLookupService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingRaLookupService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingStatusLoader;
+import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnStatusViewModel;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -39,7 +41,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import java.math.BigDecimal;
 import java.util.Collections;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -87,10 +93,10 @@ class BillingOnStatusViewModelAssemblerRoutingUnitTest extends CarlosUnitTestBas
 
         when(statusPrep.getBills(any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(Collections.<BillingClaimHeaderDto>emptyList());
-        when(statusPrep.getBillsWithSorting(
+        when(statusPrep.getItemReportWithSorting(
                 any(), any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), any()))
-                .thenReturn(Collections.<BillingClaimHeaderDto>emptyList());
+                .thenReturn(Collections.<ItemReportRow>emptyList());
 
         assembler = new BillingOnStatusViewModelAssembler(
                 securityInfoManager, lookupService, statusPrep, errorRepImpl, siteDao, raLookupService);
@@ -113,9 +119,22 @@ class BillingOnStatusViewModelAssemblerRoutingUnitTest extends CarlosUnitTestBas
 
         verify(statusPrep, atLeastOnce())
                 .getBills(any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(statusPrep, never()).getBillsWithSorting(
+        verify(statusPrep, never()).getItemReportWithSorting(
                 any(), any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldShowAnEmptyStatusReport_whenTheHeaderLookupReturnsNull() {
+        when(statusPrep.getBills(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(null);
+
+        BillingOnStatusViewModel report = assembler.assemble(baseRequest(), loggedInInfo);
+
+        assertThat(report.getBillRows()).isEmpty();
+        assertThat(report.getPatientCount()).isZero();
+        assertThat(report.getTotalBilled()).isEqualTo("0.00");
+        assertThat(report.getTotalPaid()).isEqualTo("0.00");
     }
 
     @Test
@@ -128,7 +147,7 @@ class BillingOnStatusViewModelAssemblerRoutingUnitTest extends CarlosUnitTestBas
 
         verify(statusPrep, never())
                 .getBills(any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(statusPrep, times(1)).getBillsWithSorting(
+        verify(statusPrep, times(1)).getItemReportWithSorting(
                 any(), any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), any());
     }
@@ -143,7 +162,7 @@ class BillingOnStatusViewModelAssemblerRoutingUnitTest extends CarlosUnitTestBas
 
         verify(statusPrep, atLeastOnce())
                 .getBills(any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(statusPrep, never()).getBillsWithSorting(
+        verify(statusPrep, never()).getItemReportWithSorting(
                 any(), any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), any());
     }
@@ -159,9 +178,32 @@ class BillingOnStatusViewModelAssemblerRoutingUnitTest extends CarlosUnitTestBas
 
         verify(statusPrep, never())
                 .getBills(any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(statusPrep, times(1)).getBillsWithSorting(
+        verify(statusPrep, times(1)).getItemReportWithSorting(
                 any(), any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldIncludeSignedItemPaidInRowsAndFooter_whenARefundExceedsThatLinesReceipts() {
+        MockHttpServletRequest req = baseRequest();
+        req.setParameter("billType", "PAT");
+        req.setParameter("serviceCode", "A001A");
+        req.setParameter("billing_form", "X1");
+
+        var header = new BillingClaimHeaderDto().withId("42").withDemographicNo("7").withPayProgram("PAT")
+                .withBillingDate("2026-04-01").withTotal("50.00").withStatus("O");
+        when(statusPrep.getItemReportWithSorting(
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of(new ItemReportRow(header.withBillingOnItemId("401").withNumItems(new BigDecimal("1.5")), new BigDecimal("60.00")),
+                        new ItemReportRow(header.withBillingOnItemId("402").withNumItems(BigDecimal.ONE), new BigDecimal("-10.00"))));
+
+        BillingOnStatusViewModel report = assembler.assemble(req, loggedInInfo);
+
+        assertThat(report.getBillRows()).extracting(BillingOnStatusViewModel.BillRow::amountPaid)
+                .containsExactly("60.00", "-10.00");
+        assertThat(report.getTotalPaid()).isEqualTo("50.00");
+        assertThat(report.getBillRows()).extracting(BillingOnStatusViewModel.BillRow::qty)
+                .containsExactly("1.5", "1");
     }
 
     @ParameterizedTest
@@ -179,7 +221,7 @@ class BillingOnStatusViewModelAssemblerRoutingUnitTest extends CarlosUnitTestBas
         assembler.assemble(req, loggedInInfo);
 
         verify(statusPrep, never()).getBills(any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(statusPrep).getBillsWithSorting(any(), any(), any(), any(), any(), any(), eq("%"),
+        verify(statusPrep).getItemReportWithSorting(any(), any(), any(), any(), any(), any(), eq("%"),
                 eq(""), eq("-"), eq("X1"), any(), eq("LOCATION"), eq("desc"),
                 eq("2026-03-01"), eq("2026-03-04"), eq("12345678901"));
     }

@@ -148,9 +148,10 @@
                 }
 
                 var billamt;
-                for (idx = 0; idx < 6; ++idx) {
-                    billamt = document.getElementById("billingamount" + idx);
-                    if (billamt != undefined && !validateNum(billamt)) {
+                // The page renders max(items, 6) fee rows; look each id up on its own because a
+                // prefix selector would also match the billingamounttmp* shadow inputs.
+                for (var idx = 0; (billamt = document.getElementById("billingamount" + idx)) != null; ++idx) {
+                    if (!validateNum(billamt)) {
                         return false;
                     }
                 }
@@ -236,6 +237,14 @@
                 }
             }
 
+            // A third-party bill renders no payment/payDate/refund/oldPayment inputs.
+            function setDisabledIfPresent(id, disabled) {
+                var el = document.getElementById(id);
+                if (el != null) {
+                    el.disabled = disabled;
+                }
+            }
+
             function checkSettle(status) {
                 if (status == 'S') {
                     var payElem = document.getElementById("payment");
@@ -246,24 +255,20 @@
                     document.getElementById("thirdParty").style.display = "inline";
                     //document.getElementById("thirdPartyPymnt").style.display = "inline";
 
-                    document.getElementById("payment").disabled = false;
-                    if (document.getElementById("oldPayment") != null) {
-                        document.getElementById("oldPayment").disabled = false;
-                    }
-                    document.getElementById("payDate").disabled = false;
-                    document.getElementById("refund").disabled = false;
-                    document.getElementById("billTo").disabled = false;
+                    setDisabledIfPresent("payment", false);
+                    setDisabledIfPresent("oldPayment", false);
+                    setDisabledIfPresent("payDate", false);
+                    setDisabledIfPresent("refund", false);
+                    setDisabledIfPresent("billTo", false);
                 } else {
                     document.getElementById("thirdParty").style.display = "none";
                     document.getElementById("thirdPartyPymnt").style.display = "none";
 
-                    document.getElementById("payment").disabled = true;
-                    if (document.getElementById("oldPayment") != null) {
-                        document.getElementById("oldPayment").disabled = true;
-                    }
-                    document.getElementById("payDate").disabled = true;
-                    document.getElementById("refund").disabled = true;
-                    document.getElementById("billTo").disabled = true;
+                    setDisabledIfPresent("payment", true);
+                    setDisabledIfPresent("oldPayment", true);
+                    setDisabledIfPresent("payDate", true);
+                    setDisabledIfPresent("refund", true);
+                    setDisabledIfPresent("billTo", true);
                 }
 
             }
@@ -396,6 +401,8 @@
              string-switch dispatch on the action class. --%>
         <form action="${pageContext.request.contextPath}/billing/CA/ON/UpdateBillingONCorrection" method="post">
             <input type="hidden" name="xml_billing_no" value="${carlos:forHtmlAttribute(correctionModel.billingNo)}"/>
+            <%-- The bill as rendered: the save refuses this form if the bill changed since (#7154 A18). --%>
+            <input type="hidden" name="correctionVersion" value="${carlos:forHtmlAttribute(correctionModel.correctionVersion)}"/>
             <input type="hidden" name="update_date" value="${carlos:forHtmlAttribute(correctionModel.createTimestamp)}"/>
             <input type="hidden" name="payDate" value=""/>
             <input type="hidden" name="demoNo" value="${carlos:forHtmlAttribute(correctionModel.demoNo)}"/>

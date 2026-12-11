@@ -56,7 +56,8 @@ class BillingOnPartialResultBannersJspIntegrationTest {
     static void startServer() throws Exception {
         server = JspRenderServer.builder(directory)
                 .jsp(PAGES + "billingON3rdInv.jsp", PAGES + "billingONHistory.jsp", PAGES + "billingONHistorySpec.jsp",
-                        PAGES + "billingONStatus.jsp", PAGES + "onGenRA.jsp", PAGES + "onGenRAError.jsp")
+                        PAGES + "billingONStatus.jsp", PAGES + "onGenRA.jsp", PAGES + "onGenRAError.jsp",
+                        PAGES + "billingEAreport.jsp")
                 .start();
     }
 
@@ -170,9 +171,25 @@ class BillingOnPartialResultBannersJspIntegrationTest {
     }
 
     @Test
+    void shouldShowRemovedPaymentTypeLabel_whenPaymentTypeWasRemoved() throws Exception {
+        var model = BillingOnThirdPartyInvoiceViewModel.builder()
+                .invoiceNoStr("4242")
+                .invoiceLoaded(true)
+                .clinicName("FAKE Clinic")
+                .patientName("FAKE, Patient")
+                .paymentMethodRemoved(true)
+                .build();
+
+        var html = server.render(PAGES + "billingON3rdInv.jsp", request -> request.setAttribute("invoiceModel", model))
+                .assertOk().document();
+
+        assertThat(html.body().text()).contains("(Payment type no longer available)");
+    }
+
+    @Test
     void shouldRenderUsablePatientAndInvoiceLinks_whenTheStatusReportListsABill() throws Exception {
         var bill = new BillingOnStatusViewModel.BillRow("1", "", "42&v=2", "Synthetic & Co", "", "", "", "",
-                "", "", "", "", "", "107/2", "ERR", "", "", 1, "", "", "", "", false, false, "");
+                "", "", "", "", "", "107/2", "ERR", "", "", "1.5", "", "", "", "", false, false, "");
         var model = BillingOnStatusViewModel.builder().billRows(List.of(bill)).build();
         var html = server.render(PAGES + "billingONStatus.jsp", request -> request.setAttribute("statusModel", model))
                 .assertOk().document();
@@ -184,6 +201,123 @@ class BillingOnPartialResultBannersJspIntegrationTest {
         // The CSV exporter reads the full cell text, including the Edit link and the adjacent code.
         assertThat(links).extracting(link -> link.parent().wholeText())
                 .containsExactly("Synthetic & Co", "107/2", "Edit ERR");
+        assertThat(html.select("#bListTable tbody td[data-export-number='1.5']"))
+                .singleElement().satisfies(cell -> assertThat(cell.text()).isEqualTo("1.5"));
+    }
+
+    @Test
+    void shouldLeaveAllUnchecked_whenSearchCoversSomeBillTypes() throws Exception {
+        var model = BillingOnStatusViewModel.builder().billTypes(List.of("PAT")).build();
+        var html = server.render(PAGES + "billingONStatus.jsp", request -> request.setAttribute("statusModel", model))
+                .assertOk().document();
+
+        assertThat(html.select("#ALL")).hasSize(1);
+        assertThat(html.select("#ALL").first().hasAttr("checked")).isFalse();
+    }
+
+    @Test
+    void shouldCheckAll_whenEveryBillTypeSelected() throws Exception {
+        var model = BillingOnStatusViewModel.builder()
+                .billTypes(BillingOnStatusViewModel.DEFAULT_BILL_TYPES).build();
+        var html = server.render(PAGES + "billingONStatus.jsp", request -> request.setAttribute("statusModel", model))
+                .assertOk().document();
+
+        assertThat(html.select("#ALL").first().hasAttr("checked")).isTrue();
+    }
+
+    @Test
+    void shouldPostInvoiceListPrint_whenStatusPageRenders() throws Exception {
+        var html = server.render(PAGES + "billingONStatus.jsp", request -> request.setAttribute("statusModel", status(0)))
+                .assertOk().document();
+        var form = html.select("form[name=invoiceForm]");
+
+        // A GET list print stamped a "Printed" comment on every bill (#7154 F8): the form posts,
+        // and carries the per-print limit and the refusal text for its own client-side check (F6).
+        assertThat(form).hasSize(1);
+        assertThat(form.attr("method")).isEqualTo("post");
+        assertThat(form.attr("action")).isEqualTo("/carlos/BillingInvoiceListPrint");
+        assertThat(form.attr("data-max-invoices")).isEqualTo("100");
+        // fmt:message renders ???key??? when no bundle defines the key.
+        assertThat(form.attr("data-too-many-message")).isNotBlank().doesNotContain("???");
+    }
+
+    @Test
+    void shouldShowTheAlreadyImportedBanner_withTheStoredFileNameEncoded() throws Exception {
+        JspRenderServer.RenderedPage page = server.render(PAGES + "onGenRA.jsp", request -> {
+            request.setAttribute("onGenRAModel", OnRaViewModel.builder().build());
+            // What OnRaImportService sets when the service refuses a renamed copy of an imported RA.
+            request.setAttribute("raAlreadyImported", Boolean.TRUE);
+            request.setAttribute("raAlreadyImportedFile", "<img src=x>.001");
+            request.setAttribute("raAlreadyImportedPaymentDate", "20261115");
+            request.setAttribute("raAlreadyImportedTotal", "123.45");
+        }).assertOk();
+
+        Document html = page.document();
+        List<Element> banners = bannersMentioning(html, "Remittance advice not imported");
+        assertThat(banners).hasSize(1);
+        assertThat(page.body()).contains("&lt;img src=x&gt;.001");
+        assertThat(html.select("img[src=x]")).isEmpty();
+        assertThat(banners.get(0).text())
+                .contains("payment date 20261115, total 123.45")
+                .contains("from the file <img src=x>.001")
+                .contains("Nothing was changed.");
+        assertThat(bannersMentioning(html, "RA import failed")).isEmpty();
+        assertThat(html.select("table.report-print-table")).hasSize(1);
+    }
+
+    @Test
+    void shouldLeaveTheAlreadyImportedBannerOut_whenNothingWasRefused() throws Exception {
+        Document html = server.render(PAGES + "onGenRA.jsp",
+                request -> request.setAttribute("onGenRAModel", OnRaViewModel.builder().build()))
+                .assertOk().document();
+
+        assertThat(bannersMentioning(html, "Remittance advice not imported")).isEmpty();
+        assertThat(html.select("table.report-print-table")).hasSize(1);
+    }
+
+    @Test
+    void shouldRequestFileVerification_whenTheDuplicateMatchIsUnconfirmed() throws Exception {
+        Document html = server.render(PAGES + "onGenRA.jsp", request -> {
+            request.setAttribute("onGenRAModel", OnRaViewModel.builder().build());
+            request.setAttribute("raAlreadyImported", Boolean.TRUE);
+            request.setAttribute("raPossiblyAlreadyImported", Boolean.TRUE);
+            request.setAttribute("raAlreadyImportedFile", "PA0001.001");
+            request.setAttribute("raAlreadyImportedPaymentDate", "20261115");
+            request.setAttribute("raAlreadyImportedTotal", "123.45");
+        }).assertOk().document();
+
+        assertThat(bannersMentioning(html, "Remittance advice not imported")).singleElement().satisfies(banner ->
+                assertThat(banner.text()).contains("CARLOS found a possible duplicate", "PA0001.001",
+                        "Nothing was changed.", "Compare the two files before recording the remittance."));
+        assertThat(bannersMentioning(html, "RA import failed")).isEmpty();
+    }
+
+    @Test
+    void shouldEncodeTheStoredName_whenTheInboxAlreadyHeldADifferentReport() throws Exception {
+        JspRenderServer.RenderedPage page = server.render(PAGES + "billingEAreport.jsp", request -> {
+            request.setAttribute("ReportName", "Claim File Rejection Report");
+            // What BillingDocumentErrorReportUpload2Action sets when the inbox name held another file.
+            request.setAttribute("reportInboxNameTaken", "<img src=x>X1234.001");
+        }).assertOk();
+
+        Document html = page.document();
+        assertThat(page.body()).contains("&lt;img src=x&gt;X1234.001");
+        assertThat(html.select("img[src=x]")).isEmpty();
+        assertThat(html.body().text())
+                .contains("This report was not copied to the MOH inbox: the inbox already holds a different file "
+                        + "named <img src=x>X1234.001.")
+                .contains("Claim File Rejection Report");
+    }
+
+    @Test
+    void shouldLeaveTheInboxWarningOut_whenTheReportReachedTheInbox() throws Exception {
+        Document html = server.render(PAGES + "billingEAreport.jsp",
+                request -> request.setAttribute("ReportName", "Claim File Rejection Report"))
+                .assertOk().document();
+
+        assertThat(html.body().text())
+                .contains("Claim File Rejection Report")
+                .doesNotContain("This report was not copied to the MOH inbox");
     }
 
     private static OnRaErrorViewModel raError(boolean partial) {
