@@ -32,6 +32,8 @@ src/*/java/*/commn/IsPropertiesOn.java
 src/*/java/*/PMmodule/dao/ProviderDao*.java
 src/*/java/*/casemgmt/dao/*
 src/*/java/*/casemgmt/model/*
+# Encounter note formatting: the exporter writes note text through it (CdsNativeExtensionContract).
+src/*/java/*/casemgmt/common/NoteMarkdown.java
 src/*/java/*/daos/security/*
 src/*/java/*/db/*
 src/*/java/*/documentManager/htmlpdf/*
