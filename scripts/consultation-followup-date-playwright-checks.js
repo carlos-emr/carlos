@@ -202,11 +202,20 @@ async function workflow(s) {
       await save(fresh, 'update', UPDATED);
       const archiveCount = archivedFollowUps().length;
       const mark = failureMark(s.recorder);
-      const answer = stale.waitForResponse(response => response.request().method() === 'POST'
-        && new URL(response.url()).pathname.endsWith('/encounter/RequestConsultation'));
-      await clickAndAwaitReload(stale, stale.locator('input[name="update"]'), { label: 'Update the stale consultation' });
-      h.assert((await answer).status() === 409 && await entered.inputValue() === draft,
-        'The second session did not receive a conflict with its original clinical text');
+      const alerts = await h.withExpectedDialogs(stale, async () => {
+        const [reply] = await Promise.all([
+          stale.waitForResponse(response => response.request().method() === 'POST'
+            && new URL(response.url()).pathname.endsWith('/encounter/RequestConsultation')),
+          stale.waitForEvent('dialog'),
+          clickAndAwaitReload(stale, stale.locator('input[name="update"]'), { label: 'Update the stale consultation' }),
+        ]);
+        h.assert(reply.status() === 409, 'The second session did not receive HTTP 409');
+      });
+      const conflictText = 'This consultation has changed or the form has expired. Your changes were not saved. '
+        + 'Open the current consultation and copy across the changes you still need.';
+      h.assert(alerts.length === 1 && alerts[0].type === 'alert' && alerts[0].text === conflictText,
+        'The second session did not see the expected stale-edit alert');
+      h.assert(await entered.inputValue() === draft, 'The conflict lost the second session\'s entered text');
       h.assert(await stale.getByRole('link', { name: /open current consultation/i }).isVisible(),
         'The conflict did not offer the current consultation');
       consumeExpectedFailure(s.recorder, mark, { status: 409, path: /\/encounter\/RequestConsultation$/ });
