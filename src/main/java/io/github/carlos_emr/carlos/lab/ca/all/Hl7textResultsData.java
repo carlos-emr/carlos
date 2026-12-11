@@ -354,6 +354,8 @@ public class Hl7textResultsData {
         List<FiledMeasurementDto> filed = new ArrayList<>();
         for (int i = 0; i < h.getOBRCount(); i++) {
             for (int j = 0; j < h.getOBXCount(i); j++) {
+                if (h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler gdml
+                        && !gdml.isCurrentMeasurement(i, j)) continue;
                 String result = h.getOBXResult(i, j);
 
                 if (result == null) {
@@ -383,14 +385,7 @@ public class Hl7textResultsData {
                 }
 
                 String olis_status = h.getOBXResultStatus(i, j);
-                String abnormal = h.getOBXAbnormalFlag(i, j);
-                if (abnormal != null && (abnormal.equals("A") || abnormal.startsWith("H"))) {
-                    abnormal = "A";
-                } else if (abnormal != null && abnormal.startsWith("L")) {
-                    abnormal = "L";
-                } else {
-                    abnormal = "N";
-                }
+                String sourceFlag = h.getOBXAbnormalFlag(i, j);
                 String[] refRange = splitRefRange(h.getOBXReferenceRange(i, j));
                 String blocked = h.isTestResultBlocked(i, j) ? "BLOCKED" : null;
                 String comments = "";
@@ -456,7 +451,8 @@ public class Hl7textResultsData {
                     // as the rest, so one failure rolls back all of them (it used to be persisted alone).
                     java.util.Map<String, String> extensions = new java.util.LinkedHashMap<>();
                     extensions.put("lab_no", lab_no);
-                    extensions.put("abnormal", abnormal);
+                    extensions.put("abnormal", measurementFlag(h, i, j, sourceFlag));
+                    if (StringUtils.isNotBlank(sourceFlag)) extensions.put("abnormal_source", sourceFlag);
                     extensions.put("identifier", identifier);
                     extensions.put("name", name);
                     extensions.put("labname", labname);
@@ -488,6 +484,18 @@ public class Hl7textResultsData {
             }
         }
         return filed;
+    }
+
+    /** Keep the legacy chart codes A (abnormal/high) and L (low). Only an explicit normal flag means N. */
+    private static String measurementFlag(MessageHandler handler, int order, int observation, String source) {
+        String flag = com.google.common.base.Ascii.toUpperCase(StringUtils.trimToEmpty(source));
+        if (flag.isEmpty()) return "U";
+        if ("N".equals(flag)) return "N";
+        if (!MessageHandler.isAbnormalFlag(flag) && !handler.isOBXAbnormal(order, observation)) return "U";
+        return switch (flag) {
+            case "L", "LL", "<", "LOW" -> "L";
+            default -> "A";
+        };
     }
 
     /**
@@ -660,16 +668,21 @@ public class Hl7textResultsData {
             return getMatchingLabs_CLS(lab_no, includeReport, sourceMatches);
         }
 
-        if (hl7Msg != null && "ExcellerisON".equals(hl7Msg.getType())) {
+        boolean gdml = hl7Msg != null && "GDML".equals(hl7Msg.getType());
+        if (gdml || hl7Msg != null && "ExcellerisON".equals(hl7Msg.getType())) {
             sourceMatches = sourceMatches.and((candidate, selected) -> {
                 if (candidate.getLabNumber() == selected.getLabNumber()) return true;
                 if (!Objects.equals(selected.getSendingFacility(), candidate.getSendingFacility())) return false;
+                if (gdml && !Objects.equals(selected.getAccessionNumber(), candidate.getAccessionNumber())) return false;
                 String health = LabRoutingLookupDao.hl7HealthNumber(selected.getHealthNumber());
                 String other = LabRoutingLookupDao.hl7HealthNumber(candidate.getHealthNumber());
                 if (StringUtils.isNotBlank(health) && StringUtils.isNotBlank(other)) {
                     // Two different source health numbers are two patients, whatever chart they reached.
                     return health.equals(other);
                 }
+                // The GDML parser can group split panels before routing, using a positive source
+                // identity. The filing chain must observe the same boundary before archiving readings.
+                if (gdml) return false;
                 // Without a health number on both, separate reports share history only once both are
                 // linked to the same chart. Otherwise a correction sent without the number would
                 // start its own chain and leave the original's readings beside it.

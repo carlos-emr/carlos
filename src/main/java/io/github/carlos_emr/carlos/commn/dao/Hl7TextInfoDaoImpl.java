@@ -250,6 +250,27 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
     }
 
     @Override
+    public List<GdmlDelivery> findGdmlHistory(String accession, String facility, String healthNumber) {
+        String health = LabRoutingLookupDao.hl7HealthNumber(healthNumber);
+        if (accession == null || accession.isBlank() || facility == null || facility.isBlank()
+                || health == null || health.isBlank()) return List.of();
+        var rows = entityManager.createQuery("""
+                select h, m.base64EncodedeMessage from Hl7TextInfo h join Hl7TextMessage m on m.id = h.labNumber
+                where m.type = 'GDML' and h.accessionNumber = :accession and h.sendingFacility = :facility
+                order by h.obrDate, h.labNumber
+                """, Object[].class).setParameter("accession", accession).setParameter("facility", facility).getResultList();
+        List<GdmlDelivery> history = new java.util.ArrayList<>();
+        for (Object[] row : rows) {
+            Hl7TextInfo info = (Hl7TextInfo) row[0];
+            if (accession.equals(info.getAccessionNumber()) && facility.equals(info.getSendingFacility())
+                    && health.equals(LabRoutingLookupDao.hl7HealthNumber(info.getHealthNumber()))) {
+                history.add(new GdmlDelivery((String) row[1], info.getObrDate()));
+            }
+        }
+        return history;
+    }
+
+    @Override
     public List<Hl7TextInfo> getAllLabsByLabNumberResultStatus() {
         String sql = "SELECT x FROM Hl7TextInfo x";
         Query query = entityManager.createQuery(sql);
@@ -294,8 +315,8 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                 left join Hl7TextMessage ma on ma.id = a.labNumber
                 where b.labNumber = ?1 and a.accessionNumber <> '' and
                       (a.labNumber = b.labNumber or
-                       (coalesce(ma.type, '') <> 'ExcellerisON' and coalesce(mb.type, '') <> 'ExcellerisON') or
-                       (ma.type = 'ExcellerisON' and mb.type = 'ExcellerisON' and
+                       (coalesce(ma.type, '') not in ('ExcellerisON', 'GDML') and coalesce(mb.type, '') not in ('ExcellerisON', 'GDML')) or
+                       (ma.type = mb.type and ma.type in ('ExcellerisON', 'GDML') and
                         a.sendingFacility <> '' and a.sendingFacility = b.sendingFacility))
                 order by a.finalResultCount, a.obrDate, a.labNumber
                 """;

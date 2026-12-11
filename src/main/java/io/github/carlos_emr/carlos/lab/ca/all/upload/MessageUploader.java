@@ -104,6 +104,9 @@ public final class MessageUploader {
         if (h == null) {
             throw new Exception("Unabled to continue. No valid handler found.");
         }
+        if ("PATHL7".equals(type) && h.getOBRCount() == 0) {
+            throw new IllegalArgumentException("A PATHL7 report must contain an order");
+        }
         if (h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler ontario) {
             // New Ontario uploads only; stored reports are read without these checks.
             ontario.requireUploadableReport();

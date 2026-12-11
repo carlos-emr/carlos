@@ -231,6 +231,7 @@
 
 <%-- ========== BUNDLE (single, pre-DOCTYPE) ========== --%>
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message key="lab.cumulativeLab3.unknownFlag" var="unknownFlag"/>
 
 <!DOCTYPE html>
 <html lang="${pageContext.request.locale.language}">
@@ -314,10 +315,10 @@
                     <c:otherwise>
                         <tr>
                             <td>${carlos:forHtml(row['testName'])}</td>
-                            <td class="abn-${carlos:forHtmlAttribute(row['latestAbn'])}">${carlos:forHtml(row['latestVal'])}</td>
+                            <td class="abn-${carlos:forHtmlAttribute(row['latestAbn'])}">${carlos:forHtml(row['latestVal'])}<c:if test="${row['latestAbn'] eq 'U'}"> <abbr title="${carlos:forHtmlAttribute(unknownFlag)}">?</abbr></c:if></td>
                             <td>${carlos:forHtml(row['latestDate'])}</td>
                             <c:forEach items="${row['cells']}" var="cell">
-                                <td class="abn-${carlos:forHtmlAttribute(cell['abn'])}">${carlos:forHtml(cell['val'])}</td>
+                                <td class="abn-${carlos:forHtmlAttribute(cell['abn'])}">${carlos:forHtml(cell['val'])}<c:if test="${cell['abn'] eq 'U'}"> <abbr title="${carlos:forHtmlAttribute(unknownFlag)}">?</abbr></c:if></td>
                             </c:forEach>
                         </tr>
                     </c:otherwise>

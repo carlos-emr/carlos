@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
-import io.github.carlos_emr.carlos.commn.model.Hl7TextMessageInfo2;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.GdmlDelivery;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 /**
@@ -67,19 +67,14 @@ class GDMLHandlerMergedMessagesUnitTest extends CarlosUnitTestBase {
                 String.join("\r", orderSegments)) + "\r";
     }
 
-    private static Hl7TextMessageInfo2 stored(int labNo, String message) {
-        Hl7TextMessageInfo2 info = new Hl7TextMessageInfo2();
-        info.setId(labNo);
-        info.setLab_no_A(labNo);
-        info.setLabDate_A("2026-10-01 10:00:00");
-        info.setMessage(Base64.getEncoder().encodeToString(message.getBytes(StandardCharsets.US_ASCII)));
-        return info;
+    private static GdmlDelivery stored(String message) {
+        return new GdmlDelivery(Base64.getEncoder().encodeToString(message.getBytes(StandardCharsets.UTF_8)), "2026-10-01 10:00:00");
     }
 
     @BeforeEach
     void openTheSecondDelivery() throws Exception {
         labLookup = createAndRegisterMock(Hl7TextInfoDao.class);
-        when(labLookup.getMatchingLabsByAccessionNo(ACCESSION)).thenReturn(List.of(stored(1, FIRST), stored(2, SECOND)));
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999")).thenReturn(List.of(stored(FIRST), stored(SECOND)));
 
         handler = new GDMLHandler();
         handler.init(SECOND);
@@ -133,9 +128,34 @@ class GDMLHandlerMergedMessagesUnitTest extends CarlosUnitTestBase {
         assertThat(blankNote.getOBXCommentCount(0, 0)).isZero();
     }
 
+    @Test
+    void shouldIncludeTheIncomingCorrectionBeforeStorage_andFileOnlyItsReplacementObservation() throws Exception {
+        String correction = FIRST.replace("MSG1", "MSG4").replace("|140|g/L|120-160|N|||F", "|80|g/L|120-160|LL|||C")
+                + "OBX|2|NM|WBC^White cells^L||13|10e9/L|4-11|H|||F|||20261001100000\r";
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999")).thenReturn(List.of(stored(FIRST)));
+
+        handler.init(correction);
+        assertThat(handler.getOBRCount()).isEqualTo(2);
+        assertThat(handler.getOBXResult(0, 0)).isEqualTo("140");
+        assertThat(handler.isCurrentMeasurement(0, 0)).isFalse();
+        assertThat(handler.getOBXResult(1, 0)).isEqualTo("80");
+        assertThat(handler.getOBXAbnormalFlag(1, 0)).isEqualTo("LL");
+        assertThat(handler.isCurrentMeasurement(1, 0)).isTrue();
+        assertThat(handler.getOBXName(1, 1)).isEqualTo("White cells");
+        assertThat(handler.isCurrentMeasurement(1, 1)).isTrue();
+
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999"))
+                .thenReturn(List.of(stored(FIRST), stored(correction)));
+        handler.init(correction);
+        assertThat(handler.getOBRCount()).isEqualTo(2);
+        handler.init(FIRST);
+        assertThat(handler.getOBRCount()).isOne();
+        assertThat(handler.isCurrentMeasurement(0, 0)).isTrue();
+    }
+
     /** A handler on an accession whose only stored message is the one given. */
     private GDMLHandler opened(String onlyMessage) throws Exception {
-        when(labLookup.getMatchingLabsByAccessionNo(ACCESSION)).thenReturn(List.of(stored(3, onlyMessage)));
+        when(labLookup.findGdmlHistory(ACCESSION, "CARLOSTEST", "9999999999")).thenReturn(List.of(stored(onlyMessage)));
         GDMLHandler single = new GDMLHandler();
         single.init(onlyMessage);
         return single;

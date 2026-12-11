@@ -306,6 +306,10 @@ public final class Factory {
                     mh.init(hl7Body);
                     return (mh);
                 } catch (Exception e1) {
+                    if (GDMLHandler.class.getName().equals(msgHandler)) {
+                        logger.error("Could not read GDML report and its patient history: {}", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(e1));
+                        return null;
+                    }
                     if (ontario) {
                         logger.error("The configured ExcellerisON parser could not read this report");
                         return null;

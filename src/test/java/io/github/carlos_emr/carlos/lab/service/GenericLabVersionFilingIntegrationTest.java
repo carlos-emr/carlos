@@ -314,6 +314,82 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
         return report;
     }
 
+    @Test
+    void shouldRetainSourceFlagsAndInterpretations_whenClsResultsAreFiledAndReadByTheCumulativeView() {
+        List<String> flags = List.of("AA", "C", "H", "HH", "L", "LL", "<", ">", "N", "", "UNLISTED");
+        List<String> expected = List.of("A", "A", "A", "A", "L", "L", "L", "A", "N", "U", "U");
+        StringBuilder body = new StringBuilder("MSH|^~\\&|CLS|QALAB|CARLOS|TEST|20260310080000||ORU^R01|FLAGS|P|2.3\r"
+                + "PID||9999999999|" + accession + "||FAKE^RESULT||19800102|F\r"
+                + "OBR|1||" + accession + "|CHEM^Synthetic panel|||20260310080000\r");
+        for (int i = 0; i < flags.size(); i++) {
+            body.append("OBX|").append(i + 1).append("|NM|QAFLAG").append(i).append("^Synthetic test||")
+                    .append(i + 10).append("|mmol/L|3-8|").append(flags.get(i)).append("|||F|||20260310080000\r");
+        }
+        int report = tx.execute(status -> {
+            MessageHandler handler = Factory.getHandler("CLS", body.toString());
+            assertThat(handler).isInstanceOf(CLSHandler.class);
+            int lab = store("CLS", body.toString(), handler, handler.getAccessionNum());
+            patients.persist(new PatientLabRouting(lab, "HL7", patient));
+            Hl7textResultsData.populateMeasurementsTable(Integer.toString(lab), Integer.toString(patient));
+            return lab;
+        });
+
+        tx.executeWithoutResult(status -> {
+            for (int i = 0; i < flags.size(); i++) {
+                String loinc = "Q" + patient + "-" + i;
+                var map = new io.github.carlos_emr.carlos.commn.model.MeasurementMap();
+                map.setLabType("CLS");
+                map.setName("Synthetic test");
+                map.setIdentCode("QAFLAG" + i);
+                map.setLoincCode(loinc);
+                em.persist(map);
+                var rows = io.github.carlos_emr.carlos.lab.ca.on.CommonLabTestValues.findValuesByLoinc(Integer.toString(patient), loinc);
+                assertThat(rows).as("cumulative result %s", flags.get(i)).hasSize(1);
+                assertThat(rows.getFirst()).containsEntry("abn", expected.get(i)).containsEntry("lab_no", Integer.toString(report))
+                        .containsEntry("result", Integer.toString(i + 10));
+                var raw = em.createQuery("""
+                        select e.val from MeasurementsExt e join Measurement m on m.id=e.measurementId
+                        where m.demographicId=:patient and m.dataField=:reading and e.keyVal='abnormal_source'
+                        """, String.class).setParameter("patient", patient).setParameter("reading", Integer.toString(i + 10)).getResultList();
+                assertThat(raw).containsExactlyElementsOf(flags.get(i).isEmpty() ? List.of() : List.of(flags.get(i)));
+            }
+            status.setRollbackOnly(); // temporary dictionary mappings
+        });
+    }
+
+    @Test
+    void shouldFileOnlyCurrentDynacareReadings_andKeepUnrelatedPatientsOutsideTheAccession() {
+        String original = "MSH|^~\\&|GDML|QALAB|CARLOS|TEST|20260310080000||ORU^R01|ORIG|P|2.3\r"
+                + "PID||9999999999|" + accession + "||FAKE^SYNTHETIC||19800102|F\r"
+                + "OBR|1|PLACER|" + accession + "|CHEM^Synthetic panel||20260310080000|20260310080000\r"
+                + "OBX|1|NM|QAGLU^Glucose||5|mmol/L|3-8|N|||F|||20260310080000\r";
+        String correction = original.replace("|ORIG|", "|CORR|").replace("|5|mmol/L|3-8|N|||F", "|12|mmol/L|3-8|AA|||C")
+                + "OBX|2|NM|QASOD^Sodium||145|mmol/L|135-145|N|||F|||20260310080000\r";
+        int first = ingestDynacare(original, patient);
+        secondPatient = tx.execute(status -> createPatient("Other"));
+        int unrelated = ingestDynacare(original.replace("9999999999", "8888888888").replace("|5|mmol/L", "|6|mmol/L"), secondPatient);
+        int revised = ingestDynacare(correction, patient);
+        ingestDynacare(correction, patient);
+        assertThat(filed()).containsExactly("12", "145");
+        assertThat(filedFor(secondPatient)).containsExactly("6");
+        tx.executeWithoutResult(status -> {
+            assertThat(Hl7textResultsData.getMatchingLabs(Integer.toString(unrelated))).isEqualTo(Integer.toString(unrelated));
+            assertThat(Factory.getHandler(Integer.toString(first)).getOBXResult(0, 0)).isEqualTo("5");
+            assertThat(Factory.getHandler(Integer.toString(revised)).getOBXAbnormalFlag(1, 0)).isEqualTo("AA");
+        });
+    }
+
+    private int ingestDynacare(String body, int chart) {
+        return tx.execute(status -> {
+            var handler = Factory.getHandler("GDML", body);
+            assertThat(handler).isInstanceOf(io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler.class);
+            int lab = store("GDML", body, handler, handler.getAccessionNum());
+            patients.persist(new PatientLabRouting(lab, "HL7", chart));
+            Hl7textResultsData.populateMeasurementsTable(Integer.toString(lab), Integer.toString(chart));
+            return lab;
+        });
+    }
+
     @ParameterizedTest
     @CsvSource({
             "9123456781,9123456782", "9123456781,''", "'',''"
