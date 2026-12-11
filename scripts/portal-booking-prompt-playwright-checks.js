@@ -172,6 +172,18 @@ async function main() {
     assert.doesNotMatch(await status.innerText(), /No appointment has been booked/);
     assert.equal(await page.evaluate(() => sessionStorage.length), 0);
     console.log('PASS booked retry confirms original request without a false booking claim or new notification');
+    for (const state of ['declined_all', 'expired', 'booked', 'choice_pending', 'withdrawn']) {
+      prompts = [prompt(7, state)];
+      await page.locator('[data-role="refresh"]').click();
+      await page.waitForFunction(label => document.querySelector('[data-role="summary"]').textContent.includes(label),
+        labels['portal.booking.state.' + state]);
+      const expected = ['declined_all', 'expired'].includes(state);
+      for (const role of ['summary', 'prompts']) {
+        assert.equal((await page.locator(`[data-role="${role}"]`).innerText())
+          .includes(labels['portal.booking.reviewFollowUp']), expected, `${state} ${role}`);
+      }
+    }
+    console.log('PASS staff review hint only for declined or expired prompts, in summary and table');
     for (const state of ['choice_pending', 'declined_all', 'booked', 'expired']) {
       prompts = [prompt(7, state)]; await page.locator('[data-role="refresh"]').click();
       const withdraw = page.locator('[data-role="prompts"] button'); await withdraw.waitFor();
