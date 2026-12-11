@@ -526,3 +526,31 @@ Owner decision pending (B28 workflow): `.github/workflows/package-smoke.yml` sel
 Task B29: independent review found one privacy issue and five other findings. The first fix round covers per-chart access, archived provider and clinic field identity, moved-note context, exact correction links and restricted grouping.
 
 Task B30: the 3,000-chart browser clone recorded a .70 baseline, successful .71 and .72, and 6,308 archive rows. Tomcat returned HTTP 200 on the isolated loopback route. The authenticated shared-reader checks run with the clone's own fake sender. The formal benchmark is a separate uninstrumented run on 10,000 charts.
+
+Task B29: fix round 1/5 (`dd0cac268af`..`7332805ed59`) addressed five findings and left the Clinic navigation open. The sealed results were 16/16 focused Java tests, 11/11 scoped MariaDB cases, one Jasper page and encoder lint. Ontario links now open the exact address. Clinic links are absent on the reviewed fix, including for the single managed clinic.
+
+Ruling (B29 Clinic navigation): the design calls for a link to the individual record. Use an exact-ID, administrator-read Clinic view for records accessible from the review page. Keep editing within the existing server-selected clinic contract and validate identity before offering a correction link. Exercise both a single managed clinic and an adopted table with multiple physical rows. The review page must never present another clinic as the target.
+
+Task B24: fix round 2/5 approved (`ad09d66869b`..`96ba3185df0`). The paired control reproduced the refusal on the preceding revision. The real export, import preparation, second export and second import preserved both physical phone values and their restored separate extensions. Changed, hidden, deleted and unproven properties still require review. All 257 scoped cases and the crosswalk passed. The combined scope at `6b72a752249` regenerates the crosswalk from the merged reviewed source.
+
+Task B26: scoped fix round 1/5 approved (`dd0cac268af`..`70a8c37ed18`). The first paired native candidate passed nine cases per province. The sealed ON replay verified all 1,000 clinic SQL findings across 40 pages, the protected continuation records and the pinned Part A verification. The sealed scanner and report run passed five cases. Both full provincial runs still need the exact sealed source.
+
+Task B28: the separately restored upgraded snapshot verified one physical site and exactly one matching original per expected phone and fax, with both current values matching their protected archive after-images. The real import P2 accepted the corrected synthetic documents root. It is using the same approved dump digest and a real pre-import backup.
+
+Task B15 authenticated follow-up: the combined clone completed all three actual consultation blocked-reader steps and queued zero faxes. The eForm test exercised Save, retained typed and template recipients, rendered the real cover and cancelled with zero native fax jobs. The broader recorder is still checking an additional HTTP 404. The internal clone uses a disposable renderer.
+
+Release CI at `2d8d2a08240`: hosted Script Regressions, BDD Test Naming and DB schema verify passed. Release Verification Tooling failed and remains a separate release gate.
+
+Task B15: all three authenticated blocked-reader workflows passed on the isolated clone. Consultation and eForm saved and prepared their intended records, rendered covers and queued zero faxes. Administration resend used the owned non-polling account and verified no provider delivery. The ordinary-cover validation and startup state checks remain in B30.
+
+Ruling (local B26 test scale): run the 43 ordinary provincial methods against tracked source. The generated-junk case creates one patient per input. Use 10,000 synthetic patients for its final local rerun, within the owner's stated range. Apply the smaller count in a disposable test copy. Preserve the earlier 50,000-input receipts and keep the separate B30 timing at 10,000 charts.
+
+Task B26: exact sealed production source `70a8c37ed18` passed 43 tracked native tests in each province. The generated-junk case at 10,000 synthetic patients separately passed on ON and BC. The clean Ontario launcher rerun succeeded. JaCoCo verified 29 classes. Pinned Part A verified the continuation comparison and passed all 81 companion tests. The 50,000-patient receipts belong to the earlier source.
+
+Task B29: round 2/5 (`74ee0cc414e`..`bba630a94a0`) passed 28 focused JVM tests, 313 authorization and mutation tests and the managed and additional Clinic row fixture. Review verified the positive-ID paths and stale target guard. Round 3 covers signed zero and negative Clinic identities, which the existing writer can only display read-only.
+
+Task B15: the authenticated ordinary cover refused invalid Send with the shared reader loaded. The bundled jQuery validator then overwrote the accessible invalid state on focusout. Fix round 3 verifies the shared-reader and bundled-validator interaction. All three authenticated blocked-reader workflows passed.
+
+Task B28: the first installed OSCAR import reached P7 with a clean copied-content comparison. Both synthetic charts completed all 14 joins, and the native report recorded two added extra rows. P7 rejected a foreign-key inconsistency in the miniature source's role fixture. The repeat uses packaged stock reference roles and the real P7 gate.
+
+Release source check: the combined candidate touches only the three authorized workflow files, with the single schema path, the two Maven selector lines and the browser fixture step. The separate package-smoke checkout remains subject to the owner's ruling.
