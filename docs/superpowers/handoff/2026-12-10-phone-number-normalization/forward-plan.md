@@ -220,7 +220,12 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
   fallback when the typed reader refuses it. Typed international numbers use
   their dial digits. Count separately the directory values that the owner’s
   country repair (fix K) makes dialable and any old transport-accepted values
-  for which that repair changes the digits.
+  for which that repair changes the digits. In the full BC corpus, all 16,132
+  ordinary fax values kept the same SRFax wire digits. The legacy middleware
+  previously retained an optional domestic `1` in 236 of those cases. Two
+  emptied inputs passed the old SRFax length check and six passed the old
+  middleware check. The ledger records the country, notes and preset counts.
+  These are local queue and transport checks, with no fax transmitted.
 - **B17 (BC billing):** confirm that `Misc.areaCode` and `Misc.phoneNumber` split the new
   form correctly for WCB. The WCB area and phone columns are records in a fixed format: not
   widened, and filled from the object's parts.
