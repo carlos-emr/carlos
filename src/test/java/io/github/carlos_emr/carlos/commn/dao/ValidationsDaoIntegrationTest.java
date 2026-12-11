@@ -362,4 +362,54 @@ public class ValidationsDaoIntegrationTest extends CarlosTestBase {
             assertThat(results).isEmpty();
         }
     }
+
+    @Nested
+    @DisplayName("newest reading")
+    class NewestReading {
+
+        @Autowired
+        private MeasurementDao measurementDao;
+
+        private Validations validation;
+
+        @BeforeEach
+        void setUpValidation() {
+            validation = new Validations();
+            validation.setName("FAKE A1C range");
+            validation.setNumeric(true);
+            validation.setDate(false);
+            dao.persist(validation);
+        }
+
+        private io.github.carlos_emr.carlos.commn.model.Measurement reading(int demographicNo, String value,
+                                                                           java.util.Date observed, java.util.Date entered) {
+            io.github.carlos_emr.carlos.commn.model.Measurement m = new io.github.carlos_emr.carlos.commn.model.Measurement();
+            m.setDemographicId(demographicNo);
+            m.setType("A1C");
+            m.setDataField(value);
+            m.setDateObserved(observed);
+            m.setCreateDate(entered);
+            m.setProviderNo("999998");
+            m.setMeasuringInstruction("");
+            m.setComments("");
+            measurementDao.persist(m);
+            return m;
+        }
+
+        @Test
+        @DisplayName("should answer the row findValidationsBy lists first, the higher id breaking a tie")
+        void shouldAnswerNewestRow_breakingTiesById() {
+            java.util.Date older = new java.util.Date(1_700_000_000_000L);
+            java.util.Date newer = new java.util.Date(1_750_000_000_000L);
+            reading(424242, "6.1", older, older);
+            reading(424242, "7.0", newer, newer);
+            io.github.carlos_emr.carlos.commn.model.Measurement last = reading(424242, "7.2", newer, newer);
+
+            Object[] newest = dao.findLatestValidationBy(424242, "A1C", validation.getId());
+
+            assertThat(newest).isNotNull();
+            assertThat(((io.github.carlos_emr.carlos.commn.model.Measurement) newest[1]).getId()).isEqualTo(last.getId());
+            assertThat(dao.findLatestValidationBy(424243, "A1C", validation.getId())).isNull();
+        }
+    }
 }

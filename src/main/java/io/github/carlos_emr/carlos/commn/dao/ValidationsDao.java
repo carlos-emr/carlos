@@ -50,4 +50,15 @@ public interface ValidationsDao extends AbstractDao<Validations> {
     public List<Validations> findByName(String name);
 
     public List<Object[]> findValidationsBy(Integer demo, String type, Integer validationId);
+
+    /**
+     * The newest row {@link #findValidationsBy} would list first (observed, then entered, then the
+     * measurement id as the tie-breaker), without reading the others.
+     *
+     * @param demo         the patient
+     * @param type         the measurement type
+     * @param validationId the type's validation
+     * @return the {@code [Validations, Measurement]} pair, or {@code null} when the patient has none
+     */
+    public Object[] findLatestValidationBy(Integer demo, String type, Integer validationId);
 }

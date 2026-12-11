@@ -28,7 +28,6 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasureme
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -71,8 +70,9 @@ public class MeasurementReadingLoader {
 
     @Autowired
     public MeasurementReadingLoader(MeasurementTypeDao measurementTypes) {
+        // Only the newest reading is ever shown, so only it is read.
         this(measurementTypes, (demographicNo, type) ->
-                new ArrayList<>(new EctMeasurementsDataBeanHandler(demographicNo, type).getMeasurementsDataVector()));
+                EctMeasurementsDataBeanHandler.newest(demographicNo, type).map(List::of).orElse(List.of()));
     }
 
     /** Test seam: {@code readings} replaces the legacy reads of one type's readings, newest first. */

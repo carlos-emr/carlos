@@ -207,6 +207,29 @@ class EctMeasurementsDataBeanHandlerUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldReadOnlyTheNewestReading_whenAskedForTheNewest() {
+        MeasurementTypes catalog = mock(MeasurementTypes.class);
+        EctMeasurementTypesBean type = mock(EctMeasurementTypesBean.class);
+        when(catalog.getByType("A1C")).thenReturn(type);
+        when(type.getValidation()).thenReturn("1");
+        ValidationsDao validations = mock(ValidationsDao.class);
+        registerMock(ValidationsDao.class, validations);
+        registerMock(ProviderDao.class, mock(ProviderDao.class));
+        Validations validation = new Validations();
+        validation.setName("A1C");
+        Object[] row = reading(7);
+        when(validations.findLatestValidationBy(3, "A1C", 1)).thenReturn(new Object[] {validation, row[0]});
+        try (var catalogAccess = mockStatic(MeasurementTypes.class)) {
+            catalogAccess.when(MeasurementTypes::getInstance).thenReturn(catalog);
+
+            assertThat(EctMeasurementsDataBeanHandler.newest(3, "A1C")).get()
+                    .extracting(EctMeasurementsDataBean::getDataField).isEqualTo("Yes");
+            assertThat(EctMeasurementsDataBeanHandler.newest(3, "UNKNOWN")).isEmpty();
+            org.mockito.Mockito.verify(validations, org.mockito.Mockito.never()).findValidationsBy(3, "A1C", 1);
+        }
+    }
+
     private static Object[] reading(int id) {
         Object[] r = row("reviewed", new Date(0));
         Measurement measurement = (Measurement) r[0];

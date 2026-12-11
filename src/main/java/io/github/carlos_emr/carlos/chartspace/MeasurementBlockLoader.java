@@ -99,15 +99,15 @@ public class MeasurementBlockLoader implements ChartSpaceBlockLoader {
         return RowBlockDto.of(dated.stream().map(Dated::row).toList());
     }
 
-    /** The legacy box's reads: the patient's measurement types, then the newest reading of each. */
+    /**
+     * The legacy box's reads: the patient's measurement types, then the newest reading of each, read
+     * alone rather than every reading of the type (a long-standing chart has thousands of blood
+     * pressures), as the legacy box's first row.
+     */
     private static List<EctMeasurementsDataBean> legacyLatestPerType(int demographicNo) {
         List<EctMeasurementsDataBean> latest = new ArrayList<>();
         for (EctMeasurementsDataBean type : new EctMeasurementsDataBeanHandler(demographicNo).getMeasurementsDataVector()) {
-            List<EctMeasurementsDataBean> readings = new ArrayList<>(
-                    new EctMeasurementsDataBeanHandler(demographicNo, type.getType()).getMeasurementsDataVector());
-            if (!readings.isEmpty()) {
-                latest.add(readings.get(0));
-            }
+            EctMeasurementsDataBeanHandler.newest(demographicNo, type.getType()).ifPresent(latest::add);
         }
         return latest;
     }
