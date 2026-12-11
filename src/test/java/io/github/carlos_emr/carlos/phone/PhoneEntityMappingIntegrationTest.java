@@ -378,7 +378,7 @@ class PhoneEntityMappingIntegrationTest extends CarlosTestBase {
         }
         Property property = new Property();
         property.setValue(" ");
-        assertThat(property.getValue()).isEqualTo(" ");
+        assertThat(property.getValue()).isNull();
         property.setName("rxPhone");
         Object id = persist(property);
         assertThat(entityManager.createNativeQuery("select value from property where id = ?1")
