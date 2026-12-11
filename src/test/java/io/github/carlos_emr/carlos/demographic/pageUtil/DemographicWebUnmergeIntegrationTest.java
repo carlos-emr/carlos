@@ -74,6 +74,7 @@ class DemographicWebUnmergeIntegrationTest {
     private RecycleBinDao selectedRecycle;
     private Object previousAuditDao;
     private boolean auditDaoOverridden;
+    private int parent;
     private int first;
     private int second;
     private int untouched;
@@ -95,6 +96,8 @@ class DemographicWebUnmergeIntegrationTest {
         when(actor.getIp()).thenReturn("127.0.0.1");
         security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(actor, "_demographic", "w", null)).thenReturn(true);
+        when(security.hasPrivilege(eq(actor), eq("_demographic"), eq("w"), anyString())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(eq(actor), anyInt())).thenReturn(true);
         selectedRecycle = recycle;
         previousAuditDao = ReflectionTestUtils.getField(LogAction.class, "oscarLogDao");
         ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", audits);
@@ -115,11 +118,12 @@ class DemographicWebUnmergeIntegrationTest {
                 em.persist(link);
                 var restriction = new SecObjPrivilege();
                 restriction.setId(new SecObjPrivilegePrimaryKey("_all", "_eChart$" + child));
-                restriction.setPrivilege("|or|"); restriction.setPriority(0); restriction.setProviderNo("0");
+                restriction.setPrivilege("|or|"); restriction.setPriority(0); restriction.setProviderNo(Provider.SYSTEM_PROVIDER_NO);
                 em.persist(restriction);
             }
             return people;
         });
+        parent = ids.getFirst();
         first = ids.get(1); second = ids.get(2); untouched = ids.get(3);
     }
 
@@ -315,6 +319,30 @@ class DemographicWebUnmergeIntegrationTest {
     void shouldKeepTheFailureOutcome_whenTheSelectionIsEmpty() {
         assertThat(unmerge("999998")).isEqualTo("failureUnMerge");
         assertStillMerged(first); assertStillMerged(second); assertStillMerged(untouched);
+    }
+
+    @Test
+    void shouldPreserveIndependentAndLegacyRestrictions_whenLinksAreRemoved() {
+        sql.update("UPDATE secObjPrivilege SET provider_no=?, privilege=? WHERE objectName=?", "999997", "|o|", "_eChart$" + first);
+        sql.update("UPDATE secObjPrivilege SET provider_no=? WHERE objectName=?", "0", "_eChart$" + second);
+
+        assertThat(unmerge("999998", Integer.toString(first), Integer.toString(second))).isEqualTo("successUnMerge");
+
+        assertThat(active(first)).isZero();
+        assertThat(active(second)).isZero();
+        assertThat(sql.queryForObject("SELECT privilege FROM secObjPrivilege WHERE objectName=?", String.class, "_eChart$" + first)).isEqualTo("|o|");
+        assertThat(sql.queryForObject("SELECT privilege FROM secObjPrivilege WHERE objectName=?", String.class, "_eChart$" + second)).isEqualTo("|or|");
+        assertThat(recycled(first)).isZero();
+        assertThat(recycled(second)).isZero();
+    }
+
+    @Test
+    void shouldRefuseUnmergeWithoutChangingChildren_whenTheStoredParentIsRestricted() {
+        when(security.isAllowedAccessToPatientRecord(actor, parent)).thenReturn(false);
+        assertThatThrownBy(() -> unmerge("999998", Integer.toString(first), Integer.toString(second)))
+                .isInstanceOf(SecurityException.class);
+        assertStillMerged(first);
+        assertStillMerged(second);
     }
 
     @Test

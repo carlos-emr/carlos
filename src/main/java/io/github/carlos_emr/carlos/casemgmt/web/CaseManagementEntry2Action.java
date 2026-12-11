@@ -1279,6 +1279,10 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             if (note == null || !Objects.equals(demographicNo, note.getDemographic_no())) {
                 throw new SecurityException("JSON note save references a note outside this patient chart");
             }
+            String program = (String) request.getAttribute(AUTHORIZED_NOTE_PROGRAM);
+            if (!canReadAutosaveNote(loggedInInfo, demographicNo, program, note)) {
+                throw new SecurityException("Clinical note access denied");
+            }
             if ((archived == null || !archived.equalsIgnoreCase("true")) && (request.getParameter("sign") == null || !request.getParameter("sign").equalsIgnoreCase("true")) && note.getNote().equalsIgnoreCase(strNote))
                 return null;
 
@@ -1474,6 +1478,14 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             note.setDemographic_no(demo);
             newNote = true;
         } else {
+            note = this.caseManagementMgr.getNote(noteId);
+            if (note == null || !Objects.equals(demo, note.getDemographic_no())) {
+                throw new SecurityException("CPP note save references a note outside this patient chart");
+            }
+            String program = (String) request.getAttribute(AUTHORIZED_NOTE_PROGRAM);
+            if (!canReadAutosaveNote(loggedInInfo, demo, program, note)) {
+                throw new SecurityException("Clinical note access denied");
+            }
             boolean extChanged = false;
             List<CaseManagementNoteExt> cmeList = caseManagementNoteExtDao.getExtByNote(Long.valueOf(noteId));
 
@@ -1524,15 +1536,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                 }
             }
 
-            // if note has not changed don't save
-            note = this.caseManagementMgr.getNote(noteId);
-            // THE NOTE MUST BE IN THE CHART WHOSE LOCK WAS CHECKED. noteId comes from the request,
-            // and everything below rewrites that note -- its text, signer, archived flag and every
-            // extension row -- so a note from another patient's chart is refused here rather than
-            // trusted because this patient's lock is held.
-            if (note == null || !Objects.equals(demo, note.getDemographic_no())) {
-                throw new SecurityException("CPP note save references a note outside this patient chart");
-            }
             // A position-only edit must reach the transactional reorder below even when the
             // authored text, issues and extensions are unchanged (issue #5186).
             if (strNote.equals(note.getNote()) && !issueChange.equals("true") && !extChanged

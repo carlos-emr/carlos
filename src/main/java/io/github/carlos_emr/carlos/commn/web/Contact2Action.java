@@ -70,6 +70,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.BeanUtils;
@@ -227,7 +230,7 @@ public class Contact2Action extends ActionSupport {
             return NONE;
         }
         try {
-            return saveManagedContacts();
+            return contactTransaction().execute(status -> saveManagedContacts());
         } catch (NumberFormatException ex) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
@@ -252,7 +255,7 @@ public class Contact2Action extends ActionSupport {
         // Validate both categories and reciprocal writes before changing any row.
         Map<Integer, String> reciprocalRoles = validateContactSaves(PERSONAL_CONTACT_PREFIX, maxContact, demographicNo, loggedInInfo);
         validateContactSaves(PROFESSIONAL_CONTACT_PREFIX, maxProContact, demographicNo, loggedInInfo);
-        findContactRemovals(demographicNo);
+        List<DemographicContact> removals = findContactRemovals(demographicNo, loggedInInfo);
 
         if ("ajax".equalsIgnoreCase(postMethod)) {
             forward = postMethod;
@@ -261,28 +264,51 @@ public class Contact2Action extends ActionSupport {
         saveContactRows(PERSONAL_CONTACT_PREFIX, maxContact, demographicNo, loggedInInfo, reciprocalRoles);
         saveContactRows(PROFESSIONAL_CONTACT_PREFIX, maxProContact, demographicNo, loggedInInfo, Map.of());
 
-        //handle removes
-        removeContact();
+        deleteContactAssociations(removals);
 
         return forward;
     }
 
     private int authorizedContactPatientId(LoggedInInfo loggedInInfo, String submittedPatient) {
-        requireContactWriteAccess(loggedInInfo, submittedPatient);
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", submittedPatient)) {
+            throw new SecurityException(CONTACT_WRITE_ACCESS_REQUIRED);
+        }
         int demographicNo = positiveContactId(submittedPatient);
-        String canonicalPatient = Integer.toString(demographicNo);
-        // Numeric aliases must not fall back to general privileges when the
-        // actual patient has a specific ACL. Apply this to every patient write.
-        if (!canonicalPatient.equals(submittedPatient)) {
-            requireContactWriteAccess(loggedInInfo, canonicalPatient);
+        String canonical = Integer.toString(demographicNo);
+        if (!canonical.equals(submittedPatient)) {
+            requireContactWriteAccess(loggedInInfo, canonical);
+        } else if (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
+            throw new SecurityException("Patient record access denied");
         }
         return demographicNo;
     }
 
     private void requireContactWriteAccess(LoggedInInfo loggedInInfo, String demographicNo) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", demographicNo)) {
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_demographic", "w");
+    }
+
+    private void authorizeRelatedPatient(LoggedInInfo login, DemographicContact association) {
+        if (association.getType() == DemographicContact.TYPE_DEMOGRAPHIC) {
+            requirePatientContactRead(login, association.getContactId());
+        }
+    }
+
+    private void requirePatientContactRead(LoggedInInfo login, String contactId) {
+        PatientRecordAccess.require(securityInfoManager, login, Integer.toString(positiveContactId(contactId)),
+                "_demographic", "r");
+    }
+
+    private String requireStoredOwnerWrite(LoggedInInfo login, DemographicContact association) {
+        if (association == null || association.getDemographicNo() <= 0) {
             throw new SecurityException(CONTACT_WRITE_ACCESS_REQUIRED);
         }
+        String owner = Integer.toString(association.getDemographicNo());
+        requireContactWriteAccess(login, owner);
+        return owner;
+    }
+
+    private static TransactionTemplate contactTransaction() {
+        return new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
     }
 
     /** Missing or explicitly unknown consent never becomes a new permission on form submission. */
@@ -385,12 +411,9 @@ public class Contact2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_demographic)");
         }
         try {
-            int demographicNo = authorizedContactPatientId(
-                    LoggedInInfo.getLoggedInInfoFromSession(request), submittedPatient);
-            for (DemographicContact association : findContactRemovals(demographicNo)) {
-                association.setDeleted(true);
-                demographicContactDao.merge(association);
-            }
+            LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+            int demographicNo = authorizedContactPatientId(login, submittedPatient);
+            contactTransaction().executeWithoutResult(status -> deleteContactAssociations(findContactRemovals(demographicNo, login)));
         } catch (NumberFormatException ex) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
@@ -399,7 +422,14 @@ public class Contact2Action extends ActionSupport {
         return "ajax".equalsIgnoreCase(postMethod) ? postMethod : null;
     }
 
-    private List<DemographicContact> findContactRemovals(int demographicNo) {
+    private static void deleteContactAssociations(List<DemographicContact> removals) {
+        for (DemographicContact association : removals) {
+            association.setDeleted(true);
+            demographicContactDao.merge(association);
+        }
+    }
+
+    private List<DemographicContact> findContactRemovals(int demographicNo, LoggedInInfo login) {
         List<String> ids = new ArrayList<>();
         for (String parameter : Arrays.asList("procontact.delete", "contact.delete")) {
             String[] values = request.getParameterValues(parameter);
@@ -416,7 +446,11 @@ public class Contact2Action extends ActionSupport {
         for (String id : ids) {
             int associationId = Integer.parseInt(id);
             // An unsaved editor row has no persisted association to remove.
-            if (associationId != 0) removals.add(requireOwnedContact(associationId, demographicNo));
+            if (associationId != 0) {
+                DemographicContact association = requireOwnedContact(associationId, demographicNo);
+                authorizeRelatedPatient(login, association);
+                removals.add(association);
+            }
         }
         return removals;
     }
@@ -429,22 +463,24 @@ public class Contact2Action extends ActionSupport {
             String field = prefix + row;
             String id = request.getParameter(field + ".id");
             if (id == null) continue;
-            DemographicContact existing = validateContactRow(field, id, category, demographicNo);
+            DemographicContact existing = validateContactRow(field, id, category, demographicNo, loggedInInfo);
             if (!PERSONAL_CONTACT_PREFIX.equals(prefix)) continue;
             String reverseRole = findNewReciprocalRole(field, existing, demographicNo);
             if (reverseRole == null) continue;
-            String contactId = request.getParameter(field + CONTACT_ID_SUFFIX);
-            authorizedContactPatientId(loggedInInfo, contactId);
+            authorizedContactPatientId(loggedInInfo, request.getParameter(field + CONTACT_ID_SUFFIX));
             reciprocalRoles.put(row, reverseRole);
         }
         return reciprocalRoles;
     }
 
-    private DemographicContact validateContactRow(String field, String id, String category, int demographicNo) {
+    private DemographicContact validateContactRow(String field, String id, String category, int demographicNo, LoggedInInfo login) {
         int associationId = Integer.parseInt(id);
         if (associationId < 0) throw new NumberFormatException("Invalid association identifier");
         DemographicContact existing = associationId == 0 ? null : requireOwnedContact(associationId, demographicNo);
-        if (existing != null) requireContactCategory(existing, category);
+        if (existing != null) {
+            requireContactCategory(existing, category);
+            authorizeRelatedPatient(login, existing);
+        }
         String contactId = request.getParameter(field + CONTACT_ID_SUFFIX);
         if (StringUtils.isNotBlank(contactId) && !"0".equals(contactId)) {
             parseConsentToContact(request.getParameter(field + ".consentToContact"));
@@ -452,7 +488,8 @@ public class Contact2Action extends ActionSupport {
             // association namespaces use positive numeric identifiers.
             int type = effectiveContactType(field, existing);
             if (existing == null) requireNewContactType(category, type);
-            if (type != DemographicContact.TYPE_PROVIDER) positiveContactId(contactId);
+            if (type == DemographicContact.TYPE_DEMOGRAPHIC) requirePatientContactRead(login, contactId);
+            else if (type != DemographicContact.TYPE_PROVIDER) positiveContactId(contactId);
         }
         return existing;
     }
@@ -559,7 +596,8 @@ public class Contact2Action extends ActionSupport {
         String contactRole = "";
         List<ContactSpecialty> specialtyList = null;
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "w", null)) {
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (login == null || !securityInfoManager.hasPrivilege(login, "_demographic", "w", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
@@ -567,6 +605,8 @@ public class Contact2Action extends ActionSupport {
 
             specialtyList = contactSpecialtyDao.findAll();
             demographicContact = demographicContactDao.find(Integer.parseInt(demographicContactId));
+            requireStoredOwnerWrite(login, demographicContact);
+            requireContactCategory(demographicContact, DemographicContact.CATEGORY_PROFESSIONAL);
             contactType = demographicContact.getType();
             contactCategory = demographicContact.getCategory();
             contactId = demographicContact.getContactId();
@@ -632,10 +672,7 @@ public class Contact2Action extends ActionSupport {
                 throw new SecurityException("missing required sec object (_demographic)");
             }
             DemographicContact owned = demographicContactDao.find(associationId);
-            if (owned == null) {
-                throw new SecurityException("missing required sec object (_demographic)");
-            }
-            requireContactWriteAccess(loggedInInfo, Integer.toString(owned.getDemographicNo()));
+            requireStoredOwnerWrite(loggedInInfo, owned);
             DemographicContact demographicContact =
                     demographicManager.getPersonalEmergencyContactById(loggedInInfo, associationId);
             contact = demographicContact.getDetails();
@@ -765,9 +802,18 @@ public class Contact2Action extends ActionSupport {
         // The same directory write right saveContact requires; this route writes
         // ProfessionalContact, ProfessionalSpecialist and DemographicContact rows
         // and previously checked nothing (issue #3682).
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null)) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
+        try {
+            return contactTransaction().execute(status -> saveProfessionalContact(loggedInInfo, status));
+        } catch (NumberFormatException ex) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+    }
+
+    private String saveProfessionalContact(LoggedInInfo loggedInInfo, TransactionStatus status) {
         //DynaValidatorForm dform = (DynaValidatorForm) form;
         ProfessionalContact contact = pcontact;
         String demographic_no = request.getParameter("demographic_no");
@@ -778,7 +824,7 @@ public class Contact2Action extends ActionSupport {
 
         String demographicContactId = request.getParameter("demographicContactId");
         DemographicContact demographicContact = null;
-        Integer contactType = null; // this needs to be null as there are -1 and 0 contact types
+        int contactType = DemographicContact.TYPE_CONTACT;
 
         // what type did the user interface send
         String contactTypeString = request.getParameter("contactType");
@@ -801,6 +847,23 @@ public class Contact2Action extends ActionSupport {
             contactId = 0;
         }
 
+        if (!demographic_no.isEmpty()) {
+            demographic_no = Integer.toString(authorizedContactPatientId(loggedInInfo, demographic_no));
+        }
+        if (!demographicContactId.isEmpty() && !"0".equals(demographicContactId)) {
+            demographicContact = demographicContactDao.find(positiveContactId(demographicContactId));
+            String owner = requireStoredOwnerWrite(loggedInInfo, demographicContact);
+            requireContactCategory(demographicContact, DemographicContact.CATEGORY_PROFESSIONAL);
+            if ((!demographic_no.isEmpty() && !demographic_no.equals(owner))
+                    || !contactId.toString().equals(demographicContact.getContactId())) {
+                throw new SecurityException("Contact association does not match the stored contact");
+            }
+            contactType = demographicContact.getType();
+        }
+        if (contactType != DemographicContact.TYPE_CONTACT && contactType != DemographicContact.TYPE_PROFESSIONALSPECIALIST) {
+            throw new NumberFormatException("Unsupported professional contact type");
+        }
+
         // If the ID (pcontact.id) has been set > 0 then the contact is being edited.
         if (contactId > 0) {
 
@@ -809,9 +872,7 @@ public class Contact2Action extends ActionSupport {
             // changes for the DemographicContact table
             // when a demographicContactId is provided this means that the linked information needs to
             // be changed as well.
-            if (!demographicContactId.isEmpty()) {
-                demographicContact = demographicContactDao.find(Integer.parseInt(demographicContactId));
-                contactType = demographicContact.getType();
+            if (demographicContact != null) {
                 // Stored flags are "true" or "" (unset). linkContactToDemographic treats any
                 // non-null value as ticked, so pass the stored flag on only when it is "true":
                 // editing a contact's details made every one of them an SDM and EC (#6919).
@@ -833,6 +894,7 @@ public class Contact2Action extends ActionSupport {
                             .update(loggedInInfo, contact, request.getParameter("specialistEditVersion"));
                     request.setAttribute("specialistEditVersion", io.github.carlos_emr.carlos.utility.SpecialistContactEditVersion.of(updated));
                 } catch (java.util.ConcurrentModificationException | IllegalArgumentException rejectedEdit) {
+                    status.setRollbackOnly();
                     response.setStatus(rejectedEdit instanceof java.util.ConcurrentModificationException ? 409 : 400);
                     request.setAttribute("pcontact", contact);
                     request.setAttribute("specialistEditVersion", request.getParameter("specialistEditVersion"));
@@ -865,7 +927,7 @@ public class Contact2Action extends ActionSupport {
 
                 List<ProfessionalSpecialist> specialists = professionalSpecialistDao.findByReferralNo(contact.getCpso().trim());
 
-                if (specialists == null) {
+                if (specialists == null || specialists.isEmpty()) {
                     ProfessionalSpecialist professionalSpecialist = DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(loggedInInfo, contact);
                     professionalSpecialistDao.persist(professionalSpecialist);
                     contactId = professionalSpecialist.getId();
@@ -978,7 +1040,8 @@ public class Contact2Action extends ActionSupport {
         demographicContact.setRole(role);
 
         demographicContact.setNote(note);
-        demographicContact.setContactId(contactId);
+        demographicContact.setContactId(demographicContact.getType() == DemographicContact.TYPE_DEMOGRAPHIC
+                ? Integer.toString(positiveContactId(contactId)) : contactId);
 
         demographicContact.setCategory(category);
 

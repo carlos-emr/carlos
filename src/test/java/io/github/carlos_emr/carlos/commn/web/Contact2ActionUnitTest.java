@@ -47,6 +47,8 @@ import org.mockito.ArgumentCaptor;
 import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 
 import java.lang.reflect.Method;
 import java.util.Arrays;
@@ -89,6 +91,9 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter("contactType", "");
         addRequestParameter("specialistEditVersion", "rendered-version");
         var association = new DemographicContact();
+        association.setDemographicNo(DEMOGRAPHIC_NUMBER);
+        association.setCategory(DemographicContact.CATEGORY_PROFESSIONAL);
+        association.setContactId("37");
         association.setType(DemographicContact.TYPE_PROFESSIONALSPECIALIST);
         when(mockDemographicContactDao.find(71)).thenReturn(association);
         var posted = new io.github.carlos_emr.carlos.commn.model.ProfessionalContact();
@@ -134,6 +139,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         association.setDemographicNo(DEMOGRAPHIC_NUMBER);
         association.setType(DemographicContact.TYPE_CONTACT);
         association.setCategory(DemographicContact.CATEGORY_PROFESSIONAL);
+        association.setContactId("37");
         // Stored flags are "true" when ticked and "" when not.
         association.setSdm(storedSdm);
         association.setEc(storedEc);
@@ -253,6 +259,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         mockRequest.setMethod("POST");
         org.mockito.Mockito.lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(
                 any(LoggedInInfo.class), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
+        replaceSpringUtilsBean(PlatformTransactionManager.class, new RecordingTransactionManager());
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         replaceSpringUtilsBean(ContactDao.class, mockContactDao);
         replaceSpringUtilsBean(ProfessionalContactDao.class, mockProfessionalContactDao);
@@ -828,6 +835,35 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         });
     }
 
+    @Test
+    void shouldRefusePatientContact_whenRelatedChartIsLockedEvenWithoutAReciprocalRole() {
+        prepareSave("1", "0");
+        addSaveRow("contact_1", "0", "67890", "1");
+        addRequestParameter("contact_1.sdm", "yes");
+        addRequestParameter("contact_1.ec", "yes");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(67890)))
+                .thenReturn(false);
+        withContactDao(() -> {
+            assertThatThrownBy(() -> new Contact2Action().saveManage()).isInstanceOf(SecurityException.class);
+            verify(mockDemographicContactDao, never()).persist(any());
+        });
+    }
+
+    @Test
+    void shouldRefuseRemoval_whenTheStoredRelatedChartIsLocked() {
+        registerContactActionBeans();
+        addRequestParameter("demographic_no", DEMOGRAPHIC_NO);
+        addRequestParameter("contactId", "41");
+        DemographicContact association = existingAssociation(DemographicContact.TYPE_DEMOGRAPHIC);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(67890)))
+                .thenReturn(false);
+        withContactDao(() -> {
+            assertThatThrownBy(() -> new Contact2Action().removeContact()).isInstanceOf(SecurityException.class);
+            verify(mockDemographicContactDao, never()).merge(association);
+            assertThat(association.isDeleted()).isFalse();
+        });
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldCreateSeparateReciprocalRow_whenEditingAnInternalContactWithoutAReverseLink(boolean omitType) {
@@ -837,6 +873,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         DemographicContact own = new DemographicContact();
         ReflectionTestUtils.setField(own, "id", 41);
         own.setDemographicNo(DEMOGRAPHIC_NUMBER);
+        own.setContactId("67890");
         own.setType(DemographicContact.TYPE_DEMOGRAPHIC);
         own.setCategory(DemographicContact.CATEGORY_PERSONAL);
         if (omitType) mockRequest.removeParameter("contact_1.type");
@@ -985,6 +1022,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         DemographicContact own = new DemographicContact();
         ReflectionTestUtils.setField(own, "id", 41);
         own.setDemographicNo(DEMOGRAPHIC_NUMBER);
+        own.setContactId("67890");
         own.setType(DemographicContact.TYPE_DEMOGRAPHIC);
         own.setCategory(DemographicContact.CATEGORY_PERSONAL);
         when(mockDemographicContactDao.find(41)).thenReturn(own);

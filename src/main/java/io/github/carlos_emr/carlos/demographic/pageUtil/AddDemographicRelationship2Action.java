@@ -36,12 +36,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.dao.CtlRelationshipsDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.CtlRelationships;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Facility;
-import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.demographic.data.DemographicRelationship;
@@ -52,6 +53,8 @@ import io.github.carlos_emr.carlos.demographic.data.DemographicRelationship;
  */
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class AddDemographicRelationship2Action extends ActionSupport {
@@ -61,7 +64,7 @@ public class AddDemographicRelationship2Action extends ActionSupport {
 
     // Struts creates this action per request; its Spring service is not serialized.
     @SuppressWarnings("java:S1948")
-    private DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
+    private DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
     // Struts creates this action per request; its Spring service is not serialized.
     @SuppressWarnings("java:S1948")
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
@@ -92,8 +95,8 @@ public class AddDemographicRelationship2Action extends ActionSupport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @Override
     public String execute() throws IOException {
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "w", null)) {
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (login == null || !securityInfoManager.hasPrivilege(login, "_demographic", "w", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
@@ -141,27 +144,33 @@ public class AddDemographicRelationship2Action extends ActionSupport {
             return NONE;
         }
 
-        String providerNo = (String) request.getSession().getAttribute("user");
+        String owner = Integer.toString(Integer.parseInt(origDemo));
+        String related = Integer.toString(Integer.parseInt(linkingDemo));
+        PatientRecordAccess.require(securityInfoManager, login, owner, "_demographic", "w");
+        PatientRecordAccess.require(securityInfoManager, login, related, "_demographic", "w");
+        String providerNo = login.getLoggedInProviderNo();
 
         boolean sdmBool = "yes".equals(sdm);
         boolean eBool = "yes".equals(emergContact);
 
         // if we're in a facility tag this association with the facility
         Facility facility = (Facility) request.getSession().getAttribute(SessionConstants.CURRENT_FACILITY);
-        Integer facilityId = null;
-        if (facility != null) facilityId = facility.getId();
+        Integer facilityId = facility == null ? null : facility.getId();
 
-        DemographicRelationship demo = new DemographicRelationship();
-        demo.addDemographicRelationship(origDemo, linkingDemo, relation, sdmBool, eBool, notes, providerNo, facilityId);
-
-        InverseRelation inverse = computeInverseRelation(origDemo, linkingDemo, relation);
-        if (inverse != null) {
-            DemographicRelationship demo2 = new DemographicRelationship();
-            demo2.addDemographicRelationship(inverse.origDemo(), inverse.linkingDemo(), inverse.relation(),
-                    sdmBool, eBool, notes, providerNo, facilityId);
-        }
-
-        return SUCCESS;
+        return new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).execute(status -> {
+            Demographic origin = demographicDao.getDemographicById(Integer.valueOf(owner));
+            if (origin == null || demographicDao.getDemographicById(Integer.valueOf(related)) == null) {
+                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                return NONE;
+            }
+            String inverse = inverseRelation(origin, relation);
+            DemographicRelationship relationships = new DemographicRelationship();
+            relationships.addDemographicRelationship(owner, related, relation, sdmBool, eBool, notes, providerNo, facilityId);
+            if (inverse != null) {
+                relationships.addDemographicRelationship(related, owner, inverse, sdmBool, eBool, notes, providerNo, facilityId);
+            }
+            return SUCCESS;
+        });
     }
 
     // A digit-only string that overflows int (e.g. "2147483648") still coerces to 0 in
@@ -193,32 +202,13 @@ public class AddDemographicRelationship2Action extends ActionSupport {
     // Returns null when no inverse relation applies (e.g. relation type has no sex-specific inverse).
     // FindSecBugs IMPROPER_UNICODE: M/F are domain codes used to select an inverse relation, not identities or credentials.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "M/F domain codes select an inverse relation; no identity or credential comparison")
-    private InverseRelation computeInverseRelation(String origDemo, String linkingDemo, String relation) {
-        boolean relationset = false;
-
+    private String inverseRelation(Demographic origin, String relation) {
         CtlRelationshipsDao ctlRelationshipsDao = SpringUtils.getBean(CtlRelationshipsDao.class);
         CtlRelationships cr = ctlRelationshipsDao.findByValue(relation);
-        if (cr != null && ((cr.getMaleInverse() != null && cr.getMaleInverse().length() > 0) || (cr.getFemaleInverse() != null && cr.getFemaleInverse().length() > 0))) {
-            //need sex of the relation
-            Demographic d = demographicManager.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), origDemo);
-            if (d != null && d.getSex().equalsIgnoreCase("M")) {
-                relation = cr.getMaleInverse();
-                relationset = true;
-            }
-            if (d != null && d.getSex().equalsIgnoreCase("F")) {
-                relation = cr.getFemaleInverse();
-                relationset = true;
-            }
-        }
-
-        if (!relationset) {
-            return null;
-        }
-        // flip the demographics
-        return new InverseRelation(linkingDemo, origDemo, relation);
-    }
-
-    private record InverseRelation(String origDemo, String linkingDemo, String relation) {
+        if (cr == null) return null;
+        String inverse = "M".equalsIgnoreCase(origin.getSex()) ? cr.getMaleInverse()
+                : "F".equalsIgnoreCase(origin.getSex()) ? cr.getFemaleInverse() : null;
+        return isNonBlank(inverse) ? inverse : null;
     }
 
 }

@@ -103,6 +103,8 @@ class DemographicMergeRecord2ActionMergeUnitTest extends CarlosUnitTestBase {
         registerMock(SecObjPrivilegeDao.class, privilegeDao);
         registerMock(RecycleBinDao.class, recycleBinDao);
         for (int id : List.of(10, 11, 12)) {
+            when(security.hasPrivilege(info, "_demographic", "w", Integer.toString(id))).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(info, id)).thenReturn(true);
             when(demographicDao.lockForMerge(id)).thenAnswer(invocation -> {
                 assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
                 return true;
@@ -125,6 +127,7 @@ class DemographicMergeRecord2ActionMergeUnitTest extends CarlosUnitTestBase {
 
     private void alreadyMerged(int source, int head) {
         DemographicMerged row = new DemographicMerged();
+        row.setId(source);
         row.setDemographicNo(source);
         row.setMergedTo(head);
         mergeRows.put(source, row);
@@ -251,18 +254,31 @@ class DemographicMergeRecord2ActionMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldLockUnmergePatientsInOrder_beforeCheckingActiveLinks() {
+    void shouldLockUnmergeParentsAndSourcesInOrder_beforeRecheckingActiveLinks() {
         request.setParameter("mergeAction", "unmerge");
-        request.setParameter("records", "12", "10", "11");
+        request.setParameter("records", "12", "11");
+        alreadyMerged(12, 10);
+        alreadyMerged(11, 10);
 
-        assertThat(execute()).isEqualTo("failureUnMerge");
+        assertThat(execute()).isEqualTo("successUnMerge");
 
         var order = inOrder(demographicDao, dao);
+        order.verify(dao).findCurrentByDemographicNo(12);
+        order.verify(dao).findCurrentByDemographicNo(11);
         order.verify(demographicDao).lockForMerge(10);
         order.verify(demographicDao).lockForMerge(11);
         order.verify(demographicDao).lockForMerge(12);
         order.verify(dao).findCurrentByDemographicNo(12);
-        verify(demographicDao, never()).findForUpdate(anyInt());
+    }
+
+    @Test
+    void shouldRefuseWholeWebMerge_whenASelectedChartIsRestricted() {
+        when(security.isAllowedAccessToPatientRecord(info, 12)).thenReturn(false);
+        assertThatThrownBy(() -> merge("10", "10", "11", "12"))
+                .isInstanceOf(SecurityException.class);
+        verify(dao, never()).persist(any());
+        verifyNoInteractions(privilegeDao, recycleBinDao);
+        logActionMock.verifyNoInteractions();
     }
 
     @Test

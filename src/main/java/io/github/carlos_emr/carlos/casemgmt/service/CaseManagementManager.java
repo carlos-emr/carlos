@@ -342,6 +342,9 @@ public interface CaseManagementManager {
 
     public List<EChartNoteEntry> filterNotes1(String providerNo, Collection<EChartNoteEntry> notes, String programId);
 
+    /** Applies role and facility visibility before a clinical timeline is counted or paginated. */
+    List<EChartNoteEntry> filterNotes1(LoggedInInfo actor, Collection<EChartNoteEntry> notes, String programId);
+
     public boolean isRoleIncludedInAccess(ProgramAccess pa, Secrole role);
 
     public Map<String, ProgramAccess> convertProgramAccessListToMap(List<ProgramAccess> paList);

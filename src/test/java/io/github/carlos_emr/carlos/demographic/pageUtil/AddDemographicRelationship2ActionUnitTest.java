@@ -26,7 +26,7 @@ import io.github.carlos_emr.carlos.commn.dao.RelationshipsDao;
 import io.github.carlos_emr.carlos.commn.model.CtlRelationships;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Relationships;
-import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -52,6 +52,9 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.util.List;
+
+import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
+import org.springframework.transaction.PlatformTransactionManager;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -86,7 +89,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
     @Mock private SecurityInfoManager securityInfoManager;
     @Mock private RelationshipsDao relationshipsDao;
     @Mock private CtlRelationshipsDao ctlRelationshipsDao;
-    @Mock private DemographicManager demographicManager;
+    @Mock private DemographicDao demographicDao;
     @Mock private LoggedInInfo mockLoggedInInfo;
 
     private MockHttpServletRequest request;
@@ -110,7 +113,13 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(RelationshipsDao.class, relationshipsDao);
         registerMock(CtlRelationshipsDao.class, ctlRelationshipsDao);
-        registerMock(DemographicManager.class, demographicManager);
+        registerMock(DemographicDao.class, demographicDao);
+        when(demographicDao.getDemographicById(1373)).thenReturn(new Demographic());
+        when(demographicDao.getDemographicById(1374)).thenReturn(new Demographic());
+        registerMock(PlatformTransactionManager.class, new RecordingTransactionManager());
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        when(securityInfoManager.isAllowedAccessToPatientRecord(eq(mockLoggedInInfo), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(true);
 
         when(securityInfoManager.hasPrivilege(
                 any(LoggedInInfo.class), eq("_demographic"), eq("w"), nullable(String.class)))
@@ -151,7 +160,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(new AddDemographicRelationship2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-        verifyNoInteractions(relationshipsDao, ctlRelationshipsDao, demographicManager);
+        verifyNoInteractions(relationshipsDao, ctlRelationshipsDao, demographicDao);
     }
 
     @Test
@@ -314,13 +323,33 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("linkingDemo", "1374");
         request.setParameter("relation", "Spouse");
         request.getSession().setAttribute("user", "999998");
+        request.setParameter("sdm", "yes");
+        request.setParameter("emergContact", "yes");
         // No configured inverse relation: the inverse-linking branch is skipped cleanly.
         when(ctlRelationshipsDao.findByValue("Spouse")).thenReturn(null);
 
         String result = new AddDemographicRelationship2Action().execute();
 
         assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-        verify(relationshipsDao).persist(any());
+        var saved = ArgumentCaptor.forClass(Relationships.class);
+        verify(relationshipsDao).persist(saved.capture());
+        assertThat(saved.getValue().getSubDecisionMaker()).isEqualTo("1");
+        assertThat(saved.getValue().getEmergencyContact()).isEqualTo("1");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {1373, 1374})
+    void shouldRefuseEmergencyAndDecisionMakerChanges_whenEitherPatientIsRestricted(int restricted) {
+        request.setMethod("POST");
+        request.setParameter("origDemo", "1373");
+        request.setParameter("linkingDemo", "1374");
+        request.setParameter("relation", "Spouse");
+        request.setParameter("sdm", "yes");
+        request.setParameter("emergContact", "yes");
+        when(securityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, restricted)).thenReturn(false);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new AddDemographicRelationship2Action().execute())
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(relationshipsDao, ctlRelationshipsDao);
     }
 
     @Test
@@ -340,7 +369,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
 
         Demographic origDemographic = new Demographic();
         origDemographic.setSex("M");
-        when(demographicManager.getDemographic(eq(mockLoggedInInfo), eq("1373"))).thenReturn(origDemographic);
+        when(demographicDao.getDemographicById(1373)).thenReturn(origDemographic);
 
         String result = new AddDemographicRelationship2Action().execute();
 
@@ -356,7 +385,7 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(persisted.get(0).getRelation()).isEqualTo("Parent");
 
         // Inverse row: flipped linkingDemo -> origDemo, using the male inverse since origDemo's
-        // sex is "M" (computeInverseRelation resolves the inverse relative to the ORIGINAL
+        // sex is "M" (inverseRelation resolves the inverse relative to the ORIGINAL
         // demographic's sex before flipping which side each demographic is on).
         assertThat(persisted.get(1).getDemographicNo()).isEqualTo(1374);
         assertThat(persisted.get(1).getRelationDemographicNo()).isEqualTo(1373);

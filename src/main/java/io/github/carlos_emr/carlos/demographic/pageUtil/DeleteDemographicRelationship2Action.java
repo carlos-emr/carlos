@@ -31,25 +31,32 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import java.util.List;
-import java.util.Map;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.commn.dao.RelationshipsDao;
+import io.github.carlos_emr.carlos.commn.dao.CtlRelationshipsDao;
+import io.github.carlos_emr.carlos.commn.model.Relationships;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.demographic.data.DemographicRelationship;
 
 /**
  * @author jay
  */
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 public class DeleteDemographicRelationship2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -71,95 +78,79 @@ public class DeleteDemographicRelationship2Action extends ActionSupport {
             return NONE;
         }
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "w", null)) {
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (login == null || !securityInfoManager.hasPrivilege(login, "_demographic", "w", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
-        String origDemo = request.getParameter("origDemo");
-        String id = request.getParameter("id");
-        String idRel = getRelationID(id);
+        Integer owner;
+        Integer id;
+        try {
+            owner = Integer.valueOf(request.getParameter("origDemo"));
+            id = Integer.valueOf(request.getParameter("id"));
+            if (owner <= 0 || id <= 0) throw new NumberFormatException();
+        } catch (NumberFormatException invalid) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        PatientRecordAccess.require(securityInfoManager, login, owner.toString(), "_demographic", "w");
+        return new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
+                .execute(status -> deleteRelationship(login, owner, id));
+    }
 
-        DemographicRelationship demo = new DemographicRelationship();
-        demo.deleteDemographicRelationship(id);
-        demo.deleteDemographicRelationship(idRel);
+    private String deleteRelationship(LoggedInInfo login, Integer owner, Integer id) {
+        RelationshipsDao dao = SpringUtils.getBean(RelationshipsDao.class);
+        Relationships stored = dao.findActive(id);
+        if (stored == null || stored.getDemographicNo() != owner) {
+            throw new SecurityException("Relationship does not belong to the requested patient");
+        }
+        int related = stored.getRelationDemographicNo();
+        if (related <= 0) throw new SecurityException("Relationship has no valid related patient");
+        PatientRecordAccess.require(securityInfoManager, login, Integer.toString(related), "_demographic", "w");
 
-        String ip = request.getRemoteAddr();
-        LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.DELETE, LogConst.CON_DEMOGRAPHIC_RELATION, id, ip);
-        request.setAttribute("demo", origDemo);
+        Set<String> inverseRoles = inverseRoles(stored.getRelation());
+        List<Relationships> inverses = inverseRoles.isEmpty() ? List.of() : dao.findByDemographicNumber(related).stream()
+                .filter(candidate -> !id.equals(candidate.getId()) && candidate.getDemographicNo() == related
+                        && candidate.getRelationDemographicNo() == owner
+                        && Objects.equals(stored.getFacilityId(), candidate.getFacilityId())
+                        && inverseRoles.contains(normalizeRelation(candidate.getRelation())))
+                .toList();
+        if (inverses.size() > 1) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
+        stored.setDeleted(true);
+        dao.merge(stored);
+        for (Relationships inverse : inverses) {
+            inverse.setDeleted(true);
+            dao.merge(inverse);
+        }
+        LogAction.addLogStrict(login, LogConst.DELETE, LogConst.CON_DEMOGRAPHIC_RELATION, id.toString(), owner.toString(), null);
+        request.setAttribute("demo", owner.toString());
         return SUCCESS;
     }
 
-    String getRelationID(String id) {
-        String relationID = "";
-        DemographicRelationship demo = new DemographicRelationship();
-        List<Map<String, String>> dr = demo.getDemographicRelationshipsByID(id);
-        for (int i = 0; i < dr.size(); i++) {
-            Map<String, String> h = dr.get(i);
-            String demo_no = h.get("demographic_no");
-            String demo_r = h.get("relation_demographic_no");
-            String rel = h.get("relation");
-            String[] relOf = getRelationOf(rel);
-
-            relationID = getRelationshipID(demo_r, demo_no, relOf);
-        }
-        return relationID;
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    String getRelationshipID(String demo_no, String demo_r, String[] rel_of) {
-        String relationshipID = "";
-        DemographicRelationship demo = new DemographicRelationship();
-        List<Map<String, String>> dr = demo.getDemographicRelationships(demo_no);
-        for (int i = 0; i < dr.size(); i++) {
-            Map<String, String> h = dr.get(i);
-            String demoRel = h.get("demographic_no");
-            if (demo_r.trim().equalsIgnoreCase(demoRel.trim())) {
-                String rel = h.get("relation");
-                boolean matched = false;
-                if (rel_of != null) {
-                    for (int j = 0; j < rel_of.length; j++) {
-                        if (rel.trim().equalsIgnoreCase(rel_of[j])) matched = true;
-                    }
-                }
-                if (matched) {
-                    relationshipID = h.get("id");
-                    i = dr.size();
-                }
+    private static Set<String> inverseRoles(String relation) {
+        var roles = new HashSet<>(switch (normalizeRelation(relation)) {
+            case "child", "son", "daughter" -> List.of("father", "mother", "parent");
+            case "spouse", "husband", "wife" -> List.of("husband", "wife", "spouse");
+            case "sibling", "brother", "sister" -> List.of("brother", "sister", "sibling");
+            case "parent", "father", "mother" -> List.of("son", "daughter", "child");
+            case "partner" -> List.of("partner");
+            default -> List.<String>of();
+        });
+        if (relation != null) {
+            var configured = SpringUtils.getBean(CtlRelationshipsDao.class).findByValue(relation);
+            if (configured != null) {
+                roles.add(normalizeRelation(configured.getMaleInverse()));
+                roles.add(normalizeRelation(configured.getFemaleInverse()));
+                roles.remove("");
             }
         }
-        return relationshipID;
+        return roles;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    String[] getRelationOf(String relation) {
-        relation = relation.trim().toLowerCase();
-        String[] relationOf = new String[3];
-
-        if (relation.equals("child") || relation.equals("son") || relation.equals("daughter")) {
-            relationOf[0] = "father";
-            relationOf[1] = "mother";
-            relationOf[2] = "parent";
-        } else if (relation.equals("spouse") || relation.equals("husband") || relation.equals("wife")) {
-            relationOf[0] = "husband";
-            relationOf[1] = "wife";
-            relationOf[2] = "spouse";
-        } else if (relation.equals("sibling") || relation.equals("brother") || relation.equals("sister")) {
-            relationOf[0] = "brother";
-            relationOf[1] = "sister";
-            relationOf[2] = "sibling";
-        } else if (relation.equals("parent") || relation.equals("father") || relation.equals("mother")) {
-            relationOf[0] = "son";
-            relationOf[1] = "daughter";
-            relationOf[2] = "child";
-        } else if (relation.equals("partner")) {
-            relationOf[0] = "partner";
-            relationOf[1] = "partner";
-            relationOf[2] = "partner";
-        } else {
-            relationOf = null;
-        }
-        return relationOf;
+    private static String normalizeRelation(String relation) {
+        return relation == null ? "" : relation.trim().toLowerCase(Locale.ROOT);
     }
 }

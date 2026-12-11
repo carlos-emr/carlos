@@ -9,7 +9,15 @@ import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDaoImpl;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
+import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
+import io.github.carlos_emr.carlos.commn.dao.RecycleBinDaoImpl;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDaoImpl;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.RecycleBin;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -60,6 +68,8 @@ class DemographicMergeMariaDbIntegrationTest {
     @Autowired private DemographicDao patients;
     @Autowired private DemographicMergedDao merges;
     @Autowired private OscarLogDao auditLogs;
+    @Autowired private SecObjPrivilegeDao chartPrivileges;
+    @Autowired private RecycleBinDao recycleBin;
     @Autowired private PlatformTransactionManager transactions;
     @PersistenceContext private EntityManager em;
     private DemographicManager manager;
@@ -91,10 +101,13 @@ class DemographicMergeMariaDbIntegrationTest {
         when(privileges.hasPrivilege(actor, "_demographic", "w", (String) null)).thenReturn(true);
         when(privileges.hasPrivilege(eq(actor), eq("_demographic"), eq("w"), anyInt()))
                 .thenAnswer(call -> java.util.Set.of(parent, otherParent, first, second).contains(call.<Integer>getArgument(3)));
+        when(privileges.isAllowedAccessToPatientRecord(eq(actor), anyInt())).thenReturn(true);
         var target = new DemographicManagerImpl();
         ReflectionTestUtils.setField(target, "demographicDao", patients);
         ReflectionTestUtils.setField(target, "securityInfoManager", privileges);
         ReflectionTestUtils.setField(target, "demographicMergedDao", merges);
+        ReflectionTestUtils.setField(target, "secObjPrivilegeDao", chartPrivileges);
+        ReflectionTestUtils.setField(target, "recycleBinDao", recycleBin);
         var proxy = new ProxyFactory(target);
         proxy.setInterfaces(DemographicManager.class);
         // Read the production annotations: deleting @Transactional must break the rollback proof.
@@ -157,6 +170,27 @@ class DemographicMergeMariaDbIntegrationTest {
         assertThat(audits(unmerge)).isEqualTo(beforeUnmerge + 1);
         assertThat(patientAudits(unmerge, first)).isEqualTo(1);
         assertThat(patientAudits(unmerge, parent)).isZero();
+    }
+
+    @Test
+    void shouldClearOnlySystemMergeRestrictions_whenUnmergingThroughTheManager() {
+        manager.mergeDemographics(actor, parent, List.of(first, second));
+        var automatic = new SecObjPrivilegePrimaryKey("_all", "_eChart$" + first);
+        var independent = new SecObjPrivilegePrimaryKey("_all", "_eChart$" + second);
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            for (var key : List.of(automatic, independent)) {
+                var rule = new SecObjPrivilege();
+                rule.setId(key);
+                rule.setPrivilege("|or|");
+                rule.setProviderNo(key.equals(automatic) ? Provider.SYSTEM_PROVIDER_NO : "999997");
+                chartPrivileges.persist(rule);
+            }
+        });
+
+        manager.unmergeDemographics(actor, parent, List.of(first, second));
+
+        assertThat(chartPrivileges.find(automatic)).isNull();
+        assertThat(chartPrivileges.find(independent).getProviderNo()).isEqualTo("999997");
     }
 
     @Test
@@ -286,7 +320,7 @@ class DemographicMergeMariaDbIntegrationTest {
             var factory = new LocalContainerEntityManagerFactoryBean();
             factory.setDataSource(dataSource);
             factory.setManagedTypes(PersistenceManagedTypes.of(Demographic.class.getName(), DemographicMerged.class.getName(),
-                    io.github.carlos_emr.carlos.commn.model.Provider.class.getName(), OscarLog.class.getName()));
+                    Provider.class.getName(), OscarLog.class.getName(), SecObjPrivilege.class.getName(), RecycleBin.class.getName()));
             factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
             factory.setJpaPropertyMap(database.jpaProperties());
             return factory;
@@ -294,6 +328,8 @@ class DemographicMergeMariaDbIntegrationTest {
         @Bean PlatformTransactionManager transactionManager(EntityManagerFactory factory) { return new JpaTransactionManager(factory); }
         @Bean DemographicDao demographicDao() { return new DemographicDaoImpl(); }
         @Bean DemographicMergedDao demographicMergedDao() { return new DemographicMergedDaoImpl(); }
+        @Bean SecObjPrivilegeDao chartPrivilegeDao() { return new SecObjPrivilegeDaoImpl(); }
+        @Bean RecycleBinDao recycleBinDao() { return new RecycleBinDaoImpl(); }
         @Bean OscarLogDao auditLogDao() { return new OscarLogDaoImpl(); }
     }
 }

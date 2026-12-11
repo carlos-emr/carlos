@@ -28,9 +28,14 @@ class TicklerNotePatientAccessEndpointTest extends CarlosRestTestBase {
         injectDependency(service,"securityInfoManager",security);
         injectDependency(service,"noteTicklerManager",ticklers);
         injectDependency(service,"caseManagementMgr",notes);
+        injectDependency(service,"programManager2",org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.ProgramManager2.class));
+        injectDependency(service,"programMgr",org.mockito.Mockito.mock(io.github.carlos_emr.carlos.PMmodule.service.ProgramManager.class));
         injectDependency(service,"providerMgr",providers); return service;
     }
     @BeforeEach void grantFixture() {
+        when(mockLoggedInInfo.getLoggedInProvider()).thenReturn(new Provider("p","Clinician","doctor","F","","Test"));
+        when(security.hasPrivilege(mockLoggedInInfo,"_casemgmt.notes","r","42")).thenReturn(true);
+        when(security.hasPrivilege(mockLoggedInInfo,"_casemgmt.notes","w","42")).thenReturn(true);
         when(security.hasPrivilege(mockLoggedInInfo,"_tickler","r",(String)null)).thenReturn(true);
         when(security.hasPrivilege(mockLoggedInInfo,"_tickler","w",(String)null)).thenReturn(true);
         when(security.hasPrivilege(mockLoggedInInfo,"_eChart","r",(String)null)).thenReturn(true);
@@ -83,6 +88,18 @@ class TicklerNotePatientAccessEndpointTest extends CarlosRestTestBase {
         assertThat(save("{\"tickler\":{\"id\":7,\"demographicNo\":42},\"noteId\":9,\"note\":\"new text\"}")).isEqualTo(400);
         verify(original,never()).getHistory(); verify(notes,never()).saveNoteSimple(any());
     }
+    @Test void shouldRefuseUnlinkedSamePatientNotes_beforeReadingTheirHistory() {
+        var stored = spy(new CaseManagementNote());
+        stored.setId(9L);
+        stored.setDemographic_no("42");
+        when(notes.getNote("9")).thenReturn(stored);
+        assertThat(save("""
+                {"tickler":{"id":7,"demographicNo":42},"noteId":9,"note":"Unsaved note"}
+                """)).isEqualTo(403);
+        verify(stored, never()).getHistory();
+        verify(notes, never()).saveNoteSimple(any());
+    }
+
     @Test void shouldRejectMissingTicklerInput_insteadOfReportingAnInternalFailure() {
         assertThat(save("{}")).isEqualTo(400); verifyNoInteractions(ticklers,notes,providers);
     }
