@@ -276,6 +276,10 @@
                 #<c:out value="${labAssignment.selected.number}"/> &middot; <fmt:message key="lab.assignment.chart"/>
                 <c:if test="${empty labAssignment.selected.charts}"><fmt:message key="inbox.inboxmanager.msgUnmatched"/></c:if>
                 <c:forEach var="chart" items="${labAssignment.selected.charts}">#<c:out value="${chart}"/> </c:forEach>
+                &middot; <fmt:message key="lab.assignment.readings"/> <c:out value="${labAssignment.selected.readings.size()}"/>
+                <c:forEach var="reading" items="${labAssignment.selected.readings}">
+                    (#<c:out value="${reading.id}"/>, <fmt:message key="lab.assignment.chart"/> #<c:out value="${reading.chart}"/>)
+                </c:forEach>
                 <c:if test="${not empty labAssignment.related}">
                     <p class="mt-2 mb-1"><fmt:message key="lab.assignment.reviewRelated"/></p>
                     <ul class="mb-0">
@@ -306,7 +310,7 @@
                       action="${pageContext.request.contextPath}/oscarMDS/ViewPatientSearch">
                     <input type="hidden" name="from"        value="${carlos:forHtmlAttribute(from)}"/>
                     <input type="hidden" name="assignmentRevision" value="${carlos:forHtmlAttribute(assignmentRevision)}"/>
-        <input type="hidden" name="labNo"       value="${carlos:forHtmlAttribute(labNo)}"/>
+                    <input type="hidden" name="labNo"       value="${carlos:forHtmlAttribute(labNo)}"/>
                     <input type="hidden" name="labType"     value="${carlos:forHtmlAttribute(labType)}"/>
                     <input type="hidden" name="orderby"     value="last_name"/>
                     <input type="hidden" name="dboperation" value="search_titlename"/>

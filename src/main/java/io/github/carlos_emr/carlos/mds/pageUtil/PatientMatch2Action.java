@@ -38,6 +38,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -143,7 +144,7 @@ public class PatientMatch2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         } catch (Exception e) {
-            MiscUtils.getLogger().error("exception in PatientMatch2Action", e);
+            MiscUtils.getLogger().error("Patient match failed: {}", LogSafe.exceptionTrace(e));
             // The popup uses fetch(response.ok); redirecting to a 200 error page falsely closes it.
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             return NONE;

@@ -48,10 +48,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
 import io.github.carlos_emr.carlos.lab.ForwardingRules;
+import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -75,8 +77,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * (existing rows are left alone, so an acknowledged or filed result is never reopened) and applies
  * the MRP's forwarding rules, like any other delivery.</p>
  *
- * <p>No privilege is checked here: the decision must be the same whoever triggers the match, and
- * the callers have already authorised the match itself. Sending a result to the MRP widens who
+ * <p>The clinic's MRP rule applies consistently after a clinician's patient match has been
+ * authorized under the report lock. Sending a result to the MRP widens who
  * can see it, but only to the provider the chart names as responsible for the patient. Each
  * automatic routing is written to the audit log once it has committed; nothing from the report is
  * logged.</p>
@@ -186,22 +188,36 @@ public class MrpRoutingService {
             }
             var review = SpringUtils.getBean(LabAssignmentReviewService.class);
             var locks = SpringUtils.getBean(ProviderLabRoutingDao.class);
-            List<LabAssignmentReviewService.Report> sources;
-            if (expectedRevision != null && expectedRevision.startsWith("versions-")) {
-                // Older/newer unassigned versions were shown together for an initial match.
-                // Keep the source's clinical order for filing, and use numeric order for row locks.
-                var versions = matchingLabIds(labNo, labType);
-                versions.stream().sorted().forEach(locks::lockRoutingReport);
-                sources = review.requireUnassignedVersions(versions, report, labType, expectedRevision, destination, actor);
-            } else {
-                locks.lockRoutingReport(report);
-                sources = List.of(review.requireCurrent(report, labType, expectedRevision, destination, actor));
-            }
+            boolean initialGroup = expectedRevision != null && expectedRevision.startsWith("versions-");
+            // Keep the source's clinical order for filing. Always acquire report locks in numeric order.
+            var versions = initialGroup || "HL7".equals(labType) ? matchingLabIds(labNo, labType) : List.of(report);
+            versions.stream().sorted().forEach(locks::lockRoutingReport);
+            var sources = initialGroup
+                    ? review.requireUnassignedVersions(versions, report, labType, expectedRevision, destination, actor)
+                    : List.of(review.requireCurrent(report, labType, expectedRevision, destination, actor));
             saveLockedMatch(sources.stream().map(LabAssignmentReviewService.Report::number).toList(), labType,
                     destination, actor.getLoggedInProviderNo());
+            if ("HL7".equals(labType) && versions.size() > 1 && sources.getFirst().charts().equals(List.of(destination))) {
+                filePendingCorrectionOnSameChart(versions, labNo, destination);
+            }
             for (var source : sources) auditCorrection(source, labType, destination, actor);
             return null;
         });
+    }
+
+    /** Reconfirming an existing match can complete a pending correction already owned by this chart. */
+    private static void filePendingCorrectionOnSameChart(List<Integer> versions, String selected, Integer patient) {
+        var routes = SpringUtils.getBean(PatientLabRoutingDao.class);
+        String[] chartVersions = versions.stream().filter(version -> {
+            var owners = routes.findByLabNoAndLabTypeForUpdate(version, PatientLabRoutingDao.HL7);
+            return !owners.isEmpty() && owners.stream().allMatch(row -> patient.equals(row.getDemographicNo()));
+        }).map(String::valueOf).toArray(String[]::new);
+        String current = Hl7textResultsData.currentMeasurementVersion(chartVersions);
+        if (current.equals(selected)) return; // saveLockedMatch already reconciled the selected report.
+        var measurements = SpringUtils.getBean(MeasurementDao.class);
+        if (measurements.findByValue("lab_no", current).stream().noneMatch(row -> patient.equals(row.getDemographicId()))) {
+            Hl7textResultsData.populateMeasurementsTable(current, patient.toString());
+        }
     }
 
     private static void auditCorrection(LabAssignmentReviewService.Report source, String type, int destination, LoggedInInfo actor) {

@@ -211,6 +211,10 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
 
     /** Stores, files and routes a report to a patient in the order {@code MessageUploader} does. */
     private int ingest(int patient, String... observations) {
+        return routeReport(patient, true, observations);
+    }
+
+    private int routeReport(int patient, boolean fileReadings, String... observations) {
         return tx.execute(transaction -> {
             String text = body(observations);
             Hl7TextMessage message = new Hl7TextMessage();
@@ -232,7 +236,7 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
             info.setSendingFacility(handler.getPatientLocation());
             info.setFinalResultCount(handler.getOBXFinalResultCount());
             infos.persist(info);
-            Hl7textResultsData.populateMeasurementsTable(Integer.toString(report), Integer.toString(patient));
+            if (fileReadings) Hl7textResultsData.populateMeasurementsTable(Integer.toString(report), Integer.toString(patient));
             routings.persist(new PatientLabRouting(report, "HL7", patient));
             return report;
         });
@@ -349,11 +353,26 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldCompleteAPendingCorrectionOnTheSameChartWhenAnOlderMatchIsReconfirmed() {
+        int original = ingest(rightPatient, "7010=5.1:F", "7020=9.5:F");
+        int correction = routeReport(rightPatient, false, "7010=5.1:F", "7020=12.7:C");
+        String correctionRevision = revision(correction);
+        assertThat(filed(rightPatient)).containsExactly("5.1", "9.5");
+
+        var form = review.review(original, "HL7", actor);
+        matching.matchSelectedPatientLab(Integer.toString(original), "HL7", rightPatient, form.matchRevision(), actor);
+
+        assertThat(filed(rightPatient)).containsExactly("12.7", "5.1");
+        assertThat(archived(rightPatient)).hasSize(2);
+        assertThat(revision(correction)).isEqualTo(correctionRevision);
+    }
+
+    @Test
     void shouldLeaveAnotherPatientsReportOutOfARecycledAccessionCorrection() {
         int selected = ingest(wrongPatient, "7010=5.1:F");
         int unrelated = ingest(rightPatient, "7010=8.8:F");
         tx.executeWithoutResult(status -> {
-            var info = infos.find(unrelated);
+            var info = infos.findByLabId(unrelated).getFirst();
             info.setHealthNumber("1000000001");
             infos.merge(info);
         });

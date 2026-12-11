@@ -945,7 +945,10 @@ public class CommonLabResultData {
             // Resolve the complete selection before any write. An uncertain CML chain cannot
             // forward only some versions, or leave earlier selections committed on refusal.
             for (String[] flaggedLab : flaggedLabs) {
-                for (String id : data.getMatchingLabsForWrite(flaggedLab[0], flaggedLab[1]).split(",")) {
+                String chain = expectedPatient != null && LabResultData.HL7TEXT.equals(flaggedLab[1])
+                        ? data.getMatchingLabsForMutation(flaggedLab[0], flaggedLab[1])
+                        : data.getMatchingLabsForWrite(flaggedLab[0], flaggedLab[1]);
+                for (String id : chain.split(",")) {
                     versions.add(new ForwardVersion(Integer.parseInt(id), flaggedLab[1]));
                 }
             }
