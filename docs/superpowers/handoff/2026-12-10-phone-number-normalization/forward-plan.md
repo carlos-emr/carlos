@@ -81,12 +81,13 @@ storage (tracking issue carlos-emr/carlos#7173, draft PR carlos-emr/carlos#7174)
 - **B12 in progress.** Patient and provider forms, provider preferences, contacts and specialists passed their area tests. Authenticated Chromium confirmed both patient refusals retained the submitted values and made no changes. Corrected retries created one chart or one history row. Pharmacy commit `75f78dd115c` now validates both editors and preserves each untouched native number or SQL NULL. The lifecycle passed 582 tests including 42 Rx action and 13 pharmacy DAO tests. A live Rx editor rerun against the two reproduced pharmacy defects is queued. The remaining writers and independent B12 review are in progress.
 - **Parallel work in progress.** B13's browser script is implemented locally in
   `fa51b23d1b3`. It passed 8,826 Node cases, 67 Java regressions and 35 Chromium
-  assertions. B14 (page validators) and B15 (send-time fax entry) have their own
-  worktrees based on that commit. B17's BC billing and history change in
-  `0b82b20cba8` passed all 978 scoped and 39 native BC tests. Both 426-byte
-  billing outputs matched the baseline. B18 (search), B20 (preference) and
-  B25 (conversion core) are in progress. Integration and independent review
-  proceed in plan order.
+  assertions. B14's page validators in `0e878a0a23a` passed 8,828 Node cases,
+  74 Java tests and fresh Jasper compilation. B15 is implementing send-time fax
+  entry. B17's BC billing and history change in `0b82b20cba8` passed all 978
+  scoped and 39 native BC tests. Both 426-byte billing outputs matched the
+  baseline. B19 is implementing raw readers in its own B17-based worktree.
+  B18 (search), B20 (preference) and B25 (conversion core) are in progress.
+  Integration and independent review proceed in plan order.
 - **Earlier notes:** B8 (`76b3f3842`..`3df2b7f40`) built the converters, `PhoneColumn`, the
   shape check and the loader. B7 (`b33ed2a5c`..`f28c15c5c`) took the OSCAR 19 source from
   the repository's pinned Bitbucket commit `a7900d56` (oscargalaxy.org was unreachable);
