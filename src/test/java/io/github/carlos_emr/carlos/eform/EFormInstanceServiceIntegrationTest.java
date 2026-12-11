@@ -36,11 +36,13 @@ import java.util.List;
 import java.util.Map;
 
 import org.jsoup.Jsoup;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -57,6 +59,7 @@ import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -68,6 +71,8 @@ import io.github.carlos_emr.carlos.eform.EFormInstanceService.EFormInstanceExcep
 import io.github.carlos_emr.carlos.eform.EFormInstanceService.EFormInstanceException.Reason;
 import io.github.carlos_emr.carlos.eform.util.EFormBrowserPdfService;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogActionTestHooks;
 import io.github.carlos_emr.carlos.managers.EformDataManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -90,6 +95,7 @@ import jakarta.persistence.PersistenceContext;
 @Tag("update")
 @Tag("delete")
 @DisplayName("EFormInstanceService database integration")
+@Isolated("Temporarily binds LogAction to this Spring test context")
 class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
 
     private static final String PROVIDER_NO = "999998";
@@ -120,6 +126,21 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
     private PlatformTransactionManager transactionManager;
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
+
+    private OscarLogDao previousAuditDao;
+
+    @BeforeEach
+    void bindAuditDao() {
+        // A preceding test can leave a DAO from a different Spring context in LogAction's cache.
+        // Strict audit writes must use the same transaction manager as the form under test.
+        previousAuditDao = (OscarLogDao) ReflectionTestUtils.getField(LogAction.class, "oscarLogDao");
+        LogActionTestHooks.useOscarLogDao(getBean(OscarLogDao.class));
+    }
+
+    @AfterEach
+    void restoreAuditDao() {
+        LogActionTestHooks.useOscarLogDao(previousAuditDao);
+    }
 
     private EFormInstanceService buildTransactionalService(int... allowedPatients) {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
