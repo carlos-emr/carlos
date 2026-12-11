@@ -38,7 +38,7 @@ class CarlosCsrfGuardFilterValidationFailureIntegrationTest {
     @Test
     @DisplayName("should refuse the request with 403 when validation fails for a reason other than a malformed body")
     void shouldRefuseWithForbidden_whenValidationFailsUnexpectedly() throws Exception {
-        try (CsrfGuardFixture ignored = CsrfGuardFixture.loadShippedConfiguration();
+        try (var _ = CsrfGuardFixture.loadShippedConfiguration();
              MockedConstruction<CsrfValidator> validators = mockConstruction(CsrfValidator.class,
                      (validator, context) -> when(validator.isValid(any(), any()))
                              .thenThrow(new IllegalStateException("token store unavailable")))) {
@@ -60,7 +60,7 @@ class CarlosCsrfGuardFilterValidationFailureIntegrationTest {
     @Test
     @DisplayName("should preserve a response already committed by a validation action")
     void shouldPreserveCommittedResponse_whenValidationRefuses() throws Exception {
-        try (CsrfGuardFixture ignored = CsrfGuardFixture.loadShippedConfiguration();
+        try (var _ = CsrfGuardFixture.loadShippedConfiguration();
              MockedConstruction<CsrfValidator> validators = mockConstruction(CsrfValidator.class,
                      (validator, context) -> when(validator.isValid(any(), any())).thenReturn(false))) {
             MockHttpServletRequest request = new MockHttpServletRequest("POST", "/tickler/addTickler");
@@ -81,7 +81,7 @@ class CarlosCsrfGuardFilterValidationFailureIntegrationTest {
     @Test
     @DisplayName("should continue a validated request if its session ends during token generation")
     void shouldContinueValidatedRequest_whenTokenGenerationFails() throws Exception {
-        try (CsrfGuardFixture ignored = CsrfGuardFixture.loadShippedConfiguration();
+        try (var _ = CsrfGuardFixture.loadShippedConfiguration();
              MockedConstruction<CsrfValidator> validators = mockConstruction(CsrfValidator.class,
                      (validator, context) -> when(validator.isValid(any(), any())).thenReturn(true))) {
             MockHttpServletRequest request = new MockHttpServletRequest("POST", "/tickler/addTickler") {
