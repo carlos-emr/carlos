@@ -62,7 +62,12 @@ class SubmitLabByForm2ActionTest extends CarlosWebTestBase {
         allowPrivilege("_lab", "w");
         mockRequest.setMethod("POST");
 
-        action = new SubmitLabByForm2Action();
+        action = new SubmitLabByForm2Action() {
+            @Override
+            public String getText(String key) {
+                return java.util.ResourceBundle.getBundle("oscarResources", java.util.Locale.ENGLISH).getString(key);
+            }
+        };
 
         // Inject mocked SecurityInfoManager via reflection (field initialized at declaration time)
         java.lang.reflect.Field secField = SubmitLabByForm2Action.class.getDeclaredField("securityInfoManager");
@@ -123,14 +128,16 @@ class SubmitLabByForm2ActionTest extends CarlosWebTestBase {
                         tuple("Test " + second, "value " + second, "unit " + second, second % 2 == 0 ? "A" : "N"));
     }
 
-    @Test
-    void shouldShowValidationBeforeCreatingAnEmptyOrIncompleteLab() throws Exception {
-        mockRequest.removeParameter("test_1.id");
-        addRequestParameter("test_num", "0");
+    @ParameterizedTest
+    @CsvSource({"test_1.id,0,Add at least one test before submitting the lab.",
+            "test_1.lab_test_name,1,A test row is invalid. Review the tests and try again."})
+    void shouldShowValidationBeforeCreatingAnEmptyOrIncompleteLab(String missingField, String count, String message) throws Exception {
+        mockRequest.removeParameter(missingField);
+        addRequestParameter("test_num", count);
         cmlGeneratorMock = mockStatic(CMLLabHL7Generator.class);
 
         assertThat(action.saveManage()).isEqualTo("manage");
-        assertThat(action.getActionErrors()).isNotEmpty();
+        assertThat(action.getActionErrors()).containsExactly(message);
         cmlGeneratorMock.verifyNoInteractions();
     }
 
