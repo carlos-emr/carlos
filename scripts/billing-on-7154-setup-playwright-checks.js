@@ -14,6 +14,7 @@
 const { randomInt, randomBytes } = require('node:crypto');
 const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
+const { revealAuditLink } = require('./lib/playwright-link-audit');
 const { runWorkflow } = require('./lib/workflow-session');
 const { throwawayLoginFixture } = require('./lib/throwaway-login-fixture');
 const { openOntarioBillForm } = require('./lib/billing-on-bill-form');
@@ -192,29 +193,49 @@ async function stepC10(s) {
     sql.execute(`UPDATE billing_on_cheader1 SET visittype=?, facilty_num=?, appointment_no=?, apptProvider_no=?, creator=?
       WHERE id=? AND demographic_no=?`, [type, facility, appointment, provider, provider, bill.headerId, s.patient]);
   }
-  const page = await pageAt(s, VISIT);
+  const admin = await openAdmin(s);
+  const link = admin.locator('a.contentLink.defaultvisitreport');
+  const panel = admin.locator('#dynamic-content');
+  const reportEndpoint = new URL(h.appUrl(s.config.baseUrl, VISIT));
+  const matchesReport = reply => {
+    const url = new URL(reply.url());
+    return reply.request().resourceType() === 'xhr' && reply.request().method() === 'GET'
+      && url.origin === reportEndpoint.origin && url.pathname === reportEndpoint.pathname;
+  };
+  await revealAuditLink(admin, link, 20000);
+  const [initial] = await Promise.all([admin.waitForResponse(matchesReport), link.click()]);
+  check(initial.ok(), 'Administration could not open the Visit Report');
+  await panel.locator('#visitForm').waitFor({ state: 'visible' });
+
   const outcomes = [];
   for (const [key, date] of [['Vr', visitDate], ['Lk', lkDate]]) {
-    if (key === 'Lk') await h.gotoApp(page, s.config.baseUrl, VISIT);
-    await page.locator(`#reportAction${key}`).check();
-    if (key === 'Vr') await page.locator('#providerview').selectOption(provider);
-    await fillRange(page, [date, date]);
-    const response = page.waitForResponse(candidate => candidate.request().resourceType() === 'document'
-      && new URL(candidate.url()).pathname.endsWith(VISIT));
-    response.catch(() => {});
-    await ui.clickAndAwaitReload(page, page.locator('#visitForm button[type="submit"]'));
-    if (!(await response).ok()) {
+    await panel.locator(`#reportAction${key}`).check();
+    if (key === 'Vr') await panel.locator('#providerview').selectOption(provider);
+    await fillRange(panel, [date, date]);
+    const [response] = await Promise.all([
+      admin.waitForResponse(matchesReport), panel.locator('#visitForm button[type="submit"]').click(),
+    ]);
+    const fields = new URL(response.url()).searchParams;
+    check(fields.get('reportAction') === key.toLowerCase() && fields.get('xml_vdate') === date
+      && fields.get('xml_appointment_date') === date && (key === 'Vr'
+        ? fields.get('providerview') === provider : !fields.has('providerview')),
+    'Administration submitted different Visit Report criteria');
+    if (!response.ok()) {
+      await panel.locator('.carlos-admin-request-failed').waitFor({ state: 'visible' });
       outcomes.push(key === 'Vr' ? 'Visit Report returned an error for a blank visit type' : 'Larry Kain report returned an error');
       continue;
     }
+    // Each result embeds its service-date criteria, including when the report has no rows.
+    // Waiting for the new date prevents reading the preceding report before the shell replaces it.
+    await panel.locator('#visitReportPrintCriteria').filter({ hasText: date }).waitFor({ state: 'attached' });
     if (key === 'Vr') {
-      const rows = await page.locator('tr').evaluateAll((trs, identity) => trs
+      const rows = await panel.locator('tr').evaluateAll((trs, identity) => trs
         .filter(row => row.cells[0]?.textContent.trim() === identity.team
           && row.cells[1]?.textContent.trim().startsWith(identity.provider + ' '))
         .map(row => [...row.cells].slice(2).map(cell => cell.textContent.trim())), { team: marker.slice(-10), provider });
       if (!exactRows(rows, [['0','0','1','0','0','0','0','0','1','0','0','0']])) outcomes.push('Visit Report did not count only the valid visit for both provider columns');
     } else {
-      const other = page.getByText('All Other Visists', { exact: true }).locator('xpath=following-sibling::dd[1]/span');
+      const other = panel.getByText('All Other Visists', { exact: true }).locator('xpath=following-sibling::dd[1]/span');
       if (await other.count() !== 1 || tidy(await other.textContent()) !== '1') outcomes.push('Larry Kain Other did not count the claim with a null facility');
     }
   }
@@ -237,10 +258,21 @@ function seedFee(s, { code, date, description, fee = '18.20', percentage = '', g
   return id;
 }
 
-async function savePrivateCode(admin, frame, expectedPost) {
-  const dialogs = await h.withExpectedDialogs(admin, async () => nativePost(admin, PRIVATE_CODE, () =>
-    navigates(admin, frame, frame.locator('form[name="baseurl"] [name="submit"][value="Save"]'))));
-  check(dialogs.length === 1 && dialogs[0].type === 'confirm', expectedPost);
+async function savePrivateCode(admin, frame, { code, date, gstFlag }) {
+  const form = frame.locator('form[name="baseurl"]');
+  let response;
+  const dialogs = await h.withExpectedDialogs(admin, async () => {
+    response = await nativePost(admin, PRIVATE_CODE,
+      () => navigates(admin, frame, form.locator('[name="submit"][value="Save"]')));
+  });
+  check(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Private code Save did not submit its confirmation');
+  check(response?.ok(), 'Private code Save did not return a successful response');
+  const posted = new URLSearchParams(response.request().postData());
+  check(posted.get('submit') === 'Save' && posted.get('action') === 'edit' + code
+    && posted.get('service_code') === code.slice(1) && posted.get('billingservice_date') === date
+    && posted.get('gstFlag') === gstFlag, 'Private code Save did not send the selected code, issue date and GST flag');
+  const notice = tidy(await form.locator('.alert').textContent());
+  check(notice.startsWith(code + ' is updated.'), 'Private code Save did not report an update');
 }
 
 async function stepD1(s) {
@@ -250,7 +282,11 @@ async function stepD1(s) {
   }
   const code = unused(sql, 'SELECT COUNT(*) FROM billingservice WHERE service_code=?', privateCandidates(), 'No unused private code');
   const date = '2026-01-15';
-  const id = seedFee(s, { code, date, description: 'GST private fee', gst: true });
+  const description = 'GST private fee';
+  const fee = '18.20';
+  // Private-code Add and Save both store a fixed zero percentage for dollar fees.
+  const percentage = '0.00';
+  const id = seedFee(s, { code, date, description, fee, percentage, gst: true });
   const admin = await openAdmin(s);
   const frame = await adminFrame(admin, PRIVATE_CODE, 'form[name="baseurl"]');
   const form = frame.locator('form[name="baseurl"]');
@@ -263,7 +299,8 @@ async function stepD1(s) {
   const box = form.locator('#gstCheck');
   const stored = () => sql.rows(feeRows, [code]);
   const original = stored();
-  check(original.length === 1 && original[0][0] === id, 'Private GST fixture ownership could not be confirmed');
+  check(exactRows(original, [[id, s.marker + ' ' + description, fee, percentage, date, '1']]),
+    'The owned private GST fixture did not match the stored private-code fields');
   const shown = await day.inputValue();
   const picked = await day.evaluate(input => {
     const calendar = input._flatpickr;
@@ -271,9 +308,9 @@ async function stepD1(s) {
   });
   const checked = await box.isChecked();
   const flag = await form.locator('#gstFlag').inputValue();
-  // Prove the legacy rounded trip separately when the missing date blocks ordinary Save.
+  // Continue the legacy round trip when its missing date blocks ordinary Save.
   if (shown !== date) await ui.pickDate(frame, day, date);
-  await savePrivateCode(admin, frame, 'Private code Save did not submit its confirmation');
+  await savePrivateCode(admin, frame, { code, date, gstFlag: flag });
   const after = stored();
   const findings = [];
   if (shown !== date || picked !== date) findings.push('stored issue date appeared blank or wrong');
@@ -285,7 +322,7 @@ async function stepD1(s) {
   if (!(await box.isChecked())) await box.check();
   await box.uncheck();
   check(await form.locator('#gstFlag').inputValue() === '0', 'Unticking GST did not post zero');
-  await savePrivateCode(admin, frame, 'Unticking GST did not save from the private code form');
+  await savePrivateCode(admin, frame, { code, date, gstFlag: '0' });
   const withoutGst = original.map(row => [...row.slice(0, -1), '0']);
   if (!exactRows(stored(), withoutGst)) findings.push('unticking did not preserve the row and issue date');
   check(findings.length === 0, 'Private code round trip: ' + findings.join(' / '));

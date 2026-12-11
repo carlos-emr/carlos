@@ -269,7 +269,9 @@ async function units(s) {
     await field(page, 'serviceUnit0').fill(unit);
     const dialogs = await next(page);
     if (!dialogs.length) {
-      await page.waitForFunction(() => document.querySelector('[name="xserviceUnit_0"]') || /whole number from 1 to 99/i.test(document.body.innerText), null, {timeout: 10000}).catch(() => {});
+      // Next replaces the document. Wait for either rendered outcome even while it has no body.
+      await field(page, 'xserviceUnit_0').or(page.getByText(/whole number from 1 to 99/i)).first()
+        .waitFor({state: 'attached', timeout: 10000});
     }
     const body = await text(page);
     const reason = dialogs.some(d => /unit|services.*1.*99/i.test(d.text)) || /whole number from 1 to 99/i.test(body);

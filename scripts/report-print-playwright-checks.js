@@ -377,11 +377,9 @@ async function main() {
         }],
       ]) {
         const standalone = await context.newPage();
-        // These fragments take jQuery from the shell, so opened alone they throw
-        // "$ is not defined" from their own inline script. That predates this
-        // work and is not what is under test, so it goes to a recorder nothing
-        // asserts on rather than failing the check.
-        wireStrictPage(standalone, `standalone-${name}`, createRecorder());
+        // PCN's standalone client still depends on scripts supplied by the shell.
+        // Check the Visit Report popup with the same strict recorder as the administration panel.
+        wireStrictPage(standalone, `standalone-${name}`, name === 'Visit Report' ? recorder : createRecorder());
         try {
           await standalone.goto(appUrl(config.baseUrl, route), { waitUntil: 'domcontentloaded' });
           await standalone.locator('h3, h4').first().waitFor({ state: 'visible' });
