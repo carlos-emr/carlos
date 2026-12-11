@@ -7139,6 +7139,18 @@
       "fixtures": "Owned synthetic patient given a unique synthetic HIN (valid Ontario check digit) and an X0X postal code; removed by runWorkflow."
     },
     {
+      "name": "legacy-form-patient-name",
+      "script": "scripts/legacy-form-patient-name-playwright-checks.js",
+      "tiers": ["core"],
+      "provinces": ["ON"],
+      "assertsDatabase": true,
+      "timeoutSec": 240,
+      "env": [],
+      "mutates": ["demographic", "formAnnual", "formAnnualV2", "formMMSE", "formPeriMenopausal", "formImmunAllergy"],
+      "fixtures": "Owns one synthetic patient and that patient's saved forms.",
+      "notes": "Both annual exam templates and V2 copies, MMSE, perimenopausal and immunization/allergy render, save and reopen the exact chart name with punctuation (#7190)."
+    },
+    {
       "name": "clinical-forms-save-reopen",
       "script": "scripts/clinical-forms-save-reopen-playwright-checks.js",
       "envSet": {

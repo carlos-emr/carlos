@@ -336,14 +336,14 @@
         <table width="100%" border="0" cellspacing="3" cellpadding="0">
             <tr>
                 <th><%=bView ? "<font color='yellow'>" : ""%><fmt:message key='form.immunAllergy.viewPage'/><%=bView ? "</font>" : ""%>
-                    <fmt:message key='form.immunAllergy.heading'/> <%= props.getProperty("c_surname", "") %>,
-                    <%= props.getProperty("c_givenName", "") %> )
+                    <fmt:message key='form.immunAllergy.heading'/> <carlos:encode value='<%= props.getProperty("c_surname", "") %>' context="html"/>,
+                    <carlos:encode value='<%= props.getProperty("c_givenName", "") %>' context="html"/> )
                 </th>
                 <input type="hidden" name="c_surname" size="30"
-                       value="<%= props.getProperty("c_surname", "") %>" maxlength="30"
+                       value="<carlos:encode value='<%= props.getProperty("c_surname", "") %>' context="htmlAttribute"/>" maxlength="30"
                        @oscar.formDB/>
                 <input type="hidden" name="c_givenName" size="30"
-                       value="<%= props.getProperty("c_givenName", "") %>" maxlength="30"
+                       value="<carlos:encode value='<%= props.getProperty("c_givenName", "") %>' context="htmlAttribute"/>" maxlength="30"
                        @oscar.formDB/>
             </tr>
         </table>
