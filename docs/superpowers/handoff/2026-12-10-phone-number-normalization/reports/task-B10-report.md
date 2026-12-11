@@ -101,3 +101,22 @@ mvn -o -B -ntp -Dmaven.test.failure.ignore=false -Dtest.forkCount=1 '-Dtest=Demo
 The GREEN run uses the same complete 26-class B10 regression command recorded above. Its revised integration coverage checks each of the three demographic contact keys in both passive and active storage states. It reads native bytes after a clear and after posting back a native NULL, counts Hibernate updates, and verifies the stored value for a newly classified Property. The action tests exercise omitted and equivalent contact inputs, empty and missing rows, clear, real response shape, and the audit detail for phone, free text and consent writes.
 
 GREEN result at fix commit `43c33cb615a5204740da10d92299086e6f3a6d57`: **814 tests run, 0 failures, 0 errors, 0 skipped** (4:09). The 483 Hibernate mapping cases and 18 endpoint-action cases passed. The final code was checked against the stored/null and audit contracts, `/workspace/work/phone-ci-python/bin/python scripts/cds-spec-crosswalk.py --check` passed, and `git diff --cached --check` passed before commit. Log: `/workspace/work/b10-fix1-green.log`. The fix commit contains only the three amended production classes and four test classes. The controller's intervening documentation-only checkpoint is `339897be6d6`. Working tree clean after commit. The prior fresh JSP verification stands; the fix changed Java internals and tests without changing any JSP or JSP-facing method signature.
+
+## Fix round 2
+
+Starting code was `43c33cb615a`. The demographic extra DAO resolves the requested key against the database column, whose comparison can match a different spelling. The AJAX action now classifies an existing row by its persisted key and a new row by its requested key. The registry lookup and audit allowlist use that same spelling. The regression tests supply the mixed-case DAO result to the normal POST action. They check the original id, preserved contact value, zero writes and zero audit events for omission, and the audit detail for actual phone writes and both directions of a consent-key spelling difference.
+
+```sh
+source /workspace/.onboarding/activate.sh
+mvn -o -B -ntp -Dmaven.compiler.useIncrementalCompilation=false -Dmaven.test.failure.ignore=false -Dtest.forkCount=1 -Dtest=DemographicExtService2ActionUnitTest compiler:testCompile surefire:test
+mvn -o -B -ntp -Dmaven.compiler.useIncrementalCompilation=false -Dmaven.test.failure.ignore=false -Dtest.forkCount=1 -Dtest='DemographicExtService2ActionUnitTest,DemographicExtDaoIntegrationTest,DemographicExtPhoneUnitTest' test
+/workspace/work/phone-ci-python/bin/python scripts/cds-spec-crosswalk.py --check
+git diff --check
+```
+
+RED: 22 tests, 1 assertion failure, 3 Mockito verification errors, 0 skipped before the code change. The uppercase cell request cleared the populated contact on omission. For writes, the action used the request spelling when deciding what to audit. Log: `/workspace/work/b10-fix2-red.log`.
+
+The crosswalk check passed (407 fields, 45 choices, 130 arms, 150 compositors). Self-review confirmed that authorization still precedes lookup, the DAO still receives the posted key, exact key matching is retained for new rows, and every existing-row decision uses the spelling from the matched entity.
+
+GREEN: **41 passed, 0 failed, 0 errors, 0 skipped**, including 22 AJAX action tests, 14 DAO integration tests and 5 entity tests. Log: `/workspace/work/b10-fix2-green.log`.
+Commit `b984ad73756db4ebdc105b0a99d653028a966e27`, after controller documentation checkpoint `bd4f6d32623`, contains exactly the action and its unit test. The staged diff check passed; the worktree was clean after commit.
