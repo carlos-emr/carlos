@@ -120,6 +120,24 @@ async function workflow(session) {
     await flowsheet.close();
   });
 
+  await session.step('OntarioMD hypertension evaluates the available part of a stored partial reading', async () => {
+    const incomplete = [['170/', true], ['/105', true], ['125/', false], ['/80', false]];
+    for (const [value] of incomplete) {
+      // Historical partial readings already exist even though today's entry form validates both components.
+      sql.execute(`INSERT INTO measurements (type, demographicNo, providerNo, dataField, measuringInstruction,
+        comments, dateObserved, dateEntered) VALUES ('BP', ?, ?, ?, 'sitting position', '',
+        CURDATE() - INTERVAL 1 YEAR, NOW())`, [patient, provider, value]);
+    }
+    const sheet = await openFlowsheet(session, await session.chart(), 'hyptension', 'hypertension-partial-readings');
+    for (const [value, high] of incomplete) {
+      const reading = sheet.locator('.preventionProcedure p').filter({hasText: 'BP: ' + value});
+      await reading.waitFor({state: 'visible'});
+      h.assert(await reading.evaluate(element => element.style.backgroundColor) === (high ? 'orange' : ''),
+        `Unexpected hypertension indication for ${value}`);
+    }
+    await sheet.close();
+  });
+
   await session.step('OntarioMD hypertension highlights either elevated component after the chart reopens', async () => {
     for (const [value, high] of [['141/80', true], ['120/91', true], ['141/91', true], ['140/90', false]]) {
       chart = await session.chart();
