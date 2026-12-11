@@ -162,6 +162,45 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @ValueSource(longs = {0, 1000})
+    void shouldRemoveAnAsymmetricPair_whenTheReciprocalRowIsSelected(long timestampDifference) {
+        allowWrite();
+        request.setParameter("origDemo", "2");
+        request.setParameter("id", "20");
+        var originalPatient = new Demographic();
+        originalPatient.setSex("M");
+        var relatedPatient = new Demographic();
+        relatedPatient.setSex("F");
+        when(demographicDao.getDemographicById(1)).thenReturn(originalPatient);
+        when(demographicDao.getDemographicById(2)).thenReturn(relatedPatient);
+        var father = new CtlRelationships();
+        father.setFemaleInverse("Daughter");
+        var son = new CtlRelationships();
+        son.setMaleInverse("Father");
+        when(relationshipTypes.findByValue("Father")).thenReturn(father);
+        when(relationshipTypes.findByValue("Son")).thenReturn(son);
+        var reciprocal = relationship(20, 2, 1);
+        reciprocal.setRelation("Father");
+        reciprocal.setCreator("999998");
+        reciprocal.setCreationDate(new java.util.Date(5000 + timestampDifference));
+        var original = relationship(10, 1, 2);
+        original.setRelation("Son");
+        original.setCreator("999998");
+        original.setCreationDate(new java.util.Date(5000));
+        var independent = relationship(30, 1, 2);
+        independent.setRelation("Daughter");
+        independent.setCreator("999998");
+        independent.setCreationDate(new java.util.Date(10000));
+        when(relationships.findActive(20)).thenReturn(reciprocal);
+        when(relationships.findByDemographicNumber(1)).thenReturn(List.of(independent, original));
+
+        assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(relationships).merge(reciprocal);
+        verify(relationships).merge(original);
+        verify(relationships, never()).merge(independent);
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"owner", "related patient"})
     void shouldLeaveBothRowsUntouched_whenOwnershipOrRelatedPatientAccessFails(String denied) {
         allowWrite();

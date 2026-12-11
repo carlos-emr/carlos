@@ -100,6 +100,8 @@ class TicklerNotePatientAccessEndpointTest extends CarlosRestTestBase {
         stored.setId(9L);
         stored.setDemographic_no("42");
         when(notes.getNote("9")).thenReturn(stored);
+        when(notes.filterNotes(eq(mockLoggedInInfo), any(), eq(java.util.List.of(stored)), eq("0")))
+                .thenReturn(java.util.List.of(stored));
         assertThat(save("""
                 {"tickler":{"id":7,"demographicNo":42},"noteId":9,"note":"Unsaved note"}
                 """)).isEqualTo(403);

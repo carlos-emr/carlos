@@ -4484,7 +4484,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             Long noteId = link.getNoteId();
 
             CaseManagementNote note = this.caseManagementNoteDao.getNote(noteId);
-            String program = ChartProgramContext.resolve(request);
+            String program = ChartProgramContext.resolveForPatient(request, tickler.demographicNo());
             if (program == null) program = new EctProgram(request.getSession()).getProgram(login.getLoggedInProviderNo());
             if (!canReadAutosaveNote(login, patient, program, note)) {
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);

@@ -333,6 +333,45 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsString()).isEmpty();
     }
 
+    @Test
+    void shouldReadTheTicklerNoteInTheCapturedProgram_whenTheRequestOnlyNamesTheTickler() throws Exception {
+        tickler(101);
+        request.removeParameter("demographicNo");
+        request.removeAttribute(ChartProgramContext.class.getName() + ".requestContext");
+        var links = createAndRegisterMock(CaseManagementNoteLinkDAO.class);
+        var link = new CaseManagementNoteLink();
+        link.setNoteId(77L);
+        when(links.getLastLinkByTableId(CaseManagementNoteLink.TICKLER, 17L)).thenReturn(link);
+        var note = new CaseManagementNote();
+        note.setId(77L);
+        note.setDemographic_no("101");
+        note.setProgram_no("11");
+        note.setNote("Visible tickler note");
+        when(notes.getNote(77L)).thenReturn(note);
+        when(action.caseManagementMgr.filterNotes(login, "4249", List.of(note), "11")).thenReturn(List.of(note));
+
+        assertThat(action.ticklerGetNote()).isNull();
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).contains("Visible tickler note");
+    }
+
+    @Test
+    void shouldRejectTheTicklerRead_whenTheSuppliedProgramTokenNamesAnotherPatient() {
+        tickler(101);
+        var links = createAndRegisterMock(CaseManagementNoteLinkDAO.class);
+        var link = new CaseManagementNoteLink();
+        link.setNoteId(77L);
+        when(links.getLastLinkByTableId(CaseManagementNoteLink.TICKLER, 17L)).thenReturn(link);
+        request.removeAttribute(ChartProgramContext.class.getName() + ".requestContext");
+        request.setParameter("demographicNo", "202");
+        ChartProgramContext.remember(request, "22");
+        request.removeParameter("demographicNo");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.ticklerGetNote())
+                .isInstanceOf(SecurityException.class);
+        assertThat(response.getContentAsString()).isEmpty();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "0", "bad", "2147483648"})
     void shouldRefuseTicklerReadBeforeLookup_whenTicklerIdentityIsMalformed(String raw) throws Exception {

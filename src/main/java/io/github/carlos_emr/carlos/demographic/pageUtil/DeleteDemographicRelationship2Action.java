@@ -49,11 +49,23 @@ public class DeleteDemographicRelationship2Action extends ActionSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient DemographicRelationshipService relationships;
 
+    /**
+     * Creates the per-request action for legacy relationship removal.
+     *
+     * @param securityInfoManager the demographic module access policy
+     * @param relationships the service that validates and archives the relationship pair
+     */
     public DeleteDemographicRelationship2Action(SecurityInfoManager securityInfoManager, DemographicRelationshipService relationships) {
         this.securityInfoManager = securityInfoManager;
         this.relationships = relationships;
     }
 
+    /**
+     * Processes a POST to remove a relationship owned by the selected chart.
+     *
+     * @return success to render the contact form or none after setting an HTTP error status
+     * @throws SecurityException when either chart denies the write or the relationship belongs elsewhere
+     */
     @Override
     public String execute() {
         HttpServletRequest request = ServletActionContext.getRequest();

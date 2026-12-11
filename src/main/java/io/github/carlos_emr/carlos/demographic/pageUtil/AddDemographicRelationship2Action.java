@@ -58,6 +58,12 @@ public class AddDemographicRelationship2Action extends ActionSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient DemographicRelationshipService relationships;
 
+    /**
+     * Creates the per-request action for the legacy contact form.
+     *
+     * @param securityInfoManager the demographic module access policy
+     * @param relationships the service that validates and persists both relationship directions
+     */
     public AddDemographicRelationship2Action(SecurityInfoManager securityInfoManager, DemographicRelationshipService relationships) {
         this.securityInfoManager = securityInfoManager;
         this.relationships = relationships;

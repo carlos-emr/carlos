@@ -21,14 +21,34 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Writes legacy demographic relationships and their reciprocal rows as one chart operation. */
+/**
+ * Writes legacy demographic relationships and their reciprocal rows as one chart operation.
+ *
+ * @since 2026-12-11
+ */
 @Service
 @Transactional(isolation = Isolation.READ_COMMITTED)
 public class DemographicRelationshipService {
 
-    public enum Result { SAVED, MISSING_PATIENT, CONFLICT }
+    /** The result of a relationship mutation after the caller's access has been checked. */
+    public enum Result {
+        /** The change was applied or the same add request had already succeeded. */
+        SAVED,
+        /** A patient in the relationship no longer exists. */
+        MISSING_PATIENT,
+        /** Stored relationships changed or prevent an unambiguous write. */
+        CONFLICT
+    }
 
-    /** The relationship settings posted by the legacy contact form. */
+    /**
+     * The relationship settings posted by the legacy contact form.
+     *
+     * @param relation the selected relationship type
+     * @param sdm whether the contact is a substitute decision-maker
+     * @param emergency whether the contact is an emergency contact
+     * @param notes the relationship notes
+     * @param facility the current facility identifier, or null for an unassigned facility
+     */
     public record Details(String relation, boolean sdm, boolean emergency, String notes, Integer facility) {}
 
     private final SecurityInfoManager security;
@@ -36,6 +56,14 @@ public class DemographicRelationshipService {
     private final RelationshipsDao relationships;
     private final CtlRelationshipsDao relationshipTypes;
 
+    /**
+     * Creates the service with the chart access policy and relationship DAOs.
+     *
+     * @param security the patient-specific access policy
+     * @param patients the patient DAO used to lock both charts
+     * @param relationships the stored relationships
+     * @param relationshipTypes the configured inverse relationship types
+     */
     public DemographicRelationshipService(SecurityInfoManager security, DemographicDao patients,
             RelationshipsDao relationships, CtlRelationshipsDao relationshipTypes) {
         this.security = security;
@@ -44,7 +72,16 @@ public class DemographicRelationshipService {
         this.relationshipTypes = relationshipTypes;
     }
 
-    /** Creates the relationship or acknowledges a retry with the same fields and facility. */
+    /**
+     * Creates the relationship and its configured inverse, or acknowledges an exact retry.
+     *
+     * @param actor the authenticated user
+     * @param owner patient ID for the source chart
+     * @param related patient ID for the contact chart
+     * @param details relationship values applied to the pair
+     * @return the operation result for the locked patient charts
+     * @throws SecurityException when the actor cannot write to either chart
+     */
     public Result add(LoggedInInfo actor, int owner, int related, Details details) {
         requireWrite(actor, owner);
         requireWrite(actor, related);
@@ -52,14 +89,17 @@ public class DemographicRelationshipService {
 
         String role = normalize(details.relation());
         Relationships forward = newRelationship(actor, owner, related, details.relation(), details);
-        List<Relationships> existing = matching(owner, related, details.facility(), List.of(role), null);
+        List<Relationships> existing = rowsBetween(owner, related, details.facility(), null).stream()
+                .filter(row -> role.equals(normalize(row.getRelation())))
+                .toList();
         if (!existing.isEmpty()) {
             return existing.size() == 1 && sameDetails(existing.getFirst(), forward) ? Result.SAVED : Result.CONFLICT;
         }
 
         String inverse = configuredInverse(relationshipTypes.findByValue(details.relation()), sex(patients.getDemographicById(owner)));
         boolean distinctInverse = inverse != null && !inverse.isBlank() && (owner != related || !role.equals(normalize(inverse)));
-        if (distinctInverse && !matching(related, owner, details.facility(), List.of(normalize(inverse)), null).isEmpty()) {
+        if (distinctInverse && rowsBetween(related, owner, details.facility(), null).stream()
+                .anyMatch(row -> normalize(inverse).equals(normalize(row.getRelation())))) {
             return Result.CONFLICT;
         }
         relationships.persist(forward);
@@ -71,7 +111,15 @@ public class DemographicRelationshipService {
         return Result.SAVED;
     }
 
-    /** Archives the owned relationship and its matching inverse after authorizing both charts. */
+    /**
+     * Archives the owned relationship and its identifiable inverse in the same facility.
+     *
+     * @param actor the authenticated user
+     * @param owner patient ID for the chart whose row was selected
+     * @param id identifier of the relationship selected on that chart
+     * @return the operation result for the locked patient charts
+     * @throws SecurityException when the selected row belongs elsewhere or either chart denies write access
+     */
     public Result delete(LoggedInInfo actor, int owner, int id) {
         requireWrite(actor, owner);
         Relationships observed = relationships.findActive(id);
@@ -86,11 +134,10 @@ public class DemographicRelationshipService {
         if (stored == null || stored.getDemographicNo() != owner || stored.getRelationDemographicNo() != related) {
             return Result.CONFLICT;
         }
-        String originSex = sex(patients.getDemographicById(owner));
-        List<String> inverseRoles = inverseRoles(stored.getRelation(), originSex);
-        List<Relationships> inverses = matching(related, owner, stored.getFacilityId(), inverseRoles, id).stream()
+        List<Relationships> possiblePairs = rowsBetween(related, owner, stored.getFacilityId(), id).stream()
                 .filter(candidate -> sameDetails(candidate, stored) && Objects.equals(candidate.getCreator(), stored.getCreator()))
                 .toList();
+        List<Relationships> inverses = findInverse(stored, possiblePairs);
         if (inverses.size() > 1) return Result.CONFLICT;
 
         stored.setDeleted(true);
@@ -113,13 +160,40 @@ public class DemographicRelationshipService {
         PatientRecordAccess.require(security, actor, Integer.toString(patient), "_demographic", "w");
     }
 
-    private List<Relationships> matching(int owner, int related, Integer facility, List<String> roles, Integer excluded) {
-        if (roles.isEmpty()) return List.of();
+    private List<Relationships> rowsBetween(int owner, int related, Integer facility, Integer excluded) {
         return relationships.findByDemographicNumber(owner).stream()
                 .filter(row -> row.getDemographicNo() == owner && row.getRelationDemographicNo() == related
-                        && Objects.equals(row.getFacilityId(), facility) && !Objects.equals(row.getId(), excluded)
-                        && roles.contains(normalize(row.getRelation())))
+                        && Objects.equals(row.getFacilityId(), facility) && !Objects.equals(row.getId(), excluded))
                 .toList();
+    }
+
+    private List<Relationships> findInverse(Relationships row, List<Relationships> candidates) {
+        if (candidates.isEmpty()) return List.of();
+        String ownerSex = sex(patients.getDemographicById(row.getDemographicNo()));
+        String otherSex = sex(patients.getDemographicById(row.getRelationDemographicNo()));
+        List<String> expected = inverseRoles(row.getRelation(), ownerSex);
+        // Insertion order gives the source of a pair created together. Historical writes
+        // set the two timestamps separately and may cross a database second boundary.
+        List<Relationships> createdTogether = candidates.stream()
+                .filter(candidate -> row.getCreator() != null && row.getCreationDate() != null
+                        && candidate.getCreationDate() != null
+                        && closeCreationTimes(row, candidate))
+                .filter(candidate -> candidate.getId() < row.getId()
+                        ? inverseRoles(candidate.getRelation(), otherSex).contains(normalize(row.getRelation()))
+                        : expected.contains(normalize(candidate.getRelation())))
+                .toList();
+        if (!createdTogether.isEmpty()) return createdTogether;
+
+        // Older rows can lack provenance or have separate second-resolution timestamps.
+        return candidates.stream()
+                .filter(candidate -> row.getCreationDate() == null || candidate.getCreationDate() == null
+                        || closeCreationTimes(row, candidate))
+                .filter(candidate -> expected.contains(normalize(candidate.getRelation())))
+                .toList();
+    }
+
+    private static boolean closeCreationTimes(Relationships first, Relationships second) {
+        return Math.abs(first.getCreationDate().getTime() - second.getCreationDate().getTime()) <= 1000;
     }
 
     private List<String> inverseRoles(String relation, String originSex) {

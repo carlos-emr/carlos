@@ -1074,5 +1074,19 @@ class MultiReadHttpServletRequestUnitTest {
                 parsed.deleteParts();
             }).doesNotThrowAnyException();
         }
+
+        @Test
+        void shouldDeleteTheRemainingParts_whenOneTemporaryFileCannotBeDeleted() throws Exception {
+            var wrapper = new MultiReadHttpServletRequest(new MockHttpServletRequest());
+            var unavailable = org.mockito.Mockito.mock(Part.class);
+            var available = org.mockito.Mockito.mock(Part.class);
+            org.mockito.Mockito.doThrow(new IOException("Temporary file unavailable")).when(unavailable).delete();
+            org.springframework.test.util.ReflectionTestUtils.setField(wrapper, "cachedParts", List.of(unavailable, available));
+
+            wrapper.deleteParts();
+
+            org.mockito.Mockito.verify(unavailable).delete();
+            org.mockito.Mockito.verify(available).delete();
+        }
     }
 }

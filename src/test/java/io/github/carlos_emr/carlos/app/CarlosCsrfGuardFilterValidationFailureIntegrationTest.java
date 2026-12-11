@@ -6,15 +6,20 @@ package io.github.carlos_emr.carlos.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedConstruction;
+import org.owasp.csrfguard.CsrfGuard;
 import org.owasp.csrfguard.CsrfValidator;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -54,6 +59,51 @@ class CarlosCsrfGuardFilterValidationFailureIntegrationTest {
             assertThat(validators.constructed()).as("the request was validated").hasSize(1);
             assertThat(reached).as("the action ran").isFalse();
             assertThat(response.getStatus()).isEqualTo(403);
+        }
+    }
+
+    @Test
+    void shouldPreserveTheCommittedResponse_whenTheCsrfFailureActionAlreadyResponded() throws Exception {
+        try (CsrfGuardFixture ignored = CsrfGuardFixture.loadShippedConfiguration();
+             MockedConstruction<CsrfValidator> validators = mockConstruction(CsrfValidator.class,
+                     (validator, context) -> when(validator.isValid(any(), any())).thenAnswer(call -> {
+                         HttpServletResponse response = call.getArgument(1);
+                         response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                         return false;
+                     }))) {
+            var request = new MockHttpServletRequest("POST", "/tickler/addTickler");
+            var response = new MockHttpServletResponse();
+            var reached = new AtomicBoolean();
+
+            new CarlosCsrfGuardFilter().doFilter(request, response, (req, res) -> reached.set(true));
+
+            assertThat(validators.constructed()).hasSize(1);
+            assertThat(response.isCommitted()).isTrue();
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            assertThat(reached).isFalse();
+        }
+    }
+
+    @Test
+    void shouldContinueTheValidatedRequest_whenGeneratingNewTokensFails() throws Exception {
+        try (CsrfGuardFixture fixture = CsrfGuardFixture.loadShippedConfiguration()) {
+            CsrfGuard guard = spy(fixture.guard());
+            doThrow(new IllegalStateException("session store unavailable")).when(guard).getLogicalSessionExtractor();
+            try (var singleton = mockStatic(CsrfGuard.class);
+                 var validators = mockConstruction(CsrfValidator.class,
+                         (validator, context) -> when(validator.isValid(any(), any())).thenReturn(true))) {
+                singleton.when(CsrfGuard::getInstance).thenReturn(guard);
+                var request = new MockHttpServletRequest("POST", "/tickler/addTickler");
+                var response = new MockHttpServletResponse();
+                var reached = new AtomicBoolean();
+
+                new CarlosCsrfGuardFilter().doFilter(request, response, (req, res) -> reached.set(true));
+
+                assertThat(validators.constructed()).hasSize(1);
+                assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+                assertThat(reached).isTrue();
+                org.mockito.Mockito.verify(guard).getLogicalSessionExtractor();
+            }
         }
     }
 }
