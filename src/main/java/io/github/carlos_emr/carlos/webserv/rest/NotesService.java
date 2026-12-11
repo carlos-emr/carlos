@@ -28,6 +28,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import io.github.carlos_emr.CarlosProperties;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -462,9 +463,10 @@ public class NotesService extends AbstractServiceImpl {
     }
 
     private String getProgram(LoggedInInfo loggedInInfo, String providerNo) {
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) return "0";
         ProgramProvider pp = programManager2.getCurrentProgramInDomain(loggedInInfo, providerNo);
         if (pp != null && pp.getProgramId() != null && pp.getProgramId() > 0) return pp.getProgramId().toString();
-        Integer fallback = programMgr.getProgramIdByProgramName("OSCAR");
+        Integer fallback = programMgr.getProgramIdByProgramName(CarlosProperties.DEFAULT_PROGRAM_NAME);
         return fallback != null && fallback > 0 ? fallback.toString() : "0";
     }
 
@@ -796,33 +798,8 @@ public class NotesService extends AbstractServiceImpl {
             cpp = copyNote2cpp(cpp, note.getNote(), note.getSummaryCode());
         }
 
-        ProgramManager programManager = (ProgramManager) SpringUtils.getBean(ProgramManager.class);
-        AdmissionManager admissionManager = (AdmissionManager) SpringUtils.getBean(AdmissionManager.class);
-
-        String role = null;
-        String team = null;
-
-        try {
-            var membership = programManager.getProgramProvider(providerNo, noteProgram);
-            if (membership == null && !noteProgram.equals(programId)) {
-                membership = programManager.getProgramProvider(providerNo, programId);
-            }
-            role = membership == null || membership.getRole() == null ? "0" : String.valueOf(membership.getRole().getId());
-        } catch (Exception e) {
-            logger.error("Note operation failed: {}", LogSafe.exceptionTrace(e));
-            role = "0";
-        }
-
-        caseMangementNote.setReporter_caisi_role(role);
-
-        try {
-            var admission = admissionManager.getAdmission(noteProgram, demographicNo);
-            team = admission == null ? "0" : Objects.toString(admission.getTeamId(), "0");
-        } catch (Exception e) {
-            logger.error("Note operation failed: {}", LogSafe.exceptionTrace(e));
-            team = "0";
-        }
-        caseMangementNote.setReporter_program_team(team);
+        caseMangementNote.setReporter_caisi_role(original == null ? "0" : original.getReporter_caisi_role());
+        caseMangementNote.setReporter_program_team(original == null ? "0" : original.getReporter_program_team());
 
         //Need to check some how that if a note is signed that it must stay signed, currently this is done in the interface where the save button is not available.
         if (Boolean.TRUE.equals(note.getIsSigned())) {
@@ -1773,7 +1750,7 @@ public class NotesService extends AbstractServiceImpl {
             cmn.setReporter_caisi_role(existingNote.getReporter_caisi_role());
         } else {
             cmn.setProgram_no(actorProgram);
-            determineNoteRole(cmn, loggedInProvider.getProviderNo(), demographicNo.toString());
+            cmn.setReporter_caisi_role("0");
         }
 
         caseManagementMgr.saveNoteSimple(cmn);

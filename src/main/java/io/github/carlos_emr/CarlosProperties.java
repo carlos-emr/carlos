@@ -180,6 +180,8 @@ public class CarlosProperties extends Properties {
         // The modern chart is mandatory (#4793), including on installs with an old false
         // override. Keep this at the shared reader so getProperty(key, defaultValue) and
         // boolean accessors agree. Remove the obsolete flag and legacy branches in #5599.
+        if ("program".equals(key)) return "off";
+
         if (ABANDON_OLD_CHART.equals(key)) {
             return "true";
         }
@@ -335,6 +337,12 @@ public class CarlosProperties extends Properties {
             }
             // A failed/malformed read must not partially replace the current key
             // or settings before its source can be recorded.
+            String program = incoming.getProperty("program", "off").strip().toLowerCase(java.util.Locale.ROOT);
+            if (!java.util.Set.of("off", "false", "no").contains(program)) {
+                MiscUtils.getLogger().warn("Programs is unavailable in this release and is a feature under development. "
+                        + "The configured program setting was ignored.");
+            }
+            incoming.setProperty("program", "off");
             putAll(incoming);
             // Bundled resources are not operator-writable configuration files.
             loadedPropertiesFile = propertyFile;
@@ -481,6 +489,24 @@ public class CarlosProperties extends Properties {
         }
 
         return getProperty(key, "").trim().equalsIgnoreCase(val);
+    }
+
+    public static final String DEFAULT_PROGRAM_NAME = "CARLOS";
+
+    public boolean isProgramsEnabled() {
+        return isPropertyActive("program");
+    }
+
+    public static boolean clinicalSwitch(String key, String value) {
+        return switch (value.strip().toLowerCase(java.util.Locale.ROOT)) {
+            case "on", "true", "yes" -> true;
+            case "off", "false", "no" -> false;
+            default -> throw new IllegalStateException("Invalid setting: " + key);
+        };
+    }
+
+    public boolean isFacilityFilteringEnabled() {
+        return clinicalSwitch("FILTER_ON_FACILITY", getProperty("FILTER_ON_FACILITY", "false"));
     }
 
     /**

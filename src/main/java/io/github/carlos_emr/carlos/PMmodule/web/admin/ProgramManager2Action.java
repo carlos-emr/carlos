@@ -308,6 +308,11 @@ public class ProgramManager2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_pmm_management)");
         }
 
+        if (!io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled()) {
+            response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Programs is under development.");
+            return NONE;
+        }
+
         if (method != null && POST_ONLY_METHODS.contains(method) && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -324,8 +329,6 @@ public class ProgramManager2Action extends ActionSupport {
             return assign_role();
         } else if ("assign_team".equals(method)) {
             return assign_team();
-        } else if ("assign_team_client".equals(method)) {
-            return assign_team_client();
         } else if ("delete".equals(method)) {
             return delete();
         } else if ("delete_access".equals(method)) {
@@ -374,8 +377,6 @@ public class ProgramManager2Action extends ActionSupport {
             return edit_status();
         } else if ("save_status".equals(method)) {
             return save_status();
-        } else if ("assign_status_client".equals(method)) {
-            return assign_status_client();
         } else if ("disable_restriction".equals(method)) {
             return disable_restriction();
         } else if ("enable_restriction".equals(method)) {
@@ -550,24 +551,6 @@ public class ProgramManager2Action extends ActionSupport {
 
         LogAction.log("write", "edit program - assign team", String.valueOf(program.getId()), request);
         this.setProvider(new ProgramProvider());
-
-        setEditAttributes(request, String.valueOf(program.getId()));
-
-        return editResult();
-    }
-
-    public String assign_team_client() {
-        Program program = this.getProgram();
-        Admission admission = this.getAdmission();
-
-        Admission ad = admissionManager.getAdmission(admission.getId());
-
-        ad.setTeamId(admission.getTeamId());
-
-        admissionManager.saveAdmission(ad);
-        addActionMessage(getText("program.saved", program.getName()));
-
-        LogAction.log("write", "edit program - assign client to team", String.valueOf(program.getId()), request);
 
         setEditAttributes(request, String.valueOf(program.getId()));
 
@@ -1453,24 +1436,6 @@ public class ProgramManager2Action extends ActionSupport {
 
         addActionMessage(getText("program.saved", program.getName()));
         this.setClient_status(new ProgramClientStatus());
-        setEditAttributes(request, String.valueOf(program.getId()));
-
-        return editResult();
-    }
-
-    public String assign_status_client() {
-        Program program = this.getProgram();
-        Admission admission = this.getAdmission();
-
-        Admission ad = admissionManager.getAdmission(admission.getId());
-
-        ad.setClientStatusId(admission.getClientStatusId());
-
-        admissionManager.saveAdmission(ad);
-        addActionMessage(getText("program.saved", program.getName()));
-
-        LogAction.log("write", "edit program - assign client to status", String.valueOf(program.getId()), request);
-
         setEditAttributes(request, String.valueOf(program.getId()));
 
         return editResult();

@@ -1351,31 +1351,34 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             note.setSigning_provider_no("");
         }
 
-        // Determines what program & role to assign the note to
-        ProgramProviderDAO programProviderDao = (ProgramProviderDAO) SpringUtils.getBean(ProgramProviderDAO.class);
-        ProviderDefaultProgramDao defaultProgramDao = (ProviderDefaultProgramDao) SpringUtils.getBean(ProviderDefaultProgramDao.class);
-        boolean programSet = false;
+        if (CarlosProperties.getInstance().isProgramsEnabled()) {
+            // Determines what program & role to assign the note to
+            ProgramProviderDAO programProviderDao = (ProgramProviderDAO) SpringUtils.getBean(ProgramProviderDAO.class);
+            ProviderDefaultProgramDao defaultProgramDao = (ProviderDefaultProgramDao) SpringUtils.getBean(ProviderDefaultProgramDao.class);
+            boolean programSet = false;
 
-        List<ProviderDefaultProgram> programs = defaultProgramDao.getProgramByProviderNo(providerNo);
-        HashMap<Program, List<Secrole>> rolesForDemo = getAllProviderAccessibleRolesForDemo(providerNo, demographicNo);
-        for (ProviderDefaultProgram pdp : programs) {
-            for (Program p : rolesForDemo.keySet()) {
-                if (pdp.getProgramId() == p.getId().intValue()) {
-                    List<ProgramProvider> programProviderList = programProviderDao.getProgramProviderByProviderProgramId(providerNo, (long) pdp.getProgramId());
+            List<ProviderDefaultProgram> programs = defaultProgramDao.getProgramByProviderNo(providerNo);
+            HashMap<Program, List<Secrole>> rolesForDemo = getAllProviderAccessibleRolesForDemo(providerNo, demographicNo);
+            for (ProviderDefaultProgram pdp : programs) {
+                for (Program p : rolesForDemo.keySet()) {
+                    if (pdp.getProgramId() == p.getId().intValue()) {
+                        List<ProgramProvider> programProviderList = programProviderDao.getProgramProviderByProviderProgramId(providerNo, (long) pdp.getProgramId());
 
-                    note.setProgram_no("" + pdp.getProgramId());
-                    note.setReporter_caisi_role("" + programProviderList.get(0).getRoleId());
+                        note.setProgram_no("" + pdp.getProgramId());
+                        note.setReporter_caisi_role("" + programProviderList.get(0).getRoleId());
 
-                    programSet = true;
+                        programSet = true;
+                    }
                 }
             }
-        }
 
-        if (!programSet && !rolesForDemo.isEmpty()) {
-            Program program = rolesForDemo.keySet().iterator().next();
-            ProgramProvider programProvider = programProviderDao.getProgramProvider(providerNo, (long) program.getId());
-            note.setProgram_no("" + programProvider.getProgramId());
-            note.setReporter_caisi_role("" + programProvider.getRoleId());
+            if (!programSet && !rolesForDemo.isEmpty()) {
+                Program program = rolesForDemo.keySet().iterator().next();
+                ProgramProvider programProvider = programProviderDao.getProgramProvider(providerNo, (long) program.getId());
+                note.setProgram_no("" + programProvider.getProgramId());
+                note.setReporter_caisi_role("" + programProvider.getRoleId());
+            }
+
         }
 
         note.setReporter_program_team("0");
@@ -1570,21 +1573,26 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
         WebApplicationContext ctx = this.getSpringContext();
 
-        ProgramManager programManager = (ProgramManager) ctx.getBean(ProgramManager.class);
-        AdmissionManager admissionManager = (AdmissionManager) ctx.getBean(AdmissionManager.class);
+        if (CarlosProperties.getInstance().isProgramsEnabled()) {
+            ProgramManager programManager = (ProgramManager) ctx.getBean(ProgramManager.class);
+            AdmissionManager admissionManager = (AdmissionManager) ctx.getBean(AdmissionManager.class);
 
-        String role = null;
-        try {
-            role = String.valueOf((programManager.getProgramProvider(note.getProviderNo(), note.getProgram_no())).getRole().getId());
-        } catch (Exception e) {
-            logger.error("Error ({})", e.getClass().getSimpleName());
-            role = "0";
+            String role = null;
+            try {
+                role = String.valueOf((programManager.getProgramProvider(note.getProviderNo(), note.getProgram_no())).getRole().getId());
+            } catch (Exception e) {
+                logger.error("Error ({})", e.getClass().getSimpleName());
+                role = "0";
+            }
+
+            note.setReporter_caisi_role(role);
+
+            String team = resolveReporterProgramTeamId(admissionManager, note.getProgram_no(), note.getDemographic_no());
+            note.setReporter_program_team(team);
+        } else {
+            note.setReporter_caisi_role("0");
+            note.setReporter_program_team("0");
         }
-
-        note.setReporter_caisi_role(role);
-
-        String team = resolveReporterProgramTeamId(admissionManager, note.getProgram_no(), note.getDemographic_no());
-        note.setReporter_program_team(team);
         if (appointmentNo != null && appointmentNo.length() > 0) {
             try {
                 note.setAppointmentNo(Integer.parseInt(appointmentNo));
@@ -4558,6 +4566,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     }
 
     public static boolean determineNoteRole(CaseManagementNote note, String providerNo, String demographicNo) {
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) return false;
         // Determines what program & role to assign the note to
         ProgramProviderDAO programProviderDao = (ProgramProviderDAO) SpringUtils.getBean(ProgramProviderDAO.class);
         ProviderDefaultProgramDao defaultProgramDao = (ProviderDefaultProgramDao) SpringUtils.getBean(ProviderDefaultProgramDao.class);

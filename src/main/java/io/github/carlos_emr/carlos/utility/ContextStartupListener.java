@@ -140,7 +140,11 @@ public class ContextStartupListener implements jakarta.servlet.ServletContextLis
 
     void initializeDefaultData(PlatformTransactionManager transactionManager) {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            createOscarProgramIfNecessary();
+            FacilityDao facilities = SpringUtils.getBean(FacilityDao.class);
+            Integer facilityId = ensureDefaultFacilityExists(facilities);
+            if (io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled()) {
+                createDefaultProgramIfNecessary(facilityId);
+            }
             createDefaultSiteIfNecessary();
         });
     }
@@ -159,29 +163,26 @@ public class ContextStartupListener implements jakarta.servlet.ServletContextLis
     }
 
 
-    private void createOscarProgramIfNecessary() {
+    private void createDefaultProgramIfNecessary(Integer facilityId) {
         ProgramDao programDao = (ProgramDao) SpringUtils.getBean(ProgramDao.class);
         SecroleDao secRoleDao = (SecroleDao) SpringUtils.getBean(SecroleDao.class);
         ProgramProviderDAO programProviderDao = (ProgramProviderDAO) SpringUtils.getBean(ProgramProviderDAO.class);
-        FacilityDao facilityDao = (FacilityDao) SpringUtils.getBean(FacilityDao.class);
 
-        Program p = programDao.getProgramByName("OSCAR");
+        Program p = programDao.getProgramByName(io.github.carlos_emr.CarlosProperties.DEFAULT_PROGRAM_NAME);
         if (p != null)
             return;
 
-        // Ensure a default Facility exists before creating the program
-        Integer facilityId = ensureDefaultFacilityExists(facilityDao);
 
         p = new Program();
         p.setFacilityId(facilityId);
-        p.setName("OSCAR");
+        p.setName(io.github.carlos_emr.CarlosProperties.DEFAULT_PROGRAM_NAME);
         p.setMaxAllowed(99999);
         p.setType("Service");
         p.setProgramStatus("active");
         programDao.saveProgram(p);
 
         // Re-fetch to get the generated ID (merge() doesn't update the passed object)
-        p = programDao.getProgramByName("OSCAR");
+        p = programDao.getProgramByName(io.github.carlos_emr.CarlosProperties.DEFAULT_PROGRAM_NAME);
 
         ProgramProvider pp = new ProgramProvider();
         pp.setProviderNo("999998");

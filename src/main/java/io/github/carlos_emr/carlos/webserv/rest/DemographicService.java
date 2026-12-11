@@ -651,6 +651,9 @@ public class DemographicService extends AbstractServiceImpl {
         if (data == null) {
             throw new WebApplicationException(Response.status(Response.Status.BAD_REQUEST).entity("Request body is required").build());
         }
+        if (data.getAdmissionProgramId() != null && data.getAdmissionProgramId() != 0) {
+            throw new WebApplicationException("Legacy CAISI admissions have been retired", Response.Status.GONE);
+        }
         Demographic demographic = demoConverter.getAsDomainObject(loggedInInfo, data);
         validateFieldLengths(demographic);
         try {

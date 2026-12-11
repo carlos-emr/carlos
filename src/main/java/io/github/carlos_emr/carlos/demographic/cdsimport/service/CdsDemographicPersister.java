@@ -73,7 +73,6 @@ public class CdsDemographicPersister {
     private final DemographicDao demographics;
     private final DemographicCustDao custom;
     private final DemographicExtDao extensions;
-    private final AdmissionDao admissions;
 
     public CdsDemographicPersister(
             CdsFieldParser fields,
@@ -95,7 +94,6 @@ public class CdsDemographicPersister {
         this.demographics = Objects.requireNonNull(demographics);
         this.custom = Objects.requireNonNull(custom);
         this.extensions = Objects.requireNonNull(extensions);
-        this.admissions = Objects.requireNonNull(admissions);
     }
 
     public void validate(CdsRecordDto record, CdsImportCommand command) throws IOException {
@@ -516,17 +514,6 @@ public class CdsDemographicPersister {
             if (nativeId == null || nativeId < 1)
                 throw new CdsImportException("DEMOGRAPHIC_EXTENSION_NATIVE_ID_MISSING");
             result.put("demographicExt#" + result.size(), Integer.toString(nativeId));
-        }
-        if (command.programId() != null) {
-            Admission admission = new Admission();
-            admission.setClientId(patient.getDemographicNo());
-            admission.setProgramId(command.programId());
-            admission.setProviderNo(command.providerNo());
-            admission.setAdmissionStatus(Admission.STATUS_CURRENT);
-            admission.setAdmissionDate(new Date());
-            admissions.persist(admission);
-            admissions.flush();
-            result.put("admission", admission.getId().toString());
         }
         return result;
     }

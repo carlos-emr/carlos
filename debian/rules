@@ -425,6 +425,7 @@ override_dh_auto_install:
 	install -d $(STAGE)/$(SHAREDIR)/document-skeleton/carlos/fax-incoming
 	install -d $(STAGE)/$(SHAREDIR)/document-skeleton/carlos/eform/images
 	install -d $(STAGE)/$(SHAREDIR)/document-skeleton/carlos/document
+	install -m 0644 debian/assets/disable-legacy-chart-filters.py $(STAGE)/$(SHAREDIR)/
 	install -d $(STAGE)/$(SHAREDIR)/document-skeleton/carlos/document_cache
 	install -d $(STAGE)/$(SHAREDIR)/document-skeleton/carlos/export
 	install -d $(STAGE)/$(SHAREDIR)/document-skeleton/carlos/billing/invoices

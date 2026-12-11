@@ -84,6 +84,10 @@ public final class ChartProgramContext {
             token(request);
             return;
         }
+        if (!io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled()) {
+            remember(request, "0");
+            return;
+        }
         String selected = null;
         for (String alias : new String[]{"programId", "case_program_id"}) {
             String[] values = request.getParameterValues(alias);

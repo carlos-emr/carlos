@@ -52,6 +52,32 @@ import static org.mockito.Mockito.when;
 
 @Tag("unit")
 class ChartProgramContextUnitTest extends CarlosUnitTestBase {
+    private org.mockito.MockedStatic<io.github.carlos_emr.CarlosProperties> configuration;
+
+    @org.junit.jupiter.api.BeforeEach
+    void exerciseDormantProgramSelection() {
+        var properties = org.mockito.Mockito.spy(io.github.carlos_emr.CarlosProperties.getInstance());
+        when(properties.isProgramsEnabled()).thenReturn(true);
+        configuration = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class);
+        configuration.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(properties);
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void releaseProgramFixture() {
+        configuration.close();
+    }
+
+    @Test
+    void programsOffDoesNotConsultTheProgramLookup() {
+        configuration.when(io.github.carlos_emr.CarlosProperties::getInstance).thenCallRealMethod();
+        EctProgram programs = mock(EctProgram.class);
+        MockHttpServletRequest request = chart(new MockHttpSession(), "101");
+        request.setParameter("programId", "17");
+        ChartProgramContext.initialize(request, programs, "100");
+        assertThat(ChartProgramContext.resolve(request)).isEqualTo("0");
+        verifyNoInteractions(programs);
+    }
+
     @Test
     void shouldKeepEveryIssuedWindowContext_whenTheFirstChartsOpenConcurrently() throws Exception {
         MockHttpSession session = new MockHttpSession();

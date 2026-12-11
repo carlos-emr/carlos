@@ -114,8 +114,14 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
     private Object originalRoleSnapshot;
     private boolean roleSnapshotSaved;
 
+    private org.mockito.MockedStatic<CarlosProperties> programConfiguration;
+
     @BeforeEach
     void configureRealReporterRoleRestrictions() {
+        var properties = org.mockito.Mockito.spy(CarlosProperties.getInstance());
+        org.mockito.Mockito.when(properties.isProgramsEnabled()).thenReturn(true);
+        programConfiguration = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS);
+        programConfiguration.when(CarlosProperties::getInstance).thenReturn(properties);
         facilitySetting = CarlosProperties.getInstance().getProperty("FILTER_ON_FACILITY");
         documentSetting = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         CarlosProperties.getInstance().setProperty("FILTER_ON_FACILITY", "false");
@@ -175,6 +181,7 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
             restore("FILTER_ON_FACILITY", facilitySetting);
             restore("DOCUMENT_DIR", documentSetting);
         } finally {
+            if (programConfiguration != null) programConfiguration.close();
             if (roleSnapshotSaved) { roleSnapshots().set(originalRoleSnapshot); roleSnapshotSaved=false; }
             for (CacheField original : originalCacheFields.reversed()) {
                 ReflectionTestUtils.setField(original.owner(), original.name(), original.value());

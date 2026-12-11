@@ -20,6 +20,7 @@
  * https://github.com/carlos-emr/carlos
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
+import io.github.carlos_emr.carlos.commn.model.Admission;
 
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
@@ -28,7 +29,6 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
-import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -170,11 +170,6 @@ public class GroupNoteSelect2Action extends ActionSupport {
                     for (var member : actualMembers) {
                         if (!canWriteRecipient(login, member.link().getDemographicNo())) {
                             throw new SecurityException("Existing group recipient is not writable");
-                        }
-                        if (member.link().isAnonymous()) for (Admission admission : member.admissions()) {
-                            if (!program.equals(String.valueOf(admission.getProgramId()))) {
-                                throw new SecurityException("Anonymous group recipient belongs to another program");
-                            }
                         }
                     }
                     GroupNoteAction.saveGroupNote(login, form, program, actualMembers);

@@ -47,6 +47,7 @@ public class EctProgram {
     }
 
     public String getProgram(String providerNo) {
+        if (!io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled()) return "0";
         EctProgramManager manager = getEctProgramManager();
         List<LabelValueBean> programBeans = manager.getProgramBeans(providerNo, null);
 

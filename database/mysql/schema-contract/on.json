@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "f98f5d6f04b6ead49e172e5780924d54cb31c1d1244deb540fe8329c4e653aa3",
+ "migration_sha256": "80622703779df2ffb33c890f26d9998553b3f496b69a322f0a97c3299eedd94b",
  "province": "on",
  "schema": {
   "checks": [
@@ -21551,6 +21551,18 @@
     "utf8mb4_general_ci",
     null,
     38
+   ],
+   [
+    "demographic",
+    "program_id",
+    "int(11)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    61
    ],
    [
     "demographic",
@@ -122233,6 +122245,30 @@
     3
    ],
    [
+    "program_info",
+    "name",
+    "varchar(70)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    2
+   ],
+   [
+    "program_info",
+    "program_id",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
     "program_provider",
     "id",
     "bigint(20)",
@@ -138467,6 +138503,17 @@
     "NO"
    ],
    [
+    "program_info",
+    "PRIMARY",
+    0,
+    1,
+    "program_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "program_provider",
     "FK3EFA2D4C60605436",
     1,
@@ -144617,6 +144664,15 @@
     null
    ],
    [
+    "program_info",
+    "PRIMARY",
+    1,
+    "program_id",
+    null,
+    null,
+    null
+   ],
+   [
     "program_provider",
     "FKfg27qvr98onqjiqn6wi3r5obw",
     1,
@@ -148267,6 +148323,12 @@
    ],
    [
     "program_functional_user",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
+    "program_info",
     "InnoDB",
     "Dynamic",
     "utf8mb4_general_ci"

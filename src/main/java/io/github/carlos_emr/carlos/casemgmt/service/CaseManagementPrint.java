@@ -664,7 +664,6 @@ public class CaseManagementPrint {
     /** Preserve legacy no-program visibility; configured charts use the same role/facility policy as their list. */
     private List<CaseManagementNote> readableNotes(LoggedInInfo login, Collection<CaseManagementNote> notes,
                                                   String program) {
-        if (program == null || "0".equals(program)) return new ArrayList<>(notes);
         return new ArrayList<>(caseManagementMgr.filterNotes(login, login.getLoggedInProviderNo(), notes, program));
     }
 

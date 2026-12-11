@@ -1428,11 +1428,11 @@ public final class Login2Action extends ActionSupport {
 
         String where = "provider";
 
-        if (where.equals("provider") && default_pmm != null && "enabled".equals(default_pmm)) {
+        if (CarlosProperties.getInstance().isProgramsEnabled() && default_pmm != null && "enabled".equals(default_pmm)) {
             where = "caisiPMM";
         }
 
-        if (where.equals("provider")
+        if (where.equals("provider") && CarlosProperties.getInstance().isProgramsEnabled()
                 && CarlosProperties.getInstance().getProperty("useProgramLocation", "false").equals("true")) {
             where = "programLocation";
         }

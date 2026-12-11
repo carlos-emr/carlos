@@ -546,16 +546,6 @@ public class DemographicManagerImpl implements DemographicManager {
         demographic.setLastUpdateUser(loggedInInfo.getLoggedInProviderNo());
         demographicDao.save(demographic);
 
-        Admission admission = new Admission();
-        admission.setClientId(demographic.getDemographicNo());
-        admission.setProgramId(admissionProgramId);
-        admission.setProviderNo(loggedInInfo.getLoggedInProviderNo());
-        admission.setAdmissionDate(new Date());
-        admission.setAdmissionStatus(Admission.STATUS_CURRENT);
-        admission.setAdmissionNotes("");
-
-        admissionDao.saveAdmission(admission);
-
         if (demographic.getExtras() != null) {
             for (DemographicExt ext : demographic.getExtras()) {
                 // Create-only: a client-supplied id would make saveEntity merge (update) an existing row.

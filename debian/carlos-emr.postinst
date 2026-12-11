@@ -2044,6 +2044,7 @@ OAUTH_ACCESS_DEFAULTS
         if [ "${PROVISION_LOCK_HELD}" = 1 ]; then
             free_front_door "${2:-}"
         fi
+        CHART_DEFAULTS_CONFIGURE_FAILED=0
         [ -e /etc/nginx/sites-enabled/carlos-emr ] || export CARLOS_CONFIGURE_FIRST_RUN=1
         if [ "${PROVISION_LOCK_HELD}" = 1 ]; then
             carlos-ctl init-config || {
@@ -2051,7 +2052,19 @@ OAUTH_ACCESS_DEFAULTS
                 echo "carlos-emr: WARNING: configuration (see above). The install continues; fix the" >&2
                 echo "carlos-emr: WARNING: cause and re-run 'carlos-ctl init-config'." >&2
                 mark_incomplete "the configuration could not be applied"
+                CHART_DEFAULTS_CONFIGURE_FAILED=1
             }
+            if [ "${CHART_DEFAULTS_CONFIGURE_FAILED}" = 1 ] \
+                && [ ! -e "${STATE}/.legacy-chart-filters-disabled" ]; then
+                exit 1
+            fi
+            if [ "${CHART_DEFAULTS_CONFIGURE_FAILED}" = 0 ]; then
+                python3 "${SHARE}/disable-legacy-chart-filters.py" "${PROPERTIES}" \
+                    "${STATE}/.legacy-chart-filters-disabled" || {
+                    mark_incomplete "the chart access defaults could not be applied"
+                    exit 1
+                }
+            fi
         fi
         unset CARLOS_CONFIGURE_FIRST_RUN
 

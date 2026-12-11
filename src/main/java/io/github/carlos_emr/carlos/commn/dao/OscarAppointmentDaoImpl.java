@@ -861,13 +861,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
 
     @Override
     public List<Appointment> searchappointmentday(String providerNo, Date appointmentDate, Integer programId) {
-        Query query = createQuery("appt",
-                "appt.providerNo = ?1 AND appt.appointmentDate = ?2 AND appt.programId = ?3 AND appt.status <> ?4 ORDER BY appt.startTime, appt.status DESC");
-        query.setParameter(1, providerNo);
-        query.setParameter(2, appointmentDate);
-        query.setParameter(3, programId);
-        query.setParameter(4, "D");
-        return query.getResultList();
+        return searchAppointmentDaySite(providerNo, appointmentDate, programId, null);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -875,19 +869,17 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     @Override
     public List<Appointment> searchAppointmentDaySite(String providerNo, Date appointmentDate, Integer programId,
                                                       String selectedSiteId) {
-        Query query;
-        if (selectedSiteId == null || selectedSiteId.equalsIgnoreCase("none")) {
-            query = createQuery("appt",
-                    "appt.providerNo = ?1 AND appt.appointmentDate = ?2 AND appt.programId = ?3 AND appt.status <> ?4 ORDER BY appt.startTime, appt.status DESC");
-        } else {
-            query = createQuery("appt",
-                    "appt.providerNo = ?1 AND appt.appointmentDate = ?2 AND appt.programId = ?3 AND appt.status <> ?4 AND appt.location = ?5 ORDER BY appt.startTime, appt.status DESC");
-            query.setParameter(5, selectedSiteId);
-        }
-        query.setParameter(1, providerNo);
-        query.setParameter(2, appointmentDate);
-        query.setParameter(3, programId);
-        query.setParameter(4, "D");
+        boolean bySite = selectedSiteId != null && !"none".equalsIgnoreCase(selectedSiteId);
+        boolean byProgram = io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled();
+        Query query = createQuery("appt",
+                "appt.providerNo = :provider AND appt.appointmentDate = :day AND appt.status <> 'D'"
+                + (byProgram ? " AND appt.programId = :program" : "")
+                + (bySite ? " AND appt.location = :site" : "")
+                + " ORDER BY appt.startTime, appt.status DESC");
+        query.setParameter("provider", providerNo);
+        query.setParameter("day", appointmentDate);
+        if (byProgram) query.setParameter("program", programId);
+        if (bySite) query.setParameter("site", selectedSiteId);
         return query.getResultList();
     }
 

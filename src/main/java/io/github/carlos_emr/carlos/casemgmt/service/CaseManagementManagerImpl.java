@@ -1018,6 +1018,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     // TODO terrible performance here. TERRIBLE. at LEAST cache this - rwd
     @Override
     public List<AccessType> getAccessRight(String providerNo, String demoNo, String programId) {
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) return List.of();
         List<Integer> progList = new ArrayList<Integer>();
 
         if (programId == null) {
@@ -1361,11 +1362,15 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         if (notes.isEmpty()) {
             return filteredNotes;
         }
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) {
+            notes.stream().filter(Objects::nonNull).forEach(filteredNotes::add);
+            return applyNoteFacilityFilter(loggedInInfo, "0", filteredNotes);
+        }
         if (positiveProgramId(programId) == null) {
             for (CaseManagementNote note : notes) {
                 if (note != null && isGlobalNote(note.getProgram_no(), note.getReporter_caisi_role())) filteredNotes.add(note);
             }
-            return filteredNotes;
+            return applyNoteFacilityFilter(loggedInInfo, "0", filteredNotes);
         }
 
         // Get Role - if no ProgramProvider record found, show no issues.
@@ -1437,8 +1442,12 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             }
         }
 
-        // filter notes based on facility
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        return applyNoteFacilityFilter(loggedInInfo, programId, filteredNotes);
+    }
+
+    private List<CaseManagementNote> applyNoteFacilityFilter(LoggedInInfo loggedInInfo,
+            String programId, List<CaseManagementNote> filteredNotes) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             var allowed = noteFacilityAccess(loggedInInfo, programId);
             filteredNotes.removeIf(note -> !allowsNoteFacility(note.getProgram_no(), allowed));
         }
@@ -1448,14 +1457,16 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     @Override
     public List<EChartNoteEntry> filterNotes1(LoggedInInfo actor, Collection<EChartNoteEntry> notes, String programId) {
-        Long selected = positiveProgramId(programId);
+        boolean usePrograms = CarlosProperties.getInstance().isProgramsEnabled();
+        Long selected = usePrograms ? positiveProgramId(programId) : null;
         List<EChartNoteEntry> visible = filterNotes1(actor.getLoggedInProviderNo(), notes,
                 selected == null ? "0" : selected.toString());
-        if (selected == null) {
+        if (usePrograms && selected == null) {
             visible.removeIf(note -> "local_note".equals(note.getType())
                     && !isGlobalNote(Long.toString(note.getProgramId()), note.getRole()));
-        } else if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
-            var allowed = noteFacilityAccess(actor, programId);
+        }
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
+            var allowed = noteFacilityAccess(actor, selected == null ? "0" : selected.toString());
             visible.removeIf(note -> "local_note".equals(note.getType()) && note.getProgramId() != 0
                     && !allowed.test(note.getProgramId()));
         }
@@ -1472,6 +1483,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         if (notes.isEmpty()) {
             return filteredNotes;
         }
+
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) return new ArrayList<>(notes);
 
         // If no valid program ID, return all notes unfiltered
         if (programId == null || programId.equals("0") || programId.isEmpty()) {
@@ -1857,7 +1870,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         }
 
         // filter issues based on facility
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             filteredIssues = issuesFacilityFiltering(loggedInInfo, filteredIssues);
         }
 
@@ -1890,8 +1903,18 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         if (login.getCurrentFacility() != null) {
             facilityId = login.getCurrentFacility().getId();
         } else {
-            Program program = programManager.getProgram(Long.valueOf(selectedProgram));
-            facilityId = program == null ? null : program.getFacilityId();
+            Long selected = positiveProgramId(selectedProgram);
+            Program program = selected == null ? null : programManager.getProgram(selected);
+            if (program != null) {
+                facilityId = program.getFacilityId();
+            } else {
+                var providers = SpringUtils.getBean(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class);
+                var facilities = providers.getFacilityIds(login.getLoggedInProviderNo());
+                if (facilities.size() != 1) {
+                    throw new SecurityException("Facility filtering requires an authorized facility context");
+                }
+                facilityId = facilities.getFirst();
+            }
         }
         Map<Integer, Boolean> allowed = new HashMap<>();
         return id -> facilityId != null && allowed.computeIfAbsent(id, key -> {
@@ -2062,17 +2085,16 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         CaseManagementNote note = submitted.copyForRevision();
         note.setId(submitted.getId());
         note.setRevision(revisionAfter(previous));
-        ProgramManager programs = SpringUtils.getBean(ProgramManager.class);
-        if (isPositiveProgram(originatingProgram)) {
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) {
+            note.setProgram_no(previous == null ? "0" : previous.getProgram_no());
+            note.setReporter_caisi_role(previous == null ? "0" : previous.getReporter_caisi_role());
+            note.setReporter_program_team(previous == null ? "0" : previous.getReporter_program_team());
+        } else if (isPositiveProgram(originatingProgram)) {
+            ProgramManager programs = SpringUtils.getBean(ProgramManager.class);
             note.setReporter_caisi_role(writerRoleForChart(programs, note.getProviderNo(),
                     note.getProgram_no(), originatingProgram).getId().toString());
         } else {
-            try {
-                note.setReporter_caisi_role(programs.getProgramProvider(note.getProviderNo(),
-                        note.getProgram_no()).getRole().getId().toString());
-            } catch (Exception missingLegacyRole) {
-                note.setReporter_caisi_role("0");
-            }
+            throw new SecurityException("Select a program before saving a note");
         }
         Map<CaseManagementIssue, CaseManagementIssue> copies = new IdentityHashMap<>();
         List<CaseManagementIssue> issues = new ArrayList<>();
@@ -2188,6 +2210,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     @Override
     public boolean isClientInProgramDomain(String providerNo, String demographicNo) {
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) return true;
         List providerPrograms = programProviderDao.getProgramProviderByProviderNo(providerNo);
 
         List allAdmissions = this.admissionManager.getAdmissions(Integer.valueOf(demographicNo));
@@ -2253,6 +2276,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     @Override
     public boolean isClientReferredInProgramDomain(String providerNo, String demographicNo) {
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) return false;
         boolean referred = false;
         List providerPrograms = programProviderDao.getProgramProviderByProviderNo(providerNo);
         for (int x = 0; x < providerPrograms.size(); x++) {
@@ -2758,8 +2782,9 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         CaseManagementNote submitted = note;
         note = submitted.copyForRevision();
         note.setId(submitted.getId());
-        ProgramManager programManager = (ProgramManager) SpringUtils.getBean(ProgramManager.class);
-        AdmissionManager admissionManager = (AdmissionManager) SpringUtils.getBean(AdmissionManager.class);
+        boolean usePrograms = CarlosProperties.getInstance().isProgramsEnabled();
+        ProgramManager programManager = usePrograms ? SpringUtils.getBean(ProgramManager.class) : null;
+        CaseManagementNote retained = previousRevision(note);
 
         Long old_note_id = note.getId();
 
@@ -2768,7 +2793,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         if (removedIssue != null) {
             // Lock the source revision before removing its issue. CPP medical history below
             // must be derived after the deletion, and all later failures roll it back.
-            previousRevision(note);
             CaseManagementIssue storedIssue = caseManagementIssueDAO.findById(removedIssue.getId());
             if (storedIssue == null
                     || !Objects.equals(note.getDemographic_no(), String.valueOf(storedIssue.getDemographic_no()))
@@ -2783,7 +2807,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         }
 
         String role = null;
-        String team = null;
 
         boolean newNote = false;
         if (note.getCreate_date() == null) {
@@ -2792,7 +2815,11 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         }
 
         String roleName;
-        if (explicitChartOrigin && isPositiveProgram(draftProgram)) {
+        if (!usePrograms) {
+            note.setProgram_no(retained == null ? "0" : retained.getProgram_no());
+            role = retained == null ? "0" : retained.getReporter_caisi_role();
+            roleName = "";
+        } else if (explicitChartOrigin && isPositiveProgram(draftProgram)) {
             // Preserve the writer's existing role in the stored note's program.
             // A shared-note editor may instead belong only to the originating chart.
             Secrole writerRole = writerRoleForChart(programManager, note.getProviderNo(), note.getProgram_no(), draftProgram);
@@ -2814,25 +2841,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
          */
         note.setReporter_caisi_role(role);
 
-        try {
-            // Only get admission if we have a valid programId
-            String programNo = note.getProgram_no();
-            if (programNo != null && !programNo.equals("0") && !programNo.isEmpty()) {
-                Admission admission = admissionManager.getAdmission(programNo,
-                        Integer.valueOf(note.getDemographic_no()));
-                if (admission != null) {
-                    team = String.valueOf(admission.getTeamId());
-                } else {
-                    team = "0";
-                }
-            } else {
-                team = "0";
-            }
-        } catch (Exception e) {
-            logger.error("Error", e);
-            team = "0";
-        }
-        note.setReporter_program_team(team);
+        note.setReporter_program_team(retained == null ? "0" : retained.getReporter_program_team());
 
         OscarAppointmentDao appointmentDao = (OscarAppointmentDao) SpringUtils.getBean(OscarAppointmentDao.class);
 
@@ -2923,7 +2932,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
         // Derive the published count from the locked database row. A legacy
         // UUID-null source reports zero until its first revision initializes the chain.
-        note.setRevision(revisionAfter(previousRevision(note)));
+        note.setRevision(revisionAfter(retained));
 
         /* save note including add signature */
         note = saveNoteRevision(cpp, note, note.getProviderNo(), userName, lastSavedNoteString, roleName).note();
