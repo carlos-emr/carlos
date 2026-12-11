@@ -81,6 +81,7 @@ class CdsExportAccessServiceUnitTest {
                 .thenReturn(true);
         when(permissions.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         Properties policy = new Properties();
+        policy.setProperty("FILTER_ON_FACILITY", "true");
         policy.setProperty("cds.export.operator.operator$.providers", "100");
         policy.setProperty("cds.export.operator.web-7.providers", "200");
         configuration = new CdsExportConfigurationService(policy);
@@ -919,7 +920,6 @@ class CdsExportAccessServiceUnitTest {
     @Test
     void shouldApplyTheTrustedFacilityPolicy_toUnscopedImportedNotes() {
         var policy = new Properties();
-        policy.setProperty("FILTER_ON_FACILITY", "false");
         configuration = new CdsExportConfigurationService(policy);
         access =
                 new CdsExportAccessService(

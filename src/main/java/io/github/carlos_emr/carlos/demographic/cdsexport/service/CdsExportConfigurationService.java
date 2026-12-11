@@ -52,8 +52,12 @@ public class CdsExportConfigurationService {
     // FindSecBugs IMPROPER_UNICODE: Reads the server property FILTER_ON_FACILITY as true or false and refuses any other value; operator configuration, not user input.
     @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "reads the server property FILTER_ON_FACILITY as true or false and refuses any other value; operator configuration, not user input")
     public boolean filterNotesOnFacility() {
-        return io.github.carlos_emr.CarlosProperties.clinicalSwitch(
-                "FILTER_ON_FACILITY", properties.getProperty("FILTER_ON_FACILITY", "false"));
+        try {
+            return io.github.carlos_emr.CarlosProperties.clinicalSwitch(
+                    "FILTER_ON_FACILITY", properties.getProperty("FILTER_ON_FACILITY", "false"));
+        } catch (IllegalStateException invalidSetting) {
+            throw new IllegalStateException("CDS_EXPORT_CONFIGURATION_INVALID", invalidSetting);
+        }
     }
 
     public boolean enabled() {
