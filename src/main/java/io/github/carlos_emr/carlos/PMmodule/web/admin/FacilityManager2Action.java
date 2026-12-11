@@ -293,14 +293,6 @@ public class FacilityManager2Action extends ActionSupport {
         facility.setAssignRejectedVacancyApplicant(dto.getAssignRejectedVacancyApplicant());
     }
 
-    public void setAdmissionDao(AdmissionDao admissionDao) {
-        this.admissionDao = admissionDao;
-    }
-
-    public void setDemographicDao(DemographicDao demographicDao) {
-        this.demographicDao = demographicDao;
-    }
-
     public void setLookupManager(LookupManager lookupManager) {
         this.lookupManager = lookupManager;
     }
