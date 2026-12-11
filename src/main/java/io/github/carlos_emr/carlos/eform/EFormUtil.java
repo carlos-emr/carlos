@@ -925,6 +925,14 @@ public class EFormUtil {
         }
     }
 
+    private static Date strictChartDate(String value) {
+        try {
+            return io.github.carlos_emr.carlos.utility.IsoDates.parseStrictDate(value);
+        } catch (ParseException invalid) {
+            throw new EFormInstanceService.EFormInstanceException(EFormInstanceService.EFormInstanceException.Reason.CHART_WRITE_FAILED);
+        }
+    }
+
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private static void writeTemplate(LoggedInInfo loggedInInfo, List<String> paramNames, List<String> paramValues,
@@ -1031,12 +1039,14 @@ public class EFormUtil {
 
             Prevention prevention = new Prevention();
             prevention.setPreventionType(preventionType);
-            prevention.setPreventionDate(UtilDateUtilities.StringToDate(preventionDate, "yyyy-MM-dd"));
+            prevention.setPreventionDate(strict ? strictChartDate(preventionDate)
+                    : UtilDateUtilities.StringToDate(preventionDate, "yyyy-MM-dd"));
             prevention.setProviderNo(preventionProvider);
             prevention.setDemographicId(Integer.valueOf(eForm.getDemographicNo()));
             prevention.setCreatorProviderNo(eForm.getProviderNo());
             if (preventionStatus.equalsIgnoreCase("refused")) prevention.setRefused(true);
             else if (preventionStatus.equalsIgnoreCase("ineligible")) prevention.setIneligible(true);
+            else requireChartWrite(strict, Ascii.equalsIgnoreCase("completed", preventionStatus));
 
             HashMap<String, String> extHash = new HashMap<String, String>();
             String extData = null;
@@ -1107,7 +1117,7 @@ public class EFormUtil {
 
             String message = binder.content("tickMsg", template, "");
             Tickler tickler = new Tickler();
-            tickler.setTaskAssignedTo(taskAssignedTo);
+            tickler.setTaskAssignedTo(strict ? taskAssignedTo.trim() : taskAssignedTo);
             tickler.setMessage(message);
             tickler.setDemographicNo(Integer.valueOf(eForm.getDemographicNo()));
             tickler.setCreator(eForm.getProviderNo());
@@ -1201,12 +1211,14 @@ public class EFormUtil {
             consult.setProviderNo(referredBy);
             consult.setFdid(Integer.parseInt(fdid));
 
-            if (referralDate != null) {
+            if (strict && referralDate != null) {
+                consult.setReferralDate(strictChartDate(referralDate));
+            } else if (referralDate != null) {
                 SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
                 try {
                     consult.setReferralDate(sdf.parse(referralDate));
-                } catch (ParseException e) {
-                    requireChartWrite(strict, false);
+                } catch (ParseException ignored) {
+                    // A legacy browser form may leave a malformed referral date unset.
                 }
             } else {
                 consult.setReferralDate(new Date());
@@ -1248,9 +1260,7 @@ public class EFormUtil {
     public static int findIgnoreCase(String phrase, String text, int start) {
         if (StringUtils.isBlank(phrase) || StringUtils.isBlank(text)) return -1;
 
-        text = text.toLowerCase();
-        phrase = phrase.toLowerCase();
-        return text.indexOf(phrase, start);
+        return Ascii.toLowerCase(text).indexOf(Ascii.toLowerCase(phrase), start);
     }
 
     public static String removeQuotes(String s) {

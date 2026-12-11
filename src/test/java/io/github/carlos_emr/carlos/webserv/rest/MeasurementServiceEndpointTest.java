@@ -505,7 +505,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
 
         @ParameterizedTest
         @ValueSource(strings = {"[]", "\"BP\"", "true", "123"})
-        void shouldReturnStructuredErrorForNonObjectJson(String payload) {
+        void shouldReturnStructuredError_whenMeasurementBodyIsNotAnObject(String payload) {
             try (Response response = postNew(payload)) {
                 assertThat(response.getStatus()).isEqualTo(400);
                 assertThat(response.readEntity(String.class)).contains("INVALID_REQUEST");
@@ -514,7 +514,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         }
 
         @Test
-        void shouldAcceptSlashInNonBloodPressureMeasurement() {
+        void shouldAcceptSlash_whenMeasurementIsNotBloodPressure() {
             allowWriteToExistingPatient();
             configureType("ARM", "", "77");
             Validations rule = new Validations();

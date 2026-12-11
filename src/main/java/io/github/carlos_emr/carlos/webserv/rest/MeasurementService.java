@@ -40,6 +40,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.google.common.base.Ascii;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
@@ -417,7 +418,7 @@ public class MeasurementService extends AbstractServiceImpl {
             return null;
         }
         if (!json.get(field).isTextual() || json.get(field).textValue().length() > maxLength) {
-            throw badRequest("INVALID_" + com.google.common.base.Ascii.toUpperCase(field), "Invalid measurement " + field);
+            throw badRequest("INVALID_" + Ascii.toUpperCase(field), "Invalid measurement " + field);
         }
         return json.get(field).textValue();
     }
@@ -483,7 +484,7 @@ public class MeasurementService extends AbstractServiceImpl {
                     || !ectValidation.maxLength(maxLength, value)
                     || !ectValidation.minLength(minLength, value)
                     || !ectValidation.matchRegExp(regex, value)
-                    || ("BP".equalsIgnoreCase(configured.getType()) && !ectValidation.isValidBloodPressure(regex, value))
+                    || (Ascii.equalsIgnoreCase("BP", configured.getType()) && !ectValidation.isValidBloodPressure(regex, value))
                     || !ectValidation.isNumeric(numeric, value)
                     // isNumeric is Double.valueOf, which also takes NaN, Infinity, hex ("0x1p3") and
                     // type suffixes ("5d"). An API value must be a plain decimal number.

@@ -1271,7 +1271,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        void shouldPreserveTheCheckedIdentityWhenTheTemplateReordersBoxes() {
+        void shouldPreserveCheckedIdentity_whenTheTemplateReordersBoxes() {
             String first = "<input type='checkbox' name='consent' id='first'>";
             String second = "<input type='checkbox' name='consent' id='second'>";
             EForm template = template(true, null);

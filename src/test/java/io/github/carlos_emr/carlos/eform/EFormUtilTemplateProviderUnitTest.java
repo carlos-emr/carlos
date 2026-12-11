@@ -72,6 +72,23 @@ class EFormUtilTemplateProviderUnitTest extends CarlosUnitTestBase {
 
     private record Recorded(String providerNo, String comments) { }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "<date>2026-02-30</date>", "<date>2026-08-01 suffix</date>", "<status>pending</status>"})
+    void shouldRejectPrevention_whenTemplateSuppliesAnInvalidDateOrStatus(String directive) {
+        EForm form = new EForm();
+        form.setFormDate("2026-08-01");
+        form.setDemographicNo("7");
+        form.setProviderNo(SUBMITTER);
+        form.setFormHtml("<!-- <template><prevention><type>MMR</type>" + directive
+                + "</prevention></template> -->");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                EFormUtil.writeInstanceTemplate(null, List.of(), List.of(), form, "5", null, "/carlos"))
+                .isInstanceOf(EFormInstanceService.EFormInstanceException.class);
+        verify(preventionManager, org.mockito.Mockito.never()).addPreventionWithExts(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    }
+
     @Test
     @DisplayName("should record the prevention under the provider named by the OSCAR <provider> tag")
     void shouldRecordNamedProvider_whenTemplateUsesProviderTag() {

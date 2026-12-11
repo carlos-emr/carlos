@@ -30,8 +30,7 @@ cut, since a cut name could not be read back or sent back.
 
 Each name must be a text, hidden or date input, a checkbox, a radio group, a textarea or a select
 on the template, and a radio or select value must be one of its choices. A single `<select>` accepts
-`""` only when it has an empty-valued `<option>`, since HTML always displays an option when none is
-selected; a `<select multiple>` accepts `""` to clear all selections. A checkbox takes the
+`""` only when it has an empty-valued `<option>`, because the REST writer needs a matching option. An unselected single-select listbox contributes no chart value; a `<select multiple>` accepts `""` to clear all selections. A checkbox takes the
 value a browser submits for it when checked: its `value` attribute, or `"on"` when it has none.
 `""` unchecks it. A name shared by several checkboxes is refused, because the form can only check
 the first of them. Any other value (a name not on the template, `type="number"`, a control the form
@@ -71,8 +70,8 @@ A save through the API does what the browser save does, apart from the handoffs 
   CPP notes, documents, preventions, messages, ticklers and consultation requests declared in the
   template's `<template>` section, with the same nonblank values the browser save passes. They run
   in the save's transaction, so a failure stores neither the form nor part of its chart entries.
-  Notes are filed under the provider's default program, and their link to the form is relative to
-  the application's context path.
+  Notes use the provider's default program and link to the form at the application's base URL.
+  The API rejects invalid prevention and referral dates and unknown prevention statuses.
 - **Attachments (PUT).** The revision takes the old row's place in the chart: the old row's
   attachments (documents, labs, forms, eForms, HRM reports) are copied to the revision, and the
   consultation packets and other current eForms that attached the old row attach the revision
