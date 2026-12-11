@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -31,7 +32,12 @@ import java.util.regex.Pattern;
 
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.jsp.JspException;
+import jakarta.servlet.jsp.PageContext;
+import jakarta.servlet.jsp.tagext.SimpleTagSupport;
+import org.owasp.csrfguard.CsrfGuard;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.FormElement;
@@ -39,7 +45,7 @@ import org.jsoup.parser.Parser;
 
 /** Restores the submitted controls in the authorized patient editor's own rendered HTML.
  * Source positions keep the surrounding legacy page, scripts and other forms byte-for-byte intact. */
-public final class DemographicPhonePostback {
+public final class DemographicPhonePostback extends SimpleTagSupport {
     private record Edit(int start, int end, String html) {}
     private static final Set<String> FIXED = Set.of("demographic_no", "homePhoneBinding",
             FormSubmissionGuard.PARAMETER, DemographicEditVersion.PARAMETER, "dboperation");
@@ -47,9 +53,32 @@ public final class DemographicPhonePostback {
     private static final Pattern EDITABLE_DATE_PART = Pattern.compile(
             "(year|month|date)_of_birth|(roster_date|date_joined|end_date|eff_date|hc_renew_date)_(year|month|date)");
     private static final Pattern DISPLAY = Pattern.compile("(?i)(?:^|;)\\s*display\\s*:[^;]*;?");
-    private DemographicPhonePostback() {}
+    /**
+     * Only a server-selected patient JSP supplies the page markup. The tag takes no body,
+     * path or HTML attribute from its caller. Submitted fields are restored at their controls.
+     */
+    @Override
+    @SuppressWarnings("unchecked")
+    public void doTag() throws JspException, IOException {
+        PageContext page = (PageContext) getJspContext();
+        HttpServletRequest request = (HttpServletRequest) page.getRequest();
+        boolean edit = Boolean.TRUE.equals(request.getAttribute("patientPhoneEdit"));
+        String html;
+        var editor = page.pushBody();
+        try {
+            page.include(edit ? "/WEB-INF/jsp/demographic/edit.jsp" : "/WEB-INF/jsp/demographic/add.jsp", false);
+            html = editor.getString();
+        } catch (ServletException ex) {
+            throw new JspException("Could not render the patient editor", ex);
+        } finally {
+            page.popBody();
+        }
+        var messages = (Map<String, String>) request.getAttribute("phoneMessagesByInput");
+        page.getOut().write(restore(html, request, edit ? "updatedelete" : "adddemographic",
+                CsrfGuard.getInstance().getTokenName(), messages));
+    }
 
-    public static String restore(String html, HttpServletRequest request, String formId, String csrfName,
+    static String restore(String html, HttpServletRequest request, String formId, String csrfName,
                                  Map<String, String> errors) {
         var doc = Jsoup.parse(html, "", Parser.htmlParser().setTrackPosition(true));
         if (!(doc.getElementById(formId) instanceof FormElement form)) {

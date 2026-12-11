@@ -21,14 +21,25 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import jakarta.servlet.jsp.PageContext;
 import org.jsoup.Jsoup;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.owasp.csrfguard.CsrfGuard;
+import org.springframework.mock.web.MockBodyContent;
+import org.springframework.mock.web.MockJspWriter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
 import org.springframework.mock.web.MockHttpServletRequest;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @Tag("unit")
 class DemographicPhonePostbackUnitTest {
@@ -38,6 +49,46 @@ class DemographicPhonePostbackUnitTest {
         assertThat(mappings).contains("name=\"phoneError\" type=\"chain\">demographic/DemographicEdit",
                 "name=\"phoneError\" type=\"chain\">demographic/DemographicAdd");
     }
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRenderOnlyTheServerSelectedEditorAndEscapeItsRestoredControls(boolean edit) throws Exception {
+        String id = edit ? "updatedelete" : "adddemographic";
+        String editor = edit ? "edit" : "add";
+        String markup = "<html><body><form id='" + id + "'><input name='phone'>"
+                + "<input type='hidden' name='csrf' value='fresh'></form></body></html>";
+        String submitted = "\"><img src=x>";
+        var request = new MockHttpServletRequest();
+        request.setAttribute("patientPhoneEdit", edit);
+        request.setAttribute("phoneMessagesByInput", Map.of("phone", "<script>message</script>"));
+        request.setParameter("patientPhoneEdit", Boolean.toString(!edit));
+        request.setParameter("renderedEditor", "<script>submitted page</script>");
+        request.setParameter("phone", submitted);
+        request.setParameter("csrf", "submitted-token");
+
+        var output = new StringWriter();
+        var page = mock(PageContext.class);
+        when(page.getRequest()).thenReturn(request);
+        when(page.pushBody()).thenReturn(new MockBodyContent(markup, output));
+        when(page.getOut()).thenReturn(new MockJspWriter(output));
+        var tag = new DemographicPhonePostback();
+        tag.setJspContext(page);
+        try (var csrf = mockStatic(CsrfGuard.class)) {
+            var guard = mock(CsrfGuard.class);
+            csrf.when(CsrfGuard::getInstance).thenReturn(guard);
+            when(guard.getTokenName()).thenReturn("csrf");
+            tag.doTag();
+        }
+
+        verify(page).include("/WEB-INF/jsp/demographic/" + editor + ".jsp", false);
+        verify(page).popBody();
+        var doc = Jsoup.parse(output.toString());
+        assertThat(doc.selectFirst("form").id()).isEqualTo(id);
+        assertThat(doc.selectFirst("[name=phone]").val()).isEqualTo(submitted);
+        assertThat(doc.selectFirst("[name=csrf]").val()).isEqualTo("fresh");
+        assertThat(doc.selectFirst("[role=alert]").text()).isEqualTo("<script>message</script>");
+        assertThat(doc.select("img,script")).isEmpty();
+    }
+
     @Test
     void shouldKeepServerOwnedAndSensitiveControlsAsRendered_onARefusal() {
         String html = """
@@ -90,6 +141,7 @@ class DemographicPhonePostbackUnitTest {
         assertThat(page.selectFirst("[name=newsletter]").hasAttr("checked")).isFalse();
         assertThat(page.selectFirst("#editDemographic").attr("style")).contains("display:table");
         assertThat(page.select("img,[name=foreignName]")).isEmpty();
+        assertThat(page.select("script")).hasSize(1);
         assertThat(restored).contains("<script>const unchanged = '</html>';</script>");
     }
 }
