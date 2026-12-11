@@ -232,7 +232,7 @@ REQUIRED_CASES = {
     },
     "ScheduleSyncMariaDbIntegrationTest": {
         "shouldApplyProgramProviderPatientFilters_whilePagingNativeTies",
-        "shouldContinuePastConsentBlockedRows_withoutReturningAFalseEmptyNativePage",
+        "shouldContinuePastRestrictedCharts_withoutReturningAFalseEmptyNativePage",
         "shouldExtendLegacyTiePages_toCompleteNativeTimestampGroups",
         "shouldKeepASingleRepeatableReadSnapshot_acrossNativeBatchQueries",
         "shouldPageArchiveTiesWithoutLoss_onTheNativeSchema",

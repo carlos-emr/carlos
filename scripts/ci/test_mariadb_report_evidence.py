@@ -61,7 +61,7 @@ TOKEN_REQUIRED_CASES = {
 }
 SCHEDULE_REQUIRED_CASES = {
     "shouldApplyProgramProviderPatientFilters_whilePagingNativeTies",
-    "shouldContinuePastConsentBlockedRows_withoutReturningAFalseEmptyNativePage",
+    "shouldContinuePastRestrictedCharts_withoutReturningAFalseEmptyNativePage",
     "shouldExtendLegacyTiePages_toCompleteNativeTimestampGroups",
     "shouldKeepASingleRepeatableReadSnapshot_acrossNativeBatchQueries",
     "shouldPageArchiveTiesWithoutLoss_onTheNativeSchema",
