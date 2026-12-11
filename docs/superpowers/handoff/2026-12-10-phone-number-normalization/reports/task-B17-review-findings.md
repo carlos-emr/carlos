@@ -7,3 +7,7 @@ Private integrated revision `1fb03da5a9f`. The original implementation verificat
 - Important. The WCB view changed the short unreadable home local-field fallback. The old local field removed hyphens. Serialized billing output can mask the view difference. Verify the actual form.
 
 The private integrated change keeps the B12 non-phone copy method intact. The original implementer is verifying fix round 1.
+
+## Scoped acceptance
+
+All three findings addressed at `7b515210cad`. Independent re-review verified the 17 focused assertions, 78 total distinct passing tests, 39 native BC cases, four compiled JSPs and both exact serialized billing outputs. Ordered integration follows B16.
