@@ -291,6 +291,31 @@ class ChartSpaceWidgetTypesUnitTest {
             assertThat(resolver.find("999998", "w2")).isEmpty();
             assertThat(resolver.find("999998", "labs")).isEmpty();
             assertThat(resolver.find("999998", null)).isEmpty();
+
+            // A chart's unsaved widget is found from its checked definition; a saved id always wins, and
+            // a definition no layout would keep is never used.
+            var withUnsaved = resolver.finder("999998",
+                    "{\"w1\":{\"type\":\"latestResult\",\"settings\":{\"mtype\":\"HOLT\"}},"
+                    + "\"w2\":{\"type\":\"latestResult\",\"title\":\"FAKE Holter\",\"settings\":{\"mtype\":\"HOLT\"}},"
+                    + "\"w3\":{\"type\":\"latestResult\",\"settings\":{\"mtype\":\"NOT A TYPE\"}}}");
+            assertThat(withUnsaved.apply("w1")).contains(new ChartSpaceWidgetResolver.Found(ecg, type));
+            assertThat(withUnsaved.apply("w2")).get().extracting(found -> found.widget().settings())
+                    .isEqualTo(Map.of("mtype", "HOLT"));
+            assertThat(withUnsaved.apply("w3")).isEmpty();
+            assertThat(resolver.finder("999998", "] not json").apply("w2")).isEmpty();
+            org.mockito.Mockito.clearInvocations(layouts);
+            resolver.find("999998", "w1");
+            resolver.find("999998", "w2");
+            resolver.find("999998", "labs");
+            resolver.find("999998", null);
+            // One layout lookup for several widgets of a request.
+            var finder = resolver.finder("999998");
+            finder.apply("w1");
+            finder.apply("w2");
+            finder.apply("w1");
+
+            // find: w1 and w2 each resolve the layout (an invalid id reads nothing); the finder resolves it once.
+            org.mockito.Mockito.verify(layouts, org.mockito.Mockito.times(3)).resolve("999998");
         }
 
         @Test

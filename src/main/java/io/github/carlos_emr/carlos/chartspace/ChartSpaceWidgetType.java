@@ -88,4 +88,15 @@ public interface ChartSpaceWidgetType {
     default boolean needsProgram() {
         return false;
     }
+
+    /**
+     * The box whose data the widget shows, so the legacy navbar gate on that box applies to the
+     * widget too: a user the legacy page hides the Measurements box from never sees measurements
+     * through a widget ({@link LegacyNavbarCommands}).
+     *
+     * @return the block id, or empty for a widget that shows no box's data
+     */
+    default Optional<String> gateBlock() {
+        return Optional.empty();
+    }
 }

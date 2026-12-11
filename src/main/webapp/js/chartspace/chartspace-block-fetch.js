@@ -33,6 +33,30 @@
   var LOAD_TIMEOUT_MS = 15000;
   // A request for several blocks: the server loads them one after another.
   var BATCH_TIMEOUT_MS = 30000;
+  var WIDGET_ID = /^w[1-9][0-9]{0,5}$/;
+
+  // The page layout's widget definitions (setWidgetDefinitions). A widget the provider's saved
+  // layout does not hold yet (one added to a chart's unsaved layout) is loaded from its definition,
+  // which the server checks as it checks any layout; a saved widget of the same id always wins.
+  var widgetDefinitions = {};
+
+  /** @param {object} definitions the page layout's widgets, by id */
+  function setWidgetDefinitions(definitions) {
+    widgetDefinitions = definitions && typeof definitions === 'object' ? definitions : {};
+  }
+
+  /** The &widgets= parameter for the widgets among ids, or '' when there are none. */
+  function widgetsParam(ids) {
+    var out = {};
+    var any = false;
+    ids.forEach(function (id) {
+      if (WIDGET_ID.test(id) && Object.prototype.hasOwnProperty.call(widgetDefinitions, id)) {
+        out[id] = widgetDefinitions[id];
+        any = true;
+      }
+    });
+    return any ? '&widgets=' + encodeURIComponent(JSON.stringify(out)) : '';
+  }
 
   /**
    * GET the block data. Always resolves: the parsed JSON on success, or
@@ -50,7 +74,7 @@
    */
   function fetchBlock(contextPath, blockId, demographicNo, fetchImpl, options) {
     return getJson(contextPath + '/encounter/chartspace/block?id=' + encodeURIComponent(blockId) +
-      '&demographicNo=' + encodeURIComponent(demographicNo), fetchImpl, options);
+      '&demographicNo=' + encodeURIComponent(demographicNo) + widgetsParam([blockId]), fetchImpl, options);
   }
 
   /** GET url as fetchBlock describes: always resolves, to the JSON or {status: 'ERROR'}. */
@@ -121,7 +145,7 @@
     var ids = Array.isArray(blockIds) ? blockIds : [];
     var opts = Object.assign({ timeoutMs: BATCH_TIMEOUT_MS }, options || {});
     var url = contextPath + '/encounter/chartspace/block?ids=' + ids.map(encodeURIComponent).join(',')
-      + '&demographicNo=' + encodeURIComponent(demographicNo);
+      + '&demographicNo=' + encodeURIComponent(demographicNo) + widgetsParam(ids);
     return getJson(url, fetchImpl, opts).then(function (result) {
       var blocks = result && result.blocks && typeof result.blocks === 'object' ? result.blocks : {};
       var out = {};
@@ -133,8 +157,8 @@
     });
   }
 
-  var api = { fetchBlock: fetchBlock, fetchBlocks: fetchBlocks, LOAD_TIMEOUT_MS: LOAD_TIMEOUT_MS,
-    BATCH_TIMEOUT_MS: BATCH_TIMEOUT_MS };
+  var api = { fetchBlock: fetchBlock, fetchBlocks: fetchBlocks, setWidgetDefinitions: setWidgetDefinitions,
+    LOAD_TIMEOUT_MS: LOAD_TIMEOUT_MS, BATCH_TIMEOUT_MS: BATCH_TIMEOUT_MS };
 
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
@@ -142,5 +166,6 @@
     root.ChartSpace = root.ChartSpace || {};
     root.ChartSpace.fetchBlock = fetchBlock;
     root.ChartSpace.fetchBlocks = fetchBlocks;
+    root.ChartSpace.setWidgetDefinitions = setWidgetDefinitions;
   }
 })(typeof window !== 'undefined' ? window : this);

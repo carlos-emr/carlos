@@ -71,6 +71,12 @@ public class LinksWidgetType implements ChartSpaceWidgetType {
         this.roles = roles;
     }
 
+    /** The legacy navbar gate of the box whose data this widget shows. */
+    @Override
+    public Optional<String> gateBlock() {
+        return Optional.of(EFormBlockLoader.BLOCK_ID);
+    }
+
     @Override
     public String typeId() {
         return TYPE_ID;

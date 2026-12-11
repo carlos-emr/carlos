@@ -90,6 +90,9 @@ class ChartSpaceBlock2ActionUnitTest {
         securityInfoManager = mock(SecurityInfoManager.class);
         roles = mock(ChartSpaceRoleChecks.class);
         widgets = mock(ChartSpaceWidgetResolver.class);
+        // The action looks widgets up through one finder per request; it answers as find does.
+        when(widgets.finder(anyString(), any())).thenAnswer(call -> (java.util.function.Function<String,
+                java.util.Optional<ChartSpaceWidgetResolver.Found>>) id -> widgets.find(call.getArgument(0), id));
         when(roles.canShowModule(any(), anyString(), anyString())).thenReturn(true);
         caseManagementManager = mock(CaseManagementManager.class);
         // Everything the validator checks after _eChart r is granted here; each test still grants _eChart itself.
@@ -278,6 +281,23 @@ class ChartSpaceBlock2ActionUnitTest {
         verify(type).load(new ChartSpaceBlockContext(info, 2, "null,null", null), settings);
         assertThat(JSON.readTree(response.getContentAsString()).get("items").get(0).get("title").asText())
                 .isEqualTo("Sinus rhythm");
+    }
+
+    @Test
+    void shouldAnswerNoAccessWithoutLoading_whenTheWidgetsSourceBoxIsGated() throws Exception {
+        ChartSpaceWidgetType type = mock(ChartSpaceWidgetType.class);
+        when(type.gateBlock()).thenReturn(java.util.Optional.of(MeasurementBlockLoader.BLOCK_ID));
+        when(widgets.find("999998", "w3")).thenReturn(java.util.Optional.of(new ChartSpaceWidgetResolver.Found(
+                new ChartSpaceWidget("latestResult", "ECG", java.util.Map.of("mtype", "ECG")), type)));
+        when(roles.canShowModule(any(), eq("measurements"), eq("2"))).thenReturn(false);
+        request.setParameter("demographicNo", "2");
+        request.setParameter("id", "w3");
+        allowEChartRead();
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(JSON.readTree(response.getContentAsString()).get("status").asText()).isEqualTo("NO_ACCESS");
+        verify(type, never()).load(any(), any());
     }
 
     @Test

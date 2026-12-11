@@ -63,6 +63,12 @@ public class FindingsWidgetType implements ChartSpaceWidgetType {
         this.measurements = measurements;
     }
 
+    /** The legacy navbar gate of the box whose data this widget shows. */
+    @Override
+    public Optional<String> gateBlock() {
+        return Optional.of(MeasurementBlockLoader.BLOCK_ID);
+    }
+
     @Override
     public String typeId() {
         return TYPE_ID;

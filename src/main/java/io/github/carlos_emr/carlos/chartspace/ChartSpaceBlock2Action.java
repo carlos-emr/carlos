@@ -122,7 +122,8 @@ public class ChartSpaceBlock2Action extends ActionSupport {
         if (request.getParameter("ids") != null) {
             return writeBatch(request, response, validated.get());
         }
-        Optional<ChartSpaceBlockData> data = load(request, validated.get(), request.getParameter("id"));
+        Optional<ChartSpaceBlockData> data = load(request, validated.get(), request.getParameter("id"),
+                widgets.finder(validated.get().loggedInInfo().getLoggedInProviderNo(), request.getParameter("widgets")));
         if (data.isEmpty()) {
             // The requested id is not echoed: it is caller-controlled text.
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -148,9 +149,12 @@ public class ChartSpaceBlock2Action extends ActionSupport {
             return NONE;
         }
         java.util.Map<String, Object> answer = new java.util.LinkedHashMap<>();
+        // One lookup of the provider's layout for all the widgets asked for together.
+        java.util.function.Function<String, Optional<ChartSpaceWidgetResolver.Found>> widgetFinder =
+                widgets.finder(validated.loggedInInfo().getLoggedInProviderNo(), request.getParameter("widgets"));
         for (String id : ids) {
             try {
-                load(request, validated, id).ifPresent(data -> answer.put(id, data));
+                load(request, validated, id, widgetFinder).ifPresent(data -> answer.put(id, data));
             } catch (RuntimeException failure) {
                 // As a failed single request: this box shows its error state. Logged by box id only.
                 LOGGER.warn("ChartSpace box {} could not be loaded in a batch: {}", LogSafe.sanitize(id),
@@ -170,14 +174,21 @@ public class ChartSpaceBlock2Action extends ActionSupport {
      * layout; empty for an id that is neither.
      */
     private Optional<ChartSpaceBlockData> load(HttpServletRequest request, ChartSpaceRequestValidator.Validated validated,
-                                               String id) {
+                                               String id,
+                                               java.util.function.Function<String, Optional<ChartSpaceWidgetResolver.Found>> widgetFinder) {
         Optional<ChartSpaceBlockLoader> loader = blocks.find(id);
         if (loader.isEmpty()) {
             // A widget of the provider's own layout (w1, w2...): its settings come from that layout.
-            Optional<ChartSpaceWidgetResolver.Found> widget = widgets.find(
-                    validated.loggedInInfo().getLoggedInProviderNo(), id);
+            Optional<ChartSpaceWidgetResolver.Found> widget = widgetFinder.apply(id);
             if (widget.isEmpty()) {
                 return Optional.empty();
+            }
+            // The legacy navbar gate of the box whose data the widget shows (a measurements widget
+            // is gated as the Measurements box), so a widget never shows what that box would hide.
+            Optional<String> widgetGate = widget.get().type().gateBlock().flatMap(LegacyNavbarCommands::gateObject);
+            if (widgetGate.isPresent() && !roles.canShowModule(validated.loggedInInfo(), widgetGate.get().substring(1),
+                    String.valueOf(validated.demographicNo()))) {
+                return Optional.of(new RowBlockDto(BlockStatus.NO_ACCESS, List.of()));
             }
             String program = widget.get().type().needsProgram()
                     ? ChartProgramContext.resolveForPrint(request, validated.loggedInInfo()) : null;

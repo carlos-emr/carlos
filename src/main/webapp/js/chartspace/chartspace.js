@@ -308,6 +308,10 @@
     // and render like a list block, under the title the provider gave them.
     var widgetTypes = {};
     var layoutWidgets = serverLayout.widgets && typeof serverLayout.widgets === 'object' ? serverLayout.widgets : {};
+    // A widget on this chart's unsaved layout loads from its definition (chartspace-block-fetch.js).
+    if (typeof cs.setWidgetDefinitions === 'function') {
+      cs.setWidgetDefinitions(layoutWidgets);
+    }
     Object.keys(layoutWidgets).forEach(function (id) {
       var widget = layoutWidgets[id];
       if (widget && ROW_WIDGETS.indexOf(widget.type) !== -1 && typeof cs.rowBlock === 'function'

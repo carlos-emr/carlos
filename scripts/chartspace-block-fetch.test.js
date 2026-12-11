@@ -33,3 +33,19 @@ test('fetchBlocks gives a batch longer than a single request before it times out
   const single = await fetchBlock('/carlos', 'allergies', '2', (url) => answer({ status: 'OK', url }));
   assert.equal(single.url, '/carlos/encounter/chartspace/block?id=allergies&demographicNo=2', 'a single block as before');
 });
+
+test('a widget of the page layout travels with its definition, so an unsaved one loads', async () => {
+  const fetcher = require('../src/main/webapp/js/chartspace/chartspace-block-fetch.js');
+  const w2 = { type: 'latestResult', title: 'FAKE Holter', settings: { mtype: 'HOLT' } };
+  fetcher.setWidgetDefinitions({ w2 });
+  try {
+    const urls = [];
+    await fetcher.fetchBlocks('', ['allergies', 'w2', 'w9'], '2', (url) => { urls.push(url); return answer({ blocks: {} }); });
+    const sent = new URL('http://x' + urls[0]).searchParams;
+    assert.deepEqual(JSON.parse(sent.get('widgets')), { w2 }, 'only the widgets asked for, and only those defined');
+    const single = await fetcher.fetchBlock('', 'allergies', '2', (url) => answer({ status: 'OK', url }));
+    assert.equal(single.url, '/encounter/chartspace/block?id=allergies&demographicNo=2', 'a block sends no widgets');
+  } finally {
+    fetcher.setWidgetDefinitions({});
+  }
+});
