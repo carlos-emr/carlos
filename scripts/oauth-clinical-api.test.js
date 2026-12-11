@@ -14,3 +14,17 @@ test('shouldReturnTheSummary_whenAllEndpointsAreVerifiedOrDocumentedGaps', () =>
   const ctx = { recorder: createRecorder(), endpointResults: [{ outcome: 'PASS' }, { outcome: 'GAP' }] };
   assert.equal(finishRun(ctx, summary), summary);
 });
+
+test('shouldRequireTheLabReadback_whenUploadVerificationIsEnabled', () => {
+  const previous = process.env.REQUIRE_LAB_UPLOAD_VERIFICATION;
+  process.env.REQUIRE_LAB_UPLOAD_VERIFICATION = 'true';
+  try {
+    const ctx = { recorder: createRecorder(), state: {}, endpointResults: [{ outcome: 'PASS' }] };
+    assert.throws(() => finishRun(ctx, {}), /successful upload and patient readback/);
+    ctx.state.verifiedLabUpload = true;
+    assert.deepEqual(finishRun(ctx, { selected: 'labs' }), { selected: 'labs' });
+  } finally {
+    if (previous === undefined) delete process.env.REQUIRE_LAB_UPLOAD_VERIFICATION;
+    else process.env.REQUIRE_LAB_UPLOAD_VERIFICATION = previous;
+  }
+});

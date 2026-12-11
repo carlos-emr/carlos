@@ -913,7 +913,17 @@ public class EFormUtil {
         writeTemplate(loggedInInfo, paramNames, paramValues, eForm, fdid, programNo, context_path, false);
     }
 
-    /** Files template entries within the REST instance transaction. An invalid destination aborts the save. */
+    /**
+     * Files declared chart entries in the REST instance's write transaction.
+     * @param caller authenticated provider
+     * @param names submitted chart field names in form order
+     * @param values parallel values for those names
+     * @param form rendered instance and authored template
+     * @param fdid saved instance id
+     * @param programNo chart program for notes
+     * @param applicationUrl application URL including the servlet context used in chart links
+     * @throws EFormInstanceService.EFormInstanceException when a declared entry cannot be filed
+     */
     public static void writeInstanceTemplate(LoggedInInfo caller, List<String> names, List<String> values,
             EForm form, String fdid, String programNo, String applicationUrl) {
         writeTemplate(caller, names, values, form, fdid, programNo, applicationUrl, true);
@@ -977,7 +987,7 @@ public class EFormUtil {
 
             String belong = getAttribute("belong", getBeginTag("document", template));
             if (belong != null) {
-                belong = binder.bind(belong, false);
+                belong = binder.bind(belong, false).trim();
             }
             if (!"patient".equalsIgnoreCase(belong)) belong = "providers";
             else belong = "demographic";
@@ -993,9 +1003,11 @@ public class EFormUtil {
             // than cut by the database without a word.
             String docDesc = DocumentDescription.fit(binder.content("docdesc", template, eForm.getFormName()));
             String docText = binder.htmlContent(template);
+            requireChartWrite(strict, docDesc != null);
 
             requireChartWrite(strict, NumberUtils.isDigits(docOwner)
-                    && (!"demographic".equals(belong) || docOwner.equals(eForm.getDemographicNo())));
+                    && ("demographic".equals(belong) ? docOwner.equals(eForm.getDemographicNo())
+                            : !strict || providerDao().getProvider(docOwner) != null));
             if (NumberUtils.isDigits(docOwner)) {
                 EDoc edoc = new EDoc(docDesc, "forms", "html", docText, docOwner, eForm.getProviderNo(), "", 'H', eForm.getFormDate().toString(), "", null, belong, docOwner);
                 edoc.setContentType("text/html");
@@ -1082,6 +1094,8 @@ public class EFormUtil {
 
             String subject = binder.content("subject", template, eForm.getFormName());
             String[] sentList = binder.sentList(template);
+            requireChartWrite(strict, sentList != null && sentList.length != 0
+                    && java.util.Arrays.stream(sentList).allMatch(StringUtils::isNotBlank));
             String userNo = eForm.getProviderNo();
             String userName = providerDao().getProviderName(eForm.getProviderNo());
             String message = binder.htmlContent(template);
@@ -1199,6 +1213,10 @@ public class EFormUtil {
                 logger.warn("eForm template consultRequest skipped: service or specialist missing or not a number (eForm fid {})",
                         NumberUtils.toInt(eForm.getFid()));
                 continue;
+            }
+            if (strict) {
+                ConsultationServices service = SpringUtils.getBean(ConsultationServiceDao.class).find(serviceId);
+                requireChartWrite(true, service != null && "1".equals(service.getActive()));
             }
             ProfessionalSpecialist ps = professionalSpecialistDao().find(specialistId);
             if (ps == null || referredBy == null || (strict && referredBy.isBlank())) {

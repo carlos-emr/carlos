@@ -102,6 +102,12 @@ public class EFormDocsDaoImpl extends AbstractDaoImpl<EFormDocs> implements EFor
         return results;
     }
 
+    @Override
+    public List<EFormDocs> findByFdidForUpdate(int fdid) {
+        return entityManager.createQuery("select x from EFormDocs x where x.fdid=:id and x.deleted is null order by x.id", EFormDocs.class)
+                .setParameter("id", fdid).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+    }
+
     public List<Object[]> findLabs(Integer fdid) {
         Query q = entityManager.createQuery("SELECT cd, plr FROM EFormDocs cd, PatientLabRouting plr WHERE plr.labNo = cd.documentNo AND plr.labType = cd.labType AND EXISTS (select owner.id from EFormData owner where owner.id = cd.fdid and owner.demographicId = plr.demographicNo) AND cd.fdid = ?1 AND cd.docType = ?2 AND cd.deleted IS NULL ORDER BY cd.documentNo");
         q.setParameter(1, fdid);

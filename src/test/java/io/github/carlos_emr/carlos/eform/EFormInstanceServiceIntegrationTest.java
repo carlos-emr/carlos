@@ -187,6 +187,15 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
         private int patient;
         private int otherPatient;
         private int activeTemplateId;
+        private final List<String> auditedForms = new java.util.ArrayList<>();
+
+        @org.springframework.test.context.transaction.AfterTransaction
+        void removeCommittedReadAudits() {
+            if (auditedForms.isEmpty()) return;
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> entityManager.createQuery(
+                    "delete from OscarLog l where l.demographicId=:patient and l.content='eform' and l.action='read' and l.contentId in :forms")
+                    .setParameter("patient", patient).setParameter("forms", auditedForms).executeUpdate());
+        }
 
         @BeforeEach
         void setUp() {
@@ -205,6 +214,7 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
             entityManager.flush();
             entityManager.clear();
 
+            auditedForms.add(created.getId().toString());
             EFormInstanceService.Instance readAfterCreate = service.get(caller, created.getId());
             assertThat(readAfterCreate.data().isCurrent()).isTrue();
             assertThat(readAfterCreate.data().getSubject()).isEqualTo("Initial");
@@ -235,6 +245,7 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
             entityManager.clear();
 
             assertThat(eFormDataDao.find(revised.getId()).isCurrent()).isFalse();
+            auditedForms.add(revised.getId().toString());
             assertThat(service.get(caller, revised.getId()).data().isCurrent()).isFalse();
         }
 
@@ -347,6 +358,7 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
 
                 // Attach a routed lab and then re-match that lab to another patient in committed state.
                 tx.executeWithoutResult(status -> {
+                    eFormDocsDao.persist(new EFormDocs(fixtureIds[3], fixtureIds[3], EFormDocs.DOCTYPE_DOC, PROVIDER_NO));
                     PatientLabRouting routing = new PatientLabRouting(labNo, "HL7", fixtureIds[0]);
                     entityManager.persist(routing);
                     entityManager.flush();
@@ -390,7 +402,12 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
                             .getSingleResult();
                     assertThat(totalValues.longValue()).isEqualTo(1L);
 
-                    assertThat(eFormDocsDao.findByFdid(fixtureIds[3])).hasSize(1);
+                    assertThat(eFormDocsDao.findByFdid(fixtureIds[3])).hasSize(2);
+                    assertThat(entityManager.createQuery("select x.fdid from EFormDocs x where "
+                                    + "(x.docType=:doc and x.documentNo=:document) or (x.docType=:lab and x.documentNo=:labNo)", Integer.class)
+                            .setParameter("doc", EFormDocs.DOCTYPE_DOC).setParameter("document", fixtureIds[3])
+                            .setParameter("lab", EFormDocs.DOCTYPE_LAB).setParameter("labNo", labNo).getResultList())
+                            .containsExactly(fixtureIds[3], fixtureIds[3]);
 
                     assertThat(entityManager.createNativeQuery(
                             "SELECT contentId FROM log WHERE demographic_no = :demo AND action = 'add' AND content = 'eform'",

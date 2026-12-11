@@ -1765,6 +1765,10 @@ async function runCheck(options) {
         detail = `${detail ? `${detail}; ` : ''}cleanup failed: ${(cleanupError && cleanupError.message) || 'unknown'}`;
       }
     }
+    if (cancellation.exitCode !== undefined && outcome !== 'FAIL') {
+      outcome = 'FAIL';
+      detail = 'interrupted';
+    }
     cancellation.dispose();
   }
   const durationMs = (options.now ? options.now() : Date.now()) - started;

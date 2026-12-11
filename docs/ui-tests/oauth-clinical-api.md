@@ -110,7 +110,7 @@ CARLOS_DISPOSABLE_HOST=true EXPECT_OAUTH_MODE=scoped node scripts/oauth-clinical
 
 The Ontario release verification check runs all operation groups on the scoped
 installation and sets `REQUIRE_LAB_UPLOAD_VERIFICATION=true` alongside
-`LAB_UPLOAD_DOCUMENT_STORE`, failing the run if any endpoint remains `UNVERIFIED`.
+`LAB_UPLOAD_DOCUMENT_STORE`, requiring a successful upload and patient readback. A selector that omits labs cannot satisfy this requirement. If a connection drops during an upload, cleanup waits for its committed receipt. When the outcome is still unknown, it retains the marked patient and archive and fails the check.
 
 SIGINT or SIGTERM stops the run before its next request, then the usual
 cleanup runs and the process exits 130 or 143.

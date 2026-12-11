@@ -409,6 +409,21 @@ public class EForm extends EFormBase {
      * @throws NullPointerException when this eForm has no HTML, as when its template was not found
      */
     public void setValues(ArrayList<String> names, ArrayList<String> values, Map<String, List<String>> submittedValues) {
+        writeValues(names, values, submittedValues, false);
+    }
+
+    /**
+     * Renders REST instance fields against the controls submitted by the chart's save form.
+     * @param names exact field names in submission order
+     * @param values parallel list of field values
+     * @param submittedValues all selected values for multiple-select controls
+     */
+    public void setInstanceValues(ArrayList<String> names, ArrayList<String> values, Map<String, List<String>> submittedValues) {
+        writeValues(names, values, submittedValues, true);
+    }
+
+    private void writeValues(ArrayList<String> names, ArrayList<String> values,
+                             Map<String, List<String>> submittedValues, boolean submittedOnly) {
         if (names.size() != values.size()) return;
         // Edits an earlier step left in the parsed document become text first, so that a form
         // with nothing to write can be put back exactly as it was.
@@ -422,7 +437,8 @@ public class EForm extends EFormBase {
         try {
             List<Element> fields = new ArrayList<>();
             Map<String, Element> firstFieldByName = new HashMap<>();
-            for (Element field : getDocument().select(VALUE_FIELDS)) {
+            List<Element> eligible = submittedOnly ? EFormSelectMarkup.submittedControls(getDocument()) : getDocument().select(VALUE_FIELDS);
+            for (Element field : eligible) {
                 String fieldName = field.attr(NAME_ATTRIBUTE);
                 if (!valueByName.containsKey(fieldName)) continue;
                 fields.add(field);
@@ -436,7 +452,7 @@ public class EForm extends EFormBase {
             for (Element field : fields) {
                 String fieldName = field.attr(NAME_ATTRIBUTE);
                 writeSubmittedValue(firstFieldByName.get(fieldName), fieldName, submittedFieldType(field),
-                        valueByName.get(fieldName));
+                        valueByName.get(fieldName), eligible);
             }
             // Back to text: the steps that follow a save edit the text, not the document.
             super.getFormHtml();
@@ -447,7 +463,11 @@ public class EForm extends EFormBase {
 
     /**
      * Apply explicit clears and restore carried checkbox groups to the rendered form in one pass.
-     * Group names use exact HTML submission semantics. Indices count only checkboxes of that name.
+     * Group names use exact HTML submission semantics. Indices count only eligible checkboxes of that name.
+     * Serializes the updated document into the saved form HTML.
+     * @param clears groups to clear
+     * @param values unique carried values by field name
+     * @param checkedIndices positions to check in each group, taking precedence over values and clears
      */
     public void applyCheckboxSelections(Set<String> clears, Map<String, String> values,
                                         Map<String, Set<Integer>> checkedIndices) {
@@ -455,7 +475,7 @@ public class EForm extends EFormBase {
         Document document = getDocument();
         if (document == null) return;
         Map<String, Integer> ordinals = new HashMap<>();
-        for (Element box : document.select("input[name]")) {
+        for (Element box : EFormSelectMarkup.submittedControls(document)) {
             if (!"checkbox".equals(submittedFieldType(box))) continue;
             String name = box.attr(NAME_ATTRIBUTE);
             boolean checked;
@@ -1247,6 +1267,8 @@ public class EForm extends EFormBase {
      * are folded, as the browser folds them: a full Unicode fold would read a non-ASCII letter
      * such as the Kelvin sign as {@code k} and write a value into a control the browser does not
      * treat as that kind.
+     * @param field HTML control whose submitted type is needed
+     * @return normalized control type as a String
      */
     public static String submittedFieldType(Element field) {
         String tag = field.normalName();
@@ -1263,7 +1285,7 @@ public class EForm extends EFormBase {
      * @param type the kind of control being written; a kind not listed here is left alone
      * @param value the submitted value
      */
-    private void writeSubmittedValue(Element field, String fieldName, String type, String value) {
+    private void writeSubmittedValue(Element field, String fieldName, String type, String value, List<Element> eligible) {
         switch (type) {
             case "text":
             case HIDDEN_INPUT_TYPE:
@@ -1280,9 +1302,9 @@ public class EForm extends EFormBase {
                 break;
             case "radio":
                 // The group is every radio of that name: check the submitted one, clear the rest.
-                for (Element radio : field.ownerDocument().select("input[type=radio]")) {
-                    if (!fieldName.equals(radio.attr(NAME_ATTRIBUTE))) continue;
-                    if (value.equals(radio.attr(VALUE_ATTRIBUTE))) {
+                for (Element radio : eligible) {
+                    if (!fieldName.equals(radio.attr(NAME_ATTRIBUTE)) || !"radio".equals(submittedFieldType(radio))) continue;
+                    if (value.equals(radio.hasAttr(VALUE_ATTRIBUTE) ? radio.attr(VALUE_ATTRIBUTE) : "on")) {
                         radio.attr("checked", "checked");
                     } else {
                         radio.removeAttr("checked");

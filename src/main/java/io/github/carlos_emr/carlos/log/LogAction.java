@@ -243,7 +243,18 @@ public class LogAction {
         getOscarLogDao().persist(buildEntry(loggedInInfo, action, content, contentId, demographicNo, data));
     }
 
-    /** Commits a required read audit independently of the transaction reading the clinical record. */
+    /**
+     * Returns after the required audit commits independently of the clinical read transaction.
+     * @param caller authenticated user
+     * @param action audited operation
+     * @param content chart data category
+     * @param contentId record identifier
+     * @param demographicNo patient identifier
+     * @param data optional audit detail
+     * @throws IllegalStateException when the entry cannot identify its actor
+     * @throws org.springframework.dao.DataAccessException when persistence fails
+     * @since 2026-12-11
+     */
     public static void addLogStrictInNewTransaction(LoggedInInfo caller, String action, String content,
             String contentId, String demographicNo, String data) {
         getOscarLogDao().persistInNewTransaction(buildEntry(caller, action, content, contentId, demographicNo, data));

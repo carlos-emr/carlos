@@ -41,7 +41,7 @@ const {
   SkipCheck, assert, assertNotErrorPage, assertStrictPage, createRecorder, createSqlRunner, insertId,
   appUrl, gotoApp, launchBrowser, login, newContext, readConfig, runCheck, wirePage, wireStrictPage,
 } = require('./lib/playwright-harness');
-const { propertyValue } = require('./lib/download-contract');
+const { parseProperties } = require('./lib/java-properties');
 const { oauthHeader, pct } = require('./lib/oauth1-signing');
 
 const EXPECT_OAUTH_MODE = process.env.EXPECT_OAUTH_MODE || 'scoped';
@@ -145,6 +145,19 @@ async function cleanup(state) {
   }
   if (sql) {
     try {
+      if (state.labUploadUnsettled) {
+        // A transport failure can precede the server commit. The import receipt and lab row are
+        // written by the same transaction. Without that receipt, keep its patient and archive intact.
+        const deadline = Date.now() + 60000;
+        let committed;
+        do {
+          committed = sql.value(`SELECT COUNT(*) FROM hl7TextInfo i JOIN hl7TextMessage m ON m.lab_id=i.lab_no
+            JOIN fileUploadCheck f ON f.id=m.fileUploadCheck_id WHERE i.accessionNum=? AND f.filename LIKE ?`,
+          [state.labAccession, `%${state.labRunMarker}%`]) !== '0';
+          if (!committed) await new Promise((resolve) => setTimeout(resolve, 500));
+        } while (!committed && Date.now() < deadline);
+        assert(committed, 'Upload outcome is unknown. Retained its marked patient and archive for reconciliation');
+      }
       if (marker && providerNo) {
         const patient = state.patientNo || sql.value(`SELECT demographic_no FROM demographic
           WHERE last_name=? AND first_name IN ('FAKE-OAuth','FAKE-OAuth Updated')
@@ -304,18 +317,11 @@ async function cleanup(state) {
           } catch (error) {
             labCleanupError = error;
           } finally {
-            if (state.labFilePrefix) {
+            if (!labCleanupError && state.labFilePrefix) {
               try {
                 removeOwnedLabFile(state);
               } catch (fileError) {
-                if (labCleanupError) {
-                  labCleanupError = new AggregateError(
-                    [labCleanupError, fileError],
-                    `${labCleanupError.message}; also failed to remove owned lab archive file: ${fileError.message}`,
-                  );
-                } else {
-                  labCleanupError = fileError;
-                }
+                labCleanupError = fileError;
               }
             }
           }
@@ -591,6 +597,8 @@ function createSignedRequest({
     };
     endpointResults.push(result);
     try {
+      // A disconnected client cannot cancel a database import. Let the synchronous upload finish.
+      if (state.labUploadUnsettled && requestPath === '/ws/services/labs/hl7LabUpload') options.timeout = 0;
       const response = await anon.fetch(url, options);
       result.status = response.status();
       endpointRecords.set(response, result);
@@ -631,7 +639,7 @@ async function setUpRun(state) {
   base.hash = '';
   const app = (appPath) => appUrl(base, appPath);
   const runMarker = crypto.randomUUID().replace(/-/g, '');
-  const marker = `PWAI${runMarker.slice(0, 12)}`;
+  const marker = `FAKE-PW${runMarker.slice(0, 12)}`;
   const today = new Date();
   const isoDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const tomorrow = new Date(today);
@@ -1011,9 +1019,9 @@ async function checkLabs(ctx) {
       verification: 'valid HL7 import requires LAB_UPLOAD_DOCUMENT_STORE so cleanup can remove its archived file',
     });
   } else {
-    const properties = fs.readFileSync(process.env.CARLOS_PROPERTIES_FILE || '/etc/carlos-emr/carlos.properties', 'utf8');
-    const baseDocuments = propertyValue(properties, 'BASE_DOCUMENT_DIR');
-    const configured = propertyValue(properties, 'DOCUMENT_DIR')
+    const properties = parseProperties(fs.readFileSync(process.env.CARLOS_PROPERTIES_FILE || '/etc/carlos-emr/carlos.properties'));
+    const baseDocuments = properties.get('BASE_DOCUMENT_DIR');
+    const configured = properties.get('DOCUMENT_DIR')
       ?? (baseDocuments && path.join(baseDocuments, 'document'));
     assert(configured && path.isAbsolute(configured), 'The installed document directory could not be determined');
     const serverStore = fs.statSync(configured, { bigint: true });
@@ -1046,6 +1054,7 @@ async function checkLabs(ctx) {
     const escapeXml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const hl7Xml = `<messages><message>${hl7Segments.map(escapeXml).join('&#13;')}</message></messages>`;
     const labFileName = `oauth-clinical-${runMarker}.xml`;
+    state.labUploadUnsettled = true;
     const uploadLabResponse = await signedRequest(
       'POST', '/ws/services/labs/hl7LabUpload', fullToken,
       {
@@ -1054,6 +1063,7 @@ async function checkLabs(ctx) {
         base64EncodedeMessage: Buffer.from(hl7Xml, 'utf8').toString('base64'),
       },
     );
+    state.labUploadUnsettled = false;
     await expectStatus(uploadLabResponse, 200, 'OAuth synthetic HL7 lab upload');
     const uploadedLab = await uploadLabResponse.json();
     assert(uploadedLab && uploadedLab.fileName, 'HL7 lab upload did not return its saved file name');
@@ -1081,6 +1091,7 @@ async function checkLabs(ctx) {
     assert(Array.isArray(importedLabRead.messages)
       && importedLabRead.messages.some((message) => String(message.id) === labNo),
     'The uploaded synthetic lab was not returned for the owned patient');
+    state.verifiedLabUpload = true;
     recordEndpoint('GET', '/ws/services/labs/hl7LabsByDemographicNo', importedLabReadResponse,
       'uploaded synthetic result is linked to and retrievable for the owned patient');
   }
@@ -1312,20 +1323,21 @@ async function checkSchedule({
   signedRequest, fullToken, recordEndpoint, providerNo, patientNo, today, isoDate,
 }) {
   const scheduleRoutes = [
-    ['/schedule/day/today', 'daily appointment list'],
-    ['/schedule/statuses', 'appointment statuses'],
+    ['/schedule/day/today', 'daily appointment list', null],
+    ['/schedule/statuses', 'appointment statuses', 'content'],
   ];
   const year = today.getFullYear();
   const month = today.getMonth() + 1;
   scheduleRoutes.push(
-    [`/schedule/fetchMonthly/${providerNo}/${year}/${month}`, 'monthly appointment list'],
-    [`/schedule/fetchProviderAppts/${providerNo}/${isoDate}/${isoDate}`, 'provider appointment list for period'],
-    [`/schedule/fetchDays/${isoDate}/${isoDate}/${providerNo}`, 'appointments by period and provider'],
+    [`/schedule/fetchMonthly/${providerNo}/${year}/${month}`, 'monthly appointment list', 'appointments'],
+    [`/schedule/fetchProviderAppts/${providerNo}/${isoDate}/${isoDate}`, 'provider appointment list for period', 'ProviderPeriodApps'],
+    [`/schedule/fetchDays/${isoDate}/${isoDate}/${providerNo}`, 'appointments by period and provider', 'appointmentExt'],
   );
-  for (const [route, description] of scheduleRoutes) {
+  for (const [route, description, field] of scheduleRoutes) {
     const response = await signedRequest('GET', `/ws/services${route}`, fullToken);
     await expectStatus(response, 200, `OAuth ${description}`);
-    await response.json();
+    const body = await response.json();
+    assert(Array.isArray(field ? body?.[field] : body), `OAuth ${description} did not return the expected ${field || "top-level"} array`);
     recordEndpoint('GET', `/ws/services${route}`, response, `${description} returned`);
   }
 
@@ -1477,9 +1489,11 @@ function createInstanceProbes({ state, sql, config, recorder, sessionContext, re
     const [status, fid, demographicNo, provider, subject] = rows[0];
     return { status, fid, demographicNo, provider, subject };
   };
-  const instanceValueRows = (fdid) => Object.fromEntries(
-    sql.rows('SELECT var_name, var_value FROM eform_values WHERE fdid=? ORDER BY var_name', [fdid]),
-  );
+  const instanceValueRows = (fdid) => {
+    const rows = sql.rows('SELECT var_name, var_value FROM eform_values WHERE fdid=? ORDER BY var_name', [fdid]);
+    assert(new Set(rows.map(([name]) => name)).size === rows.length, 'Saved eForm contains duplicate field values');
+    return Object.fromEntries(rows);
+  };
   const patientInstanceCount = () => sql.value(
     'SELECT COUNT(*) FROM eform_data WHERE demographic_no=?', [patientNo]);
 
@@ -1773,12 +1787,13 @@ async function checkEformInstances(ctx) {
 }
 
 /** Fails the run if the browser pages or any endpoint check failed; otherwise returns the summary. */
-function finishRun({ recorder, endpointResults }, summary) {
+function finishRun({ recorder, endpointResults, state }, summary) {
   assertStrictPage(recorder);
   const failedEndpoints = endpointResults.filter(({ outcome }) => !['PASS', 'GAP', 'UNVERIFIED'].includes(outcome));
   assert(failedEndpoints.length === 0,
     `${failedEndpoints.length} endpoint validation(s) failed or remained incomplete. See the endpoint results table.`);
   if (process.env.REQUIRE_LAB_UPLOAD_VERIFICATION === 'true') {
+    assert(state?.verifiedLabUpload === true, 'REQUIRE_LAB_UPLOAD_VERIFICATION=true requires a successful upload and patient readback');
     const unverifiedEndpoints = endpointResults.filter((row) => row.outcome === 'UNVERIFIED');
     assert(unverifiedEndpoints.length === 0,
       `${unverifiedEndpoints.length} endpoint validation(s) remained UNVERIFIED while REQUIRE_LAB_UPLOAD_VERIFICATION=true; set LAB_UPLOAD_DOCUMENT_STORE and verify HL7 upload`);

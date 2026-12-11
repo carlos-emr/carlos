@@ -4169,6 +4169,11 @@
 	],
 	"variable": [
 		{
+			"key": "baseUrl",
+			"value": "",
+			"description": "Set to the disposable deployment application URL, including the servlet context and without a trailing slash, before recording a measurement."
+		},
+		{
 			"key": "testPatientId",
 			"value": ""
 		}

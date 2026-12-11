@@ -319,7 +319,12 @@ public final class EFormSelectMarkup {
         return effectiveValue(select);
     }
 
-    /** First value submitted for this select, or null if no enabled option is selected. */
+    /**
+     * Reads the selection of an eligible control. Callers first check form ownership and disabled state.
+     * @param select select element to read
+     * @return submitted value, including the first enabled option for an unselected dropdown, or null
+     *         for a listbox with no selection or when the selected option cannot be submitted
+     */
     public static String effectiveValue(Element select) {
         List<Element> options = ownedOptions(select);
         if (select.hasAttr(MULTIPLE_ATTRIBUTE)) {

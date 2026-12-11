@@ -123,19 +123,19 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
     void shouldUseSuccessfulControls_whenFilingChartEntries() {
         EForm template = template(true, null);
         template.setFormHtml("<form><fieldset disabled><legend><input name='legend' value='shown'></legend>"
-                + "<input name='disabled'></fieldset><select size=4 name='unselected'><option>X</option></select>"
+                + "<input name='disabled'><input name='text' value='stale'></fieldset><select size=4 name='unselected'><option>X</option></select>"
                 + "<select name='dropdown'><option>A</option></select><input type=' TEXT ' name='text'>"
-                + "<input type='' name='emptyType'><input type='Checkbox' name='flag'></form>");
+                + "<input type='' name='emptyType'><input type='Checkbox' name='flag'><input type='radio' name='choice' checked></form>");
         when(eFormDao.findById(FID)).thenReturn(template);
         try (var writer = org.mockito.Mockito.mockStatic(EFormUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null,
-                    Map.of("disabled", "hidden", "text", "filled", "emptyType", "blank type", "flag", "on"), CONTEXT);
+                    Map.of("text", "filled", "emptyType", "blank type", "flag", "on"), CONTEXT);
             ArgumentCaptor<List<String>> names = ArgumentCaptor.captor();
             ArgumentCaptor<List<String>> values = ArgumentCaptor.captor();
             writer.verify(() -> EFormUtil.writeInstanceTemplate(eq(loggedInInfo), names.capture(), values.capture(),
                     any(), anyString(), nullable(String.class), eq(CONTEXT)));
-            assertThat(names.getValue()).containsExactly("legend", "dropdown", "text", "emptyType", "flag");
-            assertThat(values.getValue()).containsExactly("shown", "A", "filled", "blank type", "on");
+            assertThat(names.getValue()).containsExactly("legend", "dropdown", "text", "emptyType", "flag", "choice");
+            assertThat(values.getValue()).containsExactly("shown", "A", "filled", "blank type", "on", "on");
         }
     }
 
@@ -970,7 +970,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             io.github.carlos_emr.carlos.commn.model.EFormDocs ownLab =
                     new io.github.carlos_emr.carlos.commn.model.EFormDocs(5, 300, "L", "111");
             ownLab.setLabType("HL7");
-            when(eFormDocsDao.findByFdid(5)).thenReturn(List.of(ownLab));
+            when(eFormDocsDao.findByFdidForUpdate(5)).thenReturn(List.of(ownLab));
             io.github.carlos_emr.carlos.commn.model.ConsultDocs packet =
                     new io.github.carlos_emr.carlos.commn.model.ConsultDocs(40, 5, "E", "111");
             when(consultDocsDao.findActiveByAttachedDocumentForUpdate("E", 5)).thenReturn(List.of(packet));
@@ -1002,7 +1002,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             io.github.carlos_emr.carlos.commn.model.EFormDocs unroutedLab =
                     new io.github.carlos_emr.carlos.commn.model.EFormDocs(5, 301, "L", "111");
             unroutedLab.setLabType("MDS");
-            when(eFormDocsDao.findByFdid(5)).thenReturn(List.of(unroutedLab));
+            when(eFormDocsDao.findByFdidForUpdate(5)).thenReturn(List.of(unroutedLab));
             doThrow(new IllegalArgumentException("Lab attachment does not belong to this patient"))
                     .when(eFormDocsDao).persist(any(io.github.carlos_emr.carlos.commn.model.EFormDocs.class));
 
@@ -1231,9 +1231,12 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
                 data.setFormData(rev1.getFormData());
                 return data;
             });
-            when(eFormValueDao.findByFormDataId(6)).thenReturn(List.of(stored));
-
-            EFormData rev2 = service.revise(loggedInInfo, 6, null, Map.of("sites", "a"), CONTEXT);
+            List<EFormValue> firstRevisionValues = persistedValues();
+            assertThat(firstRevisionValues).extracting(EFormValue::getVarName).containsExactly("sites");
+            when(eFormValueDao.findByFormDataId(6)).thenReturn(firstRevisionValues);
+            when(eFormDataDao.find(6)).thenReturn(rev1);
+            Map<String, String> readBack = service.get(loggedInInfo, 6).values();
+            EFormData rev2 = service.revise(loggedInInfo, 6, null, readBack, CONTEXT);
             assertThat(Jsoup.parse(rev2.getFormData()).select("select[name=sites] option[selected]"))
                     .extracting(option -> option.attr("value")).containsExactly("c");
         }
@@ -1268,6 +1271,25 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             assertThat(boxes).hasSize(2);
             assertThat(boxes.get(0).hasAttr("checked")).isFalse();
             assertThat(boxes.get(1).hasAttr("checked")).isTrue();
+        }
+
+        @Test
+        void shouldRestoreAllCheckedChoices_whenOnlyTheFirstStoredValueIsUnique() {
+            String boxes = "<input type=checkbox name=flag id=first value=a><input type=checkbox name=flag id=second value=b>"
+                    + "<input type=checkbox name=flag id=third value=b>";
+            EForm template = template(true, null);
+            template.setFormHtml("<form>" + boxes + "</form>");
+            when(eFormDao.findById(FID)).thenReturn(template);
+            EFormData previous = instance(5, true);
+            previous.setFormData("<form>" + boxes.replace("id=first", "id=first checked").replace("id=third", "id=third checked") + "</form>");
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(previous);
+            EFormValue stored = new EFormValue();
+            stored.setVarName("flag");
+            stored.setVarValue("a");
+            when(eFormValueDao.findByFormDataId(5)).thenReturn(List.of(stored));
+            EFormData revised = service.revise(loggedInInfo, 5, null, Map.of("flag", "a"), CONTEXT);
+            assertThat(Jsoup.parse(revised.getFormData()).select("input[checked]"))
+                    .extracting(org.jsoup.nodes.Element::id).containsExactly("first", "third");
         }
 
         @Test

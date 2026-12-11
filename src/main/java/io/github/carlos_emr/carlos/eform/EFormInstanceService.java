@@ -278,7 +278,8 @@ public class EFormInstanceService {
      *         can no longer be carried to the revision, the subject or a field name is too long, or
      *         a field name is blank or names no control the template can show it in
      */
-    @Transactional
+    // Role lookups precede the patient lock. Read the browser saves committed while that lock was awaited.
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public EFormData revise(LoggedInInfo loggedInInfo, int fdid, String subject, Map<String, String> values,
                             String applicationUrl) {
         // WRITE, as the browser re-save (AddEForm2Action) needs; an UPDATE-only role cannot re-save
@@ -360,7 +361,7 @@ public class EFormInstanceService {
      * {@link EFormInstanceException.Reason#ATTACHMENT_UNAVAILABLE} and rolled back.</p>
      */
     private void moveAttachments(int oldFdid, int newFdid) {
-        for (EFormDocs attached : eFormDocsDao.findByFdid(oldFdid)) {
+        for (EFormDocs attached : eFormDocsDao.findByFdidForUpdate(oldFdid)) {
             EFormDocs copy = new EFormDocs(newFdid, attached.getDocumentNo(), attached.getDocType(),
                     attached.getProviderNo());
             copy.setLabType(attached.getLabType());
@@ -461,7 +462,7 @@ public class EFormInstanceService {
         Map<String, String> prefilled = inputs.prefill() ? applyDatabasePrefill(form, inputs.values()) : Map.of();
 
         // Rendering sees explicit clears; value rows keep the browser save's nonblank-only contract.
-        form.setValues(names, fieldValues, submittedSelections);
+        form.setInstanceValues(names, fieldValues, submittedSelections);
         form.applyCheckboxSelections(plan.checkboxClears(), plan.checkboxSelections(), plan.checkboxIndexSelections());
         removeBlankValues(names, fieldValues);
         appendUnrenderedCarriedAndPrefilled(plan, prefilled, names, fieldValues);
@@ -580,8 +581,7 @@ public class EFormInstanceService {
                 String type = EForm.submittedFieldType(control);
                 yield switch (type) {
                     case "button", "submit", "reset", "image", "file", "onclick" -> "";
-                    case CONTROL_CHECKBOX -> control.hasAttr(CHECKED) ? checkboxValue(control) : "";
-                    case CONTROL_RADIO -> control.hasAttr(CHECKED) ? control.attr(VALUE_ATTRIBUTE) : "";
+                    case CONTROL_CHECKBOX, CONTROL_RADIO -> control.hasAttr(CHECKED) ? checkboxValue(control) : "";
                     default -> control.attr(VALUE_ATTRIBUTE);
                 };
             }
@@ -825,7 +825,10 @@ public class EFormInstanceService {
         if (CONTROL_CHECKBOX.equals(type)) {
             var templateBoxes = template == null ? new org.jsoup.select.Elements() : namedControls(template, name);
             long matchCount = templateBoxes.stream().filter(box -> value.equals(checkboxValue(box))).count();
-            if (matchCount > 1) {
+            boolean hasSeveralChecked = previousDoc != null && namedControls(previousDoc, name).stream()
+                    .filter(box -> CONTROL_CHECKBOX.equals(EForm.submittedFieldType(box)) && box.hasAttr(CHECKED))
+                    .limit(2).count() == 2;
+            if (matchCount > 1 || hasSeveralChecked) {
                 Set<Integer> previousChecked = resolveCheckedCheckboxIndices(previousDoc, name, templateBoxes);
                 plan.carried().put(name, value);
                 plan.checkboxIndexSelections().put(name, previousChecked);
@@ -918,7 +921,7 @@ public class EFormInstanceService {
                 yield boxes.size() == 1 && value.equals(checkboxValue(boxes.first()));
             }
             case CONTROL_RADIO -> value.isEmpty() || namedControls(template, name).stream()
-                    .anyMatch(radio -> value.equals(radio.attr(VALUE_ATTRIBUTE)));
+                    .anyMatch(radio -> value.equals(checkboxValue(radio)));
             case CONTROL_SELECT -> selectAcceptsValue(namedControls(template, name).first(), name, value, blank,
                     multipleSelectClears);
             default -> true;
@@ -994,7 +997,7 @@ public class EFormInstanceService {
             // A checked choice whose value is blank shows no value, like a select's placeholder: it is
             // reported as "" so a revision checks that choice again instead of the template default.
             case CONTROL_RADIO -> controls.stream()
-                    .anyMatch(control -> control.hasAttr(CHECKED) && StringUtils.isNotBlank(control.attr(VALUE_ATTRIBUTE)));
+                    .anyMatch(control -> control.hasAttr(CHECKED) && StringUtils.isNotBlank(checkboxValue(control)));
             case CONTROL_SELECT -> StringUtils.isNotBlank(EFormSelectMarkup.effectiveValue(controls.first()));
             case CONTROL_TEXTAREA -> StringUtils.isNotBlank(controls.first().wholeText());
             default -> StringUtils.isNotBlank(controls.first().attr(VALUE_ATTRIBUTE));
@@ -1011,7 +1014,7 @@ public class EFormInstanceService {
             };
             if (type == null || !(type.equals(CONTROL_TEXTAREA) || type.equals(CONTROL_SELECT)
                     || SETTABLE_INPUT_TYPES.contains(type))
-                    || (found != null && !found.equals(type))) {
+                    || (found != null && (!found.equals(type) || !(CONTROL_RADIO.equals(type) || CONTROL_CHECKBOX.equals(type))))) {
                 return null;
             }
             found = type;
@@ -1025,7 +1028,7 @@ public class EFormInstanceService {
      * differently cased name, which a browser submits as a different field.
      */
     private static org.jsoup.select.Elements namedControls(Document document, String name) {
-        return new org.jsoup.select.Elements(document.select("[name]").stream()
+        return new org.jsoup.select.Elements(EFormSelectMarkup.submittedControls(document).stream()
                 .filter(control -> control.attr("name").equals(name))
                 .toList());
     }

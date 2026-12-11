@@ -81,6 +81,34 @@ class EFormUtilTemplateDocumentUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void strictDestinationsMustResolveBeforeFiling() {
+        createAndRegisterMock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class);
+        EForm form = new EForm();
+        form.setDemographicNo("7");
+        form.setProviderNo("111");
+        form.setFormName("FAKE destinations");
+        form.setFormDate("2026-10-16");
+        form.setFormHtml("<!-- <template><document belong='$t{where}'><content>Summary</content></document></template> -->");
+        try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
+            documents.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("42");
+            EFormUtil.writeInstanceTemplate(null, List.of("where"), List.of(" patient "), form, "5", null, "/carlos");
+            var filed = ArgumentCaptor.forClass(EDoc.class);
+            documents.verify(() -> EDocUtil.addDocumentSQL(filed.capture()));
+            assertThat(filed.getValue().getModuleId()).isEqualTo("7");
+            assertThatThrownBy(() -> EFormUtil.writeInstanceTemplate(null, List.of("where"), List.of("providers"), form, "5", null, "/carlos"))
+                    .isInstanceOf(EFormInstanceService.EFormInstanceException.class);
+        }
+        form.setFormHtml("<!-- <template><message><sendto>,</sendto><content>Summary</content></message></template> -->");
+        assertThatThrownBy(() -> EFormUtil.writeInstanceTemplate(null, List.of(), List.of(), form, "5", null, "/carlos"))
+                .isInstanceOf(EFormInstanceService.EFormInstanceException.class);
+        form.setFormHtml("<!-- <template><consultRequest><referredToService>22</referredToService>"
+                + "<referredToSpecialist>1</referredToSpecialist></consultRequest></template> -->");
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao.class);
+        assertThatThrownBy(() -> EFormUtil.writeInstanceTemplate(null, List.of(), List.of(), form, "5", null, "/carlos"))
+                .isInstanceOf(EFormInstanceService.EFormInstanceException.class);
+    }
+
+    @Test
     void shouldRefuseTheDocument_whenItsPatientDiffersFromTheAuthorizedChart() {
         EForm form = new EForm();
         form.setDemographicNo("7");
@@ -100,6 +128,10 @@ class EFormUtilTemplateDocumentUnitTest extends CarlosUnitTestBase {
         form.setFormHtml("<!-- <template><consultRequest><referredToService>1</referredToService>"
                 + "<referredToSpecialist>7</referredToSpecialist><referredBy>111</referredBy>"
                 + "</consultRequest></template> -->");
+        var services = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao.class);
+        var active = new io.github.carlos_emr.carlos.commn.model.ConsultationServices();
+        active.setActive("1");
+        org.mockito.Mockito.when(services.find(1)).thenReturn(active);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class);
         assertThatThrownBy(() -> EFormUtil.writeInstanceTemplate(null, List.of(), List.of(), form, "5", null, ""))
                 .isInstanceOf(EFormInstanceService.EFormInstanceException.class);
