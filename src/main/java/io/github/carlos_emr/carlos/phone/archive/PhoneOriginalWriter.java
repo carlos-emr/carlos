@@ -10,6 +10,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
+import java.util.Objects;
 
 /** Archive writes on the connection owned by the contact save or the conversion run. */
 public final class PhoneOriginalWriter {
@@ -56,8 +57,9 @@ public final class PhoneOriginalWriter {
 
     /** Attach the caller's count-only report to its run marker. */
     public static void finishRun(Connection connection, long runId, String reportJson) throws SQLException {
+        Objects.requireNonNull(reportJson, "reportJson");
         try (PreparedStatement statement = connection.prepareStatement(
-                "UPDATE phone_number_original SET detail=? WHERE id=? AND kind='run'")) {
+                "UPDATE phone_number_original SET detail=? WHERE id=? AND kind='run' AND detail IS NULL")) {
             statement.setString(1, reportJson);
             statement.setLong(2, runId);
             if (statement.executeUpdate() != 1) {

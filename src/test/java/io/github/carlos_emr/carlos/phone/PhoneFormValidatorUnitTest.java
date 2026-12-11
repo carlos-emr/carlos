@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import java.util.Map;
 
+import io.github.carlos_emr.carlos.phone.PhoneFormValidator.NewPatientHomeSource;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -194,12 +195,69 @@ class PhoneFormValidatorUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"905-", "604"})
     void shouldSaveThePrefillAsEmpty_onTheAddPatientForm(String prefix) {
-        var untouched = PhoneFormValidator.checkNewPatient(List.of(home(prefix, prefix)), "Phone comment");
+        var untouched = PhoneFormValidator.checkNewPatient(List.of(home(prefix, prefix)), "Phone comment", NewPatientHomeSource.CLINIC_DEFAULT);
         assertThat(untouched.toStore()).containsExactlyEntriesOf(Map.of("home", ""));
         assertThat(untouched.errors()).isEmpty();
-        var changed = PhoneFormValidator.checkNewPatient(List.of(home(prefix, "905-416-555-0123")), null);
+        var changed = PhoneFormValidator.checkNewPatient(List.of(home(prefix, "905-416-555-0123")), null, NewPatientHomeSource.CLINIC_DEFAULT);
         assertThat(changed.errors()).containsEntry("home", "phone.error.digitCount");
         assertThat(changed.errorArguments().get("home")).containsExactly(13);
         assertThat(changed.toStore()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldLeaveAnUnchangedLegacyExtensionAlone_forStandaloneAndPairedControls(boolean standalone) {
+        String shown = STORED;
+        var posted = standalone
+                ? new PhoneFormValue(EXT, "ext", true, shown, shown, null, null, null, null, false)
+                : paired("", shown, shown);
+        assertThat(check(posted).errors()).isEmpty();
+        assertThat(check(posted).toStore()).isEmpty();
+        var changed = standalone
+                ? new PhoneFormValue(EXT, "ext", true, shown, READABLE, null, null, null, null, false)
+                : paired("", shown, READABLE);
+        assertThat(check(changed).errors()).containsEntry("ext", "phone.error.extensionNotDigits");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepAgreeingLegacyExtensionBytes_whenTheCompanionIsUnchangedOrOmitted(boolean present) {
+        var shown = "loc 022";
+        var posted = present ? shown : null;
+        var result = check(paired(READABLE + " x022", shown, posted));
+        assertThat(result.errors()).isEmpty();
+        assertThat(result.toStore()).containsExactlyEntriesOf(Map.of("home", STORED));
+        assertThat(result.serverFixes()).isEmpty();
+        var conflict = check(paired(READABLE + " x22", shown, posted));
+        assertThat(conflict.errors()).containsEntry("home", "phone.error.extensionConflict");
+        assertThat(conflict.toStore()).isEmpty();
+    }
+
+    @Test
+    void shouldSkipAnEmptyFormReading_whenThePatientHasNoCellNumber() {
+        var cell = PhoneFields.find("demographicExt", "demo_cell").orElseThrow();
+        for (String shown : new String[]{null, ""}) {
+            var field = new PhoneFormValue(cell, "cell", true, shown, "*", null, null, null, "cell", false);
+            var result = check(field);
+            assertThat(result.toStore()).isEmpty();
+            assertThat(result.errors()).isEmpty();
+            assertThat(result.preferred()).isNull();
+            assertThat(result.serverFixes()).isEmpty();
+        }
+        assertThat(check(home(READABLE, "*")).toStore()).containsEntry("home", "");
+    }
+
+    @Test
+    void shouldValidateLabSuppliedHomePhone_whenItWasShownOnANewPatientForm() {
+        var lab = PhoneFormValidator.checkNewPatient(List.of(home(READABLE, READABLE)), null, NewPatientHomeSource.LAB_SUPPLIED);
+        assertThat(lab.toStore()).containsExactlyEntriesOf(Map.of("home", STORED));
+        assertThat(lab.errors()).isEmpty();
+        var invalid = PhoneFormValidator.checkNewPatient(List.of(home("unlisted!", "unlisted!")), null, NewPatientHomeSource.LAB_SUPPLIED);
+        assertThat(invalid.errors()).containsEntry("home", "phone.error.notANumber");
+        assertThat(invalid.toStore()).isEmpty();
+        var prefixLike = PhoneFormValidator.checkNewPatient(List.of(home("604", "604")), null,
+                NewPatientHomeSource.LAB_SUPPLIED);
+        assertThat(prefixLike.errors()).containsEntry("home", "phone.error.digitCount");
+        assertThat(prefixLike.toStore()).isEmpty();
     }
 }

@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
@@ -25,12 +26,17 @@ public final class PhoneFormValidator {
     private final List<PhoneFormValue> ticks = new ArrayList<>();
     private final List<PhoneFormValue> stars = new ArrayList<>();
     private final String notesBoxLabel;
-    private final boolean newPatient;
+    private final NewPatientHomeSource newPatientHomeSource;
     private String tickedPreference;
 
-    private PhoneFormValidator(String notesBoxLabel, boolean newPatient) {
+    /** The add-patient JSP shows either the clinic prefix or a phone carried from a lab result. */
+    public enum NewPatientHomeSource {
+        CLINIC_DEFAULT, LAB_SUPPLIED
+    }
+
+    private PhoneFormValidator(String notesBoxLabel, NewPatientHomeSource newPatientHomeSource) {
         this.notesBoxLabel = notesBoxLabel;
-        this.newPatient = newPatient;
+        this.newPatientHomeSource = newPatientHomeSource;
     }
 
     /** Check a form against what was shown. Only an interactive form refuses changed input. */
@@ -38,12 +44,16 @@ public final class PhoneFormValidator {
         if (route != PhoneRoute.FORM) {
             throw new IllegalArgumentException("An interactive form requires the form route");
         }
-        return new PhoneFormValidator(notesBoxLabel, false).validate(values);
+        return new PhoneFormValidator(notesBoxLabel, null).validate(values);
     }
 
-    /** Check a new patient form whose home number was prefilled from the clinic's settings. */
-    public static PhoneFormResult checkNewPatient(List<PhoneFormValue> values, String notesBoxLabel) {
-        return new PhoneFormValidator(notesBoxLabel, true).validate(values);
+    /**
+     * A clinic prefix left as shown saves as empty. A lab-supplied number is new chart data
+     * even when the user posts exactly what was shown. The caller knows which source it used.
+     */
+    public static PhoneFormResult checkNewPatient(List<PhoneFormValue> values, String notesBoxLabel,
+                                                   NewPatientHomeSource homeSource) {
+        return new PhoneFormValidator(notesBoxLabel, Objects.requireNonNull(homeSource, "homeSource")).validate(values);
     }
 
     private PhoneFormResult validate(List<PhoneFormValue> values) {
@@ -70,28 +80,33 @@ public final class PhoneFormValidator {
         if (!value.present()) {
             return;
         }
-        boolean unchanged = PhoneColumn.unchanged(value.shown(), value.posted(), field.kind());
-        if (newPatient && unchanged && field.table().equals("demographic") && field.column().equals("phone")
-                && value.shown() != null && !value.shown().isBlank()) {
+        boolean newHome = newPatientHomeSource != null && field.table().equals("demographic") && field.column().equals("phone");
+        String previous = newHome ? null : value.shown();
+        if (newHome && newPatientHomeSource == NewPatientHomeSource.CLINIC_DEFAULT
+                && value.shown() != null && !value.shown().isBlank()
+                && PhoneColumn.unchanged(value.shown(), value.posted(), field.kind())) {
             toStore.put(value.inputName(), "");
-        } else if (!unchanged) {
-            checkNumber(value);
+        } else if (!PhoneColumn.unchanged(previous, value.posted(), field.kind())) {
+            checkNumber(value, previous);
         }
         if (value.preferredName() != null) {
             preferenceControls.add(value.preferredName());
             if (value.preferredTicked()) {
                 ticks.add(value);
-                String effective = toStore.getOrDefault(value.inputName(), value.shown());
+                String effective = toStore.getOrDefault(value.inputName(), previous);
                 PhoneReading reading = PhoneNumberParser.read(effective, PhoneReadContext.of(field.kind(), PhoneRoute.FORM));
                 tickedPreference = reading.outcome() == PhoneReading.Outcome.EMPTY ? "" : value.preferredName();
             }
         }
     }
 
-    private void checkNumber(PhoneFormValue value) {
+    private void checkNumber(PhoneFormValue value, String previous) {
         PhoneReading reading = PhoneNumberParser.read(value.posted(), PhoneReadContext.of(value.field().kind(), PhoneRoute.FORM));
         if (reading.outcome() == PhoneReading.Outcome.REFUSED) {
             numberError(value.inputName(), reading);
+            return;
+        }
+        if (reading.outcome() == PhoneReading.Outcome.EMPTY && (previous == null || previous.isEmpty())) {
             return;
         }
         PhoneNumber number = reading.number();
@@ -107,9 +122,7 @@ public final class PhoneFormValidator {
 
     private PhoneNumber splitExtension(PhoneFormValue value, PhoneNumber number) {
         String typed = value.extensionPosted();
-        boolean extChanged = typed != null && !PhoneColumn.unchanged(value.extensionShown(), typed, PhoneFieldKind.EXTENSION);
-        ExtensionReading ext = PhoneNumberParser.readExtension(typed == null ? value.extensionShown() : typed,
-                extChanged ? PhoneRoute.FORM : PhoneRoute.SETTER);
+        ExtensionReading ext = PhoneNumberParser.readExtension(typed == null ? value.extensionShown() : typed, PhoneRoute.FORM);
         if (ext.outcome() == PhoneReading.Outcome.REFUSED
                 || (ext.outcome() == PhoneReading.Outcome.NUMBER && !ext.digits().equals(number.extension()))) {
             errors.put(value.inputName(), PhoneRefusal.EXTENSION_CONFLICT.messageKey());

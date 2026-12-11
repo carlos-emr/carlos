@@ -127,7 +127,8 @@ public final class PhoneColumn {
         if (typed == null) {
             return isEmpty(current);
         }
-        if (comparable(typed).equals(comparable(shown(current)))) {
+        String displayed = kind == PhoneFieldKind.EXTENSION ? current : shown(current);
+        if (comparable(typed).equals(comparable(displayed))) {
             return true;
         }
         if (isEmpty(current)) {

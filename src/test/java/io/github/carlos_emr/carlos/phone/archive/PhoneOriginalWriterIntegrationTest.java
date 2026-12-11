@@ -17,6 +17,10 @@ import java.util.Map;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import jakarta.persistence.EntityManagerFactory;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LoggerContext;
+import org.apache.logging.log4j.core.config.ConfigurationSource;
+import org.apache.logging.log4j.core.config.xml.XmlConfiguration;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -154,5 +158,41 @@ class PhoneOriginalWriterIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM phone_number_original", Integer.class)).isZero();
         transactions.executeWithoutResult(status -> dao.save(List.of(first), "42"));
         assertThat(jdbc.queryForObject("SELECT row_key FROM phone_number_original", String.class)).isEqualTo("71");
+    }
+
+    @Test
+    void shouldKeepTheFirstReport_whenSomeoneTriesToFinalizeARunAgain() throws SQLException {
+        try (Connection connection = db.dataSource().getConnection()) {
+            long id = PhoneOriginalWriter.insertRun(connection, "import");
+            PhoneOriginalWriter.finishRun(connection, id, "{\"changed\":0}");
+            assertThatThrownBy(() -> PhoneOriginalWriter.finishRun(connection, id, "{\"changed\":1}"))
+                    .isInstanceOf(SQLException.class);
+            assertThat(jdbc.queryForObject("SELECT detail FROM phone_number_original WHERE id=?", String.class, id))
+                    .isEqualTo("{\"changed\":0}");
+        }
+    }
+
+    @Test
+    void shouldRejectAMissingReport_beforeFinalizingTheRun() throws SQLException {
+        try (Connection connection = db.dataSource().getConnection()) {
+            long id = PhoneOriginalWriter.insertRun(connection, "import");
+            assertThatThrownBy(() -> PhoneOriginalWriter.finishRun(connection, id, null))
+                    .isInstanceOf(NullPointerException.class);
+            PhoneOriginalWriter.finishRun(connection, id, "{\"changed\":0}");
+        }
+    }
+
+    @Test
+    void shouldEnableTheMetadataOnlyFixMessage_inTheShippedLogConfiguration() throws Exception {
+        try (var input = Files.newInputStream(Path.of("src/main/resources/log4j2.xml"));
+             var logging = new LoggerContext("phone-original-defaults")) {
+            var config = new XmlConfiguration(logging, new ConfigurationSource(input));
+            logging.start(config);
+            var logger = config.getLoggerConfig(PhoneOriginalDao.class.getName());
+            assertThat(logger.getName()).isEqualTo(PhoneOriginalDao.class.getName());
+            assertThat(logger.getLevel()).isEqualTo(Level.INFO);
+            assertThat(logger.getAppenders()).containsKey("Console");
+            assertThat(logger.isAdditive()).isFalse();
+        }
     }
 }

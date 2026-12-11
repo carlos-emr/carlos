@@ -101,4 +101,14 @@ class PhoneColumnUnitTest {
         assertThat(PhoneColumn.number("+16045551234").e164()).isEqualTo("+16045551234");
         assertThat(PhoneColumn.number(null).isEmpty()).isTrue();
     }
+
+    @Test
+    void shouldCompareTheRawExtension_whenItsLegacyTextHasTheShapeOfAStoredPhone() {
+        String current = new String("+16045550123");
+        assertThat(PhoneColumn.unchanged(current, " " + current + "\r\n", PhoneFieldKind.EXTENSION)).isTrue();
+        assertThat(PhoneColumn.assignExtension(current, current)).isSameAs(current);
+        assertThat(PhoneColumn.unchanged(current, "604-555-0123", PhoneFieldKind.EXTENSION)).isFalse();
+        assertThat(PhoneColumn.assignExtension(current, "604-555-0123")).isEqualTo("604-555-0123");
+        assertThat(PhoneColumn.unchanged(current, "604-555-0123", PhoneFieldKind.PHONE)).isTrue();
+    }
 }
