@@ -22,8 +22,11 @@
 package io.github.carlos_emr.carlos.chartspace;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.StreamReadFeature;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -66,7 +69,8 @@ import java.util.regex.Pattern;
  * in "More boxes", so a block added in a later release is found, not lost.</p>
  *
  * <p>Refused outright (empty result): no text, more than {@link #MAX_JSON_LENGTH} characters, not a
- * JSON object, or a {@code version} other than {@link ChartSpaceLayout#CURRENT_VERSION}.</p>
+ * JSON object, a name given twice in one object or anything after the object (pasted text that
+ * could be read two ways), or a {@code version} other than {@link ChartSpaceLayout#CURRENT_VERSION}.</p>
  *
  * @since 2026-12-03
  */
@@ -92,9 +96,19 @@ public class ChartSpaceLayoutValidator {
 
     static final Pattern WIDGET_ID = Pattern.compile("w[1-9][0-9]{0,5}");
     private static final Pattern COLOR = Pattern.compile("#[0-9a-fA-F]{6}");
-    private static final Pattern CONTROL = Pattern.compile("\\p{Cc}");
+    // Control characters and line or paragraph separators: each becomes a space.
+    private static final Pattern CONTROL = Pattern.compile("[\\p{Cc}\\p{Zl}\\p{Zp}]");
+    // Invisible characters, removed: format characters (text-direction overrides that would show a
+    // title back to front, zero-width spaces, a byte-order mark) but the zero-width joiner and
+    // non-joiner some scripts and emoji need, and a half of a surrogate pair with no other half.
+    private static final Pattern INVISIBLE = Pattern.compile("[\\p{Cf}&&[^\\u200C\\u200D]]|\\p{Cs}");
     private static final Pattern SPACES = Pattern.compile("\\s+");
-    private static final ObjectMapper JSON = new ObjectMapper();
+    // Strict reading: a name given twice ({"version":2,"version":3}) or text after the object is
+    // refused rather than read one of two ways. Layouts this class writes never have either.
+    private static final ObjectMapper JSON = JsonMapper.builder()
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .build();
 
     private final ChartSpaceBlockResolver blocks;
     private final Map<String, ChartSpaceWidgetType> widgetTypes;
@@ -239,7 +253,8 @@ public class ChartSpaceLayoutValidator {
         }
         try {
             JsonNode header = JSON.readTree(json).get("header");
-            if (header != null && !containsRequired(header)) {
+            // "header": null is no header, as parse reads it: the default one, which holds them.
+            if (header != null && !header.isNull() && !containsRequired(header)) {
                 return Optional.empty();
             }
         } catch (JsonProcessingException e) {
@@ -428,13 +443,17 @@ public class ChartSpaceLayoutValidator {
         return widgets;
     }
 
-    /** Plain text only: control characters removed, white space collapsed, at most MAX_TITLE_LENGTH characters. */
+    /**
+     * Plain text only: control characters and line separators made spaces, invisible characters
+     * removed, white space collapsed, at most MAX_TITLE_LENGTH characters.
+     */
     static String title(JsonNode node) {
         String raw = text(node);
         if (raw == null) {
             return "";
         }
-        String title = SPACES.matcher(CONTROL.matcher(raw).replaceAll(" ")).replaceAll(" ").trim();
+        String visible = INVISIBLE.matcher(CONTROL.matcher(raw).replaceAll(" ")).replaceAll("");
+        String title = SPACES.matcher(visible).replaceAll(" ").trim();
         if (title.codePointCount(0, title.length()) > MAX_TITLE_LENGTH) {
             title = title.substring(0, title.offsetByCodePoints(0, MAX_TITLE_LENGTH)).trim();
         }
