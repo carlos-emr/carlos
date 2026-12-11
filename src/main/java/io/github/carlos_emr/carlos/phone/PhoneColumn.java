@@ -16,6 +16,11 @@ package io.github.carlos_emr.carlos.phone;
  */
 public final class PhoneColumn {
 
+    /** An audit snapshot displays stored numbers and preserves every other value, including database NULL. */
+    public static String historyValue(String stored) {
+        return PhoneNumber.isStoredShape(stored) ? shown(stored) : stored;
+    }
+
     private PhoneColumn() {
     }
 

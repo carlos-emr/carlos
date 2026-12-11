@@ -91,7 +91,6 @@
     String prefillCity          = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("prefill_city"));
     String prefillProvince      = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("prefill_province"));
     String prefillPostal        = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("prefill_postal"));
-    String prefillPhone         = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("prefill_phone"));
     String prefillSex           = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("prefill_sex")).toUpperCase();
     String prefillYearOfBirth   = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("prefill_year_of_birth"));
     String prefillMonthOfBirth  = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("prefill_month_of_birth"));
@@ -700,7 +699,7 @@
                                 <div class="d-flex gap-1 align-items-center">
                                     <input type="text" id="phone" name="phone" class="form-control"
                                            onBlur="formatPhoneNum(this)"
-                                           value="<carlos:encode value='<%= prefillPhone.isEmpty() ? props.getProperty("phoneprefix", "905-") : prefillPhone %>' context="htmlAttribute"/>">
+                                           value="<carlos:encode value='<%= (String) request.getAttribute("shownHomePhone") %>' context="htmlAttribute"/>">
                                     <span class="text-nowrap"><fmt:message key="demographic.demographicaddrecordhtm.Ext"/>:</span>
                                     <input type="text" id="hPhoneExt" name="hPhoneExt" value="" class="form-control" style="width:4em"/>
                                 </div>

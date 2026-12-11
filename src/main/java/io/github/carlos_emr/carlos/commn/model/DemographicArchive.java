@@ -206,8 +206,7 @@ public class DemographicArchive extends AbstractModel<Long> implements Serializa
         this.patientStatus = demographic.getPatientStatus();
         this.patientStatusDate = demographic.getPatientStatusDate();
         this.pcnIndicator = demographic.getPcnIndicator();
-        this.phone = demographic.getPhone();
-        this.phone2 = demographic.getPhone2();
+        demographic.copyPhoneHistory(this);
         this.postal = demographic.getPostal();
         this.previousAddress = demographic.getPreviousAddress();
         this.pronoun = demographic.getPronoun();

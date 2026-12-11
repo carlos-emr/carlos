@@ -12,6 +12,15 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
+import java.util.Set;
+import org.assertj.core.groups.Tuple;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.test.util.ReflectionTestUtils;
+import io.github.carlos_emr.carlos.commn.model.DemographicArchive;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -183,11 +192,11 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         Demographic patient = stored("555-0100");
         patient.setConsentToUseEmailForCare(Boolean.FALSE);
         var action = new DemographicUpdate2Action();
-        org.springframework.test.util.ReflectionTestUtils.setField(action, "request", request);
-        org.springframework.test.util.ReflectionTestUtils.invokeMethod(action, "applyForm", patient, "999998");
+        ReflectionTestUtils.setField(action, "request", request);
+        ReflectionTestUtils.invokeMethod(action, "applyForm", patient, "999998");
         assertThat(patient.getConsentToUseEmailForCare()).isFalse();
         request.setParameter("consentToUseEmailForCare", "unset");
-        org.springframework.test.util.ReflectionTestUtils.invokeMethod(action, "applyForm", patient, "999998");
+        ReflectionTestUtils.invokeMethod(action, "applyForm", patient, "999998");
         assertThat(patient.getConsentToUseEmailForCare()).isNull();
     }
 
@@ -247,8 +256,8 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         @SuppressWarnings("unchecked")
         List<Difference> differences = (List<Difference>) request.getAttribute("conflictDifferences");
         assertThat(differences).extracting(Difference::labelKey, Difference::yours, Difference::current)
-                .contains(org.assertj.core.groups.Tuple.tuple("demographic.demographiceditdemographic.formCity", "CITY-A", "Toronto"),
-                        org.assertj.core.groups.Tuple.tuple("demographic.demographiceditdemographic.formPhoneH", "", "555-0187"));
+                .contains(Tuple.tuple("demographic.demographiceditdemographic.formCity", "CITY-A", "Toronto"),
+                        Tuple.tuple("demographic.demographiceditdemographic.formPhoneH", "", "555-0187"));
         assertThat(request.getAttribute("conflictVersion"))
                 .isEqualTo(DemographicEditVersion.of(stored("555-0187"), storedExtensions(), storedCust()));
         @SuppressWarnings("unchecked")
@@ -278,9 +287,116 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         assertThat(transactions.commits).isEqualTo(1);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"6045550123", "(604) 555-0123", "1-604-555-0123 x22"})
+    void shouldSaveTheStoredForm_forEachUsualStyle(String phone) throws Exception {
+        databaseAfterAnotherSave();
+        request.setParameter("phone", phone);
+        new DemographicUpdate2Action().execute();
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        assertThat(ReflectionTestUtils.getField(saved.getValue(), "phone"))
+                .isEqualTo("+16045550123" + (phone.endsWith("22") ? ";ext=22" : ""));
+    }
+
+    @Test
+    void shouldRefuseAndSaveNothing_whenAChangedValueIsNotANumber() throws Exception {
+        databaseAfterAnotherSave();
+        request.setParameter("demo_cell", "604-555-0123 (mom)");
+        assertThat(new DemographicUpdate2Action().execute()).isEqualTo("phoneError");
+        assertThat(request.getParameter("demo_cell")).isEqualTo("604-555-0123 (mom)");
+        assertThat(request.getAttribute("phoneFormErrors")).isEqualTo(Map.of("demo_cell", "phone.error.noteBesideNumber"));
+        verify(demographics).findForUpdate(PATIENT);
+        verify(demographics, never()).save(any(Demographic.class));
+        verify(extensions, never()).saveEntity(any());
+        Mockito.verifyNoInteractions(archives, extensionArchives, consents);
+    }
+
+    @Test
+    void shouldWriteNoContactField_whenNoneWasChanged() throws Exception {
+        databaseAfterAnotherSave();
+        Demographic current = Mockito.spy(stored("Legacy desk"));
+        ReflectionTestUtils.setField(current, "phone2", null);
+        when(demographics.findForUpdate(PATIENT)).thenReturn(current);
+        request.setParameter("phone", "Legacy desk");
+        request.setParameter("phone2", "");
+        request.setParameter("demo_cell", "");
+        request.setParameter("hPhoneExt", "");
+        request.setParameter("wPhoneExt", "");
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(List.of());
+        new DemographicUpdate2Action().execute();
+        verify(demographics).save(current);
+        verify(current, never()).setPhone(any());
+        verify(current, never()).setPhone2(any());
+        assertThat(ReflectionTestUtils.getField(current, "phone2")).isNull();
+        var contactKeys = Set.of("demo_cell", "hPhoneExt", "wPhoneExt");
+        verify(extensions, never()).saveEntity(ArgumentMatchers.argThat(row ->
+                contactKeys.contains(row.getKey())));
+        verify(extensionArchives, never()).saveEntity(ArgumentMatchers.argThat(row ->
+                contactKeys.contains(row.getKey())));
+    }
+
+    @Test
+    void shouldPreserveTheDisabledHomeBox_whenItWasOmitted() throws Exception {
+        databaseAfterAnotherSave();
+        request.removeParameter("phone");
+        new DemographicUpdate2Action().execute();
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        assertThat(saved.getValue().getPhone()).isEqualTo("555-0187");
+    }
+
+    @Test
+    void shouldArchiveEveryPhoneInFull_whenOnlyTheCityWasEdited() throws Exception {
+        databaseAfterAnotherSave();
+        Demographic locked = stored("6045550123 x1234567890");
+        locked.setPhone2("+44 1632 960123");
+        when(demographics.findForUpdate(PATIENT)).thenReturn(locked);
+        DemographicExt ext = new DemographicExt(79, "999998", PATIENT, "hPhoneExt", "22");
+        DemographicExt cell = new DemographicExt(77, "999998", PATIENT, "demo_cell", "legacy cell");
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(List.of(ext, cell));
+        request.removeParameter("phone");
+        request.setParameter("demo_cell", "legacy cell");
+        new DemographicUpdate2Action().execute();
+        ArgumentCaptor<Demographic> snapshot = ArgumentCaptor.forClass(Demographic.class);
+        verify(archives).archiveRecord(snapshot.capture());
+        var history = new DemographicArchive(snapshot.getValue());
+        assertThat(history.getPhone()).isEqualTo("604-555-0123 ext. 1234567890");
+        assertThat(history.getPhone2()).isEqualTo("+44 1632 960123");
+        ArgumentCaptor<DemographicExtArchive> rows = ArgumentCaptor.forClass(DemographicExtArchive.class);
+        verify(extensionArchives, atLeastOnce()).saveEntity(rows.capture());
+        assertThat(rows.getAllValues()).extracting(DemographicExtArchive::getKey, DemographicExtArchive::getValue)
+                .contains(Tuple.tuple("demo_cell", "legacy cell"),
+                        Tuple.tuple("hPhoneExt", "22"));
+    }
+
+    @Test
+    void shouldArchiveThePhysicalExtra_whenTheFormFixesACellNumber() throws Exception {
+        databaseAfterAnotherSave();
+        var originals = Mockito.mock(PhoneOriginalDao.class);
+        registerMock(PhoneOriginalDao.class, originals);
+        request.setParameter("demo_cell", "604=555-0123");
+        Mockito.doAnswer(inv -> {
+            assertThat(TransactionSynchronizationManager
+                    .isActualTransactionActive()).isTrue();
+            List<PhoneOriginalRow> fixes = inv.getArgument(0);
+            assertThat(fixes).singleElement().satisfies(fix -> {
+                assertThat(fix.field()).isEqualTo("demo_cell");
+                assertThat(fix.rowKey()).isEqualTo("77");
+                assertThat(fix.before()).isEqualTo("604=555-0123");
+                assertThat(fix.after()).isEqualTo("+16045550123");
+            });
+            return null;
+        }).when(originals).save(any(), ArgumentMatchers.eq("77"));
+        new DemographicUpdate2Action().execute();
+        verify(originals).save(any(), ArgumentMatchers.eq("77"));
+    }
+
     @Test
     void shouldMatchExtensionRowsByKey_neverByThePostedId() throws Exception {
         databaseAfterAnotherSave();
+        request.setParameter("demo_cell", "6045550199");
+        request.setParameter("hPhoneExt", "33");
 
         new DemographicUpdate2Action().execute();
 
@@ -290,7 +406,7 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
                 .singleElement().satisfies(extension -> {
                     assertThat(extension.getId()).isEqualTo(77);
                     assertThat(extension.getDemographicNo()).isEqualTo(PATIENT);
-                    assertThat(extension.getValue()).isEqualTo("555-0100");
+                    assertThat(extension.getValue()).isEqualTo("604-555-0199");
                 });
         // A key the patient has no row for yet is inserted once, as a new row.
         assertThat(saved.getAllValues()).filteredOn(extension -> "hPhoneExt".equals(extension.getKey()))
@@ -308,6 +424,7 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
                 "<SELECT name=FAKE_status><OPTION>Active</OPTION>"
                         + "<OPTGROUP disabled label=Retired><OPTION>Retired</OPTION></OPTGROUP></SELECT>");
         databaseAfterAnotherSave();
+        request.removeParameter("demo_cell");
         DemographicExt stored = new DemographicExt(78, "999998", PATIENT, key, "Retired");
         when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(List.of(stored));
         if (posted != null) {

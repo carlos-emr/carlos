@@ -547,6 +547,12 @@ public class Demographic extends AbstractModel<Integer> implements Serializable 
         return StringUtils.defaultString(PhoneColumn.shown(phone));
     }
 
+    /** Copy both physical contact fields into this save's readable history snapshot. */
+    void copyPhoneHistory(DemographicArchive history) {
+        history.setPhone(PhoneColumn.historyValue(phone));
+        history.setPhone2(PhoneColumn.historyValue(phone2));
+    }
+
     /**
      * Sets the home phone from what was typed: a value equal to what {@link #getPhone()} shows
      * keeps the stored value; a number is stored in the stored form; text that cannot be read is

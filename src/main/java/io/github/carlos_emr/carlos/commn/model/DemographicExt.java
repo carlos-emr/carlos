@@ -229,6 +229,11 @@ public class DemographicExt extends AbstractModel<Integer> implements Serializab
         return PhoneColumn.numberForKey("demographicExt", key, value);
     }
 
+    /** The physical value for an original or history row; never a JavaBean/JSON property. */
+    public String storedValue() {
+        return value;
+    }
+
     private void assign(String key, String typed) {
         String current = Objects.equals(this.key, key) ? this.value : null;
         this.key = key;

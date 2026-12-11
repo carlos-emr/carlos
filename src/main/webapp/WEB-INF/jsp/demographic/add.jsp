@@ -709,8 +709,14 @@
                     <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
                     <%-- One patient per rendering (issue #4225): a reload of the result page or a repeated
                          Add Record ends as the first registration did instead of adding the patient twice. --%>
+                    <% String labPhone = request.getParameter("prefill_phone");
+                       boolean fromLab = labPhone != null && !labPhone.isEmpty();
+                       String shownHome = fromLab ? labPhone : oscarProps.getProperty("phoneprefix", "905-");
+                       String phoneBinding = fromLab ? "lab" : "clinic:" + shownHome;
+                       request.setAttribute("shownHomePhone", shownHome); %>
+                    <input type="hidden" name="homePhoneBinding" value="<%= SafeEncode.forHtmlAttribute(phoneBinding) %>"/>
                     <input type="hidden" name="<%= FormSubmissionGuard.PARAMETER %>"
-                           value="<%= SafeEncode.forHtmlAttribute(FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.DEMOGRAPHIC_ADD, null)) %>"/>
+                           value="<%= SafeEncode.forHtmlAttribute(FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.DEMOGRAPHIC_ADD, phoneBinding)) %>"/>
 
                     <jsp:include page="add-form-personal.jsp"/>
                     <jsp:include page="add-form-clinical.jsp"/>
