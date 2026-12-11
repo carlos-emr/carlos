@@ -56,6 +56,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.model.PendingLabMeasurementFiling;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
@@ -284,13 +286,35 @@ class PATHHL7HandlerIntegrationTest extends CarlosTestBase {
             }
             String report = "<Message><![CDATA[" + pathMessage("9971871009", "QAPATHFAIL") + "]]></Message>";
             Files.writeString(file, "<HL7Messages>" + report + "<Message/></HL7Messages>");
+            var patients = applicationContext.getBean(PatientLabRoutingDao.class);
+            record RoutedPart(int lab, int chart) {}
+            var rejectedParts = new ArrayList<RoutedPart>();
             for (int attempt = 0; attempt < 2; attempt++) {
                 var result = FileUploadCheck.storeIfNew("invalid-batch.xml", () -> Files.newInputStream(file), "999998",
-                        id -> handler.parse(AuthUtils.initLoginContext(), "PATH7181fail", file.toString(), id, "") != null);
+                        id -> {
+                            // The store owns a new transaction. Create the chart there so the uploader can see it.
+                            int patient = chart("9971871009");
+                            boolean accepted = handler.parse(AuthUtils.initLoginContext(), "PATH7181fail", file.toString(), id, "") != null;
+                            int lab = em.createQuery("select h.labNumber from Hl7TextInfo h where h.accessionNumber='QAPATHFAIL'",
+                                    Integer.class).getSingleResult();
+                            assertThat(patients.findByLabNoAndLabType(lab, "HL7")).singleElement()
+                                    .satisfies(row -> assertThat(row.getDemographicNo()).isEqualTo(patient));
+                            assertThat(routes.findAllLabRoutingByIdandType(lab, "HL7")).isNotEmpty();
+                            assertThat(em.find(PendingLabMeasurementFiling.class, lab)).isNotNull();
+                            rejectedParts.add(new RoutedPart(lab, patient));
+                            return accepted;
+                        });
                 assertThat(result).isEqualTo(FileUploadCheck.StoreOutcome.REJECTED);
                 assertThat(handler.getRejectionReason()).isEqualTo("PATHL7 message 2 could not be imported.");
                 assertThat(handler.getLastLabNo()).isNull();
                 assertThat(em.createQuery("select m from Hl7TextMessage m where m.serviceName='PATH7181fail'").getResultList()).isEmpty();
+                RoutedPart part = rejectedParts.get(attempt);
+                assertThat(infos.findLabId(part.lab())).isNull();
+                assertThat(patients.findByLabNoAndLabType(part.lab(), "HL7")).isEmpty();
+                assertThat(routes.findAllLabRoutingByIdandType(part.lab(), "HL7")).isEmpty();
+                assertThat(em.find(PendingLabMeasurementFiling.class, part.lab())).isNull();
+                assertThat(em.createQuery("select m.id from Measurement m where m.demographicId=?1", Integer.class)
+                        .setParameter(1, part.chart()).getResultList()).isEmpty();
             }
         } finally {
             if (savedDirectory == null) props.remove("DOCUMENT_DIR"); else props.setProperty("DOCUMENT_DIR", savedDirectory);
