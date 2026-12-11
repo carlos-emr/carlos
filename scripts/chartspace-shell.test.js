@@ -155,6 +155,17 @@ test('an off box with no data stays out of the page; with data it waits in More 
   assert.equal(withData.card.parentNode, withData.$('cs-hidden-body'));
 });
 
+test('a tucked or off box that fails to load waits in More boxes marked as failed, never as empty', async () => {
+  for (const mode of ['tuck', 'off']) {
+    const layoutWith = { version: 2, right: ['allergies'], boxes: { allergies: { mode } } };
+    const { $, card } = await startShell({ status: 'ERROR', items: [] }, undefined, { layout: layoutWith });
+    assert.equal(card.parentNode, $('cs-hidden-body'), mode + ': kept in More boxes');
+    const chip = byClass($('cs-drawer-chips'), 'cs-chip')[0];
+    assert.ok(chip.className.split(' ').includes('has-error'), mode + ': not styled as empty');
+    assert.equal(chip.getAttribute('aria-label'), 'Allergies: This section could not be loaded');
+  }
+});
+
 test('a NO_ACCESS block stays visible and is announced', async () => {
   const { $, card } = await startShell({ status: 'NO_ACCESS', items: [] });
   assert.equal(card.getAttribute('data-state'), 'NO_ACCESS');

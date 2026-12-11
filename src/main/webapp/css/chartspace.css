@@ -372,6 +372,10 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
 }
 .cs-chip:not(.has-data) { border-style: dashed; border-left-style: solid; font-style: italic; opacity: .7; }
 .cs-chip.has-data { --cs-chip-side: var(--cs-warn); color: var(--cs-fg); }
+/* A box in More boxes whose data could not be loaded: never styled as an empty one, and marked as a
+   box's own error state is (a warning sign, bold), not red, which in the chart means abnormal. */
+.cs-chip.has-error { border-style: solid; font-style: normal; font-weight: 600; opacity: 1; --cs-chip-side: var(--cs-fg); color: var(--cs-fg); }
+.cs-chip-error { margin-left: .25rem; }
 .cs-chip-n { margin-left: .25rem; padding: 0 .25rem; border-radius: 999px; background: var(--cs-warn); color: var(--cs-warn-fg); font-size: .9em; font-weight: 700; }
 .cs-hidden-panel {
   position: absolute; z-index: 35; top: 100%; right: 0; width: max(100%, var(--cs-expanded-w));

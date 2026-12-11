@@ -953,8 +953,12 @@
       if (!chips) {
         return;
       }
+      // Boxes that failed to load first, then those with data: neither may pass for an empty box.
+      var rank = function (id) {
+        return statuses[id] === 'ERROR' ? 2 : statuses[id] === 'OK' ? 1 : 0;
+      };
       var ordered = parts.hidden.slice().sort(function (a, b) {
-        return (statuses[b] === 'OK') - (statuses[a] === 'OK');
+        return rank(b) - rank(a);
       });
       // Chips are kept and updated, not rebuilt, so one being dragged is never replaced.
       ordered.forEach(function (id) {
@@ -969,13 +973,25 @@
             chip.setAttribute('draggable', 'true');
           }
         }
-        var label = (titles[id] || '') + (n ? ' ' + n : '');
+        var failed = statuses[id] === 'ERROR';
+        var label = (titles[id] || '') + (n ? ' ' + n : '') + (failed ? ' !' : '');
         if (chip.getAttribute('data-label') !== label) {
           chip.setAttribute('data-label', label);
-          chip.className = 'cs-chip' + (n ? ' has-data' : '');
+          chip.className = 'cs-chip' + (n ? ' has-data' : '') + (failed ? ' has-error' : '');
           chip.textContent = titles[id] || '';
           if (n) {
             chip.appendChild(el('span', 'cs-chip-n', String(n)));
+          }
+          if (failed) {
+            // Not an empty box: its data could not be loaded, which the chip says in words too.
+            var mark = el('span', 'cs-chip-error', '\u26A0');
+            mark.setAttribute('aria-hidden', 'true');
+            chip.appendChild(mark);
+            chip.setAttribute('title', i18n.msgError || '');
+            chip.setAttribute('aria-label', (titles[id] || '') + ': ' + (i18n.msgError || ''));
+          } else {
+            chip.removeAttribute('title');
+            chip.removeAttribute('aria-label');
           }
         }
       });

@@ -134,9 +134,10 @@
    * Applies load statuses to a normalized layout. Only EMPTY blocks are
    * auto-hidden, and not an "always" one: NO_ACCESS, ERROR and LOADING stay
    * visible so "no access" is never mistaken for "no data". An off block is in
-   * hidden once it has loaded with data (OK), otherwise in no region.
-   * hiddenHasData is true when a hidden block holds data (OK), so the UI can
-   * flag it.
+   * hidden once it has loaded with data (OK), or failed to load (ERROR: whether it
+   * has data is unknown, so it is never left out silently); otherwise in no region.
+   * hiddenHasData is true when a hidden block holds data (OK), and hiddenHasError
+   * when one failed to load, so the UI can flag either.
    *
    * matches, while the chart is searched, holds each block's number of matching
    * rows; a block with any is placed in its own region (in layout order) even
@@ -158,7 +159,7 @@
       });
     });
     asArray(src.off).forEach(function (id) {
-      if (state[id] === 'OK') {
+      if (state[id] === 'OK' || state[id] === 'ERROR') {
         out.hidden.push(id);
       }
     });
@@ -184,6 +185,9 @@
 
     out.hiddenHasData = out.hidden.some(function (id) {
       return state[id] === 'OK';
+    });
+    out.hiddenHasError = out.hidden.some(function (id) {
+      return state[id] === 'ERROR';
     });
     return out;
   }

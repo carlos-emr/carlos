@@ -375,3 +375,11 @@ test('chartSpace.jsp passes every label the layout editor uses', () => {
   assert.ok(used.includes('asText') && used.includes('textRefused'));
   assert.deepEqual(used.filter((key) => !passed.has(key)), [], 'a label the page never passes shows as nothing');
 });
+
+test('an off box that failed to load is in hidden and flagged, as one with data is', () => {
+  const layout = normalizeLayout({ right: ['a', 'b'], boxes: { a: { mode: 'off' }, b: { mode: 'off' } } }, ['a', 'b']);
+  const out = partition(layout, { a: 'ERROR', b: 'EMPTY' });
+  assert.deepEqual(out.hidden, ['a']);
+  assert.equal(out.hiddenHasError, true);
+  assert.equal(out.hiddenHasData, false);
+});
