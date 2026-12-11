@@ -367,7 +367,7 @@ window.carlosChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.c
                     if (typeof BroadcastChannel !== 'function' || typeof name !== 'string') {
                         return;
                     }
-                    var chartChannel = new BroadcastChannel('carlos_chart_refresh_<carlos:encode value='<%= request.getParameter("demographicNo") != null ? request.getParameter("demographicNo") : "0" %>' context="javaScript"/>');<%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
+                    var chartChannel = new BroadcastChannel('carlos_chart_refresh_<carlos:encode value="${param.demographicNo == null ? '0' : param.demographicNo}" context="javaScript"/>');
                     chartChannel.postMessage({nav: name});
                     chartChannel.close();
                 } catch (e) {
