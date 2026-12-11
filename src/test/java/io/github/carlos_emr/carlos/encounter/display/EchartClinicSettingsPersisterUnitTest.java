@@ -100,4 +100,18 @@ class EchartClinicSettingsPersisterUnitTest {
 
         verify(storedLayouts, never()).deleteClinic();
     }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"unknown"})
+    @DisplayName("should keep the customised layout when no valid choice was stored and the page's preselected default is saved")
+    void shouldKeepCustomisedLayout_whenShownDefaultSaved(String previous) {
+        clinicHad(previous);
+
+        // With no valid choice stored the page preselects the built-in default: an administrator
+        // changing only the Ocean switch saves that, and must not lose the clinic's layout.
+        persister.save(false, ChartSpacePreset.DEFAULT, "999998");
+
+        verify(storedLayouts, never()).deleteClinic();
+    }
 }

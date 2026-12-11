@@ -42,7 +42,9 @@ import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
  *
  * <p>Choosing a different default layout also removes the clinic's customised layout (saved from
  * the ChartSpace page), which would otherwise go on hiding the new choice. Saving the page with the
- * same choice, for example to change only the Ocean switch, keeps it.</p>
+ * same choice, for example to change only the Ocean switch, keeps it. "The same" is the layout the
+ * page showed as chosen: with no choice stored, or one this release does not know, the page shows
+ * the built-in default, so saving that keeps the customised layout too.</p>
  *
  * @since 2026-11-30
  */
@@ -71,10 +73,13 @@ public class EchartClinicSettingsPersister {
         oceanSettingDao.saveDisplayPreference(displayOcean, providerNo);
         SystemPreferences previous = systemPreferencesDao.findPreferenceByName(
                 SystemPreferences.CHARTSPACE_PREFERENCE_KEYS.chartspace_default_layout);
-        String previousId = previous == null || previous.getValue() == null ? "" : previous.getValue().trim();
+        // What the page showed as chosen: the stored choice, or the built-in default when there is
+        // none (the first save after an upgrade) or it is not one this release knows.
+        ChartSpacePreset shown = ChartSpacePreset.fromId(previous == null || previous.getValue() == null
+                ? null : previous.getValue().trim()).orElse(ChartSpacePreset.DEFAULT);
         systemPreferencesDao.upsertPreference(SystemPreferences.CHARTSPACE_PREFERENCE_KEYS.chartspace_default_layout,
                 defaultLayout.id());
-        if (!previousId.equals(defaultLayout.id())) {
+        if (shown != defaultLayout) {
             storedLayouts.deleteClinic();
         }
     }
