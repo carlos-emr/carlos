@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -93,9 +94,10 @@ public class ScheduleOfBenefitsUpdate2Action extends ActionSupport {
                 List<Map<String, String>> invalidChanges = new ArrayList<>();
                 MiscUtils.getLogger().debug("changes #" + changes.length);
 
+                LocalDate today = feeScheduleImportService.importDate();
                 for (int i = 0; i < changes.length; i++) {
                     try {
-                        selectedChanges.add(FeeScheduleSelectedChange.fromSubmittedValue(changes[i]));
+                        selectedChanges.add(FeeScheduleSelectedChange.fromSubmittedValue(changes[i], today));
                     } catch (IllegalArgumentException e) {
                         String error = "Invalid selected fee schedule change at row " + (i + 1);
                         parseErrors.add(error);

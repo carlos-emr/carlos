@@ -46,6 +46,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -242,6 +243,24 @@ class ScheduleOfBenefitsUpdate2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(change).containsEntry("terminationDate", null);
         });
         assertThat(mockRequest.getAttribute("invalidChanges")).isNull();
+    }
+
+    @Test
+    void shouldResolveBlankSelectedDatesAgainstTheServiceDateBeforeApplying() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
+                .thenReturn(true);
+        when(mockImportService.importDate()).thenReturn(LocalDate.of(2026, 4, 1));
+        when(mockImportService.applySelected(anyList())).thenReturn(new FeeScheduleApplyResult(List.of(), List.of()));
+        mockRequest.setParameter("change", "A765A|16.55||20260400|Desc");
+        var action = new ScheduleOfBenefitsUpdate2Action(mockSecurityInfoManager, mockImportService);
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(mockImportService).applySelected(List.of(
+                new FeeScheduleSelectedChange("A765A", new BigDecimal("16.55"), "20260401", "20260400", "Desc")));
+
+        // The same blank start would now fall after the supplied termination.
+        when(mockImportService.importDate()).thenReturn(LocalDate.of(2026, 4, 2));
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(mockRequest.getAttribute("invalidChanges")).isEqualTo(List.of(Map.of("code", "A765A", "position", "1")));
     }
 
     @ParameterizedTest

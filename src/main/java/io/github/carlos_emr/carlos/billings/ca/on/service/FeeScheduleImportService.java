@@ -51,6 +51,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.UnaryOperator;
@@ -88,6 +89,11 @@ public class FeeScheduleImportService {
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
+    /** Date used for a blank Ministry effective date throughout one request. */
+    public LocalDate importDate() {
+        return LocalDate.now(clock);
+    }
+
     /**
      * Parse a fixed-width Schedule of Benefits file and compute the change set
      * the operator would apply, without writing to the database.
@@ -96,17 +102,18 @@ public class FeeScheduleImportService {
     public FeeScheduleImportResult preview(InputStream stream, FeeScheduleImportRequest request) {
         List<FeeScheduleChange> changes = new ArrayList<>();
         List<FeeScheduleValidationError> errors = new ArrayList<>();
+        LocalDate today = importDate();
 
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
             String rawLine;
             int lineNumber = 0;
             while ((rawLine = reader.readLine()) != null) {
                 lineNumber++;
-                FeeScheduleLine line = parseLine(rawLine, lineNumber, errors);
+                FeeScheduleLine line = parseLine(rawLine, lineNumber, errors, today);
                 if (line == null) {
                     continue;
                 }
-                changes.addAll(previewLine(line, request, errors));
+                changes.addAll(previewLine(line, request, errors, today));
             }
         } catch (IOException e) {
             MiscUtils.getLogger().error("SOB Upload error", e);
@@ -119,10 +126,11 @@ public class FeeScheduleImportService {
     /** Persist every previewed change in order, returning the rows that were applied. */
     @Transactional
     public FeeScheduleApplyResult applyAll(List<FeeScheduleChange> changes) {
+        LocalDate today = importDate();
         List<FeeScheduleAppliedChange> applied = new ArrayList<>();
         for (FeeScheduleChange change : changes) {
             addApplied(applied, persistBillingCode(change.feeCode(), change.newPrice(), change.effectiveDate(),
-                    change.terminationDate(), change.description()));
+                    change.terminationDate(), change.description(), today));
         }
         return new FeeScheduleApplyResult(applied, List.of());
     }
@@ -130,35 +138,36 @@ public class FeeScheduleImportService {
     /** Persist only the subset of preview rows the operator selected on the review page. */
     @Transactional
     public FeeScheduleApplyResult applySelected(List<FeeScheduleSelectedChange> changes) {
+        LocalDate today = importDate();
         List<FeeScheduleAppliedChange> applied = new ArrayList<>();
         for (FeeScheduleSelectedChange change : changes) {
             addApplied(applied, persistBillingCode(change.feeCode(), change.newPrice(), change.effectiveDate(),
-                    change.terminationDate(), change.description()));
+                    change.terminationDate(), change.description(), today));
         }
         return new FeeScheduleApplyResult(applied, List.of());
     }
 
     private List<FeeScheduleChange> previewLine(FeeScheduleLine line, FeeScheduleImportRequest request,
-                                                List<FeeScheduleValidationError> errors) {
+                                                List<FeeScheduleValidationError> errors, LocalDate today) {
         List<FeeScheduleChange> changes = new ArrayList<>();
         String morePrices = line.pricesSummary();
         String defaultDescription = billingServiceDao.searchDescBillingCode(line.feeCode(), REGION_ON);
 
         BigDecimal newPrice = firstNonZero(line.gpFee(), line.specialistFee(), line.assistantCompFee());
-        addChange(changes, compareBillingCode(line, "A", newPrice, morePrices, defaultDescription, request, errors));
+        addChange(changes, compareBillingCode(line, "A", newPrice, morePrices, defaultDescription, request, errors, today));
 
         BigDecimal technicalFee = suffixFee(line.feeCode(), 'B', line.assistantCompFee(),
                 request.updateAssistantFeesValue());
         if (BillingMoney.isNonZero(technicalFee)) {
             addChange(changes, compareBillingCode(line, "B", technicalFee, morePrices,
-                    defaultDescription, request, errors));
+                    defaultDescription, request, errors, today));
         }
 
         BigDecimal professionalFee = suffixFee(line.feeCode(), 'C', line.nonAnaesthetistFee(),
                 request.updateAnaesthetistFeesValue());
         if (BillingMoney.isNonZero(professionalFee)) {
             addChange(changes, compareBillingCode(line, "C", professionalFee, morePrices,
-                    defaultDescription, request, errors));
+                    defaultDescription, request, errors, today));
         }
 
         return changes;
@@ -187,24 +196,26 @@ public class FeeScheduleImportService {
     private FeeScheduleChange compareBillingCode(FeeScheduleLine line, String feeType, BigDecimal fee,
                                                  String morePrices, String defaultDescription,
                                                  FeeScheduleImportRequest request,
-                                                 List<FeeScheduleValidationError> errors) {
+                                                 List<FeeScheduleValidationError> errors, LocalDate today) {
         String serviceCode = line.feeCode() + feeType;
-        List<BillingService> existingServices = billingServiceDao.findMostRecentByServiceCode(serviceCode);
-        BillingService existing = latest(existingServices);
+        List<BillingService> existingServices = ontarioVersions(serviceCode);
+        BillingService existing = settingsForDate(existingServices, line.serviceDate());
         // The row already stored for this line's effective date (a re-upload, a future-dated
         // file, or a same-date correction) is what the line is compared with, so it never
         // proposes a second row for that date.
-        BillingService sameDate = sameDateRow(serviceCode, line.serviceDate(), existing);
-        BillingService reference = sameDate != null ? sameDate : existing;
+        BillingService reference = effectiveRow(existing, line.serviceDate(), line.terminationIso());
+        boolean sameDate = startsOn(reference, line.serviceDate());
         boolean feeNonZero = fee.compareTo(BigDecimal.ZERO) != 0;
 
-        if (reference == null && !request.forceUpdate() && !request.addNewCodes()) {
+        boolean includeMissingPeriod = request.forceUpdate() || request.addNewCodes()
+                || (existing != null && request.addChangedCodes());
+        if (reference == null && !includeMissingPeriod) {
             return null;
         }
         if (reference == null && !feeNonZero) {
             return null;
         }
-        if (isPercentageCode(existing) || isPercentageCode(sameDate)) {
+        if (protectsPercentageFee(existingServices, existing, today)) {
             // The Ministry file lists percentage premiums (E409, E410) at a $0.01 placeholder;
             // their rate comes from the Schedule of Benefits text, not from this file.
             return null;
@@ -215,16 +226,16 @@ public class FeeScheduleImportService {
             if (oldPrice == null) {
                 return null;
             }
-            if (!listedForExistingCode(line, fee, oldPrice, sameDate, existing, request)) {
+            if (!listedForExistingCode(line, fee, oldPrice, sameDate, reference, request)) {
                 return null;
             }
         }
 
         boolean newCode = reference == null;
         BigDecimal diff = newCode ? null : fee.subtract(oldPrice);
-        String description = newCode || isEmptyDescription(reference.getDescription())
+        String description = existing == null || isEmptyDescription(existing.getDescription())
                 ? nullToEmpty(defaultDescription)
-                : reference.getDescription();
+                : existing.getDescription();
 
         return new FeeScheduleChange(serviceCode, oldPrice, fee, diff, morePrices, line.effectiveDate(),
                 line.terminationDate(), description, existingServices.size(), newCode);
@@ -236,8 +247,8 @@ public class FeeScheduleImportService {
      * <ul>
      *   <li>A termination with an unchanged fee is listed under every option ("new codes",
      *       "changed fees" and "force"; decision D3-1): leaving it out keeps a terminated code
-     *       billable. Against a same-date row any different end date counts; against the row in
-     *       force today only an earlier one does, since a later file date cannot reopen a code
+     *       billable. Against a same-date row any different end date counts; against the predecessor on
+     *       the file effective date only an earlier one does, since a later file date cannot reopen a code
      *       the stored row already ends.</li>
      *   <li>A changed fee is listed under "changed fees" or "force", as before.</li>
      *   <li>An unchanged fee and end date is listed only under "force" alone, and never when its
@@ -245,11 +256,11 @@ public class FeeScheduleImportService {
      * </ul>
      */
     private boolean listedForExistingCode(FeeScheduleLine line, BigDecimal fee, BigDecimal oldPrice,
-                                          BillingService sameDate, BillingService existing,
+                                          boolean sameDate, BillingService existing,
                                           FeeScheduleImportRequest request) {
         boolean feeChanged = oldPrice.compareTo(fee) != 0;
-        boolean terminationChanged = !feeChanged && (sameDate != null
-                ? !line.terminationIso().equals(storedTermination(sameDate))
+        boolean terminationChanged = !feeChanged && (sameDate
+                ? !line.terminationIso().equals(storedTermination(existing))
                 : line.terminationIso().compareTo(storedTermination(existing)) < 0);
         if (terminationChanged) {
             return request.addNewCodes() || request.addChangedCodes() || request.forceUpdate();
@@ -257,26 +268,31 @@ public class FeeScheduleImportService {
         if (feeChanged) {
             return request.addChangedCodes() || request.forceUpdate();
         }
-        return sameDate == null && request.forceUpdate() && !request.addChangedCodes();
+        if (!OPEN_ENDED.equals(line.terminationIso()) && line.terminationIso().equals(storedTermination(existing))) {
+            return false;
+        }
+        return !sameDate && request.forceUpdate() && !request.addChangedCodes();
     }
 
-    /**
-     * The stored row for {@code code} that starts on {@code isoDate}: the newest (highest id) of
-     * the rows the date lookup finds, else {@code current} when it starts on that date, else
-     * {@code null}. Rows created twice for one date by older imports are resolved to the newest,
-     * the one a later lookup most likely reads.
-     */
-    private BillingService sameDateRow(String code, String isoDate, BillingService current) {
-        List<BillingService> rows = billingServiceDao.findByServiceCodeAndDate(code, BillingDates.serviceDate(isoDate));
-        if (!rows.isEmpty()) {
-            return rows.stream()
-                    .max(Comparator.comparing(BillingService::getId, Comparator.nullsFirst(Comparator.naturalOrder())))
-                    .orElseThrow();
+    /** Latest start on or before the Ministry date. Duplicate starts resolve to the highest ID. */
+    private static BillingService effectiveRow(BillingService period, String effective, String termination) {
+        if (period == null || period.getBillingserviceDate() == null) {
+            return null;
         }
-        if (current != null && isoDate.equals(BillingDates.formatIsoDate(current.getBillingserviceDate()))) {
-            return current;
+        String start = BillingDates.formatIsoDate(period.getBillingserviceDate());
+        // Retain an exact start for an in-place correction, even if its old end date was wrong.
+        // A same-day termination can be a replay of a predecessor already ended at this boundary.
+        // A later end date starts a new period here because the predecessor is no longer billable.
+        int priorEnd = storedTermination(period).compareTo(effective);
+        if (start.compareTo(effective) > 0 || (!start.equals(effective)
+                && (priorEnd < 0 || priorEnd == 0 && !effective.equals(termination)))) {
+            return null;
         }
-        return null;
+        return period;
+    }
+
+    private static boolean startsOn(BillingService row, String effective) {
+        return row != null && effective.equals(BillingDates.formatIsoDate(row.getBillingserviceDate()));
     }
 
     /** A row's end date as ISO text; a NULL legacy termination is open-ended. */
@@ -302,8 +318,8 @@ public class FeeScheduleImportService {
      *   <li>When a row already starts on the change's effective date (the newest, if several),
      *       that row takes the new price and end date in place; its description and settings are
      *       left alone. Posting the same change twice therefore writes one row.</li>
-     *   <li>When only the end date changes (same price as the current row, ending earlier), the
-     *       end date is written onto the current row instead of starting a new one.</li>
+     *   <li>When only the end date changes (same price as the effective predecessor, ending earlier), the
+     *       end date is written onto that predecessor instead of starting a new one.</li>
      *   <li>Otherwise a new row is inserted with the new price, effective from the effective
      *       date.</li>
      * </ul>
@@ -323,13 +339,14 @@ public class FeeScheduleImportService {
      * @return the applied change, or {@code null} when nothing was written
      */
     private FeeScheduleAppliedChange persistBillingCode(String code, BigDecimal value, String effectiveDate,
-                                                        String terminationDate, String description) {
-        BillingService current = latest(billingServiceDao.findMostRecentByServiceCode(code));
-        LocalDate today = LocalDate.now(clock);
+                                                        String terminationDate, String description, LocalDate today) {
         String serviceDate = BillingDates.ohipEffectiveDate(effectiveDate, today);
         String termDate = OhipScheduleDates.terminationDate(terminationDate);
-        BillingService sameDate = sameDateRow(code, serviceDate, current);
-        if (isPercentageCode(current) || isPercentageCode(sameDate)) {
+        OhipScheduleDates.validatePeriod(serviceDate, termDate);
+        List<BillingService> versions = ontarioVersions(code);
+        BillingService settings = settingsForDate(versions, serviceDate);
+        BillingService period = effectiveRow(settings, serviceDate, termDate);
+        if (protectsPercentageFee(versions, settings, today)) {
             MiscUtils.getLogger().warn("Schedule of Benefits update left percentage code {} unchanged",
                     LogSafe.sanitize(code));
             return null;
@@ -337,18 +354,23 @@ public class FeeScheduleImportService {
         FeeScheduleAppliedChange applied =
                 new FeeScheduleAppliedChange(code, value, OPEN_ENDED.equals(termDate) ? null : termDate);
 
-        if (sameDate != null) {
-            sameDate.setValue(BillingMoney.format(value));
-            sameDate.setTerminationDate(BillingDates.serviceDate(termDate));
-            billingServiceDao.merge(sameDate);
+        if (startsOn(period, serviceDate)) {
+            period.setValue(BillingMoney.format(value));
+            period.setTerminationDate(BillingDates.serviceDate(termDate));
+            billingServiceDao.merge(period);
             return applied;
         }
-        if (current != null
-                && BillingMoney.amountOrZeroLegacyBigDecimal(current.getValue()).compareTo(value) == 0
-                && termDate.compareTo(storedTermination(current)) < 0) {
-            current.setTerminationDate(BillingDates.serviceDate(termDate));
-            billingServiceDao.merge(current);
-            return applied;
+        if (period != null && period.getBillingserviceDate() != null && !OPEN_ENDED.equals(termDate)
+                && BillingMoney.amountOrZeroLegacyBigDecimal(period.getValue()).compareTo(value) == 0) {
+            int endComparison = termDate.compareTo(storedTermination(period));
+            if (endComparison == 0) {
+                return null;
+            }
+            if (endComparison < 0) {
+                period.setTerminationDate(BillingDates.serviceDate(termDate));
+                billingServiceDao.merge(period);
+                return applied;
+            }
         }
 
         BillingService billingService = new BillingService();
@@ -358,7 +380,7 @@ public class FeeScheduleImportService {
         billingService.setBillingserviceDate(BillingDates.serviceDate(serviceDate));
         billingService.setRegion(REGION_ON);
         billingService.setTerminationDate(BillingDates.serviceDate(termDate));
-        if (current == null) {
+        if (settings == null) {
             billingService.setServiceCompositecode("");
             billingService.setPercentage("");
             billingService.setSpecialty("");
@@ -366,13 +388,13 @@ public class FeeScheduleImportService {
             billingService.setGstFlag(false);
             billingService.setSliFlag(false);
         } else {
-            billingService.setServiceCompositecode(nullToEmpty(current.getServiceCompositecode()));
-            billingService.setPercentage(nullToEmpty(current.getPercentage()));
-            billingService.setSpecialty(nullToEmpty(current.getSpecialty()));
-            billingService.setAnaesthesia(current.getAnaesthesia() == null ? "00" : current.getAnaesthesia());
-            billingService.setDisplayStyle(current.getDisplayStyle());
-            billingService.setGstFlag(Boolean.TRUE.equals(current.getGstFlag()));
-            billingService.setSliFlag(Boolean.TRUE.equals(current.getSliFlag()));
+            billingService.setServiceCompositecode(nullToEmpty(settings.getServiceCompositecode()));
+            billingService.setPercentage(nullToEmpty(settings.getPercentage()));
+            billingService.setSpecialty(nullToEmpty(settings.getSpecialty()));
+            billingService.setAnaesthesia(settings.getAnaesthesia() == null ? "00" : settings.getAnaesthesia());
+            billingService.setDisplayStyle(settings.getDisplayStyle());
+            billingService.setGstFlag(Boolean.TRUE.equals(settings.getGstFlag()));
+            billingService.setSliFlag(Boolean.TRUE.equals(settings.getSliFlag()));
         }
         billingServiceDao.persist(billingService);
         return applied;
@@ -391,7 +413,7 @@ public class FeeScheduleImportService {
         return ".00".equals(value) || "".equals(value);
     }
 
-    private FeeScheduleLine parseLine(String rawLine, int lineNumber, List<FeeScheduleValidationError> errors) {
+    private FeeScheduleLine parseLine(String rawLine, int lineNumber, List<FeeScheduleValidationError> errors, LocalDate today) {
         if (rawLine == null || rawLine.length() != 75) {
             errors.add(new FeeScheduleValidationError(lineNumber, rawLine, "line",
                     "Expected fixed-width fee schedule line with 75 characters"));
@@ -401,18 +423,17 @@ public class FeeScheduleImportService {
         try {
             String effectiveDate = rawLine.substring(4, 12);
             String terminationDate = rawLine.substring(12, 20);
+            String start = fileDate("effective date", effectiveDate,
+                    raw -> BillingDates.ohipEffectiveDate(raw, today));
+            String end = fileDate("termination date", terminationDate, OhipScheduleDates::terminationDate);
+            OhipScheduleDates.validatePeriod(start, end);
             return new FeeScheduleLine(
                     lineNumber,
                     rawLine,
                     rawLine.substring(0, 4),
-                    effectiveDate,
+                    start.replace("-", ""),
                     terminationDate,
-                    // ISO forms of the two dates: a date that is not a date (20261301) fails
-                    // here and is reported as a "line" error naming the column, never at
-                    // apply time.
-                    fileDate("effective date", effectiveDate,
-                            raw -> BillingDates.ohipEffectiveDate(raw, LocalDate.now(clock))),
-                    fileDate("termination date", terminationDate, OhipScheduleDates::terminationDate),
+                    start, end,
                     BillingMoney.ohipFeeAmountLegacyBigDecimal(rawLine.substring(20, 31)),
                     BillingMoney.ohipFeeAmountLegacyBigDecimal(rawLine.substring(31, 42)),
                     BillingMoney.ohipFeeAmountLegacyBigDecimal(rawLine.substring(42, 53)),
@@ -454,8 +475,30 @@ public class FeeScheduleImportService {
         return third;
     }
 
-    private BillingService latest(List<BillingService> services) {
-        return services == null || services.isEmpty() ? null : services.get(services.size() - 1);
+    private List<BillingService> ontarioVersions(String code) {
+        return billingServiceDao.findByServiceCode(code).stream()
+                .filter(row -> REGION_ON.equalsIgnoreCase(row.getRegion()))
+                .toList();
+    }
+
+    /** The file cannot price an exact code that is percentage-based now or on the file date. */
+    private static boolean protectsPercentageFee(List<BillingService> versions, BillingService settings, LocalDate today) {
+        return isPercentageCode(settings) || isPercentageCode(latest(versions, BillingDates.serviceDate(today.toString())));
+    }
+
+    /** Carry settings from the latest exact version through the file date, even across a billing gap.
+     * If every version starts later, the latest exact version supplies settings only. */
+    private static BillingService settingsForDate(List<BillingService> versions, String effective) {
+        BillingService previous = latest(versions, BillingDates.serviceDate(effective));
+        return previous != null ? previous : latest(versions, null);
+    }
+
+    private static BillingService latest(List<BillingService> versions, Date asOf) {
+        return versions.stream()
+                .filter(row -> asOf == null || (row.getBillingserviceDate() != null && !row.getBillingserviceDate().after(asOf)))
+                .max(Comparator.comparing(BillingService::getBillingserviceDate, Comparator.nullsFirst(Comparator.naturalOrder()))
+                        .thenComparing(BillingService::getId, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .orElse(null);
     }
 
     private void addApplied(List<FeeScheduleAppliedChange> applied, FeeScheduleAppliedChange change) {

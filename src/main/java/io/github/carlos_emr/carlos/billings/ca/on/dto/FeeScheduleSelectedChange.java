@@ -63,18 +63,28 @@ public record FeeScheduleSelectedChange(
      *         not an amount, or either date is malformed
      */
     public static FeeScheduleSelectedChange fromSubmittedValue(String submittedValue) {
+        // A caller without an import date leaves a blank start for the applying service to resolve.
+        return fromSubmittedValue(submittedValue, null);
+    }
+
+    /** Resolve a submitted blank start against the request date supplied by the import service. */
+    public static FeeScheduleSelectedChange fromSubmittedValue(String submittedValue, LocalDate today) {
         String[] fields = submittedValue == null ? new String[0] : submittedValue.split("\\|", 5);
         if (fields.length != 5) {
             throw new IllegalArgumentException("Expected selected fee schedule change with 5 fields");
         }
-        // Validation only: the fallback date is never used for a non-blank value, and the apply
-        // step resolves a blank one against its own clock.
-        BillingDates.ohipEffectiveDate(fields[2], LocalDate.EPOCH);
-        OhipScheduleDates.terminationDate(fields[3]);
+        String effectiveDate = fields[2];
+        String end = OhipScheduleDates.terminationDate(fields[3]);
+        boolean blankStart = effectiveDate.trim().isEmpty() || "null".equalsIgnoreCase(effectiveDate.trim());
+        if (!blankStart || today != null) {
+            String start = BillingDates.ohipEffectiveDate(effectiveDate, today);
+            OhipScheduleDates.validatePeriod(start, end);
+            effectiveDate = start.replace("-", "");
+        }
         return new FeeScheduleSelectedChange(
                 fields[0],
                 BillingMoney.amount(fields[1]),
-                fields[2],
+                effectiveDate,
                 fields[3],
                 fields[4]);
     }
