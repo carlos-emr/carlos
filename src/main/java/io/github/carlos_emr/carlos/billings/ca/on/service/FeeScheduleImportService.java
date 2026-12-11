@@ -492,6 +492,10 @@ public class FeeScheduleImportService {
         }
 
         try {
+            String feeCode = rawLine.substring(0, 4);
+            if (!feeCode.matches("[A-Za-z0-9_]{4}")) {
+                throw new IllegalArgumentException("Invalid fee code in the first four columns");
+            }
             String effectiveDate = rawLine.substring(4, 12);
             String terminationDate = rawLine.substring(12, 20);
             String start = fileDate("effective date", effectiveDate,
@@ -501,7 +505,7 @@ public class FeeScheduleImportService {
             return new FeeScheduleLine(
                     lineNumber,
                     rawLine,
-                    rawLine.substring(0, 4),
+                    feeCode,
                     start.replace("-", ""),
                     terminationDate,
                     start, end,

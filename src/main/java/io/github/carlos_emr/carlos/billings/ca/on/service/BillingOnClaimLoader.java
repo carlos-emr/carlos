@@ -517,7 +517,7 @@ public class BillingOnClaimLoader {
                 BigDecimal cashTotal = BigDecimal.ZERO;
                 BigDecimal debitTotal = BigDecimal.ZERO;
 
-                ch1Obj = ch1Obj.withNumItems(Integer.parseInt(bi.getServiceCount()));
+                ch1Obj = ch1Obj.withNumItems(new BigDecimal(bi.getServiceCount().trim()));
 
                 for (Integer paymentId : payDao.find3rdPartyPayments(Integer.parseInt(ch1Obj.getId()))) {
                     //because private billing changed, we'll check via paymentTypeId in billing_on_payment

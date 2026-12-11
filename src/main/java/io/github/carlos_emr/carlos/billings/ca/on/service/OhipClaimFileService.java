@@ -1354,7 +1354,8 @@ public class OhipClaimFileService {
             currentClaimHeader = currentClaimHeader.withDob(demoFields.get(2));
             currentClaimHeader = currentClaimHeader.withHin(demoFields.get(3));
             currentClaimHeader = currentClaimHeader.withVer(demoFields.get(4));
-            currentClaimHeader = currentClaimHeader.withProvince(demoFields.get(5));
+            String province = demoFields.get(5);
+            currentClaimHeader = currentClaimHeader.withProvince(province == null ? null : upperAscii(province.trim()));
             currentClaimHeader = currentClaimHeader.withSex(demoFields.get(6));
         }
 

@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.billings.ca.on.dto;
 
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 
+import java.math.BigDecimal;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -66,7 +68,7 @@ class BillingClaimHeaderDtoUnitTest {
                 null, null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null, "100.00",
                 "-10.00", "O", null, null, null, null, null, null, null, null,
-                "401", null, null, null, null, 1))
+                "401", null, null, null, null, BigDecimal.ONE))
                 .isInstanceOf(BillingValidationException.class)
                 .hasMessageContaining("paid");
     }

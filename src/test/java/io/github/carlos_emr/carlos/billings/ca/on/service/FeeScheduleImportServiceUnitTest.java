@@ -170,6 +170,19 @@ class FeeScheduleImportServiceUnitTest {
     }
 
     @Test
+    void shouldReportInvalidFeeCode_whenForcePreviewReadsMalformedCode() {
+        FeeScheduleImportResult result = newService(mock(BillingServiceDao.class)).preview(
+                stream(line("A-01", "00000010050")),
+                new FeeScheduleImportRequest(true, true, true, null, null));
+
+        assertThat(result.changes()).isEmpty();
+        assertThat(result.validationErrors()).singleElement().satisfies(error -> {
+            assertThat(error.lineNumber()).isEqualTo(1);
+            assertThat(error.message()).contains("Invalid fee code");
+        });
+    }
+
+    @Test
     void shouldReportMalformedLines_asValidationErrors() {
         FeeScheduleImportService service = newService(mock(BillingServiceDao.class));
 

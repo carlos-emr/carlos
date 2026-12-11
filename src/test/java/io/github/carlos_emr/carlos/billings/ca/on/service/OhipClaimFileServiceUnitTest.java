@@ -1460,11 +1460,12 @@ class OhipClaimFileServiceUnitTest {
         assertThat(header.getStatus()).isEqualTo("O");
     }
 
-    @Test
-    void shouldKeepWcbPayProgram_whenPatientHealthCardIsOntario() throws Exception {
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"ON", "on", " ON "})
+    void shouldKeepWcbPayProgram_whenPatientHealthCardIsOntario(String province) throws Exception {
         BillingONCHeader1 header = hcpHeader();
         header.setPayProgram("WCB");
-        runClaimWithChart(header, chartWithProvince("ON"));
+        runClaimWithChart(header, chartWithProvince(province));
 
         assertThat(claimRecord(service.getValue(), "12345678")).contains("12345678WCBP");
         assertThat(service.getErrorMsg()).isEmpty();

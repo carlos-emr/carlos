@@ -194,14 +194,16 @@ class BillingOnStatusViewModelAssemblerRoutingUnitTest extends CarlosUnitTestBas
                 .withBillingDate("2026-04-01").withTotal("50.00").withStatus("O");
         when(statusPrep.getItemReportWithSorting(
                 any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
-                .thenReturn(List.of(new ItemReportRow(header.withBillingOnItemId("401"), new BigDecimal("60.00")),
-                        new ItemReportRow(header.withBillingOnItemId("402"), new BigDecimal("-10.00"))));
+                .thenReturn(List.of(new ItemReportRow(header.withBillingOnItemId("401").withNumItems(new BigDecimal("1.5")), new BigDecimal("60.00")),
+                        new ItemReportRow(header.withBillingOnItemId("402").withNumItems(BigDecimal.ONE), new BigDecimal("-10.00"))));
 
         BillingOnStatusViewModel report = assembler.assemble(req, loggedInInfo);
 
         assertThat(report.getBillRows()).extracting(BillingOnStatusViewModel.BillRow::amountPaid)
                 .containsExactly("60.00", "-10.00");
         assertThat(report.getTotalPaid()).isEqualTo("50.00");
+        assertThat(report.getBillRows()).extracting(BillingOnStatusViewModel.BillRow::qty)
+                .containsExactly("1.5", "1");
     }
 
     @ParameterizedTest

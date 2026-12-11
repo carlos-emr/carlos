@@ -12,7 +12,7 @@
 		<notes></notes>
 	</heading>
 	<indicatorQuery>
-		<version>12-10-2026</version>
+		<version>12-11-2026</version>
 		<params>
 			<!-- 
 				Required parameter providers. Value options are:
@@ -47,24 +47,25 @@
 				-- every other patient (unscreened or excluded) is ineligible, so the two columns
 				-- always add up to the patient count.
 				IF ( COUNT(fin.patient) > 0,
-					 SUM( IF( ( fin.mam > 0 ) AND NOT ( fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 1, 0) )
+					 SUM( IF( ( fin.mam > 0 AND fin.refused = 0 ) AND NOT ( fin.refused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 1, 0) )
 				,0 ) AS "% Eligible",
 			
 				IF ( COUNT(fin.patient) > 0,
-					 SUM( IF( ( fin.mam > 0 ) AND NOT ( fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 0, 1) )
+					 SUM( IF( ( fin.mam > 0 AND fin.refused = 0 ) AND NOT ( fin.refused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 0, 1) )
 				,0 ) AS "% Ineligible"
 			
 			FROM (
 				SELECT 
 			
 					d.demographic_no AS patient,
-					IFNULL(MAM.id, 0) AS mam, 
+					IFNULL(MAM.id, 0) AS mam,
+					IFNULL(MAM.refused, -1) AS refused,
 					IFNULL(TRACK.service_code,-1) AS bexclusion,
 					IF(dxr.dxresearch_code IS NULL, 0, 1) AS dxexclusion
 			
 				FROM demographic d
 				LEFT JOIN dxresearch dxr 
-				ON ( d.demographic_no = dxr.demographic_no AND dxr.dxresearch_code LIKE ${dxexclusion} ) 
+				ON ( d.demographic_no = dxr.demographic_no AND IFNULL(dxr.status, 'A') != 'D' AND dxr.dxresearch_code LIKE ${dxexclusion} )
 			
 				-- GET ALL CURRENT MAMOGRAM ENTRIES FROM PREVENTIONS
 				LEFT JOIN ( 
@@ -76,7 +77,6 @@
 						WHERE prevention_type = ${prevention}
 						AND demographic_no > 0
 						AND deleted = 0
-						AND refused = 0
 						AND DATE(prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date}
 						GROUP BY demographic_no
 					)p2
@@ -111,7 +111,7 @@
 		</query>
 	</indicatorQuery>
 	<drillDownQuery>
-		<version>12-10-2026</version>
+		<version>12-11-2026</version>
 		<params>
 			<parameter id="provider" name="provider_no" value="loggedInProvider" />
 			<parameter id="serviceCode" name="billing_service_codes" value="X178A,X178B,X178C,X185A,X185B,X185C" />
@@ -140,7 +140,11 @@
 			<column id="march31" name="IFNULL(ROUND( DATEDIFF( ${upperLimit.date}, DATE(MAM.prevention_date)) / 365.25 * 12, 1 ), 0)" title="March 31" primary="false" />
 			<column id="sept30" name="IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH ), DATE(MAM.prevention_date)) / 365.25 * 12, 1 ), 0)" title="Sept 30" primary="false" />
 			<column id="current" name="IFNULL(ROUND( DATEDIFF( NOW(), DATE(MAM.prevention_date)) / 365.25 * 12, 1 ), 0)" title="Current" primary="false" />
-			<column id="status" name="CASE 
+			<column id="status" name="CASE
+					WHEN IFNULL(MAM.refused, -1) = 2
+						OR dxr.dxresearch_code IS NOT NULL
+						OR IFNULL(TRACK.service_code, -1) LIKE ${exclusionCode}
+					THEN 'Ineligible'
 					WHEN IFNULL(MAM.refused, -1) = -1
 					THEN 'No Test'			
 					WHEN IFNULL(MAM.refused, -1) = 0 
@@ -151,10 +155,7 @@
 					THEN 'Done'			
 					WHEN IFNULL(MAM.refused, -1) = 1
 					THEN 'Refused'			
-					WHEN IFNULL(MAM.refused, -1) = 2 
-						OR dxr.dxresearch_code IS NOT NULL
-						OR IFNULL(TRACK.service_code, -1) LIKE ${exclusionCode}
-					THEN 'Ineligible'			
+
 					ELSE 'Overdue'
 				END" title="Status" primary="false" />
 			<column id="trackingcode" name="IFNULL(TRACK.service_code,0)" title="Tracking / Exclusion Code" primary="false" />
@@ -174,7 +175,11 @@
 				IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH ), DATE(MAM.prevention_date)) / 365.25 * 12, 1 ), 0) AS 'Sept 30',
 				IFNULL(ROUND( DATEDIFF( NOW(), DATE(MAM.prevention_date)) / 365.25 * 12, 1 ), 0) AS 'Current', 
 			
-				CASE 
+				CASE
+					WHEN IFNULL(MAM.refused, -1) = 2
+						OR dxr.dxresearch_code IS NOT NULL
+						OR IFNULL(TRACK.service_code, -1) LIKE ${exclusionCode}
+					THEN 'Ineligible'
 					WHEN IFNULL(MAM.refused, -1) = -1
 					THEN 'No Test'
 			
@@ -189,10 +194,7 @@
 					WHEN IFNULL(MAM.refused, -1) = 1
 					THEN 'Refused'
 			
-					WHEN IFNULL(MAM.refused, -1) = 2 
-						OR dxr.dxresearch_code IS NOT NULL
-						OR IFNULL(TRACK.service_code, -1) LIKE ${exclusionCode}
-					THEN 'Ineligible'
+
 			
 					ELSE 'Overdue'
 				END AS 'Status',
@@ -202,7 +204,7 @@
 			
 			FROM demographic d
 			LEFT JOIN dxresearch dxr 
-			ON ( d.demographic_no = dxr.demographic_no AND dxr.dxresearch_code LIKE ${dxexclusion} ) 
+			ON ( d.demographic_no = dxr.demographic_no AND IFNULL(dxr.status, 'A') != 'D' AND dxr.dxresearch_code LIKE ${dxexclusion} )
 			
 			-- GET ALL CURRENT MAMOGRAM ENTRIES FROM PREVENTIONS
 			LEFT JOIN ( 

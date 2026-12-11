@@ -99,7 +99,7 @@ public final class BillingOnStatusViewModel {
             String errorCode,
             String cash,
             String debit,
-            int qty,
+            String qty,
             String providerName,
             String clinic,
             String clinicBgColor,

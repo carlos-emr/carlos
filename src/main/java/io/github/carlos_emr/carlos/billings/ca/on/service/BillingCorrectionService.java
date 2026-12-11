@@ -40,6 +40,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
+import io.github.carlos_emr.carlos.billings.ca.on.support.BillingReviewServiceParam;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
@@ -721,6 +722,9 @@ public class BillingCorrectionService {
                     + LogSafe.sanitizeForDisplay(serviceDateStr) + "]", e);
         }
 
+        boolean ministry = !"N".equals(requireParam(request, "status").substring(0, 1))
+                && request.getParameter("payProgram") != null
+                && request.getParameter("payProgram").matches("HCP|RMB|WCB");
         Set<BillingONItem> paired = Collections.newSetFromMap(new IdentityHashMap<>());
         Set<BillingONItem> kept = Collections.newSetFromMap(new IdentityHashMap<>());
         List<PostedRow> rows = new ArrayList<>();
@@ -753,11 +757,12 @@ public class BillingCorrectionService {
 
             MiscUtils.getLogger().info("({}) Unit Amount:{}",
                     LogSafe.sanitize(serviceCodeId), LogSafe.sanitize(unit)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-            if (!unit.matches("\\d+")) {
-                MiscUtils.getLogger().warn( // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                        "Bill item {}: non-numeric unit '{}' rewritten to '1'; preserving submission",
-                        LogSafe.sanitize(serviceCodeId), LogSafe.sanitize(unit));
-                unit = "1";
+            unit = unit.isBlank() ? "1" : unit.trim();
+            // The legacy correction form and ser_num column allow five characters.
+            // Preserve plain decimal quantities on existing third-party bills.
+            if (ministry ? !BillingReviewServiceParam.isMinistryServiceCount(unit)
+                    : unit.length() > 5 || !unit.matches("-?\\d+(?:\\.\\d+)?")) {
+                throw new BillingCorrectionRefusedException(Reason.INVALID_UNITS, Integer.toString(i + 1));
             }
             BigDecimal unitAmt = new BigDecimal(unit);
 
@@ -781,11 +786,11 @@ public class BillingCorrectionService {
                     throw new BillingCorrectionRefusedException(Reason.ITEM_FEE_UNAVAILABLE,
                             refusableCode(serviceCodeId));
                 }
-                fee = parseCorrectionFee(nullToEmpty(bService.getValue()).trim(), serviceCodeId)
+                fee = parseCorrectionFee(nullToEmpty(bService.getValue()).trim(), serviceCodeId, ministry)
                         .multiply(unitAmt).setScale(2, RoundingMode.HALF_UP).toPlainString();
                 pricedHere = true;
             } else {
-                parseCorrectionFee(fee, serviceCodeId);
+                parseCorrectionFee(fee, serviceCodeId, ministry);
             }
 
             BillingONItem bItem = new BillingONItem();
@@ -824,9 +829,13 @@ public class BillingCorrectionService {
                 .orElse(null);
     }
 
-    private static BigDecimal parseCorrectionFee(String fee, String serviceCode) {
+    private static BigDecimal parseCorrectionFee(String fee, String serviceCode, boolean ministry) {
         try {
-            return new BigDecimal(fee);
+            BigDecimal amount = new BigDecimal(fee);
+            if (ministry && amount.signum() < 0) {
+                throw new BillingCorrectionRefusedException(Reason.NEGATIVE_MINISTRY_FEE, refusableCode(serviceCode));
+            }
+            return amount;
         } catch (NumberFormatException e) {
             throw new BillingCorrectionRefusedException(Reason.ITEM_FEE_UNAVAILABLE, refusableCode(serviceCode));
         }

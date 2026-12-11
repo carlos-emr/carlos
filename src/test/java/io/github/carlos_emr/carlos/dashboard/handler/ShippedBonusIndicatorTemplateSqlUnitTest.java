@@ -97,14 +97,19 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
         assertThat(sql).contains("IF(dxr.dxresearch_codeISNULL,0,1)ASdxexclusion");
         // One in the status display column and one in the drill-down select.
         assertThat(count(sql, "ORdxr.dxresearch_codeISNOTNULL")).isEqualTo(2);
+        assertThat(count(sql, "IFNULL(dxr.status,'A')!='D'")).isEqualTo(2);
+        assertThat(count(sql, "THEN'Ineligible'")).isEqualTo(2);
+        // Both status CASE expressions must test exclusions before any completed-test result.
+        assertThat(sql.indexOf("THEN'Ineligible'")).isLessThan(sql.indexOf("THEN'Eligible'"));
+        assertThat(sql.lastIndexOf("THEN'Ineligible'")).isLessThan(sql.lastIndexOf("THEN'Eligible'"));
     }
 
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value = {
-            "breast_cancer_bonus.xml | fin.mam>0 | fin.dxexclusion>0ORfin.bexclusionLIKE${exclusionCode}",
-            "cervical_cancer_bonus.xml | fin.pap>0 | fin.refused=2ORfin.dxexclusion>0ORfin.bexclusionLIKE${exclusionCode}",
-            "colorectal_cancer_bonus.xml | fin.colo>0ORfin.fobt>0ORfin.fobtm>0"
-                    + " | fin.refused=2ORfin.dxexclusion>0ORfin.bexclusionLIKE${exclusionCode}"
+            "breast_cancer_bonus.xml | fin.mam>0ANDfin.refused=0 | fin.refused=2ORfin.dxexclusion>0ORfin.bexclusionLIKE${exclusionCode}",
+            "cervical_cancer_bonus.xml | fin.pap>0ANDfin.refused=0 | fin.refused=2ORfin.dxexclusion>0ORfin.bexclusionLIKE${exclusionCode}",
+            "colorectal_cancer_bonus.xml | (fin.colo>0ANDfin.coloRefused=0)OR(fin.fobt>0ANDfin.fobtRefused=0)ORfin.fobtm>0"
+                    + " | fin.coloRefused=2ORfin.fobtRefused=2ORfin.dxexclusion>0ORfin.bexclusionLIKE${exclusionCode}"
     })
     @DisplayName("should count each patient once, so Eligible and Ineligible add up to the patient count")
     void shouldCountEachPatientOnce_forScreeningBonusIndicators(String template, String screened, String excluded)
@@ -118,6 +123,72 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
         assertThat(sql).doesNotContain("))+SUM(IF(");
         assertThat(sql).contains("IF(COUNT(fin.patient)>0,SUM(IF(" + eligible + ",1,0)),0)AS\"%Eligible\"");
         assertThat(sql).contains("IF(COUNT(fin.patient)>0,SUM(IF(" + eligible + ",0,1)),0)AS\"%Ineligible\"");
+    }
+
+    @ParameterizedTest(name = "{0} {1} {2}")
+    @CsvSource({
+            "breast_cancer_bonus.xml, 0, A, Ineligible",
+            "breast_cancer_bonus.xml, 0, D, Eligible",
+            "breast_cancer_bonus.xml, 1, D, Refused",
+            "cervical_cancer_bonus.xml, 0, D, Eligible",
+            "cervical_cancer_bonus.xml, 1, D, Refused",
+            "colorectal_cancer_bonus.xml, 0, D, Eligible",
+            "colorectal_cancer_bonus.xml, 1, D, Refused"
+    })
+    void shouldAgreeOnCompletedScreening_whenTestAndRegistryStatesVary(
+            String template, int refused, String diagnosisStatus, String expected) throws Exception {
+        IndicatorTemplateXML xml = load(template);
+        boolean colorectal = template.startsWith("colorectal");
+        String diagnosis = colorectal ? "V1005" : template.startsWith("breast") ? "V4571" : "V4577";
+        String alias = colorectal ? "COLO" : template.startsWith("breast") ? "MAM" : "PAP";
+
+        // Execute the actual template's CASE and summary predicate over isolated synthetic rows.
+        // Both dates are within the reporting window. A deleted registry entry must not join.
+        String summary = collapse(xml.getIndicatorQuery().replaceAll("(?m)--[^\\r\\n]*", ""));
+        var predicate = Pattern.compile("SUM\\( IF\\( (.+?), 1, 0\\)").matcher(summary);
+        assertThat(predicate.find()).isTrue();
+        String condition = predicate.group(1).replace("${exclusionCode}", "'Q141A'");
+        String status = xml.getDrilldownDisplayColumns().stream()
+                .filter(column -> column.getId().equals("status")).findFirst().orElseThrow().getName()
+                .replaceAll("DATE_SUB\\( \\$\\{upperLimit.date}, INTERVAL \\$\\{lowerLimit.date} MONTH *\\)", "DATE '2024-01-01'")
+                .replace("${upperLimit.date}", "DATE '2026-03-31'")
+                .replace("${exclusionCode}", "'Q141A'");
+
+        try (var connection = java.sql.DriverManager.getConnection("jdbc:h2:mem:;MODE=MySQL", "sa", "");
+             var statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE dxresearch (demographic_no INT, dxresearch_code VARCHAR(10), status CHAR(1))");
+            try (var insert = connection.prepareStatement("INSERT INTO dxresearch VALUES (1, ?, ?)")) {
+                insert.setString(1, diagnosis);
+                insert.setString(2, diagnosisStatus);
+                insert.executeUpdate();
+            }
+            var registryJoin = Pattern.compile("LEFT JOIN dxresearch dxr ON (.+?) LEFT JOIN").matcher(summary);
+            assertThat(registryJoin.find()).isTrue();
+            String on = registryJoin.group(1);
+            for (String parameter : List.of("dxexclusion", "dxexclusionCrohn", "dxexclusionColitis", "dxexclusionHistory")) {
+                String value = valueOf(xml.getIndicatorParameters(), parameter);
+                if (value != null) on = on.replace("${" + parameter + "}", value);
+            }
+            String joins = " FROM (SELECT 1 AS demographic_no) d LEFT JOIN dxresearch dxr ON " + on
+                    + " CROSS JOIN (SELECT " + refused + " AS refused, DATE '2025-03-01' AS prevention_date) " + alias
+                    + " CROSS JOIN (SELECT CAST(NULL AS VARCHAR) AS service_code) TRACK";
+            if (colorectal) {
+                joins += " CROSS JOIN (SELECT CAST(NULL AS INT) AS refused, CAST(NULL AS DATE) AS prevention_date) FOBT"
+                        + " CROSS JOIN (SELECT CAST(NULL AS INT) AS id, CAST(NULL AS DATE) AS dateObserved) FOBTM";
+            }
+            try (var rows = statement.executeQuery("SELECT " + status + joins)) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getString(1)).isEqualTo(expected);
+            }
+            String fields = "1 AS mam, 1 AS pap, 1 AS colo, 0 AS fobt, 0 AS fobtm, "
+                    + refused + " AS refused, " + refused + " AS coloRefused, -1 AS fobtRefused, "
+                    + "CASE WHEN dxr.dxresearch_code IS NULL THEN 0 ELSE 1 END AS dxexclusion, 'NONE' AS bexclusion";
+            try (var rows = statement.executeQuery(
+                    "SELECT CASE WHEN " + condition + " THEN 1 ELSE 0 END FROM (SELECT " + fields + joins + ") fin")) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getInt(1)).isEqualTo(expected.equals("Eligible") ? 1 : 0);
+            }
+        }
     }
 
     @Test

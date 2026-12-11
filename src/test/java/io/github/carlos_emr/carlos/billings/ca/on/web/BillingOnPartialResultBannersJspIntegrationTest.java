@@ -189,7 +189,7 @@ class BillingOnPartialResultBannersJspIntegrationTest {
     @Test
     void shouldRenderUsablePatientAndInvoiceLinks_whenTheStatusReportListsABill() throws Exception {
         var bill = new BillingOnStatusViewModel.BillRow("1", "", "42&v=2", "Synthetic & Co", "", "", "", "",
-                "", "", "", "", "", "107/2", "ERR", "", "", 1, "", "", "", "", false, false, "");
+                "", "", "", "", "", "107/2", "ERR", "", "", "1.5", "", "", "", "", false, false, "");
         var model = BillingOnStatusViewModel.builder().billRows(List.of(bill)).build();
         var html = server.render(PAGES + "billingONStatus.jsp", request -> request.setAttribute("statusModel", model))
                 .assertOk().document();

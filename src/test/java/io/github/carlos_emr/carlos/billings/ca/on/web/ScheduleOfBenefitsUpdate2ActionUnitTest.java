@@ -169,7 +169,8 @@ class ScheduleOfBenefitsUpdate2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"not-a-valid-change", "Ａ007A|10.00|20260428|99999999|FAKE fee"})
+    @ValueSource(strings = {"not-a-valid-change", "Ａ007A|10.00|20260428|99999999|FAKE fee",
+            "A007A||20260428|99999999|FAKE fee"})
     void shouldRejectMalformedSelectedChange_withoutApplyingSelectedRows(String invalidChange) throws Exception {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
                 .thenReturn(true);

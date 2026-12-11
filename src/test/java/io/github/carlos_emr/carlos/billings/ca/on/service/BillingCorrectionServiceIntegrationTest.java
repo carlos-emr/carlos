@@ -433,6 +433,59 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
                 .satisfies(payment -> assertThat(payment.getTotal_payment()).isEqualByComparingTo("75.00"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"1.5", "12.34"})
+    void shouldPreservePrivateInvoiceTotal_whenCommentChangesOnFractionalUnits(String units) {
+        persistedHeader.setPayProgram("PAT");
+        persistedHeader.setTotal(new BigDecimal("30.00"));
+        persistItem("A007A", units, "30.00");
+        prepareCorrection("PAT");
+        request.setParameter("status", "O");
+        request.setParameter("oldStatus", "thirdParty");
+        renderRow(0, "A007A", units, "30.00");
+        request.setParameter("comment", "corrected comment");
+
+        service.updateInvoice(loggedInInfo, request);
+
+        BillingONCHeader1 reloaded = reloadWithItems();
+        assertThat(reloaded.getBillingItems()).singleElement().satisfies(item -> {
+            assertThat(item.getServiceCount()).isEqualTo(units);
+            assertThat(item.getFee()).isEqualTo("30.00");
+        });
+        assertThat(reloaded.getTotal()).isEqualByComparingTo("30.00");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "1.5", "100"})
+    void shouldRefuseMinistryUnits_whenCorrectingAClaim(String units) {
+        persistItem("A007A", "1", "30.00");
+        prepareCorrection("HCP");
+        renderRow(0, "A007A", "1", "30.00");
+        postRow(0, "A007A", units, "30.00");
+
+        assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, request))
+                .isInstanceOfSatisfying(BillingCorrectionRefusedException.class,
+                        refused -> assertThat(refused.reason()).isEqualTo(BillingCorrectionRefusedException.Reason.INVALID_UNITS));
+        assertThat(reloadWithItems().getBillingItems()).singleElement()
+                .satisfies(item -> assertThat(item.getServiceCount()).isEqualTo("1"));
+    }
+
+    @Test
+    void shouldRefuseNegativeMinistryFee_evenWhenClaimTotalWouldRemainPositive() {
+        persistItem("A007A", "1", "30.00");
+        persistItem("K005A", "1", "20.00");
+        prepareCorrection("HCP");
+        renderRow(0, "A007A", "1", "30.00");
+        renderRow(1, "K005A", "1", "20.00");
+        postRow(0, "A007A", "1", "-5.00");
+
+        assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, request))
+                .isInstanceOfSatisfying(BillingCorrectionRefusedException.class,
+                        refused -> assertThat(refused.reason()).isEqualTo(BillingCorrectionRefusedException.Reason.NEGATIVE_MINISTRY_FEE));
+        assertThat(reloadWithItems().getBillingItems()).extracting(BillingONItem::getFee)
+                .containsExactlyInAnyOrder("30.00", "20.00");
+    }
+
     @Test
     void shouldScaleTheUnitFee_whenOnlyTheUnitCountIsCorrected() {
         // The correction page shows and posts back the stored line total (2 x $10.00 = $20.00).

@@ -12,7 +12,7 @@
 		<notes></notes>
 	</heading>
 	<indicatorQuery>
-		<version>12-10-2026</version>
+		<version>12-11-2026</version>
 		<params>
 			<!-- 
 				Required parameter providers. Value options are:
@@ -52,27 +52,28 @@
 				-- every other patient (unscreened or excluded) is ineligible, so the two columns
 				-- always add up to the patient count.
 				IF ( COUNT(fin.patient) > 0,
-					 SUM( IF( ( fin.colo > 0 OR fin.fobt > 0 OR fin.fobtm > 0 ) AND NOT ( fin.refused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 1, 0) )
+					 SUM( IF( ( (fin.colo > 0 AND fin.coloRefused = 0) OR (fin.fobt > 0 AND fin.fobtRefused = 0) OR fin.fobtm > 0 ) AND NOT ( fin.coloRefused = 2 OR fin.fobtRefused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 1, 0) )
 				,0 ) AS "% Eligible",
 			
 				IF ( COUNT(fin.patient) > 0,
-					 SUM( IF( ( fin.colo > 0 OR fin.fobt > 0 OR fin.fobtm > 0 ) AND NOT ( fin.refused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 0, 1) )
+					 SUM( IF( ( (fin.colo > 0 AND fin.coloRefused = 0) OR (fin.fobt > 0 AND fin.fobtRefused = 0) OR fin.fobtm > 0 ) AND NOT ( fin.coloRefused = 2 OR fin.fobtRefused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 0, 1) )
 				,0 ) AS "% Ineligible"
 				
 			FROM (
 				SELECT
 			
 					d.demographic_no AS patient,
-					IFNULL(COLO.refused, -1) AS refused,
+					IFNULL(COLO.refused, -1) AS coloRefused,
+					IFNULL(FOBT.refused, -1) AS fobtRefused,
 					IFNULL(TRACK.service_code,-1) AS bexclusion,
 					IF(dxr.dxresearch_code IS NULL, 0, 1) AS dxexclusion,
 					IFNULL(COLO.id,0) AS colo,
 					IFNULL(FOBT.id,0) AS fobt,
-					IFNULL(FOBTM.dataField,0) AS fobtm
+					IFNULL(FOBTM.id,0) AS fobtm
 			
 				FROM demographic d
 				LEFT JOIN dxresearch dxr 
-				ON ( d.demographic_no = dxr.demographic_no AND ( dxr.dxresearch_code LIKE ${dxexclusionCrohn} OR dxr.dxresearch_code LIKE ${dxexclusionColitis} OR dxr.dxresearch_code LIKE ${dxexclusionHistory} ) )
+				ON ( d.demographic_no = dxr.demographic_no AND IFNULL(dxr.status, 'A') != 'D' AND ( dxr.dxresearch_code LIKE ${dxexclusionCrohn} OR dxr.dxresearch_code LIKE ${dxexclusionColitis} OR dxr.dxresearch_code LIKE ${dxexclusionHistory} ) )
 			
 				-- LOOK FOR CURRENT COLONOSCOPY
 				LEFT JOIN ( 
@@ -114,7 +115,7 @@
 			
 				-- LOOK FOR FOBT IN MEASUREMENTS.
 				LEFT JOIN (
-					SELECT m1.dataField, m1.demographicNo, m1.dateObserved
+					SELECT m1.id, m1.demographicNo, m1.dateObserved
 					FROM measurements m1
 					INNER JOIN (
 						SELECT MAX(id) AS id
@@ -160,7 +161,7 @@
 		</query>
 	</indicatorQuery>
 	<drillDownQuery>
-		<version>12-10-2026</version>
+		<version>12-11-2026</version>
 		<params>
 			<parameter id="provider" name="provider_no" value="loggedInProvider" />
 			<parameter id="pstatus" name="Patient Status" value="'%AC%'" />
@@ -232,25 +233,24 @@
 					THEN IFNULL(ROUND( DATEDIFF( NOW(), DATE(FOBTM.dateObserved)) / 365.25 * 12, 1 ), 0)
 					ELSE 0
 				END" title="Current" primary="false" />
-			<column id="status" name="CASE 
+			<column id="status" name="CASE
+					WHEN IFNULL(COLO.refused, -1) = 2 OR IFNULL(FOBT.refused, -1) = 2
+						OR dxr.dxresearch_code IS NOT NULL
+						OR IFNULL(TRACK.service_code, -1) LIKE ${exclusionCode}
+					THEN 'Ineligible'
 					WHEN COLO.refused IS NULL AND FOBT.refused IS NULL AND FOBTM.id IS NULL
 					THEN 'No Test'		
-					WHEN ( IFNULL(COLO.refused, -1) = 0 OR IFNULL(FOBT.refused, -1) = 0 OR IFNULL(FOBTM.id, -1) > 0 )
-						AND ( DATE(COLO.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} 
-								OR DATE(FOBT.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} 
-								OR DATE(FOBTM.dateObserved) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
+					WHEN ( IFNULL(COLO.refused, -1) = 0 AND DATE(COLO.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
+						OR ( IFNULL(FOBT.refused, -1) = 0 AND DATE(FOBT.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
+						OR ( IFNULL(FOBTM.id, -1) > 0 AND DATE(FOBTM.dateObserved) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
 					THEN 'Eligible'		
-					WHEN ( IFNULL(COLO.refused, -1) = 0 OR IFNULL(FOBT.refused, -1) = 0 OR IFNULL(FOBTM.id, -1) > 0 )
-						AND ( DATE(COLO.prevention_date) > ${upperLimit.date} 
-								OR DATE(FOBT.prevention_date) > ${upperLimit.date} 
-								OR DATE(FOBTM.dateObserved) > ${upperLimit.date} )
+					WHEN ( IFNULL(COLO.refused, -1) = 0 AND DATE(COLO.prevention_date) > ${upperLimit.date} )
+						OR ( IFNULL(FOBT.refused, -1) = 0 AND DATE(FOBT.prevention_date) > ${upperLimit.date} )
+						OR ( IFNULL(FOBTM.id, -1) > 0 AND DATE(FOBTM.dateObserved) > ${upperLimit.date} )
 					THEN 'Done'		
 					WHEN IFNULL( COLO.refused, -1) = 1 OR IFNULL(FOBT.refused, -1) = 1
 					THEN 'Refused'		
-					WHEN IFNULL(COLO.refused, -1) = 2 OR IFNULL(FOBT.refused, -1) = 2 
-						OR dxr.dxresearch_code IS NOT NULL
-						OR IFNULL(TRACK.service_code, -1) LIKE ${exclusionCode}
-					THEN 'Ineligible'		
+
 					ELSE 'Overdue'
 				END" title="Status" primary="false" />
 			<column id="trackingcode" name="IFNULL(TRACK.service_code,0)" title="Tracking / Exclusion Code" primary="false" />
@@ -316,29 +316,28 @@
 					ELSE 0
 				END AS 'Current',
 		
-				CASE 
+				CASE
+					WHEN IFNULL(COLO.refused, -1) = 2 OR IFNULL(FOBT.refused, -1) = 2
+						OR dxr.dxresearch_code IS NOT NULL
+						OR IFNULL(TRACK.service_code, -1) LIKE ${exclusionCode}
+					THEN 'Ineligible'
 					WHEN COLO.refused IS NULL AND FOBT.refused IS NULL AND FOBTM.id IS NULL
 					THEN 'No Test'
 		
-					WHEN ( IFNULL(COLO.refused, -1) = 0 OR IFNULL(FOBT.refused, -1) = 0 OR IFNULL(FOBTM.id, -1) > 0 )
-						AND ( DATE(COLO.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} 
-								OR DATE(FOBT.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} 
-								OR DATE(FOBTM.dateObserved) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
+					WHEN ( IFNULL(COLO.refused, -1) = 0 AND DATE(COLO.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
+						OR ( IFNULL(FOBT.refused, -1) = 0 AND DATE(FOBT.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
+						OR ( IFNULL(FOBTM.id, -1) > 0 AND DATE(FOBTM.dateObserved) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
 					THEN 'Eligible'
 		
-					WHEN ( IFNULL(COLO.refused, -1) = 0 OR IFNULL(FOBT.refused, -1) = 0 OR IFNULL(FOBTM.id, -1) > 0 )
-						AND ( DATE(COLO.prevention_date) > ${upperLimit.date} 
-								OR DATE(FOBT.prevention_date) > ${upperLimit.date} 
-								OR DATE(FOBTM.dateObserved) > ${upperLimit.date} )
+					WHEN ( IFNULL(COLO.refused, -1) = 0 AND DATE(COLO.prevention_date) > ${upperLimit.date} )
+						OR ( IFNULL(FOBT.refused, -1) = 0 AND DATE(FOBT.prevention_date) > ${upperLimit.date} )
+						OR ( IFNULL(FOBTM.id, -1) > 0 AND DATE(FOBTM.dateObserved) > ${upperLimit.date} )
 					THEN 'Done'
 		
 					WHEN IFNULL( COLO.refused, -1) = 1 OR IFNULL(FOBT.refused, -1) = 1
 					THEN 'Refused'
 		
-					WHEN IFNULL(COLO.refused, -1) = 2 OR IFNULL(FOBT.refused, -1) = 2 
-						OR dxr.dxresearch_code IS NOT NULL
-						OR IFNULL(TRACK.service_code, -1) LIKE ${exclusionCode}
-					THEN 'Ineligible'
+
 		
 					ELSE 'Overdue'
 				END AS 'Status',
@@ -348,7 +347,7 @@
 		
 			FROM demographic d
 			LEFT JOIN dxresearch dxr 
-			ON ( d.demographic_no = dxr.demographic_no AND ( dxr.dxresearch_code LIKE ${dxexclusionCrohn} OR dxr.dxresearch_code LIKE ${dxexclusionColitis} OR dxr.dxresearch_code LIKE ${dxexclusionHistory} ) )
+			ON ( d.demographic_no = dxr.demographic_no AND IFNULL(dxr.status, 'A') != 'D' AND ( dxr.dxresearch_code LIKE ${dxexclusionCrohn} OR dxr.dxresearch_code LIKE ${dxexclusionColitis} OR dxr.dxresearch_code LIKE ${dxexclusionHistory} ) )
 		
 			-- LOOK FOR CURRENT COLONOSCOPY
 			LEFT JOIN ( 

@@ -12,7 +12,7 @@
 		<notes></notes>
 	</heading>
 	<indicatorQuery>
-		<version>12-10-2026</version>
+		<version>12-11-2026</version>
 		<params>
 			<!-- 
 				Required parameter providers. Value options are:
@@ -47,11 +47,11 @@
 				-- every other patient (unscreened or excluded) is ineligible, so the two columns
 				-- always add up to the patient count.
 				IF ( COUNT(fin.patient) > 0,
-					 SUM( IF( ( fin.pap > 0 ) AND NOT ( fin.refused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 1, 0) )
+					 SUM( IF( ( fin.pap > 0 AND fin.refused = 0 ) AND NOT ( fin.refused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 1, 0) )
 				,0 ) AS "% Eligible",
 			
 				IF ( COUNT(fin.patient) > 0,
-					 SUM( IF( ( fin.pap > 0 ) AND NOT ( fin.refused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 0, 1) )
+					 SUM( IF( ( fin.pap > 0 AND fin.refused = 0 ) AND NOT ( fin.refused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 0, 1) )
 				,0 ) AS "% Ineligible"
 			
 			FROM (
@@ -66,7 +66,7 @@
 			
 				FROM demographic d
 				LEFT JOIN dxresearch dxr 
-				ON ( d.demographic_no = dxr.demographic_no AND dxr.dxresearch_code LIKE ${dxexclusion} ) 
+				ON ( d.demographic_no = dxr.demographic_no AND IFNULL(dxr.status, 'A') != 'D' AND dxr.dxresearch_code LIKE ${dxexclusion} )
 			
 				-- GET ALL CURRENT PAP ENTRIES FROM PREVENTIONS
 				LEFT JOIN ( 
@@ -111,7 +111,7 @@
 		</query>
 	</indicatorQuery>
 	<drillDownQuery>
-		<version>12-10-2026</version>
+		<version>12-11-2026</version>
 		<params>
 			<parameter id="provider" name="provider_no" value="loggedInProvider" />
 			<parameter id="exclusionCode" name="billing_exclusion_code" value="'Q140A'" />
@@ -141,7 +141,11 @@
 			<column id="march31" name="IFNULL(ROUND( DATEDIFF( ${upperLimit.date}, DATE(PAP.prevention_date)) / 365.25 * 12, 1 ), 0)" title="March 31" primary="false" />
 			<column id="sept30" name="IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH  ), DATE(PAP.prevention_date)) / 365.25 * 12, 1 ), 0)" title="Sept 30" primary="false" />
 			<column id="today" name="IFNULL(ROUND( DATEDIFF( NOW(), DATE(PAP.prevention_date)) / 365.25 * 12, 1 ), 0)" title="Today" primary="false" />
-			<column id="status" name="CASE 
+			<column id="status" name="CASE
+					WHEN IFNULL(PAP.refused, -1) = 2
+						OR dxr.dxresearch_code IS NOT NULL
+						OR IFNULL(TRACK.service_code, -1) LIKE ${exclusionCode}
+					THEN 'Ineligible'
 					WHEN PAP.refused IS NULL
 					THEN 'No Test'		
 					WHEN IFNULL(PAP.refused, -1) = 0 
@@ -152,10 +156,7 @@
 					THEN 'Done'		
 					WHEN IFNULL(PAP.refused, -1) = 1
 					THEN 'Refused'		
-					WHEN IFNULL(PAP.refused, -1) = 2 
-						OR dxr.dxresearch_code IS NOT NULL
-						OR IFNULL(TRACK.service_code, -1) LIKE ${exclusionCode}
-					THEN 'Ineligible'		
+
 					ELSE 'Overdue'
 				END" title="Status" primary="false" />
 			<column id="trackingcode" name="IFNULL(TRACK.service_code,0)" title="Tracking / Exclusion Code" primary="false" />
@@ -174,7 +175,11 @@
 				IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH  ), DATE(PAP.prevention_date)) / 365.25 * 12, 1 ), 0) AS 'Sept 30',
 				IFNULL(ROUND( DATEDIFF( NOW(), DATE(PAP.prevention_date)) / 365.25 * 12, 1 ), 0) AS 'Today', 
 		
-				CASE 
+				CASE
+					WHEN IFNULL(PAP.refused, -1) = 2
+						OR dxr.dxresearch_code IS NOT NULL
+						OR IFNULL(TRACK.service_code, -1) LIKE ${exclusionCode}
+					THEN 'Ineligible'
 					WHEN PAP.refused IS NULL
 					THEN 'No Test'
 		
@@ -189,10 +194,7 @@
 					WHEN IFNULL(PAP.refused, -1) = 1
 					THEN 'Refused'
 		
-					WHEN IFNULL(PAP.refused, -1) = 2 
-						OR dxr.dxresearch_code IS NOT NULL
-						OR IFNULL(TRACK.service_code, -1) LIKE ${exclusionCode}
-					THEN 'Ineligible'
+
 		
 					ELSE 'Overdue'
 				END AS 'Status',
@@ -201,7 +203,7 @@
 				IFNULL(BILL.service_code,0) AS 'Service Code'
 			FROM demographic d
 			LEFT JOIN dxresearch dxr 
-			ON ( d.demographic_no = dxr.demographic_no AND dxr.dxresearch_code LIKE ${dxexclusion} ) 
+			ON ( d.demographic_no = dxr.demographic_no AND IFNULL(dxr.status, 'A') != 'D' AND dxr.dxresearch_code LIKE ${dxexclusion} )
 		
 			-- GET ALL PAP ENTRIES FROM PREVENTIONS
 			LEFT JOIN ( 
