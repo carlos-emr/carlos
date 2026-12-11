@@ -72,13 +72,15 @@ it appears in the asset names, with every '-' written as '.' (2026.08.0.alpha14)
        $R/carlos-emr-drugref_<version>_all.deb $R/carlos-emr-drugref_<version>_all.deb.sha256 \
        $R/carlos-ctl_<ctl-version>_all.deb $R/carlos-ctl_<ctl-version>_all.deb.sha256
 
-Verify, then install:
+When the release carries the ModSecurity backport, also download the
+libmodsecurity3t64 and libmodsecurity-dev .debs and their checksums into the
+same empty directory. They upgrade Ubuntu 26.04's 3.0.14 engine to 3.0.17,
+which fixes CVE-2026-52747 and CVE-2026-104269. Keep a newer fixed Ubuntu
+pair if it is already installed and omit the two older backport downloads.
 
-  sha256sum -c carlos-emr_<version>_amd64.deb.sha256
-  sha256sum -c carlos-emr-drugref_<version>_all.deb.sha256
-  sha256sum -c carlos-ctl_<ctl-version>_all.deb.sha256
-  sudo apt install --no-remove ./carlos-emr_<version>_amd64.deb \
-      ./carlos-emr-drugref_<version>_all.deb ./carlos-ctl_<ctl-version>_all.deb
+Verify and install the release's packages in one transaction.
+
+  sha256sum -c ./*.deb.sha256 && sudo apt install --no-remove ./*.deb
 
 Releases up to and including 2026.08.0-alpha13 publish carlos-emr as _all.deb
 and the renderer as a real carlos-emr-eform-renderer_<version>_amd64.deb; adjust

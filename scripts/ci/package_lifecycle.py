@@ -9,6 +9,7 @@ from junit_evidence import EvidenceError
 from installed_package_state import version_allowed
 from o19_package_lifecycle import OSCAR_COMMIT, contract_digest
 from lifecycle_baselines import BASELINE_TAGS, CANDIDATE_CLI_FLOOR, candidate_cli, required_baselines
+from modsecurity_packages import NAMES
 
 ROLES = {'clean', *BASELINE_TAGS, 'o19-resume'}
 RESUME_ASSERTIONS = {'ubuntu-systemd-prerequisite', 'pinned-installation', 'dependency-contract',
@@ -111,7 +112,8 @@ def validate_config(document):
             or set(document['packages']) != {'target', *BASELINE_TAGS.values()}):
         raise EvidenceError('Lifecycle needs an immutable runtime, trust/browser paths and all package baselines')
     for packages in document['packages'].values():
-        if not isinstance(packages, dict) or set(packages) != {'emr', 'drugref', 'ctl'}:
+        base_packages = {'emr', 'drugref', 'ctl'}
+        if not isinstance(packages, dict) or set(packages) not in (base_packages, base_packages | set(NAMES)):
             raise EvidenceError('Lifecycle package set is incomplete')
         for row in packages.values():
             if (not isinstance(row, dict) or set(row) != {'path', 'sha256'}

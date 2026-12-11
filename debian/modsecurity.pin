@@ -1,0 +1,8 @@
+# ModSecurity source with both CVE-2026-52747 and CVE-2026-104269 fixed.
+upstream_version=3.0.17
+upstream_sha256=f283b33d5c21130fd3a15c84a93a1abe12bd1949edaf44288b12af571b671a50
+# Packaging from the signed modsecurity_3.0.16-1.dsc in Ubuntu's archive.
+packaging_version=3.0.16-1
+packaging_sha256=12ae3c2d9ca093f241808a11ea7cf588c48ba11e8eb1018c46271563c3131d0b
+# Sort after 3.0.17 and before the distribution's 3.0.17-1.
+deb_version=3.0.17-1~carlos26.04.1

@@ -200,6 +200,19 @@ sd_invoke() {
     deb-systemd-invoke "$@"
 }
 
+# Reloading reuses the nginx master's existing ModSecurity mapping. Compare
+# the mapped inode with the installed library so an upgrade takes effect even
+# when the unchanged front-door listeners would otherwise only need a reload.
+nginx_uses_installed_modsecurity() {
+    modsecurity_pid=$(systemctl show --property=MainPID --value nginx.service) || return 1
+    case "$modsecurity_pid" in ''|0|*[!0-9]*) return 1 ;; esac
+    modsecurity_lib=$(readlink -e /usr/lib/x86_64-linux-gnu/libmodsecurity.so.3) || return 1
+    modsecurity_inode=$(stat -Lc '%i' -- "$modsecurity_lib") || return 1
+    awk -v inode="$modsecurity_inode" -v library="$modsecurity_lib" \
+        '"i" $5 == "i" inode && $6 == library && NF == 6 { mapped = 1 } END { exit !mapped }' \
+        "/proc/$modsecurity_pid/maps"
+}
+
 # CARLOS_BIND_IP as Settings reads it: the last value, without surrounding
 # space or brackets; the wildcard when unset.
 configured_bind_ip() {
@@ -2394,6 +2407,9 @@ OAUTH_ACCESS_DEFAULTS
                         if [ "${NGINX_LIMIT_ZONES_CHANGED}" = 1 ]; then
                             echo "carlos-emr: nginx limit zone declarations changed; restarting nginx so the updated rate-limit keys and CSP take effect." >&2
                             NGINX_ACTION=restart
+                        elif ! nginx_uses_installed_modsecurity; then
+                            echo "carlos-emr: restarting nginx to load the installed ModSecurity library." >&2
+                            NGINX_ACTION=restart
                         else
                             NGINX_ACTION=reload
                         fi ;;
@@ -2437,6 +2453,10 @@ OAUTH_ACCESS_DEFAULTS
                             mark_incomplete "nginx did not bind the configured front-door listeners" "${FRONT_DOOR_BLOCKERS}"
                         fi
                     fi
+                fi
+                if [ -n "${NGINX_ACTION}" ] && ! nginx_uses_installed_modsecurity; then
+                    echo "carlos-emr: WARNING: nginx has not loaded the installed ModSecurity library (systemctl status nginx; journalctl -u nginx)." >&2
+                    mark_incomplete "nginx is not using the installed ModSecurity library"
                 fi
             fi
         else

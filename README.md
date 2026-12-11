@@ -30,10 +30,10 @@ ModSecurity web application firewall, HTTPS, scheduled encrypted backups,
 eForm PDF rendering, and the `carlos-ctl` administration tool — with every
 long-running component under an unprivileged account.
 
+Download the release's `.deb` files and checksums into one empty directory.
+
 ```bash
-sudo apt install ./carlos-emr_<version>_amd64.deb \
-                 ./carlos-ctl_<ctl-version>_all.deb \
-                 ./carlos-emr-drugref_<version>_all.deb
+sha256sum -c ./*.deb.sha256 && sudo apt install --no-remove ./*.deb
 sudo carlos-ctl check
 ```
 
