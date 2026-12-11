@@ -949,7 +949,9 @@ public class Contact2Action extends ActionSupport {
         var checked = phones.check();
         if (checked.refused()) return phones.refuse(checked, response);
         phones.save(checked, () -> {
-            BeanUtils.copyProperties(bound, row, "id", "residencePhone", "cellPhone", "workPhone", "workPhoneExtension", "fax");
+            // The phone alias writes residencePhone, and the professional organizationName alias writes firstName.
+            BeanUtils.copyProperties(bound, row, "id", "organizationName", "phone", "residencePhone",
+                    "cellPhone", "workPhone", "workPhoneExtension", "fax");
             write.run();
         }, row::getId);
         return null;
