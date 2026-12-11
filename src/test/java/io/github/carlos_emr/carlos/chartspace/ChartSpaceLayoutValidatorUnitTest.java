@@ -437,4 +437,32 @@ class ChartSpaceLayoutValidatorUnitTest {
                     .isInstanceOf(IllegalStateException.class);
         }
     }
+
+    @Nested
+    @DisplayName("checking one issued widget again")
+    class OneWidget {
+
+        @Test
+        @DisplayName("should give back a widget whose type is registered and whose settings it still accepts")
+        void shouldGiveTheWidget_forAValidDefinition() {
+            assertThat(validator.widget("{\"type\":\"latestResult\",\"settings\":{\"code\":\"ECG\"}}"))
+                    .contains(new ChartSpaceWidget("latestResult", "Latest ECG", Map.of("code", "ECG")));
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"{", "[]", "{\"type\":\"photos\",\"settings\":{}}",
+                "{\"type\":\"latestResult\",\"settings\":{\"code\":\"RETIRED\"}}", "{\"settings\":{\"code\":\"ECG\"}}"})
+        @DisplayName("should give nothing for unreadable text, an unknown type or settings no longer accepted")
+        void shouldGiveNothing_forADefinitionThatNoLongerValidates(String json) {
+            assertThat(validator.widget(json)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("should give nothing for text longer than a layout may be")
+        void shouldGiveNothing_whenTooLong() {
+            assertThat(validator.widget("{\"type\":\"latestResult\",\"settings\":{\"code\":\"ECG\"}}"
+                    + " ".repeat(ChartSpaceLayoutValidator.MAX_JSON_LENGTH))).isEmpty();
+        }
+    }
 }

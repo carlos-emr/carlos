@@ -9,6 +9,7 @@ const MODULE = path.join(__dirname, '..', 'src', 'main', 'webapp', 'js', 'charts
 const I18N = {
   msgNoAccess: 'You do not have access to this section',
   msgError: 'This section could not be loaded',
+  msgChanged: 'This box has changed. Reload the chart to show it.',
   photo: { take: 'Take a photo', upload: 'Upload a photo', saving: 'Saving', savingContinues: 'Saving; closing keeps saving', cancel: 'Cancel', close: 'Close', saved: 'Saved', failed: 'Failed', wrongType: 'Wrong type', open: 'Open the photo' }
 };
 const NONE = { status: 'EMPTY', items: [] };
@@ -49,6 +50,22 @@ test('without document read the box says so and offers no buttons', async () => 
     const body = page.doc.createElement('div');
     block.render(body, vm, I18N);
     assert.equal(body.textContent, 'You do not have access to this section');
+    assert.equal(byClass(body, 'cs-photo-add').length, 0);
+  } finally {
+    page.done();
+  }
+});
+
+test('a photo box whose widget the server no longer has says it changed, and shows no photo or bar', async () => {
+  const page = setUp();
+  try {
+    const block = page.api.photoBlock('w1', { canWrite: true });
+    const vm = block.toViewModel({ status: 'CHANGED', items: [photo(1)] });
+    assert.deepEqual(vm, { state: 'CHANGED', items: [] });
+    const body = page.doc.createElement('div');
+    block.render(body, vm, I18N);
+    assert.equal(body.textContent, I18N.msgChanged);
+    assert.equal(byClass(body, 'cs-state-changed').length, 1);
     assert.equal(byClass(body, 'cs-photo-add').length, 0);
   } finally {
     page.done();

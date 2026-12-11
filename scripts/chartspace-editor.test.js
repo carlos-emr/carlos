@@ -83,7 +83,8 @@ function attach({ template, buttons = [], opener, extra } = {}) {
     ChartSpace: { edit, layout: layoutApi, header }
   };
   if (win.opener && win.opener.ChartSpace) {
-    win.opener.ChartSpace.applyLayout = (json, saved) => told.push({ layout: JSON.parse(json), saved });
+    win.opener.ChartSpace.applyLayout = (json, saved, keys) => told.push(Object.assign({ layout: JSON.parse(json), saved },
+      keys === undefined ? {} : { widgetKeys: JSON.parse(keys) }));
   }
   global.window = win;
   delete require.cache[require.resolve(EDITOR_PATH)];
@@ -175,6 +176,23 @@ test('from a chart, a check answered after Discard does not bring the discarded 
   await settle();
   assert.deepEqual(page.told, [{ layout: START, saved: true }], 'the chart keeps the saved layout');
   assert.deepEqual(page.layout(), START);
+});
+
+test('from a chart, a checked change goes to that chart with the keys the server issued for its widgets', async () => {
+  const opener = { closed: false, ChartSpace: {} };
+  const page = attach({ template: { sample: 'some', from: 'echart' }, opener });
+  page.change();
+  await page.tick();
+  assert.equal(page.sent(0).method, 'check');
+  const checked = Object.assign(JSON.parse(page.sent(0).layout),
+    { widgets: { w1: { type: 'latestResult', title: 'Weight', settings: { types: ['WT'] } } } });
+  const widgetKeys = { w1: 'a'.repeat(64) };
+  page.requests[0].resolve({ ok: true, headers: { get: () => 'application/json' },
+    json: () => Promise.resolve({ layout: checked, checked: true, widgetKeys }) });
+  await settle();
+  // The chart's widget boxes read by these keys after its reload (ChartSpaceIssuedWidgets), so a
+  // widget id reused for another widget is read as the widget this chart shows.
+  assert.deepEqual(page.told, [{ layout: checked, saved: false, widgetKeys }]);
 });
 
 test('Done sends the change still waiting and leaves once it is saved; a failed save keeps the editor open', async () => {

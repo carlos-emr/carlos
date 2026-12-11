@@ -24,6 +24,7 @@ const I18N = {
   msgEmpty: 'No records',
   msgNoAccess: 'You do not have access to this section',
   msgError: 'This section could not be loaded',
+  msgChanged: 'This box has changed. Reload the chart to show it.',
   flags: {
     ABNORMAL: 'Abnormal', URGENT: 'Urgent', UNREAD: 'Unread', OVERDUE: 'Overdue',
     HIGH_PRIORITY: 'High priority', NO_REPORT: 'No report'
@@ -135,6 +136,18 @@ test('render shows NO_ACCESS as text with a decorative icon', () => {
     block.render(body, { state: 'NO_ACCESS', items: [] }, I18N, {});
     assert.equal(body.textContent, I18N.msgNoAccess);
     assert.equal(byClass(body, 'cs-icon')[0].getAttribute('aria-hidden'), 'true');
+  });
+});
+
+test('a widget box whose widget the server no longer has says it changed, with no rows', () => {
+  assert.deepEqual(rows.toViewModel({ status: 'CHANGED', items: [{ title: 'FAKE', value: '74' }] }),
+    { state: 'CHANGED', items: [] }, 'rows sent with CHANGED are never shown');
+  withDom((block, doc) => {
+    const body = doc.createElement('div');
+    block.render(body, { state: 'CHANGED', items: [] }, I18N, {});
+    assert.equal(body.textContent, I18N.msgChanged);
+    assert.equal(byClass(body, 'cs-state-changed').length, 1);
+    assert.equal(byClass(body, 'cs-icon-changed')[0].getAttribute('aria-hidden'), 'true');
   });
 });
 

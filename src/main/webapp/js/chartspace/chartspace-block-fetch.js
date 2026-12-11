@@ -22,7 +22,8 @@
 
 /*
  * ChartSpace block request (#4349): GET encounter/chartspace/block?id=<blockId>
- * for one block, or ?ids=<a,b,c> for several (fetchBlocks). Shared by every block module so each one loads, times out and
+ * for one block, or ?ids=<a,b,c> for several (fetchBlocks), with keys=<id:key,...> for the widget
+ * boxes among them (setWidgetKeys). Shared by every block module so each one loads, times out and
  * fails the same way: the promise always resolves, and anything that is not the
  * expected JSON becomes {status: 'ERROR'}.
  */
@@ -50,7 +51,8 @@
    */
   function fetchBlock(contextPath, blockId, demographicNo, fetchImpl, options) {
     return getJson(contextPath + '/encounter/chartspace/block?id=' + encodeURIComponent(blockId) +
-      '&demographicNo=' + encodeURIComponent(demographicNo) + contextQuery(), fetchImpl, options);
+      '&demographicNo=' + encodeURIComponent(demographicNo) + contextQuery() + keysQuery([blockId]),
+      fetchImpl, options);
   }
 
   // The chart window's signed program context (ChartProgramContext), sent with every block request
@@ -65,6 +67,37 @@
 
   function contextQuery() {
     return chartContext ? '&chartContext=' + encodeURIComponent(chartContext) : '';
+  }
+
+  // Widget box id -> the key of the widget definition the box was built from (ChartSpaceWidgetKey),
+  // sent with the box's reads so the server answers that definition and no other: the same widget
+  // id can name another widget in the provider's saved layout. chartspace.js sets it once, after
+  // building the boxes, which are never rebuilt in place.
+  var widgetKeys = {};
+  // A key as the server issues it: 64 lowercase hexadecimal digits.
+  var KEY = /^[0-9a-f]{64}$/;
+
+  /** @param {object} keys widget box id -> key; anything else for none */
+  function setWidgetKeys(keys) {
+    var next = {};
+    if (keys && typeof keys === 'object') {
+      Object.keys(keys).forEach(function (id) {
+        if (typeof keys[id] === 'string' && KEY.test(keys[id])) {
+          next[id] = keys[id];
+        }
+      });
+    }
+    widgetKeys = next;
+  }
+
+  /** The keys parameter for the widget boxes among ids (keys=w1:<key>,w2:<key>), or nothing. */
+  function keysQuery(ids) {
+    var pairs = ids.filter(function (id) {
+      return Object.prototype.hasOwnProperty.call(widgetKeys, id);
+    }).map(function (id) {
+      return encodeURIComponent(id + ':' + widgetKeys[id]);
+    });
+    return pairs.length ? '&keys=' + pairs.join(',') : '';
   }
 
   /** GET url as fetchBlock describes: always resolves, to the JSON or {status: 'ERROR'}. */
@@ -135,7 +168,7 @@
     var ids = Array.isArray(blockIds) ? blockIds : [];
     var opts = Object.assign({ timeoutMs: BATCH_TIMEOUT_MS }, options || {});
     var url = contextPath + '/encounter/chartspace/block?ids=' + ids.map(encodeURIComponent).join(',')
-      + '&demographicNo=' + encodeURIComponent(demographicNo) + contextQuery();
+      + '&demographicNo=' + encodeURIComponent(demographicNo) + contextQuery() + keysQuery(ids);
     return getJson(url, fetchImpl, opts).then(function (result) {
       var blocks = result && result.blocks && typeof result.blocks === 'object' ? result.blocks : {};
       var out = {};
@@ -148,7 +181,7 @@
   }
 
   var api = { fetchBlock: fetchBlock, fetchBlocks: fetchBlocks, setChartContext: setChartContext,
-    LOAD_TIMEOUT_MS: LOAD_TIMEOUT_MS, BATCH_TIMEOUT_MS: BATCH_TIMEOUT_MS };
+    setWidgetKeys: setWidgetKeys, LOAD_TIMEOUT_MS: LOAD_TIMEOUT_MS, BATCH_TIMEOUT_MS: BATCH_TIMEOUT_MS };
 
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
@@ -157,5 +190,6 @@
     root.ChartSpace.fetchBlock = fetchBlock;
     root.ChartSpace.fetchBlocks = fetchBlocks;
     root.ChartSpace.setChartContext = setChartContext;
+    root.ChartSpace.setWidgetKeys = setWidgetKeys;
   }
 })(typeof window !== 'undefined' ? window : this);

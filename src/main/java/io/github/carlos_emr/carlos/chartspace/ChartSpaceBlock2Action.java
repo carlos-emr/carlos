@@ -36,9 +36,11 @@ import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 
 /**
  * Read-only JSON endpoint shared by every ChartSpace block
@@ -47,11 +49,17 @@ import java.util.function.Function;
  * <p>Response shape: the block's {@link ChartSpaceBlockData} record, for example
  * {@code {"status":"OK"|"EMPTY"|"NO_ACCESS","items":[...]}} for {@link AllergyBlockDto}. The shared
  * {@link ChartSpaceRequestValidator} runs first (405, session, 400, {@code _eChart} read for the
- * patient); an unknown or missing {@code id} is then a 404. The block's own privilege and its data
+ * patient); a missing {@code id}, or one that is neither a block nor a widget id, is then a 404. The block's own privilege and its data
  * belong to its {@link ChartSpaceBlockLoader}.</p>
  *
  * <p>{@code ids=a,b,c} asks for several boxes at once ({@link #writeBatch}), each answered as it
  * would be alone; the page's first load uses it.</p>
+ *
+ * <p>A widget box ({@code w1}, {@code w2}...) also sends {@code keys=w1:<key>,w2:<key>}: the
+ * {@link ChartSpaceWidgetKey} the page was given with the definition it built the box from. The box
+ * is answered from that definition ({@link ChartSpaceWidgetResolver}), never from whatever widget
+ * now has its id; a widget box whose key names no definition this session or the provider's saved
+ * layout has is answered {@link BlockStatus#CHANGED}, and nothing is read.</p>
  *
  * <p>GET/HEAD only: the endpoint is a pure read, so it is not a mutator and needs no CSRF token. The
  * body carries PHI, hence {@code Cache-Control: no-store}. Failures before the body is written use
@@ -75,8 +83,10 @@ public class ChartSpaceBlock2Action extends ActionSupport {
     private final transient ChartSpaceBlockResolver blocks;
     private final transient ChartSpaceWidgetResolver widgets;
     private final transient ChartSpaceRoleChecks roles;
-    // The provider's layout widgets, resolved once for this request (the action is prototype-scoped).
-    private transient Function<String, Optional<ChartSpaceWidgetResolver.Found>> widgetFinder;
+    // The widgets this request's boxes were built from, looked up once for it (the action is prototype-scoped).
+    private transient BiFunction<String, String, Optional<ChartSpaceWidgetResolver.Found>> widgetFinder;
+    // The request's keys parameter: widget id -> the key of the definition its box was built from.
+    private transient Map<String, String> widgetKeys;
 
     public ChartSpaceBlock2Action() {
         this(SpringUtils.getBean(ChartSpaceRequestValidator.class),
@@ -126,7 +136,7 @@ public class ChartSpaceBlock2Action extends ActionSupport {
      * its boxes in a few requests rather than one each, so they do not queue for the browser's few
      * connections, and the patient checks above run once. Each box still has its own gate, privileges
      * and data, exactly as when asked for alone. The answer is {@code {"blocks": {id: data}}}; an
-     * unknown id is left out, and a box whose load fails is {@code {"status":"ERROR"}} without
+     * id that is neither a block nor a widget id is left out, and a box whose load fails is {@code {"status":"ERROR"}} without
      * failing the others. The ids are not echoed for anything not found.
      */
     private String writeBatch(HttpServletRequest request, HttpServletResponse response,
@@ -156,21 +166,28 @@ public class ChartSpaceBlock2Action extends ActionSupport {
     }
 
     /**
-     * One box's data, as the single request answers it: a block, else a widget of the provider's own
-     * layout; empty for an id that is neither.
+     * One box's data, as the single request answers it: a block, else the widget its box was built
+     * from; empty for an id that is neither a block nor a widget id.
      */
     private Optional<ChartSpaceBlockData> load(HttpServletRequest request, ChartSpaceRequestValidator.Validated validated,
                                                String id) {
         Optional<ChartSpaceBlockLoader> loader = blocks.find(id);
         if (loader.isEmpty()) {
-            // A widget of the provider's own layout (w1, w2...): its settings come from that layout,
-            // resolved once however many widgets the request asks for.
-            if (widgetFinder == null) {
-                widgetFinder = widgets.finder(validated.loggedInInfo().getLoggedInProviderNo());
-            }
-            Optional<ChartSpaceWidgetResolver.Found> widget = widgetFinder.apply(id);
-            if (widget.isEmpty()) {
+            if (!ChartSpaceWidgetResolver.isWidgetId(id)) {
                 return Optional.empty();
+            }
+            // A widget box (w1, w2...): read by the key of the definition it was built from, looked
+            // up once however many widgets the request asks for. Its settings never come from the request.
+            if (widgetFinder == null) {
+                widgetFinder = widgets.finder(validated.loggedInInfo().getLoggedInProviderNo(),
+                        ChartSpaceIssuedWidgets.of(request.getSession(false)).orElse(null));
+                widgetKeys = widgetKeys(request.getParameter("keys"));
+            }
+            Optional<ChartSpaceWidgetResolver.Found> widget = widgetFinder.apply(id, widgetKeys.get(id));
+            if (widget.isEmpty()) {
+                // The widget the box shows is not one this session has: the id may name another
+                // widget now, so nothing is read, and the page offers a reload.
+                return Optional.of(new RowBlockDto(BlockStatus.CHANGED, List.of()));
             }
             // The legacy gate of the box whose records the widget shows: a role denied that box
             // reads nothing through a widget either.
@@ -200,6 +217,29 @@ public class ChartSpaceBlock2Action extends ActionSupport {
                 ? ChartProgramContext.resolveForPrint(request, validated.loggedInInfo()) : null;
         return Optional.of(loader.get().load(new ChartSpaceBlockContext(validated.loggedInInfo(),
                 validated.demographicNo(), programId)));
+    }
+
+    /**
+     * The {@code keys} parameter, {@code w1:<key>,w2:<key>}: at most {@link #MAX_BATCH} entries are
+     * read, and an entry that is not a widget id with a well-formed key is passed over.
+     */
+    static Map<String, String> widgetKeys(String parameter) {
+        Map<String, String> keys = new HashMap<>();
+        if (parameter == null) {
+            return keys;
+        }
+        String[] entries = parameter.split(",", MAX_BATCH + 1);
+        for (int at = 0; at < entries.length && at < MAX_BATCH; at++) {
+            int colon = entries[at].indexOf(':');
+            if (colon > 0) {
+                String id = entries[at].substring(0, colon);
+                String key = entries[at].substring(colon + 1);
+                if (ChartSpaceWidgetResolver.isWidgetId(id) && ChartSpaceWidgetKey.isWellFormed(key)) {
+                    keys.put(id, key);
+                }
+            }
+        }
+        return keys;
     }
 
     private String write(HttpServletResponse response, ChartSpaceBlockData data) throws IOException {

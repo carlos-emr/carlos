@@ -190,13 +190,15 @@
 
     /**
      * The chart that opened the template editor, told of a layout: for it alone, or saved. Nothing
-     * when that chart has closed (or this editor was opened from Preferences).
+     * when that chart has closed (or this editor was opened from Preferences). A layout for that
+     * chart alone goes with the keys the server issued for its widgets when it checked it, which
+     * that chart's widget boxes read by (ChartSpaceIssuedWidgets).
      */
-    function tellChart(layout, saved) {
+    function tellChart(layout, saved, widgetKeys) {
       try {
         var chart = root.opener && !root.opener.closed && root.opener.ChartSpace;
         if (forChart && chart && typeof chart.applyLayout === 'function') {
-          chart.applyLayout(JSON.stringify(layout), saved);
+          chart.applyLayout(JSON.stringify(layout), saved, widgetKeys ? JSON.stringify(widgetKeys) : undefined);
         }
       } catch (e) {
         // The chart has gone: the change stays in this editor until it is saved.
@@ -217,7 +219,7 @@
       }
       return post({ method: 'check', scope: 'provider', layout: JSON.stringify(layout) }).then(function (answer) {
         if (sent === revision) {
-          tellChart(answer.layout, false);
+          tellChart(answer.layout, false, answer.widgetKeys);
         }
         return answer;
       });
@@ -460,7 +462,7 @@
           return forChart
             ? post({ method: 'check', scope: 'provider', preset: next }).then(function (answer) {
               if (mine === revision) {
-                tellChart(answer.layout, false);
+                tellChart(answer.layout, false, answer.widgetKeys);
               }
             })
             : post({ method: 'preset', scope: 'provider', preset: next });

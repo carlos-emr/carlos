@@ -317,6 +317,26 @@ class ChartSpaceLayout2ActionUnitTest {
     }
 
     @Test
+    @DisplayName("should give a check's widgets their keys, and issue them to the session so the chart reads them as checked")
+    void shouldIssueTheCheckedWidgetsKeys_toTheSession() throws Exception {
+        grant("_pref");
+        ask("check", "provider");
+        ChartSpaceLayout checked = ChartSpacePreset.CARDIOLOGY.layout();
+        assertThat(checked.widgets()).as("the preset brings widgets of its own").isNotEmpty();
+        when(layoutService.checkLayout(LAYOUT)).thenReturn(Optional.of(checked));
+
+        action.execute();
+
+        JsonNode keys = JSON.readTree(response.getContentAsString()).get("widgetKeys");
+        assertThat(keys.size()).isEqualTo(checked.widgets().size());
+        ChartSpaceIssuedWidgets issued = ChartSpaceIssuedWidgets.of(session).orElseThrow();
+        checked.widgets().forEach((id, widget) -> {
+            assertThat(keys.get(id).asText()).isEqualTo(ChartSpaceWidgetKey.of(widget));
+            assertThat(issued.definition(keys.get(id).asText())).as(id).isPresent();
+        });
+    }
+
+    @Test
     @DisplayName("should answer a preset's layout to a check of a preset, without switching to it")
     void shouldAnswerPresetLayout_withoutSwitching() throws Exception {
         grant("_pref");

@@ -44,7 +44,9 @@
            "Open legacy eChart" link for the same encounter (ChartViewRoute builds it); csNotesUrl the
            same legacy eChart with chartspaceNotes=true, shown in the notes frame.
            csLayoutJson, csLayoutLabelKey and csLayoutSource are the provider's resolved layout
-           (ChartSpaceLayoutService), its name's bundle key and who chose it; csLayoutCustomised
+           (ChartSpaceLayoutService), its name's bundle key and who chose it; csWidgetKeysJson maps
+           each of its widget ids to the key the page sends back with that widget's reads
+           (ChartSpaceIssuedWidgets), absent on the template page; csLayoutCustomised
            (Boolean) is true when it was customised on the page rather than a preset. csExpandOnHover
            (Boolean) is the provider's "Expand ChartSpace Boxes on Hover" preference.
   csOceanConfigured / csOceanShown / csOceanScript (Boolean), csOceanHost: Ocean is configured
@@ -155,6 +157,7 @@
 <fmt:message key="chartspace.chartSpace.msgEmpty" var="csMsgEmpty"/>
 <fmt:message key="chartspace.chartSpace.msgNoAccess" var="csMsgNoAccess"/>
 <fmt:message key="chartspace.chartSpace.msgError" var="csMsgError"/>
+<fmt:message key="chartspace.chartSpace.msgChanged" var="csMsgChanged"/>
 <fmt:message key="chartspace.chartSpace.labelSeveritySevere" var="csSevSevere"/>
 <fmt:message key="chartspace.chartSpace.labelSeverityModerate" var="csSevModerate"/>
 <fmt:message key="chartspace.chartSpace.labelSeverityMild" var="csSevMild"/>
@@ -166,6 +169,7 @@
 <fmt:message key="chartspace.chartSpace.announceEmpty" var="csAnnounceEmpty"/>
 <fmt:message key="chartspace.chartSpace.announceNoAccess" var="csAnnounceNoAccess"/>
 <fmt:message key="chartspace.chartSpace.announceError" var="csAnnounceError"/>
+<fmt:message key="chartspace.chartSpace.announceChanged" var="csAnnounceChanged"/>
 <fmt:message key="chartspace.chartSpace.countOf" var="csCountOf"/>
 <fmt:message key="chartspace.chartSpace.countTitle" var="csCountTitle"/>
 <fmt:message key="chartspace.chartSpace.moreHover" var="csMoreHover"/>
@@ -592,6 +596,8 @@
                 ? { sample: '${carlos:forJavaScript(csTemplateSample)}', from: '${carlos:forJavaScript(csTemplateFrom)}' } : null,
             // The provider's layout as JSON (ChartSpaceLayout), JavaScript-string encoded.
             layout: JSON.parse('${carlos:forJavaScript(csLayoutJson)}'),
+            // Each widget's key (ChartSpaceIssuedWidgets), sent back with its reads; none on the template page.
+            widgetKeys: JSON.parse('${carlos:forJavaScript(csWidgetKeysJson)}' || '{}'),
             // Preferences > eChart: boxes with more rows than they show open on hover.
             expandOnHover: ${csExpandOnHover ? 'true' : 'false'},
             // Whether the page offers layout editing; the save endpoint checks the privileges again.
@@ -665,6 +671,7 @@
                 msgEmpty: '${carlos:forJavaScript(csMsgEmpty)}',
                 msgNoAccess: '${carlos:forJavaScript(csMsgNoAccess)}',
                 msgError: '${carlos:forJavaScript(csMsgError)}',
+                msgChanged: '${carlos:forJavaScript(csMsgChanged)}',
                 oceanOff: '${carlos:forJavaScript(csOceanOff)}',
                 photo: {
                     take: '${carlos:forJavaScript(csPhoto_take)}',
@@ -688,6 +695,7 @@
                 announceEmpty: '${carlos:forJavaScript(csAnnounceEmpty)}',
                 announceNoAccess: '${carlos:forJavaScript(csAnnounceNoAccess)}',
                 announceError: '${carlos:forJavaScript(csAnnounceError)}',
+                announceChanged: '${carlos:forJavaScript(csAnnounceChanged)}',
                 countOf: '${carlos:forJavaScript(csCountOf)}',
                 countTitle: '${carlos:forJavaScript(csCountTitle)}',
                 moreHover: '${carlos:forJavaScript(csMoreHover)}',

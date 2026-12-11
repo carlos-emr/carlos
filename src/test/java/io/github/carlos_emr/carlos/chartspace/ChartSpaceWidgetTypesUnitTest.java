@@ -303,26 +303,28 @@ class ChartSpaceWidgetTypesUnitTest {
         }
 
         @Test
-        @DisplayName("should find a widget only in the provider's own layout, by a widget id")
-        void shouldFindWidget_onlyInProvidersLayout() {
+        @DisplayName("should find a widget of the provider's own layout only by the key of its definition")
+        void shouldFindWidget_onlyByTheKeyOfItsDefinition() {
             ChartSpaceLayoutService layouts = mock(ChartSpaceLayoutService.class);
             ChartSpaceWidget ecg = new ChartSpaceWidget(LatestResultWidgetType.TYPE_ID, "ECG", Map.of("mtype", "ECG"));
+            ChartSpaceWidget holter = new ChartSpaceWidget(LatestResultWidgetType.TYPE_ID, "Holter", Map.of("mtype", "HOLT"));
             ChartSpaceLayout layout = new ChartSpaceLayout(ChartSpaceLayout.CURRENT_VERSION, "familyPractice", List.of(),
                     List.of(), List.of("w1"), Map.of(), Map.of("w1", ecg));
             when(layouts.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(layout,
                     ChartSpaceLayoutService.Source.PROVIDER, true));
             LatestResultWidgetType type = new LatestResultWidgetType(security, measurements);
-            ChartSpaceWidgetResolver resolver = new ChartSpaceWidgetResolver(layouts,
-                    new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(), List.of(type)));
+            var finder = new ChartSpaceWidgetResolver(layouts,
+                    new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(), List.of(type))).finder("999998", null);
 
-            assertThat(resolver.find("999998", "w1")).contains(new ChartSpaceWidgetResolver.Found(ecg, type));
-            assertThat(resolver.find("999998", "w2")).isEmpty();
-            assertThat(resolver.find("999998", "labs")).isEmpty();
-            assertThat(resolver.find("999998", null)).isEmpty();
+            assertThat(finder.apply("w1", ChartSpaceWidgetKey.of(ecg))).contains(new ChartSpaceWidgetResolver.Found(ecg, type));
+            assertThat(finder.apply("w1", ChartSpaceWidgetKey.of(holter))).as("w1 is the ECG: never answered as Holter").isEmpty();
+            assertThat(finder.apply("w1", null)).as("the id alone names nothing").isEmpty();
+            assertThat(finder.apply("labs", ChartSpaceWidgetKey.of(ecg))).isEmpty();
+            assertThat(finder.apply(null, ChartSpaceWidgetKey.of(ecg))).isEmpty();
         }
 
         @Test
-        @DisplayName("should resolve the layout once for every widget a finder looks up, and not for a malformed id")
+        @DisplayName("should resolve the layout once for every widget a finder looks up, and not for a malformed id or key")
         void shouldResolveLayoutOnce_forEveryWidgetOfAFinder() {
             ChartSpaceLayoutService layouts = mock(ChartSpaceLayoutService.class);
             ChartSpaceWidget ecg = new ChartSpaceWidget(LatestResultWidgetType.TYPE_ID, "ECG", Map.of("mtype", "ECG"));
@@ -332,14 +334,36 @@ class ChartSpaceWidgetTypesUnitTest {
                     ChartSpaceLayoutService.Source.PROVIDER, true));
             LatestResultWidgetType type = new LatestResultWidgetType(security, measurements);
             var finder = new ChartSpaceWidgetResolver(layouts,
-                    new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(), List.of(type))).finder("999998");
+                    new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(), List.of(type))).finder("999998", null);
+            String key = ChartSpaceWidgetKey.of(ecg);
 
-            assertThat(finder.apply("labs")).isEmpty();
+            assertThat(finder.apply("labs", key)).isEmpty();
+            assertThat(finder.apply("w1", "not-a-key")).isEmpty();
             org.mockito.Mockito.verifyNoInteractions(layouts);
-            assertThat(finder.apply("w1")).isPresent();
-            assertThat(finder.apply("w2")).isEmpty();
-            assertThat(finder.apply("w1")).isPresent();
+            assertThat(finder.apply("w1", key)).isPresent();
+            assertThat(finder.apply("w2", "f".repeat(64))).isEmpty();
+            assertThat(finder.apply("w1", key)).isPresent();
             org.mockito.Mockito.verify(layouts, org.mockito.Mockito.times(1)).resolve("999998");
+        }
+
+        @Test
+        @DisplayName("should read back a widget issued to the session through the real types, to the same key")
+        void shouldReadAnIssuedWidgetBack_throughTheRealTypes() {
+            ChartSpaceLayoutService layouts = mock(ChartSpaceLayoutService.class);
+            ChartSpaceLayoutValidator validator = new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(),
+                    List.of(new LatestResultWidgetType(security, measurements), new FindingsWidgetType(security, measurements)));
+            ChartSpaceLayout checked = validator.parse("{\"version\":2,\"right\":[\"w1\",\"w2\"],\"widgets\":{"
+                    + "\"w1\":{\"type\":\"latestResult\",\"title\":\"Weight\",\"settings\":{\"mtype\":\"HOLT\"}},"
+                    + "\"w2\":{\"type\":\"findings\",\"title\":\"Cardiac\",\"settings\":{\"mtypes\":[\"CAC\",\"ECG\"]}}}}")
+                    .orElseThrow();
+            org.springframework.mock.web.MockHttpSession session = new org.springframework.mock.web.MockHttpSession();
+            Map<String, String> keys = ChartSpaceIssuedWidgets.issue(session, checked);
+            var finder = new ChartSpaceWidgetResolver(layouts, validator)
+                    .finder("999998", ChartSpaceIssuedWidgets.of(session).orElseThrow());
+
+            checked.widgets().forEach((id, widget) -> assertThat(finder.apply(id, keys.get(id))).as(id).get()
+                    .extracting(found -> found.widget().settings()).isEqualTo(widget.settings()));
+            org.mockito.Mockito.verifyNoInteractions(layouts);
         }
 
         @Test

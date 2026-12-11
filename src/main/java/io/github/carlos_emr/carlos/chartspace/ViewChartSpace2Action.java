@@ -165,6 +165,10 @@ public class ViewChartSpace2Action extends ActionSupport {
         // built-in default. The page receives it as JSON and re-validates it.
         ChartSpaceLayoutService.Resolved layout = layoutService.resolve(validated.get().loggedInInfo().getLoggedInProviderNo());
         request.setAttribute("csLayoutJson", ChartSpaceLayoutValidator.toJson(layout.layout()));
+        // Each widget's key, which the page sends back with the widget's reads, so a box reads the
+        // widget it was built from even after another window saves a change (ChartSpaceIssuedWidgets).
+        request.setAttribute("csWidgetKeysJson", HEADER_JSON.writeValueAsString(
+                ChartSpaceIssuedWidgets.issue(request.getSession(), layout.layout())));
         request.setAttribute("csLayoutLabelKey", layout.preset().labelKey());
         // The presets the layout editor offers, and the one this layout started from.
         request.setAttribute("csLayoutPresets", ChartSpacePreset.values());

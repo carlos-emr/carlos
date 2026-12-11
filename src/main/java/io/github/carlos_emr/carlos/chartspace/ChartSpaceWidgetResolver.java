@@ -24,15 +24,20 @@ package io.github.carlos_emr.carlos.chartspace;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 
 /**
- * Finds a widget of the signed-in provider's layout for the block endpoint (#4349). The widget and
- * its settings come from the layout the provider sees ({@link ChartSpaceLayoutService#resolve}),
- * already validated, never from the request: a request only names the widget's id, so a caller can
- * never make a widget read something its layout does not say.
+ * Finds the widget definition a widget box was built from, for the block endpoint (#4349, and the
+ * #6446 review). A request names the box's widget id and the {@link ChartSpaceWidgetKey} the page
+ * was given with its definition; the definition itself never comes from the request. It is one the
+ * server checked and issued to this session ({@link ChartSpaceIssuedWidgets}), checked again here,
+ * else the widget of the provider's saved layout ({@link ChartSpaceLayoutService#resolve}) with that
+ * key. A box therefore never shows another widget's data under its heading: the template editor
+ * reuses a free widget id for a new widget, and another window may save a different widget under
+ * the id a box shows.
  *
  * @since 2026-12-03
  */
@@ -42,7 +47,7 @@ public class ChartSpaceWidgetResolver {
     /**
      * A widget and its registered type.
      *
-     * @param widget the widget, as the provider's layout holds it
+     * @param widget the widget: the type and settings the page that built the box was given
      * @param type   its type
      */
     public record Found(ChartSpaceWidget widget, ChartSpaceWidgetType type) {
@@ -58,39 +63,52 @@ public class ChartSpaceWidgetResolver {
     }
 
     /**
-     * @param providerNo the signed-in provider
-     * @param widgetId   the requested id, as sent; may be {@code null}
-     * @return the widget of that id in the provider's layout, or empty
+     * @param id a box id from a request; may be {@code null}
+     * @return whether it has the form of a widget id ({@code w1}, {@code w2}...)
      */
-    public Optional<Found> find(String providerNo, String widgetId) {
-        return finder(providerNo).apply(widgetId);
+    public static boolean isWidgetId(String id) {
+        return id != null && ChartSpaceLayoutValidator.WIDGET_ID.matcher(id).matches();
     }
 
     /**
-     * Looks up several widgets of one provider's layout, as a batch block request does: the layout
-     * is resolved, and so validated with its lookups, at most once, when the first well-formed id
-     * is asked for, rather than once per widget.
+     * Looks up the widgets of one request, as a batch block request asks for several: the provider's
+     * saved layout is resolved, and so validated with its lookups, at most once, and only for a key
+     * the session does not hold.
      *
      * @param providerNo the signed-in provider
-     * @return a lookup of widget id (as sent; may be {@code null}) to the widget, or empty
+     * @param issued     the definitions issued to this session, or {@code null} for none
+     * @return a lookup of widget id and key (as sent; either may be {@code null}) to the widget the
+     *         key names, or empty when the id is not a widget id or the key names no definition
+     *         this session or the provider's saved layout has
      */
-    public Function<String, Optional<Found>> finder(String providerNo) {
-        return new Function<>() {
-            private Map<String, ChartSpaceWidget> held;
+    public BiFunction<String, String, Optional<Found>> finder(String providerNo, ChartSpaceIssuedWidgets issued) {
+        return new BiFunction<>() {
+            // The provider's saved widgets by key, read once, when a key the session lacks is asked for.
+            private Map<String, ChartSpaceWidget> saved;
 
             @Override
-            public Optional<Found> apply(String widgetId) {
-                if (widgetId == null || !ChartSpaceLayoutValidator.WIDGET_ID.matcher(widgetId).matches()) {
+            public Optional<Found> apply(String widgetId, String key) {
+                if (!isWidgetId(widgetId) || !ChartSpaceWidgetKey.isWellFormed(key)) {
                     return Optional.empty();
                 }
-                if (held == null) {
-                    held = layouts.resolve(providerNo).layout().widgets();
+                Optional<ChartSpaceWidget> widget = issued == null ? Optional.empty()
+                        : issued.definition(key).flatMap(validator::widget)
+                        // Checked again: a definition the session holds counts only while it still
+                        // validates to the very same type and settings.
+                        .filter(checked -> key.equals(ChartSpaceWidgetKey.of(checked)));
+                if (widget.isEmpty()) {
+                    widget = Optional.ofNullable(savedByKey().get(key));
                 }
-                ChartSpaceWidget widget = held.get(widgetId);
-                if (widget == null) {
-                    return Optional.empty();
+                return widget.flatMap(found -> validator.widgetType(found.type()).map(type -> new Found(found, type)));
+            }
+
+            private Map<String, ChartSpaceWidget> savedByKey() {
+                if (saved == null) {
+                    saved = new HashMap<>();
+                    layouts.resolve(providerNo).layout().widgets().values()
+                            .forEach(widget -> saved.put(ChartSpaceWidgetKey.of(widget), widget));
                 }
-                return validator.widgetType(widget.type()).map(type -> new Found(widget, type));
+                return saved;
             }
         };
     }

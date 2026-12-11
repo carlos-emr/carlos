@@ -41,5 +41,11 @@ public enum BlockStatus {
      * The block's data could not be read completely, so nothing is shown rather than a partial
      * list that would look whole. The page shows its "could not be loaded" state.
      */
-    ERROR
+    ERROR,
+    /**
+     * A widget box asked for a widget definition this session no longer has
+     * ({@link ChartSpaceWidgetResolver}): nothing is read, rather than another widget's data under
+     * the box's heading. The page shows that the box changed and offers a reload.
+     */
+    CHANGED
 }

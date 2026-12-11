@@ -18,10 +18,12 @@ const I18N = {
   msgEmpty: 'No records',
   msgNoAccess: 'You do not have access to this section',
   msgError: 'This section could not be loaded',
+  msgChanged: 'This box has changed. Reload the chart to show it.',
   announceLoaded: '{0}: {1} records',
   announceEmpty: '{0}: no records, moved to hidden sections',
   announceNoAccess: '{0}: no access',
   announceError: '{0}: could not be loaded',
+  announceChanged: '{0}: changed, reload the chart',
   countOf: '{0} of {1}',
   countTitle: 'Showing {0} of {1}',
   moreHover: '{0} more, hover or click to see all',
@@ -786,7 +788,7 @@ test('a chart applies what its template editor sends: for it alone, or saved, an
 
   cs.applyLayout(JSON.stringify(MOVED), false);
   assert.equal(shell.card.parentNode, shell.$('cs-left'));
-  assert.deepEqual(JSON.parse(storage.getItem(TEMPORARY_KEY)), { demographicNo: '2', layout: MOVED });
+  assert.deepEqual(JSON.parse(storage.getItem(TEMPORARY_KEY)), { demographicNo: '2', layout: MOVED, widgetKeys: {} });
   assert.equal(shell.$('cs-layout-temporary').hidden, false);
   assert.equal(shell.$('cs-layout-reload').hidden, true, 'no new widget: no reload');
 
@@ -820,6 +822,152 @@ test('a chart offers a reload when the template editor gives a widget id to anot
   assert.equal(shell.$('cs-layout-reload').hidden, false, 'other settings load other rows');
   cs.applyLayout(JSON.stringify(built), false);
   assert.equal(shell.$('cs-layout-reload').hidden, true);
+});
+
+/*
+ * The #6446 review: the template editor reuses a free widget id, so "w1" can be Blood pressure in
+ * the saved layout and Weight in a layout kept for one chart, or in a window opened before another
+ * window saved a change. Each widget box must read the widget it shows. These tests use the real
+ * row widget and block request, against a fake server that answers each widget by the key it was
+ * issued with, as ChartSpaceWidgetResolver does (an unknown or missing key answers CHANGED).
+ */
+const FETCH_PATH = path.join(JS_DIR, 'chartspace-block-fetch.js');
+const ROWS_PATH = path.join(JS_DIR, 'chartspace-rows.js');
+const KEY_BP = 'b'.repeat(64);
+const KEY_WT = 'a'.repeat(64);
+const BP = { type: 'latestResult', title: 'Blood pressure', settings: { types: ['BP'] } };
+const WT = { type: 'latestResult', title: 'Weight', settings: { types: ['WT'] } };
+const SAVED_BP = Object.assign({}, OWN, { left: ['w1'], widgets: { w1: BP } });
+const KEPT_WT = Object.assign({}, OWN, { left: ['w1'], widgets: { w1: WT } });
+const ROWS = {
+  [KEY_BP]: { status: 'OK', items: [{ title: 'FAKE-BP', value: '120/80', date: '2026-12-01', flags: [] }] },
+  [KEY_WT]: { status: 'OK', items: [{ title: 'FAKE-WT', value: '74', date: '2026-12-02', flags: [] }] }
+};
+
+/** A block endpoint that answers each widget box from the definition its key names, never by id alone. */
+function keyedServer(rows) {
+  const urls = [];
+  const answer = (id, keys) => (Object.prototype.hasOwnProperty.call(rows, keys[id])
+    ? rows[keys[id]] : { status: 'CHANGED', items: [] });
+  return {
+    urls,
+    fetch(url) {
+      urls.push(url);
+      const query = new URL(url, 'http://chart.test').searchParams;
+      const keys = {};
+      (query.get('keys') || '').split(',').filter(Boolean).forEach((pair) => {
+        const [id, key] = pair.split(':');
+        keys[id] = key;
+      });
+      let body;
+      if (query.has('ids')) {
+        body = { blocks: {} };
+        query.get('ids').split(',').forEach((id) => { body.blocks[id] = answer(id, keys); });
+      } else {
+        body = answer(query.get('id'), keys);
+      }
+      return Promise.resolve({ ok: true, headers: { get: () => 'application/json' }, json: () => Promise.resolve(body) });
+    }
+  };
+}
+
+/** A chart whose widget boxes load through the real block request and row widget, against server. */
+function startKeyedChart(server, initOptions, windowProps, pageSetup) {
+  [FETCH_PATH, ROWS_PATH].forEach((p) => delete require.cache[require.resolve(p)]);
+  const fetcher = require(FETCH_PATH);
+  // Required once the chart's window exists: the row widget draws into the document it finds then.
+  let rows = null;
+  const chartSpace = {
+    setWidgetKeys: fetcher.setWidgetKeys,
+    fetchBlocks: (contextPath, ids, demographicNo) => fetcher.fetchBlocks(contextPath, ids, demographicNo, server.fetch),
+    rowBlock: (id) => {
+      rows = rows || require(ROWS_PATH);
+      return Object.assign(rows.rowBlock(id), {
+        load: (contextPath, demographicNo) => fetcher.fetchBlock(contextPath, id, demographicNo, server.fetch)
+      });
+    }
+  };
+  return startShell(OK_JSON, undefined, Object.assign({ canEdit: true }, initOptions),
+    Object.assign({}, windowProps, { chartSpace }), (doc) => {
+      make(doc, doc.body, 'span', { id: 'cs-layout-temporary', hidden: true });
+      make(doc, doc.body, 'p', { id: 'cs-layout-reload', hidden: true });
+      if (pageSetup) {
+        pageSetup(doc);
+      }
+    });
+}
+
+/** What the widget box shows: its heading, and each row's value. */
+function widgetBox(shell, id) {
+  const card = byClass(shell.doc.body, 'cs-block').find((c) => c.getAttribute('data-block') === id);
+  return {
+    card,
+    title: byText(card, 'cs-block-title')[0],
+    values: byText(card, 'cs-row-value'),
+    state: card.getAttribute('data-state'),
+    message: byText(card, 'cs-state-text')[0]
+  };
+}
+
+test('a reused widget id kept for this chart only shows that widget\'s label and value after the reload', async () => {
+  const server = keyedServer(ROWS);
+  const storage = fakeStorage();
+  const before = await startKeyedChart(server, { layout: SAVED_BP, widgetKeys: { w1: KEY_BP } }, { sessionStorage: storage });
+  assert.equal(widgetBox(before, 'w1').title, 'Blood pressure');
+  assert.deepEqual(widgetBox(before, 'w1').values, ['120/80']);
+  assert.match(server.urls[0], new RegExp('keys=w1%3A' + KEY_BP), 'the first load names the definition it was built from');
+
+  // The template editor removed Blood pressure and added Weight, which reused w1, for this chart only.
+  before.window.ChartSpace.applyLayout(JSON.stringify(KEPT_WT), false, JSON.stringify({ w1: KEY_WT }));
+  assert.equal(before.$('cs-layout-reload').hidden, false, 'w1 is another widget now: the page offers a reload');
+  assert.deepEqual(JSON.parse(storage.getItem(TEMPORARY_KEY)).widgetKeys, { w1: KEY_WT });
+
+  // The reload: the server sends the saved layout (Blood pressure under w1) and its key again.
+  const after = await startKeyedChart(server, { layout: SAVED_BP, widgetKeys: { w1: KEY_BP } }, { sessionStorage: storage });
+  const shown = widgetBox(after, 'w1');
+  assert.equal(shown.title, 'Weight');
+  assert.deepEqual(shown.values, ['74'], 'Weight\'s value, not the saved Blood pressure under the same id');
+  assert.match(server.urls[server.urls.length - 1], new RegExp('keys=w1%3A' + KEY_WT));
+  assert.equal(after.$('cs-layout-reload').hidden, true, 'nothing more to reload');
+});
+
+test('a widget box refreshed after another window saved a widget under its id keeps its label and value', async () => {
+  const server = keyedServer(ROWS);
+  const win = refreshWindow();
+  const shell = await startKeyedChart(server, { layout: SAVED_BP, widgetKeys: { w1: KEY_BP },
+    legacyBoxes: { measurements: 'measurements' } }, Object.assign({ sessionStorage: fakeStorage() }, win.props));
+  assert.deepEqual([widgetBox(shell, 'w1').title, widgetBox(shell, 'w1').values], ['Blood pressure', ['120/80']]);
+
+  // Another window saved Weight as w1, then measurements changed: this window's boxes refresh.
+  const fetched = server.urls.length;
+  win.channels.carlos_chart_refresh_2.onmessage({ data: { nav: 'measurements' } });
+  win.flush();
+  await settleAll();
+  assert.equal(server.urls.length, fetched + 1, 'the widget box was read again');
+  assert.match(server.urls[fetched], new RegExp('[?&]id=w1&.*keys=w1%3A' + KEY_BP));
+  assert.deepEqual([widgetBox(shell, 'w1').title, widgetBox(shell, 'w1').values], ['Blood pressure', ['120/80']],
+    'the box still shows the widget it was built from, with that widget\'s value');
+});
+
+test('a widget box the server no longer has a definition for shows that it changed, and offers a reload', async () => {
+  // A layout kept for this chart only, whose keys this session does not hold (it was checked in
+  // an earlier session): the box shows nothing of another widget, and the kept layout is let go.
+  const server = keyedServer({ [KEY_BP]: ROWS[KEY_BP] });
+  const storage = fakeStorage({ [TEMPORARY_KEY]: JSON.stringify({ demographicNo: '2', layout: KEPT_WT, widgetKeys: { w1: KEY_WT } }) });
+  const shell = await startKeyedChart(server, { layout: SAVED_BP, widgetKeys: { w1: KEY_BP } }, { sessionStorage: storage });
+  const shown = widgetBox(shell, 'w1');
+  assert.equal(shown.title, 'Weight');
+  assert.equal(shown.state, 'CHANGED');
+  assert.deepEqual(shown.values, [], 'no rows: never the saved Blood pressure under Weight\'s heading');
+  assert.equal(shown.message, 'This box has changed. Reload the chart to show it.');
+  assert.equal(shell.$('cs-layout-reload').hidden, false);
+  assert.equal(storage.getItem(TEMPORARY_KEY), null, 'the reload shows the saved layout');
+  assert.equal(shell.$('cs-announcer').textContent, 'Weight: changed, reload the chart');
+
+  // A layout kept before keys were issued with it reads as changed too, rather than by id alone.
+  const keyless = fakeStorage({ [TEMPORARY_KEY]: JSON.stringify({ demographicNo: '2', layout: KEPT_WT }) });
+  const old = await startKeyedChart(keyedServer(ROWS), { layout: SAVED_BP, widgetKeys: { w1: KEY_BP } }, { sessionStorage: keyless });
+  assert.equal(widgetBox(old, 'w1').state, 'CHANGED');
 });
 
 test('the template editor\'s script is tried again from "Edit layout" when it fails to load', async () => {

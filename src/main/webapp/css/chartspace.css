@@ -450,7 +450,8 @@ body.cs-resizing, body.cs-resizing * { cursor: inherit; }
 .cs-icon-empty::before { content: "\2205"; }
 .cs-icon-no-access::before { content: "\26D4"; }
 .cs-icon-error::before { content: "\26A0"; }
-.cs-state-no-access, .cs-state-error { font-weight: 600; }
+.cs-icon-changed::before { content: "\21BB"; }
+.cs-state-no-access, .cs-state-error, .cs-state-changed { font-weight: 600; }
 
 .cs-allergy-list, .cs-med-list, .cs-prev-list, .cs-row-list { list-style: none; margin: 0; padding: 0; }
 .cs-allergy-name { font-weight: 400; }

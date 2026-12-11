@@ -93,7 +93,8 @@
     OK: 'announceLoaded',
     EMPTY: 'announceEmpty',
     NO_ACCESS: 'announceNoAccess',
-    ERROR: 'announceError'
+    ERROR: 'announceError',
+    CHANGED: 'announceChanged'
   };
 
   /** Replaces {0}, {1}, ... in pattern with args as plain text (no MessageFormat). */
@@ -324,6 +325,10 @@
     // on the page (chartspace-editor.js) change it and save it; layout is it checked against the
     // blocks this page has and split by mode.
     var serverLayout = options.layout || {};
+    // The key the server issued with each of the layout's widgets (ChartSpaceIssuedWidgets): a widget
+    // box sends it with its reads, so it is answered from the widget it was built from, never from
+    // another widget that has its id elsewhere (the saved layout, another window).
+    var serverKeys = options.widgetKeys;
     // The template editor (options.template) has no patient: no notes to search, no notes frame.
     // Opened from a chart, it edits what that chart shows, and that chart only, until saved.
     var template = options.template && typeof options.template === 'object' ? options.template : null;
@@ -337,6 +342,8 @@
       var kept = readTemporary();
       if (kept && kept.demographicNo === String(options.demographicNo || '') && kept.layout) {
         serverLayout = kept.layout;
+        // Issued when the template editor checked it; a layout kept without keys reads as changed.
+        serverKeys = kept.widgetKeys;
         temporary = true;
       } else if (kept) {
         // Another patient's chart opened in this window: its unsaved layout is gone.
@@ -349,11 +356,17 @@
     // What each widget box was built from: a later layout that gives the same id another type,
     // title or settings needs a reload, because a box is never rebuilt in place.
     var builtWidgets = {};
+    // The server's key for each widget box's definition, which its reads send (chartspace-block-fetch.js).
+    var builtKeys = {};
+    var layoutKeys = serverKeys && typeof serverKeys === 'object' ? serverKeys : {};
     var layoutWidgets = serverLayout.widgets && typeof serverLayout.widgets === 'object' ? serverLayout.widgets : {};
     Object.keys(layoutWidgets).forEach(function (id) {
       var widget = layoutWidgets[id];
       if (widget && typeof widget === 'object' && !Object.prototype.hasOwnProperty.call(blocks, id)) {
         builtWidgets[id] = widgetKey(widget);
+        if (own(layoutKeys, id) && typeof layoutKeys[id] === 'string') {
+          builtKeys[id] = layoutKeys[id];
+        }
       }
       if (widget && ROW_WIDGETS.indexOf(widget.type) !== -1 && typeof cs.rowBlock === 'function'
           && !Object.prototype.hasOwnProperty.call(blocks, id)) {
@@ -389,6 +402,10 @@
         widgetTypes[id] = widget.type;
       }
     });
+    // Boxes are never rebuilt in place, so each widget box reads by the same key for the page's life.
+    if (typeof cs.setWidgetKeys === 'function') {
+      cs.setWidgetKeys(builtKeys);
+    }
     var layout = cs.layout.normalizeLayout(serverLayout, Object.keys(blocks));
     var layoutEl = doc.getElementById('cs-layout');
     // Off blocks load too: one that turns out to hold data is shown in the hidden
@@ -1150,6 +1167,9 @@
     // With several blocks, the last one to settle overwrites the message.
     function settle(id, state, count) {
       statuses[id] = state;
+      if (state === 'CHANGED') {
+        changed();
+      }
       cards[id].setAttribute('data-state', state);
       cards[id].removeAttribute('aria-busy');
       searchBox(id);
@@ -1331,11 +1351,15 @@
      *
      * @param {string} json  the layout, as JSON (the editor's window has its own objects)
      * @param {boolean} saved whether it is the provider's saved layout
+     * @param {string} [keysJson] for a layout for this chart only, the keys the server issued with
+     *        its widgets when it checked it, as JSON: the boxes built from it after a reload read by them
      */
-    function applyLayout(json, saved) {
+    function applyLayout(json, saved, keysJson) {
       var next;
+      var keys = null;
       try {
         next = JSON.parse(json);
+        keys = typeof keysJson === 'string' ? JSON.parse(keysJson) : null;
       } catch (e) {
         return;
       }
@@ -1343,7 +1367,8 @@
         return;
       }
       temporary = !saved;
-      writeTemporary(saved ? null : { demographicNo: String(options.demographicNo || ''), layout: next });
+      writeTemporary(saved ? null : { demographicNo: String(options.demographicNo || ''), layout: next,
+        widgetKeys: keys && typeof keys === 'object' ? keys : {} });
       if (doc.body && next.preset) {
         doc.body.setAttribute('data-preset', String(next.preset));
       }
@@ -1358,6 +1383,22 @@
             && Object.prototype.hasOwnProperty.call(builtWidgets, id)
             && builtWidgets[id] === widgetKey(nextWidgets[id]);
         });
+      }
+    }
+
+    /**
+     * A widget box answered CHANGED: the server no longer has the widget it was built from (this
+     * session ended since a layout kept for this chart only was checked, say). The box shows that,
+     * and the page offers a reload; a layout kept for this chart only is let go, since its widgets
+     * can no longer be read, so the reload shows the saved layout.
+     */
+    function changed() {
+      if (temporary) {
+        writeTemporary(null);
+      }
+      var reload = doc.getElementById('cs-layout-reload');
+      if (reload) {
+        reload.hidden = false;
       }
     }
 

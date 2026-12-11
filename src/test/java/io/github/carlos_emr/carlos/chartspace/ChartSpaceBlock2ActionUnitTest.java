@@ -46,6 +46,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -90,8 +91,8 @@ class ChartSpaceBlock2ActionUnitTest {
         securityInfoManager = mock(SecurityInfoManager.class);
         roles = mock(ChartSpaceRoleChecks.class);
         widgets = mock(ChartSpaceWidgetResolver.class);
-        // No widget in the provider's layout unless a test places one (widgetsOfLayout).
-        when(widgets.finder(anyString())).thenReturn(id -> java.util.Optional.empty());
+        // No widget definition for any key unless a test places one (widgetsOfLayout).
+        when(widgets.finder(anyString(), any())).thenReturn((id, key) -> java.util.Optional.empty());
         when(roles.canReadNavbarModule(any(), anyString(), anyInt())).thenReturn(true);
         caseManagementManager = mock(CaseManagementManager.class);
         // Everything the validator checks after _eChart r is granted here; each test still grants _eChart itself.
@@ -257,16 +258,20 @@ class ChartSpaceBlock2ActionUnitTest {
                 ChartSpaceTestBlocks.BUILT.stream().filter(id -> !history.contains(id)).toList());
     }
 
+    private static final String KEY_ECG = "e".repeat(64);
+    private static final String KEY_HOLT = "f".repeat(64);
+
     @Test
-    void shouldServeAWidget_withTheSettingsOfTheProvidersOwnLayout() throws Exception {
+    void shouldServeAWidget_withTheDefinitionItsKeyNames() throws Exception {
         ChartSpaceWidgetType type = mock(ChartSpaceWidgetType.class);
         java.util.Map<String, Object> settings = java.util.Map.of("mtype", "ECG");
-        widgetsOfLayout("w3", new ChartSpaceWidgetResolver.Found(new ChartSpaceWidget("latestResult", "ECG", settings), type));
+        widgetsOfLayout("w3", KEY_ECG, new ChartSpaceWidgetResolver.Found(new ChartSpaceWidget("latestResult", "ECG", settings), type));
         when(type.load(any(), any())).thenReturn(new RowBlockDto(BlockStatus.OK,
                 List.of(new RowBlockDto.Row("Sinus rhythm", "", "2026-11-14", "", "", List.of()))));
         request.setParameter("demographicNo", "2");
         request.setParameter("id", "w3");
-        // A request cannot change the widget's settings: only its id is read.
+        request.setParameter("keys", "w3:" + KEY_ECG);
+        // A request cannot change the widget's settings: only its id and key are read.
         request.setParameter("mtype", "HOLT");
         allowEChartRead();
 
@@ -277,9 +282,80 @@ class ChartSpaceBlock2ActionUnitTest {
                 .isEqualTo("Sinus rhythm");
     }
 
-    /** The provider's layout holds {@code found} under {@code id}; any other widget id finds nothing. */
-    private void widgetsOfLayout(String id, ChartSpaceWidgetResolver.Found found) {
-        when(widgets.finder("999998")).thenReturn(requested -> id.equals(requested)
+    @Test
+    void shouldAnswerChangedWithoutLoading_whenTheKeyNamesNoDefinitionTheSessionOrLayoutHas() throws Exception {
+        // The #6446 review: w3 is Blood pressure in the saved layout, the box shows Weight. The box
+        // is told it changed; it is never given the saved widget's data under its own heading.
+        ChartSpaceWidgetType type = mock(ChartSpaceWidgetType.class);
+        widgetsOfLayout("w3", KEY_ECG, new ChartSpaceWidgetResolver.Found(
+                new ChartSpaceWidget("latestResult", "ECG", java.util.Map.of("mtype", "ECG")), type));
+        request.setParameter("demographicNo", "2");
+        request.setParameter("id", "w3");
+        request.setParameter("keys", "w3:" + KEY_HOLT);
+        allowEChartRead();
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(JSON.readTree(response.getContentAsString()).get("status").asText()).isEqualTo("CHANGED");
+        assertThat(JSON.readTree(response.getContentAsString()).get("items")).isEmpty();
+        verify(type, never()).load(any(), any());
+    }
+
+    @Test
+    void shouldAnswerChanged_whenAWidgetIsAskedForWithoutAKey() throws Exception {
+        request.setParameter("demographicNo", "2");
+        request.setParameter("id", "w3");
+        allowEChartRead();
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(JSON.readTree(response.getContentAsString()).get("status").asText()).isEqualTo("CHANGED");
+        verify(widgets).finder(eq("999998"), isNull());
+    }
+
+    @Test
+    void shouldLookUpTheSessionsIssuedWidgets_whenThePageWasGivenSome() throws Exception {
+        ChartSpaceIssuedWidgets.issue(request.getSession(), new ChartSpaceLayout(ChartSpaceLayout.CURRENT_VERSION, "default",
+                List.of(), List.of("w1"), List.of(), java.util.Map.of(),
+                java.util.Map.of("w1", new ChartSpaceWidget("latestResult", "ECG", java.util.Map.of("mtype", "ECG")))));
+        request.setParameter("demographicNo", "2");
+        request.setParameter("id", "w1");
+        allowEChartRead();
+
+        action.execute();
+
+        verify(widgets).finder("999998", ChartSpaceIssuedWidgets.of(request.getSession()).orElseThrow());
+    }
+
+    @Test
+    void shouldReturn404WithoutLookingUpWidgets_whenTheIdIsNeitherABlockNorAWidgetId() throws Exception {
+        request.setParameter("demographicNo", "2");
+        request.setParameter("id", "w0");
+        allowEChartRead();
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(404);
+        verify(widgets, never()).finder(anyString(), any());
+    }
+
+    @Test
+    void shouldReadOnlyWellFormedWidgetKeys_fromTheKeysParameter() {
+        assertThat(ChartSpaceBlock2Action.widgetKeys(null)).isEmpty();
+        assertThat(ChartSpaceBlock2Action.widgetKeys("w1:" + KEY_ECG + ",w2:" + KEY_HOLT + ",allergies:" + KEY_ECG
+                + ",w3:" + KEY_ECG.toUpperCase(java.util.Locale.ROOT) + ",w4:short,w5" + KEY_ECG + ",:" + KEY_ECG + ",w6:" + KEY_ECG + ":x"))
+                .containsOnly(java.util.Map.entry("w1", KEY_ECG), java.util.Map.entry("w2", KEY_HOLT));
+        StringBuilder many = new StringBuilder();
+        for (int n = 1; n <= ChartSpaceBlock2Action.MAX_BATCH + 5; n++) {
+            many.append("w").append(n).append(':').append(KEY_ECG).append(',');
+        }
+        assertThat(ChartSpaceBlock2Action.widgetKeys(many.toString())).hasSize(ChartSpaceBlock2Action.MAX_BATCH);
+    }
+
+    /** Only {@code key} names a definition, {@code found}, and only for {@code id}; anything else finds nothing. */
+    private void widgetsOfLayout(String id, String key, ChartSpaceWidgetResolver.Found found) {
+        when(widgets.finder(eq("999998"), any())).thenReturn((requested, sent) -> id.equals(requested) && key.equals(sent)
                 ? java.util.Optional.of(found) : java.util.Optional.empty());
     }
 
@@ -289,11 +365,12 @@ class ChartSpaceBlock2ActionUnitTest {
         // reads none through the widget either.
         ChartSpaceWidgetType type = mock(ChartSpaceWidgetType.class);
         when(type.recordBlockId()).thenReturn(java.util.Optional.of(MeasurementBlockLoader.BLOCK_ID));
-        widgetsOfLayout("w3", new ChartSpaceWidgetResolver.Found(
+        widgetsOfLayout("w3", KEY_ECG, new ChartSpaceWidgetResolver.Found(
                 new ChartSpaceWidget("latestResult", "BP", java.util.Map.of("mtype", "BP")), type));
         when(roles.canReadNavbarModule(info, "_measurements", 2)).thenReturn(false);
         request.setParameter("demographicNo", "2");
         request.setParameter("id", "w3");
+        request.setParameter("keys", "w3:" + KEY_ECG);
         allowEChartRead();
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
@@ -303,24 +380,27 @@ class ChartSpaceBlock2ActionUnitTest {
     }
 
     @Test
-    void shouldResolveTheLayoutOnce_forEveryWidgetOfABatch() throws Exception {
+    void shouldLookUpWidgetsOnceAndAnswerEachByItsOwnKey_forABatch() throws Exception {
         ChartSpaceWidgetType type = mock(ChartSpaceWidgetType.class);
         when(type.load(any(), any())).thenReturn(new RowBlockDto(BlockStatus.EMPTY, List.of()));
-        java.util.Map<String, ChartSpaceWidgetResolver.Found> layout = java.util.Map.of(
-                "w1", new ChartSpaceWidgetResolver.Found(new ChartSpaceWidget("latestResult", "A", java.util.Map.of()), type),
-                "w2", new ChartSpaceWidgetResolver.Found(new ChartSpaceWidget("latestResult", "B", java.util.Map.of()), type));
-        when(widgets.finder("999998")).thenReturn(id -> java.util.Optional.ofNullable(layout.get(id)));
+        java.util.Map<String, ChartSpaceWidgetResolver.Found> byKey = java.util.Map.of(
+                KEY_ECG, new ChartSpaceWidgetResolver.Found(new ChartSpaceWidget("latestResult", "A", java.util.Map.of()), type),
+                KEY_HOLT, new ChartSpaceWidgetResolver.Found(new ChartSpaceWidget("latestResult", "B", java.util.Map.of()), type));
+        when(widgets.finder(eq("999998"), any())).thenReturn((id, key) -> java.util.Optional.ofNullable(key == null ? null : byKey.get(key)));
         request.setParameter("demographicNo", "2");
         request.removeParameter("id");
-        request.setParameter("ids", "w1,w2,w9");
+        request.setParameter("ids", "w1,w2,w9,nope");
+        request.setParameter("keys", "w1:" + KEY_ECG + ",w2:" + KEY_HOLT);
         allowEChartRead();
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
-        verify(widgets, org.mockito.Mockito.times(1)).finder("999998");
-        verify(widgets, never()).find(anyString(), anyString());
-        assertThat(JSON.readTree(response.getContentAsString()).get("blocks").fieldNames())
-                .toIterable().containsExactly("w1", "w2");
+        verify(widgets, org.mockito.Mockito.times(1)).finder(eq("999998"), any());
+        JsonNode blocks = JSON.readTree(response.getContentAsString()).get("blocks");
+        assertThat(blocks.fieldNames()).toIterable().containsExactly("w1", "w2", "w9");
+        assertThat(blocks.get("w1").get("status").asText()).isEqualTo("EMPTY");
+        assertThat(blocks.get("w2").get("status").asText()).isEqualTo("EMPTY");
+        assertThat(blocks.get("w9").get("status").asText()).as("a widget sent without a key").isEqualTo("CHANGED");
     }
 
     @Test

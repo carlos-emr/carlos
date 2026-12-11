@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.chartspace;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -426,17 +427,46 @@ public class ChartSpaceLayoutValidator {
             if (type == null || (type.onePerLayout() && !singles.add(type.typeId()))) {
                 continue;
             }
-            Optional<Map<String, Object>> settings = type.cleanSettings(value.get("settings"));
-            if (settings.isEmpty()) {
-                continue;
-            }
-            String title = title(value.get("title"));
-            // A title that is the type's former default (a renamed type) takes its new default.
-            boolean byDefault = title.isEmpty() || type.formerDefaultTitles().contains(title);
-            widgets.put(id, new ChartSpaceWidget(type.typeId(),
-                    byDefault ? type.defaultTitle(settings.get()) : title, settings.get()));
+            widget(type, value).ifPresent(widget -> widgets.put(id, widget));
         }
         return widgets;
+    }
+
+    /**
+     * Checks one widget definition again, as a layout's widget is checked, for a definition this
+     * server issued earlier ({@link ChartSpaceIssuedWidgets}): its type must still be registered and
+     * its settings still acceptable.
+     *
+     * @param json a widget as {@code {"type": ..., "title": ..., "settings": ...}}; may be {@code null}
+     * @return the widget as a layout would hold it, or empty when it is no longer valid
+     */
+    Optional<ChartSpaceWidget> widget(String json) {
+        if (json == null || json.isBlank() || json.length() > MAX_JSON_LENGTH) {
+            return Optional.empty();
+        }
+        JsonNode value;
+        try {
+            value = JSON.readTree(json);
+        } catch (JsonProcessingException e) {
+            return Optional.empty();
+        }
+        if (!(value instanceof ObjectNode definition)) {
+            return Optional.empty();
+        }
+        ChartSpaceWidgetType type = widgetTypes.get(text(definition.get("type")));
+        return type == null ? Optional.empty() : widget(type, definition);
+    }
+
+    private static Optional<ChartSpaceWidget> widget(ChartSpaceWidgetType type, JsonNode value) {
+        Optional<Map<String, Object>> settings = type.cleanSettings(value.get("settings"));
+        if (settings.isEmpty()) {
+            return Optional.empty();
+        }
+        String title = title(value.get("title"));
+        // A title that is the type's former default (a renamed type) takes its new default.
+        boolean byDefault = title.isEmpty() || type.formerDefaultTitles().contains(title);
+        return Optional.of(new ChartSpaceWidget(type.typeId(),
+                byDefault ? type.defaultTitle(settings.get()) : title, settings.get()));
     }
 
     /** Plain text only: control characters removed, white space collapsed, at most MAX_TITLE_LENGTH characters. */

@@ -46,9 +46,12 @@
     // The history boxes (CppNoteBlockLoader): one note per row, read-only, no link.
     'socialHistory', 'medicalHistory', 'concerns', 'reminders', 'familyHistory', 'otherMeds', 'riskFactors',
     'familyDoctor', 'messenger', 'hrm', 'diseaseRegistry', 'unresolvedIssues', 'resolvedIssues', 'dsAlerts', 'careTeam'];
-  var STATES = ['OK', 'EMPTY', 'NO_ACCESS'];
-  var STATE_MESSAGE = { EMPTY: 'msgEmpty', NO_ACCESS: 'msgNoAccess', ERROR: 'msgError' };
-  var STATE_ICON = { EMPTY: 'cs-icon-empty', NO_ACCESS: 'cs-icon-no-access', ERROR: 'cs-icon-error' };
+  // CHANGED is a widget box's only: the widget it was built from is not one the server still has
+  // (ChartSpaceWidgetResolver), so it shows that rather than another widget's rows.
+  var STATES = ['OK', 'EMPTY', 'NO_ACCESS', 'CHANGED'];
+  var STATE_MESSAGE = { EMPTY: 'msgEmpty', NO_ACCESS: 'msgNoAccess', ERROR: 'msgError', CHANGED: 'msgChanged' };
+  var STATE_ICON = { EMPTY: 'cs-icon-empty', NO_ACCESS: 'cs-icon-no-access', ERROR: 'cs-icon-error',
+    CHANGED: 'cs-icon-changed' };
   var APP_PATH = /^\/(?![\/\\])/;
   // How each RowFlag is said: a visible tag, or hidden text (the row style shows it).
   var FLAGS = {

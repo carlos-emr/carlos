@@ -84,8 +84,12 @@
    */
   function toViewModel(json, canWrite) {
     var status = json && json.status;
-    if (status === 'NO_ACCESS' || status === 'ERROR' || (status !== 'OK' && status !== 'EMPTY')) {
-      return { state: status === 'NO_ACCESS' ? 'NO_ACCESS' : 'ERROR', items: [] };
+    if (status === 'NO_ACCESS' || status === 'CHANGED') {
+      // CHANGED: the widget this box was built from is not one the server still has (chartspace.js).
+      return { state: status, items: [] };
+    }
+    if (status !== 'OK' && status !== 'EMPTY') {
+      return { state: 'ERROR', items: [] };
     }
     var items = (status === 'OK' && Array.isArray(json.items) ? json.items : []).map(function (item) {
       return {
@@ -206,8 +210,9 @@
         bodyEl.removeChild(bodyEl.firstChild);
       }
       if (viewModel.state !== 'OK') {
-        var key = viewModel.state === 'NO_ACCESS' ? 'msgNoAccess' : 'msgError';
-        var note = element(doc, 'p', 'cs-state cs-state-' + (viewModel.state === 'NO_ACCESS' ? 'no-access' : 'error'));
+        var key = { NO_ACCESS: 'msgNoAccess', CHANGED: 'msgChanged' }[viewModel.state] || 'msgError';
+        var note = element(doc, 'p', 'cs-state cs-state-'
+          + ({ NO_ACCESS: 'no-access', CHANGED: 'changed' }[viewModel.state] || 'error'));
         note.appendChild(element(doc, 'span', 'cs-state-text', typeof labels[key] === 'string' ? labels[key] : ''));
         bodyEl.appendChild(note);
         return;

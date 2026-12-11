@@ -209,6 +209,29 @@ class ViewChartSpace2ActionUnitTest {
     }
 
     @Test
+    void shouldGiveEachWidgetItsKey_andIssueThemToTheSession() throws Exception {
+        request.setParameter("demographicNo", "2");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+        ChartSpaceLayout cardiology = ChartSpacePreset.CARDIOLOGY.layout();
+        when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
+                cardiology, ChartSpaceLayoutService.Source.PROVIDER, false));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        // The page sends these back with each widget's reads, so a box built from one of them keeps
+        // reading it after another window saves a different widget under its id.
+        var keys = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree((String) request.getAttribute("csWidgetKeysJson"));
+        assertThat(cardiology.widgets()).isNotEmpty();
+        assertThat(keys.size()).isEqualTo(cardiology.widgets().size());
+        ChartSpaceIssuedWidgets issued = ChartSpaceIssuedWidgets.of(session).orElseThrow();
+        cardiology.widgets().forEach((id, widget) -> {
+            assertThat(keys.get(id).asText()).isEqualTo(ChartSpaceWidgetKey.of(widget));
+            assertThat(issued.definition(keys.get(id).asText())).as(id).isPresent();
+        });
+    }
+
+    @Test
     void shouldOfferLayoutEditing_onlyWithTheMatchingPrivileges() throws Exception {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);

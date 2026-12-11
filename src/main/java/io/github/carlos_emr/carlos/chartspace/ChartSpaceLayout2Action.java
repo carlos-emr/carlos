@@ -57,7 +57,9 @@ import java.util.Optional;
  * known method and scope (400), privilege for the scope, then the work. A layout the validator
  * refuses is a 400 and nothing is stored. The answer is the layout the provider now sees, as JSON:
  * {@code {"layout": ..., "source": "PROVIDER", "customised": true}}; for {@code check}, the checked
- * layout, with {@code "checked": true} and the provider's stored layout unchanged. It never
+ * layout, with {@code "checked": true}, its widgets' keys ({@code "widgetKeys"}: widget id to
+ * {@link ChartSpaceWidgetKey}, issued to this session by {@link ChartSpaceIssuedWidgets} so that the
+ * chart reads those widgets as checked) and the provider's stored layout unchanged. It never
  * contains patient data, and the request is not about a patient.</p>
  *
  * @since 2026-12-03
@@ -129,7 +131,7 @@ public class ChartSpaceLayout2Action extends ActionSupport {
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         if ("check".equals(method)) {
-            return writeChecked(response, request.getParameter("layout"), request.getParameter("preset"));
+            return writeChecked(request, response, request.getParameter("layout"), request.getParameter("preset"));
         }
         if ("save".equals(method)) {
             String submitted = request.getParameter("layout");
@@ -172,7 +174,8 @@ public class ChartSpaceLayout2Action extends ActionSupport {
      * Answers a check: the layout a save of {@code submitted}, or a switch to {@code presetId}, would
      * give. Nothing is stored. Exactly one of the two must be sent, and be valid, else 400.
      */
-    private String writeChecked(HttpServletResponse response, String submitted, String presetId) throws IOException {
+    private String writeChecked(HttpServletRequest request, HttpServletResponse response, String submitted,
+                                String presetId) throws IOException {
         Optional<ChartSpaceLayout> checked;
         if (presetId != null && submitted == null) {
             checked = ChartSpacePreset.fromId(presetId).map(layoutService::presetLayout);
@@ -189,6 +192,9 @@ public class ChartSpaceLayout2Action extends ActionSupport {
         Map<String, Object> answer = new LinkedHashMap<>();
         answer.put("layout", checked.get());
         answer.put("checked", true);
+        // The chart this layout is for reads its widgets by these keys (ChartSpaceIssuedWidgets): a
+        // widget kept for that chart only is read as checked here, whatever the saved layout holds.
+        answer.put("widgetKeys", ChartSpaceIssuedWidgets.issue(request.getSession(), checked.get()));
         byte[] body = JSON.writeValueAsBytes(answer);
         response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");
