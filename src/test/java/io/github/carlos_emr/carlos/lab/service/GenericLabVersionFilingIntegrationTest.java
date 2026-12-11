@@ -384,9 +384,27 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
             var handler = Factory.getHandler("GDML", body);
             assertThat(handler).isInstanceOf(io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler.class);
             int lab = store("GDML", body, handler, handler.getAccessionNum());
+            infos.findLabId(lab).setObrDate(handler.getServiceDate());
             patients.persist(new PatientLabRouting(lab, "HL7", chart));
             Hl7textResultsData.populateMeasurementsTable(Integer.toString(lab), Integer.toString(chart));
             return lab;
+        });
+    }
+
+    @Test
+    void shouldKeepEarlierDeliveries_whenALaterDynacarePartHasAnEarlierCollectionTime() {
+        String initial = "MSH|^~\\&|GDML|QALAB|CARLOS|TEST|20260310090000||ORU^R01|FIRST|P|2.3\r"
+                + "PID||9999999999|" + accession + "||FAKE^SYNTHETIC||19800102|F\r"
+                + "OBR|1|PLACER|" + accession + "|CHEM^Synthetic panel||20260310080000|20260310080000\r"
+                + "OBX|1|NM|QAGLU^Glucose||5|mmol/L|3-8|N|||F|||20260310080000\r";
+        String later = initial.replace("|FIRST|", "|SECOND|").replace("20260310080000", "20260309080000")
+                .replace("CHEM^Synthetic panel", "ELEC^Electrolytes").replace("QAGLU^Glucose||5", "QAK^Potassium||4.3");
+        int first = ingestDynacare(initial, patient);
+        int second = ingestDynacare(later, patient);
+        assertThat(filed()).containsExactly("4.3", "5");
+        tx.executeWithoutResult(status -> {
+            assertThat(Factory.getHandler(Integer.toString(first)).getOBRCount()).isOne();
+            assertThat(Factory.getHandler(Integer.toString(second)).getOBRCount()).isEqualTo(2);
         });
     }
 

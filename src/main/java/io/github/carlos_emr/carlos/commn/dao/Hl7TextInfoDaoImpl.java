@@ -257,7 +257,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         var rows = entityManager.createQuery("""
                 select h, m.base64EncodedeMessage from Hl7TextInfo h join Hl7TextMessage m on m.id = h.labNumber
                 where m.type = 'GDML' and h.accessionNumber = :accession and h.sendingFacility = :facility
-                order by h.obrDate, h.labNumber
+                order by h.labNumber
                 """, Object[].class).setParameter("accession", accession).setParameter("facility", facility).getResultList();
         List<GdmlDelivery> history = new java.util.ArrayList<>();
         for (Object[] row : rows) {
