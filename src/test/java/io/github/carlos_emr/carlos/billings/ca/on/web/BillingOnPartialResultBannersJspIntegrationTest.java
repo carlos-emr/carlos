@@ -201,6 +201,8 @@ class BillingOnPartialResultBannersJspIntegrationTest {
         // The CSV exporter reads the full cell text, including the Edit link and the adjacent code.
         assertThat(links).extracting(link -> link.parent().wholeText())
                 .containsExactly("Synthetic & Co", "107/2", "Edit ERR");
+        assertThat(html.select("#bListTable tbody td[data-export-number='1.5']"))
+                .singleElement().satisfies(cell -> assertThat(cell.text()).isEqualTo("1.5"));
     }
 
     @Test
