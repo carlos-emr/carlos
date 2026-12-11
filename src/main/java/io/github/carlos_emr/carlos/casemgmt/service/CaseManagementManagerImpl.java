@@ -103,6 +103,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     private UserPropertyDAO userPropertyDAO;
     private DxresearchDAO dxresearchDAO;
+    @Autowired
+    private io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao secUserRoleDao;
     private ProgramProviderDAO programProviderDao;
     private ProgramAccessDAO programAccessDAO;
     private SecRoleDao secRoleDao;
@@ -1639,6 +1641,10 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
      */
     @Override
     public Integer searchIssuesCount(String providerNo, String programId, String search) {
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) {
+            return issueDAO.searchCount(search, clinicIssueRoles(providerNo, false));
+        }
+
         // No selected program is an empty issue search, not an invalid numeric query.
         Long programKey = positiveProgramId(programId);
         if (programKey == null) return 0;
@@ -1716,6 +1722,10 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
                     "Can only return a maximum of " + AbstractDao.MAX_LIST_RETURN_SIZE + " results");
         }
 
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) {
+            return issueDAO.search(search, clinicIssueRoles(providerNo, false), startIndex, numToReturn);
+        }
+
         // No selected program is an empty issue search, not an invalid numeric query.
         Long programKey = positiveProgramId(programId);
         if (programKey == null) return new ArrayList<>();
@@ -1790,6 +1800,19 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
         if (issues.isEmpty()) {
             return issues;
+        }
+
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) {
+            Set<String> names = new HashSet<>();
+            for (Secrole role : clinicIssueRoles(providerNo, true)) {
+                names.add(role.getName().toLowerCase(java.util.Locale.ROOT));
+            }
+            List<CaseManagementIssue> visible = issues.stream()
+                    .filter(issue -> issue.getIssue() != null && issue.getIssue().getRole() != null
+                            && names.contains(issue.getIssue().getRole().toLowerCase(java.util.Locale.ROOT)))
+                    .toList();
+            return CarlosProperties.getInstance().isFacilityFilteringEnabled()
+                    ? issuesFacilityFiltering(loggedInInfo, visible) : new ArrayList<>(visible);
         }
 
         // No selected program is an empty issue search, not an invalid numeric query.
@@ -1875,6 +1898,21 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         }
 
         return filteredIssues;
+    }
+
+    private List<Secrole> clinicIssueRoles(String providerNo, boolean includeRead) {
+        var assignments = secUserRoleDao.getUserRoles(providerNo);
+        List<Secrole> roles = roleManager.getRoles();
+        List<Secrole> actorRoles = roles.stream()
+                .filter(role -> assignments.stream().anyMatch(assignment ->
+                        role.getName().equalsIgnoreCase(assignment.getRoleName())))
+                .toList();
+        return roles.stream().filter(role -> {
+            String target = role.getName().toLowerCase(java.util.Locale.ROOT) + " issues";
+            return actorRoles.contains(role) || actorRoles.stream().anyMatch(actor ->
+                    roleProgramAccessDAO.hasAccess("write " + target, actor.getId())
+                    || (includeRead && roleProgramAccessDAO.hasAccess("read " + target, actor.getId())));
+        }).toList();
     }
 
     private List<CaseManagementIssue> issuesFacilityFiltering(LoggedInInfo loggedInInfo,

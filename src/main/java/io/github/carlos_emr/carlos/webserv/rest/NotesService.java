@@ -1897,14 +1897,13 @@ public class NotesService extends AbstractServiceImpl {
 
         if (term != null && term.length() >= 1) {
 
-            ProgramProvider pp = programManager2.getCurrentProgramInDomain(getLoggedInInfo(), getLoggedInInfo().getLoggedInProviderNo());
-
+            LoggedInInfo login = getLoggedInInfo();
+            String provider = login.getLoggedInProviderNo();
+            String program = getProgram(login, provider);
             CaseManagementManager caseManagementManager = SpringUtils.getBean(CaseManagementManager.class);
 
-            //change to get count, and get the slice
-            Integer issuesCount = caseManagementManager.searchIssuesCount(getLoggedInInfo().getLoggedInProviderNo(), (pp != null) ? String.valueOf(pp.getProgramId()) : null, term);
-
-            List<Issue> issues = caseManagementManager.searchIssues(getLoggedInInfo().getLoggedInProviderNo(), (pp != null) ? String.valueOf(pp.getProgramId()) : null, term, startIndex, itemsToReturn);
+            Integer issuesCount = caseManagementManager.searchIssuesCount(provider, program, term);
+            List<Issue> issues = caseManagementManager.searchIssues(provider, program, term, startIndex, itemsToReturn);
 
             List<IssueTo1> results = new IssueConverter().getAllAsTransferObjects(getLoggedInInfo(), issues);
 
