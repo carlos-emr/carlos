@@ -288,6 +288,9 @@ public class ConfigureFax2Action extends ActionSupport {
 
             jsonObject = objectMapper.createObjectNode();
             jsonObject.put("success", true);
+            if (faxConfigList.size() == 1 && faxConfigList.getFirst().getId() != null) {
+                jsonObject.put("accountId", faxConfigList.getFirst().getId());
+            }
             String backoffWarning = failedBackoffResets.isEmpty() ? ""
                     : " Fax polling retry reset failed for account IDs " + failedBackoffResets + ".";
             jsonObject.put("message", "Configuration saved!" + backoffWarning);

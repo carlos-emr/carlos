@@ -94,6 +94,20 @@
     List<FaxConfig> allAccounts = faxManager.getFaxConfigurationAccounts(loggedInInfo);
     List<FaxConfig> faxConfigList = io.github.carlos_emr.carlos.fax.provider.FaxRouting.supportedAccounts(allAccounts);
 
+    String requestedAccount = request.getParameter("faxAccountId");
+    FaxConfig selectedAccount = null;
+    if (requestedAccount == null) {
+        if (!faxConfigList.isEmpty()) selectedAccount = faxConfigList.get(0);
+    } else if (!"-1".equals(requestedAccount)) {
+        for (FaxConfig available : faxConfigList) {
+            if (String.valueOf(available.getId()).equals(requestedAccount)) selectedAccount = available;
+        }
+        if (selectedAccount == null) {
+            response.sendError(400);
+            return;
+        }
+    }
+
     QueueDao queueDao = SpringUtils.getBean(QueueDao.class);
     HashMap<Integer,String> queueMap = queueDao.getHashMapOfQueues();
     // Default to the first available queue (typically "default", id=1)
@@ -202,6 +216,13 @@
         var originalAjaxSuccess = function(data) {
             if (data.success) {
                 $("#submit").prop("disabled", true); // Re-disable submit button after save
+                if (data.accountId && $("#id").val() === "-1") {
+                    // Further edits target the newly created row, even after a reload.
+                    $("#id").val(String(data.accountId));
+                    const target = new URL(window.location.href);
+                    target.searchParams.set("faxAccountId", String(data.accountId));
+                    history.replaceState(null, "", target);
+                }
                 $("#msg").text(data.message || configureFaxSaved);
                 $("#msg").removeClass('alert-danger');
                 $("#msg").addClass('alert-success');
@@ -214,22 +235,10 @@
             }
         };
 
-        $(document).keypress(function (e) {
-            // Enter/Space on the Test button is not an edit: it must not arm Save (and the
-            // unsaved-changes prompt) for a form whose values have not changed.
-            if (e.target && e.target.id === "testSrfaxConnectionBtn") {
-                return;
-            }
-            $("#submit").prop("disabled", false);
-            $(this).off();
-        });
-
-
         $(document).ready(function () {
-
-            $("select").change(function () {
+            // Track every edit, including paste and edits after the first successful save.
+            $("#configFrm").on("input change", "input:not([type=submit]), select", function () {
                 $("#submit").prop("disabled", false);
-                $(this).off();
             });
 
             $("#submit").click(function (e) {
@@ -518,6 +527,18 @@
         <% } %>
         </security:oscarSec>
 
+        <% if (!faxConfigList.isEmpty()) { %>
+        <div class="d-flex flex-wrap gap-2 mb-3" id="faxAccountPicker">
+            <% for (FaxConfig available : faxConfigList) { %>
+                <a class="btn btn-outline-secondary" href="?faxAccountId=<carlos:encode value='<%= String.valueOf(available.getId()) %>' context="htmlAttribute"/>">
+                    <carlos:encode value='<%= available.getAccountName() %>' context="html"/>
+                    (<carlos:encode value='<%= available.getFaxNumber() %>' context="html"/>)
+                </a>
+            <% } %>
+            <a id="addFaxAccount" class="btn btn-outline-primary" href="?faxAccountId=-1"><fmt:message key="admin.configureFax.addAccount"/></a>
+        </div>
+        <% } %>
+
         <!-- Fax Gateway Configuration -->
         <div class="row">
             <div class="col-md-12">
@@ -557,9 +578,9 @@
                             // Current UI supports configuring one fax account at a time.
                             // Backend array-based save infrastructure is preserved for potential future multi-account support.
 
-                            // Get first config or create defaults for empty config
+                            // Load only the selected SRFax account. New accounts start blank.
                             // Note: "config" is a JSP implicit object (ServletConfig), so use "faxCfg" instead
-                            FaxConfig faxCfg = faxConfigList.isEmpty() ? null : faxConfigList.get(0);
+                            FaxConfig faxCfg = selectedAccount;
                             String configId = faxCfg != null ? String.valueOf(faxCfg.getId()) : "-1";
                             String faxUser = faxCfg != null ? faxCfg.getFaxUser() : "";
                             String faxPassword = faxCfg != null ? ConfigureFax2Action.maskPasswordForDisplay(faxCfg.getFaxPasswd()) : "";

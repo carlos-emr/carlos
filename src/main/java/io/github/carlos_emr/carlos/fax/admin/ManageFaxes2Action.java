@@ -144,6 +144,16 @@ public class ManageFaxes2Action extends Fax2Action {
         }
 
         FaxJobDao faxJobDao = SpringUtils.getBean(FaxJobDao.class);
+        String localOnly = request.getParameter("localOnly");
+        if (localOnly != null) {
+            // A stale migration screen must never fall through to a remote cancellation.
+            boolean cancelled = "true".equals(localOnly) && faxJobDao.cancelBlockedWaitingJob(faxJobRowId);
+            result.put("success", cancelled);
+            if (cancelled) result.put("message", FaxJobDao.LOCAL_CANCELLATION_MESSAGE);
+            log.info("Local cancellation for blocked fax row {} succeeded={}", faxJobRowId, cancelled);
+            JSONUtil.jsonResponse(response, result);
+            return NONE;
+        }
         FaxConfigDao faxConfigDao = SpringUtils.getBean(FaxConfigDao.class);
         FaxJob faxJob = faxJobDao.find(faxJobRowId);
         if (faxJob == null) {

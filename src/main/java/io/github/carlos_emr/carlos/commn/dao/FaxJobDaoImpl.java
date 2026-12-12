@@ -58,6 +58,26 @@ public class FaxJobDaoImpl extends AbstractDaoImpl<FaxJob> implements FaxJobDao 
         return job;
     }
 
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public boolean cancelBlockedWaitingJob(int id) {
+        FaxJob job = findForUpdate(id);
+        if (job == null || job.getStatus() != FaxJob.STATUS.WAITING || job.getJobId() != null
+                || job.getDirection() == FaxJob.Direction.IN) return false;
+        var lines = FaxRouting.storedForms(job.getFax_line());
+        if (lines.isEmpty()) return false;
+        var accounts = entityManager.createQuery(
+                "select c from FaxConfig c where c.faxNumber in :lines order by c.id", FaxConfig.class)
+                .setParameter("lines", lines)
+                .setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_READ).getResultList();
+        if (!FaxRouting.blockedLines(accounts).contains(job.getFax_line())) return false;
+        job.setStatus(FaxJob.STATUS.CANCELLED);
+        job.setStatusString(LOCAL_CANCELLATION_MESSAGE);
+        // A repeated locking refresh in this transaction must see the disposition.
+        entityManager.flush();
+        return true;
+    }
+
     @SuppressWarnings("unchecked")
     @Override
     public List<FaxJob> getFaxStatusByDateDemographicProviderStatusTeam(String demographic_no, String provider_no,

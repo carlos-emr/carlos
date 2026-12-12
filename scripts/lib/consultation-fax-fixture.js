@@ -65,8 +65,9 @@ function ownedSenders(s, { labels, retired = false }) {
     let number;
     for (let attempt = 0; attempt < 20 && !number; attempt++) {
       const candidate = `90555501${String(crypto.randomInt(0, 100)).padStart(2, '0')}`;
-      if (sql.value(`SELECT (SELECT COUNT(*) FROM fax_config WHERE faxNumber=${q(candidate)})
-        + (SELECT COUNT(*) FROM faxes WHERE faxline=${q(candidate)})`) === '0') number = candidate;
+      const aliases = [candidate, `1${candidate}`];
+      if (sql.value(`SELECT (SELECT COUNT(*) FROM fax_config WHERE faxNumber IN (?, ?))
+        + (SELECT COUNT(*) FROM faxes WHERE faxline IN (?, ?))`, [...aliases, ...aliases]) === '0') number = candidate;
     }
     h.assert(number, 'No unused sender fax number was found');
     const sender = {
@@ -74,7 +75,8 @@ function ownedSenders(s, { labels, retired = false }) {
     };
     sender.id = h.insertId(sql, `INSERT INTO fax_config
       (providerType,active,faxNumber,faxReply,accountName,senderEmail,faxUser,faxPasswd,queue,download)
-      VALUES (${q(provider)},${active},${q(number)},${q(number)},${q(sender.name)},'fax@example.invalid',${q(sender.faxUser)},'','0',0)`, `sender ${label}`);
+      VALUES (?,?,?,?,?,'fax@example.invalid',?,'','0',0)`, `sender ${label}`,
+    [provider, active, number, number, sender.name, sender.faxUser]);
     senders[label] = sender;
   }
   return senders;

@@ -199,8 +199,8 @@ function createFaxConfigGuard({ sql, own, proc = process, exit = process.exit, r
 function activeFaxLines(sql) {
   return sql.rows(`SELECT a.faxNumber FROM fax_config a
     WHERE a.active=1 AND a.providerType='SRFAX' AND a.faxNumber REGEXP '^[0-9]{10}$'
-    AND NOT EXISTS (SELECT 1 FROM fax_config old WHERE old.faxNumber=a.faxNumber
-      AND old.id<>a.id) ORDER BY a.id`).map(([line]) => line);
+    AND NOT EXISTS (SELECT 1 FROM fax_config other WHERE other.id<>a.id
+      AND other.faxNumber IN (a.faxNumber, CONCAT('1',a.faxNumber))) ORDER BY a.id`).map(([line]) => line);
 }
 
 module.exports = {

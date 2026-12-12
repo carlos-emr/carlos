@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.Date;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import io.github.carlos_emr.carlos.commn.model.FaxJob;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import org.junit.jupiter.api.DisplayName;
@@ -174,12 +175,12 @@ public class FaxJobDaoIntegrationTest extends CarlosTestBase {
         String shared = "4165550121";
         String eligible = "4165550122";
         for (String line : List.of(FAX_LINE, shared, shared, eligible)) {
-            var account = new io.github.carlos_emr.carlos.commn.model.FaxConfig();
+            var account = new FaxConfig();
             account.setFaxNumber(line);
             account.setActive(true);
             account.setProviderType(FAX_LINE.equals(line)
-                    ? io.github.carlos_emr.carlos.commn.model.FaxConfig.ProviderType.MIDDLEWARE
-                    : io.github.carlos_emr.carlos.commn.model.FaxConfig.ProviderType.SRFAX);
+                    ? FaxConfig.ProviderType.MIDDLEWARE
+                    : FaxConfig.ProviderType.SRFAX);
             faxConfigDao.persist(account);
         }
         var retired = persistFaxJob(FaxJob.STATUS.SENT, "1" + FAX_LINE, 71L);
@@ -190,5 +191,36 @@ public class FaxJobDaoIntegrationTest extends CarlosTestBase {
                 .containsExactlyInAnyOrder(supported.getId(), orphan.getId());
         assertThat(faxJobDao.find(retired.getId())).extracting(FaxJob::getStatus).isEqualTo(FaxJob.STATUS.SENT);
         assertThat(faxJobDao.find(ambiguous.getId())).extracting(FaxJob::getStatus).isEqualTo(FaxJob.STATUS.WAITING);
+    }
+
+    @Test
+    void shouldCancelOnlyBlockedOutboundWaitingJobsWithoutRemoteId_whenManuallyRetiringWork() {
+        String supported = "4165550122";
+        for (String line : List.of(FAX_LINE, supported)) {
+            var account = new FaxConfig();
+            account.setFaxNumber(line);
+            account.setActive(true);
+            account.setProviderType(FAX_LINE.equals(line) ? FaxConfig.ProviderType.MIDDLEWARE : FaxConfig.ProviderType.SRFAX);
+            faxConfigDao.persist(account);
+        }
+        var pending = persistFaxJob(FaxJob.STATUS.WAITING, "1" + FAX_LINE, null);
+        var inbound = persistFaxJob(FaxJob.STATUS.WAITING, FAX_LINE, null);
+        inbound.setDirection(FaxJob.Direction.IN);
+        var submitted = persistFaxJob(FaxJob.STATUS.WAITING, FAX_LINE, 74L);
+        var sent = persistFaxJob(FaxJob.STATUS.SENT, FAX_LINE, null);
+        var live = persistFaxJob(FaxJob.STATUS.WAITING, supported, null);
+        // Flush the direction before the locking refresh re-reads the row.
+        faxJobDao.getInprogressFaxesByJobId();
+
+        assertThat(faxJobDao.cancelBlockedWaitingJob(pending.getId())).isTrue();
+        assertThat(faxJobDao.cancelBlockedWaitingJob(pending.getId())).isFalse();
+        assertThat(pending.getStatus()).isEqualTo(FaxJob.STATUS.CANCELLED);
+        assertThat(pending.getStatusString()).contains("locally only", "Remote delivery not verified");
+        for (var protectedJob : List.of(inbound, submitted, sent, live)) {
+            var original = protectedJob.getStatus();
+            assertThat(faxJobDao.cancelBlockedWaitingJob(protectedJob.getId())).isFalse();
+            assertThat(protectedJob.getStatus()).isEqualTo(original);
+        }
+        assertThat(faxJobDao.cancelBlockedWaitingJob(-1)).isFalse();
     }
 }

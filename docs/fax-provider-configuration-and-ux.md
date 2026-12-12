@@ -7,21 +7,35 @@ retries, delivery checks, remote cancellations, downloads and imports. No queued
 is transferred to SRFax. Existing accounts, credentials, files and job history remain
 in place. There is no relay setting or opt-in.
 
-1. Before cutover, stop new submissions and reconcile the old queue and inbox with
-   the external service. Record confirmed deliveries and cancellations. Arrange
-   continued receipt of incoming faxes and check the remote inbox for late arrivals.
-2. Open **Administration > Faxes > Configure Fax**. The manual migration table
-   identifies blocked account IDs and shows queued work, unconfirmed deliveries,
-   outbound errors, older errors with unknown direction and pending local PDFs. Check **Manage Faxes** and the original
-   service before resending anything. A missing status is never proof of non-delivery.
+1. Stop new submissions. Reconcile outstanding jobs and the remote inbox with
+   the old service. Record confirmed deliveries and cancellations. Arrange continued
+   receipt of incoming faxes and check the remote inbox for late arrivals.
+2. Stop fax workers on **all** old nodes before upgrading. Keep them stopped during
+   any rollback until the queue and inbox have been reconciled again. An older
+   worker could still transmit queued work.
+
+## After installing the upgrade
+
+1. Open **Administration > Faxes > Configure Fax**. The upgraded page shows a
+   migration table when it finds blocked accounts. It lists account IDs, queued
+   jobs, unconfirmed deliveries, outbound errors, older errors with unknown
+   direction and pending local PDFs. Counts for a shared line repeat for each
+   account. Do not add those counts together.
+2. Check **Manage Faxes** and the original service before resending anything.
+   A missing receipt does not establish non-delivery. After verifying the job,
+   an administrator can select **Cancel locally** and confirm to retire a blocked
+   outbound WAITING row with no provider ID. This only changes the local queue.
+   It neither cancels a remote fax nor verifies its delivery. Reconcile submissions
+   with a provider ID directly with the old service.
 3. Reconcile local PDFs and remote messages through the clinic's normal document
    review workflow. An unavailable count requires checking storage access. Zero
    local files says nothing about the remote inbox, which CARLOS no longer polls.
-4. Configure and test a separate SRFax account on an available line. Never change
-   the provider on an old record to release its jobs. Old jobs identify the account
-   by line, so an SRFax account sharing a retired line is also blocked, even when
-   the old row is inactive. Duplicate SRFax lines are also blocked. Counts for a shared line repeat for each account and
-   must not be added together. Resolve line reuse with the migration administrator
+4. Use **Add SRFax account** if a working account already exists. Otherwise use
+   the blank form. Configure and test a separate account on an available line.
+   Keep the existing accounts intact. Never change the provider on an old record
+   to release its jobs. Old jobs identify the account by line, so an SRFax account
+   sharing a retired line is blocked even when the old row is inactive. Duplicate
+   SRFax lines are blocked too. Resolve line reuse with the migration administrator
    after all jobs and files are accounted for.
 
 `MIDDLEWARE` remains a database marker for retired accounts. Only explicit

@@ -74,18 +74,21 @@ async function workflow(s) {
     });
     await s.step(STEP.retained, async () => {
       if (!initial.isRunning) await page.locator('#restartFaxSchedulerBtn:enabled').click();
-      const deadline = Date.now() + 150000;
-      let advanced = false;
+      // The endpoint timestamps completion. A cycle running before insertion could
+      // produce the first advance, so require the following cycle as well.
+      const deadline = Date.now() + 180000;
+      let completed = 0;
+      let last = initial.lastSuccessfulRunEpochMs;
       while (Date.now() < deadline) {
         await page.waitForTimeout(2000);
         const [answer] = await Promise.all([schedulerStatus(), page.evaluate(() => window.getFaxSchedularStatus())]);
         const status = await answer.json();
-        if (status.lastSuccessfulRunEpochMs > initial.lastSuccessfulRunEpochMs) {
-          advanced = true;
-          break;
+        if (status.lastSuccessfulRunEpochMs > last) {
+          last = status.lastSuccessfulRunEpochMs;
+          if (++completed === 2) break;
         }
       }
-      h.assert(advanced, 'No completed scheduler cycle was observed');
+      h.assert(completed === 2, 'No full scheduler cycle after fixture insertion was observed');
       h.assert(JSON.stringify(jobs.rows()) === JSON.stringify(original), 'A retired fax was changed during polling');
       h.assert(sql.value("SELECT COUNT(*) FROM fax_config WHERE id=? AND providerType='MIDDLEWARE' AND active=1 AND download=1",
         [Number(sender.id)]) === '1', 'The retired account was silently converted or removed');

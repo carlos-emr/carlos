@@ -44,6 +44,11 @@ public interface FaxJobDao extends AbstractDao<FaxJob> {
      */
     FaxJob findForUpdate(int id);
 
+    String LOCAL_CANCELLATION_MESSAGE = "Cancelled locally only. Remote delivery not verified.";
+
+    /** Explicit, local-only disposition for a blocked outbound job that has no provider ID. */
+    boolean cancelBlockedWaitingJob(int id);
+
     public List<FaxJob> getFaxStatusByDateDemographicProviderStatusTeam(String demographic_no, String provider_no,
                                                                         String status, String team, Date beginDate, Date endDate);
 

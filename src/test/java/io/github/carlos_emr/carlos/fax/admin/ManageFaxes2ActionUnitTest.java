@@ -368,6 +368,26 @@ class ManageFaxes2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldNeverContactProvider_whenLocalOnlyRequestSucceedsOrBecomesStale(boolean cancelled) throws Exception {
+        setUpCommonMocks();
+        grantAdminFaxWrite(true);
+        request.setMethod("POST");
+        request.setParameter("method", "CancelFax");
+        request.setParameter("jobId", "7");
+        request.setParameter("localOnly", "true");
+        when(faxJobDao.cancelBlockedWaitingJob(7)).thenReturn(cancelled);
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ManageFaxes2Action().execute();
+            assertThat(response.getContentAsString()).contains("\"success\":" + cancelled);
+            verify(faxJobDao).cancelBlockedWaitingJob(7);
+            verifyNoInteractions(faxProviderClientFactory, faxConfigDao);
+        }
+    }
+
     @Test
     @DisplayName("should cancel locally without a provider call when the job never reached the provider")
     void shouldCancelLocally_whenJobIdNullAndStatusWaiting() throws Exception {

@@ -215,7 +215,27 @@ async function workflow(s) {
     try {
       const rows = await ownedRendered(await fetchQueue());
       h.assert(rows.length === seeds.length && rows.every(row => !row.actions.includes('cancel') && !row.actions.includes('resend')),
-        'The retired account was offered for delivery or cancellation');
+        'The retired account was offered for delivery or remote cancellation');
+      const manualId = h.insertId(sql, `INSERT INTO faxes
+        (filename,faxline,destination,recipient,status,statusString,numPages,stamp,user,jobId,oscarUser,demographicNo,direction)
+        SELECT filename,faxline,destination,recipient,status,statusString,numPages,stamp,user,jobId,oscarUser,demographicNo,direction
+        FROM faxes WHERE id=? AND demographicNo=?`, 'manual disposition', [Number(byKey('waiting').id), Number(patient)]);
+      const snapshot = await fetchQueue();
+      h.assert(await snapshot.locator(`#cancel_${byKey('sent').id}`).count() === 0, 'Already submitted work offered cancellation');
+      const button = snapshot.locator(`#cancel_${manualId}[data-local-only="true"]`);
+      let response;
+      const dialogs = await h.withExpectedDialogs(admin, async () => {
+        [response] = await Promise.all([admin.waitForResponse(isMutation('CancelFax'), {timeout: TIMEOUT}), button.click()]);
+      });
+      h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Local cancellation omitted confirmation');
+      h.assert(response.status() === 200 && (await response.json()).success === true, 'Local cancellation failed');
+      await button.waitFor({state: 'detached', timeout: TIMEOUT});
+      const updated = (await renderedRows(snapshot)).find(row => row.id === String(manualId));
+      h.assert(updated?.status === 'CANCELLED' && updated.message.includes('Remote delivery not verified'),
+        'The queue did not show the local-only outcome');
+      h.assert(stored(manualId) === 'CANCELLED|Cancelled locally only. Remote delivery not verified.|1',
+        'Local cancellation did not retain delivery uncertainty');
+      sql.execute("DELETE FROM faxes WHERE id=? AND demographicNo=? AND status='CANCELLED'", [Number(manualId), Number(patient)]);
     } finally {
       sql.execute("UPDATE fax_config SET providerType='SRFAX',active=0 WHERE id=? AND faxNumber=?", [Number(account.id), faxNumber]);
     }

@@ -5415,7 +5415,7 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "fixtures": "Owned faxes rows for an owned patient admitted to an owned program, and an owned inactive SRFax-typed fax_config activated only around the mutating steps; files never exist, so nothing is transmitted."
+      "fixtures": "Owned faxes rows for an owned patient admitted to an owned program, and an owned inactive SRFax account activated only around mutating steps. Temporarily mark it retired to check local-only cancellation. No documents exist."
     },
     {
       "name": "billing-on-correction-delete",
@@ -6477,7 +6477,7 @@
       ],
       "timeoutSec": 900,
       "env": [],
-      "notes": "Check the disabled-account report in Configure Fax. Observe a full scheduler cycle and prove that it leaves queued, sent and error rows unchanged.",
+      "notes": "Check the disabled-account report in Configure Fax. Observe two successive scheduler completions to cover a full cycle after setup and verify queued, sent and error rows stay unchanged.",
       "fixtures": "A retired account without credentials or endpoint and four owned synthetic jobs without documents. Requires a disposable installation with no other active accounts. The check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "mutates": [
         "fax_config",
@@ -20228,8 +20228,8 @@
       "mutates": [
         "fax_config"
       ],
-      "fixtures": "Requires a disposable host with no active fax account. Snapshots and byte-exactly restores the complete inactive fax_config table; the owned account and inbound polling stay disabled. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "#5783: verifies actual admin save/reset wiring and masked-credential roundtrip without contacting SRFax. Capped backoff and next-poll behavior are independently covered by real importer/action regressions."
+      "fixtures": "Requires a disposable host with no active fax account. Snapshots and byte-exactly restores the complete inactive fax_config table. Both owned accounts and inbound polling stay disabled. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
+      "notes": "#5783: verifies actual admin save/reset wiring and masked-credential roundtrip, then creates and edits a separate account without contacting SRFax. Capped backoff and next-poll behavior are independently covered by real importer/action regressions."
     },
     {
       "name": "consultation-health-care-team",

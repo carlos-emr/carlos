@@ -9,6 +9,7 @@
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security"%>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%
       String roleName2$ = (String)session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
 	boolean authed=true;
@@ -41,7 +42,9 @@ if(!authed) {
 	DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
 	List<FaxJob> faxJobs = (List<FaxJob>)request.getAttribute("faxes");
 	List<FaxClientLog> faxClientLogs = (List<FaxClientLog>) request.getAttribute("faxClientLogs");
-	var activeLines = FaxRouting.activeLines(SpringUtils.getBean(FaxConfigDao.class).findAll(0, null));
+	var accounts = SpringUtils.getBean(FaxConfigDao.class).findAll(0, null);
+	var activeLines = FaxRouting.activeLines(accounts);
+	var blockedLines = FaxRouting.blockedLines(accounts);
 	String type;
 	int count = 0;
 	for( FaxJob faxJob : faxJobs ) {
@@ -137,7 +140,9 @@ if(!authed) {
 <div class="btn-group">
 				<button class="btn btn-link btn-view" title="Open a preview image of this fax" onclick="view(<%=faxJob.getId()%>)">view</button>
 <%
-			boolean canSend = faxJob.getDirection() != FaxJob.Direction.IN
+			boolean localOnly = faxJob.getStatus() == FaxJob.STATUS.WAITING && faxJob.getJobId() == null
+                    && faxJob.getDirection() != FaxJob.Direction.IN && blockedLines.contains(faxJob.getFax_line());
+            boolean canSend = faxJob.getDirection() != FaxJob.Direction.IN
                     && activeLines.contains(FaxDestination.accountNumber(faxJob.getFax_line()));
             if( ! FaxJob.STATUS.RECEIVED.equals(faxJob.getStatus()) ) {
 
@@ -165,10 +170,10 @@ if(!authed) {
 <%
 					}
 				}
-				else if (canSend && (FaxJob.STATUS.SENT.equals(faxJob.getStatus()) || FaxJob.STATUS.WAITING.equals(faxJob.getStatus()))) {
+				else if (localOnly || (canSend && (faxJob.getStatus() == FaxJob.STATUS.SENT || faxJob.getStatus() == FaxJob.STATUS.WAITING))) {
 %>
 				<security:oscarSec roleName="<%=roleName2$%>" objectName="_admin,_admin.fax" rights="w" reverse="<%=false%>">
-					<button class="btn btn-link btn-cancel" title="Cancel this fax before it is sent to the destination by the fax gateway service" id="cancel_<%=faxJob.getId()%>" onclick="cancel(<%=faxJob.getId()%>,'status<%=count%>')">cancel</button>
+					<button class="btn btn-link btn-cancel" data-local-only="<carlos:encode value='<%= String.valueOf(localOnly) %>' context="htmlAttribute"/>" id="cancel_<%=faxJob.getId()%>" onclick="cancel(<%=faxJob.getId()%>,'status<%=count%>')"><% if (localOnly) { %><fmt:message key="admin.manageFaxes.localCancel"/><% } else { %>cancel<% } %></button>
 				</security:oscarSec>
 
 <%

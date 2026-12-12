@@ -86,7 +86,7 @@ The Chromium phone fixture passed 160 observed assertions. The release plan vali
 
 ## Checks still required for release
 
-1. Review blocked accounts in Configure Fax and reconcile queues, delivery status and inboxes before cutover. The external eForm preset figures in the proposed PR text come from the earlier handoff. No live fax was sent.
+1. Before upgrading, reconcile queues, delivery status and inboxes and stop all old fax workers. After upgrading, check the blocked accounts in Configure Fax before resuming service. The external eForm preset figures in the proposed PR text come from the earlier handoff. No live fax was sent.
 2. The package workflow and Debian floor use the reviewed 1.5.0 source candidate. Have the release maintainer verify and publish the matching tag and package. Run the privileged Debian fresh-install, upgrade, adoption, resume and package verification jobs with the published artifact.
 3. Run the migration and conversion integration scripts against the real application image on a disposable Podman host. The local host lacked Podman and the required root context.
 4. Run the complete release test matrix, including the full login suite, remaining individual pages and send-time surfaces, shared browser/API dataset, cold restarts and previous-version comparison. The focused suites and temporary-table loader checks do not establish all of those results.
