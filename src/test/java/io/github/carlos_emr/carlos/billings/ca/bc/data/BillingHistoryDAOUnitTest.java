@@ -120,6 +120,18 @@ class BillingHistoryDAOUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should fail a payment if the line disappears before archiving")
+    void shouldRefusePayment_whenLineDisappearsBeforeArchiving() {
+        org.mockito.Mockito.when(mockBillingmasterDao.findCurrentBillState("41")).thenReturn(null);
+        BillingHistoryDAO dao = new BillingHistoryDAO();
+
+        assertThatThrownBy(() -> dao.createBillingHistoryArchive("41", 12.5, "3"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Archive Not Created");
+        verify(mockBillingHistoryDao, never()).persist(ArgumentMatchers.any());
+    }
+
+    @Test
     @DisplayName("should still refuse to archive a bill that does not exist")
     void shouldThrow_whenBillDoesNotExist() {
         org.mockito.Mockito.when(mockBillingmasterDao.findCurrentBillState("41"))
