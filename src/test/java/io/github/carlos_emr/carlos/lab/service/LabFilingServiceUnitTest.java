@@ -54,7 +54,6 @@ class LabFilingServiceUnitTest extends CarlosUnitTestBase {
         when(info.getLoggedInProvider()).thenReturn(actor);
         when(info.getLoggedInProviderNo()).thenReturn("100001");
         when(security.hasPrivilege(info, "_lab", "w", null)).thenReturn(true);
-        when(patients.findByLabNoAndLabType(30, "HL7")).thenReturn(List.of(new PatientLabRouting(30, "HL7", 321)));
         when(patients.findByLabNoAndLabTypeForUpdate(anyInt(), eq("HL7"))).thenAnswer(call ->
                 List.of(new PatientLabRouting(call.getArgument(0, Integer.class), "HL7", 321)));
         when(security.hasPrivilege(info, "_lab", "w", "321")).thenReturn(true);
@@ -107,11 +106,14 @@ class LabFilingServiceUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> file(List.of("100002"))).isInstanceOf(SecurityException.class); noWrites();
     }
     @Test
-    void shouldCheckOlderPatientBeforeAnyWrite_whenVersionsHaveDifferentPatientRoutes() {
-        when(patients.findByLabNoAndLabType(90, "HL7")).thenReturn(List.of(new PatientLabRouting(90, "HL7", 654)));
-        when(security.hasPrivilege(info, "_lab", "w", "654")).thenReturn(false);
-        assertThatThrownBy(() -> file(List.of("100002"))).isInstanceOf(SecurityException.class); noWrites();
-        verify(security).hasPrivilege(info, "_lab", "w", "321");
+    void shouldAuthorizeCurrentAssignment_whenReviewedReportMovedBeforeSingleReportFiling() {
+        when(patients.findByLabNoAndLabTypeForUpdate(30, "HL7"))
+                .thenReturn(List.of(new PatientLabRouting(30, "HL7", 654)));
+        assertThatThrownBy(() -> service.fileForProviders(info, 30, "HL7", List.of("100002"), "", false))
+                .isInstanceOf(SecurityException.class);
+        verify(security).hasPrivilege(info, "_lab", "w", "654");
+        verify(patients, never()).findByLabNoAndLabType(anyInt(), anyString());
+        noWrites();
     }
     @Test
     void shouldRejectLockedPatientRecord_whenPatientSpecificLabWriteIsAllowed() {
@@ -124,8 +126,9 @@ class LabFilingServiceUnitTest extends CarlosUnitTestBase {
         verify(routes, never()).findRoutingForUpdate(anyInt(), anyString(), anyString());
     }
     @Test
-    void shouldRejectLockedOlderVersionPatient_whenReviewedPatientIsOpen() {
-        when(patients.findByLabNoAndLabType(90, "HL7")).thenReturn(List.of(new PatientLabRouting(90, "HL7", 654)));
+    void shouldCheckEveryCurrentPatient_whenReviewedReportHasSeveralAssignments() {
+        when(patients.findByLabNoAndLabTypeForUpdate(30, "HL7")).thenReturn(List.of(
+                new PatientLabRouting(30, "HL7", 321), new PatientLabRouting(30, "HL7", 654)));
         when(security.hasPrivilege(info, "_lab", "w", "654")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(info, 654)).thenReturn(false);
         assertThatThrownBy(() -> file(List.of("100002"))).isInstanceOf(SecurityException.class); noWrites();
@@ -139,7 +142,7 @@ class LabFilingServiceUnitTest extends CarlosUnitTestBase {
     }
     @Test
     void shouldRetainGlobalAuthorizationForUnmatchedLabs_whenNoPatientIsLinked() {
-        when(patients.findByLabNoAndLabType(30, "HL7")).thenReturn(List.of(new PatientLabRouting(30, "HL7", 0)));
+        when(patients.findByLabNoAndLabTypeForUpdate(30, "HL7")).thenReturn(List.of(new PatientLabRouting(30, "HL7", 0)));
         assertThat(file(List.of("100002"))).isEqualTo(1);
         verify(security, never()).hasPrivilege(info, "_lab", "w", "0");
         verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
@@ -157,8 +160,10 @@ class LabFilingServiceUnitTest extends CarlosUnitTestBase {
         when(patients.findByLabNoAndLabTypeForUpdate(90, "HL7"))
                 .thenReturn(List.of(new PatientLabRouting(90, "HL7", 654)));
         when(routes.findRoutingForUpdate(90, "HL7", "100002")).thenReturn(List.of(row("N", "")));
+        when(security.isAllowedAccessToPatientRecord(info, 654)).thenReturn(false);
 
         assertThat(file(List.of("100002"))).isEqualTo(1);
+        verify(security, never()).hasPrivilege(info, "_lab", "w", "654");
         verify(routes, never()).transitionNewRoutingRows(eq(90), anyString(), anyString(), anyChar());
     }
 

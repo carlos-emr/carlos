@@ -82,16 +82,9 @@ public class LabFilingService {
             versions.add(labNo);
             // A consistent numeric lock order prevents deadlocks; selection uses VERSION order.
             for (int version : versions) routingDao.lockRoutingReport(version);
-            // Patient-specific restrictions, including patient locks, override global write access.
-            // Resolve every affected version on the server, after acquiring the report locks and
-            // before any mutation.
-            var patients = new LinkedHashSet<Integer>();
-            for (int version : versions) {
-                for (var route : patientRoutingDao.findByLabNoAndLabType(version, labType)) {
-                    Integer patient = route.getDemographicNo();
-                    if (patient != null && patient > 0) patients.add(patient);
-                }
-            }
+            // Authorize exactly the chart assignments used to narrow the chain. A second
+            // ordinary read can still see an earlier snapshot under repeatable read.
+            var patients = Hl7textResultsData.retainReviewedPatient(labNo, versions, patientRoutingDao);
             for (int patient : patients) {
                 if (!security.hasPrivilege(info, "_lab", "w", String.valueOf(patient))) {
                     throw new SecurityException("Missing patient-specific lab write access");
@@ -101,7 +94,6 @@ public class LabFilingService {
                     throw new SecurityException("access to patient record is restricted");
                 }
             }
-            Hl7textResultsData.retainReviewedPatient(labNo, versions, patientRoutingDao);
             List<Provider> providers = new ArrayList<>();
             for (String target : targets) {
                 Provider provider = providerDao.getProvider(target);

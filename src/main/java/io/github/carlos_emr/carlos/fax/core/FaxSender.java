@@ -113,13 +113,14 @@ public class FaxSender {
      *   <li><strong>WAITING → SENT (typical):</strong> Provider accepted fax for transmission.
      *       Actual status is determined by provider response</li>
      *   <li><strong>WAITING → ERROR:</strong> Invalid file path, provider error, or validation failure</li>
-     *   <li><strong>WAITING → WAITING:</strong> Transient network error (automatic retry on next poll)</li>
+     *   <li><strong>WAITING → WAITING:</strong> Transient connection failure before dispatch</li>
+     *   <li><strong>WAITING → UNKNOWN:</strong> Unconfirmed handoff. Check delivery before resending.</li>
      * </ul>
      *
      * <p><strong>Error Isolation:</strong> Errors are caught per-fax so one failure does not block
      * the queue. Path validation failures (IllegalArgumentException/SecurityException) mark ERROR.
-     * Provider failures (FaxProviderException) mark ERROR unless the cause is a transient network
-     * error (ConnectException, SocketTimeoutException, etc.), which reverts to WAITING for retry.
+     * A definite rejection marks ERROR. A response timeout or an unreadable provider
+     * response leaves the outcome UNKNOWN even when the provider flags a transient failure.
      * IllegalStateException from credential decryption skips the entire account. The finally block
      * ensures FaxJob and FaxClientLog are always persisted, with separate try-catch guards on each
      * merge to prevent one persistence failure from blocking the other.</p>
@@ -166,11 +167,20 @@ public class FaxSender {
                         log.debug("Sending fax id {} via {}", faxJob.getId(), faxConfig.getProviderType());
 
                         FaxProviderClient providerClient = faxProviderClientFactory.getClient(faxConfig);
-                        FaxJob sentFax = providerClient.sendFax(faxConfig, faxJob, filePath);
-                        faxStatus = sentFax.getStatus();
-                        faxJob.setJobId(sentFax.getJobId());
-                        if (sentFax.getStatusString() != null) {
+                        // Once dispatch starts, even an unchecked response parsing failure
+                        // can follow a successful transmission. Keep the claim in that case.
+                        faxStatus = STATUS.UNKNOWN;
+                        try {
+                            FaxJob sentFax = providerClient.sendFax(faxConfig, faxJob, filePath);
+                            if (sentFax == null || sentFax.getStatus() == null) {
+                                throw new IllegalStateException("Missing fax provider outcome");
+                            }
+                            faxJob.setJobId(sentFax.getJobId());
                             faxJob.setStatusString(sentFax.getStatusString());
+                            faxStatus = sentFax.getStatus();
+                        } catch (RuntimeException e) {
+                            faxJob.setStatusString("Unable to confirm fax delivery - check before resending");
+                            log.error("Unconfirmed provider outcome for fax id {} {}", faxJob.getId(), LogSafe.exceptionTrace(e));
                         }
                     } catch (IllegalArgumentException | SecurityException e) {
                         String statusMessage = "INVALID OR UNSAFE FAX FILE PATH";
@@ -181,12 +191,10 @@ public class FaxSender {
                         String statusMessage = "Problem communicating with fax service";
                         log.error("Fax send failed for fax id {} using provider {} {}", faxJob.getId(), faxConfig.getProviderType(), LogSafe.exceptionTrace(e));
                         if (e.isOutcomeUnknown()) {
-                            // The fax service had the request but did not answer in time, so it may
-                            // have queued the fax. Sent again automatically, the same document went
-                            // out every minute; leave it in ERROR for a person to check and resend (#6934).
+                            faxStatus = STATUS.UNKNOWN;
                             statusMessage = "No answer from fax service - check whether it was received before resending";
-                        } else if (isTransientNetworkError(e)) {
-                            faxStatus = FaxJob.STATUS.WAITING;
+                        } else {
+                            faxStatus = isTransientNetworkError(e) ? STATUS.WAITING : STATUS.ERROR;
                         }
                         faxJob.setStatusString(statusMessage);
                     } finally {

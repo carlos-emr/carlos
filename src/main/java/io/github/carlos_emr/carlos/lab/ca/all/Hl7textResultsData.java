@@ -672,22 +672,26 @@ public class Hl7textResultsData {
      * @param reviewed the selected lab number, always retained
      * @param versions proposed report ids, in lock order, narrowed in place
      * @param routes current chart assignment reader
+     * @return all positive patient IDs on the locked reviewed report. Every other retained
+     *         report has the same single assignment or belongs to the same unmatched chain.
      */
-    public static void retainReviewedPatient(int reviewed, java.util.SortedSet<Integer> versions,
-                                             PatientLabRoutingDao routes) {
-        if (versions.size() <= 1) return;
-        var owners = new java.util.HashMap<Integer, Integer>();
+    public static List<Integer> retainReviewedPatient(int reviewed, java.util.SortedSet<Integer> versions,
+                                                      PatientLabRoutingDao routes) {
+        var assignments = new java.util.HashMap<Integer, List<Integer>>();
         for (int version : versions) {
             var assigned = routes.findByLabNoAndLabTypeForUpdate(version, PatientLabRoutingDao.HL7)
                     .stream().map(PatientLabRouting::getDemographicNo).distinct().toList();
-            if (assigned.isEmpty()) owners.put(version, PatientLabRoutingDao.UNMATCHED);
-            else if (assigned.size() == 1) owners.put(version, assigned.getFirst());
+            assignments.put(version, assigned.isEmpty() ? List.of(PatientLabRoutingDao.UNMATCHED) : assigned);
         }
-        Integer patient = owners.get(reviewed);
-        versions.removeIf(id -> id != reviewed && (patient == null || patient < 0 || !patient.equals(owners.get(id))));
-        if (versions.size() <= 1 || !PatientLabRoutingDao.UNMATCHED.equals(patient)) return;
-        String health = reviewHealthNumber(reviewed);
-        versions.removeIf(id -> id != reviewed && (StringUtils.isBlank(health) || !health.equals(reviewHealthNumber(id))));
+        List<Integer> reviewedPatients = assignments.get(reviewed);
+        Integer patient = reviewedPatients.size() == 1 ? reviewedPatients.getFirst() : null;
+        versions.removeIf(id -> id != reviewed && (patient == null || patient < 0
+                || !reviewedPatients.equals(assignments.get(id))));
+        if (versions.size() > 1 && PatientLabRoutingDao.UNMATCHED.equals(patient)) {
+            String health = reviewHealthNumber(reviewed);
+            versions.removeIf(id -> id != reviewed && (StringUtils.isBlank(health) || !health.equals(reviewHealthNumber(id))));
+        }
+        return reviewedPatients.stream().filter(id -> id != null && id > 0).toList();
     }
 
     private static String reviewHealthNumber(int labNo) {

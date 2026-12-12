@@ -38,6 +38,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao;
@@ -316,8 +317,8 @@ class FaxSenderTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should leave a fax in ERROR for a manual resend when the fax service does not answer in time")
-        void shouldLeaveFaxForManualResend_whenTheServiceDoesNotAnswerInTime() throws Exception {
+        @DisplayName("should keep an unconfirmed fax UNKNOWN when the fax service does not answer in time")
+        void shouldPreserveUnknownOutcome_whenTheServiceDoesNotAnswerInTime() throws Exception {
             // Given - the request went out and the answer timed out, wrapped as the SRFax client
             // wraps every I/O failure (flagged transient by isTransientNetworkCause)
             FaxConfig config = createActiveFaxConfig("5551112222");
@@ -336,12 +337,41 @@ class FaxSenderTest extends CarlosUnitTestBase {
             // When
             faxSender.send();
 
-            // Then - not WAITING, which the next run would send again: the fax may already be queued
-            assertThat(waitingJob.getStatus()).isEqualTo(FaxJob.STATUS.ERROR);
+            assertThat(waitingJob.getStatus()).isEqualTo(FaxJob.STATUS.UNKNOWN);
             assertThat(waitingJob.getStatusString())
                     .isEqualTo("No answer from fax service - check whether it was received before resending");
             verify(faxJobDao).merge(waitingJob);
-            assertThat(clientLog.getResult()).isEqualTo("ERROR");
+            assertThat(clientLog.getResult()).isEqualTo("UNKNOWN");
+        }
+
+        @Test
+        void shouldKeepUnconfirmedJobsUnknownAndContinue_whenProviderResponsesAreUnreadable() throws Exception {
+            FaxConfig config = createActiveFaxConfig("5551112222");
+            FaxJob unreadable = createWaitingFaxJob(11, "first.pdf");
+            FaxJob missing = createWaitingFaxJob(12, "second.pdf");
+            FaxJob incomplete = createWaitingFaxJob(13, "third.pdf");
+            FaxJob accepted = createWaitingFaxJob(14, "fourth.pdf");
+            FaxJob sent = new FaxJob();
+            sent.setStatus(FaxJob.STATUS.SENT);
+            sent.setJobId(456L);
+            FaxClientLog clientLog = createFaxClientLog(11);
+            when(faxConfigDao.findAll(null, null)).thenReturn(List.of(config));
+            when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(List.of(unreadable, missing, incomplete, accepted));
+            when(faxClientLogDao.findClientLogbyFaxId(11)).thenReturn(clientLog);
+            when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
+            when(faxProviderClient.sendFax(eq(config), any(FaxJob.class), any(Path.class)))
+                    .thenThrow(new IllegalArgumentException("unreadable provider reply"))
+                    .thenReturn(null, new FaxJob(), sent);
+
+            faxSender.send();
+
+            for (FaxJob job : List.of(unreadable, missing, incomplete)) {
+                assertThat(job.getStatus()).isEqualTo(FaxJob.STATUS.UNKNOWN);
+                assertThat(job.getStatusString()).contains("check before resending");
+                verify(faxJobDao).merge(job);
+            }
+            assertThat(clientLog.getResult()).isEqualTo("UNKNOWN");
+            assertThat(accepted.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
         }
 
         @Test
