@@ -76,12 +76,12 @@ class ExtractBeanClaimProjectionUnitTest extends CarlosUnitTestBase {
     }
 
     private static ExtractClaimRow claim(String claimComment, String correspondence) {
-        return claim(claimComment, correspondence, 7654321, "00100");
+        return claim(claimComment, correspondence, 7654321, "00100", "2");
     }
 
-    private static ExtractClaimRow claim(String claimComment, String correspondence, int folio, String fee) {
+    private static ExtractClaimRow claim(String claimComment, String correspondence, int folio, String fee, String units) {
         return new ExtractClaimRow("123.45", folio, "9876543210", "20261015", fee, "250", "401", "4660",
-                "C02", "T1234", "81234", "91234", "FAPA", "66", "2", "07", "LT", "E", "09", "0", "17", "D", "A",
+                "C02", "T1234", "81234", "91234", "FAPA", "66", units, "07", "LT", "E", "09", "0", "17", "D", "A",
                 "1", "11111", "2", "22222", "0815", "0830", "0915", "19700131", correspondence, claimComment, "Y", "12345678",
                 "00000000000000000042", "33333", "44444", "AB", "000123456789", "19600229", "FAKEFIRST", "M",
                 "FAKESURNAME", "F", "1 FAKE STREET", "UNIT 2", "FAKETOWN", "ALBERTA", "T2T2T2");
@@ -354,19 +354,23 @@ class ExtractBeanClaimProjectionUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.verify(masters, org.mockito.Mockito.never()).findBcExtractClaims(42);
     }
 
-    private ExtractBean workSafePreview(int folio) {
+    private void stubWorkSafeInvoice(int folio, String units, int formNeeded) {
         when(masters.findBcExtractBills(eq("91234"), any(), any()))
                 .thenReturn(List.of(new ExtractBillRow(INVOICE, "TEST", "WCB")));
         Wcb form = new Wcb();
         form.setId(12);
         form.setFeeItem("19937");
-        form.setFormNeeded(1);
+        form.setFormNeeded(formNeeded);
         form.setReportType("P");
         form.setProblem("TEST PROBLEM");
         form.setClinicInfo("A".repeat(400) + "CONTINUATION");
         form.setPhn("9012372173");
         when(services.findOpenWcbFormsByBillingId(INVOICE)).thenReturn(List.of(form));
-        when(masters.findBcPendingExtractClaims(INVOICE)).thenReturn(List.of(claim("", "0", folio, "19937")));
+        when(masters.findBcPendingExtractClaims(INVOICE)).thenReturn(List.of(claim("", "0", folio, "19937", units)));
+    }
+
+    private ExtractBean workSafePreview(int folio, String units, int formNeeded) {
+        stubWorkSafeInvoice(folio, units, formNeeded);
         ExtractBean bean = preview();
         bean.dbQuery();
         return bean;
@@ -374,7 +378,7 @@ class ExtractBeanClaimProjectionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldOmitAnOversizedFolio_whenPreviewingAWorkSafeForm() {
-        ExtractBean bean = workSafePreview(10_000_001);
+        ExtractBean bean = workSafePreview(10_000_001, "1", 1);
         assertThat(bean.getValue()).isEmpty();
         assertThat(bean.getHtmlCode()).contains("WCB invoice 41", "cannot be exported");
         assertThat(bean.getTotalAmount()).isEqualTo("0.00");
@@ -382,12 +386,47 @@ class ExtractBeanClaimProjectionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldProjectAllWorkSafeNotePairs_whenTheLinkedFormIsRequired() {
-        ExtractBean bean = workSafePreview(7654321);
+        ExtractBean bean = workSafePreview(7654321, "2.1", 1);
         assertThat(bean.getTotalAmount()).isEqualTo("123.45");
         assertThat(bean.getInvNo()).isEqualTo("41");
         assertThat(bean.getOhipRecord()).isEqualTo("1");
         String[] lines = (bean.getValue().substring(1) + "\n").split("\r\n");
         assertThat(lines).hasSize(8);
+        assertThat(lines[0].substring(41, 44)).isEqualTo("003");
+        for (int i = 2; i < lines.length; i += 2) {
+            assertThat(lines[i].substring(41, 44)).isEqualTo("001");
+        }
         TeleplanInboundSpecUnitTest.assertWorkSafePairs(lines, 0, "19937", "7654321");
+    }
+
+    @Test
+    void shouldUseTheSavedUnits_whenNoWorkSafeNotesAreRequired() {
+        String record = workSafePreview(7654321, "3", 0).getValue().stripLeading();
+        assertThat(record).startsWith("C02").doesNotContain("N01");
+        assertThat(record.substring(41, 44)).isEqualTo("003");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"bad", "0", "1000", "999.1"})
+    void shouldOmitTheClaimAndNotes_whenWorkSafeUnitsAreInvalid(String units) {
+        ExtractBean bean = workSafePreview(7654321, units, 1);
+        assertThat(bean.getValue()).isEmpty();
+        assertThat(bean.getHtmlCode()).contains("WCB invoice 41", "cannot be exported");
+        assertThat(bean.getTotalAmount()).isEqualTo("0.00");
+    }
+
+    @Test
+    void shouldStopBeforeMarkingTheInvoiceBilled_whenWorkSafeUnitsOverflow() {
+        stubWorkSafeInvoice(7654321, "1000", 1);
+        ExtractBean bean = preview();
+        bean.seteFlag("1");
+        try (var transaction = mockStatic(TransactionSynchronizationManager.class)) {
+            transaction.when(TransactionSynchronizationManager::isActualTransactionActive).thenReturn(true);
+            assertThatThrownBy(bean::dbQuery).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("billing units");
+        }
+        assertThat(bean.getBillIdsToMark()).isEmpty();
+        assertThat(bean.getMasterIdsToMark()).isEmpty();
+        assertThat(bean.getValue()).isEmpty();
     }
 }

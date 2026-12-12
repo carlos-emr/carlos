@@ -206,6 +206,7 @@ public class ExtractBean extends Object implements Serializable {
                     java.util.List<Billingmaster> claims = bmDao.findBcPendingExtractClaims(Integer.parseInt(invNo)).stream()
                             .map(claim -> formatterClaim(claim, Integer.parseInt(invNo))).toList();
                     Billingmaster wcbClaim;
+                    WcbSb sb;
                     BigDecimal amount;
                     try {
                         if (forms.size() != 1 || claims.size() != 1) {
@@ -220,65 +221,63 @@ public class ExtractBean extends Object implements Serializable {
                         // WcbSb pads P54 independently. Refuse an ID that it would truncate.
                         officeFolio(wcbClaim.getBillingmasterNo());
                         amount = claimAmount(wcbClaim.getBillAmount());
+                        sb = new WcbSb(form, wcbClaim);
                     } catch (IllegalArgumentException | ArithmeticException invalid) {
                         if ("1".equals(eFlag)) throw invalid;
                         htmlContent += checkData.printWarningMsg("WCB invoice " + invNo
-                                + " cannot be exported: check its linked form, fee code, folio and amount.");
+                                + " cannot be exported: check its linked form, fee code, folio, units and amount.");
                         continue;
                     }
-                    for (Wcb form : forms.values()) {
-                        WcbSb sb = new WcbSb(form, wcbClaim);
-                        htmlContent += sb.getHtmlLine();
-                        htmlContent += checkData.printWarningMsg("");
+                    htmlContent += sb.getHtmlLine();
+                    htmlContent += checkData.printWarningMsg("");
 
-                        if (sb.isFormNeeded()) {
-                            logNo = getSequence();
-                            String lines = sb.Line1(String.valueOf(logNo));
-                            value += "\n" + lines + "\r";
-                            setLog(logNo, lines);
+                    if (sb.isFormNeeded()) {
+                        logNo = getSequence();
+                        String lines = sb.Line1(String.valueOf(logNo));
+                        value += "\n" + lines + "\r";
+                        setLog(logNo, lines);
 
-                            logNo = getSequence();
-                            lines = sb.Line2(String.valueOf(logNo));
-                            value += "\n" + lines + "\r";
-                            setLog(logNo, lines);
+                        logNo = getSequence();
+                        lines = sb.Line2(String.valueOf(logNo));
+                        value += "\n" + lines + "\r";
+                        setLog(logNo, lines);
 
-                            logNo = getSequence();
-                            lines = sb.Line3(String.valueOf(logNo));
-                            value += "\n" + lines + "\r";
-                            setLog(logNo, lines);
+                        logNo = getSequence();
+                        lines = sb.Line3(String.valueOf(logNo));
+                        value += "\n" + lines + "\r";
+                        setLog(logNo, lines);
 
-                            logNo = getSequence();
-                            lines = sb.Line4(String.valueOf(logNo));
-                            value += "\n" + lines + "\r";
-                            setLog(logNo, lines);
+                        logNo = getSequence();
+                        lines = sb.Line4(String.valueOf(logNo));
+                        value += "\n" + lines + "\r";
+                        setLog(logNo, lines);
 
-                            logNo = getSequence();
-                            lines = sb.Line5(String.valueOf(logNo));
-                            value += "\n" + lines + "\r";
-                            setLog(logNo, lines);
+                        logNo = getSequence();
+                        lines = sb.Line5(String.valueOf(logNo));
+                        value += "\n" + lines + "\r";
+                        setLog(logNo, lines);
 
-                            logNo = getSequence();
-                            lines = sb.Line6(String.valueOf(logNo));
-                            value += "\n" + lines + "\r";
-                            setLog(logNo, lines);
+                        logNo = getSequence();
+                        lines = sb.Line6(String.valueOf(logNo));
+                        value += "\n" + lines + "\r";
+                        setLog(logNo, lines);
 
-                            logNo = getSequence();
-                            lines = sb.Line7(String.valueOf(logNo));
-                            value += "\n" + lines + "\r";
-                            setLog(logNo, lines);
+                        logNo = getSequence();
+                        lines = sb.Line7(String.valueOf(logNo));
+                        value += "\n" + lines + "\r";
+                        setLog(logNo, lines);
 
-                            logNo = getSequence();
-                            lines = sb.Line8(String.valueOf(logNo));
-                            value += "\n" + lines + "\r";
-                            setLog(logNo, lines);
-                        } else {
+                        logNo = getSequence();
+                        lines = sb.Line8(String.valueOf(logNo));
+                        value += "\n" + lines + "\r";
+                        setLog(logNo, lines);
+                    } else {
 
-                            logNo = getSequence();
-                            String lines = sb.Line9(String.valueOf(logNo));
-                            value += "\n" + lines + "\r";
-                            setLog(logNo, lines);
+                        logNo = getSequence();
+                        String lines = sb.Line9(String.valueOf(logNo));
+                        value += "\n" + lines + "\r";
+                        setLog(logNo, lines);
 
-                        }
                     }
 
                     setAsBilledMaster(String.valueOf(wcbClaim.getBillingmasterNo()));

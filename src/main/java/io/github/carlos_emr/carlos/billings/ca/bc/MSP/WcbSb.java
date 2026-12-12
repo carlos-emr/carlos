@@ -110,6 +110,8 @@ public class WcbSb {
     private String billamountforfeeitem1;
     private String billamountforfeeitem2;
     private String formNeeded;
+    // Form-only callers have no saved quantity.
+    private String billingUnits = "1";
 
     String newLine = "\r\n";
 
@@ -129,6 +131,7 @@ public class WcbSb {
     /** The saved claim owns financial and submission fields; new clinical forms have no bill_amount. */
     public WcbSb(Wcb form, io.github.carlos_emr.carlos.entities.Billingmaster claim) {
         fillWithRs(form, String.valueOf(claim.getBillingmasterNo()), claim.getBillAmount());
+        this.billingUnits = ExtractBean.roundedClaimUnits(claim.getBillingUnit());
         this.invoice_no = String.valueOf(claim.getBillingNo());
         this.w_feeitem = claim.getBillingCode();
         this.w_icd9 = claim.getDxCode1();
@@ -337,7 +340,7 @@ public class WcbSb {
     }
 
     private String Claim1(String logNo) {
-        return this.Claim(logNo, this.billamountforfeeitem1, this.w_feeitem, "N");
+        return this.Claim(logNo, this.billamountforfeeitem1, this.w_feeitem, billingUnits, "N");
     }
 
     private String Note1(String logNo) {
@@ -350,7 +353,7 @@ public class WcbSb {
     }
 
     private String Claim2(String logNo) {
-        return this.Claim(logNo, "0", "19333", "N");
+        return this.Claim(logNo, "0", "19333", "1", "N");
     }
 
     private String Note2(String logNo) {
@@ -358,7 +361,7 @@ public class WcbSb {
     }
 
     private String Claim3(String logNo) {
-        return this.Claim(logNo, "0", "19334", "N");
+        return this.Claim(logNo, "0", "19334", "1", "N");
     }
 
     private String Note3(String logNo) {
@@ -366,7 +369,7 @@ public class WcbSb {
     }
 
     private String Claim4(String logNo) {
-        return this.Claim(logNo, "0", "19335", "N");
+        return this.Claim(logNo, "0", "19335", "1", "N");
     }
 
     private String Note4(String logNo) {
@@ -375,7 +378,7 @@ public class WcbSb {
     }
 
     private String Claim5(String logNo) {
-        return this.Claim(logNo, this.billamountforfeeitem1, this.w_feeitem, "0");
+        return this.Claim(logNo, this.billamountforfeeitem1, this.w_feeitem, billingUnits, "0");
     }
 
     private String Note(String logNo, String a) {
@@ -386,13 +389,13 @@ public class WcbSb {
         return "N01" + this.ClaimNote1Head(logNo) + "W" + a + b;
     }
 
-    private String Claim(String logNo, String billedAmount, String feeitem, String correspondenceCode) {
+    private String Claim(String logNo, String billedAmount, String feeitem, String units, String correspondenceCode) {
         return "C02" + this.ClaimNote1Head(logNo) + Misc.forwardZero("", 10)
                 //+ Misc.zero(10)      //phn
                 + "0" //Misc.backwardSpace("", 1).toUpperCase()
                 + "0" //Misc.space(1)
                 + "00"//Misc.backwardSpace("", 2).toUpperCase()
-                + Misc.zero(2) + Misc.forwardZero("1", 3) + Misc.zero(2 + 2 + 1 + 2) //clarification
+                + Misc.zero(2) + Misc.forwardZero(units, 3) + Misc.zero(2 + 2 + 1 + 2) //clarification
                 + Misc.forwardZero(feeitem, 5) + ExtractBean.wireClaimAmount(billedAmount) + Misc.zero(1) + dateFormat(this.w_servicedate) + Misc.zero(2) + "W"//Misc.zero(1) //Submission Code
                 + Misc.space(1) + Misc.forwardZero(this.w_icd9, 5) + Misc.space(5 + 5 + 15) + Misc.backwardSpace(this.visit_type, 1) + Misc.zero(1 + 5 + 1 + 5 + 4 + 4 + 4 + 8) + Misc.forwardZero(this.billing_no, 7) + Misc.forwardZero(correspondenceCode, 1) //correspondence code//+ Misc.zero(1)
                 + Misc.space(20) + "N" + Misc.zero(8 + 20 + 5 + 5) + Misc.space(58) //Part II of Claim 1

@@ -11340,6 +11340,18 @@
         "T16"
       ]
     },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/WcbSb.java": {
+      "reason": "Check saved WorkSafeBC units in P20 with and without notes, one unit on each continuation, and rejection of invalid quantities.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/ExtractBeanClaimProjectionUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2Action.java": {
       "reason": "Exercise remittance and refusal parsing, stored S04 dates and S23/S24 payees, split summaries, C12 replay and claim status updates for local and transferred payees. Check refusal ownership across payees and retries.",
       "tests": [
