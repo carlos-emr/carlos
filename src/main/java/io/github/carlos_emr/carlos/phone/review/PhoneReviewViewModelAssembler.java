@@ -43,6 +43,9 @@ final class PhoneReviewViewModelAssembler {
     private record Group(String value, String reason, String hiddenPlace) {}
     private final Map<Group, Row> groups = new LinkedHashMap<>();
     private final List<Row> rows = new ArrayList<>();
+    // Canonical values such as a clinic switchboard can recur across thousands of
+    // rows. Bound the cache to this page request and never cache chart permissions here.
+    private final Map<String, Boolean> shownAsStored = new java.util.HashMap<>();
     private long skipped;
     private long through;
     private boolean more;
@@ -97,7 +100,7 @@ final class PhoneReviewViewModelAssembler {
         return new Row(table, field, null, null, null, reason, null, null, 1, true);
     }
 
-    static String reason(PhoneField field, String value) {
+    private String reason(PhoneField field, String value) {
         if (PhoneStorageCheck.notStoredValue(value, field)) {
             if (field.kind() == PhoneFieldKind.EXTENSION) return "phone.error.extensionNotDigits";
             var read = PhoneNumberParser.read(value, PhoneReadContext.of(field.kind(), PhoneRoute.FORM));
@@ -108,8 +111,11 @@ final class PhoneReviewViewModelAssembler {
                 default -> read.refusal().messageKey();
             };
         }
-        if (field.kind() != PhoneFieldKind.EXTENSION && PhoneNumber.fromStored(value).isShownAsStored()) {
-            return value.contains(";ext=") ? "phone.review.extension" : "phone.review.range";
+        if (field.kind() != PhoneFieldKind.EXTENSION && PhoneNumber.isStoredShape(value)) {
+            if (shownAsStored.size() >= 2048) shownAsStored.clear();
+            if (shownAsStored.computeIfAbsent(value, text -> PhoneNumber.fromStored(text).isShownAsStored())) {
+                return value.contains(";ext=") ? "phone.review.extension" : "phone.review.range";
+            }
         }
         return null;
     }
@@ -162,7 +168,7 @@ final class PhoneReviewViewModelAssembler {
             case corrected -> "corrected".equals(kind);
             case typosFixed -> fix != null && !fix.isBlank();
             case areaCodeAdded -> ("completed".equals(kind) || detail.path("completed").asBoolean())
-                    && reader.unchanged(field, row);
+                    && reader.unchanged(field, row, detail.path("entry").asInt(), after);
             case notesMoved -> "text-moved".equals(kind);
             case notesNotKept -> "text-not-kept".equals(kind);
             case extensionDiffers -> detail.path("extensionDiffers").asBoolean()

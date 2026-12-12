@@ -114,6 +114,27 @@ class PhoneReviewDaoMariaDbIntegrationTest {
         assertThat(read(ListName.areaCodeAdded, false, false).rows()).isEmpty();
     }
 
+    @Test void shouldCheckTheCompletedFragmentEvenIfAnotherEntryChanged() throws SQLException {
+        execute("ALTER TABLE clinic ADD COLUMN clinic_delim_phone TEXT");
+        execute("INSERT INTO clinic VALUES (1,'Test',NULL,'edited|+16045550100')");
+        PhoneOriginalWriter.insert(db, new PhoneOriginalRow(1L, "migration", "completed", "clinic", "clinic_delim_phone",
+                "1", "old|5550100", "old|+16045550100", null,
+                "{\"entries\":[{\"entry\":2,\"kind\":\"completed\",\"completed\":true}]}"));
+        assertThat(read(ListName.areaCodeAdded, false, false).rows()).extracting(Row::before).containsExactly("5550100");
+        execute("UPDATE clinic SET clinic_delim_phone='edited|+16045550101'");
+        assertThat(read(ListName.areaCodeAdded, false, false).rows()).isEmpty();
+    }
+
+    @Test void shouldFilterByFlagWithoutTreatingFalseAsAReviewItem() throws SQLException {
+        for (boolean flag : new boolean[]{false, true}) {
+            PhoneOriginalWriter.insert(db, new PhoneOriginalRow(1L, "migration", "noted", "demographic", "phone",
+                    "1", "old", "new", null, "{\"extensionConflict\":" + flag + ",\"plainAmbiguous\":" + flag + "}"));
+        }
+        assertThat(read(ListName.extensionDiffers, false, false).rows()).hasSize(1);
+        assertThat(read(ListName.plainAmbiguous, false, false).rows()).hasSize(1);
+        assertThat(read(ListName.multipleMarked, false, false).rows()).isEmpty();
+    }
+
     @Test void shouldAcknowledgeInIdOrderKeepingHistoryAndRecordsIntact() throws SQLException {
         for (int i = 1; i <= 53; i++) {
             PhoneOriginalWriter.insert(db, new PhoneOriginalRow(null, "machine", "text-moved", "demographic", "phone",
