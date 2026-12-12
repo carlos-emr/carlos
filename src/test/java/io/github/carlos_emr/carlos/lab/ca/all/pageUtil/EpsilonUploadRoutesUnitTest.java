@@ -16,7 +16,9 @@ import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.PublicKey;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.HandlerClassFactory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.EpsilonHandler;
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -26,6 +28,7 @@ import io.github.carlos_emr.carlos.temporal.TemporalRehearsal;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.webserv.rest.LabService;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.Hl7TextMessageTo1;
 import java.nio.file.Files;
@@ -285,6 +288,16 @@ class EpsilonUploadRoutesUnitTest extends CarlosUnitTestBase {
         verify(evidence).claim(any(), eq(1));
         verifyNoInteractions(patients, providers);
         assertThat(reports).isEmpty();
+    }
+
+    @Test
+    void shouldRetainEnvelopeHandlerWhenUploadXmlCannotLoad() {
+        try (var mode = mockStatic(TemporalRehearsal.class);
+             var xml = mockStatic(XmlUtils.class)) {
+            mode.when(TemporalRehearsal::enabled).thenReturn(true);
+            xml.when(XmlUtils::createSecureSAXBuilder).thenThrow(new IllegalStateException("missing config"));
+            assertThat(HandlerClassFactory.getHandler("EPSILON")).isInstanceOf(EpsilonHandler.class);
+        }
     }
 
     @Test
