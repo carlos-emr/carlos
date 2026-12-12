@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/MasterRecordAddress2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "b9b51e217b68c687e82242797f2dd96f24d6b784"
+  },
+  "evidenceSha256": "56981fd5268644ecd702a5f0a0cfe4a6cd5707fc311f73017106431e0e5f8e23"
+}
