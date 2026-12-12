@@ -93,4 +93,26 @@ class CdsExportRetainedPharmacyBindingUnitTest {
         var result = bind(); assertThat(result.toString()).doesNotContain("Café", "Ottawa", "613");
         assertThatThrownBy(() -> result.groups().get("Address[1]").clear()).isInstanceOf(UnsupportedOperationException.class);
     }
+
+    @Test
+    void shouldRecognizeTheValuesWrittenByThePharmacySetters_afterImport() throws Exception {
+        var row = new io.github.carlos_emr.carlos.commn.model.PharmacyInfo();
+        row.setPhone1(preparation.phone());
+        row.setFax(preparation.fax());
+        fixture.originals.set(0, changed(changed(fixture.originals.getFirst(),
+                "phone1", row.phone1AsNumber().stored()), "fax", row.faxAsNumber().stored()));
+        assertThat(bind().projected()).isTrue();
+    }
+
+    @Test
+    void shouldProveAPreparationLongerThanTheOldTwentyCharacterColumn_whenTheExtensionFits() throws Exception {
+        source("PhoneNumber[1]/phoneNumber[1]", "613-555-0110");
+        source("PhoneNumber[1]/extension[1]", "10012");
+        var p = preparation;
+        preparation = new CdsDemographicRelationsDto.Pharmacy(p.name(), p.address(), p.city(), p.province(),
+                p.postal(), "613-555-0110 ext 10012", p.fax(), p.email());
+        fixture.fixture.preparedPharmacy(preparation);
+        fixture.originals.set(0, changed(fixture.originals.getFirst(), "phone1", preparation.phone()));
+        assertThat(bind().projected()).isTrue();
+    }
 }

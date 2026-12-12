@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "bde7dba586ac7767e9516a40fc2dbeed5a3d1dac",
+  "comparisonSha256": "2507e12269d3878a9f5db250a7ff601de4af4dcc1c852c9d2db74d017af1943b",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2Action.java": {
+      "lines": 100.0,
+      "instructions": 93.33333333333333,
+      "branches": 50.0,
+      "sourceBlob": "4b7a3afb9d03367adf0b309547890c17decc5f76"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConAddSpecialist2Action.java": {
+      "lines": 100.0,
+      "instructions": 73.30097087378641,
+      "branches": 27.77777777777778,
+      "sourceBlob": "90db6a385f87f3106151dee6803fe651805d201a"
+    }
+  },
+  "baselineCommit": "fbe9556e97e439336395fab148d17da505c55274",
+  "baselineSourceTree": "bde7dba586ac7767e9516a40fc2dbeed5a3d1dac",
+  "baselineReportSha256": "eacc792fd1fbccc990daaa0c7bc361a750a76c1eee2c79d070ba90f796a40df5",
+  "baselineLane": "Focused JDK 25 Maven Surefire and JaCoCo 0.8.16 run of demographic registration, Master Record rendering, consultation configuration, access guards and phone-reader policy.",
+  "baselineTestCounts": {
+    "tests": 475,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "ffd1a896d3250f0e067a229150a932c260bb2a363425fee09fc0ad13a3e7313b",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.demographic.MasterRecordEditPageJspIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.MasterRecordPersonalFormEncodingJspUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAdd2ActionTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAddRecord2ActionSubmissionUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAddRecord2ActionTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConConfigurationGuardsUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConConfigurationWrites2ActionUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneRawReaderPolicyUnitTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest"
+  ]
+}

@@ -28,6 +28,7 @@
  */
 package io.github.carlos_emr.carlos.fax.admin;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxNumberRefusedException;
 import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -239,25 +240,20 @@ public class ManageFaxes2Action extends Fax2Action {
     @SuppressWarnings("unused")
     public String ResendFax() {
 
-        ObjectNode jsonObject = objectMapper.createObjectNode();
-        jsonObject.put("success", false);
         String JobId = request.getParameter("jobId");
         String faxNumber = request.getParameter("faxNumber");
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         requireFaxAdminPrivilege("w");
 
-        boolean success = false;
-
-        /*
-         *  Dont even try to resend a fax if the service is not enabled.
-         */
-        if (FaxManager.isEnabled()) {
-            success = faxManager.resendFax(loggedInInfo, JobId, faxNumber);
-        }
-
         ObjectNode jsonObjectResponse = objectMapper.createObjectNode();
-        jsonObjectResponse.put("success", success);
+        try {
+            jsonObjectResponse.put("success", FaxManager.isEnabled() && faxManager.resendFax(loggedInInfo, JobId, faxNumber));
+        } catch (FaxNumberRefusedException refused) {
+            jsonObjectResponse.put("success", false);
+            jsonObjectResponse.put("messageKey", refused.getMessage());
+            jsonObjectResponse.put("message", refused.userMessage(request));
+        }
 
         JSONUtil.jsonResponse(response, jsonObjectResponse);
 

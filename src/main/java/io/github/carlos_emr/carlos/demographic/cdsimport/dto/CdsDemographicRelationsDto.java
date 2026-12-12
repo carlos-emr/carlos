@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.dto;
 
+import io.github.carlos_emr.carlos.commn.model.PharmacyInfo;
 import java.util.List;
 
 /**
@@ -42,7 +43,23 @@ public record CdsDemographicRelationsDto(
         // Omitted when nothing is restored, so such a payload keeps the bytes it had before.
         @com.fasterxml.jackson.annotation.JsonInclude(
                         com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+                java.util.Map<String, String> pharmacyCarried,
+        @com.fasterxml.jackson.annotation.JsonInclude(
+                        com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+                List<CdsPhoneChangeDto> phoneChanges) {
+    public CdsDemographicRelationsDto(
+        Person familyPhysician,
+        Person referringPhysician,
+        Pharmacy preferredPharmacy,
+        int facilityId,
+        List<CdsClinicalDiagnosticDto> diagnostics,
+        // Omitted when nothing is restored, so such a payload keeps the bytes it had before.
+        @com.fasterxml.jackson.annotation.JsonInclude(
+                        com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
                 java.util.Map<String, String> pharmacyCarried) {
+        this(familyPhysician, referringPhysician, preferredPharmacy, facilityId, diagnostics, pharmacyCarried, List.of());
+    }
+
     /** The {@code pharmacyInfo} columns a carried value can be restored to, with their capacity. */
     public static final java.util.Map<String, Integer> PHARMACY_COLUMNS =
             java.util.Map.ofEntries(
@@ -51,15 +68,16 @@ public record CdsDemographicRelationsDto(
                     java.util.Map.entry("city", 255),
                     java.util.Map.entry("province", 255),
                     java.util.Map.entry("postalCode", 20),
-                    java.util.Map.entry("phone1", 20),
-                    java.util.Map.entry("phone2", 20),
-                    java.util.Map.entry("fax", 20),
+                    java.util.Map.entry("phone1", PharmacyInfo.PHONE_MAX_LENGTH),
+                    java.util.Map.entry("phone2", PharmacyInfo.PHONE_MAX_LENGTH),
+                    java.util.Map.entry("fax", PharmacyInfo.PHONE_MAX_LENGTH),
                     java.util.Map.entry("email", 100),
                     java.util.Map.entry("notes", 16_777_215),
                     java.util.Map.entry("status", 1),
                     java.util.Map.entry("serviceLocationIdentifier", 255));
 
     public CdsDemographicRelationsDto {
+        phoneChanges = List.copyOf(phoneChanges);
         diagnostics = List.copyOf(diagnostics);
         // A restored value can be SQL NULL, which Map.copyOf refuses.
         pharmacyCarried =
@@ -125,8 +143,8 @@ public record CdsDemographicRelationsDto(
             bounded(city, 60);
             bounded(province, 255);
             bounded(postal, 20);
-            bounded(phone, 20);
-            bounded(fax, 20);
+            bounded(phone, PharmacyInfo.PHONE_MAX_LENGTH);
+            bounded(fax, PharmacyInfo.PHONE_MAX_LENGTH);
             bounded(email, 100);
         }
 

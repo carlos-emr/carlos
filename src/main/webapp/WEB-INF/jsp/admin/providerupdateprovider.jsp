@@ -171,6 +171,7 @@
     </security:oscarSec>
 
     <body onLoad="setfocus()" topmargin="0" leftmargin="0" rightmargin="0">
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <%
         String keyword = request.getParameter("keyword");
         ProviderData provider = providerDao.findByProviderNo(keyword);
@@ -356,13 +357,13 @@
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formHomePhone"/>:
                         </td>
-                        <td><input type="text" name="phone"
+                        <td><input data-carlos-phone="phone" type="text" name="phone"
                                    value="<carlos:encode value='<%= provider.getPhone()==null ? "" : provider.getPhone() %>' context="htmlAttribute"/>"></td>
                     </tr>
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formWorkPhone"/>:
                         </td>
-                        <td><input type="text" name="workphone"
+                        <td><input data-carlos-phone="phone" type="text" name="workphone"
                                    value="<carlos:encode value='<%= provider.getWorkPhone()==null ? "" : provider.getWorkPhone() %>' context="htmlAttribute"/>"
                                    maxlength="50"></td>
                     </tr>
@@ -375,28 +376,28 @@
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formPager"/>:
                         </td>
-                        <td><input type="text" name="xml_p_pager"
+                        <td><input data-carlos-phone="phone" type="text" name="xml_p_pager"
                                    value="<carlos:encode value='<%= SxmlMisc.getXmlContent(provider.getComments(),"xml_p_pager")==null ? "" : SxmlMisc.getXmlContent(provider.getComments(),"xml_p_pager") %>' context="htmlAttribute"/>"
                                    datafld='xml_p_pager'></td>
                     </tr>
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formCell"/>:
                         </td>
-                        <td><input type="text" name="xml_p_cell"
+                        <td><input data-carlos-phone="phone" type="text" name="xml_p_cell"
                                    value="<carlos:encode value='<%= SxmlMisc.getXmlContent(provider.getComments(),"xml_p_cell")==null ? "" : SxmlMisc.getXmlContent(provider.getComments(),"xml_p_cell") %>' context="htmlAttribute"/>"
                                    datafld='xml_p_cell'></td>
                     </tr>
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formOtherPhone"/>:
                         </td>
-                        <td><input type="text" name="xml_p_phone2"
+                        <td><input data-carlos-phone="phone" type="text" name="xml_p_phone2"
                                    value="<carlos:encode value='<%= SxmlMisc.getXmlContent(provider.getComments(),"xml_p_phone2")==null ? "" : SxmlMisc.getXmlContent(provider.getComments(),"xml_p_phone2") %>' context="htmlAttribute"/>"
                                    datafld='xml_p_phone2'></td>
                     </tr>
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formFax"/>:
                         </td>
-                        <td><input type="text" name="xml_p_fax"
+                        <td><input data-carlos-phone="fax" type="text" name="xml_p_fax"
                                    value="<carlos:encode value='<%= SxmlMisc.getXmlContent(provider.getComments(),"xml_p_fax")==null ? "" : SxmlMisc.getXmlContent(provider.getComments(),"xml_p_fax") %>' context="htmlAttribute"/>"
                                    datafld='xml_p_fax'></td>
                     </tr>

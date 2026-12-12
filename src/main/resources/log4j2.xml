@@ -67,6 +67,10 @@
                 level="info" additivity="false">
             <AppenderRef ref="Console"/>
         </Logger>
+        <!-- A committed phone correction logs only its table, field and fix. -->
+        <Logger name="io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao" level="info" additivity="false">
+            <AppenderRef ref="Console"/>
+        </Logger>
         <!-- Hibernate's deprecation channel. HHH90000033 (the deprecated @Temporal annotation)
              alone is one WARN line per mapped date column, roughly 850 lines at every start, for
              a migration that is tracked as a whole rather than actionable line by line. Holding

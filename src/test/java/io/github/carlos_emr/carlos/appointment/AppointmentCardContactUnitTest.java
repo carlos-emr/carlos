@@ -176,4 +176,17 @@ class AppointmentCardContactUnitTest {
         assertThat(Field.PHONE.legacyKey()).isEqualTo("APPT_CARD_PHONE");
         assertThat(Field.FAX.legacyKey()).isEqualTo("APPT_CARD_FAX");
     }
+
+    @Test
+    void shouldUseTheClinicDefault_whenTheOldFaxWasExplicitlyCleared() {
+        saved("APPT_CARD_PHONE", "6135550144");
+        saved("APPT_CARD_FAX", "6135550145");
+        saved("appointmentCardFax", "");
+        saved("appointmentCardFaxLegacySuppressed", "true");
+        assertThat(resolve().fax()).isEqualTo("613-555-0101");
+        assertThat(resolve().phone()).isEqualTo("613-555-0144");
+        var values = Map.of("APPT_CARD_FAX", "613-555-0145", "appointmentCardFaxLegacySuppressed", "true");
+        assertThat(AppointmentCardContact.shownValue(values, AppointmentCardContact.Field.FAX)).isEmpty();
+    }
+
 }

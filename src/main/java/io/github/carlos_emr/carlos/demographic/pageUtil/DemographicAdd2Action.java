@@ -70,7 +70,7 @@ public class DemographicAdd2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
@@ -182,6 +182,6 @@ public class DemographicAdd2Action extends ActionSupport {
         request.setAttribute("fromAppt", request.getParameter("fromAppt"));
         request.setAttribute("originalPage", request.getParameter("originalPage"));
 
-        return SUCCESS;
+        return request.getAttribute("phoneMessagesByInput") == null ? SUCCESS : "phonePostback";
     }
 }

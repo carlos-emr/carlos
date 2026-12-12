@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.fax.provider;
 
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -88,7 +89,7 @@ public class MiddlewareFaxProviderClient implements FaxProviderClient {
      * Sends a fax through the configured middleware endpoint.
      */
     @Override
-    public FaxJob sendFax(FaxConfig faxConfig, FaxJob faxJob, Path filePath) throws FaxProviderException {
+    public FaxJob sendFax(FaxConfig faxConfig, FaxJob faxJob, Path filePath, PhoneNumber destination) throws FaxProviderException {
         requireMatchingProviderType(faxConfig);
         ValidatedHttpEndpoint endpoint = validateMiddlewareConfig(faxConfig);
         try (CloseableHttpClient client = createHttpClient(faxConfig, endpoint)) {
@@ -104,6 +105,9 @@ public class MiddlewareFaxProviderClient implements FaxProviderClient {
             // Marshal a small placeholder so JAXB retains its exact XML envelope
             // and element order without ever seeing the document bytes.
             FaxJob metadata = new FaxJob(faxJob);
+            if (!destination.isEmpty()) {
+                metadata.setDestination(FaxDestination.middlewareDestination(faxJob.getDestination(), destination));
+            }
             metadata.setDocument("CARLOS_STREAMED_DOCUMENT");
             marshaller.marshal(metadata, body);
             String xml = body.toString();

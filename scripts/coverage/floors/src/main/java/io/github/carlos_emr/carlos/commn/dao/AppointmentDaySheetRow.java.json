@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/AppointmentDaySheetRow.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.34254143646409,
+    "branches": 83.33333333333333,
+    "sourceBlob": "cf449960d4870e678b8a39fff2ccd5098ddbc0ca"
+  },
+  "evidenceSha256": "08b2279c40a1432692e47411810aac5abc1081d0bd937f659027b1f8870d981f"
+}

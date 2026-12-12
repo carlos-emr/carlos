@@ -69,11 +69,15 @@ test('the HIN oracle matches the shared list query used by the search page', () 
 });
 
 test('phone and address are SUBSTRING matches, and phone covers both numbers', () => {
-  assert.match(LIST_QUERY, /parameters\.put\("phone", "%" \+ keyword \+ "%"\)/);
-  assert.match(LIST_QUERY, /d\.phone LIKE :phone OR d\.phone2 LIKE :phone/);
-  const phone = MODES.find((mode) => mode.name === 'search_phone').predicate('d', '5550101');
-  assert.match(phone, /d\.phone LIKE '%5550101%'/);
-  assert.match(phone, /d\.phone2 LIKE '%5550101%/);
+  assert.match(LIST_QUERY, /parameters\.put\("phone", "%" \+ digits \+ "%"\)/);
+  assert.match(LIST_QUERY, /regexp_replace', d\.phone, '\[\^0-9\]', ''\) as String\) LIKE :phone/);
+  assert.match(LIST_QUERY, /regexp_replace', d\.phone2, '\[\^0-9\]', ''\) as String\) LIKE :phone/);
+  const mode = MODES.find((mode) => mode.name === 'search_phone');
+  const phone = mode.predicate('d', '555-0101');
+  assert.match(phone, /REGEXP_REPLACE\(d\.phone, '\[\^0-9\]', ''\) LIKE '%5550101%'/);
+  assert.match(phone, /REGEXP_REPLACE\(d\.phone2, '\[\^0-9\]', ''\) LIKE '%5550101%'/);
+  assert.equal(mode.predicate('d', '+1 (613) 555-0101'), mode.predicate('d', '6135550101'));
+  assert.equal(mode.predicate('d', '---'), '1 = 0');
 
   assert.match(DAO, /PARAM_ADDRESS = "address"/);
   assert.match(LIST_QUERY, /parameters\.put\(PARAM_ADDRESS, "%" \+ keyword \+ "%"\)/);
@@ -207,11 +211,11 @@ test('the phone oracle models all three numbers the DAO searches', () => {
   // serious verdict this check can reach. A false one, from a partial model.
   const phone = MODES.find((mode) => mode.name === 'search_phone');
   const sql = phone.predicate('x', '5551234');
-  assert.match(sql, /x\.phone LIKE '%5551234%'/);
-  assert.match(sql, /x\.phone2 LIKE '%5551234%'/);
+  assert.match(sql, /REGEXP_REPLACE\(x\.phone, '\[\^0-9\]', ''\) LIKE '%5551234%'/);
+  assert.match(sql, /REGEXP_REPLACE\(x\.phone2, '\[\^0-9\]', ''\) LIKE '%5551234%'/);
   assert.match(sql, /demographicExt/);
   assert.match(sql, /dext\.key_val = 'demo_cell'/);
-  assert.match(sql, /dext\.value LIKE '%5551234%'/);
+  assert.match(sql, /REGEXP_REPLACE\(dext\.value, '\[\^0-9\]', ''\) LIKE '%5551234%'/);
   // The MERGED exclusion belongs to the extension branch only. That asymmetry
   // is the DAO's; reproducing it is the point, so it must not migrate to the
   // phone/phone2 half.

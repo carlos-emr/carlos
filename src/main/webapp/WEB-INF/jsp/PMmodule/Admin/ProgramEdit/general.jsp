@@ -57,6 +57,7 @@
     }
 </script>
 
+<%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
 <input type="hidden" name="method" value="save"/>
     <input type="hidden" name="view.tab" value="General"/>
     <input type="hidden" name="program.id" value="${carlos:forHtmlAttribute(program.id)}"/>
@@ -141,12 +142,12 @@
             <td><input type="text" name="program.address" size="30" maxlength="255" value="${carlos:forHtmlAttribute(program.address)}"/></td>
         </tr>
         <tr class="b">
-            <td width="20%">Phone:</td>
-            <td><input type="text" name="program.phone" size="30" maxlength="25" value="${carlos:forHtmlAttribute(program.phone)}"/></td>
+            <td width="20%"><label for="program.phone">Phone:</label></td>
+            <td><input data-carlos-phone="phone" type="text" name="program.phone" id="program.phone" size="30" maxlength="40" value="${carlos:forHtmlAttribute(program.phone)}"/></td>
         </tr>
         <tr class="b">
-            <td width="20%">Fax:</td>
-            <td><input type="text" name="program.fax" size="30" maxlength="25" value="${carlos:forHtmlAttribute(program.fax)}"/></td>
+            <td width="20%"><label for="program.fax">Fax:</label></td>
+            <td><input data-carlos-phone="fax" type="text" name="program.fax" id="program.fax" size="30" maxlength="40" value="${carlos:forHtmlAttribute(program.fax)}"/></td>
         </tr>
         <tr class="b">
             <td width="20%">URL:</td>

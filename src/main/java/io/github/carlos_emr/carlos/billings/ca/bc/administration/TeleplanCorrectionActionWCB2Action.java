@@ -29,6 +29,8 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.administration;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.WcbContactPhone;
+
 import java.io.IOException;
 import java.util.Date;
 import java.util.List;
@@ -38,7 +40,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.Misc;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.WcbDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb;
@@ -198,8 +199,9 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
                 w.setAddress(d.getAddress());
                 w.setCity(d.getCity());
                 w.setPostal(d.getPostal());
-                w.setArea(Misc.areaCode(d.getPhone2()));
-                w.setPhone(Misc.phoneNumber(d.getPhone2()));
+                var phone = WcbContactPhone.read(d.getPhone2());
+                w.setArea(phone.area());
+                w.setPhone(phone.number());
                 w.setPhn(d.getHin() + d.getVer());
                 w.setEmpName(this.getW_empname());
                 w.setEmpArea(this.getW_emparea());

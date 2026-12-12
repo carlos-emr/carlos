@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedPharmacyBinding.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 92.38095238095238,
+    "instructions": 88.52157943067034,
+    "branches": 64.13793103448276,
+    "sourceBlob": "4c3d80503ba8b041b716f420b0733c3d4d6f9a45"
+  },
+  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+}

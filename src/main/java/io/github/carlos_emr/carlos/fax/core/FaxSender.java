@@ -25,6 +25,7 @@
  */
 package io.github.carlos_emr.carlos.fax.core;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
 import java.io.File;
@@ -211,7 +212,8 @@ public class FaxSender {
             // can follow a successful transmission. Keep the claim in that case.
             faxStatus = STATUS.UNKNOWN;
             try {
-                FaxJob sentFax = providerClient.sendFax(faxConfig, faxJob, filePath);
+                FaxJob sentFax = providerClient.sendFax(faxConfig, faxJob, filePath,
+                        FaxDestination.fromQueue(faxJob.getDestination()));
                 // Both nonterminal statuses need a remote ID for polling. WAITING
                 // without one is a fresh local send and would retransmit the document.
                 if (sentFax == null || sentFax.getStatus() == null

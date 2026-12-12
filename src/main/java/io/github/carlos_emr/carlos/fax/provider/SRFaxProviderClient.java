@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.fax.provider;
 
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
 import java.io.IOException;
@@ -147,17 +148,16 @@ public class SRFaxProviderClient implements FaxProviderClient {
     /**
      * Sends an outbound fax through SRFax.
      *
-     * <p>The document is sent as base64 content and destination is taken from
-     * {@link FaxJob#getDestination()}.</p>
+     * <p>The document is sent as base64 content with the resolved queue destination.</p>
      */
     @Override
-    public FaxJob sendFax(FaxConfig faxConfig, FaxJob faxJob, Path filePath) throws FaxProviderException {
+    public FaxJob sendFax(FaxConfig faxConfig, FaxJob faxJob, Path filePath, PhoneNumber destination) throws FaxProviderException {
         requireMatchingProviderType(faxConfig);
         validateCredentials(faxConfig);
 
         try {
             // Validate required fields before expensive file I/O
-            if (faxJob.getDestination() == null || faxJob.getDestination().trim().isEmpty()) {
+            if (destination.isEmpty()) {
                 throw new FaxProviderException("Fax destination number is required but was not provided");
             }
             if (faxConfig.getFaxNumber() == null || faxConfig.getFaxNumber().trim().isEmpty()) {
@@ -166,9 +166,9 @@ public class SRFaxProviderClient implements FaxProviderClient {
 
             // Log at DEBUG level with masked destination to avoid PHI exposure
             if (logger.isDebugEnabled()) {
-                String maskedDestination = faxJob.getDestination().length() > 4
-                        ? "***" + faxJob.getDestination().substring(faxJob.getDestination().length() - 4)
-                        : "****";
+                String digits = destination.digits();
+                String maskedDestination = digits.length() > 4
+                        ? "***" + digits.substring(digits.length() - 4) : "****";
                 logger.debug("SRFax send requested destination={}", maskedDestination);
             }
 
@@ -179,7 +179,7 @@ public class SRFaxProviderClient implements FaxProviderClient {
             params.add(new BasicNameValuePair("sCallerID", toCallerId10(faxConfig.getFaxNumber())));
             params.add(new BasicNameValuePair("sSenderEmail", faxConfig.getSenderEmail()));
             params.add(new BasicNameValuePair("sFaxType", "SINGLE"));
-            params.add(new BasicNameValuePair("sToFaxNumber", toDialableNumber(faxJob.getDestination())));
+            params.add(new BasicNameValuePair("sToFaxNumber", dialDestination(destination)));
             params.add(new BasicNameValuePair("sFileName_1", faxJob.getFile_name()));
             JsonNode root = postDocument(getSrfaxApiUrl(), params, filePath, faxJob.getDocument());
             ensureSuccess(root, "Failed to queue fax with SRFax", true);
@@ -493,13 +493,9 @@ public class SRFaxProviderClient implements FaxProviderClient {
      * @throws FaxProviderException when the value cannot be normalized to exactly 10 digits
      */
     String toCallerId10(String rawNumber) throws FaxProviderException {
-        String digits = rawNumber == null ? "" : rawNumber.replaceAll("\\D", "");
-        if (digits.length() == 11 && digits.startsWith("1")) {
-            digits = digits.substring(1);
-        }
-        if (digits.length() != 10) {
-            throw new FaxProviderException(
-                    "Sender fax number must normalize to 10 digits for SRFax caller ID (got " + digits.length() + " digits)");
+        String digits = FaxDestination.accountNumber(rawNumber);
+        if (digits == null) {
+            throw new FaxProviderException("Sender fax number must normalize to 10 digits for SRFax caller ID");
         }
         return digits;
     }
@@ -533,7 +529,17 @@ public class SRFaxProviderClient implements FaxProviderClient {
      * @throws FaxProviderException if the destination cannot be dialed by SRFax
      */
     public static String normalizeDestinationNumber(String rawNumber) throws FaxProviderException {
-        String trimmed = rawNumber == null ? "" : rawNumber.trim();
+        return dialDestination(FaxDestination.storedContact(rawNumber));
+    }
+
+    static String dialDestination(PhoneNumber number) throws FaxProviderException {
+        if (number.isNumber()) {
+            if (!number.areaCode().isEmpty()) return "1" + number.dialDigits();
+            if (number.dialDigits().startsWith("011") && number.e164().length() >= 9) return number.dialDigits();
+            throw new FaxProviderException("Destination fax number must contain 10-15 digits for SRFax "
+                    + "or 8-15 digits after '+' for an international line");
+        }
+        String trimmed = number.stored() == null ? "" : number.stored().trim();
         boolean explicitInternational = trimmed.startsWith("+");
         String digits = trimmed.replaceAll("\\D", "");
         if (explicitInternational) {

@@ -3,8 +3,8 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcile.java",
   "kind": "floor",
   "floor": {
-    "lines": 78.92,
-    "instructions": 76.85,
+    "lines": 78.92156862745098,
+    "instructions": 76.89562890276538,
     "branches": 69.23076923076923,
     "sourceBlob": "9f159ff74c802264ef20ff6962535a6d954fcfd8"
   },

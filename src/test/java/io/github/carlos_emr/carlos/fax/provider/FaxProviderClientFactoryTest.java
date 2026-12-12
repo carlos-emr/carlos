@@ -147,7 +147,7 @@ class FaxProviderClientFactoryTest extends CarlosUnitTestBase {
         }
 
         @Override
-        public FaxJob sendFax(FaxConfig faxConfig, FaxJob faxJob, Path filePath) {
+        public FaxJob sendFax(FaxConfig faxConfig, FaxJob faxJob, Path filePath, io.github.carlos_emr.carlos.phone.PhoneNumber destination) {
             return faxJob;
         }
 

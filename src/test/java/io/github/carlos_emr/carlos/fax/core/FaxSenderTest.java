@@ -53,6 +53,7 @@ import io.github.carlos_emr.carlos.commn.model.FaxJob;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderClient;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderClientFactory;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderException;
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -213,6 +214,11 @@ class FaxSenderTest extends CarlosUnitTestBase {
             // Given
             FaxConfig config = createActiveFaxConfig("5551112222");
             FaxJob waitingJob = createWaitingFaxJob(1, "fax_document.pdf");
+            // The queue scan can be stale. Only the claimed row supplies the destination.
+            FaxJob scanned = new FaxJob();
+            scanned.setId(waitingJob.getId());
+            scanned.setDestination("6045550101");
+            waitingJob.setDestination("+442079460100");
             FaxClientLog clientLog = createFaxClientLog(1);
 
             FaxJob sentResponse = new FaxJob();
@@ -221,10 +227,11 @@ class FaxSenderTest extends CarlosUnitTestBase {
             sentResponse.setStatusString("Queued");
 
             when(faxConfigDao.findAll(null, null)).thenReturn(Collections.singletonList(config));
-            when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
+            when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(scanned));
             when(faxClientLogDao.findClientLogbyFaxId(1)).thenReturn(clientLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class))).thenReturn(sentResponse);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class),
+                    eq(PhoneNumber.fromStored("+442079460100")))).thenReturn(sentResponse);
 
             // When
             faxSender.send();
@@ -252,7 +259,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxJobDao.getReadyToSendFaxes(line)).thenReturn(Arrays.asList(first, second));
             when(faxClientLogDao.findClientLogbyFaxId(2)).thenReturn(secondLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(first), any(Path.class))).thenAnswer(call -> {
+            when(faxProviderClient.sendFax(eq(config), eq(first), any(Path.class), any(PhoneNumber.class))).thenAnswer(call -> {
                 // Local cancellation commits after the scan. The scanned object is still WAITING.
                 when(faxJobDao.claimForSending(2, line)).thenReturn(null);
                 FaxJob sent = new FaxJob();
@@ -265,7 +272,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
 
             assertThat(first.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
             verify(faxJobDao).claimForSending(2, line);
-            verify(faxProviderClient, never()).sendFax(eq(config), eq(second), any(Path.class));
+            verify(faxProviderClient, never()).sendFax(eq(config), eq(second), any(Path.class), any(PhoneNumber.class));
             verify(faxJobDao, never()).merge(second);
             verify(faxClientLogDao, never()).merge(secondLog);
         }
@@ -309,7 +316,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
             when(faxClientLogDao.findClientLogbyFaxId(3)).thenReturn(clientLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class))).thenThrow(networkException);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class), any(PhoneNumber.class))).thenThrow(networkException);
 
             // When
             faxSender.send();
@@ -337,7 +344,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
             when(faxClientLogDao.findClientLogbyFaxId(5)).thenReturn(clientLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class))).thenThrow(noAnswer);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class), any(PhoneNumber.class))).thenThrow(noAnswer);
 
             // When
             faxSender.send();
@@ -368,7 +375,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(List.of(unreadable, missing, incomplete, untrackable, wrapped, accepted));
             when(faxClientLogDao.findClientLogbyFaxId(11)).thenReturn(clientLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), any(FaxJob.class), any(Path.class)))
+            when(faxProviderClient.sendFax(eq(config), any(FaxJob.class), any(Path.class), any(PhoneNumber.class)))
                     .thenThrow(new IllegalArgumentException("unreadable provider reply"))
                     .thenReturn(null, new FaxJob(), missingId)
                     .thenThrow(FaxProviderException.unconfirmedSend("empty reply", null))
@@ -404,7 +411,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
             when(faxClientLogDao.findClientLogbyFaxId(6)).thenReturn(clientLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class))).thenThrow(notConnected);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class), any(PhoneNumber.class))).thenThrow(notConnected);
 
             // When
             faxSender.send();
@@ -429,7 +436,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
             when(faxClientLogDao.findClientLogbyFaxId(4)).thenReturn(clientLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class))).thenThrow(permanentError);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class), any(PhoneNumber.class))).thenThrow(permanentError);
 
             // When
             faxSender.send();
@@ -464,7 +471,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxClientLogDao.findClientLogbyFaxId(5)).thenReturn(failLog);
             when(faxClientLogDao.findClientLogbyFaxId(6)).thenReturn(successLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(successJob), any(Path.class))).thenReturn(sentResponse);
+            when(faxProviderClient.sendFax(eq(config), eq(successJob), any(Path.class), any(PhoneNumber.class))).thenReturn(sentResponse);
 
             // When
             faxSender.send();
@@ -493,7 +500,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
             when(faxClientLogDao.findClientLogbyFaxId(7)).thenReturn(null); // no audit log entry
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class))).thenReturn(sentResponse);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class), any(PhoneNumber.class))).thenReturn(sentResponse);
 
             // When
             faxSender.send();
@@ -519,7 +526,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             when(faxJobDao.getReadyToSendFaxes("5551112222")).thenReturn(Collections.singletonList(waitingJob));
             when(faxClientLogDao.findClientLogbyFaxId(8)).thenReturn(clientLog);
             when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
-            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class))).thenThrow(nullMessageException);
+            when(faxProviderClient.sendFax(eq(config), eq(waitingJob), any(Path.class), any(PhoneNumber.class))).thenThrow(nullMessageException);
 
             // When
             faxSender.send();
@@ -586,7 +593,7 @@ class FaxSenderTest extends CarlosUnitTestBase {
             // Second account: normal processing
             when(faxJobDao.getReadyToSendFaxes("5550002222")).thenReturn(Collections.singletonList(goodJob));
             when(faxClientLogDao.findClientLogbyFaxId(20)).thenReturn(goodLog);
-            when(faxProviderClient.sendFax(eq(goodConfig), eq(goodJob), any(Path.class))).thenReturn(sentResponse);
+            when(faxProviderClient.sendFax(eq(goodConfig), eq(goodJob), any(Path.class), any(PhoneNumber.class))).thenReturn(sentResponse);
 
             // When
             faxSender.send();

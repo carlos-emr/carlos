@@ -79,6 +79,8 @@
 
     <script type="text/javascript">
         <fmt:message key="admin.manageFaxes.resendPrompt" var="manageFaxesResendPromptText"/>
+        <fmt:message key="phone.faxExtensionNotDialled" var="manageFaxesExtensionText"/>
+        const manageFaxesExtensionNotice = "${carlos:forJavaScript(manageFaxesExtensionText)}";
         const manageFaxesResendPrompt = "${carlos:forJavaScript(manageFaxesResendPromptText)}";
         <fmt:message key="admin.manageFaxes.resendFailed" var="manageFaxesResendFailedText"/>
         const manageFaxesResendFailed = "${carlos:forJavaScript(manageFaxesResendFailedText)}";
@@ -197,20 +199,24 @@
             });
         }
 
-        function resend(id, faxNumber, status) {
+        function resend(id, faxNumber, status, previousAnswer) {
 
-            var answer = prompt(manageFaxesResendPrompt, faxNumber);
-
-            if (answer == null) {
-                return false;
-            }
-
-            answer = answer.trim().replace(/[()\s.-]/g, '');
-            if (/^\+?\d{7,15}$/.test(answer)) {
-
+            let answer = prompt(manageFaxesResendPrompt, previousAnswer == null ? faxNumber : previousAnswer);
+            while (answer !== null) {
+                const reading = window.carlosPhoneInput ? window.carlosPhoneInput.read(answer, 'fax') : null;
+                const unchanged = answer !== '' && answer === faxNumber;
+                // An empty replacement would reuse the stored destination on the server.
+                if (!unchanged && (!answer.trim() || reading?.outcome === 'empty' || reading?.outcome === 'flagged')) {
+                    alert((reading && window.carlosPhoneInput.messageText(reading)) || manageFaxesFaxNumbersInvalid);
+                    answer = prompt(manageFaxesResendPrompt, answer);
+                    continue;
+                }
+                if (reading?.ext) alert(manageFaxesExtensionNotice);
+                // An untouched default reuses the stored queue destination on the server.
+                const replacement = unchanged ? null : (reading?.shown ?? answer);
                 var url = $("#reportForm").attr("action");
                 // Let jQuery encode '+' as %2B; concatenating a form body turns it into a space.
-                var data = { method: 'ResendFax', jobId: id, faxNumber: answer };
+                var data = { method: 'ResendFax', jobId: id, faxNumber: replacement };
 
                 // disable the action buttons
                 $(".btn-link").prop("disabled", true);
@@ -228,14 +234,13 @@
                             $("#complete_" + id).remove();
                             $('#' + status).text(manageFaxesResentStatusLabel);
                         } else {
-                            $("#resend_" + id).prop("disabled", true).css("color", "red").css("font-weight", "bold").text(manageFaxesErrorLabel);
-                            alert(manageFaxesResendFailed);
+                            $("#resend_" + id).prop("disabled", !data.message).css("color", "red").css("font-weight", "bold").text(manageFaxesErrorLabel);
+                            alert(data.message || manageFaxesResendFailed);
+                            if (data.messageKey) resend(id, faxNumber, status, answer);
                         }
                     }
                 });
-            } else {
-                alert(manageFaxesFaxNumbersInvalid);
-
+                break;
             }
 
             return false;
@@ -336,6 +341,7 @@
 
 </head>
 <body>
+<%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
 
 <jsp:include page="/WEB-INF/jsp/includes/spinner.jspf" flush="true"/>
 

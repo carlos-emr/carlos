@@ -56,7 +56,8 @@ class FaxSendOutcomeIntegrationTest extends CarlosTestBase {
         var factory = mock(FaxProviderClientFactory.class);
         var client = mock(FaxProviderClient.class);
         when(factory.getClient(config)).thenReturn(client);
-        when(client.sendFax(eq(config), any(FaxJob.class), any(Path.class))).thenAnswer(call ->
+        when(client.sendFax(eq(config), any(FaxJob.class), any(Path.class),
+                eq(FaxDestination.fromQueue("9055550122")))).thenAnswer(call ->
                 MiddlewareFaxProviderClient.readSendResponse(
                         new StringEntity("<FaxJob><status>" + status + "</status></FaxJob>")));
         var sender = new FaxSender(accounts, jobs, mock(FaxClientLogDao.class), factory);
@@ -82,7 +83,8 @@ class FaxSendOutcomeIntegrationTest extends CarlosTestBase {
 
             sender.send();
 
-            verify(client).sendFax(eq(config), any(FaxJob.class), any(Path.class));
+            verify(client).sendFax(eq(config), any(FaxJob.class), any(Path.class),
+                    eq(FaxDestination.fromQueue(job.getDestination())));
             assertThat(jobs.find(job.getId()).getStatus()).isEqualTo(FaxJob.STATUS.UNKNOWN);
         } finally {
             jobs.remove(job);

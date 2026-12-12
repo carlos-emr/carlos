@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhoneForm.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.26027397260275,
+    "instructions": 97.26315789473684,
+    "branches": 91.02564102564102,
+    "sourceBlob": "5229f011ae19f86489f1f434c7bd5e05027621c2"
+  },
+  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+}

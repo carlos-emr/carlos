@@ -397,4 +397,31 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         verify(mockBillingmasterDao, never()).update(any(Billingmaster.class));
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing/CA/BC/billingTeleplanCorrectionWCB?billing_no=41");
     }
+    @Test
+    void shouldPersistOnlyTheTeleplanAreaAndSubscriberDigits_whenCorrectingAClaim() throws Exception {
+        var action = postedSave("Submit");
+        action.setDemographicNumber("42");
+        action.setProviderNo("101");
+        action.setW_duration("1");
+        action.setW_servicedate("2026-01-03");
+        action.setW_workdate("2026-01-03");
+        action.setW_estimate("2026-01-03");
+        action.setW_doi("2026-01-03");
+        var patient = new io.github.carlos_emr.carlos.commn.model.Demographic(42, "Fixture", "Worker");
+        patient.setYearOfBirth("1990");
+        patient.setMonthOfBirth("01");
+        patient.setDateOfBirth("01");
+        patient.setPhone2("416-555-0100 ext. 22");
+        when(mockDemographicManager.getDemographic(mockLoggedInInfo, "42")).thenReturn(patient);
+        var claim = new io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb();
+        when(mockWcbDao.findByBillingNo(40)).thenReturn(java.util.List.of(claim));
+
+        action.execute();
+
+        assertThat(response.getRedirectedUrl()).endsWith("billing_no=41");
+        assertThat(claim.getArea()).isEqualTo("416");
+        assertThat(claim.getPhone()).isEqualTo("5550100");
+        verify(mockWcbDao, org.mockito.Mockito.atLeastOnce()).merge(claim);
+    }
+
 }
