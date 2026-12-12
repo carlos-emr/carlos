@@ -384,6 +384,39 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(ConfigureFax2Action.normalizeFaxNumber("416-555-0100")).isEqualTo("4165550100");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"+6045550123", "604-555-0123 x22", "555-0123 x456", "604-555-0123 office", "310-0123"})
+    void shouldRejectNonDomesticOrAnnotatedAccounts_whenSettingANewLine(String number) {
+        assertThatThrownBy(() -> ConfigureFax2Action.normalizeFaxNumber(number))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("10-digit North American number");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPreserveLegacyLine_onlyForUnchangedAccountBinding(boolean changeBinding) throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        FaxConfig account = storedSrfaxAccount(1, "123456", "0116834000");
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(List.of(account));
+        when(faxConfigDao.getCountAll()).thenReturn(1);
+        request.setMethod("POST");
+        setSrfaxAccountRowParams("1", "0116834000", "test-secret-pw");
+        if (changeBinding) request.setParameter("faxUser", "654321");
+        try (var context = mockStatic(ServletActionContext.class)) {
+            context.when(ServletActionContext::getRequest).thenReturn(request);
+            context.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+            if (changeBinding) {
+                assertThat(response.getContentAsString()).contains("10-digit North American number");
+                verify(faxConfigDao, never()).saveEntity(any());
+            } else {
+                verify(faxConfigDao).saveEntity(account);
+                assertThat(account.getFaxNumber()).isEqualTo("0116834000");
+            }
+        }
+    }
+
     @Test
     @DisplayName("should throw IllegalArgumentException for a nine digit number")
     void shouldThrowIllegalArgumentException_forNineDigitNumber() {

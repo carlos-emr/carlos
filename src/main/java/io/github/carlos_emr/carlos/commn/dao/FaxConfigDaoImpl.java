@@ -31,6 +31,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
@@ -47,7 +48,9 @@ public class FaxConfigDaoImpl extends AbstractDaoImpl<FaxConfig> implements FaxC
     public FaxConfig getConfigByNumber(String number) {
         Query query = entityManager.createQuery("select config from FaxConfig config where config.faxNumber = :number");
 
-        query.setParameter("number", number);
+        String accountNumber = FaxDestination.accountNumber(number);
+        if (accountNumber == null) return null;
+        query.setParameter("number", accountNumber);
 
         return getSingleResultOrNull(query);
     }
@@ -55,7 +58,9 @@ public class FaxConfigDaoImpl extends AbstractDaoImpl<FaxConfig> implements FaxC
     public FaxConfig getActiveConfigByNumber(String number) {
         Query query = entityManager.createQuery("select config from FaxConfig config where config.faxNumber = :number and config.active = true");
 
-        query.setParameter("number", number);
+        String accountNumber = FaxDestination.accountNumber(number);
+        if (accountNumber == null) return null;
+        query.setParameter("number", accountNumber);
 
         return getSingleResultOrNull(query);
     }

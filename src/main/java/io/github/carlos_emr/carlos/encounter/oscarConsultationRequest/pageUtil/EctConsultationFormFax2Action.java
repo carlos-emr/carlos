@@ -231,7 +231,7 @@ public class EctConsultationFormFax2Action extends ActionSupport {
         // Resolve the sender and validate every recipient before promoting files or persisting jobs.
         FaxConfig matchedConfig = null;
         for (FaxConfig faxConfig : faxConfigs) {
-            if (faxConfig.isActive() && faxNumber != null && faxNumber.equals(faxConfig.getFaxNumber())) {
+            if (faxConfig.isActive() && FaxDestination.sameAccount(faxConfig.getFaxNumber(), faxNumber)) {
                 matchedConfig = faxConfig;
                 break;
             }
@@ -257,6 +257,8 @@ public class EctConsultationFormFax2Action extends ActionSupport {
                 return correction(copies, FaxCoverForm.providerRefusal(request), faxConfigs);
             }
         }
+        faxNumber = matchedConfig.getFaxNumber();
+        sender.setFax(faxNumber);
         sender.setFaxNumberOwner(matchedConfig.getAccountName());
 
         // Validate the complete batch before creating a PHI-bearing temporary document.

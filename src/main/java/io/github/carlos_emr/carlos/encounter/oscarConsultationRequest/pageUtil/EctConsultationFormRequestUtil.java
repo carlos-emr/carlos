@@ -427,7 +427,7 @@ public class EctConsultationFormRequestUtil {
             recipient.setName(faxJob.recipient());
             recipient.setStatus(faxJob.status());
             recipient.setSent(faxJob.sent());
-            if (!specialistFax.isEmpty() && specialistFax.equals(FaxDestination.baseComparisonKey(recipient.getFax()))) {
+            if (!specialistFax.isEmpty() && specialistFax.equals(FaxDestination.baseComparisonKey(recipient.getRawFax()))) {
                 setSpecialistFaxLog(recipient);
             } else {
                 getCopyToFaxLog().add(recipient);

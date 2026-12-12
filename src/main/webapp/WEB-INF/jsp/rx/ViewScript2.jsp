@@ -1068,16 +1068,14 @@
                 if (account.getFaxNumber() == null || account.getFaxNumber().isBlank()) continue;
                 try {
                     io.github.carlos_emr.carlos.fax.provider.FaxDestination.forQueue(
-                            io.github.carlos_emr.carlos.fax.provider.FaxDestination.readTyped(
-                                    pharmacy == null ? null : pharmacy.getFax()), account.getProviderType());
+                            pharmacy == null ? null : pharmacy.faxAsNumber(), account.getProviderType());
                     usableFaxSenderNumbers.add(account.getFaxNumber());
-                } catch (io.github.carlos_emr.carlos.fax.provider.FaxProviderException
-                         | io.github.carlos_emr.carlos.fax.provider.FaxNumberRefusedException invalidDestination) {
+                } catch (io.github.carlos_emr.carlos.fax.provider.FaxProviderException invalidDestination) {
                     // Leave this account disabled; the server repeats validation at submission.
                 }
             }
             boolean hasPharmacyFax = !usableFaxSenderNumbers.isEmpty();
-            String selectedFaxSenderNumber = io.github.carlos_emr.carlos.fax.provider.FaxDestination.selectSenderNumber(
+            String selectedFaxSenderNumber = io.github.carlos_emr.carlos.fax.provider.FaxDestination.selectContactSender(
                     faxConfigs, usableFaxSenderNumbers, preferredSenderPhone);
             // The fourth condition, and the reason it is a variable both halves of the gate read:
             // sendFax() reads frames['preview'].document, and the #preview iframe is only emitted
@@ -1729,6 +1727,10 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                                         <% if (CarlosProperties.getInstance().isRxFaxEnabled()) { %>
                                         <tr>
                                             <td style="padding-bottom: 0">
+                                                <% if (pharmacy != null && !io.github.carlos_emr.carlos.fax.provider.FaxDestination
+                                                        .storedContact(pharmacy.getFax()).extension().isEmpty()) { %>
+                                                    <p class="alert alert-warning" role="alert"><fmt:message key="phone.faxExtensionNotDialled"/></p>
+                                                <% } %>
                                                 <span><fmt:message key="ViewScript.msgFromFaxNumber"/></span>
                                                 <select id="faxNumber" name="faxNumber">
                                                     <%

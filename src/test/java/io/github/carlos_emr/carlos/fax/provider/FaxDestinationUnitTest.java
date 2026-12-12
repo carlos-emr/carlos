@@ -85,6 +85,7 @@ class FaxDestinationUnitTest {
     void shouldKeepLegacyLocalNumbers_whenMiddlewareSelected(String raw) throws Exception {
         assertThat(FaxDestination.forQueue(raw, FaxConfig.ProviderType.MIDDLEWARE)).isEqualTo("5550100");
     }
+
     @org.junit.jupiter.api.Test
     void shouldMatchProviderWorkPhone_byBaseAndKeepExactAccountIdentifiers() {
         var accounts = java.util.stream.Stream.of("4165550101", "4165550100", "14165550100")
@@ -97,5 +98,43 @@ class FaxDestinationUnitTest {
         assertThat(FaxDestination.baseComparisonKey("416-555-0100 ext. 22"))
                 .isEqualTo(FaxDestination.baseComparisonKey("14165550100"))
                 .isEqualTo(FaxDestination.baseComparisonKey("4165550100"));
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldSeparatePostedLinesFromContacts_whenALegacyLineStartsWithAnAccessCode() {
+        var accounts = java.util.stream.Stream.of("4165550101", "0116834000", "6045550123")
+                .map(line -> { var a = new FaxConfig(); a.setFaxNumber(line); return a; }).toList();
+        var usable = java.util.Set.of("4165550101", "0116834000", "6045550123");
+        assertThat(FaxDestination.selectContactSender(accounts, usable, "+6834000")).isEqualTo("4165550101");
+        assertThat(FaxDestination.selectContactSender(accounts, usable, "0116834000")).isEqualTo("4165550101");
+        assertThat(FaxDestination.selectContactSender(accounts, usable, "+6045550123")).isEqualTo("4165550101");
+        assertThat(FaxDestination.selectContactSender(accounts, usable, "604-555-0123 office")).isEqualTo("6045550123");
+        assertThat(FaxDestination.coverSender(accounts, "0116834000", "604-555-0123")).isEqualTo("0116834000");
+        assertThat(FaxDestination.coverSender(accounts, "7785550123", "604-555-0123")).isNull();
+        assertThat(FaxDestination.coverSender(accounts, null, "+16045550123;ext=09")).isEqualTo("6045550123");
+        assertThat(FaxDestination.sameAccount("+6045550123", "6045550123")).isFalse();
+        assertThat(FaxDestination.sameAccount("6045550123", "1 (604) 555-0123")).isTrue();
+        assertThat(FaxDestination.sameAccount("6045550123", "+44 20 6045550123")).isFalse();
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldRetainStoredAndLegacyDestinations_withoutApplyingTypedRepairs() throws Exception {
+        var sr = FaxConfig.ProviderType.SRFAX;
+        var relay = FaxConfig.ProviderType.MIDDLEWARE;
+        assertThat(FaxDestination.forQueue(FaxDestination.storedContact("+2505551234"), sr)).isEqualTo("+2505551234");
+        assertThatThrownBy(() -> FaxDestination.readTyped("+2505551234")).isInstanceOf(FaxNumberRefusedException.class);
+        assertThat(FaxDestination.forQueue(FaxDestination.storedContact("+4402079460100"), sr)).isEqualTo("+4402079460100");
+        assertThat(FaxDestination.forQueue("604-555-0123 office", sr)).isEqualTo("16045550123");
+        assertThat(FaxDestination.forQueue("604-555-0123 x22", relay)).isEqualTo("6045550123");
+        assertThat(FaxDestination.forQueue("+6834000", relay)).isEqualTo("0116834000");
+        assertThat(FaxDestination.forQueue("16045550123", relay)).isEqualTo("16045550123");
+        assertThat(FaxDestination.middlewareDestination("16045550123", FaxDestination.fromQueue("16045550123")))
+                .isEqualTo("16045550123");
+        assertThat(FaxDestination.middlewareDestination("+16045550123;ext=22",
+                FaxDestination.fromQueue("+16045550123;ext=22"))).isEqualTo("6045550123");
+        assertThat(FaxDestination.forQueue("+13100123", relay)).isEqualTo("3100123");
+        assertThatThrownBy(() -> FaxDestination.forQueue("+13100123", sr)).isInstanceOf(FaxProviderException.class);
+        assertThat(SRFaxProviderClient.normalizeDestinationNumber("+16045550123;ext=22")).isEqualTo("16045550123");
+        assertThat(SRFaxProviderClient.normalizeDestinationNumber("+6045550123")).isEqualTo("0116045550123");
     }
 }

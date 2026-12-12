@@ -198,6 +198,8 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
             "(555) 123-4567, 5551234567",
+            "+44 20 7946 0100, +442079460100",
+            "+60 4-555 0123, +6045550123",
             "+1 416-555-0100 ext. 12, 4165550100",
             "+1 416-555-0100 ext. 12, 14165550100"
     })

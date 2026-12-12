@@ -1274,6 +1274,57 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"604-555-0123 office", "604-555-0123 ext. 55", "stale"})
+    @DisplayName("should use the saved pharmacy base number only while the preview matches")
+    void shouldRecheckSavedPharmacyBeforeFax(String fax, @TempDir Path tempDir) throws Exception {
+        String previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+        String previousFaxFileLocation = CarlosProperties.getInstance().getProperty("fax_file_location");
+        Path documentDir = Files.createDirectory(tempDir.resolve("documents"));
+        Path faxDir = Files.createDirectory(tempDir.resolve("fax"));
+        boolean stale = "stale".equals(fax);
+        var pharmacy = new io.github.carlos_emr.carlos.commn.model.PharmacyInfo();
+        pharmacy.setName("FAKE Pharmacy");
+        pharmacy.setFax(stale ? "604-555-0199" : fax);
+        var pharmacies = mock(io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao.class);
+        when(pharmacies.getPharmacy(7)).thenReturn(pharmacy);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao.class, pharmacies);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao.class,
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao.class));
+        MockHttpServletRequest request = createFaxRequest();
+        request.setParameter("pharmaFax", stale ? "604-555-0123" : pharmacy.getFax());
+        request.setParameter("faxPharmacyId", "7");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        stubStoredSignature();
+        stubActiveFaxConfig();
+        stubRecordDemographic();
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+
+        try {
+            CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
+            CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
+            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
+            servlet.init(new MockServletConfig(new MockServletContext()));
+            serviceAs(servlet, request, response, loggedInInfo);
+
+            if (stale) {
+                assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+                assertThat(response.getContentAsString()).contains("Pharmacy fax changed");
+                verifyFaxWasNotQueued();
+                assertThat(faxDir).isEmptyDirectory();
+            } else {
+                assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+                verify(faxManager).persistAndLogFaxJob(
+                        any(), org.mockito.ArgumentMatchers.argThat(job -> "6045550123".equals(job.getDestination())
+                                && "FAKE Pharmacy".equals(job.getRecipient())), eq(TransactionType.RX), eq(SCRIPT_ID));
+            }
+        } finally {
+            restoreProperty("DOCUMENT_DIR", previousDocumentDir);
+            restoreProperty("fax_file_location", previousFaxFileLocation);
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"MIDDLEWARE", "SRFAX"})
     @DisplayName("should reject an undialable destination before writing files")
     void shouldRejectFaxBeforeWriting_whenDestinationIsInvalidForProvider(String providerType, @TempDir Path tempDir) throws Exception {

@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.form.pdfservlet;
 
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
+import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 
 import java.io.*;
@@ -353,17 +355,11 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 // this fax method shouldn't be here and will be removed in future edits.
                 res.setContentType("text/html");
                 PrintWriter writer = res.getWriter();
-                String faxNo = req.getParameter("pharmaFax");
-                String rawFaxNo = faxNo;
-                if (faxNo != null) {
-                    faxNo = faxNo.trim().replaceAll("\\D", "");
-                }
+                String rawFaxNo = req.getParameter("pharmaFax");
+                String faxNo;
                 String pharmaName = req.getParameter("pharmaName");
-                String faxNumber = req.getParameter("clinicFax");
-                if (faxNumber != null) {
-                    faxNumber = faxNumber.trim().replaceAll("\\D", "");
-                }
-                if (faxNo == null || faxNo.length() < 7) {
+                String faxNumber = FaxDestination.accountNumber(req.getParameter("clinicFax"));
+                if (rawFaxNo == null || rawFaxNo.isBlank()) {
                     res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                     writer.println("<div id='fax-failure'><h3>Error: Valid fax number not found!</h3></div>");
                 } else {
@@ -393,8 +389,29 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                     }
 
                     try {
-                        faxNo = io.github.carlos_emr.carlos.fax.provider.FaxDestination.forQueue(
-                                io.github.carlos_emr.carlos.fax.provider.FaxDestination.readTyped(rawFaxNo), selectedFaxConfig.getProviderType());
+                        String pharmacyId = req.getParameter("faxPharmacyId");
+                        PhoneNumber destination;
+                        if (pharmacyId == null) {
+                            // Older open previews have no verified pharmacy id.
+                            destination = FaxDestination.readTyped(rawFaxNo);
+                        } else {
+                            PharmacyInfo selected;
+                            try {
+                                selected = new RxPharmacyData().getPharmacy(pharmacyId);
+                            } catch (RuntimeException failure) {
+                                reportFaxFailure(res, writer, "Prescription pharmacy lookup failed", failure);
+                                return;
+                            }
+                            if (selected == null || !java.util.Objects.equals(selected.getFax(), rawFaxNo)) {
+                                res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                                writer.println("<div id='fax-failure'><h3>Error: Pharmacy fax changed. Reload the preview.</h3></div>");
+                                writer.flush();
+                                return;
+                            }
+                            destination = selected.faxAsNumber();
+                            pharmaName = selected.getName();
+                        }
+                        faxNo = FaxDestination.forQueue(destination, selectedFaxConfig.getProviderType());
                     } catch (io.github.carlos_emr.carlos.fax.provider.FaxProviderException | io.github.carlos_emr.carlos.fax.provider.FaxNumberRefusedException _) {
                         res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                         writer.println("<div id='fax-failure'><h3>Error: Valid fax number not found!</h3></div>");
@@ -421,7 +438,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
 
                         FaxJob faxJob = new FaxJob();
                         faxJob.setDestination(faxNo);
-                        faxJob.setFax_line(faxNumber);
+                        faxJob.setFax_line(selectedFaxConfig.getFaxNumber());
                         faxJob.setFile_name(pdfFile);
                         faxJob.setUser(selectedFaxConfig.getFaxUser());
                         faxJob.setRecipient(pharmaName);
