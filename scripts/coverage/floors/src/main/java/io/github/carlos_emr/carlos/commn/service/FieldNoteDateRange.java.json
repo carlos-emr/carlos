@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/service/FieldNoteDateRange.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "66107b37400aed2f5c61aead2761661ea1f31a0e"
+  },
+  "evidenceSha256": "72794ca1fbab2e2177dba16df6c053e61cf3d30054aacd256d6e489471298c15"
+}

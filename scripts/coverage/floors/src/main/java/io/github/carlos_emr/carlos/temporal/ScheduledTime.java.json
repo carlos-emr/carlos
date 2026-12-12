@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/temporal/ScheduledTime.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "1a78892c245b759edda8754ce44969a2703ad4b0"
+  },
+  "evidenceSha256": "72794ca1fbab2e2177dba16df6c053e61cf3d30054aacd256d6e489471298c15"
+}

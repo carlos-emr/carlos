@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/temporal/UtcDateTime.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "6c34345d825d86cf05765debc3f543206e435ca9"
+  },
+  "evidenceSha256": "72794ca1fbab2e2177dba16df6c053e61cf3d30054aacd256d6e489471298c15"
+}
