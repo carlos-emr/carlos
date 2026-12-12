@@ -457,6 +457,30 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"residencePhone", "cellPhone", "fax"})
+    void shouldArchiveTheCorrectionUnderTheReturnedId_whenCreatingADirectoryContact(String field) {
+        registerContactActionBeans();
+        var archive = mock(PhoneOriginalDao.class);
+        replaceSpringUtilsBean(PhoneOriginalDao.class, archive);
+        replaceSpringUtilsBean(PlatformTransactionManager.class, mock(PlatformTransactionManager.class));
+        addRequestParameter("method", "saveContact");
+        addRequestParameter("contact." + field, "604=555-0101");
+        withStaticWriteDependencies(() -> {
+            doAnswer(call -> {
+                call.getArgument(0, Contact.class).setId(41);
+                return null;
+            }).when(mockContactDao).persist(any(Contact.class));
+            var action = new Contact2Action();
+            action.setContact(new Contact());
+            assertThat(action.execute()).isEqualTo("cForm");
+            assertThat(action.getContact().getId()).isEqualTo(41);
+            verify(archive).save(List.of(new PhoneOriginalRow(null, "form", "typo-fixed", "Contact",
+                    field, "41", "604=555-0101", "+16045550101", "A", null)), "41");
+            verifyNoMoreInteractions(archive);
+        });
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"contact", "pcontact"})
     void shouldReportNoSave_whenTheDirectoryRowNoLongerExists(String prefix) {
         registerContactActionBeans();
