@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
@@ -32,8 +33,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.stream.Stream;
+
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -172,6 +176,23 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseTheWrite_whenTheErrorResponseCannotBeSent() throws IOException {
+        request.setMethod("PUT");
+        request.setParameter("method", "terminate_early");
+        request.setParameter("restrictionId", "70");
+        MockHttpServletResponse disconnectedResponse = spy(response);
+        doThrow(new IOException("Synthetic response write failure"))
+                .when(disconnectedResponse).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(disconnectedResponse);
+
+        assertThat(new ClientManager2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(disconnectedResponse.getHeader("Allow")).isEqualTo("POST");
+        verify(disconnectedResponse).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        verifyNoInteractions(admissionManager, clientManager, clientRestrictionManager, programManager);
+    }
+
+    @Test
     void shouldEndTheRestriction_whenTerminateEarlyIsAPost() {
         request.setMethod("POST");
         request.setParameter("method", "terminate_early");
@@ -191,13 +212,7 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
             "refer_select_program,do_refer", "restrict_select_program,do_restrict"})
     void shouldRenderTheClientView_whenAReadIsAGet(String method, String pickerFlag) {
         request.setParameter("method", method);
-        request.setParameter("id", "20");
-        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
-        Facility facility = new Facility();
-        facility.setId(1);
-        when(user.getCurrentFacility()).thenReturn(facility);
-        Demographic client = new Demographic();
-        when(clientManager.getClientByDemographicNo("20")).thenReturn(client);
+        Demographic client = prepareClientForEdit();
         Program program = new Program();
         program.setId(10);
         when(programManager.getProgram(10)).thenReturn(program);
@@ -216,6 +231,30 @@ class ClientManager2ActionGetRejectionUnitTest extends CarlosUnitTestBase {
         }
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("Allow")).isNull();
+    }
+
+    @Test
+    void shouldRenderTheClientSummary_whenGetOmitsTheMethod() {
+        Demographic client = prepareClientForEdit();
+        ClientManager2Action action = new ClientManager2Action();
+
+        assertThat(action.execute()).isEqualTo("edit");
+
+        assertThat(action.getView().getTab()).isEqualTo("Summary");
+        assertThat(request.getAttribute("client")).isSameAs(client);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        assertThat(response.getHeader("Allow")).isNull();
+    }
+
+    private Demographic prepareClientForEdit() {
+        request.setParameter("id", "20");
+        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
+        Facility facility = new Facility();
+        facility.setId(1);
+        when(user.getCurrentFacility()).thenReturn(facility);
+        Demographic client = new Demographic();
+        when(clientManager.getClientByDemographicNo("20")).thenReturn(client);
+        return client;
     }
 
     @Test
