@@ -44,8 +44,9 @@ async function workflow(s) {
     && s.sql.value(`SELECT COUNT(*) FROM demographicExt WHERE ${phoneRows}`, phones) === '0',
   'The REST fixture marker or telephone numbers already exist');
   s.cleanup(() => {
-    // Remove any normalized companions and their physical-row history before deleting the owner.
-    s.sql.execute(`DELETE FROM phone_number_original WHERE route='rest' AND table_name='demographicExt'
+    // Canonical numbers need no repair. Preserve any unexpected audit evidence and report it.
+    const archived = s.sql.value(`SELECT COUNT(*) FROM phone_number_original
+      WHERE route='rest' AND table_name='demographicExt'
       AND row_key IN (SELECT CAST(id AS CHAR) FROM demographicExt WHERE ${ownedExtras})`, extraArgs);
     s.sql.execute(`DELETE FROM demographicExt WHERE ${ownedExtras}`, extraArgs);
     s.sql.execute(`DELETE FROM admission WHERE client_id IN (${patientIds})`, owners);
@@ -53,6 +54,7 @@ async function workflow(s) {
     h.assert(s.sql.rows(patientIds, owners).length === 0, 'Owned REST patients were not removed');
     h.assert(s.sql.value(`SELECT COUNT(*) FROM demographicExt WHERE ${phoneRows}`, phones) === '0',
       'Owned extension rows were not removed');
+    h.assert(archived === '0', 'Canonical fixture phones unexpectedly required repair or normalization');
   });
 
   const body = (lastName, extras) => ({

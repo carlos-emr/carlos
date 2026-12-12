@@ -205,7 +205,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
         }
 
         @Test
-        void shouldRejectRetiredAdmissionBeforeCreatingPatient() {
+        void shouldRejectRetiredAdmission_beforeCreatingPatient() {
             var dto = payload("POST");
             dto.setAdmissionProgramId(10034);
             try (Response response = request().path("/demographics").invoke("POST", dto)) {

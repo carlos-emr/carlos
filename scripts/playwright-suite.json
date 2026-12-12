@@ -855,7 +855,7 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "fixtures": "Synthetic patients use a unique last-name prefix and reserved 555 telephone numbers with a run-specific extension. Cleanup checks patient and provider ownership, removes phone history and extensions, and checks for mislinked cells.",
+      "fixtures": "Synthetic patients use a unique last-name prefix and reserved 555 telephone numbers with a run-specific extension. Cleanup checks patient and provider ownership, removes extensions, and checks for mislinked cells or unexpected phone repairs. Phone history stays intact.",
       "notes": "REST links phone extensions to the new patient and shows them in the summary (#5119). A supplied extension ID cannot move another patient's data. Conflicting extras return 409 and retired admission requests return 410 without creating a patient or an extension."
     },
     {
