@@ -173,10 +173,13 @@ public class RxUtil {
             + "|(?:[BTQ](?:ID|\\.I\\.D\\.?)|Q(?:1|2|1-2|3-4|4|4-6|6|8|12)H|QAM|QPM|QHS|Q[12]Week|Q[13]Month"
             + "|weekly|monthly|daily)(?=$|[\\s,.;:]))");
     /** Monitoring, follow-up and supply instructions can have their own frequency. */
+    private static final String FOLLOW_UP = "(?:recheck|check|review|reassess|monitor|measure|record|test|follow[ -]?up|f/u|rtc"
+            + "|return\\h++(?:in|to\\h++clinic|for))\\b";
+    private static final String STEP_JOIN = "\\b(?:then|followed by)\\b";
+    private static final String SUPPLY = "(?:dispense|disp|qty|quantity|supply|mitte)\\b";
     private static final Pattern NON_DOSING_CLAUSE = Pattern.compile(
-            "(?i)(?:[,;.\\r\\n]\\h*+|\\band\\h++|(?<=\\s))"
-            + "(?:recheck|check|review|reassess|monitor|measure|record|test|follow[ -]?up|f/u|rtc"
-            + "|return\\h++(?:in|to\\h++clinic|for)|dispense|disp|qty|quantity|supply|mitte)\\b");
+            "(?i)(?:[,;.\\r\\n]\\h*+|\\band\\h++|" + STEP_JOIN + "\\s++|(?<=\\s))"
+            + "(?:" + FOLLOW_UP + "|" + SUPPLY + ")");
     // "In 7 days" specifies a delay or an appointment, never a seven-day supply.
     private static final Pattern DELAY_INTERVAL = Pattern.compile(
             "(?i)\\bin\\h++[0-9]++\\h*+(?:days?|weeks?|months?|mo|[dwm]|/\\h*+(?:7|52|12))\\b");
@@ -192,7 +195,7 @@ public class RxUtil {
      * there, so that scanning a long run of spaces costs one step per character.
      */
     private static final Pattern TAPER_SEPARATOR = Pattern.compile(
-            "\\b(?:then|followed by)\\b", Pattern.CASE_INSENSITIVE);
+            STEP_JOIN + "(?!\\s++" + FOLLOW_UP + ")", Pattern.CASE_INSENSITIVE);
     private static final Pattern PER_DOSE = Pattern.compile("(?:/|per\\b)\\s*dose\\b", Pattern.CASE_INSENSITIVE);
     /** A figure or a number word: anything in the directions that could be the dose. */
     private static final Pattern DOSE_NUMBER = Pattern.compile(
@@ -206,18 +209,24 @@ public class RxUtil {
     private static final Pattern PER_EYE = Pattern.compile("(?i)\\b(?:each|per)\\s+eye\\b");
     private static final String DROP_COUNT = "(?:[\\d./-]++|one|two|three|four|five|six|seven|eight|nine|ten)\\s*(?:drops?|gtts?)\\b";
     private static final String DROP_TOTAL_PREFIX = "(?:a\\s++)?total(?:\\s++of)?\\s++";
+    private static final Pattern SUPPLY_LABEL = Pattern.compile(
+            "(?i)(?:\\b" + SUPPLY + "|#)\\h*+(?:" + DROP_TOTAL_PREFIX + ")?$");
     private static final Pattern LEADING_DROP_TOTAL = Pattern.compile("(?i)" + DROP_TOTAL_PREFIX + "(?=" + DROP_COUNT + ")");
     private static final Pattern TOTAL_DROPS = Pattern.compile("(?i)(?<![\\w./-])(?:" + DROP_COUNT
             + "\\s+(?:in\\s+)?total\\b|total(?:\\s+of)?\\s+" + DROP_COUNT + ")");
     private static final String CLARIFY_OD = "OD can mean right eye or once daily. Write the intended site and frequency before calculating the quantity.";
     // The first count is an administered total when the second allocates it across both eyes.
+    private static final String ALLOCATION_SEPARATOR = "[\\s,(:;–—-]*+";
+    private static final String ALLOCATION_WORDS = "(?:(?:split|divided)(?:\\s++(?:evenly|equally))?"
+            + "(?:\\s++(?:as|into|between\\s++(?:the\\s++)?eyes))?|giving|with|as)\\b";
     private static final Pattern ALLOCATED_DROPS = Pattern.compile(
-            "(?i)(?<![\\w./-])(?:" + DROP_TOTAL_PREFIX + ")?(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b(?:\\s++(?:in\\s++)?total)?[\\s,(:;–—-]*+"
+            "(?i)(?<![\\w./-])(?:" + DROP_TOTAL_PREFIX + ")?(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b(?:\\s++(?:in\\s++)?total)?"
+            + ALLOCATION_SEPARATOR + "(?:" + ALLOCATION_WORDS + ALLOCATION_SEPARATOR + ")?"
             + "(" + COUNT + ")\\b(?:\\s++(?:drops?|gtts?))?(?:\\s++(?:in|into|to|for))?\\s++(?:each|per)\\s++eye\\b");
     // Only an adjacent dose total qualifies. A subsequent dispense instruction is a supply count.
     private static final Pattern PER_EYE_WITH_TOTAL = Pattern.compile(
             "(?i)(?<![\\w./-])(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b(?:\\s++(?:in|into|to|for))?\\s++"
-            + "(?:each|per)\\s++eye[\\s,(:;–—-]*+(?:" + DROP_TOTAL_PREFIX + "(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b"
+            + "(?:each|per)\\s++eye" + ALLOCATION_SEPARATOR + "(?:" + DROP_TOTAL_PREFIX + "(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b"
             + "|(" + COUNT + ")\\s*+(?:drops?|gtts?)\\s++(?:in\\s++)?total\\b)");
     // A warning at the end of the directions can name the untreated eye.
     private static final Pattern EXCLUDED_EYE = Pattern.compile(
@@ -231,13 +240,16 @@ public class RxUtil {
     // Site mentions are independent of the shared noun in "right eye and ... left" or its reverse.
     private static final Pattern EYE_SITE_MENTION = Pattern.compile(
             "(?i)\\b(?:right|left|rt|lt|re|le|[rl]|(?:both|each|per)\\s++eyes?)\\b");
+    // The two sides can share the noun after the schedule ("BID in the right and left eyes").
+    private static final Pattern PAIRED_SIDES = Pattern.compile(
+            "(?i)\\b(?:right|left)(?:\\s++eyes?)?\\s*+(?:and\\b|[&/])\\s*+(?:the\\s++)?(?:right|left)\\b");
     private static final Pattern NAMED_EYE_DOSE = Pattern.compile(
             "(?i)(?:instill\\s++)?(" + COUNT + ")(?:\\s*+(drops?|gtts?))?\\s++(?:(?:in|into|to|for)\\s++)?"
             + "(?:the\\s++)?(right|left)\\b(?:\\s++(eye)\\b)?");
     // Count a second amount only when it names a dose or site. "OS OD, 7 days" has just one dose.
     private static final Pattern EYE_AMOUNT = Pattern.compile(
             "(?i)(?<![\\w./-])" + COUNT + "\\s*+(?:drops?|gtts?|(?:(?:in|into|to|for)\\s++)?"
-            + "(?:the\\s++)?(?:right|left|other|rt|lt|re|le|[rl]|o\\.?[dsu]))\\b");
+            + "(?:the\\s++)?(?:right|left|other|rt|lt|re|le|[rl]|o\\.?[dsu]|(?:each|per)\\s++eye))\\b");
     private static final Pattern EYE_DOSE_JOIN = Pattern.compile("(?i)\\s*+(?:and\\b|,|&)\\s*+");
     private static final Pattern DROP_UNIT = Pattern.compile("(?i)(?<![a-z])(?:drops?|gtts?)\\b");
     private static final String CLARIFY_SEPARATE_EYES =
@@ -1203,8 +1215,11 @@ public class RxUtil {
         Matcher schedule = EXPLICIT_FREQUENCY.matcher(dosing);
         MatchResult frequency = schedule.find() ? schedule.toMatchResult() : null;
         String code = frequency == null ? null : frequencyCodeForPhrase(frequency.group().trim());
-        if ("".equals(code)) return new DirectionSchedule(route, null, CLARIFY_FREQUENCY);
-        if (code != null && (hasOd || eyeContext || isEyeSite(route))) {
+        boolean eyeOrOd = hasOd || eyeContext || isEyeSite(route);
+        // A written schedule without a matching code can still be dispensed manually.
+        // Never infer a frequency from its last word or waive an ambiguous eye direction.
+        if ("".equals(code)) return new DirectionSchedule(route, null, eyeOrOd ? CLARIFY_FREQUENCY : null);
+        if (code != null && eyeOrOd) {
             while (schedule.find()) {
                 if (!code.equalsIgnoreCase(frequencyCodeForPhrase(schedule.group().trim()))) {
                     return new DirectionSchedule(route, null, hasOd ? CLARIFY_OD : CLARIFY_FREQUENCY);
@@ -1270,6 +1285,7 @@ public class RxUtil {
 
     /** After the schedule, bare words such as "right away" do not identify another eye. */
     private static boolean multipleEyeSites(String dosing) {
+        if (PAIRED_SIDES.matcher(dosing).find()) return true;
         Matcher written = WRITTEN_EYE.matcher(dosing);
         if (written.find() && written.find()) return true;
         Matcher frequency = EXPLICIT_FREQUENCY.matcher(dosing);
@@ -1336,6 +1352,9 @@ public class RxUtil {
             String total = Objects.requireNonNullElse(breakdown.group(2), breakdown.group(3));
             return consistentDropCounts(total, breakdown.group(1)) ? 2 : 0;
         }
+        // Two administered amounts without a recognized allocation cannot be multiplied safely.
+        Matcher amounts = EYE_AMOUNT.matcher(dosing);
+        if (amounts.find() && amounts.find() && !SUPPLY_LABEL.matcher(dosing).region(0, amounts.start()).find()) return 0;
         // A total without a numeric breakdown already accounts for both eyes.
         Matcher total = TOTAL_DROPS.matcher(dosing).region(0, perEye.start());
         while (total.find()) {
@@ -1964,7 +1983,11 @@ public class RxUtil {
         // Repeating "instill" changes neither the site nor the number of eyes in a taper.
         if (hasMethod && !(eyeSite && INSTILL_METHOD.matcher(dosing).find())) return segment;
         String text = hasMethod || method.isEmpty() ? dosing : method + " " + dosing;
-        if (!route.isEmpty()) text += " " + route;
+        // Keep a trailing course count next to its duration and at the end of the dose.
+        // Appending "each eye" after "(6 drops total)" would turn the summary into a dose.
+        Matcher frequency = EXPLICIT_FREQUENCY.matcher(text.replace('(', ' ').replace(')', ' '));
+        int site = eyeSite && frequency.find() ? frequency.end() : text.length();
+        if (!route.isEmpty()) text = text.substring(0, site) + " " + route + text.substring(site);
         return text + segment.substring(dosing.length());
     }
 

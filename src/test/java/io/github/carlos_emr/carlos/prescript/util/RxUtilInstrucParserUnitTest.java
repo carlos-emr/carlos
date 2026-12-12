@@ -854,9 +854,17 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
                 "2 drops total OU daily x 7 days | OU | OD | 14",
                 "1 drop in each eye BID x 7 days | OU | BID | 28",
                 "2 gtts per eye BID x 7 days | OU | BID | 56",
+                "1 per eye BID x 7 days | OU | BID | 28",
                 "2 drops total (1 in each eye) BID x 7 days | OU | BID | 28",
                 "2 drops (one per eye) BID x 7 days | OU | BID | 28",
                 "2 drops (1 into each eye) BID x 7 days | OU | BID | 28",
+                "Instill 2 drops split evenly (1 drop in each eye) BID x 7 days | OU | BID | 28",
+                "Instill 2 drops split between eyes (1 in each eye) BID x 7 days | OU | BID | 28",
+                "Instill 2 drops split into (1 drop in each eye) BID x 7 days | OU | BID | 28",
+                "Instill 2 drops divided as 1 drop in each eye BID x 7 days | OU | BID | 28",
+                "Instill 4 drops, giving 2 in each eye BID x 7 days | OU | BID | 56",
+                "1 drop in the right eye BID x 7 days then review in 2 weeks | OD | BID | 14",
+                "1 drop OS BID x 7 days (14 drops total) then follow up in 2 weeks | OS | BID | 14",
                 "1 drop into the right eye BID x 7 days, do not use in left eye | OD | BID | 14",
                 "1 drop in the left eye BID x 7 days. Do not instill in the right eye. | OS | BID | 14",
                 "1 drop OD BID x 7 days (14 drops total), then stop | OD | BID | 14",
@@ -930,6 +938,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
 
         @ParameterizedTest
         @CsvSource(delimiter = '|', value = {
+                "1 drop OD twice weekly x 4 weeks followed by recheck in 7 days | twice weekly | 8",
                 "Instill 1 drop OD twice weekly x 4 weeks | twice weekly | 8",
                 "Instill 1 drop OD twice weekly x 4 weeks; follow up in 7 days | twice weekly | 8",
                 "Instill 1 drop OD twice weekly x 4 weeks; review in 7 days | twice weekly | 8",
@@ -994,9 +1003,19 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         @ParameterizedTest
         @ValueSource(strings = {"1 drop OD 5 times daily x 7 days", "1 drop OS BID QID x 7 days",
                 "1 drop OD 2-3 times daily x 7 days", "1 drop OD two to three times daily x 7 days",
-                "1 drop OD 3 times weekly x 4 weeks", "1 drop OD twice monthly x 4 months",
+                "1 drop OS 3 times a week for 4 weeks", "1 drop OD 3 times weekly x 4 weeks", "1 drop OD twice monthly x 4 months",
                 "3 drops (1 into each eye) BID x 7 days",
                 "Instill a total of 3 drops (1 in each eye) BID x 7 days",
+                "Instill 1 drop twice daily in the right and left eyes for 7 days",
+                "Instill 1 drop twice daily in the left and right eyes for 7 days",
+                "Instill 3 drops split evenly (1 drop in each eye) BID x 7 days",
+                "Instill 2 drops divided as 2 drops in each eye BID x 7 days",
+                "Instill 2 drops with 2 drops in each eye BID x 7 days",
+                "Instill 2 drops allocated as follows (2 drops in each eye) BID x 7 days",
+                "Instill 2 drops allocated as follows (2 in each eye) BID x 7 days",
+                "Instill 1 drop in each eye twice daily for 7 days then 1 drop daily for 3 days (12 drops total)",
+                "1 drop in each eye BID x 7 days then 1 drop daily x 3 days (3 drops total)",
+                "1 drop OD x 7 days then check pressure daily",
                 "1 drop in the right and left eyes BID x 7 days",
                 "1 drop right eye and 1 drop left eye BID x 7 days. Do not use in the left eye.",
                 "1 drop OD BID x 7 days (28 drops total); follow up in 3 days",
@@ -1062,6 +1081,18 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldLeaveQuantityForManualEntry_whenAnOralScheduleHasNoFrequencyCode() {
+            String directions = "Take 1 tablet PO 3 times a week for 4 weeks";
+            var rx = prescriptionWithSpecial(directions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(directions);
+            assertThat(rx.getFrequencyCode()).isEmpty();
+            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(rx.getPolicyViolations()).isEmpty();
+            assertThat(RxUtil.eyeDirectionClarification(directions, "TABLET")).isNull();
+        }
+
+        @Test
         void shouldCountBothWrittenSites_whenDerivingDurationFromQuantity() {
             var rx = prescriptionWithSpecial("1 drop in the left eye, 1 drop in the right eye BID");
             RxUtil.instrucParser(rx);
@@ -1108,6 +1139,9 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
 
         @ParameterizedTest
         @CsvSource(delimiter = '|', value = {
+                "Instill 1 drop in each eye twice daily for 7 days then 1 drop daily for 3 days (6 drops total) | OU | 10 | 34",
+                "1 drop OD BID x 7 days then 1 drop daily x 3 days (3 drops total) then stop | OD | 10 | 17",
+                "1 drop in each eye BID x 7 days then instill 1 drop daily x 3 days (6 drops total); review in 1 week | OU | 10 | 34",
                 "Instill 1 drop in each eye BID x 7 days then instill 1 drop daily x 3 days | OU | 10 | 34",
                 "1 drop per eye BID x 7 days then instill 1 drop daily x 3 days; check the left eye daily | OU | 10 | 34",
                 "1 drop in each eye BID x 7 days then instill 1 drop OS, daily x 3 days then 1 drop daily x 2 days | OU | 12 | 33",

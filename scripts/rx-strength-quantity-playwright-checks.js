@@ -90,7 +90,7 @@ async function workflow(s) {
       { key, text: '30' });
   });
 
-  // [instruction, takeMin, takeMax, calQuantity, frequency = 'TID', duration = '7']
+  // [instruction, takeMin, takeMax, calQuantity, frequency = 'TID', duration = '7', durationUnit = 'D']
   // A '0' calQuantity means the page must keep the quantity the card already shows.
   const cases = [
     ['1000 mg po tid x 7 days', 1, 1, '21'],
@@ -141,6 +141,8 @@ async function workflow(s) {
     ['Take 1 tab 2x daily x 7 days', 1, 1, '14', 'BID'],
     ['Take 1 tab PO BID x 5/7', 1, 1, '10', 'BID', '5'],
     ['1 tab po bid x 7 days, take with food', 1, 1, '14', 'BID'],
+    ['Take 1 tablet PO BID x 6 days', 1, 1, '12', 'BID', '6'],
+    ['Take 1 tablet PO 3 times a week for 4 weeks', 1, 1, '0', '', '4', 'W'],
     ['Take 1 tab po on alternate days x 10 days with food', 1, 1, '0', '', '10'],
     ['Take 2 tabs BID x 5 days then 1 tab BID x 5 days', 2, 2, '30', 'BID', '10'],
     ['Take 2 tabs po bid x 3 days then 1 tab po bid x 3 days then stop', 2, 2, '18', 'BID', '6'],
@@ -164,7 +166,7 @@ async function workflow(s) {
     ['1000 mg po tid x 7 days', 1, 1, '21'],
   ];
   let displayed = null;
-  for (const [instruction, minimum, maximum, quantity, frequency = 'TID', duration = '7'] of cases) {
+  for (const [instruction, minimum, maximum, quantity, frequency = 'TID', duration = '7', durationUnit = 'D'] of cases) {
     const expected = quantity === '0' ? displayed : quantity;
     const label = quantity === '0'
       ? `parsing ${instruction} calculates nothing and keeps quantity ${displayed}`
@@ -179,7 +181,7 @@ async function workflow(s) {
       const parsed = await response.json();
       h.assert(sameDose(parsed.takeMin, minimum) && sameDose(parsed.takeMax, maximum)
         && String(parsed.frequency).toUpperCase() === frequency && String(parsed.duration) === duration
-        && parsed.durationUnit === 'D' && String(parsed.calQuantity) === quantity,
+        && parsed.durationUnit === durationUnit && String(parsed.calQuantity) === quantity,
       `Incorrect parsed dose/quantity for ${instruction}: ${JSON.stringify(parsed)}`);
       h.assert(expected !== null, 'The first case must calculate a quantity so later cases can check preservation');
       // The page's handler always rewrites the card's minimum dose; once it has, the quantity
@@ -215,6 +217,21 @@ async function workflow(s) {
     h.assert(await rx.locator(`#route_${card}`).inputValue() === 'OS', 'The left-eye course lost its site');
     await enterInstructions(rx, card, 'Instill 1 drop in each eye BID x 7 days then instill 1 drop daily x 3 days');
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '34', card);
+    const shared = await enterInstructions(rx, card, 'Instill 1 drop twice daily in the right and left eyes for 7 days');
+    h.assert(shared.clearCalculatedQuantity === true, 'A shared eye label after the schedule selected a single eye');
+    await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '', card);
+    await enterInstructions(rx, card, 'Instill 2 drops split evenly (1 drop in each eye) BID x 7 days');
+    await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '28', card);
+    h.assert(await rx.locator(`#route_${card}`).inputValue() === 'OU', 'Allocated drops lost their bilateral site');
+    const taper = 'Instill 1 drop in each eye twice daily for 7 days then 1 drop daily for 3 days';
+    await enterInstructions(rx, card, `${taper} (6 drops total)`);
+    await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '34', card);
+    const mismatch = await enterInstructions(rx, card, `${taper} (12 drops total)`);
+    h.assert(mismatch.clearCalculatedQuantity === true, 'A conflicting second-step total was accepted');
+    await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '', card);
+    await enterInstructions(rx, card, '1 drop in the right eye BID x 7 days then review in 2 weeks');
+    await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '14', card);
+    h.assert(await rx.locator(`#route_${card}`).inputValue() === 'OD', 'Review instructions changed the treated eye');
     await enterInstructions(rx, card, '1 drop in each eye BID x 7 days; dispense 28 drops total');
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '28', card);
     h.assert(await rx.locator(`#route_${card}`).inputValue() === 'OU', 'The bilateral course lost its site');

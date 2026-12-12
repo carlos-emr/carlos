@@ -307,12 +307,16 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getRecordedUnitName()).isEqualTo("mL");
     }
 
-    @Test
-    void shouldWithholdAnEarlierQuantity_whenODInEyeDirectionsNeedsClarification() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"1 drop OD x 7 days",
+            "Instill 1 drop twice daily in the right and left eyes for 7 days",
+            "Instill 3 drops split evenly (1 drop in each eye) BID x 7 days",
+            "1 drop in each eye BID x 7 days then 1 drop daily x 3 days (3 drops total)"})
+    void shouldWithholdAnEarlierQuantity_whenEyeDirectionsNeedClarification(String directions) throws Exception {
         card.setQuantity("28");
         request.setParameter("action", "parseInstructions");
         request.setParameter("randomId", "1");
-        request.setParameter("instruction", "1 drop OD x 7 days");
+        request.setParameter("instruction", directions);
 
         action.updateDrug();
 
@@ -322,7 +326,23 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(json.path("clearCalculatedQuantity").asBoolean()).isTrue();
         assertThat(card.getFrequencyCode()).isEmpty();
         assertThat(card.getQuantity()).isEqualTo("0");
-        assertThat(card.getSpecial()).isEqualTo("1 drop OD x 7 days");
+        assertThat(card.getSpecial()).isEqualTo(directions);
+    }
+
+    @Test
+    void shouldKeepManualDispensing_whenAnOralScheduleHasNoFrequencyCode() throws Exception {
+        card.setQuantity("12");
+        request.setParameter("action", "parseInstructions");
+        request.setParameter("randomId", "1");
+        request.setParameter("instruction", "Take 1 tablet PO 3 times a week for 4 weeks");
+
+        action.updateDrug();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        var json = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(json.path("clearCalculatedQuantity").asBoolean()).isFalse();
+        assertThat(card.getQuantity()).isEqualTo("12");
+        assertThat(card.getFrequencyCode()).isEmpty();
     }
 
     @ParameterizedTest
@@ -348,6 +368,16 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "1 drop OD x 7 days, follow up weekly", "1 drop OD x 7 days, test blood sugar twice daily",
             "1 drop OD 2-3 times daily x 7 days", "3 drops (1 to each eye) BID x 7 days",
             "Instill a total of 3 drops (1 in each eye) BID x 7 days",
+            "Instill 1 drop twice daily in the right and left eyes for 7 days",
+            "Instill 1 drop twice daily in the left and right eyes for 7 days",
+            "Instill 3 drops split evenly (1 drop in each eye) BID x 7 days",
+            "Instill 2 drops divided as 2 drops in each eye BID x 7 days",
+            "Instill 2 drops with 2 drops in each eye BID x 7 days",
+            "Instill 2 drops allocated as follows (2 drops in each eye) BID x 7 days",
+            "Instill 2 drops allocated as follows (2 in each eye) BID x 7 days",
+            "Instill 1 drop in each eye twice daily for 7 days then 1 drop daily for 3 days (12 drops total)",
+            "1 drop in each eye BID x 7 days then 1 drop daily x 3 days (3 drops total)",
+            "1 drop OD x 7 days then check pressure daily",
             "1 drop in the right and left eyes BID x 7 days",
             "1 drop right eye and 1 drop left eye BID x 7 days. Do not use in the left eye.",
             "1 drop OD BID x 7 days (28 drops total); follow up in 3 days",
@@ -390,6 +420,18 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {"Take 1 tablet PO OD once daily x 7 days | 7",
+            "Instill 2 drops split evenly (1 drop in each eye) BID x 7 days | 28",
+            "Instill 2 drops split between eyes (1 in each eye) BID x 7 days | 28",
+            "Instill 2 drops split into (1 drop in each eye) BID x 7 days | 28",
+            "Instill 2 drops divided as 1 drop in each eye BID x 7 days | 28",
+            "Instill 4 drops, giving 2 in each eye BID x 7 days | 56",
+            "1 drop in the right eye BID x 7 days then review in 2 weeks | 14",
+            "1 drop OS BID x 7 days (14 drops total) then follow up in 2 weeks | 14",
+            "1 drop OD twice weekly x 4 weeks followed by recheck in 7 days | 8",
+            "Instill 1 drop in each eye twice daily for 7 days then 1 drop daily for 3 days (6 drops total) | 34",
+            "1 drop OD BID x 7 days then 1 drop daily x 3 days (3 drops total) then stop | 17",
+            "1 drop in each eye BID x 7 days then instill 1 drop daily x 3 days (6 drops total); review in 1 week | 34",
+            "Take 1 tablet PO 3 times a week for 4 weeks | 12",
             "1 drop into the right eye BID x 7 days, do not use in left eye | 14",
             "1 drop in the left eye BID x 7 days. Do not instill in the right eye. | 14",
             "1 drop OD BID x 7 days (14 drops total), then stop | 14",
