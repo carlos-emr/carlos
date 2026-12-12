@@ -70,8 +70,9 @@ with a measurement `type` and `dataField`, plus optional comments, instructions,
 and observation timestamp. This records a separate reading and does not edit a
 previous measurement, preserving CARLOS EMR's measurement immutability and audit
 history. The API accepts up to 4,000 Unicode code points in `dataField`.
-The configured validation rule can impose a shorter limit. The native entry limit
-remains 255. Both `comments` and `measuringInstruction` accept up to 255 characters.
+The configured `minLength` and `maxLength` rules also count Unicode code points
+and can narrow the accepted range. The native entry limit remains 255.
+Both `comments` and `measuringInstruction` accept up to 255 characters.
 The type must be a configured measurement type. `measuringInstruction` may be
 left out only when the type is configured with one instruction. For a type such
 as BP or WT, configured per site with several, send the exact configured

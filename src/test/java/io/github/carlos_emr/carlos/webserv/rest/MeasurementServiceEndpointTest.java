@@ -628,12 +628,13 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         }
 
         /** A clinic text type for OCR'd ECG reports; validation "11" is the seeded "No Validations" rule. */
-        private void configureEcgTextType(Integer maxLength) {
+        private Validations configureEcgTextType(Integer maxLength) {
             configureType("ECGT", "", "11");
             Validations rule = new Validations();
             rule.setName("No Validations");
             rule.setMaxLength(maxLength);
             when(mockValidationsDao.find(11)).thenReturn(rule);
+            return rule;
         }
 
         private static String ecgReport(int length) {
@@ -721,6 +722,28 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
 
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @Test
+        void shouldApplyConfiguredLengthLimitsInUnicodeCodePoints() throws Exception {
+            allowWriteToExistingPatient();
+            int limit = MeasurementService.API_DATA_FIELD_MAX_LENGTH;
+            configureEcgTextType(limit).setMinLength(limit);
+            String heart = new String(Character.toChars(0x1F493));
+            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+
+            String shortReport = ecgReport(limit - 2) + heart;
+            assertThat(postNew(mapper.writeValueAsString(
+                java.util.Map.of("type", "ECGT", "dataField", shortReport))).getStatus()).isEqualTo(400);
+            verifyNoInteractions(mockMeasurementManager);
+
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+            String report = ecgReport(limit - 1) + heart;
+            assertThat(postNew(mapper.writeValueAsString(
+                java.util.Map.of("type", "ECGT", "dataField", report))).getStatus()).isEqualTo(200);
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class),
+                argThat(measurement -> report.equals(measurement.getDataField())));
         }
 
         @Test

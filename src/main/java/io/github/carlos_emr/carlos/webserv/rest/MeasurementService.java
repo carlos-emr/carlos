@@ -554,15 +554,16 @@ public class MeasurementService extends AbstractServiceImpl {
             throw new InternalServerErrorException("Measurement validation rule not found");
         }
 
-        Integer maxLength = rule.getMaxLength() == null ? 0 : rule.getMaxLength();
-        Integer minLength = rule.getMinLength() == null ? 0 : rule.getMinLength();
+        int length = characterCount(value);
+        int maxLength = rule.getMaxLength() == null ? 0 : rule.getMaxLength();
+        int minLength = rule.getMinLength() == null ? 0 : rule.getMinLength();
         String regex = rule.getRegularExp();
         boolean dateOnly = Boolean.TRUE.equals(rule.isDate());
 
         try {
             if (!meetsNumericRule(rule, value)
-                    || !ectValidation.maxLength(maxLength, value)
-                    || !ectValidation.minLength(minLength, value)
+                    || (maxLength != 0 && length > maxLength)
+                    || (minLength != 0 && length < minLength)
                     || !ectValidation.matchRegExp(regex, value)
                     || (isBloodPressureRule(configured, rule) && !ectValidation.isValidBloodPressure(regex, value))
                     // SimpleDateFormat.parse stops at the first unparsed character, so the shape is
