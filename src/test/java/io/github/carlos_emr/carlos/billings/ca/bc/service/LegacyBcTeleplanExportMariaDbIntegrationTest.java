@@ -261,7 +261,11 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         assertThat(jdbc.queryForObject("SELECT billingstatus FROM billingmaster WHERE billingmaster_no=?",String.class,MASTER)).isEqualTo("B");
         assertThat(jdbc.queryForObject("SELECT creator FROM billactivity WHERE providerohipno='91234' AND creator='BC60'",String.class)).isEqualTo("BC60");
         assertThat(directory.resolve("HK81234.001")).isRegularFile();
-        assertThat(Files.readString(directory.resolve("HK81234.001"))).contains("VS1","9556002");
+        String[] records = Files.readString(directory.resolve("HK81234.001")).split("\r\n", -1);
+        assertThat(records).hasSize(3).endsWith("");
+        assertThat(records[0]).hasSize(200).startsWith("VS100001").contains("V6242OSCAR_MCMASTER");
+        assertThat(records[1]).hasSize(424).startsWith("C0200001");
+        assertThat(records[1].substring(139, 146)).isEqualTo(String.valueOf(MASTER));
         assertThat(directory.resolve("HK91234_001.htm")).isRegularFile();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM log_teleplantx",Integer.class)).isGreaterThan(before);
         assertThat(service.generate(selection(), "BC60", CLINIC_WIDE)).isZero();
@@ -276,7 +280,10 @@ class LegacyBcTeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         int before = jdbc.queryForObject("SELECT COUNT(*) FROM log_teleplantx", Integer.class);
 
         assertThatThrownBy(() -> service.generate(selection(), "BC60", CLINIC_WIDE))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("billing units");
+                .isInstanceOf(IllegalStateException.class)
+                .hasRootCauseInstanceOf(IllegalArgumentException.class)
+                .satisfies(failure -> assertThat(TeleplanExportErrors.describe(failure))
+                        .isEqualTo(new TeleplanExportErrors.Failure(400, "Teleplan billing units must be between 1 and 999")));
 
         assertThat(jdbc.queryForObject("SELECT status FROM billing WHERE billing_no=?", String.class, BILL)).isEqualTo("O");
         assertThat(jdbc.queryForList("SELECT billingstatus FROM billingmaster WHERE billing_no=?", String.class, BILL))

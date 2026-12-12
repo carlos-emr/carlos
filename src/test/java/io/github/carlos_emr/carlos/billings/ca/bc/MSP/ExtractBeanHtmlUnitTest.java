@@ -92,6 +92,30 @@ class ExtractBeanHtmlUnitTest extends CarlosUnitTestBase {
         assertThat(new ExtractBean().roundUp(" 1.1 ")).isEqualTo("2");
     }
 
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" "})
+    void shouldRefuseAnUnnamedFile_beforeWritingAnyClaims(String filename) {
+        ExtractBean bean = new ExtractBean();
+        bean.setOhipFilename(filename);
+        assertThatThrownBy(() -> bean.writeFile("VS1"))
+                .isInstanceOf(IllegalStateException.class).hasMessage("Teleplan filename is required");
+    }
+
+    @Test
+    void shouldPropagateAFileError_whenALegacyClaimCannotBeWritten() throws Exception {
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("HOME_DIR")).thenReturn(outputDirectory.toString());
+        Files.createDirectory(outputDirectory.resolve("HK81234.001"));
+        try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
+            configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+            ExtractBean bean = new ExtractBean();
+            bean.setOhipFilename("HK81234.001");
+            assertThatThrownBy(() -> bean.writeFile("VS1"))
+                    .isInstanceOf(IllegalStateException.class).hasCauseInstanceOf(java.io.IOException.class);
+        }
+    }
+
     @Test
     void shouldWriteReportOnce_afterCallerAssignsHtmlFilename() throws Exception {
         CarlosProperties properties = mock(CarlosProperties.class);

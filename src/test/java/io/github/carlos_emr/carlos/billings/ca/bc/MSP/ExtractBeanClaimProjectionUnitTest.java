@@ -5,18 +5,30 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.sql.Date;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.LogTeleplanTxDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingNotes;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingRows.ExtractBillRow;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingRows.ExtractClaimRow;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
@@ -24,6 +36,7 @@ import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.DateRange;
 
 /**
  * The legacy group Teleplan export ({@code NEW_BC_TELEPLAN=no}) formats each C02 claim record from a
@@ -41,13 +54,15 @@ class ExtractBeanClaimProjectionUnitTest extends CarlosUnitTestBase {
     private static final int P58_WIDTH = 20;
 
     private BillingmasterDAO masters;
+    private BillingServiceDao services;
 
     @BeforeEach
     void registerExtractDaos() {
         createAndRegisterMock(LogTeleplanTxDao.class);
         createAndRegisterMock(BillingDao.class);
         // The C02 checker validates the service location against the configured visit types.
-        when(createAndRegisterMock(BillingServiceDao.class).findVisitTypes()).thenReturn(List.of("A", "O"));
+        services = createAndRegisterMock(BillingServiceDao.class);
+        when(services.findVisitTypes()).thenReturn(List.of("A", "O"));
         masters = createAndRegisterMock(BillingmasterDAO.class);
         when(masters.hasBcExtractInvoices()).thenReturn(true);
         when(masters.findBcExtractBills(eq("91234"), any(), any()))
@@ -56,9 +71,13 @@ class ExtractBeanClaimProjectionUnitTest extends CarlosUnitTestBase {
 
     /** One claim with a different, recognisable value in every column the C02 record uses. */
     private static ExtractClaimRow claim(String claimComment) {
+        return claim(claimComment, "0");
+    }
+
+    private static ExtractClaimRow claim(String claimComment, String correspondence) {
         return new ExtractClaimRow("123.45", 7654321, "9876543210", "20261015", "00100", "250", "401", "4660",
                 "C02", "T1234", "81234", "91234", "FAPA", "66", "2", "07", "LT", "E", "09", "0", "17", "D", "A",
-                "1", "11111", "2", "22222", "0815", "0830", "0915", "19700131", "0", claimComment, "Y", "12345678",
+                "1", "11111", "2", "22222", "0815", "0830", "0915", "19700131", correspondence, claimComment, "Y", "12345678",
                 "00000000000000000042", "33333", "44444", "AB", "000123456789", "19600229", "FAKEFIRST", "M",
                 "FAKESURNAME", "F", "1 FAKE STREET", "UNIT 2", "FAKETOWN", "ALBERTA", "T2T2T2");
     }
@@ -120,14 +139,105 @@ class ExtractBeanClaimProjectionUnitTest extends CarlosUnitTestBase {
         return bm;
     }
 
-    /** The one C02 record the simulation builds for the invoice, without its line terminators. */
-    private String exportedRecord(ExtractClaimRow claim) {
-        when(masters.findBcExtractClaims(INVOICE)).thenReturn(List.of(claim));
+    private static ExtractBean preview() {
         ExtractBean bean = new ExtractBean();
         bean.seteFlag("0");
         bean.setVSFlag(1);
         bean.setProviderNo("91234");
+        return bean;
+    }
 
+    @Test
+    void shouldOmitAnUnlinkedNote_whenTheClaimOrCorrespondenceCodeIsAbsent() {
+        ExtractBean bean = preview();
+        assertThat(bean.hasNoteRecord(null)).isFalse();
+        assertThat(bean.hasNoteRecord(new Billingmaster())).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"N", "B"})
+    void shouldAttachTheProjectedNote_whenCorrespondenceRequiresIt(String correspondence) {
+        when(masters.findBcExtractClaims(INVOICE)).thenReturn(List.of(claim("", correspondence)));
+        BillingNotes note = new BillingNotes();
+        note.setNote("NOTE FOR MSP");
+        when(createAndRegisterMock(BillingNoteDao.class).findSingleNote(7654321, 1)).thenReturn(note);
+        ExtractBean bean = preview();
+        bean.dbQuery();
+
+        String[] records = bean.getValue().substring(1).split("\r\n");
+        assertThat(records).hasSize(2);
+        assertThat(records[0]).hasSize(424).startsWith("C02T1234");
+        assertThat(records[0].substring(146, 147)).isEqualTo(correspondence);
+        assertThat(records[1]).isEqualTo("N01T123400000018123491234ANOTE FOR MSP" + " ".repeat(388) + "\r");
+        assertThat(bean.getOhipRecord()).isEqualTo("1");
+        assertThat(bean.getMasterIdsToMark()).isEmpty();
+    }
+
+    @Test
+    void shouldApplyTheRequestedInvoicePeriod_whenPreviewingClaims() {
+        ExtractBean bean = preview();
+        bean.setDateRange(new DateRange(Date.valueOf("2026-10-01"), Date.valueOf("2026-10-31")));
+        bean.dbQuery();
+        verify(masters).findBcExtractBills("91234", " AND billing_date >= ? AND billing_date <= ?",
+                new String[]{"2026-10-01", "2026-10-31"});
+
+        ExtractBean unbounded = preview();
+        unbounded.setDateRange(new DateRange(null, null));
+        unbounded.dbQuery();
+        verify(masters).findBcExtractBills("91234", "", new String[0]);
+    }
+
+    @Test
+    void shouldRefusePublication_whenNoTransactionCanRollBackClaimChanges() {
+        ExtractBean bean = preview();
+        bean.seteFlag("1");
+        assertThatThrownBy(bean::dbQuery).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("transaction is required");
+    }
+
+    @Test
+    void shouldLeaveAnInvoiceOpen_whenNoClaimIsExportable() {
+        ExtractBean bean = preview();
+        bean.seteFlag("1");
+        try (var transaction = mockStatic(TransactionSynchronizationManager.class)) {
+            transaction.when(TransactionSynchronizationManager::isActualTransactionActive).thenReturn(true);
+            bean.dbQuery();
+        }
+        assertThat(bean.getBillIdsToMark()).isEmpty();
+        assertThat(bean.getMasterIdsToMark()).isEmpty();
+        assertThat(bean.getValue()).isEmpty();
+    }
+
+    @Test
+    void shouldReportAndOmitATruncatedRecord_whenTheFormatterReturnsAnIncompleteClaim() {
+        when(masters.findBcExtractClaims(INVOICE)).thenReturn(List.of(claim("")));
+        ExtractBean bean = spy(preview());
+        doReturn("C02").when(bean).getClaimDetailRecord(any(), any());
+        bean.dbQuery();
+
+        assertThat(bean.getHtmlCode()).contains("Claim cannot be exported", "7654321");
+        assertThat(bean.getValue()).isEmpty();
+        assertThat(bean.getTotalAmount()).isEqualTo("0.00");
+    }
+
+    @Test
+    void shouldReportAnUnmatchedForm_whenTheWcbClaimIsMissing() {
+        when(masters.findBcExtractBills(eq("91234"), any(), any()))
+                .thenReturn(List.of(new ExtractBillRow(INVOICE, "FAKE,PATIENT", "WCB")));
+        Wcb form = new Wcb();
+        form.setId(12);
+        when(services.findOpenWcbFormsByBillingId(INVOICE)).thenReturn(List.of(form));
+        ExtractBean bean = preview();
+        bean.dbQuery();
+
+        assertThat(bean.getHtmlCode()).contains("WCB invoice 41", "cannot be exported");
+        assertThat(bean.getValue()).isEmpty();
+    }
+
+    /** The one C02 record the simulation builds for the invoice, without its line terminators. */
+    private String exportedRecord(ExtractClaimRow claim) {
+        when(masters.findBcExtractClaims(INVOICE)).thenReturn(List.of(claim));
+        ExtractBean bean = preview();
         bean.dbQuery();
 
         String value = bean.getValue();

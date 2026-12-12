@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanAmount;
@@ -80,9 +81,23 @@ class TeleplanValidationSpecUnitTest {
         assertThat(checker.checkAfterHourIndicator(" ")).as("P24 blank").isEmpty();
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"X", "EE"})
+    void shouldFlagP24_whenAnUnsupportedValueIsSupplied(String indicator) {
+        assertThat(checker.checkAfterHourIndicator(indicator)).contains("C02:P24");
+    }
+
     @Test
     void shouldTreatZeroAsNo_forTheP60MotorVehicleIndicator() {
         assertThat(checker.checkMVACode("0")).as("P60 zero means N").isEmpty();
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"X", "1"})
+    void shouldFlagP60_whenTheIndicatorIsInvalid(String indicator) {
+        assertThat(checker.checkMVACode(indicator)).contains("C02:P60");
     }
 
     @ParameterizedTest
@@ -92,6 +107,7 @@ class TeleplanValidationSpecUnitTest {
     }
 
     @ParameterizedTest
+    @NullAndEmptySource
     @ValueSource(strings = {"01", "V10.4", "123456", "01_0", "10-25", "12/3"})
     void shouldFlagP36_forMalformedOrOverlongDiagnoses(String code) {
         assertThat(checker.checkDxCode1(code)).contains("C02:P36");
