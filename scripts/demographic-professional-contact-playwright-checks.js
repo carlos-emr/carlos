@@ -72,7 +72,7 @@ async function workflow(s) {
     if (!search.isClosed()) await search.waitForEvent('close');
     const rows = saved();
     assert(rows.length === 1, `Save stored ${rows.length} professional records: ${JSON.stringify(rows)}`);
-    assert(JSON.stringify(rows[0]) === JSON.stringify(['contact', 'Specialist', specialty, '99123', '416-555-0142']),
+    assert(JSON.stringify(rows[0]) === JSON.stringify(['contact', 'Specialist', specialty, '99123', '+14165550142']),
       `The stored professional record is ${JSON.stringify(rows[0])}`);
     await editor.close();
   });
@@ -91,7 +91,7 @@ async function workflow(s) {
     await view.locator('[name="contact.residencePhone"]').fill('416-555-0177');
     await clickAndAwaitReload(view, view.locator('input[type="submit"][name="submit"]').first());
     await expectValue(sql, `SELECT CONCAT(COUNT(*),'|',MAX(city),'|',MAX(residencePhone),'|',MAX(id)) FROM Contact
-      WHERE lastName=${sqlString(personalName)}`, `1|Newtown|416-555-0177|${personal}`,
+      WHERE lastName=${sqlString(personalName)}`, `1|Newtown|+14165550177|${personal}`,
     'Edit did not update the personal contact in place');
     await view.close();
   });

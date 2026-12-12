@@ -68,6 +68,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -241,8 +242,13 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         addRequestParameter("contact.cellPhone", typed);
         withStaticWriteDependencies(() -> {
             var action = new Contact2Action();
-            action.setContact(new io.github.carlos_emr.carlos.commn.model.Contact());
+            action.setContact(new Contact());
+            doAnswer(call -> {
+                call.getArgument(0, Contact.class).setId(37);
+                return null;
+            }).when(mockContactDao).persist(any(Contact.class));
             assertThat(action.execute()).isEqualTo("cForm");
+            assertThat(action.getContact().getId()).isEqualTo(37);
             var written = ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.Contact.class);
             verify(mockContactDao).persist(written.capture());
             assertThat(ReflectionTestUtils.getField(written.getValue(), "cellPhone")).isEqualTo(stored);
@@ -307,11 +313,15 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
             posted.setSpecialty("Physiotherapy");
             var create = new Contact2Action();
             create.setPcontact(posted);
+            doAnswer(call -> {
+                call.getArgument(0, ProfessionalContact.class).setId(37);
+                return null;
+            }).when(mockProfessionalContactDao).persist(any(ProfessionalContact.class));
             assertThat(create.execute()).isEqualTo("pForm");
+            assertThat(posted.getId()).isEqualTo(37);
             var inserted = ArgumentCaptor.forClass(ProfessionalContact.class);
             verify(mockProfessionalContactDao).persist(inserted.capture());
             var row = inserted.getValue();
-            row.setId(37);
             when(mockProfessionalContactDao.find((Object) 37)).thenReturn(row);
 
             for (String workPhone : List.of("6045550101", "6045550102")) {

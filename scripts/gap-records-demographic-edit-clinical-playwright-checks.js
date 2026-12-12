@@ -116,7 +116,7 @@ async function workflow(s) {
     h.assert(wrong.length === 0, `Edited fields missing from the stored patient: ${wrong.join(', ')}`);
     h.assert(d[13].includes(`<rd>${typed.doc}</rd>`) && d[13].includes(`<rdohip>${typed.ohip}</rdohip>`), 'The referral doctor was not stored');
     const ext = Object.fromEntries(sql.rows(`SELECT key_val, value FROM demographicExt WHERE demographic_no=${patient}`));
-    h.assert(ext.demo_cell === typed.cell && ext.hPhoneExt === typed.ext && ext.wPhoneExt === typed.wext && ext.phoneComment === typed.comment,
+    h.assert(ext.demo_cell === '+16135550171' && ext.hPhoneExt === typed.ext && ext.wPhoneExt === typed.wext && ext.phoneComment === typed.comment,
       'The extension keys (cell, extensions, comment) were not stored');
     const [cust] = sql.rows(`SELECT cust2, cust3, content FROM demographiccust WHERE demographic_no=${patient}`);
     h.assert(cust && cust[0] === provider && cust[1] === typed.alert && cust[2].includes(typed.notes), 'The resident, alert and notes were not stored');

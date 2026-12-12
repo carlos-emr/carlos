@@ -954,6 +954,9 @@ public class Contact2Action extends ActionSupport {
                     "cellPhone", "workPhone", "workPhoneExtension", "fax");
             write.run();
         }, row::getId);
+        // The returned editor is bound to the submitted object, not the persisted copy.
+        // Its next save must update this same directory row.
+        bound.setId(row.getId());
         return null;
     }
 
