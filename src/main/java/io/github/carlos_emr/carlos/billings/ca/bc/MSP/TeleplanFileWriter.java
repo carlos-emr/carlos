@@ -371,7 +371,7 @@ public class TeleplanFileWriter {
             }
             claims.addToTotal(bm.getBillingAmountBigDecimal());
             //?this null is supposed to be the demographic name
-            appendToHTML(HtmlTeleplanHelper.htmlLine("" + bm.getBillingmasterNo(), billing_no, demoName, getHinForHTML(bm), bm.getServiceDate(), bm.getBillingCode(), bm.getBillAmount(), bm.getDxCode1(), bm.getDxCode2(), bm.getDxCode3()));
+            appendToHTML(HtmlTeleplanHelper.htmlLine("" + bm.getBillingmasterNo(), billing_no, demoName, ExtractBean.reportHealthNumber(bm), bm.getServiceDate(), bm.getBillingCode(), bm.getBillAmount(), bm.getDxCode1(), bm.getDxCode2(), bm.getDxCode3()));
             appendToHTML(checkData.checkC02("" + bm.getBillingmasterNo(), bm));
 
             addToMarkBillingmasterList("" + bm.getBillingmasterNo());
@@ -379,15 +379,6 @@ public class TeleplanFileWriter {
         log.debug("createMSPICBCLines End");
         return claims;
     }
-
-    private String getHinForHTML(Billingmaster bm) {
-        String hin = bm.getPhn();
-        if (bm.getOinInsurerCode() != null && (bm.getOinInsurerCode().trim().length() > 0)) {
-            hin = bm.getOinRegistrationNo();
-        }
-        return hin;
-    }
-
 
     public String getNoteRecord(Billingmaster bm, String seqNo) {
         MSPBillingNote note = new MSPBillingNote();

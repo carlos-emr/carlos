@@ -99,7 +99,7 @@ public class HtmlTeleplanHelper {
         htmlContentHeader.append("<td width='4%' align='right' class='bodytext'>DX</td> \n");
         htmlContentHeader.append("<td width='5%' align='right' class='bodytext'>DX2</td> \n");
         htmlContentHeader.append("<td width='6%' align='right' class='bodytext'>DX3</td> \n");
-        htmlContentHeader.append("<td width='8%' align='right' class='bodytext'>SEQUENCE</td> \n");
+        htmlContentHeader.append("<td width='8%' align='right' class='bodytext'>LOCAL ID</td> \n");
         htmlContentHeader.append("<td width='5%' align='right' class='bodytext'>COMMENT</td> \n");
         htmlContentHeader.append("</tr> \n");
         return htmlContentHeader.toString();
@@ -123,7 +123,7 @@ public class HtmlTeleplanHelper {
         htmlContentHeader.append("<td width='4%' align='right' class='bodytext'>DX</td>");
         htmlContentHeader.append("<td width='5%' align='right' class='bodytext'>DX2</td>");
         htmlContentHeader.append("<td width='6%' align='right' class='bodytext'>DX3</td>");
-        htmlContentHeader.append("<td width='8%' align='right' class='bodytext'>SEQUENCE</td>");
+        htmlContentHeader.append("<td width='8%' align='right' class='bodytext'>LOCAL ID</td>");
         htmlContentHeader.append("<td width='5%' align='right' class='bodytext'>COMMENT</td>");
         htmlContentHeader.append("</tr>");
         appendTrustedTeleplanValidationRows(htmlContentHeader, errorMsg);

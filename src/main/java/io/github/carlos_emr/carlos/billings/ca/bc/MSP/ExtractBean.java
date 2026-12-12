@@ -184,21 +184,9 @@ public class ExtractBean extends Object implements Serializable {
 
                         BigTotal = BigTotal.add(amount);
 
-                        if (isMSPInsurer(bm)) {
-                            htmlContent += htmlLine("" + bm.getBillingmasterNo(), invNo, demoName, bm.getPhn(), bm.getServiceDate(),
-                                    bm.getBillingCode(), bm.getBillAmount(), bm.getDxCode1(),
-                                    bm.getDxCode2(), bm.getDxCode3());
-                        } else {
-                            htmlContent += htmlLine("" + bm.getBillingmasterNo(), invNo, demoName,
-                                    bm.getOinRegistrationNo(),
-                                    bm.getServiceDate(),
-                                    bm.getBillingCode(),
-                                    bm.getBillAmount(),
-                                    bm.getDxCode1(),
-                                    bm.getDxCode2(),
-                                    bm.getDxCode3());
-                        }
-
+                        htmlContent += htmlLine("" + bm.getBillingmasterNo(), invNo, demoName, reportHealthNumber(bm),
+                                bm.getServiceDate(), bm.getBillingCode(), bm.getBillAmount(), bm.getDxCode1(),
+                                bm.getDxCode2(), bm.getDxCode3());
 
                         errorMsg = checkData.checkC02("" + bm.getBillingmasterNo(), bm);
                         htmlContent += errorMsg;
@@ -597,6 +585,18 @@ public class ExtractBean extends Object implements Serializable {
                 + Misc.backwardSpace(bm.getOinAddress3(), 25)       //p118 25
                 + Misc.backwardSpace(bm.getOinAddress4(), 25)       //p120 25
                 + Misc.backwardSpace(bm.getOinPostalcode(), 6);     //p122  6
+    }
+
+    /** Show the same P102 on the report for BC registrations, including the newborn suffix. */
+    static String reportHealthNumber(Billingmaster bill) {
+        String insurer = bill.getOinInsurerCode().trim();
+        if (insurer.isEmpty()) {
+            return bill.getPhn();
+        }
+        if ("PP".equals(insurer) || "WC".equals(insurer)) {
+            return registrationNumber(bill);
+        }
+        return bill.getOinRegistrationNo();
     }
 
     /** §2.4.1 P102. Only a Pay Patient newborn can use the mother's PHN with suffix 66. */

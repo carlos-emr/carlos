@@ -11033,6 +11033,18 @@
         "T16"
       ]
     },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/HtmlTeleplanHelper.java": {
+      "reason": "Check that the claim correction ID shown in both report headers is distinguished from the transmitted sequence.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/HtmlTeleplanHelperUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T16"
+      ]
+    },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanFileWriter.java": {
       "reason": "Check C02 positions, VS1 and N01 ordering, sequence rollover, WorkSafeBC forms, H2 bill selection, totals and invalid invoice handling in previews and exports.",
       "tests": [
