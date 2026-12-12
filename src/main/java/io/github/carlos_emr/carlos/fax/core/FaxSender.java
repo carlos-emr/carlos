@@ -212,8 +212,11 @@ public class FaxSender {
             faxStatus = STATUS.UNKNOWN;
             try {
                 FaxJob sentFax = providerClient.sendFax(faxConfig, faxJob, filePath);
+                // Both nonterminal statuses need a remote ID for polling. WAITING
+                // without one is a fresh local send and would retransmit the document.
                 if (sentFax == null || sentFax.getStatus() == null
-                        || (sentFax.getStatus() == STATUS.SENT && sentFax.getJobId() == null)) {
+                        || (sentFax.getJobId() == null
+                        && (sentFax.getStatus() == STATUS.SENT || sentFax.getStatus() == STATUS.WAITING))) {
                     throw new IllegalStateException("Missing fax provider outcome");
                 }
                 faxJob.setJobId(sentFax.getJobId());
