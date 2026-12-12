@@ -168,7 +168,7 @@
 18	3	src/main/webapp/WEB-INF/jsp/calendar/oscarCalendarPopup.jsp
 7	0	src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp
 24	0	src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementView.jsp
-15	0	src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotes.jsp
+14	0	src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotes.jsp
 100	3	src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp
 3	0	src/main/webapp/WEB-INF/jsp/casemgmt/IssueSearch.jsp
 2	0	src/main/webapp/WEB-INF/jsp/casemgmt/allergies.jsp
