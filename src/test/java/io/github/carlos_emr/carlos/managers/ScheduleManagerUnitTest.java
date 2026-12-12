@@ -999,6 +999,25 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         }
 
         @Test
+        void shouldAcceptTheLastMinuteOnlyOnTheOfferedGrid_whenBookingNearMidnight() {
+            Appointment request = new Appointment();
+            request.setProviderNo(TEST_PROVIDER);
+            request.setAppointmentDate(date);
+            request.setStartTime(java.sql.Time.valueOf("23:45:00"));
+            template.setTimecode("_".repeat(95) + "X");
+            when(mockScheduleDateDao.lockProviderForScheduleChange(TEST_PROVIDER)).thenReturn(true);
+            request.setEndTime(java.sql.Time.valueOf("00:14:00"));
+            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, new Security(), request, 'X')).isFalse();
+            request.setEndTime(java.sql.Time.valueOf("23:59:00"));
+            request.setStartTime(java.sql.Time.valueOf("23:50:00"));
+            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, new Security(), request, 'X')).isFalse();
+            verify(mockOscarAppointmentDao, never()).persist(any());
+            request.setStartTime(java.sql.Time.valueOf("23:45:00"));
+            assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, new Security(), request, 'X')).isTrue();
+            verify(mockOscarAppointmentDao).persist(request);
+        }
+
+            @Test
         void shouldSerializeSoapBookings_whenCheckingTheLastMinuteBeforeInsert() {
             var security = new Security();
             security.setSecurityNo(42);

@@ -75,6 +75,9 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
     @Autowired
     private OscarAppointmentDao oscarAppointmentDao;
 
+    @Autowired
+    private ScheduleDateDao scheduleDateDao;
+
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
@@ -144,6 +147,19 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
         appt.setUpdateDateTime(new Date());
         appt.setProgramId(PROGRAM_ID);
         return appt;
+    }
+
+    @Test
+    void shouldLockTheSameProviderForBothWriters_whenInsertingUnderTheScheduleLock() {
+        createAndPersistProvider(PROVIDER_NO, "FAKE", "Provider");
+        assertThat(scheduleDateDao.lockProviderForScheduleChange(PROVIDER_NO_2)).isFalse();
+        assertThat(scheduleDateDao.lockProviderForScheduleChange(PROVIDER_NO)).isTrue();
+        Appointment row = createTestAppointment(today, PROVIDER_NO, 1, "t");
+        oscarAppointmentDao.persist(row);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(oscarAppointmentDao.findDayForBooking(PROVIDER_NO, today))
+                .extracting(Appointment::getId).containsExactly(row.getId());
     }
 
     @Test

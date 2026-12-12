@@ -153,6 +153,7 @@ class EctMeasurementsDataBeanHandlerUnitTest extends CarlosUnitTestBase {
         registerMock(ValidationsDao.class, validationsDao);
         registerMock(ProviderDao.class, mock(ProviderDao.class));
         Measurement older = ecgReading(1, new Date(1_000), new Date(1_000));
+        older.setProviderNo(" ");
         Measurement newer = ecgReading(2, new Date(5_000), new Date(5_000));
         Measurement undated = ecgReading(3, null, new Date(9_000));
         Measurement sameSecond = ecgReading(4, new Date(5_000), new Date(5_000));
