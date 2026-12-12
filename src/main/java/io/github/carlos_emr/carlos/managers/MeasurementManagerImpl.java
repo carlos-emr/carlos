@@ -248,6 +248,9 @@ public class MeasurementManagerImpl implements MeasurementManager {
                 }
             }
         }
+        if (measurementDao.isArchivedRetry(measurement)) {
+            throw new MeasurementCorrectionException(Reason.ARCHIVED);
+        }
         return recordMeasurement(loggedInInfo, measurement);
     }
 

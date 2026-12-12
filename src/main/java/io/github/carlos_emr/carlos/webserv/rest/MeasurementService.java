@@ -319,10 +319,14 @@ public class MeasurementService extends AbstractServiceImpl {
     public EmbeddedMeasurementTo1 addMeasurement(ObjectNode json, @PathParam("demographicNo") Integer demoId) {
         LoggedInInfo caller = getLoggedInInfo();
         Measurement measurement = prepareReading(json, demoId, caller, false);
-        Measurement saved = measurement.getDateObserved() == null
-                ? recordNow(caller, measurement)
-                : measurementManager.addMeasurementUnlessStored(caller, measurement);
-        return EmbeddedRecordSnapshots.measurement(caller, saved);
+        try {
+            Measurement saved = measurement.getDateObserved() == null
+                    ? recordNow(caller, measurement)
+                    : measurementManager.addMeasurementUnlessStored(caller, measurement);
+            return EmbeddedRecordSnapshots.measurement(caller, saved);
+        } catch (MeasurementCorrectionException refused) {
+            throw measurementRefusal(refused);
+        }
     }
 
     private Measurement recordNow(LoggedInInfo caller, Measurement measurement) {
@@ -349,15 +353,19 @@ public class MeasurementService extends AbstractServiceImpl {
             Measurement saved = measurementManager.correctMeasurement(caller, originalId, replacement);
             return new Correction(originalId, EmbeddedRecordSnapshots.measurement(caller, saved));
         } catch (MeasurementCorrectionException refused) {
-            throw switch (refused.getReason()) {
-                case NOT_FOUND -> new NotFoundException("Measurement not found");
-                case TYPE_CHANGED -> badRequest("TYPE_CHANGED", "A correction must retain the original measurement type");
-                case ARCHIVED, SOURCE_LINKED -> new WebApplicationException(Response.status(Response.Status.CONFLICT)
-                        .type(MediaType.APPLICATION_JSON_TYPE)
-                        .entity(java.util.Map.of("code", refused.getReason().name(), "message",
-                                "The measurement cannot be corrected through this operation")).build());
-            };
+            throw measurementRefusal(refused);
         }
+    }
+
+    private static WebApplicationException measurementRefusal(MeasurementCorrectionException refused) {
+        return switch (refused.getReason()) {
+            case NOT_FOUND -> new NotFoundException("Measurement not found");
+            case TYPE_CHANGED -> badRequest("TYPE_CHANGED", "A correction must retain the original measurement type");
+            case ARCHIVED, SOURCE_LINKED -> new WebApplicationException(Response.status(Response.Status.CONFLICT)
+                    .type(MediaType.APPLICATION_JSON_TYPE)
+                    .entity(java.util.Map.of("code", refused.getReason().name(), "message",
+                            "The measurement is archived or managed by its source")).build());
+        };
     }
 
     private Measurement prepareReading(ObjectNode json, Integer demoId, LoggedInInfo loggedInInfo, boolean correction) {

@@ -123,6 +123,23 @@ class MeasurementManagerRetryCommitIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldRejectOriginalCreate_whenCorrectionCommitsBeforeItsRetry() {
+        TransactionTemplate transaction = new TransactionTemplate(transactions);
+        patient = createPatient(transaction);
+        MeasurementManager manager = transactionalManager();
+        LoggedInInfo caller = mock(LoggedInInfo.class);
+        Date observed = new Date(1_770_000_000_000L);
+        var original = manager.addMeasurementUnlessStored(caller, reading(observed));
+        var replacement = reading(observed);
+        replacement.setDataField("FAKE revised");
+        var revised = manager.correctMeasurement(caller, original.getId(), replacement);
+        assertThatThrownBy(() -> manager.addMeasurementUnlessStored(caller, reading(observed)))
+                .isInstanceOf(MeasurementCorrectionException.class).hasMessage("ARCHIVED");
+        List<Measurement> active = transaction.execute(status -> measurementDao.findByType(patient, List.of("ECGT")));
+        assertThat(active).extracting(Measurement::getId).containsExactly(revised.getId());
+    }
+
+    @Test
     void shouldRestoreOriginalAndRemoveReplacement_whenCorrectionAuditFails() {
         TransactionTemplate transaction = new TransactionTemplate(transactions);
         patient = createPatient(transaction);

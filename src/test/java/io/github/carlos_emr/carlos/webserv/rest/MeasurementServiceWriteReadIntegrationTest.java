@@ -137,6 +137,24 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldRejectRetiredCreateWithoutSuppressingDistinctReadings_whenCorrectionAlreadyFlushed() {
+        ObjectNode original = mapper.createObjectNode().put("type", "BP").put("dataField", "123/84")
+                .put("comments", "Original").put("measuringInstruction", "sitting position")
+                .put("dateObserved", 1_770_000_000_123L);
+        Integer id = service.addMeasurement(original, patient).getId();
+        var corrected = service.correctMeasurement(original.deepCopy().put("dataField", "121/80"), patient, id);
+        entityManager.flush();
+        entityManager.clear();
+        var refusal = catchThrowableOfType(() -> service.addMeasurement(original, patient),
+                jakarta.ws.rs.WebApplicationException.class);
+        assertThat(refusal.getResponse().getStatus()).isEqualTo(409);
+        assertThat(measurementDao.findByType(patient, List.of("BP"))).extracting(Measurement::getId)
+                .containsExactly(corrected.measurement().getId());
+        assertThat(service.addMeasurement(original.deepCopy().put("comments", "original"), patient).getId())
+                .isNotEqualTo(corrected.measurement().getId());
+    }
+
+    @Test
     void shouldKeepObservationDateAndOriginalHistory_whenCorrectingAReading() {
         ObjectNode payload = mapper.createObjectNode().put("type", "BP").put("dataField", "123/84")
                 .put("measuringInstruction", "sitting position").put("dateObserved", 1_770_000_000_000L);

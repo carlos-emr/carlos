@@ -102,6 +102,9 @@ public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatie
     /** A retired id is a conflict only on the chart that owns the archive. */
     boolean isArchived(int patient, int id);
 
+    /** Checks a dated create against retired readings while the patient's row is locked. */
+    boolean isArchivedRetry(Measurement requested);
+
     /**
      * Corrects only the patient ownership of a managed, source-linked lab measurement.
      * Clinical values remain immutable. The caller must hold the source lab lock in

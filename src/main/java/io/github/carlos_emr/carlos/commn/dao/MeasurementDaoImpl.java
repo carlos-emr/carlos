@@ -47,6 +47,7 @@ import jakarta.persistence.Query;
 import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
+import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -111,6 +112,26 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
                         + "where m.originalId = :id and m.demographicNo = :patient", Integer.class)
                 .setParameter("id", id).setParameter("patient", patient).setMaxResults(1)
                 .setLockMode(LockModeType.PESSIMISTIC_READ).getResultList().isEmpty();
+    }
+
+    @Override
+    public boolean isArchivedRetry(Measurement requested) {
+        // MariaDB's text collation folds case and trailing spaces. Use the indexed chart,
+        // provider, type and timestamp to narrow the candidates and compare text exactly.
+        List<MeasurementsDeleted> retired = entityManager.createQuery(
+                "select d from MeasurementsDeleted d where d.demographicNo = :patient "
+                        + "and d.providerNo = :provider and d.type = :type and d.dateObserved = :observed",
+                MeasurementsDeleted.class)
+                .setParameter("patient", requested.getDemographicId())
+                .setParameter("provider", requested.getProviderNo())
+                .setParameter("type", requested.getType())
+                .setParameter("observed", requested.getDateObserved())
+                .setLockMode(LockModeType.PESSIMISTIC_READ).getResultList();
+        return retired.stream().anyMatch(d -> java.util.Objects.equals(d.getType(), requested.getType())
+                && java.util.Objects.equals(d.getProviderNo(), requested.getProviderNo())
+                && java.util.Objects.equals(d.getDataField(), requested.getDataField())
+                && java.util.Objects.equals(d.getMeasuringInstruction(), requested.getMeasuringInstruction())
+                && java.util.Objects.equals(d.getComments(), requested.getComments()));
     }
 
     @Override
