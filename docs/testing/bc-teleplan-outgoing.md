@@ -82,6 +82,10 @@ closed history. Conflicting patient or invoice identifiers, ambiguous
 forms and a changed link require review. A refused save leaves the
 claim open and adds no history. Playwright changes the link between
 display and settlement and checks that the older report stays closed.
+It also tries to reuse the extra fee as the primary fee. The correction
+must return HTTP 409 and leave the claim open. A distinct replacement
+must reach both the claim and the report, preserving the original amount
+and the extra fee.
 The correction renders the PHN, area code, city and postal code as
 read-only text. A missing, blank or overlong name, address, city or postal
 code on the chart preserves the corresponding saved value on the form.
@@ -155,7 +159,9 @@ with MSP through Manage Teleplan. The MariaDB tests cover a missing counter
 with existing C02 history without making a network request. A second
 connection tests invoice, claim and form locks after rendering and again
 after a forced rollback. Another test submits a WorkSafeBC correction and
-checks the saved form, preview, and the units, date and diagnosis in the file.
+checks the saved form, preview, and the fee code, billed amount, units,
+date and diagnosis in the file. H2 checks that a claim with a null
+appointment number is exportable and retains that null in the database.
 
 ## Recovering an interrupted publication
 

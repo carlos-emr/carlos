@@ -336,6 +336,7 @@ async function runScenario(s) {
         'Missing or incorrect WorkSafeBC label for ' + name);
     }
     const fields = await form.evaluate(el => Object.fromEntries(new FormData(el)));
+    h.assert(fields.w_feeitem === WCB_FEE_ITEM, 'The popup must show the saved fee before correction');
     const openedForm = sql.value(`SELECT wcb_id FROM billingmaster WHERE billingmaster_no=${claim.billingmasterNo}`);
     h.assert(/^[1-9]\d*$/.test(openedForm) && fields.correctionFormId === openedForm,
       'The correction must identify the report used by preview');
@@ -352,12 +353,18 @@ async function runScenario(s) {
       form: { ...fields, submit: 'Settle Bill', w_diagnosis: 'D'.repeat(121) },
     });
     h.assert(invalid.status() === 400, 'The correction must reject a diagnosis longer than the WCB field');
+    const duplicate = await s.context.request.post(h.appUrl(s.config.baseUrl, '/billing/CA/BC/billingTeleplanCorrectionWCB'), {
+      form: { ...fields, submit: 'Settle Bill', w_feeitem: '19951' },
+    });
+    h.assert(duplicate.status() === 409, 'The primary fee must not overwrite the extra fee');
     h.assert(sql.value(`SELECT COUNT(*) FROM billing b JOIN billingmaster m ON m.billing_no=b.billing_no
         WHERE b.billing_no=${claim.billingNo} AND m.billingmaster_no=${claim.billingmasterNo}
+        AND m.billing_code=${q(WCB_FEE_ITEM)} AND m.bill_amount=23.00
         AND b.status='O' AND m.billingstatus='O' AND NOT EXISTS
         (SELECT 1 FROM billing_history WHERE billingmaster_no=m.billingmaster_no)`) === '1',
     'The refused correction must leave the invoice and claim open without a history entry');
 
+    await form.locator('input[name="w_feeitem"]').fill('19950');
     await Promise.all([
       correction.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 60000 }),
       correction.locator('input[type="submit"][value="Settle Bill"]').click(),
@@ -369,6 +376,10 @@ async function runScenario(s) {
     `Settle Bill ended at ${back.pathname}, not the claim's correction page`);
     h.assert(sql.value(`SELECT billingstatus FROM billingmaster WHERE billingmaster_no=${claim.billingmasterNo}`) === 'S',
       'Settle Bill did not settle the claim');
+    h.assert(sql.value(`SELECT COUNT(*) FROM billingmaster m JOIN wcb w ON w.ID=m.wcb_id
+        WHERE m.billingmaster_no=${claim.billingmasterNo} AND w.ID=${openedForm}
+        AND m.billing_code='19950' AND w.w_feeitem='19950' AND m.bill_amount=23.00 AND w.bill_amount=23.00`) === '1',
+    'The corrected fee must reach the claim and report without changing the original amount');
     h.assert(sql.value(`SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=${claim.billingmasterNo}`) === '1',
       'Settle Bill did not record the claim\'s history');
     h.assert(sql.value(`SELECT COUNT(*) FROM wcb WHERE billing_no=${claim.billingNo} AND demographic_no=${patient}

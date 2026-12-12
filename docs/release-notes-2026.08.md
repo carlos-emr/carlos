@@ -841,6 +841,12 @@ report again. Downloads are never cached by the browser.
   use **Get Teleplan Sequence #** in Manage Teleplan to synchronize the counter
   with MSP. A clinic with earlier claim logs and no saved sequence must do
   this before generating its first file.
+- Preview and Generate list active providers with billing numbers, including
+  nurse practitioners. All Providers leaves claims for inactive practitioners
+  open. Check for outstanding claims before deactivating a provider.
+- Correcting a WorkSafeBC fee code updates the selected claim and report
+  together. It keeps the original billed amount. Check that amount before
+  submitting a recoded claim.
 - Generate writes one timestamped claim file and HTML report per selection.
   Existing group files remain in the Activity List. Date filters apply only
   to previews. Upload Remittance Files remains available alongside Manage
