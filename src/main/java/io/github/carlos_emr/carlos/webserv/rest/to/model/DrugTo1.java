@@ -46,10 +46,10 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 @XmlType(propOrder = {
         "drugId", "rowVersion", "brandName", "genericName", "customName", "atc", "regionalIdentifier",
         "demographicNo", "providerNo", "takeMin", "takeMax", "rxDate", "endDate", "writtenDate", "frequency",
-        "duration", "durationUnit", "route", "form", "method", "prn", "repeats", "quantity", "instructions",
+        "duration", "durationText", "durationUnit", "route", "form", "method", "prn", "repeats", "quantity", "instructions",
         "additionalInstructions", "archived", "archivedReason", "archivedDate", "strength", "strengthUnit",
         "externalProvider", "longTerm", "noSubstitutions", "dispenseIntervalNumber", "refillDuration",
-        "refillQuantity", "medicationDetails", "durationText"
+        "refillQuantity", "medicationDetails"
 })
 @XmlRootElement(name = "drug")
 public class DrugTo1 implements Serializable {
