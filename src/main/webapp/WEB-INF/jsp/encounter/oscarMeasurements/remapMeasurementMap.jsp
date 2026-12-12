@@ -95,9 +95,12 @@
         if (outcome != null){
             if (outcome.equals("success")){
                 %>
-        alert("Successfully remapped the measurement");
-        window.opener.location.reload()
-        window.close();
+        // Finish loading the response assets before the successful remap closes its own popup.
+        window.addEventListener("load", function () {
+            alert("Successfully remapped the measurement");
+            window.opener.location.reload();
+            window.close();
+        }, {once: true});
         <%
     }else if (outcome.equals("failedcheck")){
         %>
