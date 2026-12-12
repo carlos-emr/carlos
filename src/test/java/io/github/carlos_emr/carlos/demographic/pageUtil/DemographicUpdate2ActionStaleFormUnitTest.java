@@ -233,6 +233,25 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(new ArrayList<>(List.of(cell)));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"bad", "2147483647"})
+    void invalidOrMissingPatientDoesNotWriteOrRevealThePatientNumber(String number) throws Exception {
+        request.setParameter("demographic_no", number);
+        var action = new DemographicUpdate2Action();
+        assertThat(action.execute()).isEqualTo("error");
+        assertThat(action.getActionErrors()).hasSize(1).noneMatch(message -> message.contains(number));
+        verify(demographics, never()).save(any(Demographic.class));
+    }
+
+    @Test
+    void staleSubmissionWithoutHomePhoneStillRequiresReview() throws Exception {
+        databaseAfterAnotherSave();
+        request.removeParameter("phone");
+        request.setParameter(DemographicEditVersion.PARAMETER, "a".repeat(64));
+        assertThat(new DemographicUpdate2Action().execute()).isEqualTo("conflict");
+        verify(demographics, never()).save(any(Demographic.class));
+    }
+
     @Test
     void shouldRefuseAndWriteNothing_whenTheFormWasRenderedBeforeAnotherSave() throws Exception {
         String renderedVersion = DemographicEditVersion.of(stored(""), storedExtensions(), storedCust());
@@ -689,7 +708,8 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         databaseAfterAnotherSave();
         request.removeParameter("demo_cell");
         DemographicExt stored = new DemographicExt(78, "999998", PATIENT, key, "Retired");
-        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(List.of(stored));
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(
+                List.of(stored, new DemographicExt(79, "999998", PATIENT, "cytolNum", "previous")));
         if (posted != null) {
             request.setParameter(key, posted);
         }

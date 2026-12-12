@@ -53,7 +53,18 @@
         if (history.open) showHistory();
     });
     history.querySelector('button').addEventListener('click', () => history.close());
+    // The existing hover preview uses the same records as the keyboard/touch dialog.
+    const previews = {
+        address: () => window.addressHistory,
+        phone: () => window.homePhoneHistory,
+        phone2: () => window.workPhoneHistory,
+        cell: () => window.cellPhoneHistory,
+    };
     for (const link of document.querySelectorAll('[data-history]')) {
+        link.addEventListener('mouseenter', () => {
+            const preview = previews[link.dataset.history]();
+            if (preview) window.nhpup.popup(preview);
+        });
         link.setAttribute('aria-label', link.title);
         link.addEventListener('click', () => {
             history.dataset.type = link.dataset.history;

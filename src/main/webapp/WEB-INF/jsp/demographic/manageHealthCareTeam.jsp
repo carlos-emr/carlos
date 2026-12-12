@@ -478,11 +478,7 @@
                         <td class="external">
                             <label class="visually-hidden" for="selectHealthCareTeamRoleType"><fmt:message key="demographic.contactSearch.specialty"/></label>
                             <select id="selectHealthCareTeamRoleType" name="selectHealthCareTeamRoleType">
-                                <c:forEach items="${ specialty }" var="specialtyType">
-                                    <option value="${ specialtyType.id }" ${ specialtyType.specialty eq 'UNKNOWN' ? 'selected' : '' } >
-                                        ${carlos:forHtml(specialtyType.specialty)}
-                                    </option>
-                                </c:forEach>
+                                <c:forEach items="${specialty}" var="specialtyType"><option value="${specialtyType.id}" ${specialtyType.specialty eq 'UNKNOWN' ? 'selected' : ''}>${carlos:forHtml(specialtyType.specialty)}</option></c:forEach>
                             </select>
                         </td>
 

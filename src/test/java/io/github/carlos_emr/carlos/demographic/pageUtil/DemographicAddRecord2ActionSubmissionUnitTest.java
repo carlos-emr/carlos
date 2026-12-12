@@ -341,6 +341,25 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void configuredFieldsDoNotOverwriteValidatedPhonesOrRepeatACommittedRegistration() {
+        var config = mock(CarlosProperties.class);
+        when(config.getProperty("demographicExt")).thenReturn("demo_cell|FAKE status");
+        when(config.getProperty("demographicExt", "")).thenReturn("demo_cell|FAKE status");
+        fields.put("FAKE_status", "Active");
+        fields.put("demo_cell", "613-555-0142");
+        fields.put("rps", "unavailable");
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            String token = rendering();
+            assertThat(submit(token, "FAKE-CUSTOM")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(submit(token, "FAKE-CUSTOM")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(request.getAttribute("demographicNo")).isEqualTo("321");
+        }
+        verify(extras).addKey(any(), eq(321), eq("FAKE_status"), eq("Active"), eq(""));
+        verify(extras, never()).addKey(any(), eq(321), eq("demo_cell"), eq("613-555-0142"), any());
+    }
+
+    @Test
     void shouldRegisterOnce_whenTheResultPageIsReloaded() {
         String token = rendering();
 

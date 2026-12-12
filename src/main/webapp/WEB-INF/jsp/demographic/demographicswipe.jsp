@@ -54,6 +54,7 @@
 <!doctype html>
 <html lang="${pageContext.request.locale.language}">
 <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <title><fmt:message key="demographic.demographicswipe.title"/></title>
@@ -92,6 +93,20 @@
             window.close();
         }
     </script>
+    <style>
+        body { margin: 0; color: #172b45; font: 14px/1.4 Arial, sans-serif; }
+        h1 { margin: 0; padding: .35rem .6rem; font-size: 1rem; color: white; background: #003399; }
+        .card-fields { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+            align-items: center; gap: .3rem .45rem; padding: .5rem; background: #eeeeff; }
+        .card-fields div { overflow-wrap: anywhere; }
+        .card-fields input { box-sizing: border-box; width: 100%; padding: .2rem; }
+        .card-date { display: flex; align-items: center; gap: .2rem; }
+        .card-date input { flex: 1; min-width: 0; }
+        .card-date input:first-child { flex-grow: 2; }
+        form { display: flex; flex-wrap: wrap; gap: .5rem; padding: .5rem; }
+        form input { min-height: 2rem; max-width: 100%; }
+        @media (max-width: 720px) { .card-fields { grid-template-columns: minmax(0, 38%) minmax(0, 1fr); } }
+    </style>
 </head>
 
 
@@ -100,14 +115,8 @@
 <span hidden id="card-year"><fmt:message key="global.year"/></span>
 <span hidden id="card-month"><fmt:message key="admin.jobs.month"/></span>
 <span hidden id="card-day"><fmt:message key="global.day"/></span>
-<table role="presentation" border="0" cellspacing="0" cellpadding="0" width="100%">
-    <tr bgcolor="#486ebd">
-        <th align=CENTER NOWRAP><font face="Helvetica" color="#FFFFFF"><fmt:message key="demographic.demographicswipe.heading"/></font></th>
-    </tr>
-</table>
-<table role="presentation" BORDER="0" CELLPADDING="1" CELLSPACING="0" WIDTH="100%"
-       BGCOLOR="#C4D9E7">
-    <%
+<h1><fmt:message key="demographic.demographicswipe.heading"/></h1>
+<%
         HCMagneticStripe hcMagneticStripe = (HCMagneticStripe) request.getAttribute("hcMagneticStripe");
         HCValidationResult validationResult = (HCValidationResult) request.getAttribute("validationResult");
 
@@ -168,89 +177,60 @@
                 : "";
     %>
 
-    <tr>
-        <td align="left"><font size="-1"><b><fmt:message key="demographic.demographicswipe.validationResult"/> </b></font></td>
-        <td style="font-size: smaller;"><carlos:encode value='<%= responseDescription %>' context="html"/></td>
-    </tr>
-    <tr>
-        <td align="left"><font size="-1"><b><fmt:message key="demographic.demographicswipe.responseAction"/> </b></font></td>
-        <td style="font-size: smaller;">(<carlos:encode value='<%= responseCode %>' context="html"/>) <carlos:encode value='<%= responseAction %>' context="html"/></td>
-    </tr>
-
-    <tr>
-        <td align="right"><b id="card-last_name"><fmt:message key="demographic.demographicswipe.lastName"/> </b></td>
-        <td align="left"><input type="text" readonly name="last_name" aria-labelledby="card-last_name"
-                                value="<carlos:encode value='<%= lastName %>' context="htmlAttribute"/>"></td>
-        <td align="right"><b id="card-first_name"><fmt:message key="demographic.demographicswipe.firstName"/> </b></td>
-        <td align="left"><input type="text" readonly name="first_name" aria-labelledby="card-first_name"
-                                value="<carlos:encode value='<%= firstName %>' context="htmlAttribute"/>"></td>
-    </tr>
-    <tr valign="top">
-        <td align="right"><b id="card-dob"><fmt:message key="demographic.demographiceditdemographic.formDOB"/></b><font size="-2">(yyyy-mm-dd)</font><b>:</b>
-        </td>
-        <td align="left">
-            <table role="presentation" border="0" cellpadding="0" cellspacing="0">
-                <tr>
-                    <td><input type="text" readonly name="year_of_birth" aria-labelledby="card-dob card-year"
-                               value="<carlos:encode value='<%= dobyear %>' context="htmlAttribute"/>" size="4" maxlength="4"></td>
-                    <td>-</td>
-                    <td><input type="text" readonly name="month_of_birth" aria-labelledby="card-dob card-month"
-                               value="<carlos:encode value='<%= dobmonth %>' context="htmlAttribute"/>" size="2" maxlength="2"></td>
-                    <td>-</td>
-                    <td><input type="text" readonly name="date_of_birth" aria-labelledby="card-dob card-day"
-                               value="<carlos:encode value='<%= dobdate %>' context="htmlAttribute"/>" size="2" maxlength="2"></td>
-                </tr>
-            </table>
-        </td>
-        <td style="text-align: right;"><label for="sex"><b><fmt:message key="demographic.patient.context.sex"/></b></label></td>
-        <td style="text-align: left;"><input type="text" readonly id="sex" name="sex" value="<carlos:encode value='<%= gender %>' context="htmlAttribute"/>">
-        </td>
-    </tr>
-    <tr valign="top">
-        <td style="text-align: right;"><label for="hin"><b><fmt:message key="demographic.demographicswipe.hin"/> </b></label></td>
-        <td style="text-align: left;"><input type="text" readonly id="hin" name="hin" value="<carlos:encode value='<%= healthNumber %>' context="htmlAttribute"/>"></td>
-        <td align="right"><b id="card-ver"><fmt:message key="demographic.demographiceditdemographic.formVer"/></b></td>
-        <td align="left"><input type="text" readonly name="ver" aria-labelledby="card-ver"
-                                value="<carlos:encode value='<%= cardVersion %>' context="htmlAttribute"/>"></td>
-    </tr>
-    <tr valign="top">
-        <td align="right"><b id="card-eff_date"><fmt:message key="demographic.demographicswipe.effDate"/></b></td>
-        <td align="left">
-            <table role="presentation" border="0" cellpadding="0" cellspacing="0">
-                <tr>
-                    <td><input type="text" readonly name="eff_date_year" aria-labelledby="card-eff_date card-year"
-                               value="<carlos:encode value='<%= effyear %>' context="htmlAttribute"/>" size="4" maxlength="4"></td>
-                    <td>-</td>
-                    <td><input type="text" readonly name="eff_date_month" aria-labelledby="card-eff_date card-month"
-                               value="<carlos:encode value='<%= effmonth %>' context="htmlAttribute"/>" size="2" maxlength="2"></td>
-                    <td>-</td>
-                    <td><input type="text" readonly name="eff_date_date" aria-labelledby="card-eff_date card-day"
-                               value="<carlos:encode value='<%= effdate %>' context="htmlAttribute"/>" size="2" maxlength="2"></td>
-                </tr>
-            </table>
-        </td>
-        <td align="right"><b id="card-end_date"><fmt:message key="demographic.demographicswipe.renewDate"/></b></td>
-        <td align="left">
-            <table role="presentation" border="0" cellpadding="0" cellspacing="0">
-                <tr>
-                    <td><input type="text" readonly name="end_date_year" aria-labelledby="card-end_date card-year"
-                               value="<carlos:encode value='<%= endyear %>' context="htmlAttribute"/>" size="4" maxlength="4"></td>
-                    <td>-</td>
-                    <td><input type="text" readonly name="end_date_month" aria-labelledby="card-end_date card-month"
-                               value="<carlos:encode value='<%= endmonth %>' context="htmlAttribute"/>" size="2" maxlength="2"></td>
-                    <td>-</td>
-                    <td><input type="text" readonly name="end_date_date" aria-labelledby="card-end_date card-day"
-                               value="<carlos:encode value='<%= enddate %>' context="htmlAttribute"/>" size="2" maxlength="2"></td>
-                </tr>
-            </table>
-        </td>
-
-    </tr>
-
-</table>
-
-<br>
-<br>
+    <div class="card-fields">
+    <div><b><fmt:message key="demographic.demographicswipe.validationResult"/> </b></div>
+    <div><carlos:encode value='<%= responseDescription %>' context="html"/></div>
+    <div><b><fmt:message key="demographic.demographicswipe.responseAction"/> </b></div>
+    <div>(<carlos:encode value='<%= responseCode %>' context="html"/>) <carlos:encode value='<%= responseAction %>' context="html"/></div>
+    <div><b id="card-last_name"><fmt:message key="demographic.demographicswipe.lastName"/> </b></div>
+    <div><input type="text" readonly name="last_name" aria-labelledby="card-last_name"
+    value="<carlos:encode value='<%= lastName %>' context="htmlAttribute"/>"></div>
+    <div><b id="card-first_name"><fmt:message key="demographic.demographicswipe.firstName"/> </b></div>
+    <div><input type="text" readonly name="first_name" aria-labelledby="card-first_name"
+    value="<carlos:encode value='<%= firstName %>' context="htmlAttribute"/>"></div>
+    <div><b id="card-dob"><fmt:message key="demographic.demographiceditdemographic.formDOB"/></b>(yyyy-mm-dd)<b>:</b>
+    </div>
+    <div>
+        <div class="card-date"><input type="text" readonly name="year_of_birth" aria-labelledby="card-dob card-year"
+        value="<carlos:encode value='<%= dobyear %>' context="htmlAttribute"/>" size="4" maxlength="4">
+        -
+        <input type="text" readonly name="month_of_birth" aria-labelledby="card-dob card-month"
+        value="<carlos:encode value='<%= dobmonth %>' context="htmlAttribute"/>" size="2" maxlength="2">
+        -
+        <input type="text" readonly name="date_of_birth" aria-labelledby="card-dob card-day"
+    value="<carlos:encode value='<%= dobdate %>' context="htmlAttribute"/>" size="2" maxlength="2"></div>
+    </div>
+    <div><label for="sex"><b><fmt:message key="demographic.patient.context.sex"/></b></label></div>
+    <div><input type="text" readonly id="sex" name="sex" value="<carlos:encode value='<%= gender %>' context="htmlAttribute"/>">
+    </div>
+    <div><label for="hin"><b><fmt:message key="demographic.demographicswipe.hin"/> </b></label></div>
+    <div><input type="text" readonly id="hin" name="hin" value="<carlos:encode value='<%= healthNumber %>' context="htmlAttribute"/>"></div>
+    <div><b id="card-ver"><fmt:message key="demographic.demographiceditdemographic.formVer"/></b></div>
+    <div><input type="text" readonly name="ver" aria-labelledby="card-ver"
+    value="<carlos:encode value='<%= cardVersion %>' context="htmlAttribute"/>"></div>
+    <div><b id="card-eff_date"><fmt:message key="demographic.demographicswipe.effDate"/></b></div>
+    <div>
+        <div class="card-date"><input type="text" readonly name="eff_date_year" aria-labelledby="card-eff_date card-year"
+        value="<carlos:encode value='<%= effyear %>' context="htmlAttribute"/>" size="4" maxlength="4">
+        -
+        <input type="text" readonly name="eff_date_month" aria-labelledby="card-eff_date card-month"
+        value="<carlos:encode value='<%= effmonth %>' context="htmlAttribute"/>" size="2" maxlength="2">
+        -
+        <input type="text" readonly name="eff_date_date" aria-labelledby="card-eff_date card-day"
+    value="<carlos:encode value='<%= effdate %>' context="htmlAttribute"/>" size="2" maxlength="2"></div>
+    </div>
+    <div><b id="card-end_date"><fmt:message key="demographic.demographicswipe.renewDate"/></b></div>
+    <div>
+        <div class="card-date"><input type="text" readonly name="end_date_year" aria-labelledby="card-end_date card-year"
+        value="<carlos:encode value='<%= endyear %>' context="htmlAttribute"/>" size="4" maxlength="4">
+        -
+        <input type="text" readonly name="end_date_month" aria-labelledby="card-end_date card-month"
+        value="<carlos:encode value='<%= endmonth %>' context="htmlAttribute"/>" size="2" maxlength="2">
+        -
+        <input type="text" readonly name="end_date_date" aria-labelledby="card-end_date card-day"
+    value="<carlos:encode value='<%= enddate %>' context="htmlAttribute"/>" size="2" maxlength="2"></div>
+    </div>
+</div>
 <form><input type="button" name="Button1" value="<fmt:message key='demographic.demographicswipe.confirm'/>"
              onclick="javascript:Attach('<carlos:encode value='<%= lastName %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= firstName %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= healthNumber %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= dobyear %>' context="javaScriptAttribute"/>'
                      ,'<carlos:encode value='<%= dobmonth %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= dobdate %>' context="javaScriptAttribute"/>', '<carlos:encode value='<%= cardVersion %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= gender %>' context="javaScriptAttribute"/>', '<carlos:encode value='<%= effyear %>' context="javaScriptAttribute"/>', '<carlos:encode value='<%= effmonth %>' context="javaScriptAttribute"/>', '<carlos:encode value='<%= effdate %>' context="javaScriptAttribute"/>'

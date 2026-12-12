@@ -207,7 +207,7 @@ async function workflow(s) {
       'The card name was not parsed');
     h.assert([await field('year_of_birth'), await field('month_of_birth'), await field('date_of_birth')].join('') === card.dob,
       'The card birth date was not parsed');
-    h.assert(/Valid/i.test(await swipe.locator('table').nth(1).innerText()), 'The card was not reported as a valid health number');
+    h.assert(/\bValid\b/i.test(await swipe.locator('.card-fields').innerText()), 'The card was not reported as a valid health number');
   });
 
   await s.step('dismissing the confirmation leaves the original form untouched', async () => {

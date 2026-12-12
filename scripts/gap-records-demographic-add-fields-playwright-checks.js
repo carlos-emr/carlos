@@ -124,7 +124,7 @@ async function workflow(s) {
       newsletter, family_doctor FROM ${row}`);
     // The form upper-cases first and middle names (upCaseCtrl), by design.
     const want = [typed.first.toUpperCase(), typed.middle.toUpperCase(), 'MS', 'French', 'Afar', typed.address, typed.city, 'CA-ON', typed.postal,
-      typed.resAddress, typed.resCity, typed.resPostal, typed.phone, typed.work, typed.email, '1985', '07', '09',
+      typed.resAddress, typed.resCity, typed.resPostal, '+16135550101', '+16135550102', typed.email, '1985', '07', '09',
       'F', hin, 'AB', 'ON', 'FS', typed.chart, 'IN', provider, 'Paper'];
     const names = ['first_name', 'middleNames', 'title', 'official_lang', 'spoken_lang', 'address', 'city', 'province', 'postal',
       'residentialAddress', 'residentialCity', 'residentialPostal', 'phone', 'phone2', 'email', 'year_of_birth', 'month_of_birth',
@@ -139,7 +139,7 @@ async function workflow(s) {
       AND date_joined IS NULL AND end_date IS NULL AND eff_date IS NULL AND hc_renew_date IS NULL AND roster_date IS NULL`) === '1',
       'An untouched optional date was silently stored');
     const ext = Object.fromEntries(sql.rows(`SELECT key_val, value FROM demographicExt WHERE demographic_no=${id}`));
-    h.assert(ext.demo_cell === typed.cell && ext.hPhoneExt === typed.ext && ext.wPhoneExt === typed.wext
+    h.assert(ext.demo_cell === '+16135550103' && ext.hPhoneExt === typed.ext && ext.wPhoneExt === typed.wext
       && ext.phoneComment === typed.comment && ext.aboriginal === 'No', 'The extension keys (cell, extensions, comment, aboriginal) were not stored');
     h.assert(sql.value(`SELECT roster_enrolled_to FROM demographic WHERE demographic_no=${id}`) === provider,
       'The roster "enrolled to" provider was not stored');

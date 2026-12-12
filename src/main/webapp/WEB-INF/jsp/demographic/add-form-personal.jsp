@@ -56,7 +56,6 @@
     String curDay = (String) request.getAttribute("curDay");
     String billingCentre = (String) request.getAttribute("billingCentre");
     String defaultCity = (String) request.getAttribute("defaultCity");
-    List<CountryCode> countryList = (List<CountryCode>) request.getAttribute("countryList");
     CountryCodeDao ccDAO = (CountryCodeDao) request.getAttribute("ccDAO");
     UserPropertyDAO userPropertyDAO = (UserPropertyDAO) request.getAttribute("userPropertyDAO");
     String HCType = (String) request.getAttribute("HCType");
@@ -281,9 +280,9 @@
                             </div>
                             <div class="col-sm-4" id="spokenCell">
                                 <select name="spoken_lang" class="form-select">
-                                    <%for (String sp_lang : Util.spokenLangProperties.getLangSorted()) { %>
-                                    <option value="<%=sp_lang %>"><%=sp_lang %></option>
-                                    <%} %>
+                                    <%-- Keep indentation outside the loop so the correction form fits the error response. --%>
+                                    <% pageContext.setAttribute("spokenLanguages", Util.spokenLangProperties.getLangSorted()); %>
+                                    <c:forEach items="${spokenLanguages}" var="language"><option value="${carlos:forHtmlAttribute(language)}">${carlos:forHtml(language)}</option></c:forEach>
                                 </select>
                             </div>
                         </div>
@@ -975,9 +974,8 @@
                             <div class="col-sm-4" id="countryCell">
                                 <select id="countryOfOrigin" name="countryOfOrigin" class="form-select">
                                     <option value="-1"><fmt:message key="demographic.demographicaddrecordhtm.msgNotSet"/></option>
-                                    <%for (CountryCode cc : countryList) { %>
-                                    <option value="<%=cc.getCountryId()%>"><%=cc.getCountryName() %></option>
-                                    <%}%>
+                                    <%-- Keep indentation outside the loop so the correction form fits the error response. --%>
+                                    <c:forEach items="${requestScope.countryList}" var="origin"><option value="${carlos:forHtmlAttribute(origin.countryId)}">${carlos:forHtml(origin.countryName)}</option></c:forEach>
                                 </select>
                             </div>
                             <oscar:oscarPropertiesCheck property="privateConsentEnabled" value="true">

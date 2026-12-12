@@ -715,19 +715,16 @@
                                                                 <ul>
                                                                     <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formPhoneH"/>(<button
                                                                             class="popup" type="button" aria-haspopup="dialog" data-history="phone"
-                                                                            onmouseover="nhpup.popup(homePhoneHistory);"
                                                                             title="Home phone History"><fmt:message key="web.record.details.history"/></button>):</span>
                                                                         <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getPhone()) %>' context="html"/> <carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("hPhoneExt")) %>' context="html"/> <% if ("home".equals(demoExt.get("phone_preference"))) { %><span class="badge text-bg-secondary"><fmt:message key="phone.preferred"/></span><% } %></span>
                                                                     </li>
                                                                     <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formPhoneW"/>(<button
                                                                             class="popup" type="button" aria-haspopup="dialog" data-history="phone2"
-                                                                            onmouseover="nhpup.popup(workPhoneHistory);"
                                                                             title="Work phone History"><fmt:message key="web.record.details.history"/></button>):</span>
                                                                         <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getPhone2()) %>' context="html"/> <carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("wPhoneExt")) %>' context="html"/> <% if ("work".equals(demoExt.get("phone_preference"))) { %><span class="badge text-bg-secondary"><fmt:message key="phone.preferred"/></span><% } %></span>
                                                                     </li>
                                                                     <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formPhoneC"/>(<button
                                                                             class="popup" type="button" aria-haspopup="dialog" data-history="cell"
-                                                                            onmouseover="nhpup.popup(cellPhoneHistory);"
                                                                             title="cell phone History"><fmt:message key="web.record.details.history"/></button>):</span>
                                                                         <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("demo_cell")) %>' context="html"/> <% if ("cell".equals(demoExt.get("phone_preference"))) { %><span class="badge text-bg-secondary"><fmt:message key="phone.preferred"/></span><% } %></span>
                                                                     </li>
@@ -736,7 +733,6 @@
                                                                     </li>
                                                                     <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formAddr"/>(<button
                                                                             class="popup" type="button" aria-haspopup="dialog" data-history="address"
-                                                                            onmouseover="nhpup.popup(addressHistory);"
                                                                             title="Address History"><fmt:message key="web.record.details.history"/></button>):</span>
                                                                         <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getAddress()) %>' context="html"/></span>
                                                                     </li>

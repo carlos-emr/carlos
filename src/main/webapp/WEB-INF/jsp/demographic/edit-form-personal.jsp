@@ -32,7 +32,6 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicArchive" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicExtArchive" %>
 
-<%@ page import="io.github.carlos_emr.carlos.commn.model.CountryCode" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicCust" %>
@@ -90,7 +89,6 @@
     List<Provider> doctors = (List<Provider>) request.getAttribute("doctors");
     List<Provider> nurses = (List<Provider>) request.getAttribute("nurses");
     List<Provider> midwifes = (List<Provider>) request.getAttribute("midwifes");
-    List<CountryCode> countryList = (List<CountryCode>) request.getAttribute("countryList");
     boolean hasImportExtra = Boolean.TRUE.equals(request.getAttribute("hasImportExtra"));
     String usSigned = (String) request.getAttribute("usSigned");
     String privacyConsent = (String) request.getAttribute("privacyConsent");
@@ -373,14 +371,11 @@
                                                             <b><fmt:message key="demographic.demographiceditdemographic.msgSpoken"/>: </b>
                                                         </td>
                                                         <td>
-                                                            <%
-                                                                String spokenLang = io.github.carlos_emr.carlos.util.StringUtils.noNull(demographic.getSpokenLanguage()); %>
                                                             <select name="spoken_lang"
                                                                     style="width: 200px;" <%=getDisabled("spoken_lang")%>>
-                                                                <%for (String splang : Util.spokenLangProperties.getLangSorted()) { %>
-                                                                <option value="<%=splang %>" <%=spokenLang.equals(splang) ? "selected" : "" %>><%=splang %>
-                                                                </option>
-                                                                <%} %>
+                                                                <%-- Keep indentation outside the loop so the correction form fits the error response. --%>
+                                                                <% pageContext.setAttribute("spokenLanguages", Util.spokenLangProperties.getLangSorted()); %>
+                                                                <c:forEach items="${spokenLanguages}" var="language"><option value="${carlos:forHtmlAttribute(language)}" ${language eq requestScope.demographic.spokenLanguage ? 'selected' : ''}>${carlos:forHtml(language)}</option></c:forEach>
                                                             </select>
                                                         </td>
 
@@ -1445,13 +1440,8 @@
                                                                                  name="countryOfOrigin"
                                                                                  style="width: 200px;" <%=getDisabled("countryOfOrigin")%>>
                                                             <option value="-1"><fmt:message key="demographic.demographiceditdemographic.msgNotSet"/></option>
-                                                            <%for (CountryCode cc : countryList) { %>
-                                                            <option value="<%=cc.getCountryId()%>"
-                                                                    <% if (io.github.carlos_emr.carlos.util.StringUtils.noNull(demographic.getCountryOfOrigin()).equals(cc.getCountryId())) {
-                                                                        out.print("SELECTED");
-                                                                    }%>><%=cc.getCountryName() %>
-                                                            </option>
-                                                            <%}%>
+                                                            <%-- Keep indentation outside the loop so the correction form fits the error response. --%>
+                                                            <c:forEach items="${requestScope.countryList}" var="origin"><option value="${carlos:forHtmlAttribute(origin.countryId)}" ${origin.countryId eq requestScope.demographic.countryOfOrigin ? 'selected' : ''}>${carlos:forHtml(origin.countryName)}</option></c:forEach>
                                                         </select></td>
                                                         <td><!-- padding --></td>
                                                         <td><!-- padding --></td>

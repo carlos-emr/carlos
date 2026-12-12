@@ -689,6 +689,23 @@ class DemographicEdit2ActionTest extends CarlosWebTestBase {
         }
 
         @Test
+        void rejectedPhoneRetainsOriginalVersionForConcurrentEditDetection() throws Exception {
+            String submitted = "a".repeat(64);
+            addRequestParameter(DemographicEditVersion.PARAMETER, submitted);
+            mockRequest.setAttribute("phoneMessagesByInput", java.util.Map.of("phone", "Invalid phone"));
+            assertThat(executeAction(action)).isEqualTo("phonePostback");
+            assertThat(mockRequest.getAttribute("patientPhoneEdit")).isEqualTo(true);
+            assertThat(mockRequest.getAttribute("demographicEditVersion")).isEqualTo(submitted);
+        }
+
+        @Test
+        void rejectedPhoneWithoutSubmittedVersionUsesTheLoadedVersion() throws Exception {
+            mockRequest.setAttribute("phoneMessagesByInput", java.util.Map.of("phone", "Invalid phone"));
+            assertThat(executeAction(action)).isEqualTo("phonePostback");
+            assertThat(mockRequest.getAttribute("demographicEditVersion").toString()).matches("[0-9a-f]{64}");
+        }
+
+        @Test
         @DisplayName("should resolve current program name when CURRENT_PROGRAM_ID is in session")
         void shouldResolveCurrentProgramName_whenProgramIdInSession() throws Exception {
             setSessionAttribute(SessionConstants.CURRENT_PROGRAM_ID, "42");
