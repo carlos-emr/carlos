@@ -1069,9 +1069,13 @@ public class RxUtil {
         while (supply.find()) {
             // A dispensing amount before the dose ("dispense 30 tabs po tid") is not a schedule.
             int start = skipWhitespaceForward(directions, supply.end());
+            int end = skipWhitespaceBackward(directions, supply.start());
+            if (end > 0 && ",;.".indexOf(directions.charAt(end - 1)) >= 0) {
+                return directions.substring(0, end - 1).stripTrailing();
+            }
             if (count.region(start, directions.length()).lookingAt()
                     || "and".equalsIgnoreCase(wordBefore(directions, supply.start()))) {
-                return directions.substring(0, supply.start()).stripTrailing();
+                return directions.substring(0, end);
             }
         }
         return directions;

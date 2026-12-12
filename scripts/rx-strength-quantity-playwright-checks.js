@@ -135,6 +135,7 @@ async function workflow(s) {
     // No course was written. The card keeps 60 tablets and estimates 60 days
     // at one per day. The date must not produce an 11-month course.
     ['Take 1 tab po daily until 11/12', 1, 1, '0', 'OD', '60'],
+    ['Take 1 tablet BID, dispense twice weekly for 4 weeks', 1, 1, '56', 'BID', '4', 'W'],
     ['Take 1 tablet BID x 7 days and check pressure twice weekly', 1, 1, '14', 'BID', '7'],
     ['Take 1 tab 3x day x 4 days', 1, 1, '12', 'TID', '4'],
     // Keep those 12 tablets. Only their estimated duration changes with frequency.
@@ -149,7 +150,7 @@ async function workflow(s) {
     ['1000 mg po tid x 7 days', 1, 1, '21'],
   ];
   let displayed = null;
-  for (const [instruction, minimum, maximum, quantity, frequency = 'TID', duration = '7'] of cases) {
+  for (const [instruction, minimum, maximum, quantity, frequency = 'TID', duration = '7', durationUnit = 'D'] of cases) {
     const expected = quantity === '0' ? displayed : quantity;
     const label = quantity === '0'
       ? `parsing ${instruction} calculates nothing and keeps quantity ${displayed}`
@@ -164,7 +165,7 @@ async function workflow(s) {
       const parsed = await response.json();
       h.assert(sameDose(parsed.takeMin, minimum) && sameDose(parsed.takeMax, maximum)
         && String(parsed.frequency).toUpperCase() === frequency && String(parsed.duration) === duration
-        && parsed.durationUnit === 'D' && String(parsed.calQuantity) === quantity,
+        && parsed.durationUnit === durationUnit && String(parsed.calQuantity) === quantity,
       `Incorrect parsed dose/quantity: ${JSON.stringify(parsed)}`);
       h.assert(expected !== null, 'The first case must calculate a quantity so later cases can check preservation');
       // The page's handler always rewrites the card's minimum dose; once it has, the quantity
