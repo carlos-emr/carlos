@@ -36,6 +36,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -382,6 +383,43 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo(LabMeasurementFilingService.Result.LAB_REMOVED);
         verifyNoInteractions(measurementDao, measurementsDeletedDao, measurementsExtDao);
+    }
+
+    @Test
+    void shouldRefuseADynacareMoveWithoutTheFullLockedHistory() {
+        var filing = service("100,101");
+        var report = new Hl7TextInfo();
+        report.setLabNumber(101);
+        assertThatThrownBy(() -> filing.lockDynacareMove(report)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> filing.rebuildDynacareMove(Map.of(101, report), 101, List.of(101), Set.of(), 7))
+                .isInstanceOf(IllegalStateException.class);
+
+        inTransactionWithSynchronization();
+        assertThatThrownBy(() -> filing.lockDynacareMove(null)).isInstanceOf(IllegalStateException.class);
+        when(locks.lockByLabNumber(101)).thenReturn(null, report);
+        assertThatThrownBy(() -> filing.lockDynacareMove(report)).hasMessageContaining("no longer available");
+        var locked = filing.lockDynacareMove(report);
+        assertThat(locked).containsOnlyKeys(101);
+        assertThatThrownBy(() -> filing.rebuildDynacareMove(locked, 101, List.of(100, 101), Set.of(), 7))
+                .hasMessageContaining("full locked history");
+        assertThatThrownBy(() -> filing.rebuildDynacareMove(locked, 101, List.of(101), Set.of(), 7))
+                .hasMessageContaining("beyond the locked reports");
+        verifyNoInteractions(measurementDao, measurementsDeletedDao, measurementsExtDao, filingQueue);
+    }
+
+    @Test
+    void shouldSkipProjectionForAnUnmatchedDynacareReport() {
+        var filing = service("101");
+        when(patientRoutings.findByLabNoAndLabTypeForUpdate(101, "HL7")).thenReturn(List.of());
+        var unassigned = new LabMeasurementFilingDto("101", null, false, false, true, false,
+                "ACC-1", "FILL-1", List.of());
+        assertThat(filing.file(unassigned)).isEqualTo(LabMeasurementFilingService.Result.FILED);
+        verify(measurementDao).findByValue("lab_no", "101");
+        verify(measurementDao, never()).persist(any(Measurement.class));
+        verify(measurementDao).batchRemoveAtomically(List.of());
+        verify(measurementsDeletedDao).batchPersistAtomically(List.of());
+        verify(measurementsExtDao).batchPersistAtomically(List.of(), 50);
+        verifyNoInteractions(filingQueue);
     }
 
     @Test
@@ -908,6 +946,25 @@ class LabMeasurementFilingServiceUnitTest extends CarlosUnitTestBase {
             assertThatThrownBy(() -> worker.file(filing("101", 7, true)))
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("Malformed lab number");
             verifyNoInteractions(measurementDao, measurementsDeletedDao, measurementsExtDao);
+        }
+
+        @Test
+        void shouldRetireOnlyTheMatchingAttemptWhenARemovedReportHasCallbacksInFlight() throws Exception {
+            var filing = service("101");
+            when(locks.lockByLabNumber(101)).thenReturn(null);
+            when(dao.pending(101, 7)).thenReturn(10L, 10L, 11L);
+            when(filingQueue.complete(101, 7)).thenReturn(false, true);
+
+            filing.filedAfterCommit(epsilon("101").withAttempt(9)); // Superseded before callback
+            verify(filingQueue, never()).complete(101, 7);
+            filing.filedAfterCommit(epsilon("101").withAttempt(10)); // Already consumed
+            verify(dao, never()).finish(10, "LAB_REMOVED");
+            filing.filedAfterCommit(epsilon("101").withAttempt(11));
+
+            verify(filingQueue, times(2)).complete(101, 7);
+            verify(dao, never()).finish(9, "LAB_REMOVED");
+            verify(dao).finish(11, "LAB_REMOVED");
+            verifyNoInteractions(measurementDao, measurementsDeletedDao, measurementsExtDao, patientRoutings);
         }
 
         @Test
