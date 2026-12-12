@@ -301,7 +301,7 @@ public class GenTa2Action extends ActionSupport {
                     t.setMspCtlNo(s04.t_mspctlno);
 
                     t.setPractitionerNo(s04.t_practitionerno);
-                    t.setMspRcdDate("");
+                    t.setMspRcdDate(s04.t_msprcddate);
                     t.setInitial("");
                     t.setSurname("");
                     t.setPhn("");
@@ -362,6 +362,7 @@ public class GenTa2Action extends ActionSupport {
                     t.setDataSeq(s23.t_dataseq);
                     t.setPayment(s23.t_payment);
                     t.setLineCode(s23.t_linecode.charAt(0));
+                    t.setPayeeNo(s23.t_payeeno);
                     t.setMspCtlNo(s23.t_mspctlno);
                     t.setAjc(s23.t_ajc);
                     t.setAji(s23.t_aji);
@@ -434,12 +435,12 @@ public class GenTa2Action extends ActionSupport {
                 C12 c12 = new C12(nextline);
                 if (raNo.equals("")) {
 
-                    List<TeleplanS21> rs = s21Dao.findByFilenamePaymentPayeeNo(filename, "", "");
+                    List<TeleplanS21> rs = s21Dao.findByFilenamePaymentPayeeNo(filename, "", c12.getT_payeeno());
                     for (TeleplanS21 r : rs) {
                         raNo = String.valueOf(r.getId());
                     }
 
-                    if (raNo.compareTo("") == 0 || raNo == null) {
+                    if (rs.isEmpty()) {
                         recFlag = 1;
 
                         TeleplanS21 t = new TeleplanS21();

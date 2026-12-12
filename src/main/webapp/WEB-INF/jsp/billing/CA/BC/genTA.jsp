@@ -624,7 +624,7 @@
                     t.setDataCentre(t_datacenter);
                     t.setDataSeq(t_dataseq);
                     t.setPayment(t_payment);
-                    t.setLineCode(t_linecode.toCharArray()[0]);
+                    // C12 has no line code. Leave it null as in GenTa2Action.
                     t.setPayeeNo(t_payeeno);
                     t.setMspCtlNo(t_mspctlno);
                     t.setPayeeName(t_payeename);
