@@ -1895,6 +1895,14 @@
           "check": "java-native-bc-flyway",
           "cases": [
             {
+              "name": "shouldKeepRefusalsForManualReview_whenOnlyTheLocalFolioMatches",
+              "container": ""
+            },
+            {
+              "name": "shouldRetainSeparatePreEditExplanations_whenVendorTestRefusalsShareASequence",
+              "container": ""
+            },
+            {
               "name": "shouldKeepMovedPaymentsOutOfLocalBalancesAndReports_whenFoliosCoincide",
               "container": ""
             },
@@ -5711,7 +5719,7 @@
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 26,
+        "BcBillingNativeMariaDbIntegrationTest": 28,
         "BcBillingDaoTransactionIntegrationTest": 4,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,
