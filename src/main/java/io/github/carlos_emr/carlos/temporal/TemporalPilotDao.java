@@ -19,7 +19,9 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -59,9 +61,14 @@ public final class TemporalPilotDao {
     @FunctionalInterface interface Mapper<T> { T read(ResultSet row) throws SQLException; }
 
     <T> List<T> rows(Query query, Mapper<T> mapper, Object... values) throws SQLException {
+        return rows(0, query, mapper, values);
+    }
+
+    private <T> List<T> rows(int fetchSize, Query query, Mapper<T> mapper, Object... values) throws SQLException {
         List<T> output = new ArrayList<>();
         try (var statement = query.prepare(db)) {
             statement.setQueryTimeout(30);
+            if (fetchSize > 0) statement.setFetchSize(fetchSize);
             bind(statement, values);
             try (var result = statement.executeQuery()) {
                 while (result.next()) {
@@ -129,12 +136,14 @@ public final class TemporalPilotDao {
     }
 
     // Never multiply reports across patient routes or accept a generated CDS mirror.
-    private static final String SOURCES = """
-            SELECT m.lab_id,i.id,m.fileUploadCheck_id,m.message,
+    private static final String SOURCE_COLUMNS = """
+            m.lab_id,i.id,m.fileUploadCheck_id,m.message,
               (SELECT COUNT(*) FROM patientLabRouting p WHERE p.lab_no=m.lab_id AND p.lab_type='HL7'),
               (SELECT MIN(p.demographic_no) FROM patientLabRouting p WHERE p.lab_no=m.lab_id AND p.lab_type='HL7'),
               EXISTS(SELECT 1 FROM cds_laboratory_result l WHERE l.nativeLabNo=m.lab_id),
               (SELECT COUNT(*) FROM hl7TextInfo h WHERE h.lab_no=m.lab_id)
+            """;
+    private static final String SOURCES = "SELECT " + SOURCE_COLUMNS + """
             FROM hl7TextMessage m LEFT JOIN hl7TextInfo i ON i.lab_no=m.lab_id
             WHERE BINARY m.type='EPSILON'
             """;
@@ -227,103 +236,133 @@ public final class TemporalPilotDao {
 
     public record Evidence(Fragment group, String disposition, Optional<ZoneId> sender) {}
 
+    // Share a fixed prepared statement shape across page sizes, including a single report.
+    private static final String LABS = " IN (SELECT lab FROM JSON_TABLE(?, '$[*]' COLUMNS(lab INT PATH '$')) AS allowed)";
+
+    private static String ids(java.util.Collection<Integer> labs) {
+        return labs.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(",", "[", "]"));
+    }
+
+    private static final String REPORT = """
+            t.message_no,t.pid_no,t.evidence_kind,t.digest,t.fragment_hash,t.sender_zone,
+            t.source_role,t.sort_utc,t.disposition,o.sealed,o.byte_count,t.patient_no,t.report_id,t.upload_id,
+            (SELECT COUNT(*) FROM lab_temporal_report f WHERE f.run_id=t.run_id AND f.upload_id=t.upload_id
+               AND f.evidence_kind='FILE' AND f.digest=t.digest) AS group_count,
+            (SELECT u.md5sum FROM fileUploadCheck u WHERE u.id=t.upload_id) AS upload_sum
+            FROM lab_temporal_report t JOIN temporal_original o
+              ON o.run_id=t.run_id AND o.digest=t.digest AND o.evidence_kind=t.evidence_kind
+            """;
+
     /** Authenticate the file, exact group, patient, event keys, dispositions, offsets and persisted UTC clocks. */
     public Evidence verify(Source source) throws SQLException {
-        Evidence evidence = one(jdbc -> jdbc.prepareStatement("""
-                SELECT t.message_no,t.pid_no,t.evidence_kind,t.digest,t.fragment_hash,t.sender_zone,
-                       t.source_role,t.sort_utc,t.disposition,o.sealed,o.byte_count
-                FROM lab_temporal_report t JOIN temporal_original o
-                  ON o.run_id=t.run_id AND o.digest=t.digest AND o.evidence_kind=t.evidence_kind
-                WHERE t.run_id=? AND t.lab_no=? AND t.patient_no=? AND t.report_id=? AND t.upload_id=?
-                """), r -> {
-            String kind = r.getString(3);
-            byte[] original = settings.open(r.getBytes(10), r.getBytes(4), kind);
-            require(original.length == r.getInt(11) && Arrays.equals(hash(source.bytes()), r.getBytes(5)));
-            int message = r.getInt(1);
-            int pid = r.getInt(2);
-            Optional<ZoneId> sender = kind.equals("FILE") ? settings.sender() : Optional.empty();
-            require(Objects.equals(r.getString(6), sender.map(ZoneId::getId).orElse(null)));
-            try {
-                var groups = EpsilonEnvelope.parse(original).fragments();
-                Fragment group = groups.stream().filter(g -> g.message() == message && g.patient() == pid)
-                        .findFirst().orElseThrow(() -> new SQLException("Missing patient group"));
-                if (kind.equals("FILE")) {
-                    require(Arrays.equals(group.body().getBytes(UTF_8), source.bytes()));
-                    require(one(jdbc -> jdbc.prepareStatement("SELECT COUNT(*) FROM lab_temporal_report WHERE run_id=? AND upload_id=?"
-                                    + " AND evidence_kind='FILE' AND digest=?"), row -> row.getInt(1),
-                            run, source.file(), hash(original)) == groups.size());
-                    String sum = ContentDigests.md5Hex(new ByteArrayInputStream(original));
-                    require(sum.equals(one(jdbc -> jdbc.prepareStatement("SELECT md5sum FROM fileUploadCheck WHERE id=?"),
-                            row -> row.getString(1), source.file())));
-                } else require(groups.size() == 1 && Arrays.equals(original, source.bytes()));
-                Clock report = group.reportClock();
-                require(report.role().name().equals(r.getString(7))
-                        && Objects.equals(utc(report.interpret(sender)), r.getObject(8, LocalDateTime.class)));
-                String reason = disposition(source, group, sender, kind);
-                require(reason.equals(r.getString(9)));
-                return new Evidence(group, reason, sender);
-            } catch (IOException malformed) {
-                throw new SQLException("Original temporal evidence cannot be decoded");
+        Evidence evidence = one(jdbc -> jdbc.prepareStatement("SELECT " + REPORT + " WHERE t.run_id=? AND t.lab_no=?"),
+                r -> authenticate(source, r), run, source.lab());
+        verifyDetails(source.patient(), Map.of(source.lab(), new Expected(evidence)));
+        return evidence;
+    }
+
+    private Evidence authenticate(Source source, ResultSet r) throws SQLException {
+        require(source.patient() == r.getInt("patient_no") && source.info() == r.getInt("report_id")
+                && source.file() == r.getInt("upload_id"));
+        String kind = r.getString("evidence_kind");
+        byte[] original = settings.open(r.getBytes("sealed"), r.getBytes("digest"), kind);
+        require(original.length == r.getInt("byte_count") && Arrays.equals(hash(source.bytes()), r.getBytes("fragment_hash")));
+        int message = r.getInt("message_no");
+        int pid = r.getInt("pid_no");
+        Optional<ZoneId> sender = kind.equals("FILE") ? settings.sender() : Optional.empty();
+        require(Objects.equals(r.getString("sender_zone"), sender.map(ZoneId::getId).orElse(null)));
+        try {
+            var groups = EpsilonEnvelope.parse(original).fragments();
+            Fragment group = groups.stream().filter(g -> g.message() == message && g.patient() == pid)
+                    .findFirst().orElseThrow(() -> new SQLException("Missing patient group"));
+            if (kind.equals("FILE")) {
+                require(Arrays.equals(group.body().getBytes(UTF_8), source.bytes()));
+                require(r.getInt("group_count") == groups.size());
+                String sum = ContentDigests.md5Hex(new ByteArrayInputStream(original));
+                require(sum.equals(r.getString("upload_sum")));
+            } else require(groups.size() == 1 && Arrays.equals(original, source.bytes()));
+            Clock report = group.reportClock();
+            require(report.role().name().equals(r.getString("source_role"))
+                    && Objects.equals(utc(report.interpret(sender)), r.getObject("sort_utc", LocalDateTime.class)));
+            String reason = disposition(source, group, sender, kind);
+            require(reason.equals(r.getString("disposition")));
+            return new Evidence(group, reason, sender);
+        } catch (IOException malformed) {
+            throw new SQLException("Original temporal evidence cannot be decoded");
+        }
+    }
+
+    /** Keep only the fields needed for reconciliation, never a page of complete envelopes. */
+    private static final class Expected {
+        final Optional<ZoneId> sender;
+        final Map<String, Clock> clocks = new HashMap<>();
+        final Map<String, EpsilonEnvelope.Result> values = new HashMap<>();
+
+        Expected(Evidence evidence) {
+            sender = evidence.sender();
+            for (Clock c : evidence.group().clocks()) {
+                clocks.put(c.order() + "/" + c.observation() + "/" + c.role(), c);
             }
-        }, run, source.lab(), source.patient(), source.info(), source.file());
-        var expected = new java.util.HashMap<String, Clock>();
-        for (Clock c : evidence.group().clocks()) expected.put(c.order()+"/"+c.observation()+"/"+c.role(), c);
+            if ("CANDIDATE".equals(evidence.disposition())) {
+                for (var result : evidence.group().results()) {
+                    var c = result.clock();
+                    values.put(c.order() + "/" + c.observation(), result);
+                }
+            }
+        }
+    }
+
+    /** Compare stored events and both active and archived readings with the authenticated reports. */
+    private void verifyDetails(int patient, Map<Integer, Expected> reports) throws SQLException {
+        String labs = ids(reports.keySet());
         rows(jdbc -> jdbc.prepareStatement("""
                 SELECT obr_no,obx_no,event_role,disposition,source_precision,offset_seconds,token_hash,
-                       occurred_utc,patient_no
-                FROM lab_temporal_event WHERE run_id=? AND lab_no=?
-                """), r -> {
-            Clock clock = expected.remove(r.getInt(1)+"/"+r.getInt(2)+"/"+r.getString(3));
-            require(clock != null && r.getInt(9) == source.patient());
-            ClinicalMoment value = clock.interpret(evidence.sender());
+                       occurred_utc,patient_no,lab_no
+                FROM lab_temporal_event WHERE run_id=? AND lab_no
+                """ + LABS), r -> {
+            Expected expected = reports.get(r.getInt(10));
+            Clock clock = expected.clocks.remove(r.getInt(1) + "/" + r.getInt(2) + "/" + r.getString(3));
+            require(clock != null && r.getInt(9) == patient);
+            ClinicalMoment value = clock.interpret(expected.sender);
             require(value.status().name().equals(r.getString(4)) && value.precision().name().equals(r.getString(5))
                     && Objects.equals(offset(value), r.getObject(6, Integer.class))
                     && Arrays.equals(digest(clock), r.getBytes(7))
                     && Objects.equals(utc(value), r.getObject(8, LocalDateTime.class)));
             return true;
-        }, run, source.lab());
-        require(expected.isEmpty());
-        verifyValues(source, evidence);
-        return evidence;
-    }
-
-    /** Compare the actual current and archived values with their original order, result and patient. */
-    private void verifyValues(Source source, Evidence evidence) throws SQLException {
-        var expected = new java.util.HashMap<String, EpsilonEnvelope.Result>();
-        for (var result : evidence.group().results()) {
-            var c = result.clock();
-            expected.put(c.order() + "/" + c.observation(), result);
-        }
+        }, run, labs);
+        for (var expected : reports.values()) require(expected.clocks.isEmpty());
         rows(jdbc -> jdbc.prepareStatement("""
                 SELECT t.obr_no,t.obx_no,t.value_rep,t.patient_no,t.archive_id,
                        IF(t.archive_id IS NULL,m.dateObserved,d.dateObserved),
                        IF(t.archive_id IS NULL,m.dataField,d.dataField),
                        (SELECT x.val FROM measurementsExt x WHERE x.measurement_id=t.measurement_id AND x.keyval='lab_no'),
                        (SELECT x.val FROM measurementsExt x WHERE x.measurement_id=t.measurement_id AND x.keyval='other_id'),
-                       (SELECT x.val FROM measurementsExt x WHERE x.measurement_id=t.measurement_id AND x.keyval='identifier')
+                       (SELECT x.val FROM measurementsExt x WHERE x.measurement_id=t.measurement_id AND x.keyval='identifier'),
+                       t.lab_no
                 FROM lab_measurement_time t
                 LEFT JOIN measurements m ON m.id=t.measurement_id
                 LEFT JOIN measurementsDeleted d ON d.id=t.archive_id
-                WHERE t.run_id=? AND t.lab_no=?
-                """), row -> {
+                WHERE t.run_id=? AND t.lab_no
+                """ + LABS), row -> {
+            int lab = row.getInt(11);
+            Expected expected = reports.get(lab);
             int order = row.getInt(1);
             int obx = row.getInt(2);
-            var result = expected.get(order + "/" + obx);
-            require("CANDIDATE".equals(evidence.disposition()) && result != null && row.getInt(3) == 1
-                    && source.patient() == row.getInt(4) && result.values().size() == 1
-                    && result.values().getFirst().equals(row.getString(7)));
-            var moment = result.clock().interpret(evidence.sender());
+            var result = expected.values.get(order + "/" + obx);
+            require(result != null && row.getInt(3) == 1 && patient == row.getInt(4)
+                    && result.values().size() == 1 && result.values().getFirst().equals(row.getString(7)));
+            var moment = result.clock().interpret(expected.sender);
             var local = moment.inZone(settings.clinic().zone()).orElseThrow().toLocalDateTime();
             require(moment.precision() == ClinicalMoment.Precision.SECOND
                     && settings.clinic().zone().getRules().getValidOffsets(local).size() == 1
                     && local.equals(row.getObject(6, LocalDateTime.class)));
             if (row.getObject(5) == null) {
-                require(Integer.toString(source.lab()).equals(row.getString(8))
+                require(Integer.toString(lab).equals(row.getString(8))
                         && ((order - 1) + "-" + (obx - 1)).equals(row.getString(9))
                         && result.identifier().equals(row.getString(10)));
             }
             return true;
-        }, run, source.lab());
+        }, run, labs);
     }
 
     /** A removed or retyped report still belongs to its original work queue. */
@@ -414,8 +453,6 @@ public final class TemporalPilotDao {
         if (authorized.isEmpty()) return new TemporalObservationHistory(history);
         require(db.getTransactionIsolation() == Connection.TRANSACTION_REPEATABLE_READ);
         settings.requireVerifiedRun(db);
-        var ids = authorized.stream().map(String::valueOf)
-                .collect(java.util.stream.Collectors.joining(",", "[", "]"));
         record Report(int lab, boolean held, boolean archived) {}
         var reports = rows(jdbc -> jdbc.prepareStatement("""
                 SELECT t.lab_no,
@@ -431,30 +468,48 @@ public final class TemporalPilotDao {
                     AND (SELECT COUNT(*) FROM patientLabRouting r WHERE r.lab_no=t.lab_no AND r.lab_type='HL7')=1
                     AND NOT EXISTS(SELECT 1 FROM cds_laboratory_result l WHERE l.nativeLabNo=t.lab_no)
                     AND (a.disposition IS NULL OR a.disposition NOT IN ('LAB_REMOVED','PATIENT_CHANGED','NOT_CURRENT'))
-                    AND t.lab_no IN (SELECT lab FROM JSON_TABLE(?, '$[*]' COLUMNS(lab INT PATH '$')) AS allowed)
-                """), r -> new Report(r.getInt(1), r.getBoolean(2), r.getBoolean(3)), run, patient, ids);
+                    AND t.lab_no
+                """ + LABS), r -> new Report(r.getInt(1), r.getBoolean(2), r.getBoolean(3)), run, patient, ids(authorized));
+        if (reports.isEmpty()) return new TemporalObservationHistory(history);
+        verifyLinks(ids(reports.stream().map(Report::lab).toList()));
+        var heldByLab = new HashMap<Integer, Boolean>();
         for (var report : reports) {
-            verifyLinks(report.lab());
-            if (report.archived()) continue;
-            var source = one(jdbc -> jdbc.prepareStatement(SOURCES + " AND m.lab_id=?"), TemporalPilotDao::source, report.lab());
-            require(source.patient() == patient);
-            var evidence = verify(source);
+            if (!report.archived()) heldByLab.put(report.lab(), report.held());
+        }
+        if (heldByLab.isEmpty()) return new TemporalObservationHistory(history);
+
+        // Stream the two large payloads together, after authorization. No nested queries
+        // while the driver is fetching rows. Reconcile all events and links before return.
+        var expected = new HashMap<Integer, Expected>();
+        rows(1, jdbc -> jdbc.prepareStatement("SELECT " + SOURCE_COLUMNS + "," + REPORT + """
+                JOIN hl7TextMessage m ON m.lab_id=t.lab_no AND BINARY m.type='EPSILON'
+                LEFT JOIN hl7TextInfo i ON i.lab_no=m.lab_id
+                WHERE t.run_id=? AND t.lab_no
+                """ + LABS), row -> {
+            var source = source(row);
+            require(source.patient() == patient && heldByLab.containsKey(source.lab()));
+            var evidence = authenticate(source, row);
+            require(expected.put(source.lab(), new Expected(evidence)) == null);
             for (var result : evidence.group().results()) {
                 var clock = result.clock();
                 var moment = clock.interpret(evidence.sender());
-                history.add(new TemporalObservationHistory.Observation(report.lab(), clock.order(), clock.observation(),
-                        moment.status(), moment.precision(), moment.resolvedInstant(), report.held()));
+                history.add(new TemporalObservationHistory.Observation(source.lab(), clock.order(), clock.observation(),
+                        moment.status(), moment.precision(), moment.resolvedInstant(), heldByLab.get(source.lab())));
             }
-        }
+            return true;
+        }, run, ids(heldByLab.keySet()));
+        require(expected.size() == heldByLab.size());
+        verifyDetails(patient, expected);
         return new TemporalObservationHistory(history);
     }
 
-    /** Verify the entire generation during conversion or one authorized report during comparison. */
+    /** Verify the entire generation during conversion or one authorized page during comparison. */
     public void verifyLinks() throws SQLException {
-        verifyLinks(0);
+        verifyLinks(null);
     }
 
-    private void verifyLinks(int lab) throws SQLException {
+    // Only offline reconciliation passes null for all reports. Comparison always binds the visible IDs.
+    private void verifyLinks(String labs) throws SQLException {
         require(one(jdbc -> jdbc.prepareStatement("""
                 SELECT COUNT(*) FROM lab_measurement_time t
                 LEFT JOIN measurements m ON m.id=t.measurement_id
@@ -462,24 +517,30 @@ public final class TemporalPilotDao {
                 JOIN lab_temporal_attempt a ON a.attempt=t.attempt
                 JOIN lab_temporal_event e ON e.run_id=t.run_id AND e.lab_no=t.lab_no AND e.patient_no=t.patient_no
                     AND e.obr_no=t.obr_no AND e.obx_no=t.obx_no AND e.event_role=t.event_role
-                WHERE t.run_id=? AND (?=0 OR t.lab_no=?) AND (a.disposition<>'FILED' OR e.disposition<>'RESOLVED'
+                WHERE t.run_id=? AND (? IS NULL OR t.lab_no
+                """ + LABS + """
+                ) AND (a.disposition<>'FILED' OR e.disposition<>'RESOLVED'
                     OR (t.archive_id IS NULL AND (m.id IS NULL OR NOT (m.demographicNo <=> t.patient_no)))
                     OR (t.archive_id IS NOT NULL AND (m.id IS NOT NULL OR d.id IS NULL
                         OR NOT (d.originalId <=> t.measurement_id) OR NOT (d.demographicNo <=> t.patient_no))))
-                """), r -> r.getLong(1), run, lab, lab) == 0);
+                """), r -> r.getLong(1), run, labs, labs) == 0);
         require(one(jdbc -> jdbc.prepareStatement("""
                 SELECT COUNT(*) FROM lab_temporal_report f
                 JOIN measurementsExt x ON x.keyval='lab_no' AND x.val=CAST(f.lab_no AS CHAR)
                 JOIN measurements m ON m.id=x.measurement_id
                 LEFT JOIN lab_measurement_time t ON t.run_id=f.run_id AND t.lab_no=f.lab_no
                     AND t.measurement_id=m.id AND t.archive_id IS NULL
-                WHERE f.run_id=? AND (?=0 OR f.lab_no=?) AND f.evidence_kind='FILE' AND t.measurement_id IS NULL
-                """), r -> r.getLong(1), run, lab, lab) == 0);
+                WHERE f.run_id=? AND (? IS NULL OR f.lab_no
+                """ + LABS + """
+                ) AND f.evidence_kind='FILE' AND t.measurement_id IS NULL
+                """), r -> r.getLong(1), run, labs, labs) == 0);
         // All observations in one filing move to the archive together. Only the newest
         // successful filing can be live, even when a later attempt was held for review.
         require(one(jdbc -> jdbc.prepareStatement("""
                 SELECT COUNT(*) FROM lab_temporal_attempt a
-                WHERE a.run_id=? AND (?=0 OR a.lab_no=?) AND a.disposition='FILED'
+                WHERE a.run_id=? AND (? IS NULL OR a.lab_no
+                """ + LABS + """
+                ) AND a.disposition='FILED'
                 AND ((SELECT COUNT(*) FROM lab_measurement_time t WHERE t.attempt=a.attempt)
                      <> (SELECT COUNT(*) FROM lab_temporal_event e WHERE e.run_id=a.run_id
                          AND e.lab_no=a.lab_no AND e.event_role='OBSERVATION')
@@ -489,6 +550,6 @@ public final class TemporalPilotDao {
                             OR EXISTS(SELECT 1 FROM lab_temporal_attempt newer
                                       WHERE newer.run_id=a.run_id AND newer.lab_no=a.lab_no
                                         AND newer.disposition='FILED' AND newer.attempt>a.attempt))))
-                """), r -> r.getLong(1), run, lab, lab) == 0);
+                """), r -> r.getLong(1), run, labs, labs) == 0);
     }
 }

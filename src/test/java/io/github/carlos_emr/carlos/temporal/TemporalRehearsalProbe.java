@@ -278,6 +278,28 @@ public final class TemporalRehearsalProbe {
         assertThat(mixed.latestKnown()).extracting(TemporalObservationHistory.Observation::lab).containsExactly(filed);
         assertThat(mixed.unambiguousLatest(true)).isEmpty();
 
+        // Count what MariaDB actually executes, with the same filed report on both pages.
+        var page = new java.util.HashSet<>(Set.of(filed, late, unknown, newer));
+        for (int id = newer + 1; page.size() < 256; id++) {
+            insert(dao, id, 1, envelope(id, 1, 1, 1, "20250630120000-0400"), true);
+            page.add(id);
+        }
+        long before = selects(db);
+        assertThat(dao.observations(1, Set.of(filed)).rows()).hasSize(1);
+        long afterOne = selects(db);
+        var full = dao.observations(1, page);
+        long afterPage = selects(db);
+        assertThat(full.rows()).extracting(TemporalObservationHistory.Observation::lab)
+                .containsExactlyInAnyOrderElementsOf(page);
+        assertThat(afterOne - before).isPositive().isLessThanOrEqualTo(9L);
+        assertThat(afterPage - afterOne).isEqualTo(afterOne - before);
+
+        // Equal coordinates on neighbouring reports must not mask a changed event or taint a separate page.
+        dao.write(jdbc -> jdbc.prepareStatement("UPDATE lab_temporal_event SET occurred_utc=occurred_utc+INTERVAL 1 MICROSECOND"
+                + " WHERE run_id=? AND lab_no=? AND event_role='OBSERVATION'"), dao.run, newer);
+        assertThatThrownBy(() -> dao.observations(1, page)).isInstanceOf(SQLException.class);
+        assertThat(dao.observations(1, authorized).rows()).isEqualTo(history.rows());
+
         // A duplicate routing must not multiply an observation or confer access.
         dao.write(jdbc -> jdbc.prepareStatement("INSERT INTO patientLabRouting(lab_no,lab_type,demographic_no,created)"
                 + " VALUES(?,'HL7',2,CURRENT_TIMESTAMP)"), late);
@@ -293,6 +315,14 @@ public final class TemporalRehearsalProbe {
         db.rollback();
         assertThat(dao.observations(1, authorized).rows()).extracting(TemporalObservationHistory.Observation::lab)
                 .containsExactly(filed);
+    }
+
+    private static long selects(Connection db) throws SQLException {
+        try (var statement = db.prepareStatement("SHOW SESSION STATUS LIKE 'Com_select'");
+             var result = statement.executeQuery()) {
+            assertThat(result.next()).isTrue();
+            return result.getLong(2);
+        }
     }
 
     private static void measurement(TemporalPilotDao dao, int id) throws SQLException {
