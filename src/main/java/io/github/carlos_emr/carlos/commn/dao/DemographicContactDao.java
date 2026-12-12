@@ -63,4 +63,7 @@ public interface DemographicContactDao extends AbstractDao<DemographicContact>, 
                                                                              int type);
 
     public List<DemographicContact> findSDMByDemographicNo(int demographicNo);
+
+    /** Update only the role of an existing professional association, preserving patient decisions. */
+    void updateTeamRole(int id, int patient, String contactId, int type, String role);
 }

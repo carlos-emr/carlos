@@ -59,6 +59,28 @@ public class ContactDaoIntegrationTest extends CarlosTestBase {
     @Autowired
     private ProfessionalContactDao professionalDao;
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldRejectDetachedEdit_whenTheDirectoryRowHasSinceBeenRemoved(boolean professional) {
+        Contact stale = professional ? new io.github.carlos_emr.carlos.commn.model.ProfessionalContact() : new Contact();
+        stale.setLastName("FAKE-Original");
+        dao.persist(stale);
+        dao.flush();
+        dao.detach(stale);
+
+        Contact current = dao.find(stale.getId());
+        current.setDeleted(true);
+        dao.flush();
+        dao.detach(current);
+
+        stale.setLastName("FAKE-Stale");
+        assertThatThrownBy(() -> dao.mergeActive(stale))
+                .isInstanceOf(org.springframework.dao.OptimisticLockingFailureException.class);
+        Contact stored = dao.find(stale.getId());
+        assertThat(stored.isDeleted()).isTrue();
+        assertThat(stored.getLastName()).isEqualTo("FAKE-Original");
+    }
+
     @Test
     void shouldSearchNormalizedPhonePrefixes_inBothDirectories() {
         var contact = new Contact();

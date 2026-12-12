@@ -106,7 +106,7 @@
     <%-- END DETACHED VIEW ENABLED  --%>
 
     <fmt:message key="demographic.manageHealthCareTeam.searchPlaceholder" var="teamSearchPlaceholder"/>
-    <script src="${pageContext.request.contextPath}/js/demographic/team-editor.js" integrity="sha384-OTurV1IEBJ61+mgXafv7MGYhtXxIW+5jbKcFjcDb52n58jtPBNQeeVJ0fXaggXoj"
+    <script src="${pageContext.request.contextPath}/js/demographic/team-editor.js" integrity="sha384-t4nTEHZopy8b8HmEpxi4HJP/f7K6FYTfWSTLXE/Fzc2eC05hh+Wxdqy79OQk8G7R"
                 data-placeholder="${carlos:forHtmlAttribute(teamSearchPlaceholder)}"
                 data-patient="${carlos:forHtmlAttribute(demographicNoString)}"
                 data-context-path="${pageContext.request.contextPath}"></script>
@@ -169,7 +169,9 @@
                         <c:set value="internal" var="internal" scope="page"/>
                         <c:set value="${ demographicContact.details.workPhoneForDisplay() }" var="workPhone" scope="page"/>
 
-                        <tr>
+                        <tr data-team-contact="${carlos:forHtmlAttribute(demographicContact.contactId)}"
+                            data-team-type="${carlos:forHtmlAttribute(demographicContact.type)}"
+                            data-team-link="${carlos:forHtmlAttribute(demographicContact.id)}">
                             <td class="alignRight">
                                 ${carlos:forHtml(demographicContact.role)}
                             </td>

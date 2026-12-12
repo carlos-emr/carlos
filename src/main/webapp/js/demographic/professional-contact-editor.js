@@ -38,6 +38,10 @@ function forwardToParent() {
     var contactName = professionalContactEditorData.contactName;
     var contactType = professionalContactEditorData.contactType;
 
+    if (contactId && !/^[1-9][0-9]*$/.test(contactId)) {
+        document.getElementById('contactReturnError').hidden = false;
+        return;
+    }
     if (contactId) {
         var data = new Object();
         data.contactId = contactId;
@@ -47,20 +51,23 @@ function forwardToParent() {
         data.method = 'saveManage';
         data.contactType = contactType;
 
-        if (!window.opener || window.opener.closed) return;
+        const showError = () => { document.getElementById('contactReturnError').hidden = false; };
+        if (!window.opener || window.opener.closed) return showError();
         try {
             if (typeof opener.popUpData === 'function') {
                 // The Health Care Team panel takes the whole contact and links it to the patient.
                 const closeEditor = () => window.close();
-                const result = opener.popUpData(JSON.stringify(data), closeEditor);
+                const result = opener.popUpData(JSON.stringify(data), closeEditor, showError);
                 if (result === true) closeEditor();
             } else if (fillParentFields(contactId, contactName, contactType)) {
                 // The Contacts editor only has an id and a name field on the row being filled: choose the
                 // saved contact there, the same as picking it from the search list (#4987).
                 this.window.close();
+            } else {
+                showError();
             }
         } catch (error) {
-            document.getElementById('contactReturnError').hidden = false;
+            showError();
         }
     }
 }

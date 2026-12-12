@@ -212,7 +212,6 @@
 227	2	src/main/webapp/WEB-INF/jsp/demographic/add-form-personal.jsp
 1	0	src/main/webapp/WEB-INF/jsp/demographic/add.jsp
 2	0	src/main/webapp/WEB-INF/jsp/demographic/addDemoToPatientSet.jsp
-14	0	src/main/webapp/WEB-INF/jsp/demographic/addEditContact.jsp
 2	0	src/main/webapp/WEB-INF/jsp/demographic/contact.jsp
 5	0	src/main/webapp/WEB-INF/jsp/demographic/contactSearch.jsp
 5	0	src/main/webapp/WEB-INF/jsp/demographic/demographicAudit.jsp

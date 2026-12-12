@@ -50,6 +50,7 @@ async function workflow(s, checkRemoval = false) {
     await clickAndAwaitReload(contact, contact.locator('a[href*="/demographic/Contact?method=addContact"]').first());
     await contact.locator('input[name="contact.lastName"]').fill(lastName);
     await contact.locator('input[name="contact.firstName"]').fill('Directory');
+    await contact.locator('select[name="contact.province"]').selectOption('BC');
     await save();
     await expectValue(sql, `SELECT COUNT(*) FROM Contact WHERE lastName=${q(lastName)} AND firstName='Directory'`, '1',
       'Save did not create exactly one directory contact');
@@ -62,13 +63,15 @@ async function workflow(s, checkRemoval = false) {
       'The saved editor did not retain its contact identifier');
     h.assert(await contact.evaluate(() => document.activeElement?.name) === 'contact.lastName',
       'The editor did not focus its last-name field');
+    h.assert(await contact.locator('select[name="contact.province"]').inputValue() === 'BC',
+      'A saved contact was returned with a different province');
     const firstName = 'Directory "quoted"';
     const note = 'Synthetic O\'Brien & "quoted" note';
     await contact.locator('input[name="contact.firstName"]').fill(firstName);
     await contact.locator('input[name="contact.note"]').fill(note);
     await save();
-    await expectValue(sql, `SELECT CONCAT(firstName,'|',note) FROM Contact WHERE id=${contactId}`,
-      `${firstName}|${note}`, 'The contact edit did not persist literal quoted text');
+    await expectValue(sql, `SELECT CONCAT(firstName,'|',note,'|',province) FROM Contact WHERE id=${contactId}`,
+      `${firstName}|${note}|BC`, 'The contact edit did not persist literal quoted text');
     h.assert(sql.value(`SELECT COUNT(*) FROM Contact WHERE lastName=${q(lastName)}`) === '1',
       'Editing the contact created a duplicate record');
     h.assert(await contact.locator('input[name="contact.id"]').inputValue() === contactId,

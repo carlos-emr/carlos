@@ -45,7 +45,7 @@ async function workflow(s) {
   const specialtyOptions = sql.rows('SELECT id, TRIM(specialty) FROM ContactSpecialty ORDER BY id LIMIT 2');
 
   /** External ▸ Search ▸ Add/Edit Professional Contact ▸ the form ▸ Save, for a new professional. */
-  async function addNew(name, specialty) {
+  async function newEditor(name, specialty) {
     if (!await panel.locator('#searchHealthCareTeamButton').isVisible()) await panel.locator('#searchInternalExternal').selectOption(TYPE_CONTACT);
     for (const role of ['combobox', 'textbox']) {
       h.assert(await panel.getByRole(role, { name: '', exact: true }).count() === 0, 'Unnamed external provider ' + role);
@@ -57,6 +57,10 @@ async function workflow(s) {
     await search.locator('[name="pcontact.firstName"]').fill('Team');
     await search.locator('select[name="pcontact.specialty"]').selectOption(specialty);
     await search.locator('[name="pcontact.workPhone"]').fill('416-555-0150');
+    return search;
+  }
+
+  async function saveAndClose(search) {
     await Promise.all([
       search.waitForEvent('close', { timeout: TIMEOUT }),
       search.locator('input[name="submitbtn"]').click({ noWaitAfter: true }),
@@ -70,7 +74,24 @@ async function workflow(s) {
   h.assert(first && second, 'The specialty list has fewer than two choices');
 
   await s.step('a new external professional is saved and put on the team with its specialty, listed with an edit control', async () => {
-    await addNew(plainName, first[0]);
+    const editor = await newEditor(plainName, first[0]);
+    // Return the old table once, without writing a link. A 200 with no new row
+    // must leave the editor open, bound to the already saved specialist.
+    const oldTable = await list.evaluate(table => table.outerHTML);
+    const path = /\/demographic\/Contact(?:\?|$)/;
+    const once = route => route.fulfill({contentType: 'text/html', body: oldTable});
+    await master.route(path, once, {times: 1});
+    try {
+      await editor.locator('input[name="submitbtn"]').click();
+      await editor.locator('#contactReturnError').waitFor({state: 'visible', timeout: TIMEOUT});
+      const saved = specialist(plainName);
+      h.assert(saved.length === 1 && team(saved[0][0]).length === 0, 'The unconfirmed team handoff changed the wrong rows');
+      h.assert(await editor.locator('[name="pcontact.id"]').inputValue() === saved[0][0]
+        && await editor.locator('[name="specialistEditVersion"]').inputValue(), 'The saved specialist lost its retry identity');
+    } finally {
+      await master.unroute(path, once);
+    }
+    await saveAndClose(editor);
     const pros = specialist(plainName);
     h.assert(pros.length === 1 && pros[0][1] === first[0] && pros[0][2] === '+14165550150', `The saved professional is ${JSON.stringify(pros)}`);
     [specId] = pros[0];
@@ -82,6 +103,8 @@ async function workflow(s) {
   });
 
   await s.step('the member\'s edit opens it filled in, and Save stores the new specialty and phone on the same rows', async () => {
+    sql.execute(`UPDATE DemographicContact SET consentToContact=0,note='FAKE note',ec='true',sdm='true'
+      WHERE id=${memberId} AND demographicNo=${patient}`);
     const [form] = await Promise.all([
       context.waitForEvent('page', { timeout: TIMEOUT }),
       list.locator(`input.actionlink[value="edit"][id$="_${memberId}"]`).click(),
@@ -102,11 +125,25 @@ async function workflow(s) {
     const rows = team(specId);
     h.assert(rows.length === 1 && rows[0][0] === memberId && rows[0][2] === second[0] && rows[0][3] === '0',
       `After the edit the team rows are ${JSON.stringify(rows)}`);
+    h.assert(sql.value(`SELECT CONCAT(consentToContact,'|',note,'|',ec,'|',sdm,'|',active)
+      FROM DemographicContact WHERE id=${memberId} AND demographicNo=${patient}`) === '0|FAKE note|true|true|1',
+    'A team phone or role edit overwrote patient consent, note, EC, SDM or active status');
     h.assert((await list.innerText()).includes(second[1]), `The team list does not show the new specialty ${second[1]}`);
   });
 
   await s.step('a professional named O\'Brien is put on the team the same way', async () => {
-    await addNew(apostropheName, first[0]);
+    const referral = String(900000 + Number(specId) % 99999);
+    h.assert(sql.value(`SELECT COUNT(*) FROM professionalSpecialists WHERE referralNo=${q(referral)}`) === '0',
+      'The synthetic referral number is already in use');
+    sql.execute(`UPDATE professionalSpecialists SET referralNo=${q(referral)} WHERE specId=${specId} AND lName=${q(plainName)}`);
+    const editor = await newEditor(apostropheName, first[0]);
+    await editor.locator('#pcontactCpso').fill(referral);
+    await editor.locator('input[name="submitbtn"]').click();
+    await editor.locator('#addEditProfessionalForm [role="alert"]').waitFor({state: 'visible', timeout: TIMEOUT});
+    h.assert(!specialist(apostropheName).length && team(specId).length === 1,
+      'A duplicate referral created a new specialist or linked the existing one again');
+    await editor.locator('#pcontactCpso').fill('');
+    await saveAndClose(editor);
     const pros = specialist(apostropheName);
     h.assert(pros.length === 1, `Save stored ${pros.length} professionals named O'Brien`);
     const rows = team(pros[0][0]);

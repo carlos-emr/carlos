@@ -4,7 +4,7 @@ const teamEditorData = document.currentScript.dataset;
 var popupWindow;
 
 //--> Add contact from popup selection or internal method.
-function popUpData(data, onRendered) {
+function popUpData(data, onRendered, onError) {
     if (data != null) {
         jQuery('#searchHealthCareTeamInput').attr('value', null);
         var path = teamEditorData.contextPath + '/demographic/Contact';
@@ -20,8 +20,6 @@ function popUpData(data, onRendered) {
 
         // Hoping for Action servlets that consume JSON in the future.
         var demographic_no = teamEditorData.patient;
-        var active = 1;
-        var consentToContact = 1;
         var procontact_num = '';
         //var id = 0;
         var contact_num = '';
@@ -55,20 +53,25 @@ function popUpData(data, onRendered) {
             [contactObject + 'contactId']: contactId,
             [contactObject + 'contactName']: contactName,
             [contactObject + 'type']: type,
-            [contactObject + 'role']: role,
-            [contactObject + 'active']: active,
-            [contactObject + 'consentToContact']: consentToContact
+            [contactObject + 'role']: role
         };
-        return sendData(path, params, target, onRendered);
+        if (method === 'saveManage' && String(id) === '0') {
+            params[contactObject + 'active'] = 1;
+            params[contactObject + 'consentToContact'] = 1;
+        }
+        return sendData(path, params, target, onRendered, onError);
     }
 }
 
 // Contact accepts the usual form fields. jQuery encodes each value independently.
 // Only notify an editor once its confirmed row is in the refreshed team table.
-function sendData(path, params, target, onRendered) {
+function sendData(path, params, target, onRendered, onError) {
     const status = document.getElementById('teamRequestError');
     status.hidden = true;
-    const showError = () => { status.hidden = false; };
+    const showError = () => {
+        status.hidden = false;
+        if (typeof onError === 'function') onError();
+    };
     return jQuery.ajax({ url: path, type: 'POST', data: params, dataType: 'html' })
         .fail(showError)
         .done(function (data) {
@@ -84,6 +87,14 @@ function sendData(path, params, target, onRendered) {
             const replacement = parsed.querySelector(target);
             const current = document.querySelector(target);
             if (!replacement || !current) return showError();
+            if (params.method === 'saveManage') {
+                const id = String(params['procontact_1.id']);
+                const matches = Array.from(replacement.querySelectorAll('[data-team-link]')).some(row =>
+                    row.dataset.teamContact === String(params['procontact_1.contactId'])
+                    && row.dataset.teamType === String(params['procontact_1.type'])
+                    && (id === '0' || row.dataset.teamLink === id));
+                if (!matches) return showError();
+            }
             current.replaceWith(replacement);
             jQuery().bindFunctions();
             jQuery().resetFields();

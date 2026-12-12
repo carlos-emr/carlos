@@ -57,21 +57,15 @@
 
 <%@ include file="/taglibs.jsp" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ page import="java.util.Properties" %>
+<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:message key="demographic.contactForm.msgLastNameRequired" var="contactLastNameRequired"/>
 <fmt:message key="demographic.contactForm.msgFirstNameRequired" var="contactFirstNameRequired"/>
-<%
-
-    String msg = "Enter contact details.";
-    Properties prop = new Properties();
-
-%>
 <html>
     <head>
         <%@ include file="record-policy.jspf" %>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
+        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
         <title><fmt:message key="demographic.contactForm.title"/></title>
         <script src="${pageContext.request.contextPath}/js/demographic/contact-editor.js" integrity="sha384-Va4yClxR+xyYunPM4JgCZkuUU01pquDNrsDIl/ev3RzFBZf/BxBsi/hY5/hACh2B"
                 data-contact-last-name-required="${carlos:forHtmlAttribute(contactLastNameRequired)}"
@@ -137,23 +131,26 @@
             <tr bgcolor="#EEEEFF">
                 <td align="right"><b><fmt:message key="demographic.contactForm.province"/></b></td>
                 <td>
-                    <% String region = prop.getProperty("province", "");
-                        region = "".equals(region) ? "ON" : region;
-                    %> <select name="contact.province">
-                    <option value="AB" <%=region.equals("AB") ? " selected" : ""%>><fmt:message key="admin.sitesAdminDetail.province.AB"/></option>
-                    <option value="BC" <%=region.equals("BC") ? " selected" : ""%>><fmt:message key="admin.sitesAdminDetail.province.BC"/></option>
-                    <option value="MB" <%=region.equals("MB") ? " selected" : ""%>><fmt:message key="admin.sitesAdminDetail.province.MB"/></option>
-                    <option value="NB" <%=region.equals("NB") ? " selected" : ""%>><fmt:message key="admin.sitesAdminDetail.province.NB"/></option>
-                    <option value="NL" <%=region.equals("NL") ? " selected" : ""%>><fmt:message key="admin.sitesAdminDetail.province.NL"/></option>
-                    <option value="NT" <%=region.equals("NT") ? " selected" : ""%>><fmt:message key="admin.sitesAdminDetail.province.NT"/></option>
-                    <option value="NS" <%=region.equals("NS") ? " selected" : ""%>><fmt:message key="admin.sitesAdminDetail.province.NS"/></option>
-                    <option value="NU" <%=region.equals("NU") ? " selected" : ""%>><fmt:message key="admin.sitesAdminDetail.province.NU"/></option>
-                    <option value="ON" <%=region.equals("ON") ? " selected" : ""%>><fmt:message key="admin.sitesAdminDetail.province.ON"/></option>
-                    <option value="PE" <%=region.equals("PE") ? " selected" : ""%>><fmt:message key="admin.sitesAdminDetail.province.PE"/></option>
-                    <option value="QC" <%=region.equals("QC") ? " selected" : ""%>><fmt:message key="admin.sitesAdminDetail.province.QC"/></option>
-                    <option value="SK" <%=region.equals("SK") ? " selected" : ""%>><fmt:message key="admin.sitesAdminDetail.province.SK"/></option>
-                    <option value="YT" <%=region.equals("YT") ? " selected" : ""%>><fmt:message key="admin.sitesAdminDetail.province.YT"/></option>
-                    <option value="US" <%=region.equals("US") ? " selected" : ""%>><fmt:message key="demographic.contactForm.usResident"/></option>
+                    <c:set var="region" value="${empty contact.province and not (contact.id gt 0) ? 'ON' : contact.province}"/>
+                    <c:set var="regionKey">,${region},</c:set>
+                    <select name="contact.province">
+                    <c:if test="${empty region or not fn:contains(',AB,BC,MB,NB,NL,NT,NS,NU,ON,PE,QC,SK,YT,US,', regionKey)}">
+                        <option value="${carlos:forHtmlAttribute(region)}" selected>${carlos:forHtml(region)}</option>
+                    </c:if>
+                    <option value="AB" ${region eq 'AB' ? 'selected' : ''}><fmt:message key="admin.sitesAdminDetail.province.AB"/></option>
+                    <option value="BC" ${region eq 'BC' ? 'selected' : ''}><fmt:message key="admin.sitesAdminDetail.province.BC"/></option>
+                    <option value="MB" ${region eq 'MB' ? 'selected' : ''}><fmt:message key="admin.sitesAdminDetail.province.MB"/></option>
+                    <option value="NB" ${region eq 'NB' ? 'selected' : ''}><fmt:message key="admin.sitesAdminDetail.province.NB"/></option>
+                    <option value="NL" ${region eq 'NL' ? 'selected' : ''}><fmt:message key="admin.sitesAdminDetail.province.NL"/></option>
+                    <option value="NT" ${region eq 'NT' ? 'selected' : ''}><fmt:message key="admin.sitesAdminDetail.province.NT"/></option>
+                    <option value="NS" ${region eq 'NS' ? 'selected' : ''}><fmt:message key="admin.sitesAdminDetail.province.NS"/></option>
+                    <option value="NU" ${region eq 'NU' ? 'selected' : ''}><fmt:message key="admin.sitesAdminDetail.province.NU"/></option>
+                    <option value="ON" ${region eq 'ON' ? 'selected' : ''}><fmt:message key="admin.sitesAdminDetail.province.ON"/></option>
+                    <option value="PE" ${region eq 'PE' ? 'selected' : ''}><fmt:message key="admin.sitesAdminDetail.province.PE"/></option>
+                    <option value="QC" ${region eq 'QC' ? 'selected' : ''}><fmt:message key="admin.sitesAdminDetail.province.QC"/></option>
+                    <option value="SK" ${region eq 'SK' ? 'selected' : ''}><fmt:message key="admin.sitesAdminDetail.province.SK"/></option>
+                    <option value="YT" ${region eq 'YT' ? 'selected' : ''}><fmt:message key="admin.sitesAdminDetail.province.YT"/></option>
+                    <option value="US" ${region eq 'US' ? 'selected' : ''}><fmt:message key="demographic.contactForm.usResident"/></option>
                 </select> <fmt:message key="demographic.contactForm.country"/>
                     <input type="text" name="contact.country" value="${carlos:forHtmlAttribute(contact.country)}" size="2"
                            maxlength="2">
