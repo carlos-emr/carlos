@@ -119,6 +119,11 @@ public class GenTa2Action extends ActionSupport {
             });
         } catch (UncheckedIOException failed) {
             throw failed.getCause();
+        } catch (TeleplanC12Dao.RefusalBusyException busy) {
+            response.sendError(HttpServletResponse.SC_CONFLICT,
+                    "No records from this file were imported. Another C12 import is in progress. "
+                    + "Wait for it to finish and retry with a new filename.");
+            return NONE;
         } catch (TeleplanC12Dao.UnconfirmedRefusalException unresolved) {
             response.sendError(HttpServletResponse.SC_CONFLICT,
                     "No records from this file were imported. A C12 cannot be matched to one submission. "

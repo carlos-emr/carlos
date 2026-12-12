@@ -438,6 +438,57 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldSerializeOverlappingRefusals_whenTheFolioHasNoLocalClaim() throws Exception {
+        TestTransaction.end();
+        String folio = String.valueOf(MASTER + 19);
+        String line = "C12T999900000058123491234HADRFXABCDXYZZ" + folio + " ".repeat(24);
+        String extra = line.replace("XYZZ", "XYBG");
+        var writer = new TransactionTemplate(transactions);
+        writer.setIsolationLevel(TransactionTemplate.ISOLATION_READ_COMMITTED);
+        try {
+            writer.executeWithoutResult(first -> {
+                Long connection = jdbc.queryForObject("SELECT CONNECTION_ID()", Long.class);
+                try {
+                    assertThat(processFile("first-unmatched.txt", summary("81234"), line).getStatus()).isEqualTo(200);
+                    // The first action has returned but its surrounding transaction still owns the lock.
+                    try (var workers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+                        var headers = Mockito.mock(TeleplanS21Dao.class, org.mockito.AdditionalAnswers.delegatesTo(summaries));
+                        Mockito.doAnswer(call -> {
+                            assertThat(jdbc.queryForObject("SELECT CONNECTION_ID()", Long.class)).isNotEqualTo(connection);
+                            return summaries.findByFilenamePaymentPayeeNo("parallel.txt", "20261016", "81234");
+                        }).when(headers).findByFilenamePaymentPayeeNo("parallel.txt", "20261016", "81234");
+                        var other = workers.submit(() -> processFile("parallel.txt", headers, summary("81234"), line, extra))
+                                .get(15, java.util.concurrent.TimeUnit.SECONDS);
+                        Mockito.verify(headers).findByFilenamePaymentPayeeNo("parallel.txt", "20261016", "81234");
+                        assertThat(other.getStatus()).isEqualTo(409);
+                        assertThat(other.getErrorMessage()).contains("No records", "retry");
+                    }
+                } catch (Exception failure) {
+                    throw new AssertionError(failure);
+                }
+            });
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM teleplanS21 WHERE filename='parallel.txt'",
+                    Integer.class)).isZero();
+            assertThat(processFile("retry-unmatched.txt", summary("81234"), line, extra).getStatus()).isEqualTo(200);
+            assertThat(refusals.findByOfficeClaimNo(folio)).extracting(TeleplanC12::getExp7)
+                    .containsExactlyInAnyOrder("ZZ", "BG");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM teleplan_response_log r JOIN teleplanC12 c"
+                    + " ON r.transaction_no=CONCAT('C12:', c.c12_id) WHERE c.t_officefolioclaimno=?",
+                    Integer.class, folio)).isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billing_history WHERE billingmaster_no=?",
+                    Integer.class, folio)).isZero();
+        } finally {
+            writer.executeWithoutResult(cleanup -> {
+                jdbc.update("DELETE r FROM teleplan_response_log r JOIN teleplanC12 c ON r.transaction_no=CONCAT('C12:', c.c12_id)"
+                        + " WHERE r.result='C12_RECORDED' AND c.t_officefolioclaimno=?", folio);
+                jdbc.update("DELETE FROM teleplanC12 WHERE t_officefolioclaimno=?", folio);
+                jdbc.update("DELETE FROM teleplanS21 WHERE filename IN ('first-unmatched.txt','parallel.txt','retry-unmatched.txt')");
+            });
+            TestTransaction.start();
+        }
+    }
+
+    @Test
     void shouldRetainRefusalsForManualReview_whenTheClaimIsSettledOrMissing() {
         jdbc.update("UPDATE billingmaster SET billingstatus=? WHERE billingmaster_no=?", MSPReconcile.SETTLED, MASTER);
         // The settled claim has a pre-receipt detail. There is no rejection to restore.

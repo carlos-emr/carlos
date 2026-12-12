@@ -1915,6 +1915,10 @@
               "container": ""
             },
             {
+              "name": "shouldSerializeOverlappingRefusals_whenTheFolioHasNoLocalClaim",
+              "container": ""
+            },
+            {
               "name": "shouldRequestManualReview_whenLegacyRefusalHasNoArchivedRejection",
               "container": ""
             },
@@ -5751,7 +5755,7 @@
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 36,
+        "BcBillingNativeMariaDbIntegrationTest": 37,
         "BcBillingDaoTransactionIntegrationTest": 4,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,
@@ -10980,6 +10984,20 @@
       ],
       "workstreams": [
         "T08"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanRefusalLocks.java": {
+      "reason": "Check C12 contention on two MariaDB connections, transaction completion and cleanup of uncertain lock ownership.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanRefusalLocksUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-bc-flyway"
+      ],
+      "workstreams": [
+        "T16"
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanC12Dao.java": {

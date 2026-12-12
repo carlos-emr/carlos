@@ -1,0 +1,172 @@
+/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+package io.github.carlos_emr.carlos.billing.CA.BC.dao;
+
+import jakarta.persistence.EntityManager;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import javax.sql.DataSource;
+import org.apache.commons.dbcp2.BasicDataSource;
+import org.hibernate.engine.spi.SessionImplementor;
+import org.hibernate.resource.jdbc.spi.PhysicalConnectionHandlingMode;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+@Tag("unit")
+@Tag("billing")
+class TeleplanRefusalLocksUnitTest {
+    private final EntityManager manager = mock(EntityManager.class);
+    private final SessionImplementor session = mock(SessionImplementor.class, RETURNS_DEEP_STUBS);
+    private final Connection connection = mock(Connection.class);
+    private final BasicDataSource source = mock(BasicDataSource.class);
+    private final PreparedStatement acquire = mock(PreparedStatement.class);
+    private final PreparedStatement release = mock(PreparedStatement.class);
+    private final ResultSet result = mock(ResultSet.class);
+
+    @BeforeEach
+    void prepare() throws SQLException {
+        TransactionSynchronizationManager.initSynchronization();
+        when(manager.unwrap(SessionImplementor.class)).thenReturn(session);
+        var logical = session.getJdbcCoordinator().getLogicalConnection();
+        when(logical.getConnectionHandlingMode()).thenReturn(PhysicalConnectionHandlingMode.DELAYED_ACQUISITION_AND_HOLD);
+        when(logical.getPhysicalConnection()).thenReturn(connection);
+        when(connection.getCatalog()).thenReturn("clinic");
+        when(connection.prepareStatement("SELECT GET_LOCK(?, 0)")).thenReturn(acquire);
+        when(connection.prepareStatement("SELECT RELEASE_LOCK(?)")).thenReturn(release);
+        when(acquire.executeQuery()).thenReturn(result);
+        when(release.executeQuery()).thenReturn(result);
+        when(result.next()).thenReturn(true);
+        when(result.getInt(1)).thenReturn(1);
+    }
+
+    @AfterEach
+    void cleanup() {
+        TransactionSynchronizationManager.clearSynchronization();
+    }
+
+    private void complete(int outcome) {
+        var callbacks = TransactionSynchronizationManager.getSynchronizations();
+        assertThat(callbacks).hasSize(1);
+        callbacks.getFirst().afterCompletion(outcome);
+    }
+
+    @Test
+    void shouldReleaseEachDistinctFolioOnce_afterRollback() throws Exception {
+        TeleplanRefusalLocks.acquire(manager, source, 1);
+        TeleplanRefusalLocks.acquire(manager, source, 2);
+        TeleplanRefusalLocks.acquire(manager, source, 1);
+        var keys = ArgumentCaptor.forClass(String.class);
+        verify(acquire, times(2)).setString(eq(1), keys.capture());
+        assertThat(keys.getAllValues()).doesNotHaveDuplicates();
+        verify(release, never()).executeQuery();
+        complete(TransactionSynchronization.STATUS_ROLLED_BACK);
+        for (String key : keys.getAllValues()) verify(release).setString(1, key);
+        verify(release, times(2)).executeQuery();
+        verifyNoInteractions(source);
+    }
+
+    @Test
+    void shouldReturnBusyAndReleaseEarlierFolios_whenAnotherWriterHoldsTheNextOne() throws Exception {
+        when(result.getInt(1)).thenReturn(1, 0, 1);
+        TeleplanRefusalLocks.acquire(manager, source, 1);
+        assertThatThrownBy(() -> TeleplanRefusalLocks.acquire(manager, source, 2))
+                .isInstanceOf(TeleplanC12Dao.RefusalBusyException.class);
+        complete(TransactionSynchronization.STATUS_ROLLED_BACK);
+        verify(release).executeQuery();
+        verifyNoInteractions(source);
+    }
+
+    @Test
+    void shouldFailBeforeAcquisition_whenConnectionsCanReturnToThePoolAtCommit() {
+        when(session.getJdbcCoordinator().getLogicalConnection().getConnectionHandlingMode())
+                .thenReturn(PhysicalConnectionHandlingMode.DELAYED_ACQUISITION_AND_RELEASE_AFTER_TRANSACTION);
+        assertThatThrownBy(() -> TeleplanRefusalLocks.acquire(manager, source, 1))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("holds its connection");
+        verifyNoInteractions(acquire);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void shouldRejectAnUnknownDatabase(String catalog) throws Exception {
+        when(connection.getCatalog()).thenReturn(catalog);
+        assertThatThrownBy(() -> TeleplanRefusalLocks.acquire(manager, source, 1))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("database");
+        complete(TransactionSynchronization.STATUS_ROLLED_BACK);
+        verifyNoInteractions(acquire, release);
+    }
+
+    private void assertUncertainAcquisition() {
+        assertThatThrownBy(() -> TeleplanRefusalLocks.acquire(manager, source, 1))
+                .isInstanceOf(IllegalStateException.class).hasCauseInstanceOf(SQLException.class);
+        complete(TransactionSynchronization.STATUS_ROLLED_BACK);
+        verify(source).invalidateConnection(connection);
+    }
+
+    @Test
+    void shouldDiscardTheSession_whenNoRowIsReturned() throws Exception {
+        when(result.next()).thenReturn(false);
+        assertUncertainAcquisition();
+    }
+
+    @Test
+    void shouldDistinguishDatabaseFailureFromContention_whenTheResultIsNull() throws Exception {
+        when(result.getInt(1)).thenReturn(0);
+        when(result.wasNull()).thenReturn(true);
+        assertUncertainAcquisition();
+    }
+
+    @Test
+    void shouldDiscardTheSession_whenTheServerReturnsAnUnexpectedValue() throws Exception {
+        when(result.getInt(1)).thenReturn(-1);
+        assertUncertainAcquisition();
+    }
+
+    @Test
+    void shouldDiscardTheSession_whenReleaseIsUnconfirmed() throws Exception {
+        TeleplanRefusalLocks.acquire(manager, source, 1);
+        when(result.getInt(1)).thenReturn(0);
+        complete(TransactionSynchronization.STATUS_COMMITTED);
+        verify(source).invalidateConnection(connection);
+    }
+
+    @Test
+    void shouldAbortTheSession_whenTheTransactionOutcomeIsUncertainAndThePoolCannotInvalidate() throws Exception {
+        TeleplanRefusalLocks.acquire(manager, source, 1);
+        doThrow(new IllegalStateException("pool failure")).when(source).invalidateConnection(connection);
+        complete(TransactionSynchronization.STATUS_UNKNOWN);
+        verify(connection).abort(any());
+        verify(release, never()).executeQuery();
+    }
+
+    @Test
+    void shouldPreserveTheOriginalFailure_whenEvenAbortFails() throws Exception {
+        doThrow(new SQLException("disconnect")).when(connection).abort(any());
+        when(acquire.executeQuery()).thenThrow(new SQLException("lock result lost"));
+        var otherSource = mock(DataSource.class);
+        assertThatThrownBy(() -> TeleplanRefusalLocks.acquire(manager, otherSource, 1))
+                .hasRootCauseMessage("lock result lost");
+        complete(TransactionSynchronization.STATUS_ROLLED_BACK);
+        verify(connection).abort(any());
+    }
+}

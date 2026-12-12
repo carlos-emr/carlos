@@ -313,6 +313,20 @@ class GenTa2ActionUploadUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRollBackTheFileAndExplainHowToRetry_whenAnotherImportOwnsTheFolio() throws Exception {
+        trackSummaries();
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        org.mockito.Mockito.doThrow(new TeleplanC12Dao.RefusalBusyException()).when(c12Dao).applyRefusal(any());
+        assertThat(upload(REFUSAL, REFUSAL)).isEqualTo(GenTa2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getErrorMessage()).contains("No records", "retry with a new filename");
+        verify(transactions).rollback(transaction);
+        verify(transactions, never()).commit(any());
+        verify(c12Dao).applyRefusal(any());
+    }
+
+    @Test
     void shouldStopForManualReview_whenLegacyRefusalHasNoConfirmedHistory() throws Exception {
         trackSummaries();
         var response = new org.springframework.mock.web.MockHttpServletResponse();

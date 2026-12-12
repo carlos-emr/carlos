@@ -100,10 +100,18 @@ must leave a corrected claim alone. Separate pre-edit explanations on one
 submission remain available. A reused sequence at a different originating
 centre still identifies a distinct claim.
 
-The two-connection test starts an S21 read before a competing upload
+One two-connection test starts an S21 read before a competing upload
 commits a refusal on a settled claim. At `READ COMMITTED`, the waiting
 upload sees the current receipts after locking the claim, suppresses the
 duplicate and keeps a second explanation.
+
+A second test overlaps two uploads for a folio with no local claim. The
+importer takes a MariaDB named lock for each distinct folio on the writing
+connection and holds it until commit or rollback. A competing upload for
+the same folio returns HTTP 409 and rolls back the whole file. Wait for
+the other import to finish and retry with a fresh filename. The test
+checks that the retry leaves exactly two distinct explanations and two
+receipts, with no local claim history.
 
 Each upload runs in one database transaction. The importer records the C12
 row ID and the matching outbound log ID in `teleplan_response_log` without
