@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -425,6 +426,27 @@ class LabPatientUnlinkServiceIntegrationTest extends CarlosTestBase {
         assertThat(filed(wrongPatient)).containsExactly("5.1", "6.2");
         assertThat(archived(wrongPatient)).isEmpty();
         assertThat(routedTo(report)).containsExactly(wrongPatient);
+        assertThat(audit(LogConst.UNLINK)).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveTheCombinedReadingsIntact_whenTheDetachedPartCannotBeRead() {
+        int glucose = dynacarePart(wrongPatient, "FIRST", "QAGLU^Glucose", "12", "H");
+        int sodium = dynacarePart(wrongPatient, "NEXT", "QASOD^Sodium", "145", "N");
+        var before = filedIds(wrongPatient);
+        String requestedRevision = revision(sodium);
+
+        try (var factory = mockStatic(Factory.class)) {
+            factory.when(() -> Factory.getHandler(Integer.toString(sodium))).thenReturn(null);
+            assertThatThrownBy(() -> unlink.unlinkReport(actor, sodium, "incorrect match", "192.0.2.10", requestedRevision))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Cannot read the unlinked Dynacare report");
+        }
+
+        assertThat(filedIds(wrongPatient)).isEqualTo(before);
+        assertThat(routedTo(glucose)).containsExactly(wrongPatient);
+        assertThat(routedTo(sodium)).containsExactly(wrongPatient);
+        assertThat(infos.findLabId(sodium).getResultStatus()).isEqualTo("A");
         assertThat(audit(LogConst.UNLINK)).isEmpty();
     }
 
