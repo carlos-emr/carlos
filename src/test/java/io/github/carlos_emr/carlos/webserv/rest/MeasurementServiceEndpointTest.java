@@ -333,15 +333,53 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         }
 
         private void withOriginalReading() {
+            withOriginalReading("BP", "sitting position");
+        }
+
+        private void withOriginalReading(String type, String instruction) {
             when(mockMeasurementManager.correctMeasurement(any(), eq(123), eq(61), any())).thenAnswer(invocation -> {
                 Measurement original = new Measurement(61);
-                original.setType("BP");
-                original.setMeasuringInstruction("sitting position");
+                original.setType(type);
+                original.setMeasuringInstruction(instruction);
                 original.setDemographicId(123);
                 original.setProviderNo("654321");
                 java.util.function.UnaryOperator<Measurement> prepare = invocation.getArgument(3);
                 return prepare.apply(original);
             });
+        }
+
+        @Test
+        void shouldApplyUnicodeLimitForTheSelectedInstruction_whenCorrectingAReport() throws Exception {
+            allowWriteToExistingPatient();
+            when(mockSecurityInfoManager.hasPrivilege(any(), eq("_measurement"), eq("d"), any())).thenReturn(true);
+            withOriginalReading("ECGT", "resting");
+            configureType("ECGT", "exercise", "11");
+            var rule = new Validations();
+            rule.setMaxLength(4);
+            when(mockValidationsDao.find(11)).thenReturn(rule);
+            String report = "ECG" + new String(Character.toChars(0x1F493));
+            String body = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
+                java.util.Map.of("id", 61, "dataField", report, "measuringInstruction", "exercise"));
+
+            try (Response response = request().path("/measurements/123").put(Entity.json(body))) {
+                assertThat(response.getStatus()).isEqualTo(200);
+                var replacement = responseJson(response).path("measurement");
+                assertThat(replacement.path("dataField").textValue()).isEqualTo(report);
+                assertThat(replacement.path("measuringInstruction").textValue()).isEqualTo("exercise");
+            }
+        }
+
+        @Test
+        void shouldReturnTheOriginalId_whenCorrectionUsesTheIdInThePath() {
+            allowCorrection();
+            withOriginalReading();
+            try (Response response = request().path("/measurements/123/61/correct")
+                    .post(Entity.json("{\"type\":\"BP\",\"dataField\":\"123/81\"}"))) {
+                assertThat(response.getStatus()).isEqualTo(200);
+                var json = responseJson(response);
+                assertThat(json.at("/archivedMeasurementId").intValue()).isEqualTo(61);
+                assertThat(json.at("/measurement/dataField").textValue()).isEqualTo("123/81");
+            }
         }
 
         @Test
@@ -661,16 +699,149 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             }
         }
 
+        /** A clinic text type for OCR'd ECG reports; validation "11" is the seeded "No Validations" rule. */
+        private Validations configureEcgTextType(Integer maxLength) {
+            configureType("ECGT", "", "11");
+            Validations rule = new Validations();
+            rule.setName("No Validations");
+            rule.setMaxLength(maxLength);
+            when(mockValidationsDao.find(11)).thenReturn(rule);
+            return rule;
+        }
+
+        private static String ecgReport(int length) {
+            String text = "FAKE sinus rhythm, rate 72 bpm.\nNo acute ST changes. ";
+            return text.repeat(length / text.length() + 1).substring(0, length);
+        }
+
+        @ParameterizedTest(name = "{0} characters")
+        @ValueSource(ints = {256, 511, MeasurementService.API_DATA_FIELD_MAX_LENGTH})
+        @DisplayName("should record a free-text report longer than 255 characters up to the API ceiling")
+        void shouldRecordFreeTextReport_upToApiCeiling(int length) throws Exception {
+            allowWriteToExistingPatient();
+            configureEcgTextType(null);
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+            String report = ecgReport(length);
+
+            Response response = postNew(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
+                java.util.Map.of("type", "ECGT", "dataField", report)));
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class),
+                argThat(measurement -> report.equals(measurement.getDataField())));
+        }
+
+        @Test
+        @DisplayName("should count a supplementary character as one toward the report and comments limits")
+        void shouldCountCodePoints_whenTextHasSupplementaryCharacters() throws Exception {
+            allowWriteToExistingPatient();
+            configureEcgTextType(null);
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+            // U+1F493 is two UTF-16 units but one character in the utf8mb4 column.
+            String heart = new String(Character.toChars(0x1F493));
+            String report = heart.repeat(MeasurementService.API_DATA_FIELD_MAX_LENGTH);
+            String comments = heart.repeat(255);
+
+            Response response = postNew(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
+                java.util.Map.of("type", "ECGT", "dataField", report, "comments", comments)));
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class),
+                argThat(measurement -> report.equals(measurement.getDataField())
+                    && comments.equals(measurement.getComments())));
+        }
+
+        @Test
+        @DisplayName("should refuse a report one supplementary character over the API ceiling")
+        void shouldRefuseReport_whenCodePointsExceedApiCeiling() throws Exception {
+            String heart = new String(Character.toChars(0x1F493));
+
+            Response response = postNew(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
+                java.util.Map.of("type", "ECGT",
+                    "dataField", heart.repeat(MeasurementService.API_DATA_FIELD_MAX_LENGTH + 1))));
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @Test
+        @DisplayName("should not apply the blood pressure check to a free-text rule whose value contains a slash")
+        void shouldRecordFreeText_whenValueHasSlashUnderNonBloodPressureRule() throws Exception {
+            allowWriteToExistingPatient();
+            configureType("ECGT", "", "11");
+            Validations rule = new Validations();
+            rule.setName("Free text report");
+            rule.setRegularExp("[\\s\\S]*");
+            when(mockValidationsDao.find(11)).thenReturn(rule);
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+
+            Response response = postNew("{\"type\":\"ECGT\",\"dataField\":\"FAKE 1/2 mm ST depression\"}");
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), any(Measurement.class));
+        }
+
+        @Test
+        @DisplayName("should still refuse a blood pressure whose diastolic exceeds its systolic")
+        void shouldRefuseBloodPressure_whenDiastolicExceedsSystolic() {
+            allowWriteToExistingPatient();
+            configureSeededBloodPressureRule();
+
+            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"80/122\"}");
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @Test
+        void shouldApplyConfiguredLengthLimitsInUnicodeCodePoints() throws Exception {
+            allowWriteToExistingPatient();
+            int limit = MeasurementService.API_DATA_FIELD_MAX_LENGTH;
+            configureEcgTextType(limit).setMinLength(limit);
+            String heart = new String(Character.toChars(0x1F493));
+            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+
+            String shortReport = ecgReport(limit - 2) + heart;
+            assertThat(postNew(mapper.writeValueAsString(
+                java.util.Map.of("type", "ECGT", "dataField", shortReport))).getStatus()).isEqualTo(400);
+            verifyNoInteractions(mockMeasurementManager);
+
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+            String report = ecgReport(limit - 1) + heart;
+            assertThat(postNew(mapper.writeValueAsString(
+                java.util.Map.of("type", "ECGT", "dataField", report))).getStatus()).isEqualTo(200);
+            verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class),
+                argThat(measurement -> report.equals(measurement.getDataField())));
+        }
+
+        @Test
+        @DisplayName("should refuse a report longer than its type's own maxLength rule")
+        void shouldRefuseReport_whenLongerThanTypeMaxLength() throws Exception {
+            allowWriteToExistingPatient();
+            configureEcgTextType(300);
+
+            Response response = postNew(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
+                java.util.Map.of("type", "ECGT", "dataField", ecgReport(301))));
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
         static Stream<Arguments> malformedMeasurementBodies() {
-            String tooLong = "x".repeat(Measurement.DATA_FIELD_MAX_LENGTH + 1);
+            String tooLong = "x".repeat(MeasurementService.API_DATA_FIELD_MAX_LENGTH + 1);
             return Stream.of(
                 Arguments.of("empty object", "{}"),
                 Arguments.of("blank type", "{\"type\":\"  \",\"dataField\":\"1\"}"),
                 Arguments.of("type longer than 50 characters",
                     "{\"type\":\"" + "T".repeat(51) + "\",\"dataField\":\"1\"}"),
                 Arguments.of("non-text type", "{\"type\":5,\"dataField\":\"1\"}"),
+                Arguments.of("control-only dataField", "{\"type\":\"BP\",\"dataField\":\"\\u0000\"}"),
                 Arguments.of("blank dataField", "{\"type\":\"BP\",\"dataField\":\" \"}"),
-                Arguments.of("dataField longer than the column",
+                Arguments.of("dataField longer than the API limit",
                     "{\"type\":\"BP\",\"dataField\":\"" + tooLong + "\"}"),
                 Arguments.of("non-text dataField", "{\"type\":\"BP\",\"dataField\":120}"),
                 Arguments.of("null type", "{\"type\":null,\"dataField\":\"1\"}"),
@@ -892,8 +1063,50 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             verifyNoInteractions(mockMeasurementManager);
         }
 
+        static Stream<Arguments> decimalsOutsideBounds() {
+            return Stream.of(
+                Arguments.of(0.0, 100.0, "-0." + "0".repeat(324) + "1"),
+                Arguments.of(0.0, 100.0, "100.000000000000001"),
+                Arguments.of(1.5, 10.0, "1.49999999999999999"),
+                Arguments.of(-1.5, 0.0, "-1.50000000000000001"));
+        }
+
+        @ParameterizedTest
+        @MethodSource("decimalsOutsideBounds")
+        void shouldReturn400_whenRoundingToDoubleWouldHideARangeViolation(double min, double max, String value) {
+            allowWriteToExistingPatient();
+            configureType("BMI", "BMI", "4");
+            var rule = new Validations();
+            rule.setNumeric(true);
+            rule.setMinValue(min);
+            rule.setMaxValue(max);
+            when(mockValidationsDao.find(4)).thenReturn(rule);
+
+            Response response = postNew("{\"type\":\"BMI\",\"dataField\":\"" + value + "\"}");
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
+        @Test
+        void shouldEnforceConfiguredBounds_whenNumericFlagIsAbsent() {
+            allowWriteToExistingPatient();
+            configureType("SC", "", "80");
+            var rule = new Validations();
+            rule.setMinValue(1.0);
+            rule.setMaxValue(5.0);
+            when(mockValidationsDao.find(80)).thenReturn(rule);
+
+            Response response = postNew("{\"type\":\"SC\",\"dataField\":\"5.0000000000000001\"}");
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+            verifyNoInteractions(mockMeasurementManager);
+        }
+
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"0", "300", "82.5"})
+        @ValueSource(strings = {"0", "300", "82.5", "299.99999999999999999", "300.00000000000000000"})
         @DisplayName("should accept a value at either end of the seeded 0 to 300 rule")
         void shouldRecordMeasurement_whenValueIsWithinConfiguredRange(String value) {
             allowWriteToExistingPatient();
@@ -909,26 +1122,28 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                     && "in kg".equals(measurement.getMeasuringInstruction())));
         }
 
-        @Test
-        @DisplayName("should accept a plain number on the seeded numeric rule that has no range")
-        void shouldRecordMeasurement_whenValueSatisfiesUnboundedNumericRule() {
+        @ParameterizedTest
+        @ValueSource(strings = {"0", "1250", "0.5"})
+        @DisplayName("should accept zero and positive numbers for the seeded nonnegative rule")
+        void shouldRecordMeasurement_whenValueSatisfiesNonnegativeRule(String value) {
             allowWriteToExistingPatient();
             configureSeededAlkalinePhosphatase();
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
-            Response response = postNew("{\"type\":\"ALP\",\"dataField\":\"1250\"}");
+            Response response = postNew("{\"type\":\"ALP\",\"dataField\":\"" + value + "\"}");
 
             assertThat(response.getStatus()).isEqualTo(200);
         }
 
-        @Test
-        @DisplayName("should reject text on the seeded numeric rule that has no range")
-        void shouldReturn400_whenValueIsNotNumericForUnboundedNumericRule() {
+        @ParameterizedTest
+        @ValueSource(strings = {"abc", "-1", "-0.01"})
+        @DisplayName("should reject text and negative values for the seeded nonnegative rule")
+        void shouldReturn400_whenValueViolatesNonnegativeRule(String value) {
             allowWriteToExistingPatient();
             configureSeededAlkalinePhosphatase();
 
-            Response response = postNew("{\"type\":\"ALP\",\"dataField\":\"abc\"}");
+            Response response = postNew("{\"type\":\"ALP\",\"dataField\":\"" + value + "\"}");
 
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockMeasurementManager);
@@ -948,10 +1163,11 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockValidationsDao.find(5)).thenReturn(seededWeightRule());
         }
 
-        /** Seeded rule 14, "Numeric Value greater than or equal to 0": numeric, 0/0 range, so no range applies. */
+        /** Seeded rule 14, "Numeric Value greater than or equal to 0": the name supplies the lower bound. */
         private void configureSeededAlkalinePhosphatase() {
             configureType("ALP", "U/L Range 50-300", "14");
             Validations rule = new Validations();
+            rule.setName("Numeric Value greater than or equal to 0");
             rule.setMaxValue(0.0);
             rule.setMinValue(0.0);
             rule.setMaxLength(0);

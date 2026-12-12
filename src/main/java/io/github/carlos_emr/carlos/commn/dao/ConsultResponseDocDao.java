@@ -41,4 +41,9 @@ public interface ConsultResponseDocDao extends AbstractDao<ConsultResponseDoc> {
     List<ConsultResponseDoc> findByResponseId(Integer responseId);
 
     List<Object[]> findLabs(Integer consultResponseId);
+
+    /** Lock active links owned by this patient in ID order before moving them to a revision. */
+    default List<ConsultResponseDoc> findActiveEFormLinksForUpdate(Integer fdid, int patient) {
+        throw new UnsupportedOperationException("This DAO cannot lock patient eForm attachments");
+    }
 }
