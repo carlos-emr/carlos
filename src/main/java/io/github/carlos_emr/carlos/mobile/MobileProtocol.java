@@ -6,7 +6,6 @@ package io.github.carlos_emr.carlos.mobile;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
-import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
@@ -17,6 +16,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.TransactionException;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Instant;
@@ -37,7 +37,10 @@ public class MobileProtocol extends OncePerRequestFilter {
     private final MobileSettings settings;
     private final MobileGrants grants;
 
-    public MobileProtocol(MobileSettings settings, MobileGrants grants) {
+    private final MobileClinical clinical;
+
+    public MobileProtocol(MobileSettings settings, MobileGrants grants, MobileClinical clinical) {
+        this.clinical = clinical;
         this.settings = settings;
         this.grants = grants;
     }
@@ -50,7 +53,7 @@ public class MobileProtocol extends OncePerRequestFilter {
         String id = UUID.randomUUID().toString();
         response.setHeader("X-Correlation-ID", id);
         String path = ContainerRequestPath.of(request);
-        byte[] bytes;
+        var body = new ByteArrayOutputStream();
         try {
             var config = settings.read();
             if (!URI.create(config.issuer()).getPath().equals(request.getContextPath())) {
@@ -63,8 +66,8 @@ public class MobileProtocol extends OncePerRequestFilter {
             }
             Object result = dispatch(request, response, path, config);
             if (result == null) return;
-            bytes = JSON.writeValueAsBytes(result);
-            if (bytes.length > 262144) throw new MobileError(503, "response_limit");
+            JSON.writeValue(body, result);
+            if (body.size() > 262144) throw new MobileError(503, "response_limit");
         } catch (MobileError e) {
             boolean exchange = "/oauth2/token".equals(path);
             int status = exchange && e.status == 401 ? 400 : e.status;
@@ -72,19 +75,21 @@ public class MobileProtocol extends OncePerRequestFilter {
             if (status == 401) response.setHeader("WWW-Authenticate", "DPoP error=\"" + code + "\", algs=\"ES256\"");
             if (status >= 500) LogManager.getLogger(MobileProtocol.class).error("Mobile {} ({})", code, id);
             response.setStatus(status);
-            bytes = error(id, code);
+            error(body, id, code);
         } catch (Exception e) {
             LogManager.getLogger(MobileProtocol.class).error("Mobile failure {} ({})", id, e.getClass().getName());
             boolean unavailable = e instanceof DataAccessException || e instanceof TransactionException;
             response.setStatus(unavailable ? 503 : 500);
-            bytes = error(id, unavailable ? "temporarily_unavailable" : "server_error");
+            error(body, id, unavailable ? "temporarily_unavailable" : "server_error");
         }
         response.setContentType("application/json");
-        response.getOutputStream().write(bytes);
+        response.setContentLength(body.size());
+        body.writeTo(response.getOutputStream());
     }
 
-    private static byte[] error(String id, String code) throws IOException {
-        return JSON.writeValueAsBytes(Map.of("error", code, "correlationId", id));
+    private static void error(ByteArrayOutputStream body, String id, String code) throws IOException {
+        body.reset();
+        JSON.writeValue(body, Map.of("error", code, "correlationId", id));
     }
 
     private Object dispatch(HttpServletRequest req, HttpServletResponse res, String path, MobileSettings.Config config) {
@@ -94,7 +99,7 @@ public class MobileProtocol extends OncePerRequestFilter {
         if (get && "/mobile/v1/capabilities".equals(path)) {
             params(req, Set.of());
             return Map.of("issuer", config.issuer(), "protocol", "OAuth 2.0", "minimumBuild", 1,
-                    "features", List.of("profile.read"));
+                    "features", clinical.features(config, Set.copyOf(MobileSettings.SCOPES)));
         }
         if (get && "/oauth2/authorize".equals(path)) {
             var parameters = params(req, AUTH);
@@ -141,10 +146,22 @@ public class MobileProtocol extends OncePerRequestFilter {
             var expiry = access.grant().getAccessToken().getToken().getExpiresAt();
             var result = Map.of("displayName", actor.getLoggedInProvider().getFormattedName(),
                     "facility", actor.getCurrentFacility().getName(), "timeZone", config.zone().getId(),
-                    "expiresAt", expiry.toString(), "features", List.of("profile.read"));
-            LogAction.addLogStrictInNewTransaction(actor, "Mobile.profile", "authorized",
-                    MobileProof.digest(access.grant().getId()), null, "facility=" + actor.getCurrentFacility().getId());
+                    "expiresAt", expiry.toString(), "features", clinical.features(config, access.scopes()));
+            MobileClinical.audit(access, "profile", null, "authorized");
             return result;
+        }
+        if ("/mobile/v1/schedule".equals(path)) {
+            return clinical.read(access, config, "schedule", null, params(req, Set.of("date", "cursor")), req.getLocale());
+        }
+        if ("/mobile/v1/statuses".equals(path)) {
+            return clinical.read(access, config, "statuses", null, params(req, Set.of()), req.getLocale());
+        }
+        String[] parts = path.split("/", -1);
+        if (parts.length == 6 && "appointments".equals(parts[3]) && "patient".equals(parts[5])) {
+            return clinical.read(access, config, "card", parts[4], params(req, Set.of()), req.getLocale());
+        }
+        if (parts.length == 6 && "patients".equals(parts[3]) && "appointments".equals(parts[5])) {
+            return clinical.read(access, config, "history", parts[4], params(req, Set.of("cursor")), req.getLocale());
         }
         throw new MobileError(404, "not_found");
     }

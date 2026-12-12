@@ -87,4 +87,11 @@ public interface AppointmentManager {
      * @since 2026-04-11
      */
     List<AppointmentListItemDTO> getDayAppointmentDTOs(LoggedInInfo loggedInInfo, Date date, String providerNo);
+
+    /** History without billing enrichment, constrained to the caller before the DAO applies its limit. */
+    default List<Appointment> getOwnHistory(LoggedInInfo actor, int patient, Date from, Date through,
+                                            int offset, int limit) {
+        throw new UnsupportedOperationException("Own appointment history is unavailable");
+    }
+
 }

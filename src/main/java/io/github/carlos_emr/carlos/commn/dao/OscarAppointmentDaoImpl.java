@@ -1151,4 +1151,21 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         return query.getResultList();
     }
 
+
+    @Override
+    public List<Appointment> getProviderHistory(int patient, String provider, int facility,
+                                                Date from, Date through, int offset, int limit) {
+        if (offset < 0 || limit < 1 || limit > 250) throw new IllegalArgumentException("Invalid history batch");
+        return entityManager.createQuery("""
+                select a from Appointment a left join Program p on p.id=a.programId
+                where a.demographicNo=:patient and a.providerNo=:provider
+                  and a.appointmentDate between :start and :end
+                  and (p.facilityId=:facility or p.facilityId is null or p.facilityId<=0)
+                order by a.appointmentDate desc, a.startTime desc, a.id desc
+                """, Appointment.class)
+                .setParameter("patient", patient).setParameter("provider", provider)
+                .setParameter("facility", facility).setParameter("start", from).setParameter("end", through)
+                .setFirstResult(offset).setMaxResults(limit).getResultList();
+    }
+
 }

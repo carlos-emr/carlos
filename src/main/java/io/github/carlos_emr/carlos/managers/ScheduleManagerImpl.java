@@ -672,4 +672,13 @@ public class ScheduleManagerImpl implements ScheduleManager {
                 "programId=" + programId + ", providerNo=" + providerNo + ", demographicId=" + demographicId + ", updatedAfter=" + after);
     }
 
+
+    @Override
+    public List<AppointmentStatus> getStatusCatalogue(LoggedInInfo actor, boolean includeInactive) {
+        if (!securityInfoManager.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r", null)) {
+            throw new jakarta.ws.rs.ForbiddenException("Appointment access denied");
+        }
+        return includeInactive ? appointmentStatusDao.findAll() : appointmentStatusDao.findActive();
+    }
+
 }

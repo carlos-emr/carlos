@@ -369,4 +369,15 @@ public class AppointmentManagerImpl implements AppointmentManager {
         return appointmentDao.findDayAppointmentDTOs(date, providerNo);
     }
 
+
+    @Override
+    public List<Appointment> getOwnHistory(LoggedInInfo actor, int patient, Date from, Date through,
+                                          int offset, int limit) {
+        if (!AppointmentPatientAccess.canReadStrict(actor, securityInfoManager, patient)) {
+            throw new jakarta.ws.rs.ForbiddenException("Appointment access denied");
+        }
+        return appointmentDao.getProviderHistory(patient, actor.getLoggedInProviderNo(), actor.getCurrentFacility().getId(),
+                from, through, offset, limit);
+    }
+
 }

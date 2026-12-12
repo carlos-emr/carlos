@@ -348,7 +348,7 @@ public final class RateLimitFilter implements Filter {
         if (matchedPath == null || !independentPaths.contains(matchedPath)) {
             FixedWindowCounter globalCounter =
                     counterFor(rateKey, defaultRequests, defaultWindowSeconds * 1000L);
-            if (refused(globalCounter, null, rateKey, httpResponse)) {
+            if (refused(globalCounter, null, rateKey, path, httpResponse)) {
                 return;
             }
         }
@@ -360,7 +360,7 @@ public final class RateLimitFilter implements Filter {
             String counterKey = rateKey + "|" + matchedPath;
             FixedWindowCounter pathCounter = counterFor(
                     counterKey, pathConfig.requests, pathConfig.windowSeconds * 1000L);
-            if (refused(pathCounter, pathConfig, rateKey, httpResponse)) {
+            if (refused(pathCounter, pathConfig, rateKey, path, httpResponse)) {
                 return;
             }
         }
@@ -376,11 +376,12 @@ public final class RateLimitFilter implements Filter {
      * @param pathConfig the tier the counter belongs to, or {@code null} for the global counter
      * @param clientIp   the client address, for the log line
      * @param response   the response that carries the 429
+     * @param path container route for selecting the response format
      * @return {@code true} when the request was refused and must not reach the chain
      * @throws IOException if sending the 429 fails
      */
     private boolean refused(FixedWindowCounter counter, RateConfig pathConfig, String clientIp,
-            HttpServletResponse response) throws IOException {
+            String path, HttpServletResponse response) throws IOException {
         if (counter.tryAcquire()) {
             return false;
         }
@@ -397,7 +398,16 @@ public final class RateLimitFilter implements Filter {
         }
         if (!response.isCommitted()) {
             response.setHeader("Retry-After", String.valueOf(counter.retryAfterSeconds()));
-            response.sendError(429, "Too Many Requests");
+            if (path.startsWith("/mobile/v1/") || "/oauth2/token".equals(path)) {
+                String id = java.util.UUID.randomUUID().toString();
+                response.setHeader("Cache-Control", "no-store");
+                response.setHeader("X-Correlation-ID", id);
+                response.setStatus(429);
+                response.setContentType("application/json");
+                response.getWriter().write("{\"error\":\"rate_limited\",\"correlationId\":\"" + id + "\"}");
+            } else {
+                response.sendError(429, "Too Many Requests");
+            }
         }
         return true;
     }

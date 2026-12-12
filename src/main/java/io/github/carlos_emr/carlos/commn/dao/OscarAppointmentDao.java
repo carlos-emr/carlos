@@ -276,4 +276,14 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
         throw new UnsupportedOperationException("Filtered schedule keyset paging is not supported by this DAO");
     }
 
+
+    /**
+     * The legacy history pages all providers together. Constrain provider, date range and known
+     * program facilities before paging. Unresolved programs must reach the caller for diagnosis.
+     */
+    default List<Appointment> getProviderHistory(int patient, String provider, int facility,
+                                                Date from, Date through, int offset, int limit) {
+        throw new UnsupportedOperationException("Provider and facility history is unavailable");
+    }
+
 }

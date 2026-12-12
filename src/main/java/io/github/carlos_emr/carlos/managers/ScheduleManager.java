@@ -218,4 +218,10 @@ public interface ScheduleManager {
         throw new UnsupportedOperationException("Filtered keyset sync is not supported by this manager");
     }
 
+
+    /** The legacy status list stops at 100, which can hide inactive codes still used by older visits. */
+    default List<AppointmentStatus> getStatusCatalogue(LoggedInInfo actor, boolean includeInactive) {
+        throw new UnsupportedOperationException("Complete appointment catalogue is unavailable");
+    }
+
 }

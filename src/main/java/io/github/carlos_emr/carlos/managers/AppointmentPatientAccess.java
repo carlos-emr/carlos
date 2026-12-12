@@ -36,4 +36,12 @@ public final class AppointmentPatientAccess {
         }
         return permitted;
     }
+
+    /** Same global, patient and chart rules as readable(), but a policy lookup failure aborts the request. */
+    public static boolean canReadStrict(LoggedInInfo actor, SecurityInfoManager policy, int patient) {
+        return patient > 0 && actor != null && policy.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r", null)
+                && policy.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r", Integer.toString(patient))
+                && policy.isAllowedAccessToPatientRecord(actor, patient);
+    }
+
 }

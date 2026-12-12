@@ -75,6 +75,18 @@ public class MobileSettings {
         }
     }
 
+    boolean mappingConfigured() {
+        return "program".equals(properties.getProperty("mobile.facilityMapping")) && !statuses().isBlank();
+    }
+
+    String statuses() {
+        return properties.getProperty("mobile.statuses", "");
+    }
+
+    boolean chartNumberApproved() {
+        return "true".equals(properties.getProperty("mobile.chartNumber"));
+    }
+
     private boolean flag(String name) {
         String value = properties.getProperty("mobile." + name, "false");
         if (!Set.of("true", "false").contains(value)) throw new IllegalArgumentException();
