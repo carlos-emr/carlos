@@ -19855,8 +19855,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayContacts2Action.java": {
-      "reason": "These action lifecycle checks cover loading the chart contact panel. They do not measure phone truncation on the rendered page.",
+      "reason": "Exercise the chart contact panel and verify that its heading and tooltip preserve a ten-digit extension.",
       "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayContactsPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/struts/Consolidated3043SpringLifecycleIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/struts/Consolidated3043FieldShimRegressionUnitTest.java"
       ],
