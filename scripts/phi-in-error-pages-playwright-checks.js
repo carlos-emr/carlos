@@ -62,12 +62,23 @@ const SCAN = path.join(__dirname, 'deb-server-log-phi-scan.sh');
 const STATUSES = [400, 403, 404, 405];
 const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
 
+/**
+ * Where a tokened POST probe carries its CSRF token. CSRFGuard reads a classic form POST's token from the
+ * body, so the Struts probes send it there. The REST surface reads it only from the CSRF-TOKEN header
+ * (RestCsrfRequestFilter): a form-encoded POST whose token is in the body is what a cross-site form can
+ * send, so the filter refuses it 403 before any resource is matched, and the 405 probe would never reach
+ * the container's method check.
+ */
+function csrfTokenCarrier(probePath) {
+  return probePath.startsWith('ws/rs/') ? 'header' : 'form';
+}
+
 /*
  * Each probe: { status, as, method?, path, query?, form?, token? }.
  *   as     'full' (the test login), 'clerk' (no sec objects) or 'locked' (doctor locked out of the patient)
  *   query  / form  parameters; the placeholders {N} {HIN} {LAST} {FIRST} are filled with the fixture
  *   token  a POST sends the session's CSRF token (so CSRFGuard lets it reach the action); without it
- *          CSRFGuard answers 403 itself
+ *          CSRFGuard answers 403 itself. csrfTokenCarrier says where the token travels
  * Every probe carries the patient in more than one place so an error page that echoes any of them shows.
  * Routes were chosen by reading the Struts maps and the actions' sendError calls, then confirmed live.
  */
@@ -312,9 +323,10 @@ async function workflow(s) {
     };
     if (method === 'POST') {
       const form = new URLSearchParams(Object.entries(probe.form || {}).map(([key, value]) => [key, fill(value)]));
-      if (probe.token) form.set('CSRF-TOKEN', token);
-      options.data = form.toString();
       options.headers = { ...options.headers, ...FORM };
+      if (probe.token && csrfTokenCarrier(probe.path) === 'header') options.headers['CSRF-TOKEN'] = token;
+      else if (probe.token) form.set('CSRF-TOKEN', token);
+      options.data = form.toString();
     }
     const row = {
       family, status: probe.status, as: probe.as || 'full', method, route: describeRoute(probe.path),
@@ -467,4 +479,4 @@ async function workflow(s) {
 }
 
 if (require.main === module) runWorkflow('phi-in-error-pages', workflow, { openMaster: false });
-module.exports = { workflow, detector, maskedContext, originOf, readAnswer, describeRoute, FAMILIES };
+module.exports = { workflow, detector, maskedContext, originOf, readAnswer, describeRoute, csrfTokenCarrier, FAMILIES };

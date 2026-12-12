@@ -73,9 +73,9 @@ public class ChartUpdateReceiptStore {
     public void requireTransactionalTables(boolean history, boolean legacyChart) {
         // TicklerAttachmentService writes ticklerdocs; the legacy tickler_link store is read-only.
         String[] tables = history
-                ? new String[]{"clinical_chart_update_receipt", "demographic", "casemgmt_note", "casemgmt_issue",
+                ? new String[]{"clinical_chart_update_receipt", "demographic", "document", "casemgmt_note", "casemgmt_issue",
                     "casemgmt_issue_notes", "casemgmt_note_link", "casemgmt_note_lock", "hash_audit"}
-                : new String[]{"clinical_chart_update_receipt", "demographic", "tickler", "ticklerdocs"};
+                : new String[]{"clinical_chart_update_receipt", "demographic", "document", "tickler", "ticklerdocs"};
         for (String table : tables) requireInnoDb(table);
         if (history && legacyChart) requireInnoDb("eChart");
     }

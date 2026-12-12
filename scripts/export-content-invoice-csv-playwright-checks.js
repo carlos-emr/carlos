@@ -91,6 +91,8 @@ async function workflow(s) {
     table = await frame.locator('#bListTable').evaluate(t => ({
       head: [...t.tHead.rows[0].cells].map(c => c.textContent.trim()),
       rows: [...t.tBodies[0].rows].map(r => [...r.cells].map(c => c.textContent.trim())),
+      // The amounts the page marks for export as numbers (data-export-number, #6815); null for text cells.
+      numbers: [...t.tBodies[0].rows].map(r => [...r.cells].map(c => c.dataset.exportNumber ?? null)),
     }));
     const col = table.head.findIndex(title => title === 'INVOICE #');
     h.assert(col >= 0, 'The report has no INVOICE # column');
@@ -156,13 +158,24 @@ async function workflow(s) {
     const html = file.bytes.toString('utf8');
     h.assert(/charset=UTF-8/i.test(html), 'The Excel export does not declare its UTF-8 encoding');
     // Parse the file the way Excel would read its table (an inert DOMParser in the opener, nothing is run), then compare every cell.
-    const grid = await admin.evaluate(source => [...new DOMParser().parseFromString(source, 'text/html').querySelectorAll('tr')]
-      .map(tr => [...tr.cells].map(cell => cell.textContent.trim())), html);
+    const parsed = await admin.evaluate(source => [...new DOMParser().parseFromString(source, 'text/html').querySelectorAll('tr')]
+      .map(tr => [...tr.cells].map(cell => ({ text: cell.textContent.trim(), number: cell.hasAttribute('x:num') }))), html);
+    const grid = parsed.map(row => row.map(cell => cell.text));
     const same = (a, b) => a.length === b.length && a.every((cell, i) => flat(cell) === flat(b[i]));
+    // table-export.js falls back to the shown text when a marker is blank or not a plain amount.
+    const plainNumber = value => typeof value === 'string' && /^-?(0|[1-9]\d*)(\.\d+)?$/.test(value);
     h.assert(grid.length === table.rows.length + 1, `The Excel export has ${grid.length} rows (header included), the report lists ${table.rows.length} plus the header`);
     h.assert(same(grid[0], table.head), 'The Excel header row is not the report header row');
     grid.slice(1).forEach((row, i) => {
-      h.assert(same(row, table.rows[i]), `The Excel export differs from the report in row ${i + 1} (invoice ${table.rows[i][col('INVOICE #')]})`);
+      // A cell the page marks with data-export-number is exported as that plain number (no "$"), as a numeric
+      // x:num cell; every other cell is the text the report shows.
+      const expected = table.rows[i].map((text, j) => (plainNumber(table.numbers[i][j]) ? table.numbers[i][j] : text));
+      h.assert(same(row, expected), `The Excel export differs from the report in row ${i + 1} (invoice ${table.rows[i][col('INVOICE #')]})`);
+      table.numbers[i].forEach((number, j) => {
+        if (plainNumber(number)) {
+          h.assert(parsed[i + 1][j].number, `The Excel export does not mark the ${flat(table.head[j])} amount in row ${i + 1} as a number`);
+        }
+      });
     });
     for (const id of ids) h.assert(grid.some(row => row[col('INVOICE #')] === id), 'The Excel export lacks an owned invoice');
   });

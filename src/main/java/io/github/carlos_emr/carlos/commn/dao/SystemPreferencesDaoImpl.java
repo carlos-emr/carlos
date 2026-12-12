@@ -71,6 +71,14 @@ public class SystemPreferencesDaoImpl extends AbstractDaoImpl<SystemPreferences>
         }
     }
 
+    @Override
+    public <T extends Enum<T>> void upsertPreferences(Map<T, String> values) {
+        // Joins the DAO's class-level transaction, so the whole group commits or rolls back together.
+        for (Map.Entry<T, String> entry : values.entrySet()) {
+            upsertPreference(entry.getKey(), entry.getValue());
+        }
+    }
+
     /**
      * DEPRECATED: use enumerator
      */

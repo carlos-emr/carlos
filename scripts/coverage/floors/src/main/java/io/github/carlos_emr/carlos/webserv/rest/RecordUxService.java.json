@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RecordUxService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "addcb50f6fd77cc64e1c67cc58b1f3527963f16b"
+  },
+  "evidenceSha256": "40055b45de7683708d48ef6bcc4d94bea1a9bf942c89cd6a507ec7781a04ec04"
+}

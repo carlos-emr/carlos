@@ -22,7 +22,7 @@
  */
 const { assert } = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
-const { REFUSED_AGE_TEXT } = require('./clinical-calculators-playwright-checks');
+const { REFUSED_AGE_TEXT, assertRetiredRiskBookmarks } = require('./clinical-calculators-playwright-checks');
 
 const LEGACY_BOOKMARKS = [
   { file: 'OsteoporoticFracture.htm', route: 'ViewOsteoporoticFracture', ageForm: true },
@@ -65,29 +65,8 @@ async function workflow(s) {
   for (const bookmark of LEGACY_BOOKMARKS) {
     await s.step(`${bookmark.file} bookmark reaches the maintained ${bookmark.route}`, () => followBookmark(s, bookmark));
   }
-  await s.step('Framingham/UKPDS takes the patient from its address and refuses an age it cannot use', async () => {
-    const page = await s.context.newPage();
-    try {
-      await page.goto(`${s.config.baseUrl}/encounter/calculators/riskcalc/index.html?sex=F&age=62`);
-      assert(await page.locator('#cAge').inputValue() === '62', 'the age in the address did not prefill the form');
-      assert(await page.locator('#cFemale').isChecked(), 'the sex in the address did not prefill the form');
-      assert(await page.locator('#riskInputRefused').count() === 0, 'a usable age was refused on load');
-      assert(await page.locator('#bp6c3').innerText() !== '', 'the table was not computed on load');
-      // Refuse on the page that already shows an answer, so clearing it is proven.
-      await page.locator('#cAge').fill('82');
-      await page.locator('input.btn[value="Calculate"]').click();
-      assert(/does not apply to a patient aged 82/.test(await page.locator('#riskInputRefused').innerText()),
-        'an 82-year-old typed into a computed page was not refused');
-      assert(await page.locator('#bp6c3').innerText() === '', 'the previous figure was left on screen under the refusal');
-      await page.goto(`${s.config.baseUrl}/encounter/calculators/riskcalc/index.html?sex=M&age=82`);
-      const refused = await page.locator('#riskInputRefused').innerText();
-      assert(/covers ages 30 to 75 years; it does not apply to a patient aged 82/.test(refused),
-        `an 82-year-old must be refused by name on load, not answered for another age: ${JSON.stringify(refused)}`);
-      assert(await page.locator('#cAge').inputValue() === '82', 'the refused age was rewritten');
-    } finally {
-      await page.close();
-    }
-  });
+  await s.step('retired Framingham/UKPDS bookmarks refuse the signed-in clinician', () =>
+    assertRetiredRiskBookmarks(s.context, s.config.baseUrl));
 }
 
 if (require.main === module) runWorkflow('legacy-calculator-bookmarks', workflow, { openPatient: false });

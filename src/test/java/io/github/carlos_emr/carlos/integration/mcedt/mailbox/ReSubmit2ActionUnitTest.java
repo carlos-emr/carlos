@@ -31,6 +31,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtConstants;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtMessageCreator;
+import io.github.carlos_emr.carlos.integration.mcedt.McedtResourceIdException;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -67,6 +68,9 @@ import org.springframework.mock.web.MockHttpServletResponse;
  * for the submit call, the submit call itself, the success and failure messages it turns each response into,
  * and the resource list it then rebuilds into the session ({@code resourceListSent}, {@code resultSize},
  * {@code resourceTypeList}). FAKE data only; the EDT service is a recording stand-in, never a real endpoint.
+ *
+ * <p>The ticked ids are read as whole numbers of any size; an id that is not a number stops the request with
+ * a {@link McedtResourceIdException} (answered with HTTP 400) before any service is asked.</p>
  *
  * <p>The privilege and method rules themselves are also covered by {@code McedtSecurityUnitTest} (the helper
  * asks the write right for {@code requireWrite}); this class pins that this action asks the write right and
@@ -399,16 +403,32 @@ class ReSubmit2ActionUnitTest {
     }
 
     @Test
-    @DisplayName("should turn a blank or non-numeric id into 0 and keep the order of the others")
-    void shouldTurnABadIdIntoZero_whenTheSubmitIsAsked() throws Exception {
+    @DisplayName("should refuse the request, before asking for any service, when a ticked id is not a number")
+    void shouldRefuseWithoutCallingTheService_whenTheResourceIdIsNotANumber() {
         try (Scenario scenario = new Scenario("POST")) {
             scenario.ids("12", "abc", "", "34");
             scenario.edt.answers.put("submit", args -> resultOf(response(12, OK_CODE, "done")));
+            ReSubmit2Action action = scenario.action();
+
+            // The ids are read before the try, so the parse failure leaves the action instead of becoming an error.
+            assertThatThrownBy(action::execute).isInstanceOf(McedtResourceIdException.class);
+            assertThat(scenario.privilegeQuestions).containsExactly("_admin.billing w");
+            assertThat(scenario.factoryAsks).isEmpty();
+            assertThat(scenario.edt.calls).isEmpty();
+            assertThat(scenario.request.getSession().getAttribute("resourceListSent")).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("should submit an id larger than an int unchanged")
+    void shouldSubmitTheIdIntact_whenItIsLargerThanAnInt() throws Exception {
+        try (Scenario scenario = new Scenario("POST")) {
+            scenario.ids("3000000000");
+            scenario.edt.answers.put("submit", args -> resultOf(response(3_000_000_000L, OK_CODE, "done")));
 
             scenario.action().execute();
 
-            assertThat(idsSubmitted(scenario))
-                    .containsExactly(BigInteger.valueOf(12), BigInteger.ZERO, BigInteger.ZERO, BigInteger.valueOf(34));
+            assertThat(idsSubmitted(scenario)).containsExactly(new BigInteger("3000000000"));
         }
     }
 
@@ -599,8 +619,11 @@ class ReSubmit2ActionUnitTest {
             assertThat(first.getDescription()).isEqualTo("first row");
             assertThat(first.getResourceType()).isEqualTo("Type One");
             assertThat(first.getStatus()).isEqualTo(ResourceStatus.DOWNLOADABLE);
-            assertThat(first.getCreateTimestamp()).isSameAs(created);
-            assertThat(first.getModifyTimestamp()).isSameAs(modified);
+            // DetailDataCustom keeps each time stamp as its XML text, so a read answers an equal copy.
+            assertThat(first.getCreateTimestamp()).isEqualTo(created);
+            assertThat(first.getCreateTimestamp().toXMLFormat()).isEqualTo("2026-01-02T03:04:05");
+            assertThat(first.getModifyTimestamp()).isEqualTo(modified);
+            assertThat(first.getModifyTimestamp().toXMLFormat()).isEqualTo("2026-02-03T04:05:06");
             assertThat(first.getResult()).isSameAs(rowResult);
             assertThat(first.getServiceId()).isEqualTo("SENT");
             assertThat(sent.get(1).getResourceID()).isEqualTo(BigInteger.valueOf(22));

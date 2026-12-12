@@ -8,6 +8,7 @@ import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.LabMeasurementFilingQueueDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
@@ -28,6 +29,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 abstract class LabMeasurementFilingTestBase extends CarlosTestBase {
     private static final AtomicInteger NEXT_LAB_NUMBER = new AtomicInteger(7_300_000);
     private final Set<Integer> reports = ConcurrentHashMap.newKeySet();
+    private final Set<Integer> storedMessages = ConcurrentHashMap.newKeySet();
 
     @Autowired
     protected PlatformTransactionManager transactions;
@@ -64,8 +66,23 @@ abstract class LabMeasurementFilingTestBase extends CarlosTestBase {
     }
 
     private Hl7TextInfo persistReport(String accession, int patient) {
+        return persistReport(accession, patient, NEXT_LAB_NUMBER.incrementAndGet());
+    }
+
+    /** The packaged filing queue references the stored message created by the upload transaction. */
+    protected Hl7TextInfo persistUploadedReport(String accession) {
+        var message = new Hl7TextMessage();
+        message.setType("HL7");
+        message.setServiceName("FAKE-CONCURRENT-UPLOAD");
+        message.setBase64EncodedeMessage("TVNIfF5+XCZ8RkFLRQ==");
+        entityManager.persist(message);
+        storedMessages.add(message.getId());
+        return persistReport(accession, fixturePatient(), message.getId());
+    }
+
+    private Hl7TextInfo persistReport(String accession, int patient, int labNumber) {
         Hl7TextInfo info = new Hl7TextInfo();
-        info.setLabNumber(NEXT_LAB_NUMBER.incrementAndGet());
+        info.setLabNumber(labNumber);
         reports.add(info.getLabNumber());
         info.setAccessionNumber(accession);
         info.setFirstName("FAKE");
@@ -114,6 +131,10 @@ abstract class LabMeasurementFilingTestBase extends CarlosTestBase {
                     .setParameter("labs", labNumbers).executeUpdate();
             entityManager.createNativeQuery("delete from providerLabRoutingLock where lab_no in (:labs)")
                     .setParameter("labs", labNumbers).executeUpdate();
+            if (!storedMessages.isEmpty()) {
+                entityManager.createQuery("delete from Hl7TextMessage m where m.id in :owned and m.id in :labs")
+                        .setParameter("owned", storedMessages).setParameter("labs", labNumbers).executeUpdate();
+            }
         });
     }
 }

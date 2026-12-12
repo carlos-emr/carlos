@@ -12,6 +12,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,12 +26,23 @@ public class DemographicProviderReassignmentService {
     private final DemographicManager demographics;
     private final ProviderManager2 providers;
     private final SecurityInfoManager security;
+    private final UserAdminTargetValidator targetValidator;
 
+    /**
+     * Creates the service with Spring-injected collaborators.
+     *
+     * @param demographics    DemographicManager patient record manager
+     * @param providers       ProviderManager2 provider lookup manager
+     * @param security        SecurityInfoManager privilege evaluator
+     * @param targetValidator UserAdminTargetValidator multisite site-scope validator
+     */
+    @Autowired
     public DemographicProviderReassignmentService(DemographicManager demographics, ProviderManager2 providers,
-                                                  SecurityInfoManager security) {
+                                                  SecurityInfoManager security, UserAdminTargetValidator targetValidator) {
         this.demographics = demographics;
         this.providers = providers;
         this.security = security;
+        this.targetValidator = targetValidator;
     }
 
     @Transactional
@@ -51,6 +63,17 @@ public class DemographicProviderReassignmentService {
         if ((!oldProvider.isEmpty() && old == null)
                 || (!newProvider.isEmpty() && providers.getProvider(user, newProvider) == null)) {
             throw new IllegalArgumentException("Select existing providers.");
+        }
+        if (targetValidator.isSiteScoped(user)) {
+            if (!"UpdateMrp".equals(operation) && oldProvider.isEmpty()) {
+                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+            }
+            if (!oldProvider.isEmpty() && !targetValidator.sharesActiveSiteWith(user, oldProvider)) {
+                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+            }
+            if (!newProvider.isEmpty() && !targetValidator.sharesActiveSiteWith(user, newProvider)) {
+                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+            }
         }
         String regex = "^[" + from.toUpperCase(Locale.ROOT) + "-" + to.toUpperCase(Locale.ROOT) + "]";
         if ("UpdateMrp".equals(operation)) {

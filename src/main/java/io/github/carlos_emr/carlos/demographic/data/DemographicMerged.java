@@ -39,6 +39,7 @@
 
 package io.github.carlos_emr.carlos.demographic.data;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
@@ -92,6 +93,9 @@ public class DemographicMerged {
         Integer target = Integer.valueOf(head);
         if (sourceHead.equals(target) || sourceHead.equals(getHead(target))) {
             throw new IllegalArgumentException("Refusing a demographic merge that would create a merge cycle");
+        }
+        if (hasMergedChildren(sourceHead)) {
+            throw new IllegalArgumentException("A source with existing merged charts must remain a head record");
         }
         dm.setDemographicNo(sourceHead);
 
@@ -223,20 +227,26 @@ public class DemographicMerged {
         return null;
     }
 
+    public boolean hasMergedChildren(int patient) {
+        return !dao.findCurrentByMergedTo(patient).isEmpty();
+    }
+
     public ArrayList<String> getTail(String demographic_no) {
-        ArrayList<String> tailArray = new ArrayList<String>();
-
-        List<io.github.carlos_emr.carlos.commn.model.DemographicMerged> dms = dao.findCurrentByMergedTo(Integer.parseInt(demographic_no));
-        for (io.github.carlos_emr.carlos.commn.model.DemographicMerged dm : dms) {
-            tailArray.add(String.valueOf(dm.getDemographicNo()));
+        int head = Integer.parseInt(demographic_no);
+        var records = new ArrayList<String>();
+        var remaining = new ArrayDeque<Integer>();
+        Set<Integer> seen = new HashSet<>();
+        seen.add(head);
+        remaining.add(head);
+        while (!remaining.isEmpty()) {
+            for (var link : dao.findCurrentByMergedTo(remaining.remove())) {
+                int child = link.getDemographicNo();
+                if (seen.add(child)) {
+                    records.add(Integer.toString(child));
+                    remaining.add(child);
+                }
+            }
         }
-
-        int size = tailArray.size();
-        for (int i = 0; i < size; i++) {
-            tailArray.addAll(getTail(tailArray.get(i)));
-        }
-
-        return tailArray;
-
+        return records;
     }
 }

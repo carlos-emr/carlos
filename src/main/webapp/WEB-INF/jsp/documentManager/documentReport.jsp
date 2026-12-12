@@ -561,7 +561,7 @@
                                 <div class="mb-3">
                                         <%--      <label for="viewstatus"><fmt:message key="dms.documentReport.msgViewStatus"/></label>--%>
                                     <select class="form-select" id="viewstatus" name="viewstatus"
-                                            onchange="var val = encodeURIComponent(this.options[this.selectedIndex].value); window.location.href='?function=<carlos:encode value='<%= module %>' context="uriComponent"/>&functionid=<carlos:encode value='<%= moduleid %>' context="uriComponent"/>&view=<carlos:encode value='<%= view %>' context="uriComponent"/>&viewstatus=' + val + '<%=scheduleNavQuerySuffix%>';">
+                                            onchange="var val = encodeURIComponent(this.options[this.selectedIndex].value); window.location.href='?function=<carlos:encode value='<%= module %>' context="uriComponent"/>&functionid=<carlos:encode value='<%= moduleid %>' context="uriComponent"/>&view=<carlos:encode value='<%= view %>' context="uriComponent"/>&viewstatus=' + val + '<%=scheduleNavQuerySuffix%><c:if test="${chartUpdatesDocumentPicker}">&amp;chartUpdates=1<c:if test="${not empty chartUpdateContextToken}">&amp;chartContext=${carlos:forUriComponent(chartUpdateContextToken)}</c:if></c:if>';">
                                         <option value="all"
                                                 <%=viewstatus.equalsIgnoreCase("all") ? "selected" : ""%>><fmt:message key="dms.documentReport.msgAll"/></option>
                                         <option value="deleted"
@@ -577,7 +577,7 @@
                                         <%--          <label for="view"><fmt:message key="dms.documentReport.msgView"/></label>--%>
                                     <select id="viewdoctype<%=i%>" name="view" id="view"
                                             class="form-select"
-                                            onchange="var val = encodeURIComponent(this.options[this.selectedIndex].value); window.location.href='?function=<carlos:encode value='<%= module %>' context="uriComponent"/>&functionid=<carlos:encode value='<%= moduleid %>' context="uriComponent"/>&view=' + val + '<%=scheduleNavQuerySuffix%>';">
+                                            onchange="var val = encodeURIComponent(this.options[this.selectedIndex].value); window.location.href='?function=<carlos:encode value='<%= module %>' context="uriComponent"/>&functionid=<carlos:encode value='<%= moduleid %>' context="uriComponent"/>&view=' + val + '<%=scheduleNavQuerySuffix%><c:if test="${chartUpdatesDocumentPicker}">&amp;chartUpdates=1<c:if test="${not empty chartUpdateContextToken}">&amp;chartContext=${carlos:forUriComponent(chartUpdateContextToken)}</c:if></c:if>';">
                                         <option value=""><fmt:message key="dms.documentReport.msgAll"/></option>
                                         <%
                                             for (int i3 = 0; i3 < doctypes.size(); i3++) {
@@ -674,7 +674,7 @@
                                     <div class="mt-2"><a class="chart-update-launch chart-update-document-link" aria-haspopup="dialog"
                                             data-document-title="<carlos:encode value='<%= curdoc.getDescription() %>' context="htmlAttribute"/>"
                                             data-original-url="${carlos:forHtmlAttribute(ctx)}/documentManager/<carlos:encode value='<%= url %>' context="htmlAttribute"/>"
-                                            href="${carlos:forHtmlAttribute(ctx)}/documentManager/AiChartUpdates?documentId=<carlos:encode value='<%= curdoc.getDocId() %>' context="uriComponent"/>"><fmt:message key="chartUpdates.title"/></a></div>
+                                            href="${carlos:forHtmlAttribute(ctx)}/documentManager/AiChartUpdates?documentId=<carlos:encode value='<%= curdoc.getDocId() %>' context="uriComponent"/><c:if test="${not empty chartUpdateContextToken}">&amp;chartContext=${carlos:forUriComponent(chartUpdateContextToken)}</c:if>"><fmt:message key="chartUpdates.title"/></a></div>
                                     <% } %>
                                 </td>
                                 <td><carlos:encode value='<%= curdoc.getCreatorName() %>' context="html"/>

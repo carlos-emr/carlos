@@ -63,25 +63,28 @@
 </caisi:isModuleLoad>
 
 <%
-    if (session.getAttribute("userrole") == null) {
+    SecurityInfoManager providerControlSecurityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    LoggedInInfo providerControlLoggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    if (session.getAttribute("userrole") == null || providerControlLoggedInInfo == null
+            || providerControlLoggedInInfo.getLoggedInProviderNo() == null) {
         MiscUtils.getLogger().error("userrole is null? logging user out");
         response.sendRedirect(request.getContextPath() + "/logoutPage");
         return;
     }
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
 
-    if (roleName$.indexOf(UserRoleUtils.Roles.er_clerk.name()) != -1) {
+    if (OscarRoleObjectPrivilege.hasExactActiveRole(
+            providerControlSecurityInfoManager, providerControlLoggedInInfo, UserRoleUtils.Roles.er_clerk.name())) {
         response.sendRedirect(request.getContextPath() + "/provider/ViewErClerk");
         return;
     }
 
-    if (roleName$.indexOf("Vaccine Provider") != -1) {
+    if (OscarRoleObjectPrivilege.hasExactActiveRole(
+            providerControlSecurityInfoManager, providerControlLoggedInInfo, "Vaccine Provider")) {
         response.sendRedirect(request.getContextPath() + "/provider/ViewVaccineProvider");
         return;
     }
 
-    SecurityInfoManager providerControlSecurityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    LoggedInInfo providerControlLoggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     if (!ProviderAppointmentReadGate.hasAccess(providerControlSecurityInfoManager, providerControlLoggedInInfo)) {
         MiscUtils.getLogger().error("missing appointment read privilege? logging user out");
         response.sendRedirect(request.getContextPath() + "/logoutPage");

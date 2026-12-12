@@ -36,7 +36,12 @@
     old-password check, CSRF validation, and credential-token consumption are enforced
     by Login2Action on /forcepasswordresetSubmit. Keep this page GET-rendered and avoid adding
     password-changing scriptlets here.
+
+    Layout: the sign-in flow's shared frame (login-shell-head.jspf, login-brand-panel.jspf).
+    The reset form must stay the page's first <form>: setfocus() reads document.forms[0], and
+    scripts/login-playwright-checks.js inspects the first form's action and hidden CSRF input.
 --%>
+<%@ page contentType="text/html;charset=UTF-8" pageEncoding="UTF-8" %>
 
 <%
     String errormsg = "";
@@ -52,28 +57,47 @@
         import="java.lang.*,io.github.carlos_emr.*"
         errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.PasswordPolicy" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%!
     CarlosProperties op = CarlosProperties.getInstance();
-
-    private int passwordPolicyInt(String key, int fallback) {
-        try {
-            return Integer.parseInt(op.getProperty(key, String.valueOf(fallback)).trim());
-        } catch (RuntimeException e) {
-            return fallback;
-        }
-    }
 %>
 
 <%
-    int passwordMinLength = passwordPolicyInt("password_min_length", 8);
-    int passwordMinGroups = passwordPolicyInt("password_min_groups", 3);
+    // Read the rules from PasswordPolicy, the class the server validates with, so the checklist
+    // and the submit-time check describe exactly the policy Login2Action will enforce.
+    PasswordPolicy.Requirements policy = PasswordPolicy.requirements(op);
+    int passwordMinLength = policy.minLength();
+    int passwordMinGroups = policy.minGroups();
+    // Page attributes so the checklist's <fmt:param>s read them through EL.
+    pageContext.setAttribute("passwordMinLength", passwordMinLength);
+    pageContext.setAttribute("passwordMinGroups", passwordMinGroups);
 %>
+<%-- Messages the script shows in alert() boxes. Each is captured here (var= writes nothing)
+     and encoded for the JavaScript string it is used in, never written raw into one: a
+     translation containing a quote ended the string and stopped the whole script from
+     parsing, so every check on the page, the live checklist included, was silently skipped
+     in that language (French "Code d'accès est trop court", from a PIN check this page no
+     longer carries). --%>
+<fmt:message key="provider.providerchangepassword.errorNewPasswordSameAsOld" var="sameAsOldMessage"/>
+<fmt:message key="provider.providerchangepassword.msgOldPasswordError" var="oldPasswordErrorMessage"/>
+<fmt:message key="provider.providerchangepassword.msgPasswordConfirmError" var="passwordConfirmErrorMessage"/>
+<fmt:message key="password.policy.violation.msgPasswordLengthError" var="passwordLengthErrorMessage"/>
+<fmt:message key="password.policy.violation.msgSymbols" var="symbolsMessage"/>
+<fmt:message key="password.policy.violation.msgPasswordStrengthError" var="passwordStrengthErrorMessage"/>
+<fmt:message key="password.policy.violation.msgPasswordGroups" var="passwordGroupsMessage"/>
 
-<html>
+<!DOCTYPE html>
+<%-- lang: the language the page's text is shown in (LocaleUtils.resolveBundleLocale, the locale
+     fmt:message resolves against), so screen readers pronounce it correctly. --%>
+<html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <%@ include file="/WEB-INF/jspf/login-shell-head.jspf" %>
         <title><fmt:message key="provider.providerchangepassword.title"/></title>
 
         <script type="text/javascript">
@@ -86,7 +110,7 @@
             function checkPwdPolicy() {
 
                 if (document.forms[0].oldPassword.value == "") {
-                    alert('<fmt:message key="provider.providerchangepassword.msgOldPasswordError"/>');
+                    alert('${carlos:forJavaScript(oldPasswordErrorMessage)}');
                     setfocus('oldPassword');
                     return false;
                 }
@@ -97,147 +121,163 @@
                     setfocus('newPassword');
                     return false;
                 }
+                // Login2Action refuses a new password equal to the old one while the password
+                // rules are enforced; say so here, in the server's words, before submitting.
+                if (passwordRules.enforced && pwd1 === document.forms[0].oldPassword.value) {
+                    alert('${carlos:forJavaScript(sameAsOldMessage)}');
+                    setfocus('newPassword');
+                    return false;
+                }
                 if (pwd1 != pwd2) {
-                    alert('<fmt:message key="provider.providerchangepassword.msgPasswordConfirmError"/>');
+                    alert('${carlos:forJavaScript(passwordConfirmErrorMessage)}');
                     setfocus('confirmPassword');
                     return false;
                 }
                 return true;
             }
 
+            // The clinic's password rules, from PasswordPolicy.requirements(). Feedback only: the
+            // server re-checks every submission with PasswordPolicy.validate().
+            var passwordRules = {
+                enforced: <%= !policy.ignored() %>,
+                minLength: <%= passwordMinLength %>,
+                minGroups: <%= passwordMinGroups %>,
+                groups: [
+                    "<%= SafeEncode.forJavaScript(policy.lowerChars()) %>",
+                    "<%= SafeEncode.forJavaScript(policy.upperChars()) %>",
+                    "<%= SafeEncode.forJavaScript(policy.digitChars()) %>",
+                    "<%= SafeEncode.forJavaScript(policy.specialChars()) %>"
+                ]
+            };
+
+            // Same counting as PasswordPolicy.countGroups: a group counts once any character of
+            // the password belongs to it.
+            function countPasswordGroups(pwd) {
+                var used = 0;
+                for (var g = 0; g < passwordRules.groups.length; g++) {
+                    for (var i = 0; i < pwd.length; i++) {
+                        if (passwordRules.groups[g].indexOf(pwd.charAt(i)) > -1) {
+                            used++;
+                            break;
+                        }
+                    }
+                }
+                return used;
+            }
+
             function validatePassword(pwd) {
-
-                var password_min_length = <%=passwordMinLength%>;
-                var password_min_groups = <%=passwordMinGroups%>;
-                var password_group_lower_chars = "<%=SafeEncode.forJavaScript(op.getProperty("password_group_lower_chars"))%>";
-                var password_group_upper_chars = "<%=SafeEncode.forJavaScript(op.getProperty("password_group_upper_chars"))%>";
-                var password_group_digits = "<%=SafeEncode.forJavaScript(op.getProperty("password_group_digits"))%>";
-                var password_group_special = "<%=SafeEncode.forJavaScript(op.getProperty("password_group_special"))%>";
-
-                <%
-                if (!Boolean.parseBoolean(op.getProperty("IGNORE_PASSWORD_REQUIREMENTS")))
-                {
-                    %>
-                if (pwd.length < password_min_length) {
-                    alert('<fmt:message key="password.policy.violation.msgPasswordLengthError"/> ' +
-                        password_min_length + ' <fmt:message key="password.policy.violation.msgSymbols"/>');
+                if (!passwordRules.enforced) {
+                    return true;
+                }
+                if (pwd.length < passwordRules.minLength) {
+                    alert('${carlos:forJavaScript(passwordLengthErrorMessage)} ' +
+                        passwordRules.minLength + ' ${carlos:forJavaScript(symbolsMessage)}');
                     return false;
                 }
-
-                var lower = false;
-                var upper = false;
-                var digits = false;
-                var special = false;
-
-                for (var i = 0; i < pwd.length; i++) {
-                    var s = pwd.charAt(i);
-
-                    if (!lower && password_group_lower_chars.indexOf(s) > -1) {
-                        lower = true;
-                    }
-
-                    if (!upper && password_group_upper_chars.indexOf(s) > -1) {
-                        upper = true;
-                    }
-
-                    if (!digits && password_group_digits.indexOf(s) > -1) {
-                        digits = true;
-                    }
-
-                    if (!special && password_group_special.indexOf(s) > -1) {
-                        special = true;
-                    }
-                }
-
-                var groups_used = parseInt(lower ? 1 : 0) + parseInt(upper ? 1 : 0) + parseInt(digits ? 1 : 0) + parseInt(special ? 1 : 0);
-                if (groups_used < password_min_groups) {
-                    alert('<fmt:message key="password.policy.violation.msgPasswordStrengthError"/> ' +
-                        password_min_groups + ' <fmt:message key="password.policy.violation.msgPasswordGroups"/>');
+                if (countPasswordGroups(pwd) < passwordRules.minGroups) {
+                    alert('${carlos:forJavaScript(passwordStrengthErrorMessage)} ' +
+                        passwordRules.minGroups + ' ${carlos:forJavaScript(passwordGroupsMessage)}');
                     return false;
                 }
-                <%
-            }
-            %>
-
                 return true;
             }
 
-            function validatePin(pin) {
-
-                var password_pin_min_length = <%=op.getProperty("password_pin_min_length")%>;
-                var password_group_digits = "<%=SafeEncode.forJavaScript(op.getProperty("password_group_digits"))%>";
-
-                if (pin.length < password_pin_min_length) {
-                    alert('<fmt:message key="password.policy.violation.msgPinLengthError"/> ' +
-                        password_pin_min_length + ' <fmt:message key="password.policy.violation.msgDigits"/>');
-                    return false;
+            // Live checklist under the new-password fields: ticks each rule as it is met, so the
+            // user sees every requirement up front instead of one alert per failed submit.
+            function setPasswordRule(name, met) {
+                var item = document.querySelector('[data-rule="' + name + '"]');
+                if (!item) {
+                    return;
                 }
-
-                for (var i = 0; i < pin.length; i++) {
-                    var s = pin.charAt(i);
-
-                    if (password_group_digits.indexOf(s) == -1) {
-                        alert('<fmt:message key="password.policy.violation.msgPinGroups"/>');
-                        return false;
-                    }
-                }
-
-                return true;
+                item.classList.toggle('met', met);
+                var stateText = document.getElementById(met ? 'ruleMetText' : 'ruleNotMetText');
+                item.querySelector('.rule-state').textContent = stateText ? ' (' + stateText.content.textContent.trim() + ')' : '';
             }
+
+            function updatePasswordRules() {
+                var form = document.forms[0];
+                var pwd = form.newPassword.value;
+                var confirmPwd = form.confirmPassword.value;
+                setPasswordRule('length', pwd.length >= passwordRules.minLength);
+                setPasswordRule('groups', countPasswordGroups(pwd) >= passwordRules.minGroups);
+                setPasswordRule('differs', pwd.length > 0 && pwd !== form.oldPassword.value);
+                setPasswordRule('match', confirmPwd.length > 0 && pwd === confirmPwd);
+            }
+
+            document.addEventListener('DOMContentLoaded', function () {
+                var form = document.forms[0];
+                form.oldPassword.addEventListener('input', updatePasswordRules);
+                form.newPassword.addEventListener('input', updatePasswordRules);
+                form.confirmPassword.addEventListener('input', updatePasswordRules);
+                updatePasswordRules();
+            });
         </script>
     </head>
 
-    <body onLoad="setfocus('oldPassword')" topmargin="0" leftmargin="0" rightmargin="0">
-    <form method="post" action="${pageContext.request.contextPath}/forcepasswordresetSubmit" onsubmit="return checkPwdPolicy();">
-        <table border=0 cellspacing=0 cellpadding=0 width="100%">
-            <tr bgcolor="#486ebd">
-                <th align=CENTER NOWRAP><font face="Helvetica" color="#FFFFFF"><fmt:message key="provider.providerchangepassword.description"/></font></th>
-            </tr>
-        </table>
+    <body class="login-page" onLoad="setfocus('oldPassword')">
+    <div class="login-shell">
 
-        <table width="100%" border="0" cellpadding="2" bgcolor="#eeeeee">
-            <tr>
-                <td><font face="arial" size="2"><fmt:message key="provider.providerchangepassword.msgInstructions"/> &nbsp; <b><fmt:message key="provider.providerchangepassword.msgUpdate"/></b> <fmt:message key="provider.providerchangepassword.msgClickButton"/></font></td>
-            </tr>
+        <%@ include file="/WEB-INF/jspf/login-brand-panel.jspf" %>
 
-        </table>
-        <center>
+        <main class="form-panel">
+            <div class="login-content">
+                <div class="login-card">
+                    <form method="post" action="${pageContext.request.contextPath}/forcepasswordresetSubmit" onsubmit="return checkPwdPolicy();">
+                        <h1 class="login-card-title"><fmt:message key="provider.providerchangepassword.description"/></h1>
+                        <p class="login-card-text">
+                            <fmt:message key="provider.providerchangepassword.msgInstructions"/>
+                            <b><fmt:message key="provider.providerchangepassword.msgUpdate"/></b>
+                            <fmt:message key="provider.providerchangepassword.msgClickButton"/>
+                        </p>
 
-            <p><b><font color='red'><carlos:encode value='<%= errormsg %>' context="html"/>
-            </font></b>
+                        <% if (!errormsg.isEmpty()) { %>
+                        <div class="login-error" role="alert"><carlos:encode value='<%= errormsg %>' context="html"/></div>
+                        <% } %>
 
-            <table border="0" width="100%" cellpadding="4" cellspacing="0">
-                <tr>
-                    <td align="right" width="50%"><font face="arial"><fmt:message key="provider.providerchangepassword.msgEnterOld"/> &nbsp; <b><fmt:message key="provider.providerchangepassword.formOldPassword"/>:</b></font></td>
-                    <td><input type=password name="oldPassword" value="" size=20
-                               maxlength=32></td>
-                </tr>
-                <tr>
-                    <td width="50%" align="right"><font face="arial"><fmt:message key="provider.providerchangepassword.msgChooseNew"/> &nbsp; <b><fmt:message key="provider.providerchangepassword.formNewPassword"/>:</b></font></td>
-                    <td><input type=password name="newPassword" value="" size=20
-                               maxlength=32> <font size="-2">(<fmt:message key="provider.providerchangepassword.msgAtLeast"/>
-                        <%=passwordMinLength%> <fmt:message key="provider.providerchangepassword.msgSymbols"/>)</font></td>
-                </tr>
-                <tr>
-                    <td width="50%" align="right"><font face="arial"><fmt:message key="provider.providerchangepassword.msgConfirm"/> &nbsp; <b><fmt:message key="provider.providerchangepassword.formNewPassword"/>:</b></font></td>
-                    <td><input type=password name="confirmPassword" value="" size=20
-                               maxlength=32> <font size="-2">(<fmt:message key="provider.providerchangepassword.msgAtLeast"/>
-                        <%=passwordMinLength%> <fmt:message key="provider.providerchangepassword.msgSymbols"/>)</font></td>
-                </tr>
-            </table>
-        </center>
-        <table width="100%" border="0" cellpadding="4" cellspacing="0"
-               bgcolor="#486ebd">
-            <tr>
-                <TD align="center" width="50%"><INPUT TYPE="submit"
-                                                      VALUE='<fmt:message key="provider.providerchangepassword.btnSubmit"/>'
-                                                      SIZE="7"></TD>
-            </tr>
-        </table>
+                        <div class="login-field">
+                            <label for="oldPassword"><fmt:message key="provider.providerchangepassword.msgEnterOld"/> <fmt:message key="provider.providerchangepassword.formOldPassword"/></label>
+                            <input type="password" id="oldPassword" name="oldPassword" value="" maxlength="32"
+                                   autocomplete="current-password">
+                        </div>
 
-        <input type=hidden name='forcedpasswordchange' value='true'/>
-        <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
+                        <div class="login-field">
+                            <label for="newPassword"><fmt:message key="provider.providerchangepassword.msgChooseNew"/> <fmt:message key="provider.providerchangepassword.formNewPassword"/></label>
+                            <input type="password" id="newPassword" name="newPassword" value="" maxlength="32"
+                                   autocomplete="new-password"<% if (!policy.ignored()) { %> aria-describedby="newPasswordRules"<% } %>>
+                            <% if (!policy.ignored()) { %>
+                            <%-- Ticked by updatePasswordRules() as each rule is met. Each item's
+                                 .rule-state text gives screen readers the state the tick shows.
+                                 Shown only while the rules are enforced: with
+                                 IGNORE_PASSWORD_REQUIREMENTS the server checks none of them. --%>
+                            <ul class="password-rules" id="newPasswordRules">
+                                <li data-rule="length"><fmt:message key="password.policy.checklist.minLength"><fmt:param value="${passwordMinLength}"/></fmt:message><span class="rule-state visually-hidden"></span></li>
+                                <li data-rule="groups"><fmt:message key="password.policy.checklist.minGroups"><fmt:param value="${passwordMinGroups}"/></fmt:message><span class="rule-state visually-hidden"></span></li>
+                                <li data-rule="differs"><fmt:message key="password.policy.checklist.differs"/><span class="rule-state visually-hidden"></span></li>
+                            </ul>
+                            <% } %>
+                        </div>
 
-    </form>
+                        <div class="login-field">
+                            <label for="confirmPassword"><fmt:message key="provider.providerchangepassword.msgConfirm"/> <fmt:message key="provider.providerchangepassword.formNewPassword"/></label>
+                            <input type="password" id="confirmPassword" name="confirmPassword" value="" maxlength="32"
+                                   autocomplete="new-password" aria-describedby="confirmPasswordRules">
+                            <ul class="password-rules" id="confirmPasswordRules">
+                                <li data-rule="match"><fmt:message key="password.policy.checklist.match"/><span class="rule-state visually-hidden"></span></li>
+                            </ul>
+                        </div>
+
+                        <template id="ruleMetText"><fmt:message key="password.policy.checklist.met"/></template>
+                        <template id="ruleNotMetText"><fmt:message key="password.policy.checklist.notMet"/></template>
+
+                        <input type="submit" class="login-button"
+                               value='<fmt:message key="provider.providerchangepassword.btnSubmit"/>'>
+
+                        <input type=hidden name='forcedpasswordchange' value='true'/>
+                        <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
+                    </form>
+                </div>
+            </div>
+        </main>
+    </div>
     </body>
 </html>

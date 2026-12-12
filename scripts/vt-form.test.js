@@ -314,16 +314,20 @@ test('each shared comment box is read back from a row its save writes, encoded',
 test('no stored clinical text is printed raw: every output is a CARLOS encoder (issue #4681)', () => {
   // Measurement values, dates, descriptions, instructions, comments, drugs, allergies and ongoing
   // concerns are stored free text. check-encoder-null-safety.sh does not flag raw EL or <%= %>
-  // output, so this is the guard. Server-controlled context-path/scheme output and the
+  // output, so this is the guard. Server-controlled context-path output and the
   // security-tag/guard scriptlets are the only allowed raw output.
   const body = jsp.replace(/<%--[\s\S]*?--%>/g, '');
   const printed = [...body.matchAll(/<%=([\s\S]*?)%>/g)].map(match => match[1].trim());
   assert.deepEqual(printed.filter(expression => /getAttribute/.test(expression)), [],
     'request attributes must never be printed through <%= %>');
-  // The only scriptlet outputs left are server-controlled URLs and the encoded error list.
+  // The only scriptlet outputs left are server-controlled URLs and the encoded error list. The
+  // <base href> is the encoded context root alone, never the request origin (finding 363).
+  const contextRootBase = 'io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/")';
   for (const expression of printed) {
-    assert(/^(request\.getContextPath\(\)|roleName2\$|true|request\.getScheme\(\) \+ .*|error)$/.test(expression), expression);
+    assert(expression === contextRootBase
+      || /^(request\.getContextPath\(\)|roleName2\$|true|error)$/.test(expression), expression);
   }
+  assert(printed.includes(contextRootBase), 'the <base href> is the encoded context root');
   assert(body.includes('<carlos:encode value="<%= error %>"/>'), 'action errors are encoded');
   // Remove every encoded output in place, then nothing but server-controlled EL may remain. Checking each
   // occurrence where it stands (not whether the same expression is encoded somewhere else) means a raw

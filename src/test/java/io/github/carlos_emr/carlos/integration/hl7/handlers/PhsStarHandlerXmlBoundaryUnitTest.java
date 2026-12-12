@@ -23,6 +23,10 @@ package io.github.carlos_emr.carlos.integration.hl7.handlers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import org.junit.jupiter.api.AfterEach;
@@ -39,6 +43,9 @@ import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.test.hl7.HostileHl7Xml;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
@@ -112,6 +119,24 @@ class PhsStarHandlerXmlBoundaryUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> handler.init(message))
                 .isInstanceOf(HL7Exception.class).hasMessageContaining("document type");
         assertNoRecordTouched();
+    }
+
+    @Test
+    void shouldAuditTheDischargeEventWithoutCopyingItsPatientMessage() throws Exception {
+        PhsStarHandler incoming = spy(handler);
+        doReturn(731).when(incoming).doKeyMatching(anyMap());
+        doNothing().when(incoming).updateAppointmentStatus("E");
+        LoggedInInfo actor = new LoggedInInfo();
+        actor.setLoggedInProvider(new Provider("999998"));
+        String control = "FAKE-CTRL-123";
+        String message = "MSH|^~\\&|TEST|CLINIC|CARLOS|CLINIC|202610011000||ADT^A03|"
+                + control + "|P|2.3\rEVN|A03|202610011000\rPID|1||TEST-731^^^TEST^MR||Synthetic^Patient\rPV1|1|I\r";
+
+        incoming.init(message, actor, "127.0.0.1");
+
+        logActionMock.verify(() -> LogAction.addLog("999998", "incoming_hl7", "ADT^A03",
+                control, "127.0.0.1", "731", null));
+        logActionMock.verifyNoMoreInteractions();
     }
 
     @Test

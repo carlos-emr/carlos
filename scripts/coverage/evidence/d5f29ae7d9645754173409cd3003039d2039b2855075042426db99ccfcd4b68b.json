@@ -1,0 +1,193 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "3193729273bc1f57559a5aded220479bb557ae22",
+  "comparisonSha256": "77edce419b770d5404b633322a2abbaa93d9decf73cb589e6f36092a19e357aa",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Action2Utils.java": {
+      "lines": 16.66,
+      "instructions": 12.5,
+      "branches": 100.0,
+      "sourceBlob": "2f2faeb382723dfadf97af61e0a4414a56a605cc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CDLHandler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b227b9500154ed9c08c3304b6a7a2f2982c80f86"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CLSHandler.java": {
+      "lines": 8.33,
+      "instructions": 9.83,
+      "branches": 100.0,
+      "sourceBlob": "2f4b2999477e9fc752afcd822241e7e2af48d11f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/Message.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8500d7280073a85f3ae03fff96f50002398e3cc6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/OBR.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5dfb2b7e87fd23dd5bb417b2723889f1cae1881d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/OBX.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a38542a74c25bcd27b0b913a8b8672d79f53f3fa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/ORC.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1bb0684b13db83b4529c9453fd257dd66a2fe492"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/PID.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1910e2782781ccd4a3bc2b35c7a75d6d10d57677"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/PIDContainer.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b98aee8d23a56e008371625af9205f08ea3d0c34"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicConverter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9b0d71c27e834a9561bf2700d8b7783d6051f0a6"
+    }
+  },
+  "baselineCommit": "3d376c1b7ecc3cd4146d36be3807f6d6b07f6570",
+  "baselineSourceTree": "3193729273bc1f57559a5aded220479bb557ae22",
+  "baselineTestSourceTree": "736afa5f5829cb774e3781ccf44e53b02e76a14d",
+  "baselineReportSha256": "79d14c55bf5e887ed1fcce11ff7911de63470f1251afd347649e58d20e3dc9cf",
+  "baselineExecutionDataSha256": "a11414746ae7b2e72d892511a5595630d485cb4afdd32a0320f650750d19c032",
+  "baselineTestReportsSha256": "040ca642f4abdcfae13c94a647e424802d9edd100026336727013aca55d74eb4",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact UTF-8 JSON mapping report filenames to their SHA-256 digests, followed by LF.",
+  "baselineLane": "Focused CARLOS beta 11 H2, unit, JSP and service regression run for the 10 Java sources changed against their coverage evidence. Separate from the complete release-lane union.",
+  "baselineTestCounts": {
+    "tests": 255,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Distinct Surefire testcase identities read and validated with scripts/ci/junit_evidence.py.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.admin.service.ClinicRoleAdministrationConcurrencyIntegrationTest",
+    "io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidatorIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.TimelineNoteDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.DefaultNoteServiceTimelineUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.SpringXmlClassReferenceUnitTest",
+    "io.github.carlos_emr.carlos.integration.mcedt.mailbox.Action2UtilsOutboxUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandlerEmbeddedDocumentUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.MessageUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.PathnetImportIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.LabUpload2ActionUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloadsUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.actions.GenerateOutFiles2ActionTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.actions.GenerateReport2ActionUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicConverterUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.RestCsrfRequestFilterUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.SessionRestSecurityIntegrationTest"
+  ],
+  "measuredCounters": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Action2Utils.java": {
+      "coveredLines": 1,
+      "missedLines": 5,
+      "coveredInstructions": 3,
+      "missedInstructions": 21,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CDLHandler.java": {
+      "coveredLines": 1,
+      "missedLines": 0,
+      "coveredInstructions": 6,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CLSHandler.java": {
+      "coveredLines": 1,
+      "missedLines": 11,
+      "coveredInstructions": 6,
+      "missedInstructions": 55,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/Message.java": {
+      "coveredLines": 1,
+      "missedLines": 0,
+      "coveredInstructions": 6,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/OBR.java": {
+      "coveredLines": 2,
+      "missedLines": 0,
+      "coveredInstructions": 14,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/OBX.java": {
+      "coveredLines": 1,
+      "missedLines": 0,
+      "coveredInstructions": 6,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/ORC.java": {
+      "coveredLines": 1,
+      "missedLines": 0,
+      "coveredInstructions": 6,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/PID.java": {
+      "coveredLines": 5,
+      "missedLines": 0,
+      "coveredInstructions": 21,
+      "missedInstructions": 0,
+      "coveredBranches": 2,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/HL7/V2_3/PIDContainer.java": {
+      "coveredLines": 1,
+      "missedLines": 0,
+      "coveredInstructions": 6,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicConverter.java": {
+      "coveredLines": 6,
+      "missedLines": 0,
+      "coveredInstructions": 20,
+      "missedInstructions": 0,
+      "coveredBranches": 2,
+      "missedBranches": 0
+    }
+  },
+  "baselineRun": {
+    "kind": "focused",
+    "pullRequest": 6951,
+    "skippedCases": [],
+    "jdk": "openjdk 25.0.3 2026-04-21 LTS",
+    "jacoco": "0.8.16",
+    "surefire": "3.5.6",
+    "sourceSelection": "PathNet import and diagnostic logging, critical observations, demographic age conversion, Ontario mailbox resource widths, chart history and the surrounding clinical services and access checks.",
+    "command": "mvn -B -ntp -Dmaven.compiler.useIncrementalCompilation=false -DbuildNumber=<baselineCommit> -Dtest=<baselineSelectedTestClasses> -Dtest.forkCount=1 -Dtest.reportsDirectory=<fresh>/surefire -Dtest.coverageDirectory=<fresh>/coverage -Djacoco.destFile=<fresh>/jacoco.exec -Djacoco.dataFile=<fresh>/jacoco.exec test jacoco:report"
+  }
+}

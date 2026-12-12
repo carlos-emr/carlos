@@ -1,0 +1,29 @@
+<%--
+    SPDX-License-Identifier: GPL-2.0-or-later
+    Copyright (C) 2026 CARLOS Contributors
+
+    Left-hand CARLOS brand panel of the sign-in flow's shared frame. Include it as the first
+    child of <div class="login-shell">; see login-shell-head.jspf for the full page skeleton.
+
+    images/carlos-logo.png is listed in LoginFilter's exempt URLs so it loads before sign-in.
+    The logo's alt text is empty because the visible "CARLOS" name beside it already names it;
+    a screen reader would otherwise announce the name twice.
+
+    The tagline spells out the product name (C-A-R-L-O-S), so it is not translated: it is marked
+    lang="en" so a screen reader reading a French, Spanish, Polish or Portuguese page still
+    pronounces it as English.
+
+    @since 2026-11-29
+--%>
+<aside class="brand-panel">
+    <div class="brand-inner">
+        <div class="brand-mark">
+            <img src="${pageContext.request.contextPath}/images/carlos-logo.png" alt=""
+                 width="96" height="96"/>
+        </div>
+        <div lang="en">
+            <div class="brand-name">CARLOS</div>
+            <div class="brand-tagline">Clinical Assisting Recording Ledger Open Source</div>
+        </div>
+    </div>
+</aside>

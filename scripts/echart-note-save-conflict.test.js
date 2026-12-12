@@ -26,6 +26,10 @@ function harness() {
     alert: text => alerts.push(text), deferNoteSaveUntilIssues: () => false,
     clearAutoSaveTimer() {}, setTimer: () => timers++,
     beginNoteSwitchSave: () => () => restored++,
+    // No release of the note's lock is late here: the save goes at once and a refusal is final.
+    editorNoteId: () => '5', whenNoteLockSettled: (noteId, send) => send(),
+    noteLockReleaseLate: () => false, noteLockRefusalMayBeLateRelease: () => false,
+    retryNoteSaveAfterLockCheck() { throw new Error('a refusal is not sent again without a late release'); },
     Form: {serialize: () => 'method=save'},
     CarlosAjax: {request: (url, options) => requests.push(options)},
     DOMParser: class { parseFromString(text) { return {getElementById: id => text === 'valid note pane' && id === 'encMainDiv' ? {} : null}; } },
@@ -81,10 +85,11 @@ function pageHarness(lostNoteLock) {
     needToReleaseLock: false, origCaseNote: '',
     document: {getElementById: () => editor, forms: {caseManagementEntryForm: form, caseManagementViewForm: {method: {}}}},
     beginNoteSwitchSave: () => () => {}, whenStillSignedIn: submit => submit(),
+    editorNoteId: () => '5', whenNoteLockSettled: (noteId, send) => send(),
     releaseHeldNoteInsertions: () => 0,
     $F: () => 'recoverable clinical text', $: () => undefined,
     alert: text => alerts.push(text), deferNoteSaveUntilIssues: () => false,
-    clearAutoSaveTimer() {}, jQuery: noAddons,
+    clearAutoSaveTimer() {}, jQuery: noAddons, window: {},
   };
   vm.createContext(context); vm.runInContext(source.slice(pageStart, pageEnd), context);
   return {context, alerts, get submits() {return submits;}};

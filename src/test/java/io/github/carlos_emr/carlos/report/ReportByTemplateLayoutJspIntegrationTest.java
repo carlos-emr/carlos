@@ -10,7 +10,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
-import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.RBTGroup;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.managers.RBTGroupManager;
@@ -102,7 +101,15 @@ public class ReportByTemplateLayoutJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
-    private static final LoggedInInfo DELEGATED_AUTHOR = new LoggedInInfo();
+    private static final LoggedInInfo DELEGATED_AUTHOR = loggedInAs("999997");
+
+    private static LoggedInInfo loggedInAs(String providerNo) {
+        LoggedInInfo info = new LoggedInInfo();
+        io.github.carlos_emr.carlos.commn.model.Provider provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo(providerNo);
+        info.setLoggedInProvider(provider);
+        return info;
+    }
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -128,6 +135,9 @@ public class ReportByTemplateLayoutJspIntegrationTest {
         when(groups.getGroup(any(), any())).thenReturn(List.of(member));
 
         SecurityInfoManager security = mock(SecurityInfoManager.class);
+        io.github.carlos_emr.carlos.model.security.Secuserrole adminRole = new io.github.carlos_emr.carlos.model.security.Secuserrole();
+        adminRole.setRoleName("admin");
+        when(security.getRoles(any())).thenReturn(List.of(adminRole));
         when(security.hasPrivilegeReadOnly(any(), org.mockito.ArgumentMatchers.eq("_admin"),
                 org.mockito.ArgumentMatchers.eq(SecurityInfoManager.WRITE), org.mockito.ArgumentMatchers.isNull()))
                 .thenAnswer(call -> call.getArgument(0) != DELEGATED_AUTHOR);
@@ -145,9 +155,8 @@ public class ReportByTemplateLayoutJspIntegrationTest {
                         DIRECTORY + "viewTemplate.jsp", DIRECTORY + "resultReport.jsp", DIRECTORY + "templateGroups.jsp",
                         STYLESHEET)
                 .file("/WEB-INF/struts-tags-stand-in.tld", STRUTS_TAGS_STAND_IN)
-                .bean(SecObjPrivilegeDao.class, JspRenderServer.privilegeDaoGranting("admin", "x"))
+                .grantRole("admin", "x", security)
                 .bean(ReportTemplatesDao.class, templates)
-                .bean(SecurityInfoManager.class, security)
                 .bean(RBTGroupManager.class, groups)
                 .start();
     }
@@ -279,7 +288,7 @@ public class ReportByTemplateLayoutJspIntegrationTest {
     private static void signIn(HttpServletRequest request) {
         request.getSession().setAttribute("userrole", "admin");
         request.getSession().setAttribute("user", "999998");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInAs("999998"));
     }
 
     /**

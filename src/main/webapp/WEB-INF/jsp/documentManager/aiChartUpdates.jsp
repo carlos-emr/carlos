@@ -32,6 +32,7 @@
                 <c:param name="function" value="demographic"/>
                 <c:param name="functionid" value="${chartUpdatePatient}"/>
                 <c:param name="chartUpdates" value="1"/>
+                <c:if test="${not empty chartUpdateContextToken}"><c:param name="chartContext" value="${chartUpdateContextToken}"/></c:if>
             </c:url>
             <a class="btn btn-secondary btn-sm" href="${carlos:forHtmlAttribute(chartUpdateBackUrl)}"><fmt:message key="global.btnBack"/></a>
         </c:when>
@@ -115,6 +116,7 @@
                 <form class="proposal-form" method="post" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/documentManager/ApplyAiChartUpdate">
                     <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>">
                     <input type="hidden" name="documentId" value="${carlos:forHtmlAttribute(chartUpdateDocumentId)}">
+                    <c:if test="${not empty chartUpdateContextToken}"><input type="hidden" name="chartContext" value="${carlos:forHtmlAttribute(chartUpdateContextToken)}"></c:if>
                     <input type="hidden" name="reviewToken" value="${carlos:forHtmlAttribute(chartUpdateReview.token)}">
                     <input type="hidden" name="proposalKey" value="${carlos:forHtmlAttribute(proposal.key)}">
                     <input type="hidden" name="chartFingerprint" value="${carlos:forHtmlAttribute(chartUpdateReview.fingerprint)}">
@@ -183,6 +185,7 @@
              POST-only action URL, which a bare fragment would resolve against. --%>
         <c:url var="chartUpdateReviewUrl" value="/documentManager/AiChartUpdates">
             <c:param name="documentId" value="${chartUpdateDocumentId}"/>
+            <c:if test="${not empty chartUpdateContextToken}"><c:param name="chartContext" value="${chartUpdateContextToken}"/></c:if>
         </c:url>
         <c:if test="${not empty chartUpdateRows}">
         <div class="table-responsive">
@@ -247,6 +250,7 @@
     <form class="generation-form" method="post" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/documentManager/GenerateAiChartUpdates" data-discard-confirm="${carlos:forHtmlAttribute(discardForGeneration)}" data-busy-label="${carlos:forHtmlAttribute(generatingLabel)}">
         <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>">
         <input type="hidden" name="documentId" value="${carlos:forHtmlAttribute(chartUpdateDocumentId)}">
+        <c:if test="${not empty chartUpdateContextToken}"><input type="hidden" name="chartContext" value="${carlos:forHtmlAttribute(chartUpdateContextToken)}"></c:if>
         <button class="btn btn-primary btn-sm" type="submit"><fmt:message key="chartUpdates.generate"/></button>
     </form>
     <c:if test="${not empty chartUpdateReview}"></details></section></c:if>

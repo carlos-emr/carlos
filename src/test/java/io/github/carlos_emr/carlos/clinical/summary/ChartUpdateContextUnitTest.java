@@ -21,23 +21,46 @@
  */
 package io.github.carlos_emr.carlos.clinical.summary;
 
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
+import org.springframework.mock.web.MockHttpServletRequest;
+
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.documentManager.IncomingDocumentMutationLock;
+import io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask;
 import io.github.carlos_emr.carlos.managers.*;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.*;
 import org.mockito.MockedStatic;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.QualifierAnnotationAutowireCandidateResolver;
+import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.beans.factory.support.RootBeanDefinition;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.mock.web.MockHttpSession;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -55,8 +78,11 @@ class ChartUpdateContextUnitTest extends CarlosUnitTestBase {
     private final EntityManager em = mock(EntityManager.class);
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final MockHttpSession session = new MockHttpSession();
+    private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final ChartUpdateChartRecords records = mock(ChartUpdateChartRecords.class);
-    private final ChartUpdateContext context = new ChartUpdateContext(security, documents, notes, ticklers, programs, programManager, ticklerAccess, records);
+    private final DocumentDao documentRows = mock(DocumentDao.class);
+    private final ChartUpdateContext context = new ChartUpdateContext(security, documents, notes, ticklers, programs,
+            programManager, ticklerAccess, records, documentRows);
     private MockedStatic<CarlosProperties> settings;
     private MockedStatic<EDocUtil> visibility;
     private MockedStatic<ClinicalSummaryTextExtractor> reader;
@@ -69,8 +95,9 @@ class ChartUpdateContextUnitTest extends CarlosUnitTestBase {
         settings.when(CarlosProperties::getInstance).thenReturn(properties);
         when(properties.getProperty(anyString(), eq("false"))).thenReturn("true");
         when(user.getLoggedInProviderNo()).thenReturn("101");
-        when(user.getSession()).thenReturn(session);
-        session.setAttribute("case_program_id", "10016");
+        request.setSession(session);
+        rememberChart("3001", "10016");
+        session.setAttribute("case_program_id", "10099");
         when(security.hasPrivilege(user, "_edoc", "r", null)).thenReturn(true);
         for (String permission : List.of("_edoc", "_demographic", "_eChart", "_tickler", "_casemgmt.notes")) {
             when(security.hasPrivilege(user, permission, "r", 3001)).thenReturn(true);
@@ -101,10 +128,51 @@ class ChartUpdateContextUnitTest extends CarlosUnitTestBase {
         document.setStatus('A');
         when(documents.getDocument(user, 42)).thenReturn(document);
         reader = mockStatic(ClinicalSummaryTextExtractor.class);
-        reader.when(() -> ClinicalSummaryTextExtractor.document("synthetic.txt", "text/plain"))
-                .thenReturn(new ClinicalSummaryTextExtractor.Extract("Review symptoms.", true, "Complete"));
+        reader.when(() -> ClinicalSummaryTextExtractor.captureDocument("synthetic.txt", "text/plain"))
+                .thenReturn(new ClinicalSummaryTextExtractor.CapturedDocument(
+                        new ClinicalSummaryTextExtractor.Extract("Review symptoms.", true, "Complete"), "original-bytes"));
     }
+    private String rememberChart(String patient, String program) {
+        var chart = new MockHttpServletRequest();
+        chart.setSession(session);
+        chart.setParameter("demographicNo", patient);
+        ChartProgramContext.remember(chart, program);
+        return ChartProgramContext.token(chart);
+    }
+
+    @Test void shouldUseOnlyTheAuthorizedDocumentPatientsProgram() {
+        rememberChart("3002", "10099");
+        assertThat(context.load(user, 42, request).program()).isEqualTo("10016");
+        request.setParameter(ChartProgramContext.PARAMETER, rememberChart("3001", "10016"));
+        rememberChart("3001", "10099");
+        assertThat(context.load(user, 42, request).program()).isEqualTo("10016");
+        request.setParameter("demographicNo", "3002");
+        assertThatThrownBy(() -> context.load(user, 42, request)).isInstanceOf(SecurityException.class);
+        request.removeParameter("demographicNo");
+        request.setParameter(ChartProgramContext.PARAMETER, rememberChart("3002", "10099"));
+        assertThatThrownBy(() -> context.load(user, 42, request)).isInstanceOf(SecurityException.class);
+    }
+
     @AfterEach void tearDown() { reader.close(); visibility.close(); settings.close(); }
+
+    @Test void shouldSelectTheSameDocumentDaoAsTheDocumentEditorWhenBothBeansExist() {
+        var beans = new DefaultListableBeanFactory();
+        beans.setAutowireCandidateResolver(new QualifierAnnotationAutowireCandidateResolver());
+        beans.registerSingleton("security", security);
+        beans.registerSingleton("documents", documents);
+        beans.registerSingleton("notes", notes);
+        beans.registerSingleton("ticklers", ticklers);
+        beans.registerSingleton("programs", programs);
+        beans.registerSingleton("programManager", programManager);
+        beans.registerSingleton("ticklerAccess", ticklerAccess);
+        beans.registerSingleton("records", records);
+        beans.registerSingleton("documentDaoImpl", mock(DocumentDao.class));
+        beans.registerSingleton("documentDao", documentRows);
+        var definition = new RootBeanDefinition(ChartUpdateContext.class);
+        definition.setAutowireMode(AutowireCapableBeanFactory.AUTOWIRE_CONSTRUCTOR);
+        beans.registerBeanDefinition("chartUpdateContext", definition);
+        assertThat(ReflectionTestUtils.getField(beans.getBean(ChartUpdateContext.class), "documentRows")).isSameAs(documentRows);
+    }
 
     @Test void shouldReportEnabled_onlyWhenAllThreeFlagsAreOn() {
         assertThat(ChartUpdateContext.enabled()).isTrue();
@@ -121,32 +189,32 @@ class ChartUpdateContextUnitTest extends CarlosUnitTestBase {
     }
 
     @Test void shouldIdentifyMissingOriginal_withoutStoredHtmlFallback() throws Exception {
-        reader.when(() -> ClinicalSummaryTextExtractor.document("synthetic.txt", "text/plain"))
+        reader.when(() -> ClinicalSummaryTextExtractor.captureDocument("synthetic.txt", "text/plain"))
                 .thenThrow(new java.nio.file.NoSuchFileException("synthetic.txt"));
-        assertThatThrownBy(() -> context.load(user, 42))
+        assertThatThrownBy(() -> context.load(user, 42, request))
                 .isInstanceOf(ChartUpdateContext.OriginalDocumentMissingException.class)
                 .hasMessageContaining("original document file is missing");
         document.setDocxml("<p>Stored original</p>");
-        assertThatThrownBy(() -> context.load(user, 42))
+        assertThatThrownBy(() -> context.load(user, 42, request))
                 .isExactlyInstanceOf(IllegalStateException.class).hasMessageContaining("Reopen the original");
     }
 
     @Test void shouldPreserveOriginalOption_whenExtractionFails() throws Exception {
-        reader.when(() -> ClinicalSummaryTextExtractor.document("synthetic.txt", "text/plain"))
+        reader.when(() -> ClinicalSummaryTextExtractor.captureDocument("synthetic.txt", "text/plain"))
                 .thenThrow(new java.io.IOException("Unreadable text"));
-        assertThatThrownBy(() -> context.load(user, 42))
+        assertThatThrownBy(() -> context.load(user, 42, request))
                 .isExactlyInstanceOf(IllegalStateException.class).hasMessageContaining("Reopen the original");
     }
 
     @Test void shouldReportTextUnavailable_whenStoredFilenameIsRejected() throws Exception {
-        reader.when(() -> ClinicalSummaryTextExtractor.document("synthetic.txt", "text/plain"))
+        reader.when(() -> ClinicalSummaryTextExtractor.captureDocument("synthetic.txt", "text/plain"))
                 .thenThrow(new io.github.carlos_emr.carlos.utility.FileValidationException("Invalid filename"));
-        assertThatThrownBy(() -> context.load(user, 42))
+        assertThatThrownBy(() -> context.load(user, 42, request))
                 .isExactlyInstanceOf(IllegalStateException.class).hasMessageContaining("Reopen the original");
     }
 
     @Test void shouldLoadSourceAndComparison_withoutGrantingWriteAccess() {
-        var snapshot = context.load(user, 42);
+        var snapshot = context.load(user, 42, request);
         assertThat(snapshot.patientId()).isEqualTo(3001);
         assertThat(snapshot.source()).isEqualTo("Review symptoms.");
         verify(em).clear();
@@ -167,7 +235,7 @@ class ChartUpdateContextUnitTest extends CarlosUnitTestBase {
         tickler.setMessage("Restricted reminder");
         when(ticklers.findActiveByDemographicNo(3001)).thenReturn(List.of(tickler));
         when(ticklerAccess.filterTicklersByAccess(List.of(tickler), "101", "10016")).thenReturn(List.of());
-        assertThat(context.load(user, 42).entries()).isEmpty();
+        assertThat(context.load(user, 42, request).entries()).isEmpty();
     }
 
     @Test void shouldExcludeUnsignedNotes_beforeComparison() {
@@ -177,61 +245,156 @@ class ChartUpdateContextUnitTest extends CarlosUnitTestBase {
         note.setReporter_caisi_role("1");
         note.setSigned(false);
         when(notes.getNotes("3001")).thenReturn(List.of(note));
-        context.load(user, 42);
+        context.load(user, 42, request);
         verify(notes).filterNotes(eq(user), eq("101"), argThat(java.util.Collection::isEmpty), eq("10016"));
     }
 
     @Test void shouldRequirePatientDocumentPermission_beforeReadingSource() {
         when(security.hasPrivilege(user, "_edoc", "r", 3001)).thenReturn(false);
-        assertThatThrownBy(() -> context.load(user, 42)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> context.load(user, 42, request)).isInstanceOf(SecurityException.class);
         reader.verifyNoInteractions();
         verifyNoInteractions(ticklers, notes);
     }
 
     @Test void shouldFormatObservationDate_forReminderDefaults() {
         document.setObservationdate(java.sql.Date.valueOf("2026-09-28"));
-        assertThat(context.load(user, 42).date()).isEqualTo("2026-09-28");
+        assertThat(context.load(user, 42, request).date()).isEqualTo("2026-09-28");
         document.setObservationdate(new java.util.Date(java.sql.Date.valueOf("2026-09-28").getTime()));
-        assertThat(context.load(user, 42).date()).isEqualTo("2026-09-28");
+        assertThat(context.load(user, 42, request).date()).isEqualTo("2026-09-28");
     }
 
     @Test void shouldRequirePatientPermissions_beforeReadingSource() {
         when(security.hasPrivilege(user, "_tickler", "r", 3001)).thenReturn(false);
-        assertThatThrownBy(() -> context.load(user, 42)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> context.load(user, 42, request)).isInstanceOf(SecurityException.class);
         reader.verifyNoInteractions();
         verifyNoInteractions(ticklers);
     }
 
     @Test void shouldRejectDocument_whenMislinkedOrUnavailable() {
         document.setDocumentNo(43);
-        assertThatThrownBy(() -> context.load(user, 42)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> context.load(user, 42, request)).isInstanceOf(SecurityException.class);
         document.setDocumentNo(42);
         document.setStatus('D');
-        assertThatThrownBy(() -> context.load(user, 42)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> context.load(user, 42, request)).isInstanceOf(SecurityException.class);
         reader.verifyNoInteractions();
     }
 
     @Test void shouldRequireProgramContext_andMembership() {
-        session.removeAttribute("case_program_id");
-        assertThatThrownBy(() -> context.load(user, 42)).hasMessageContaining("program context");
-        session.setAttribute("case_program_id", "10016");
+        var requestWithoutCapture = new MockHttpServletRequest();
+        requestWithoutCapture.getSession().setAttribute("case_program_id", "10016");
+        assertThatThrownBy(() -> context.load(user, 42, requestWithoutCapture)).hasMessageContaining("program context");
         when(programs.getProgramProvider("101", 10016L)).thenReturn(null);
-        assertThatThrownBy(() -> context.load(user, 42)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> context.load(user, 42, request)).isInstanceOf(SecurityException.class);
         reader.verifyNoInteractions();
     }
 
     @Test void shouldCheckSourceCompleteness_andDetectChanges() {
-        String original = context.load(user, 42).fingerprint();
-        reader.when(() -> ClinicalSummaryTextExtractor.document("synthetic.txt", "text/plain"))
-                .thenReturn(new ClinicalSummaryTextExtractor.Extract("Changed source", true, "Complete"));
-        assertThat(context.load(user, 42).fingerprint()).isNotEqualTo(original);
-        reader.when(() -> ClinicalSummaryTextExtractor.document("synthetic.txt", "text/plain"))
-                .thenReturn(new ClinicalSummaryTextExtractor.Extract("Truncated source", false, "Too long"));
-        assertThatThrownBy(() -> context.load(user, 42)).hasMessageContaining("Complete readable");
+        String original = context.load(user, 42, request).fingerprint();
+        reader.when(() -> ClinicalSummaryTextExtractor.captureDocument("synthetic.txt", "text/plain"))
+                .thenReturn(new ClinicalSummaryTextExtractor.CapturedDocument(
+                        new ClinicalSummaryTextExtractor.Extract("Changed source", true, "Complete"), "changed-bytes"));
+        assertThat(context.load(user, 42, request).fingerprint()).isNotEqualTo(original);
+        reader.when(() -> ClinicalSummaryTextExtractor.captureDocument("synthetic.txt", "text/plain"))
+                .thenReturn(new ClinicalSummaryTextExtractor.CapturedDocument(
+                        new ClinicalSummaryTextExtractor.Extract("Truncated source", false, "Too long"), "truncated-bytes"));
+        assertThatThrownBy(() -> context.load(user, 42, request)).hasMessageContaining("Complete readable");
     }
+    @Test void shouldRefreshFingerprint_whenOnlyOriginalBytesChanged() {
+        var original = context.load(user, 42, request);
+        reader.when(() -> ClinicalSummaryTextExtractor.captureDocument("synthetic.txt", "text/plain"))
+                .thenReturn(new ClinicalSummaryTextExtractor.CapturedDocument(
+                        new ClinicalSummaryTextExtractor.Extract(original.source(), true, "Complete"), "changed-bytes"));
+        var changed = context.load(user, 42, request);
+        assertThat(changed.sourceHash()).isEqualTo(original.sourceHash());
+        assertThat(changed.fingerprint()).isNotEqualTo(original.fingerprint());
+
+        reader.when(() -> ClinicalSummaryTextExtractor.captureDocument("synthetic.txt", "text/plain"))
+                .thenReturn(new ClinicalSummaryTextExtractor.CapturedDocument(
+                        new ClinicalSummaryTextExtractor.Extract(original.source(), true, "Complete"), null));
+        assertThatThrownBy(() -> context.load(user, 42, request)).hasMessageContaining("Complete readable");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {TransactionSynchronization.STATUS_COMMITTED, TransactionSynchronization.STATUS_ROLLED_BACK})
+    void shouldHoldTheCanonicalSourceAndRow_untilApprovalTransactionCompletes(int completion, @TempDir Path root)
+            throws Exception {
+        File source = prepareApprovalFile(root);
+        File directory = source.getParentFile();
+        assertThatThrownBy(() -> context.loadForApproval(user, 42, request)).hasMessageContaining("active transaction");
+        verifyNoInteractions(documentRows);
+
+        try (var otherWriter = Executors.newSingleThreadExecutor()) {
+            Callable<Boolean> canAcquire = () -> {
+                try (var lease = IncomingDocumentMutationLock.tryAcquire(source, directory)) {
+                    return lease.source().equals(source);
+                } catch (BoundedPdfTask.BusyException busy) {
+                    return false;
+                }
+            };
+            TransactionSynchronizationManager.setActualTransactionActive(true);
+            TransactionSynchronizationManager.initSynchronization();
+            try {
+                assertThat(context.loadForApproval(user, 42, request).originalSha256()).isEqualTo("original-bytes");
+                assertThat(otherWriter.submit(canAcquire).get(5, TimeUnit.SECONDS)).isFalse();
+            } finally {
+                completeApproval(completion);
+            }
+            assertThat(otherWriter.submit(canAcquire).get(5, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    @Test void shouldRefuseSourceThatBecomesHiddenWhileWaitingForTheRow(@TempDir Path root) throws Exception {
+        prepareApprovalFile(root);
+        EDoc original = mock(EDoc.class);
+        when(original.getDocId()).thenReturn("42");
+        visibility.when(() -> EDocUtil.listDocs(user, "demographic", "3001", "all", EDocUtil.PRIVATE,
+                        EDocUtil.EDocSort.OBSERVATIONDATE, "active"))
+                .thenReturn(new ArrayList<>(List.of(original)), new ArrayList<>());
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThatThrownBy(() -> context.loadForApproval(user, 42, request)).isInstanceOf(SecurityException.class);
+            verify(documentRows).findForPageMutation(42);
+            reader.verify(() -> ClinicalSummaryTextExtractor.captureLockedDocument(
+                    any(IncomingDocumentMutationLock.Lease.class), eq("text/plain")), never());
+        } finally {
+            completeApproval(TransactionSynchronization.STATUS_ROLLED_BACK);
+        }
+    }
+
+    private File prepareApprovalFile(Path root) throws IOException {
+        Path note = Files.writeString(root.resolve("synthetic.txt"), "FAKE chart review.");
+        var source = note.toFile().getCanonicalFile();
+        var directory = root.toFile().getCanonicalFile();
+        reader.when(ClinicalSummaryTextExtractor::documentDirectory).thenReturn(directory);
+        reader.when(() -> ClinicalSummaryTextExtractor.resolveStoredDocument(directory, "synthetic.txt")).thenReturn(source);
+        reader.when(() -> ClinicalSummaryTextExtractor.captureLockedDocument(
+                any(IncomingDocumentMutationLock.Lease.class), eq("text/plain")))
+                .thenAnswer(call -> {
+                    verify(documentRows).findForPageMutation(42);
+                    var lease = call.getArgument(0, IncomingDocumentMutationLock.Lease.class);
+                    assertThat(lease.source()).isEqualTo(source);
+                    return new ClinicalSummaryTextExtractor.CapturedDocument(
+                            new ClinicalSummaryTextExtractor.Extract("FAKE chart review.", true, "Complete"), "original-bytes");
+                });
+        when(documentRows.findForPageMutation(42)).thenReturn(document);
+        return source;
+    }
+
+    private static void completeApproval(int completion) {
+        try {
+            for (var synchronization : TransactionSynchronizationManager.getSynchronizations()) {
+                synchronization.afterCompletion(completion);
+            }
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
+    }
+
     @Test void shouldRequireNoteReadPermission_beforeShowingChartNotes() {
         when(security.hasPrivilege(user, "_casemgmt.notes", "r", 3001)).thenReturn(false);
-        assertThatThrownBy(() -> context.load(user, 42)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> context.load(user, 42, request)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_casemgmt.notes)");
         reader.verifyNoInteractions();
         verifyNoInteractions(notes, ticklers);
@@ -312,15 +475,15 @@ class ChartUpdateContextUnitTest extends CarlosUnitTestBase {
         when(notes.getNotes("3001")).thenReturn(List.of(note));
         when(notes.filterNotes(eq(user), eq("101"), anyList(), eq("10016"))).thenAnswer(call -> call.getArgument(2));
         when(security.hasPrivilege(user, "_newCasemgmt.familyHistory", "x", 3001)).thenReturn(true);
-        var snapshot = context.load(user, 42);
+        var snapshot = context.load(user, 42, request);
         assertThat(snapshot.entries()).hasSize(1);
         assertThat(snapshot.entries().get(0).destinations()).containsExactly("FamHistory");
         code.setCode("SocHistory");
-        assertThat(context.load(user, 42).fingerprint()).isNotEqualTo(snapshot.fingerprint());
+        assertThat(context.load(user, 42, request).fingerprint()).isNotEqualTo(snapshot.fingerprint());
         var restricted = new io.github.carlos_emr.carlos.model.security.Secobjprivilege();
         restricted.setObjectname_code("_SocHistory$3001"); restricted.setPrivilege_code("w");
         when(security.getSecurityObjects(user)).thenReturn(List.of(restricted));
-        assertThat(context.load(user, 42).entries()).isEmpty();
+        assertThat(context.load(user, 42, request).entries()).isEmpty();
     }
 
     @Test void shouldBuildOnlyAuthorizedPatientNativeLinks_withoutClinicalText() {

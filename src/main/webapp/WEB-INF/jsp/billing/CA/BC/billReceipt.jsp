@@ -370,7 +370,8 @@
                                                                     <strong>Name:</strong></td>
                                                                 <td>
                                                                     <input type="text" class="billTo" maxlength="100"
-                                                                               name="recipientName" size="50"/>
+                                                                               name="recipientName" size="50"
+                                                                               value="${carlos:forHtmlAttribute(billingViewForm.recipientName)}"/>
                                                                 </td>
                                                             </tr>
                                                             <tr>
@@ -378,7 +379,8 @@
                                                                     <strong>Address:</strong></td>
                                                                 <td>
                                                                     <input type="text" class="billTo" maxlength="100"
-                                                                               name="recipientAddress" size="50"/>
+                                                                               name="recipientAddress" size="50"
+                                                                               value="${carlos:forHtmlAttribute(billingViewForm.recipientAddress)}"/>
                                                                 </td>
                                                             </tr>
                                                             <tr>
@@ -386,7 +388,8 @@
                                                                     <strong>City:</strong></td>
                                                                 <td>
                                                                     <input type="text" class="billTo" maxlength="100"
-                                                                               name="recipientCity" size="50"/>
+                                                                               name="recipientCity" size="50"
+                                                                               value="${carlos:forHtmlAttribute(billingViewForm.recipientCity)}"/>
                                                                 </td>
                                                             </tr>
                                                             <tr>
@@ -394,7 +397,8 @@
                                                                     <strong>Province:</strong></td>
                                                                 <td>
                                                                     <input type="text" class="billTo" maxlength="100"
-                                                                               name="recipientProvince" size="50"/>
+                                                                               name="recipientProvince" size="50"
+                                                                               value="${carlos:forHtmlAttribute(billingViewForm.recipientProvince)}"/>
                                                                 </td>
                                                             </tr>
                                                             <tr>
@@ -402,7 +406,8 @@
                                                                     <strong>Postal:</strong></td>
                                                                 <td>
                                                                     <input type="text" class="billTo" maxlength="6"
-                                                                               name="recipientPostal" size="50"/>
+                                                                               name="recipientPostal" size="50"
+                                                                               value="${carlos:forHtmlAttribute(billingViewForm.recipientPostal)}"/>
                                                                 </td>
                                                             </tr>
                                                         </table>
@@ -494,7 +499,10 @@
                                                 <tr align="center">
                                                     <td>
                                                             <span class="rcvPayment">
-                                                                                                           <c:set var="__enc_1"><carlos:encode value='<%= StringUtils.noNull(bean.getBillingNo()) %>' context="uriComponent"/></c:set>
+                                                                                                           <%-- Each line's own bill: a private receipt combines one bill per service line, and
+                                                                 Receive Payment refuses a line that is not on the bill it is given
+                                                                 (issue #6938, W2B-D14-01). --%>
+                                                            <c:set var="__enc_1"><carlos:encode value='<%= StringUtils.noNull(bi.getBillingNo() != null ? bi.getBillingNo() : bean.getBillingNo()) %>' context="uriComponent"/></c:set>
                 <a href="#"
                                                                onClick="popupPage(300,450,'viewReceivePaymentAction?lineNo=<carlos:encode value='<%= String.valueOf(bi.getLineNo()) %>' context="javaScriptAttribute"/>&amp;billNo=<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>')">Receive Payment</a>
                                                             </span>
@@ -654,7 +662,7 @@
                                                     <td rowspan="2">
                                                         <textarea cols="60" style="width:100%;" class="notes"
                                                                        rows="5"
-                                                                       name="messageNotes">&nbsp;</textarea>
+                                                                       name="messageNotes"><carlos:encode value="${billingViewForm.messageNotes}"/></textarea>
                                                     </td>
                                                 </tr>
 

@@ -70,7 +70,8 @@ class JavaMelodyMonitoringConfigurationRegressionTest {
             "/*[local-name()='web-app']/*[local-name()='filter']"
                     + "[*[local-name()='filter-name' and normalize-space()='monitoring']]"
                     + "[*[local-name()='filter-class'"
-                    + " and normalize-space()='net.bull.javamelody.MonitoringFilter']]";
+                    // CarlosMonitoringFilter extends JavaMelody's MonitoringFilter (stream-safe subclass).
+                    + " and normalize-space()='io.github.carlos_emr.carlos.app.CarlosMonitoringFilter']]";
     private static final String SYSTEM_ACTIONS_PARAM =
             "./*[local-name()='init-param']"
                     + "[*[local-name()='param-name'"

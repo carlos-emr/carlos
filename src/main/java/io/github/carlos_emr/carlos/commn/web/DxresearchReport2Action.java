@@ -33,11 +33,14 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import io.github.carlos_emr.carlos.report.export.DxResearchExcel;
+import io.github.carlos_emr.carlos.report.export.ScopedExportDrafts;
+import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -77,6 +80,8 @@ public class DxresearchReport2Action extends ActionSupport {
     HttpServletResponse response = ServletActionContext.getResponse();
 
     private static final String LIST_VIEW = "listview";
+    /** Request attribute holding the opaque export draft token for {@code oscarReportDxReg.jsp}. */
+    public static final String EXPORT_TOKEN_ATTRIBUTE = "dxExportToken";
     private final static String SUCCESS = "success";
     private final static String EDIT_DESC = "editdesc";
     /** The {@code method} value that writes a code description; POST only. */
@@ -241,7 +246,8 @@ public class DxresearchReport2Action extends ActionSupport {
             return getQuickListName();
         }
 
-        request.getSession().setAttribute(LIST_VIEW, new ArrayList<DxRegistedPTInfo>()); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- new empty result list; the page iterates it with <c:forEach>, which rejects a lone bean (former displaytag placeholder DxRegistedPTInfo object, no user input
+        request.setAttribute(LIST_VIEW, new ArrayList<DxRegistedPTInfo>());
+        request.getSession().removeAttribute(LIST_VIEW);
         dxResearchCodingSystem codingSys = new dxResearchCodingSystem();
         request.getSession().setAttribute("codingSystem", codingSys); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- new coding system reference object, no user input
         // Whitelist-validate the existing session value before writing it back (CWE-501).
@@ -256,6 +262,35 @@ public class DxresearchReport2Action extends ActionSupport {
         return SUCCESS;
     }
 
+    @SuppressWarnings("unchecked")
+    private void publishCohortResults(List patientInfo, String statusValue) {
+        List<DxRegistedPTInfo> rows = new ArrayList<>();
+        if (patientInfo != null) {
+            for (Object item : patientInfo) {
+                if (item instanceof DxRegistedPTInfo info) {
+                    rows.add(info);
+                }
+            }
+        }
+        request.setAttribute(LIST_VIEW, rows);
+        request.setAttribute("radiovaluestatus", statusValue);
+        // getSession() never answers null here: only OneIdProtocolBoundaryFilter wraps a request in
+        // SessionCreationForbiddenRequestWrapper, and only for the ONE ID protocol endpoints.
+        request.getSession().removeAttribute(LIST_VIEW); // NOSONAR javabugs:S2259 — session wrapper applies only to ONE ID protocol endpoints
+        request.getSession().setAttribute("Counter", rows.size()); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- integer derived from list size
+        request.getSession().setAttribute("radiovaluestatus", statusValue); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- hardcoded string literal
+        if (!rows.isEmpty()) {
+            ScopedExportDrafts.putDxRegistry(request.getSession(), currentProviderNo(), rows)
+                    .ifPresent(token -> request.setAttribute(EXPORT_TOKEN_ATTRIBUTE, token));
+        }
+    }
+
+    private String currentProviderNo() {
+        return Optional.ofNullable(LoggedInInfo.getLoggedInInfoFromSession(request))
+                .map(LoggedInInfo::getLoggedInProviderNo)
+                .orElse(null);
+    }
+
     public String patientRegistedAll() {
 
         List<String> providerNoList = getValidatedProviderNoList();
@@ -263,22 +298,17 @@ public class DxresearchReport2Action extends ActionSupport {
             return ERROR;
         }
 
-
         List codeSearch = (List) request.getSession().getAttribute("codeSearch");
         List patientInfo = dxresearchdao.patientRegistedAll(codeSearch, providerNoList);
-        request.getSession().setAttribute(LIST_VIEW, patientInfo); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- provider_no validated by getValidatedProviderNoList(); patientInfo is DAO query result
-        if (patientInfo == null || patientInfo.size() == 0) {
-            request.getSession().setAttribute("Counter", 0); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- hardcoded integer
-        } else
-            request.getSession().setAttribute("Counter", patientInfo.size()); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- integer derived from list size
-        request.getSession().setAttribute("radiovaluestatus", "patientRegistedAll"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- hardcoded string literal
+        publishCohortResults(patientInfo, "patientRegistedAll");
         return SUCCESS;
     }
 
     /**
-     * Downloads the session's Dx Research patient list as a completed XLSX file.
-     * Invalid provider/session parameters return HTTP 400; generation failures return HTTP 500
-     * before an attachment is sent. The action's entry point retains the report privilege check.
+     * Downloads the token-bound Dx Research patient cohort as a completed XLSX file.
+     * Invalid provider or token parameters return HTTP 400; expired or unknown drafts return
+     * HTTP 410; generation failures return HTTP 500 before an attachment is sent. The action's
+     * entry point retains the report privilege check.
      *
      * @return String {@link #NONE}, because the response is written directly or an HTTP error is sent
      * @throws IOException if the servlet container cannot send an error response
@@ -288,26 +318,30 @@ public class DxresearchReport2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
+        String exportToken = request.getParameter(ScopedExportDrafts.TOKEN_PARAMETER);
+        if (!ScopedExportDrafts.isValidTokenFormat(exportToken)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        Optional<List<DxRegistedPTInfo>> draft = ScopedExportDrafts.getDxRegistry(
+                request.getSession(false), currentProviderNo(), exportToken);
+        if (draft.isEmpty()) {
+            response.sendError(HttpServletResponse.SC_GONE);
+            return NONE;
+        }
         Path file = null;
         try {
-            Object value = request.getSession().getAttribute(LIST_VIEW);
-            List<DxRegistedPTInfo> patients;
-            if (value instanceof List<?> list) {
-                patients = new ArrayList<>();
-                for (Object patient : list) patients.add((DxRegistedPTInfo) patient);
-            } else if (value instanceof DxRegistedPTInfo patient) {
-                patients = List.of(patient);
-            } else {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                return NONE;
-            }
+            List<DxRegistedPTInfo> patients = draft.get();
             file = io.github.carlos_emr.carlos.utility.PathValidationUtils
                     .createSecureTempFile("carlos-dx-export-", ".xlsx").toPath();
             try (OutputStream output = Files.newOutputStream(file)) {
                 DxResearchExcel.write(output, patients);
             }
             response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-            response.setHeader("Content-disposition", "attachment; filename=dxResearchReport.xlsx");
+            response.setHeader("X-Content-Type-Options", "nosniff");
+            response.setHeader("Cache-Control", "no-store");
+            response.setHeader("Content-Disposition",
+                    ContentDispositionHeader.attachment("dxResearchReport.xlsx", "dxResearchReport.xlsx"));
             response.setContentLengthLong(Files.size(file));
             Files.copy(file, response.getOutputStream());
         } catch (Exception e) {
@@ -337,12 +371,7 @@ public class DxresearchReport2Action extends ActionSupport {
 
         List codeSearch = (List) request.getSession().getAttribute("codeSearch");
         List patientInfo = dxresearchdao.patientRegistedDistincted(codeSearch, providerNoList);
-        request.getSession().setAttribute(LIST_VIEW, patientInfo); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- provider_no validated; values are DAO results
-        if (patientInfo == null || patientInfo.size() == 0) {
-            request.getSession().setAttribute("Counter", 0); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- hardcoded integer
-        } else
-            request.getSession().setAttribute("Counter", patientInfo.size()); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- integer derived from list size
-        request.getSession().setAttribute("radiovaluestatus", "patientRegistedDistincted"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- hardcoded string literal
+        publishCohortResults(patientInfo, "patientRegistedDistincted");
         return SUCCESS;
     }
 
@@ -355,12 +384,7 @@ public class DxresearchReport2Action extends ActionSupport {
 
         List codeSearch = (List) request.getSession().getAttribute("codeSearch");
         List patientInfo = dxresearchdao.patientRegistedDeleted(codeSearch, providerNoList);
-        request.getSession().setAttribute(LIST_VIEW, patientInfo); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- provider_no validated; values are DAO results
-        if (patientInfo == null || patientInfo.size() == 0) {
-            request.getSession().setAttribute("Counter", 0); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- hardcoded integer
-        } else
-            request.getSession().setAttribute("Counter", patientInfo.size()); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- integer derived from list size
-        request.getSession().setAttribute("radiovaluestatus", "patientRegistedDeleted"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- hardcoded string literal
+        publishCohortResults(patientInfo, "patientRegistedDeleted");
         return SUCCESS;
     }
 
@@ -373,12 +397,7 @@ public class DxresearchReport2Action extends ActionSupport {
 
         List codeSearch = (List) request.getSession().getAttribute("codeSearch");
         List patientInfo = dxresearchdao.patientRegistedActive(codeSearch, providerNoList);
-        request.getSession().setAttribute(LIST_VIEW, patientInfo); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- provider_no validated; values are DAO results
-        if (patientInfo == null || patientInfo.size() == 0) {
-            request.getSession().setAttribute("Counter", 0); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- hardcoded integer
-        } else
-            request.getSession().setAttribute("Counter", patientInfo.size()); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- integer derived from list size
-        request.getSession().setAttribute("radiovaluestatus", "patientRegistedActive"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- hardcoded string literal
+        publishCohortResults(patientInfo, "patientRegistedActive");
         return SUCCESS;
     }
 
@@ -391,12 +410,7 @@ public class DxresearchReport2Action extends ActionSupport {
 
         List codeSearch = (List) request.getSession().getAttribute("codeSearch");
         List patientInfo = dxresearchdao.patientRegistedResolve(codeSearch, providerNoList);
-        request.getSession().setAttribute(LIST_VIEW, patientInfo); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- provider_no validated; values are DAO results
-        if (patientInfo == null || patientInfo.size() == 0) {
-            request.getSession().setAttribute("Counter", 0); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- hardcoded integer
-        } else
-            request.getSession().setAttribute("Counter", patientInfo.size()); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- integer derived from list size
-        request.getSession().setAttribute("radiovaluestatus", "patientRegistedResolve"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- hardcoded string literal
+        publishCohortResults(patientInfo, "patientRegistedResolve");
         return SUCCESS;
     }
 

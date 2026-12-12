@@ -19,7 +19,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.DemographicSets;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import java.util.Arrays;
 import java.util.List;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -34,8 +33,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
  * Creating a patient set from the numbered patient fields of the report page: who may do it, what is handed to the
- * set store, and what the action does today with a size that is not a number or with a patient field that is
- * missing. The set store ({@code DemographicSets}) is replaced by a recorder, so only the action's own decisions are
+ * set store, and how a size that is not a count within the limit, a blank patient field or a request that is not a
+ * POST is refused or skipped. The set store ({@code DemographicSets}) is replaced by a recorder, so only the action's own decisions are
  * pinned. All names and numbers are FAKE.
  *
  * @since 2026-12-06
@@ -121,11 +120,10 @@ class RptCreateDemographicSet2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @ParameterizedTest(name = "size \"{0}\"")
-    @ValueSource(strings = {"0", "-1"})
-    @DisplayName("should create no set and still answer success when the size is zero or negative")
-    void shouldCreateNoSet_whenTheSizeIsNotPositive(String size) throws Exception {
-        request.setParameter("size", size);
+    @Test
+    @DisplayName("should create no set and still answer success when the size is zero")
+    void shouldCreateNoSet_whenTheSizeIsZero() throws Exception {
+        request.setParameter("size", "0");
         request.setParameter("demoNo0", "1001");
 
         try (var created = mockConstruction(DemographicSets.class)) {
@@ -135,50 +133,64 @@ class RptCreateDemographicSet2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    /**
-     * Current behaviour, pinned so that a change to it is deliberate: a patient field that is missing is not skipped,
-     * it becomes a {@code null} entry in the list handed to the set store.
-     */
     @Test
-    @DisplayName("should pass a null entry on, as the current behaviour, when a numbered patient field is missing")
-    void shouldPassANullEntryOn_asTheCurrentBehaviourWhenAPatientFieldIsMissing() throws Exception {
-        request.setParameter("size", "2");
+    @DisplayName("should skip a numbered patient field that is missing or blank")
+    void shouldSkipThePatient_whenANumberedPatientFieldIsMissingOrBlank() throws Exception {
+        request.setParameter("size", "3");
         request.setParameter("demoNo0", "1001");
+        request.setParameter("demoNo2", " ");
 
         try (var created = mockConstruction(DemographicSets.class)) {
             assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
 
-            verify(created.constructed().get(0)).addDemographicSet(SET_NAME, Arrays.asList("1001", null));
+            verify(created.constructed().get(0)).addDemographicSet(SET_NAME, List.of("1001"));
         }
     }
 
-    /**
-     * Current behaviour, pinned so that a change to it is deliberate: the size is parsed without a guard, so a size
-     * that is not a whole number ends the request with a {@code NumberFormatException} (a server error) and no set
-     * is built.
-     */
     @ParameterizedTest(name = "size \"{0}\"")
-    @ValueSource(strings = {"abc", "", "2.5", " 2"})
-    @DisplayName("should throw a number format error, as the current behaviour, when the size is not a whole number")
-    void shouldThrowNumberFormatException_asTheCurrentBehaviourWhenTheSizeIsNotANumber(String size) {
+    @ValueSource(strings = {"abc", "", "2.5", "-1", "10001"})
+    @DisplayName("should answer 400 and build no set when the size is not a whole number from 0 to the limit")
+    void shouldAnswerBadRequest_whenTheSizeIsNotAValidCount(String size) throws Exception {
         request.setParameter("size", size);
+        request.setParameter("demoNo0", "1001");
 
         try (var created = mockConstruction(DemographicSets.class)) {
-            assertThatThrownBy(() -> execute()).isInstanceOf(NumberFormatException.class);
+            assertThat(execute()).isEqualTo(ActionSupport.NONE);
+
+            assertThat(response.getStatus()).isEqualTo(400);
             assertThat(created.constructed()).isEmpty();
         }
     }
 
     @Test
-    @DisplayName("should throw a number format error, as the current behaviour, when no size is sent")
-    void shouldThrowNumberFormatException_asTheCurrentBehaviourWhenNoSizeIsSent() {
+    @DisplayName("should answer 400 and build no set when no size is sent")
+    void shouldAnswerBadRequest_whenNoSizeIsSent() throws Exception {
         try (var created = mockConstruction(DemographicSets.class)) {
-            assertThatThrownBy(() -> execute()).isInstanceOf(NumberFormatException.class);
+            assertThat(execute()).isEqualTo(ActionSupport.NONE);
+
+            assertThat(response.getStatus()).isEqualTo(400);
             assertThat(created.constructed()).isEmpty();
         }
     }
 
-    private String execute() {
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"GET", "HEAD"})
+    @DisplayName("should answer 405 and build no set when the request is not a POST")
+    void shouldAnswerMethodNotAllowed_whenTheRequestIsNotAPost(String method) throws Exception {
+        request.setMethod(method);
+        request.setParameter("size", "1");
+        request.setParameter("demoNo0", "1001");
+
+        try (var created = mockConstruction(DemographicSets.class)) {
+            assertThat(execute()).isEqualTo(ActionSupport.NONE);
+
+            assertThat(response.getStatus()).isEqualTo(405);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            assertThat(created.constructed()).isEmpty();
+        }
+    }
+
+    private String execute() throws java.io.IOException {
         try (ServletScope ignored = new ServletScope()) {
             return new RptCreateDemographicSet2Action().execute();
         }

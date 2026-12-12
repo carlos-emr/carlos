@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f513c03310fa9d8b2a4ee17f1d9803bbe9fb12ee",
+  "comparisonSha256": "ec81af01c8ce981159ba87fdce9896570d6a7fe70c0990e966f5d9b038201066",
+  "baselineCommit": "dcc8c52a9d03d3ecc1d78772123a8489f0faf346",
+  "baselineSourceTree": "f513c03310fa9d8b2a4ee17f1d9803bbe9fb12ee",
+  "baselineReportSha256": "cb123b9b01a43df2533852f7490a760f4139d770fc200d1b31bb6bf3426e70a0",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 67,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.report.ReportActionSecurityMigrationUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloadsUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.actions.GenerateReport2ActionUnitTest"
+  ],
+  "baselineTestReportsSha256": "445421b9e2dd9d9967626dbe6384ba35059497b201ba00a50588dd571b30fbf0",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/GenerateReport2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "84aa45e363e1ebe7da3201f2bdd104b4cf5fced1",
+      "instructions": 100.0,
+      "branches": 87.5
+    }
+  }
+}

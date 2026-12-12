@@ -256,7 +256,7 @@ public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements Docume
 
     @Override
     public List<Object[]> findConstultDocsDocsAndProvidersByModule(Module module, Integer moduleId) {
-        Query query = entityManager.createQuery("SELECT d, p, c FROM Document d, Provider p, CtlDocument c WHERE d.doccreator = p.providerNo AND d.id = c.id.documentNo AND c.id.module = ?1 AND c.id.moduleId = ?2");
+        Query query = entityManager.createQuery("SELECT d, p, c FROM Document d, Provider p, CtlDocument c WHERE d.doccreator = p.providerNo AND d.id = c.id.documentNo AND (d.status IS NULL OR d.status <> 'D') AND (c.status IS NULL OR c.status <> 'D') AND c.id.module = ?1 AND c.id.moduleId = ?2");
         query.setParameter(1, module.getName());
         query.setParameter(2, moduleId);
         return query.getResultList();

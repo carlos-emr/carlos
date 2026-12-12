@@ -40,6 +40,9 @@ class LoginWsTokenUnitTest extends CarlosUnitTestBase {
         registerMock(ProviderDao.class, providers);
         registerMock(SoapTokenService.class, tokens);
         registerMock(SecurityManager.class, passwords);
+        var liveness = mock(io.github.carlos_emr.carlos.security.AccountLivenessResolver.class);
+        when(liveness.isLoginLive(41)).thenReturn(true);
+        registerMock(io.github.carlos_emr.carlos.security.AccountLivenessResolver.class, liveness);
         account = new Security();
         account.setId(41);
         account.setProviderNo("41");
@@ -127,11 +130,13 @@ class LoginWsTokenUnitTest extends CarlosUnitTestBase {
     void shouldRefuseTheCorrectPassword_whenThePasswordMustBeResetFirst() {
         // SOAP cannot change a password, so an account awaiting a forced reset gets no token.
         account.setForcePasswordReset(Boolean.TRUE);
-        when(passwords.validatePassword(loginPassword, account)).thenReturn(true);
+        when(passwords.matchesPassword(loginPassword, account.getPassword())).thenReturn(true);
         assertThatThrownBy(() -> login.login2(loginName, loginPassword)).isInstanceOf(NotAuthorisedException.class);
         verify(tokens, never()).issue(any());
-        // As at the web login, the right password for such an account is not a failed attempt.
-        verify(passwords).validatePassword(loginPassword, account);
+        // As at the web login, the right password for such an account is not a failed attempt
+        // and must not trigger hash migration (#6779).
+        verify(passwords).matchesPassword(loginPassword, account.getPassword());
+        verify(passwords, never()).validatePassword(any(), any());
         assertThat(lockouts.constructed()).hasSize(1);
         verify(lockouts.constructed().get(0), never()).updateLoginList(anyString(), anyString());
     }

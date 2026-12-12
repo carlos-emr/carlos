@@ -40,22 +40,11 @@ import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.prescript.dto.DrugListItemDTO;
 import org.springframework.stereotype.Repository;
 
-import io.github.carlos_emr.carlos.util.ConversionUtils;
-
 @Repository("drugDao")
 public class DrugMergedDemographicDaoImpl extends DrugDaoImpl implements DrugMergedDemographicDao {
 
-    @Override
-    public List<Drug> findByDemographicId(Integer demographicId) {
-        List<Drug> result = super.findByDemographicId(demographicId);
-        MergedDemographicTemplate<Drug> template = new MergedDemographicTemplate<Drug>() {
-            @Override
-            public List<Drug> findById(Integer demographic_no) {
-                return DrugMergedDemographicDaoImpl.super.findByDemographicId(demographic_no);
-            }
-        };
-        return template.findMerged(demographicId, result);
-    }
+    // Only terminal queries expand a merge. The inherited prescription and search overloads
+    // delegate to these methods and must not append the same linked patients a second time.
 
     @Override
     public List<Drug> findByDemographicId(Integer demographicId, final Boolean archived) {
@@ -108,18 +97,6 @@ public class DrugMergedDemographicDaoImpl extends DrugDaoImpl implements DrugMer
     }
 
     @Override
-    public List<Drug> findByDemographicIdSimilarDrugOrderByDate(Integer demographicId, final String regionalIdentifier, final String customName, final String brandName) {
-        List<Drug> result = super.findByDemographicIdSimilarDrugOrderByDate(demographicId, regionalIdentifier, customName, brandName);
-        MergedDemographicTemplate<Drug> template = new MergedDemographicTemplate<Drug>() {
-            @Override
-            public List<Drug> findById(Integer demographic_no) {
-                return DrugMergedDemographicDaoImpl.super.findByDemographicIdSimilarDrugOrderByDate(demographic_no, regionalIdentifier, customName, brandName);
-            }
-        };
-        return template.findMerged(demographicId, result);
-    }
-
-    @Override
     public List<Drug> findByDemographicIdSimilarDrugOrderByDate(Integer demographicId, final String regionalIdentifier, final String customName, final String brandName, final String atc) {
         List<Drug> result = super.findByDemographicIdSimilarDrugOrderByDate(demographicId, regionalIdentifier, customName, brandName, atc);
         MergedDemographicTemplate<Drug> template = new MergedDemographicTemplate<Drug>() {
@@ -129,44 +106,6 @@ public class DrugMergedDemographicDaoImpl extends DrugDaoImpl implements DrugMer
             }
         };
         return template.findMerged(demographicId, result);
-    }
-
-    @Override
-    public List<Drug> getUniquePrescriptions(final String demographic_no) {
-        List<Drug> result = super.getUniquePrescriptions(demographic_no);
-        // super.getUniquePrescriptions already finds all the necessary prescriptions
-//		MergedDemographicTemplate<Drug> template = new MergedDemographicTemplate<Drug>() {
-//			@Override
-//			public List<Drug> findById(Integer demographic_no) {
-//				return DrugMergedDemographicDaoImpl.super.getUniquePrescriptions(demographic_no.toString());
-//			}
-//		};
-//		return template.findMerged(ConversionUtils.fromIntString(demographic_no), result);
-        return result;
-    }
-
-    @Override
-    public List<Drug> getPrescriptions(String demographic_no) {
-        List<Drug> result = super.getPrescriptions(demographic_no);
-        MergedDemographicTemplate<Drug> template = new MergedDemographicTemplate<Drug>() {
-            @Override
-            public List<Drug> findById(Integer demographic_no) {
-                return DrugMergedDemographicDaoImpl.super.getPrescriptions(demographic_no.toString());
-            }
-        };
-        return template.findMerged(ConversionUtils.fromIntString(demographic_no), result);
-    }
-
-    @Override
-    public List<Drug> getPrescriptions(String demographic_no, final boolean all) {
-        List<Drug> result = super.getPrescriptions(demographic_no, all);
-        MergedDemographicTemplate<Drug> template = new MergedDemographicTemplate<Drug>() {
-            @Override
-            public List<Drug> findById(Integer demographic_no) {
-                return DrugMergedDemographicDaoImpl.super.getPrescriptions(demographic_no.toString(), all);
-            }
-        };
-        return template.findMerged(ConversionUtils.fromIntString(demographic_no), result);
     }
 
     @Override

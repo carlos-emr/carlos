@@ -40,7 +40,6 @@ import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -84,6 +83,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.match.IMatchManager;
 import io.github.carlos_emr.carlos.match.MatchManager;
 import io.github.carlos_emr.carlos.match.MatchManagerException;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -404,22 +404,14 @@ public class ProgramManager2Action extends ActionSupport {
             searchFacilityId = "0";
         }
 
-        HttpSession session = LoggedInInfo.requireHttpSession(request);
-        String providerNo = (String) session.getAttribute("user");
-        String userrole = (String) session.getAttribute("userrole");
-        if (userrole == null) {
-            userrole = "";
-        }
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        String providerNo = loggedInInfo != null && loggedInInfo.getLoggedInProviderNo() != null
+                ? loggedInInfo.getLoggedInProviderNo()
+                : (String) LoggedInInfo.requireHttpSession(request).getAttribute("user");
 
         List<Program> list = null;
         if ("".equals(searchStatus) || "Any".equals(searchStatus)) {
-            // what is 'any' used for? Temporarily commented them out.
-            // when click 'program list' on PMM, it will not display community programs, only display bed and service programs.
-            // searchStatus = "Any";
-            // searchType = "Any";
-            // searchFacilityId = "0";
-
-            if (userrole.indexOf("admin") != -1) {
+            if (OscarRoleObjectPrivilege.hasExactActiveRole(securityInfoManager, loggedInInfo, "admin")) {
                 list = programManager.getAllPrograms();
             } else {
                 list = programManager.getProgramDomain(providerNo);

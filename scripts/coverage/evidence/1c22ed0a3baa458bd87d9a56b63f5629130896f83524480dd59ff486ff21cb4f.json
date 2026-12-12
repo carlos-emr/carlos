@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "55529e02520eaa872d04494ac80c75b36431dab9",
+  "comparisonSha256": "4b7489d0cdbd19a437ab4a90c03dcd751bb3fc33e24ef15ba16fdc162bfe389c",
+  "baselineCommit": "2ce75e623b104eb42949be00004976bb6a17416c",
+  "baselineSourceTree": "55529e02520eaa872d04494ac80c75b36431dab9",
+  "baselineReportSha256": "4b4b11809d326f6f25edab7c144d9bdcd118b5c57e5aa84d28c5ff112c8be226",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 882,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 6
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.admin.service.OAuthClientRevocationServiceUnitTest",
+    "io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateServiceUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.AdminJsonActionsUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.SecurityAdminWriteActionsUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.SecurityDelete2ActionTest",
+    "io.github.carlos_emr.carlos.admin.web.SecurityUpdate2ActionUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.UnLock2ActionLockListIntegrationTest",
+    "io.github.carlos_emr.carlos.admin.web.UnLock2ActionUnitTest",
+    "io.github.carlos_emr.carlos.app.CanonicalContextDestinationUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.SecurityAndOAuthTokenDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.SecurityDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.SoapTokenHousekeepingDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.login.Login2ActionForcedPasswordResetUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginCheckLoginBeanUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginCheckLoginLockExpiryUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginCheckLoginUnlockUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginInfoBeanUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginLockoutConcurrencyUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginPasswordWhitespaceUnitTest",
+    "io.github.carlos_emr.carlos.login.OAuthEncodedCallbackUnitTest",
+    "io.github.carlos_emr.carlos.login.OscarOAuthDataProviderUnitTest",
+    "io.github.carlos_emr.carlos.login.OscarRequestTokenServiceScopeValidationUnitTest",
+    "io.github.carlos_emr.carlos.login.OscarRequestTokenServiceUnitTest",
+    "io.github.carlos_emr.carlos.login.OscarSessionListenerMfaCleanupUnitTest",
+    "io.github.carlos_emr.carlos.login.PendingMfaChallengeCacheUnitTest",
+    "io.github.carlos_emr.carlos.managers.SecurityManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.UserSessionManagerImplUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ConsultationPreferenceValidationUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.UserPreference2ActionFormHtmlUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.UserPreference2ActionPasswordPolicyUnitTest",
+    "io.github.carlos_emr.carlos.sec.LoginFilterUnitTest",
+    "io.github.carlos_emr.carlos.security.AccountAccessRevocationServiceUnitTest",
+    "io.github.carlos_emr.carlos.security.AccountLivenessResolverUnitTest",
+    "io.github.carlos_emr.carlos.security.MfaActions2ActionUnitTest",
+    "io.github.carlos_emr.carlos.services.security.SecurityManagerHasReadAccessUnitTest",
+    "io.github.carlos_emr.carlos.web.OscarSessionListenerLoggingUnitTest",
+    "io.github.carlos_emr.carlos.webserv.LoginWsTokenUnitTest",
+    "io.github.carlos_emr.carlos.webserv.OscarUsernameTokenValidatorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.SoapTokenServiceUnitTest",
+    "io.github.carlos_emr.carlos.webserv.SoapTokenTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.WsUtilsAuthenticationUnitTest",
+    "io.github.carlos_emr.carlos.webserv.WsUtilsLockoutUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.AuthorizeResourceUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.OAuth1ThreeLeggedFlowUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.OAuthAuthorizationSessionStateUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthImportedTokenUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorAuditLoggingUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorFailureAuditBudgetUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorFaultResponseUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorScopeEnforcementUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.SoapTokenResourceEndpointTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ef565c137e67304651ed9929f5fe057b968e5a72"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/PendingMfaChallengeCache.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d6a18192bd6ca02db5cef394a8251801d1e496d6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/UserPreference2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.0,
+      "sourceBlob": "ea0e04f43a415ef266cbf56a9c8b47896d0f5458"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.42857142857143,
+      "sourceBlob": "56aa198af7ebc5f8f068590c74aaa3d193b1287e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthInterceptor.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fe6e095b1aec400959044919d49f4383f47ec7a2"
+    }
+  },
+  "exclusions": {}
+}

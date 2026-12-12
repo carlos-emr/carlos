@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayHRM2Action.java",
   "kind": "floor",
   "floor": {
-    "sourceBlob": "c16dd6a10b87e3787a020582977493f6143a1dac",
-    "lines": 75.0,
-    "instructions": 66.66666666666667,
-    "branches": 100.0
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "fe1521740e328fb0a26d3767aa1a3cd7cf7973b0"
   },
-  "evidenceSha256": "e2ae86e0170dd6b0015340769510204cc0d9f22ef57df159d42fdbaff53c9774"
+  "evidenceSha256": "dbf9962c95ad1572a60281b759ee8a48e7d2c9efca4504a131f70bdaa537df94"
 }

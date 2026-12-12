@@ -132,10 +132,15 @@ Ontario, Canada
 <%@ page import="io.github.carlos_emr.carlos.appt.location.AppointmentLocationList" %>
 <%@ page import="io.github.carlos_emr.carlos.appt.location.AppointmentLocationResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.SiteChoice" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (Polish: kliknij przycisk "szukaj"),
+     which ended the string, so the script failed to parse in that language. --%>
+<fmt:message key="Appointment.msgFillNameField" var="fillNameFieldMessage"/>
 <fmt:message key="Appointment.textTooLong" var="appointmentTextTooLong"/>
 <fmt:message key="Appointment.textInvalidUnicode" var="appointmentTextInvalidUnicode"/>
 <fmt:message key="Appointment.formName" var="appointmentTextName"/>
@@ -302,21 +307,26 @@ Ontario, Canada
             // multisites end ==================
             if (bMultisites) { %>
         <style>
-            <% for (Site s:sites) { %>
-            .<%=s.getShortName()%> {
-                background-color: <%=s.getBgColor()%>;
+            <% for (Site s:sites) {
+                String safeSiteClass = s.getShortName() != null ? s.getShortName().trim() : "";
+                String safeSiteBg = SiteChoice.cssColor(s.getBgColor(), "");
+                if (safeSiteClass.matches("[A-Za-z_][A-Za-z0-9_-]{0,63}") && !safeSiteBg.isEmpty()) { %>
+            .<%= SafeEncode.forHtmlContent(safeSiteClass) %> {
+                background-color: <%= SafeEncode.forHtmlContent(safeSiteBg) %>;
             }
-
-            <% } %>
+            <% } } %>
         </style>
         <% } %>
         <style>
-            <% for (int i = 0; i < allStatus.size(); i++) {%>
-            .<%=(allStatus.get(i)).getStatus()%> {
-                background-color: <%=(allStatus.get(i)).getColor()%>;
+            <% for (int i = 0; i < allStatus.size(); i++) {
+                AppointmentStatus apptStatus = allStatus.get(i);
+                String safeStatusClass = apptStatus.getStatus() != null ? apptStatus.getStatus().trim() : "";
+                String safeStatusColor = SiteChoice.cssColor(apptStatus.getColor(), "");
+                if (safeStatusClass.matches("[A-Za-z_][A-Za-z0-9_-]{0,63}") && !safeStatusColor.isEmpty()) { %>
+            .<%= SafeEncode.forHtmlContent(safeStatusClass) %> {
+                background-color: <%= SafeEncode.forHtmlContent(safeStatusColor) %>;
             }
-
-            <% } %>
+            <% } } %>
         </style>
 
         <script>
@@ -374,7 +384,7 @@ Ontario, Canada
                 obj.blur();
                 document.ADDAPPT.keyword.focus();
                 document.ADDAPPT.keyword.select();
-                showJSAlert("<fmt:message key="Appointment.msgFillNameField"/>");
+                showJSAlert("${carlos:forJavaScript(fillNameFieldMessage)}");
             }
 
             function checkTypeNum(typeIn) {
@@ -566,11 +576,12 @@ Ontario, Canada
                     document.forms[0].urgency.checked = "checked";
                 }
 
-                <%if("true".equals(pros.getProperty("appointment.paste.status","false"))) {%>
-                var statusCode = "<carlos:encode value='<%= apptObj.getStatus() %>' context="javaScriptBlock"/>";
-                statusCode = statusCode.substring(0, 1); //the selector only supports setting the first status
-                document.forms[0].status.value = statusCode;
-                <%}%>
+                <% if ("true".equals(pros.getProperty("appointment.paste.status","false"))) {
+                       String pasteStatus = ApptUtil.activeClipboardStatus(apptObj.getStatus(), allStatus);
+                       if (pasteStatus != null) { %>
+                document.forms[0].status.value = "<carlos:encode value='<%= pasteStatus %>' context="javaScriptBlock"/>";
+                <%     }
+                   } %>
                 <%if(!locationMode && "true".equals(pros.getProperty("appointment.paste.location","false"))) {%>
                 document.forms[0].location.value = "<carlos:encode value='<%= apptObj.getLocation() %>' context="javaScriptBlock"/>";
                 <%}%>
@@ -597,9 +608,15 @@ Ontario, Canada
                 document.forms['ADDAPPT'].type.dataset.previousReason = document.forms['ADDAPPT'].type.selectedOptions[0]?.dataset.reason || '';
                 document.forms['ADDAPPT'].type.dataset.previousType = document.forms['ADDAPPT'].type.value;
                 document.forms['ADDAPPT'].reason.value = reasonSel;
+                // The blank entry, and a type kept because the list does not hold it, carry no settings:
+                // choosing one leaves the duration, notes, resources and location as they are. Their
+                // missing settings were written in as "undefined", and an empty duration left no end
+                // time (#6921).
+                if (durSel === undefined || durSel === '') {
+                    return;
+                }
                 document.forms['ADDAPPT'].duration.value = durSel;
                 document.forms['ADDAPPT'].notes.value = notesSel;
-                document.forms['ADDAPPT'].duration.value = durSel;
                 document.forms['ADDAPPT'].resources.value = resSel;
                 var loc = document.forms['ADDAPPT'].location;
                 if (document.forms['ADDAPPT'].locationCode) {
@@ -1460,13 +1477,26 @@ Ontario, Canada
                                 <option data-dur="" data-reason=""></option>
                                 <% AppointmentTypeDao appDao = SpringUtils.getBean(AppointmentTypeDao.class);
                                     List<AppointmentType> types = appDao.listAll();
+                                    // The type chosen before a patient search or a new patient's save comes back
+                                    // with the form; it was dropped, and the booking saved with no type (#6921).
+                                    String postedType = StringUtils.trimToEmpty(request.getParameter("type"));
+                                    boolean postedTypeListed = postedType.isEmpty();
+                                    for (AppointmentType listed : types) {
+                                        postedTypeListed |= postedType.equalsIgnoreCase(listed.getName());
+                                    }
+                                    if (!postedTypeListed) {
+                                %>
+                                    <option selected data-dur="" data-reason="" value="<carlos:encode value='<%= postedType %>' context="htmlAttribute"/>"><carlos:encode value='<%= postedType %>' context="html"/></option>
+                                <%
+                                    }
                                     for (int j = 0; j < types.size(); j++) {
                                 %>
                                     <option data-dur="<%= types.get(j).getDuration() %>"
                                             data-reason="<carlos:encode value='<%= types.get(j).getReason() %>' context="htmlAttribute"/>"
                                             data-loc="<carlos:encode value='<%= types.get(j).getLocation() %>' context="htmlAttribute"/>"
                                             data-notes="<carlos:encode value='<%= types.get(j).getNotes() %>' context="htmlAttribute"/>"
-                                            data-resources="<carlos:encode value='<%= types.get(j).getResources() %>' context="htmlAttribute"/>">
+                                            data-resources="<carlos:encode value='<%= types.get(j).getResources() %>' context="htmlAttribute"/>"
+                                            <% if (postedType.equalsIgnoreCase(types.get(j).getName())) { %>selected<% } %>>
                                         <carlos:encode value='<%= types.get(j).getName() %>' context="html"/>
                                     </option>
                                 <% } %>

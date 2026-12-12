@@ -5,7 +5,7 @@
 <!--            <Log4j1XmlLayout />-->
 <!--        </File>-->
         <Console name="Console" target="SYSTEM_OUT">
-            <PatternLayout pattern="%d %-5p %C{2} (%F:%L) - %m%n"/>
+            <PatternLayout pattern="%d %-5p %C{2} (%F:%L) - %notEmpty{[lab-upload %X{labUploadReference}] }%m%n"/>
         </Console>
 <!--        <RollingFile name="rollingFile"-->
 <!--                     fileName="logs/openo.log" filePattern="logs/oscar-%d{yyyy-MM-dd-HH-mm}-%i.log">-->

@@ -74,6 +74,8 @@
 <%@ page import="io.github.carlos_emr.MyDateFormat" %>
 <%@ page import="io.github.carlos_emr.SxmlMisc" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%
     if (!"POST".equals(request.getMethod())) {
         response.setHeader("Allow", "POST");
@@ -82,6 +84,20 @@
     }
     ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
     ProviderSiteDao providerSiteDao = SpringUtils.getBean(ProviderSiteDao.class);
+    UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
+    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    if (IsPropertiesOn.isMultisitesEnable() && targetValidator.isSiteScoped(loggedInInfo)) {
+        String[] requestedSites = request.getParameterValues("sites");
+        if (requestedSites != null) {
+            List<Integer> requestedSiteIds = new ArrayList<>();
+            for (String rawSite : requestedSites) {
+                requestedSiteIds.add(Integer.valueOf(rawSite.trim()));
+            }
+            if (!targetValidator.mayAssignSites(loggedInInfo, requestedSiteIds)) {
+                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+            }
+        }
+    }
     boolean alreadyExists = false;
 %>
 <html>
@@ -209,12 +225,20 @@
 
                 if (isOk && IsPropertiesOn.isMultisitesEnable()) {
                     String[] sites = request.getParameterValues("sites");
-                    if (sites != null)
+                    if (sites != null) {
+                        Set<Integer> persistedSites = new LinkedHashSet<>();
                         for (int i = 0; i < sites.length; i++) {
-                            ProviderSite ps = new ProviderSite();
-                            ps.setId(new ProviderSitePK(p.getProviderNo(), Integer.parseInt(sites[i])));
-                            providerSiteDao.persist(ps);
+                            Integer siteId = Integer.valueOf(sites[i].trim());
+                            if (!targetValidator.mayAssignSite(loggedInInfo, siteId)) {
+                                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+                            }
+                            if (persistedSites.add(siteId)) {
+                                ProviderSite ps = new ProviderSite();
+                                ps.setId(new ProviderSitePK(p.getProviderNo(), siteId));
+                                providerSiteDao.persist(ps);
+                            }
                         }
+                    }
                 }
 
                 if (isOk) {
@@ -222,8 +246,14 @@
                     String ip = request.getRemoteAddr();
                     LogAction.addLog(curUser_no, LogConst.ADD, "adminAddUser", proId, ip);
 
+                    // File the bill centre under the number the provider was saved with, never the
+                    // posted one: with AUTO_GENERATE_PROVIDER_NO the form posts the placeholder "-new-"
+                    // and the number is assigned above, so the posted value keyed the row to "-new-"
+                    // and the next auto-numbered add failed on that primary key after the provider
+                    // had been saved. The number is new (providerExists was false), so a bill-centre
+                    // row already under it is an orphan of a deleted provider: replace it, do not fail.
                     ProviderBillCenter billCenter = new ProviderBillCenter();
-                    billCenter.addBillCenter(request.getParameter("provider_no"), request.getParameter("billcenter"));
+                    billCenter.updateBillCenter(p.getProviderNo(), request.getParameter("billcenter"));
 
         %>
         <h1><fmt:message key="admin.provideraddrecord.msgAdditionSuccess"/>
