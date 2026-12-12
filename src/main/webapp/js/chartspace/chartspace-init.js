@@ -8,19 +8,28 @@
     window.section = 'chartspace';
   }
 
-  function readLabels() {
+  // Keep the JSP's dotted label names in maps until the whole tree is built.
+  function labelDictionary(entries) {
     const labels = Object.create(null);
+    for (const [key, value] of entries) {
+      labels[key] = value instanceof Map ? labelDictionary(value) : value;
+    }
+    return labels;
+  }
+
+  function readLabels() {
+    const labels = new Map();
     for (const element of config.querySelectorAll('[data-label]')) {
       const path = element.dataset.label.split('.');
       const key = path.pop();
       let group = labels;
       for (const section of path) {
-        group[section] ??= Object.create(null);
-        group = group[section];
+        if (!group.has(section)) group.set(section, new Map());
+        group = group.get(section);
       }
-      group[key] = element.textContent;
+      group.set(key, element.textContent);
     }
-    return labels;
+    return labelDictionary(labels);
   }
 
   document.addEventListener('DOMContentLoaded', function () {

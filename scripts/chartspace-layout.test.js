@@ -388,3 +388,39 @@ test('an off allergy box stays discoverable through a failed refresh or first re
     assert.equal(parts.hiddenHasData, allergies === 'OK');
   }
 });
+
+test('chart startup preserves the text of every nested label declared by the JSP', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const web = path.join(__dirname, '../src/main/webapp');
+  const jsp = fs.readFileSync(path.join(web, 'WEB-INF/jsp/chartspace/chartSpace.jsp'), 'utf8');
+  const labels = Array.from(jsp.matchAll(/data-label="([^"]+)"/g), ([, label]) =>
+    ({dataset: {label}, textContent: 'R&D • ' + label}));
+  const config = {
+    dataset: {catalogue: '[]', layout: '{}', headerValues: '{}'},
+    querySelectorAll(selector) {
+      assert.equal(selector, '[data-label]');
+      return labels;
+    }
+  };
+  let i18n;
+  const document = {
+    getElementById: id => id === 'cs-config' ? config : null,
+    addEventListener(event, start) {
+      assert.equal(event, 'DOMContentLoaded');
+      start();
+    }
+  };
+  const window = {ChartSpace: {init(options) { i18n = options.i18n; }}};
+  const source = fs.readFileSync(path.join(web, 'js/chartspace/chartspace-init.js'), 'utf8');
+  require('node:vm').runInNewContext(source, {document, window});
+  assert.equal(i18n.header.labels.name, 'R&D • header.labels.name');
+  for (const element of labels) {
+    let group = i18n;
+    for (const key of element.dataset.label.split('.')) {
+      assert.equal(Object.getPrototypeOf(group), null);
+      group = group[key];
+    }
+    assert.equal(group, element.textContent);
+  }
+});
