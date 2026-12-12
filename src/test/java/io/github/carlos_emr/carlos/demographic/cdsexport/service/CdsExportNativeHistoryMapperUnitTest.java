@@ -557,6 +557,21 @@ class CdsExportNativeHistoryMapperUnitTest {
     }
 
     @Test
+    void shouldExportAFormattedNoteAsTyped_withItsMarks() throws Exception {
+        // #4349: a note's Markdown marks are part of what the clinician wrote ("2*5mg*bid" and
+        // "+ fever" look like formatting), so the text is written exactly, as OSCAR 19 exports it.
+        for (String typed : List.of("FAKE called re **pain**\n## Plan\n- rest\n- fluids", "Take 2*5mg*bid\n+ fever\n- cough")) {
+            var note = map(CdsCategory.CLINICAL_NOTES, List.of(note(91, typed, null, List.of())));
+            assertThat(note.value().text().get("MyClinicalNotesContent")).startsWith(typed).doesNotContain("exactNarrative");
+            assertThat(note.fields().values())
+                    .extracting(CdsExportFieldAssessmentDto::rule)
+                    .contains("EXACT_NATIVE_TEXT")
+                    .doesNotContain("NOTE_TEXT_WITH_U_FFFD_EXACT_IN_REVISION_CONTEXT");
+            render(note.value());
+        }
+    }
+
+    @Test
     void shouldLeaveAStatementOutOfNotesWhole_whenItsFieldsPassTheElement() throws Exception {
         // Before: Treatment typed past Notes' 32,000 characters held the chart
         // (CDS_EXPORT_NATIVE_HISTORY_NARRATIVE_CAPACITY); the CPP editor sets no length.

@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a425b5aed9881a078737be0de42baf3a8783d3e5",
+  "comparisonSha256": "6f073f8e778739d8f8e89f59af8ec9c23aa1ed853f397f4f9fd47f05da00a6bb",
+  "baselineCommit": "406e645dd5b6b76c91b7236159942d057c133d67",
+  "baselineSourceTree": "a425b5aed9881a078737be0de42baf3a8783d3e5",
+  "baselineReportSha256": "ec277e5c3ad9224d50c1a5b6b1c030a0ae4825d9848c81bb59fa1cffb3df4d2d",
+  "baselineLane": "OpenJDK 25, local mvn test jacoco:report -Dtest=AppointmentArchiveBeforeStatusWriteRegressionTest,CaseManagementAutosaveContextUnitTest,CaseManagementCompactSaveTransactionIntegrationTest,CaseManagementCppExtPersistenceIntegrationTest,CaseManagementCppSaveRegressionTest,CaseManagementDurationStrutsBindingIntegrationTest,CaseManagementEntry2ActionSanitizationUnitTest,CaseManagementEntryPatientIsolationUnitTest,CaseManagementEntryRequestIsolationUnitTest,CaseManagementGroupNoteHistoryIntegrationTest,CaseManagementGroupNoteHistoryUnitTest,CaseManagementIssueHistoryAccessUnitTest,CaseManagementIssueWriteAuthorizationUnitTest,CaseManagementNoteHistoryAccessUnitTest,CaseManagementNoteHistoryAuditUnitTest,CaseManagementNoteRevisionConflictUnitTest,CaseManagementNoteWriteAuthorizationUnitTest,CaseManagementObservationDateUnitTest,CaseManagementPrintVisibilityIntegrationTest,CdsExportHistoryImportedEditUnitTest,ChartIssueIdentityJspIntegrationTest,ChartPrintReadAccessUnitTest,Consolidated3043FieldShimRegressionUnitTest,Consolidated3043SpringLifecycleIntegrationTest,ProseSinkEncodingRegressionTest -Dgroups= -Dtest.forkCount=2. Focused changed-line measurement at 406e645dd5b. Both outcomes of the new blank-text check are covered. The importer retains higher historical thresholds, including those above this focused measurement.",
+  "baselineTestCounts": {
+    "tests": 1075,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.ProseSinkEncodingRegressionTest",
+    "io.github.carlos_emr.carlos.appointment.AppointmentArchiveBeforeStatusWriteRegressionTest",
+    "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementCppExtPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrintVisibilityIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementAutosaveContextUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementCompactSaveTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementCppSaveRegressionTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementDurationStrutsBindingIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntry2ActionSanitizationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntryPatientIsolationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntryRequestIsolationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementGroupNoteHistoryIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementGroupNoteHistoryUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementIssueHistoryAccessUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementIssueWriteAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementNoteHistoryAccessUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementNoteHistoryAuditUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementNoteRevisionConflictUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementNoteWriteAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementObservationDateUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.ChartIssueIdentityJspIntegrationTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.ChartPrintReadAccessUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportHistoryImportedEditUnitTest",
+    "io.github.carlos_emr.carlos.struts.Consolidated3043FieldShimRegressionUnitTest",
+    "io.github.carlos_emr.carlos.struts.Consolidated3043SpringLifecycleIntegrationTest"
+  ],
+  "baselineTestReportsSha256": "6be7ee97d03150fe390a19b06b4bfb55e1eeab19349b103eb6fc7044b9b812a9",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java": {
+      "lines": 100.0,
+      "instructions": 98.84169884169884,
+      "branches": 89.4308943089431,
+      "sourceBlob": "4c6ec181c9d19b1e3aec4957c4bf203bae9076f5"
+    }
+  },
+  "exclusions": {},
+  "exclusionSourceBlobs": {}
+}

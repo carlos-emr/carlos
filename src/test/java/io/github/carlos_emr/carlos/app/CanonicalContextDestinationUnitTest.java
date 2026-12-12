@@ -319,7 +319,8 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
 
         String html = response.getContentAsString();
         assertThat(html)
-                .contains("var cp='" + io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScriptBlock("/carlos") + "';")
+                .contains("src=\"/carlos/share/javascript/logoutBroadcast.js\"", "data-context-path=\"/carlos\"",
+                        "integrity=\"sha384-")
                 .doesNotContain("evil.example");
 
         // Cover segment-mismatch URI and root context stripping in LogoutBroadcastFilter
@@ -332,7 +333,8 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
             httpResp.setContentType("text/html;charset=UTF-8");
             httpResp.getWriter().write("<html><body>ok</body></html>");
         });
-        assertThat(mismatchResp.getContentAsString()).contains("var cp=");
+        assertThat(mismatchResp.getContentAsString())
+                .contains("src=\"/carlos/share/javascript/logoutBroadcast.js\"", "data-context-path=\"/carlos\"");
     }
 
     @Test

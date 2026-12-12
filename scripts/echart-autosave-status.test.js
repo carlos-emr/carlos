@@ -406,10 +406,15 @@ for (const noteId of ['0', '501']) {
     const h = modern();
     const events = [];
     const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp'), 'utf8');
-    const initial = jsp.slice(jsp.indexOf('    caseNote = "caseNote_note"'), jsp.indexOf('    if (<%= noteLocked %>)'));
-    assert.match(initial, /<c:if test="\$\{pageScope\.restoredDraftPending\}">/);
-    const render = pending => initial.replaceAll('<%=savedId%>', noteId)
-      .replace(/<c:if [^>]*>([\s\S]*?)<\/c:if>/, pending ? '$1' : '');
+    assert.match(jsp, /data-restored-draft-pending="[^\n]+cform\.isRestoredDraftPending\(\)/);
+    const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/chartNotes.js'), 'utf8');
+    const start = script.indexOf('    caseNote = "caseNote_note" + data.savedId;');
+    const end = script.indexOf("    if (data.locked === 'true')", start);
+    assert.ok(start > 0 && end > start);
+    const render = pending => {
+      h.context.data = {savedId: noteId, restoredDraftPending: String(pending)};
+      vm.runInContext('{' + script.slice(start, end) + '}', h.context);
+    };
     h.editor.parentNode = {id: 'n' + noteId};
     h.elements['caseNote_note' + noteId] = h.editor;
     h.context.document.forms.caseManagementEntryForm.noteId.value = noteId;
@@ -423,7 +428,7 @@ for (const noteId of ['0', '501']) {
     });
     vm.runInContext(modernSource.slice(modernSource.indexOf('    function changeToView('),
       modernSource.indexOf('    function notePrintButton(')), h.context);
-    vm.runInContext(render(true), h.context);
+    render(true);
     h.context.backup();
     assert.equal(h.requests.length, 0, 'a recovered draft already has a backup');
     const leave = () => h.context.changeToView(h.context.caseNote, () => events.push('switched'));
@@ -436,7 +441,7 @@ for (const noteId of ['0', '501']) {
     assert.equal(leave(), false);
     saved(true);
     assert.deepEqual(events.slice(-2), ['saved', 'switched']);
-    vm.runInContext(render(false), h.context);
+    render(false);
     assert.equal(leave(), true, 'ordinary unchanged text needs no prompt');
   });
 }

@@ -75,6 +75,9 @@ public final class OAuthScopes {
      */
     public static final String UNMAPPED_ENDPOINT = "unmapped endpoint";
 
+    /** Request-local decision for a scoped eForm revision that also updates a consultation. */
+    public static final String CONSULTATION_WRITE_GRANTED = OAuthScopes.class.getName() + ".consultationWrite";
+
     /**
      * Roots that deliberately need no scope. {@code oauth} is {@code OAuthStatusService}
      * ({@code /services/oauth/info}): it describes the token's own provider and is how a client confirms its

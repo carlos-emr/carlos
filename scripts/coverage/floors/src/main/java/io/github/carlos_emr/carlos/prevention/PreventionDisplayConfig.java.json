@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDisplayConfig.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.41269841269842,
+    "instructions": 99.33333333333333,
+    "branches": 95.65217391304348,
+    "sourceBlob": "15969c2046d83d3e67a2b46f27fcafb6257e4e43"
+  },
+  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+}
