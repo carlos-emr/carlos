@@ -340,7 +340,7 @@ async function workflow(s) {
       const initialIndex = await checkbox(first).getAttribute('name');
       h.assert(initialIndex === 'issueCheckList[0].checked', 'The first issue did not start at index 0');
       await chart.locator('#toggleIssue').click();
-      for (const id of [first, second]) await row(id).locator('a[onclick^="return displayIssue"]').click();
+      for (const id of [first, second]) await row(id).locator('a[data-note-action="displayIssue"]').click();
 
       // Sort the owned catalog issue behind the other two, while the chart
       // continues to display the original checklist until its CPP refresh arrives.
@@ -823,7 +823,7 @@ async function workflow(s) {
       const chart = await s.chart();
       await noteField(chart).waitFor({ state: 'visible', timeout: TIMEOUT });
       // The server delivered the checklist with the issue in it, so the pin below is about reaching it.
-      reachable.checklistRows = await chart.locator('#noteIssues-unresolved a[onclick^="return displayIssue"]').count();
+      reachable.checklistRows = await chart.locator('#noteIssues-unresolved a[data-note-action="displayIssue"]').count();
       h.assert(reachable.checklistRows === 1, `The note editor's unresolved checklist holds ${reachable.checklistRows} issues, expected the one assigned`);
       reachable.shown = await chart.locator('#noteIssues-unresolved').isVisible();
       // Find the accessible control for this exact checklist. Assignment and issue
@@ -848,7 +848,7 @@ async function workflow(s) {
       // Retain the old-build control for this finding, but use the clinician's
       // toggle on builds where it works; never replace that successful path.
       if (!reachable.shown) await chart.evaluate(() => { document.getElementById('noteIssues-unresolved').style.display = 'block'; });
-      await chart.locator('#noteIssues-unresolved a[onclick^="return displayIssue"]').click({ timeout: TIMEOUT });
+      await chart.locator('#noteIssues-unresolved a[data-note-action="displayIssue"]').click({ timeout: TIMEOUT });
       const radio = chart.locator('#noteIssues-unresolved input[type="radio"][name$=".issue.resolved"][value="true"]');
       await radio.waitFor({ state: 'visible', timeout: TIMEOUT });
       const [response] = await Promise.all([
@@ -889,11 +889,11 @@ async function workflow(s) {
     await s.step('(control, not a clinician path) with the checklist revealed by a script, the login can write the issue: its checkbox, Acute and Resolved controls are enabled', async () => {
       const chart = await s.chart();
       await noteField(chart).waitFor({ state: 'visible', timeout: TIMEOUT });
-      const rows = await chart.locator('#noteIssues-unresolved a[onclick^="return displayIssue"]').count();
+      const rows = await chart.locator('#noteIssues-unresolved a[data-note-action="displayIssue"]').count();
       h.assert(rows === 1, `The note editor's unresolved checklist holds ${rows} issues, expected the one assigned`);
       // A script reveals what no control reveals (finding 227); it is what lets the radios be looked at, not a clinician path.
       await chart.evaluate(() => { document.getElementById('noteIssues-unresolved').style.display = 'block'; });
-      await chart.locator('#noteIssues-unresolved a[onclick^="return displayIssue"]').click({ timeout: TIMEOUT });
+      await chart.locator('#noteIssues-unresolved a[data-note-action="displayIssue"]').click({ timeout: TIMEOUT });
       await chart.locator('#noteIssues-unresolved input[type="radio"][name$=".issue.certain"]').first().waitFor({ state: 'visible', timeout: TIMEOUT });
       // Every control is read once, in one page evaluation: the property (what the browser enforces) and the attribute (what the page wrote).
       Object.assign(shown, await chart.evaluate(() => {
@@ -969,7 +969,7 @@ async function workflow(s) {
     await chart.locator('#filter input[name="note_sort"]').first().check();
     const [reset] = await Promise.all([
       chart.waitForRequest(chartSaveRequest('edit'), { timeout: TIMEOUT }),
-      chart.locator('#filter input[type="button"][onclick="return filter(true);"]').click(),
+      chart.locator('#filter input[type="button"][data-note-action="filter"]').click(),
     ]);
     const data = new URLSearchParams(reset.postData() || '');
     h.assert(data.get('resetFilter') === 'true' && !data.has('issues') && !data.has('note_sort'),

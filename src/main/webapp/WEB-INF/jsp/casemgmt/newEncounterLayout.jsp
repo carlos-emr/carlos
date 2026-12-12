@@ -157,7 +157,7 @@
         <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/menutility.js" integrity="sha384-jZ4kOU0+Bw6RLGU0DJQ9HpoI3t8ZzXpfPQVJ6zMMTA9J6hiY43V8zwrS41xC1QVi" type="text/javascript"></script>
 
         <!-- main calendar program -->
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar.js" integrity="sha384-1FU2UOTAm69qMTI55Y5MTOGZNtFfZ/6vzxhJRloWgXSnXj6iBBnhVvxIdMgCXqAJ"></script>
+        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar.js" integrity="sha384-jRfsgCDR3DW0N6FyUgjv4PlJ2Z7AFV5qUsaV9DD4/94YFmfYIrfDomSuOJIPNnrl"></script>
 
         <!-- language for the calendar -->
         <fmt:message key="global.javascript.calendar" var="calendarFile"/>
@@ -170,7 +170,7 @@
         </c:choose>
 
         <!-- the following script defines the Calendar.setup helper function, which makes adding a calendar a matter of 1 or 2 lines of code. -->
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar-setup.js" integrity="sha384-cmYOHoRLZNRhWf4Do1SlrEJKFuCR8H93V4nI4csJyXDLeuoQppi7Cd9L0y8TaarD"></script>
+        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar-setup.js" integrity="sha384-p79JAlrz6shqNfeOrxvD51N45bVn1xEjJK0frlpYC9ScIStMJw3vOmtD+yRekl17"></script>
 
         <!-- js window size utility funcs -->
         <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/screen.js" integrity="sha384-ZNq08LPxRsneB3oQ8xpDmltLc8ZustkDo0WM62SSi4pRyD71nbGOjaFsAl90EAaR"></script>

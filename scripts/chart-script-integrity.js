@@ -65,6 +65,15 @@ function refresh(view, markup) {
 
 function check(write = false) {
   const changed = [];
+  const calendar = web + 'share/calendar/calendar.js';
+  const loader = path.join(root, calendar);
+  const current = fs.readFileSync(loader, 'utf8');
+  const updated = current.replace(/"([^"]+\.js)": "sha384-[^"]*"/g,
+    (_, file) => '"' + file + '": "' + integrity(web + 'library/flatpickr/' + file) + '"');
+  if (current !== updated) {
+    changed.push(calendar);
+    if (write) fs.writeFileSync(loader, updated);
+  }
   for (const view of views) {
     const filename = path.join(root, view);
     const source = fs.readFileSync(filename, 'utf8');
