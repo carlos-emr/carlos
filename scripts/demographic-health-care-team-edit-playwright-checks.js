@@ -103,8 +103,10 @@ async function workflow(s) {
   });
 
   await s.step('the member\'s edit opens it filled in, and Save stores the new specialty and phone on the same rows', async () => {
-    sql.execute(`UPDATE DemographicContact SET consentToContact=0,note='FAKE note',ec='true',sdm='true'
+    // Exercise a legacy padded contact ID. The popup returns the canonical numeric ID.
+    sql.execute(`UPDATE DemographicContact SET contactId=${q('0' + specId)},consentToContact=0,note='FAKE note',ec='true',sdm='true'
       WHERE id=${memberId} AND demographicNo=${patient}`);
+    h.assert(team('0' + specId).length === 1, 'The padded team association was not prepared');
     const [form] = await Promise.all([
       context.waitForEvent('page', { timeout: TIMEOUT }),
       list.locator(`input.actionlink[value="edit"][id$="_${memberId}"]`).click(),

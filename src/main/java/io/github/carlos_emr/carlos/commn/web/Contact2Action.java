@@ -996,6 +996,9 @@ public class Contact2Action extends ActionSupport {
             if (demographicContact != null) {
                 demographicContactDao.updateTeamRole(demographicContact.getId(), Integer.parseInt(demographic_no),
                         demographicContact.getContactId(), contactType, contactRole);
+                // Match the locked row by its stored spelling first. The editor and refreshed
+                // team list must then agree on the numeric ID, including legacy padded IDs.
+                demographicContact.setContactId(contactId.toString());
             } else {
                 demographicContact = linkContactToDemographic(contactId.toString(), 0, Integer.parseInt(demographic_no),
                         contactRole, Integer.toString(contactType), contact.getNote(), DemographicContact.CATEGORY_PROFESSIONAL,
